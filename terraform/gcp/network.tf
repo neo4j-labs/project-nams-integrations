@@ -29,9 +29,8 @@ data "google_compute_subnetwork" "existing" {
 }
 
 locals {
-  network_id      = var.create_vpc ? google_compute_network.vpc[0].id : data.google_compute_network.existing[0].id
-  subnetwork_id   = var.create_vpc ? google_compute_subnetwork.subnet[0].id : data.google_compute_subnetwork.existing[0].id
-  subnetwork_name = var.create_vpc ? google_compute_subnetwork.subnet[0].name : var.subnetwork
+  network_id    = var.create_vpc ? google_compute_network.vpc[0].id : data.google_compute_network.existing[0].id
+  subnetwork_id = var.create_vpc ? google_compute_subnetwork.subnet[0].id : data.google_compute_subnetwork.existing[0].id
 }
 
 resource "google_compute_router" "router" {

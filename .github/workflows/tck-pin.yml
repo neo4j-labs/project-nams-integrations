@@ -1,0 +1,76 @@
+name: TCK Pin
+
+# Opens one PR that moves .github/tck-ref to the head of
+# neo4j-labs/agent-memory-tck main, and updates that PR when main moves again.
+# The logic is in .github/scripts/update-tck-pin.js.
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tck-pin
+  cancel-in-progress: false
+
+jobs:
+  # Both jobs read the pin from this checkout and commit on top of main, so
+  # they run only on main.
+
+  # The nams-sdk-sync App token writes the branch and the PR, so CI starts on the PR.
+  update-with-app:
+    if: github.ref == 'refs/heads/main' && vars.SDK_SYNC_APP_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Create a nams-sdk-sync token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          # The action signs its JWT with this value as the issuer, which GitHub
+          # accepts as the App ID or the client ID. The `app-id` input is deprecated.
+          client-id: ${{ vars.SDK_SYNC_APP_ID }}
+          private-key: ${{ secrets.SDK_SYNC_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open or update the TCK pin PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TOKEN_SOURCE: app
+        run: node .github/scripts/update-tck-pin.js
+
+  # Without the App, the workflow token writes, and CI does not start on the PR.
+  update-with-workflow-token:
+    if: github.ref == 'refs/heads/main' && vars.SDK_SYNC_APP_ID == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Open or update the TCK pin PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOKEN_SOURCE: workflow
+        run: node .github/scripts/update-tck-pin.js

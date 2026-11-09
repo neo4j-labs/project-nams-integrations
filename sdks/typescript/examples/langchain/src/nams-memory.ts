@@ -19,11 +19,11 @@
  * the adapters return those classes directly.
  */
 
-import type { MemoryClient } from "@neo4j-labs/agent-memory";
+import type { MemoryClient } from "@neo4j-labs/nams";
 import type {
   Neo4jChatMessageHistory,
   Neo4jEntityRetriever,
-} from "@neo4j-labs/agent-memory/integrations/langchain";
+} from "@neo4j-labs/nams/integrations/langchain";
 import {
   AIMessage,
   type BaseMessage,

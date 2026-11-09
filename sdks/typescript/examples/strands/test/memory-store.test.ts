@@ -8,7 +8,7 @@
  * `MemoryManager` injected it — not because the script put it there.
  */
 
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import { describe, expect, it } from "vitest";
 import { main } from "../src/memory-store.js";
 import { FakeNamsTransport } from "./fake-nams.js";

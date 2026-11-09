@@ -73,11 +73,11 @@ Requires Node.js 22+ (24+ for the eve entry point). Install the provider with
 the core SDK it calls NAMS through:
 
 ```bash
-npm install @neo4j-labs/nams-ai-provider@0.4.0 @neo4j-labs/agent-memory@0.6.0 ai@^7 zod@^4
+npm install @neo4j-labs/nams-ai-provider@0.4.0 @neo4j-labs/nams@0.6.0 ai@^7 zod@^4
 ```
 
 The peer dependencies are `ai` `^7.0.0`, `zod` `^3.25.76 || ^4.1.8` and
-`@neo4j-labs/agent-memory` `~0.6.0`. This README describes the source, which
+`@neo4j-labs/nams` `~0.6.0`. This README describes the source, which
 is ahead of the 0.4.0 release: its eve provider needs eve 0.84.0 or later. SDK
 0.5.x is not supported — 0.5.0 installs but fails against hosted NAMS: it sends
 `threshold` with every message search, which NAMS rejects with 400, and sends
@@ -192,7 +192,7 @@ injected baseline context plus explicit memory tools.
 ### This package or the core SDK's middleware?
 
 The core SDK ships its own AI SDK middleware,
-`agentMemoryMiddleware` from `@neo4j-labs/agent-memory/middleware/vercel-ai`.
+`agentMemoryMiddleware` from `@neo4j-labs/nams/middleware/vercel-ai`.
 Both implement AI SDK 7's middleware specification v4. They read different
 memory:
 
@@ -691,7 +691,7 @@ NAMS. This source needs eve 0.84.0 or later and Node.js 24, and is tested on
 eve 0.84.0.
 
 ```bash
-npm install @neo4j-labs/nams-ai-provider@0.4.0 @neo4j-labs/agent-memory@0.6.0
+npm install @neo4j-labs/nams-ai-provider@0.4.0 @neo4j-labs/nams@0.6.0
 ```
 
 ```ts
@@ -736,7 +736,7 @@ ingestion, are shared by the whole workspace. They are recalled only with
 delete a single message, so there is no `forget` tool yet. To erase one
 scope's memory, call NAMS `DELETE /v1/memory?userId=<scope key>`.
 
-**Requires `@neo4j-labs/agent-memory` 0.6.0 or newer.** With
+**Requires `@neo4j-labs/nams` 0.6.0 or newer.** With
 0.5.x the provider loses most of its memory against hosted NAMS: every message
 search sends `threshold`, which NAMS rejects with 400, so recall's matching
 messages and `nams__search` come back empty; the conversation listing sends
@@ -953,7 +953,7 @@ which installs the SDK and this package from the checkout.
 
 - [Neo4j Agent Memory Service](https://memory.neo4jlabs.com)
 - [Vercel AI SDK community providers](https://ai-sdk.dev/providers/community-providers/custom-providers)
-- [@neo4j-labs/agent-memory on npm](https://www.npmjs.com/package/@neo4j-labs/agent-memory)
+- [@neo4j-labs/nams on npm](https://www.npmjs.com/package/@neo4j-labs/nams)
 - [Runnable examples](./examples)
 
 ## Support

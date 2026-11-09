@@ -1,7 +1,7 @@
 name: TCK Conformance (Published Package)
 
 # Runs the agent-memory-tck Bronze conformance suite against the
-# *published* @neo4j-labs/agent-memory npm package. Distinct from the
+# *published* @neo4j-labs/nams npm package. Distinct from the
 # opt-in in-tree sdks/typescript/test/tck/ suite (`npm run test:tck`), which
 # ci-typescript.yml does not run — this verifies what users actually install.
 #
@@ -59,7 +59,7 @@ jobs:
       - name: Install published TS client
         working-directory: tck/clients/typescript-pkg-runner
         run: |
-          npm install @neo4j-labs/agent-memory@${{ github.event.inputs.package_version || 'latest' }}
+          npm install @neo4j-labs/nams@${{ github.event.inputs.package_version || 'latest' }}
 
       - name: Start bridge server
         working-directory: tck/clients/typescript-pkg-runner
@@ -79,7 +79,7 @@ jobs:
             github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              title: `TCK Bronze conformance failed against published @neo4j-labs/agent-memory@latest`,
+              title: `TCK Bronze conformance failed against published @neo4j-labs/nams@latest`,
               body: `The nightly TCK conformance run failed. See [the run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}).`,
               labels: ['typescript', 'tck', 'bug']
             })

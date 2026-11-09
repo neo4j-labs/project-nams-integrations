@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
 import { main, describeSection, renameEntityType } from "../src/index.js";
 import { ENDPOINT, FakeNams, IMPORTED_DOCUMENT, ONTOLOGY_ID } from "./fake-nams.js";
-import type { OntologyDocument } from "@neo4j-labs/agent-memory";
+import type { OntologyDocument } from "@neo4j-labs/nams";
 
 const ARROWS_FILE = new URL("../schemas/support-desk.arrows.json", import.meta.url);
 

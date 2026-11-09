@@ -11,7 +11,7 @@
     "src/testing.ts"
   ],
   "out": "docs-api",
-  "name": "@neo4j-labs/agent-memory",
+  "name": "@neo4j-labs/nams",
   "includeVersion": false,
   "excludePrivate": true,
   "excludeInternal": true,

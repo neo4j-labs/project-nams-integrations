@@ -36,7 +36,7 @@ describe("RestTransport observability", () => {
     const client = new MemoryClient({ endpoint: ENDPOINT, apiKey: API_KEY });
     await client.shortTerm.createConversation({ userId: "u" });
 
-    expect(observedUA).toMatch(/@neo4j-labs\/agent-memory\/\d+\.\d+\.\d+/);
+    expect(observedUA).toMatch(/@neo4j-labs\/nams\/\d+\.\d+\.\d+/);
     expect(observedUA).toContain(VERSION);
   });
 

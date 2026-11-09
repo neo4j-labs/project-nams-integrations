@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0",
-    "@neo4j-labs/agent-memory": "file:../..",
+    "@neo4j-labs/nams": "file:../..",
     "ai": "^7.0"
   },
   "devDependencies": {

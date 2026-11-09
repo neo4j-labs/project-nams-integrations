@@ -1,11 +1,13 @@
-# @neo4j-labs/agent-memory
+# @neo4j-labs/nams
 
 ![Neo4j Labs](https://img.shields.io/badge/Neo4j-Labs-6366F1?logo=neo4j)
 ![Status: Beta](https://img.shields.io/badge/Status-Beta-6366F1)
 ![Community Supported](https://img.shields.io/badge/Support-Community-6B7280)
 
-> **Package installation.** Install with `npm install @neo4j-labs/agent-memory@0.6.0`
-> ([package page](https://www.npmjs.com/package/@neo4j-labs/agent-memory)).
+> **Package installation.** Install with `npm install @neo4j-labs/nams@0.6.0`
+> ([package page](https://www.npmjs.com/package/@neo4j-labs/nams)). Releases
+> before the rename were published as
+> [`@neo4j-labs/agent-memory`](https://www.npmjs.com/package/@neo4j-labs/agent-memory).
 > Source lives alongside the Python SDK at
 > [`neo4j-labs/agent-memory`](https://github.com/neo4j-labs/agent-memory)
 > (relocated from `neo4j-labs/agent-memory-tck`).
@@ -44,7 +46,7 @@
 ## 📦 Installation
 
 ```bash
-npm install @neo4j-labs/agent-memory@0.6.0
+npm install @neo4j-labs/nams@0.6.0
 ```
 
 Requires Node.js 22+. This README describes the current source; changes made
@@ -59,7 +61,7 @@ Get an API key from [memory.neo4jlabs.com](https://memory.neo4jlabs.com),
 export it as `MEMORY_API_KEY`, then:
 
 ```ts
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 
 const client = new MemoryClient();
 
@@ -96,11 +98,11 @@ All five ship as subpath exports. See each integration's
 
 | Integration | Import | Example |
 |---|---|---|
-| **Vercel AI SDK** | `@neo4j-labs/agent-memory/middleware/vercel-ai` | [`examples/vercel-ai`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/vercel-ai) |
-| **MCP tools** | `@neo4j-labs/agent-memory/mcp`, `…/mcp/register` | [`examples/mcp`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/mcp) |
-| **LangChain JS** | `@neo4j-labs/agent-memory/integrations/langchain` | [`examples/langchain`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/langchain) |
-| **Mastra** | `@neo4j-labs/agent-memory/integrations/mastra` | [`examples/mastra`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/mastra) |
-| **AWS Strands** | `@neo4j-labs/agent-memory/integrations/strands` | [`examples/strands`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/strands) |
+| **Vercel AI SDK** | `@neo4j-labs/nams/middleware/vercel-ai` | [`examples/vercel-ai`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/vercel-ai) |
+| **MCP tools** | `@neo4j-labs/nams/mcp`, `…/mcp/register` | [`examples/mcp`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/mcp) |
+| **LangChain JS** | `@neo4j-labs/nams/integrations/langchain` | [`examples/langchain`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/langchain) |
+| **Mastra** | `@neo4j-labs/nams/integrations/mastra` | [`examples/mastra`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/mastra) |
+| **AWS Strands** | `@neo4j-labs/nams/integrations/strands` | [`examples/strands`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/strands) |
 
 ## 📖 Documentation
 

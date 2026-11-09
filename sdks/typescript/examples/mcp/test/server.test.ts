@@ -7,8 +7,8 @@
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
-import type { Transport } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
+import type { Transport } from "@neo4j-labs/nams";
 import { describe, expect, it } from "vitest";
 
 import { CYPHER_TOOL_NAME, createMemoryMcpServer } from "../src/server.js";

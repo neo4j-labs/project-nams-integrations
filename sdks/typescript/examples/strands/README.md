@@ -169,7 +169,7 @@ Because both branches live in the source, CI type-checks the Bedrock path too.
   (`npm --prefix ../.. run build`) and re-run `npm install` here.
 - Because of that copy, `package-lock.json` inlines the SDK and its entry must
   keep `"resolved": "file:../.."`. Without it `npm ci` installs the *published*
-  `@neo4j-labs/agent-memory` of the same version number instead of the local
+  `@neo4j-labs/nams` of the same version number instead of the local
   build, and the example type-checks against an older surface. If that happens,
   delete `package-lock.json` and `node_modules`, then run `npm install`.
 

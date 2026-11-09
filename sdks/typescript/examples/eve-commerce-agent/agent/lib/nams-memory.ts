@@ -24,7 +24,7 @@
  * id. See the README's "Where the memory goes" section.
  */
 
-import { AuthenticationError, type MemoryClient, type Preference } from "@neo4j-labs/agent-memory";
+import { AuthenticationError, type MemoryClient, type Preference } from "@neo4j-labs/nams";
 import type { ModelMessage } from "ai";
 import { defineMemoryProvider, type MemoryScope } from "eve/memory";
 import { defineTool } from "eve/tools";

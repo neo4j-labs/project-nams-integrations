@@ -32,14 +32,14 @@
  * Run: `cp .env.example .env && npm install && npm start`
  */
 
-import { MemoryClient, NotSupportedError, TransportError } from "@neo4j-labs/agent-memory";
+import { MemoryClient, NotSupportedError, TransportError } from "@neo4j-labs/nams";
 import type {
   BulkMessageInput,
   MigrationJob,
   OntologyDocument,
   OntologySummary,
   OntologyVersion,
-} from "@neo4j-labs/agent-memory";
+} from "@neo4j-labs/nams";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 

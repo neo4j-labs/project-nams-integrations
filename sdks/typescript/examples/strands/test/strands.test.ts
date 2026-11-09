@@ -9,8 +9,8 @@
  * conversation (the recall the README promises).
  */
 
-import { MemoryClient } from "@neo4j-labs/agent-memory";
-import { isSyntheticStrandsMessage } from "@neo4j-labs/agent-memory/integrations/strands";
+import { MemoryClient } from "@neo4j-labs/nams";
+import { isSyntheticStrandsMessage } from "@neo4j-labs/nams/integrations/strands";
 import { beforeEach, describe, expect, it } from "vitest";
 import { main } from "../src/index.js";
 import { FakeNamsTransport } from "./fake-nams.js";

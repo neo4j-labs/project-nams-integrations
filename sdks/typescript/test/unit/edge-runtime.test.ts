@@ -54,7 +54,7 @@ describe("Edge runtime: User-Agent without process", () => {
   it("defaultUserAgent works without process", async () => {
     const { defaultUserAgent } = await import("../../src/observability.js");
     const ua = defaultUserAgent();
-    expect(ua).toMatch(/@neo4j-labs\/agent-memory\/\d+\.\d+\.\d+/);
+    expect(ua).toMatch(/@neo4j-labs\/nams\/\d+\.\d+\.\d+/);
   });
 
   it("does not add a User-Agent header when the runtime forbids it", async () => {

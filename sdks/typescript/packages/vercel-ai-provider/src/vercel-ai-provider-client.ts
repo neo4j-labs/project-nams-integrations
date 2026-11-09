@@ -1,4 +1,4 @@
-import { MemoryClient, type Entity } from '@neo4j-labs/agent-memory';
+import { MemoryClient, type Entity } from '@neo4j-labs/nams';
 import { DEFAULT_ENDPOINT, NamsConfig, NamsScope, NamsLogger, MemoryHit, StoreInput, GraphExtractor, ClientState } from './vercel-ai-provider-types';
 
 export type { NamsConfig, NamsScope, NamsLogger, MemoryHit, StoreInput, GraphExtractor };

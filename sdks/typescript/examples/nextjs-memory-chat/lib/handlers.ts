@@ -8,7 +8,7 @@
  */
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import type { MemoryClient } from "@neo4j-labs/agent-memory";
+import type { MemoryClient } from "@neo4j-labs/nams";
 import { createNamsProvider } from "@neo4j-labs/nams-ai-provider";
 import { convertToModelMessages, streamText, type UIMessage } from "ai";
 

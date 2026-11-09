@@ -20,7 +20,7 @@
     "@ai-sdk/react": "^4.0",
     "@chakra-ui/react": "^3.37.0",
     "@emotion/react": "^11.14.0",
-    "@neo4j-labs/agent-memory": "file:../..",
+    "@neo4j-labs/nams": "file:../..",
     "@neo4j-labs/nams-ai-provider": "file:../../packages/vercel-ai-provider",
     "@neo4j-nvl/react": "^1.2.1",
     "ai": "^7.0",

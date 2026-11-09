@@ -195,11 +195,11 @@ mechanism Desktop offers a self-hosted stdio server. So:
 | `test/server.test.ts` | The server linked to a real MCP `Client` in-process, with a fake memory transport. |
 
 The SDK does the memory half. `registerMemoryTools` from
-`@neo4j-labs/agent-memory/mcp/register` carries the Zod input schemas, the
+`@neo4j-labs/nams/mcp/register` carries the Zod input schemas, the
 read/write annotations, the dispatch to `MemoryClient`, and the `isError: true`
 convention on failure — so this example is ~100 lines of policy rather than a
 reimplementation. Swap `registerMemoryTools` for `createMemoryTools()` +
-`handleMemoryToolCall()` from `@neo4j-labs/agent-memory/mcp` if you are on the
+`handleMemoryToolCall()` from `@neo4j-labs/nams/mcp` if you are on the
 low-level `Server` API and want JSON Schema instead.
 
 ## Test it

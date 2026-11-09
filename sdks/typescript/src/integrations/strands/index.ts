@@ -1,7 +1,7 @@
 /**
  * Strands Agents integration. Split across modules by construct; this file
  * is the only public entry point and the tsup entry target, so the
- * `@neo4j-labs/agent-memory/integrations/strands` specifier is unchanged.
+ * `@neo4j-labs/nams/integrations/strands` specifier is unchanged.
  */
 export type { StrandsIntegrationOptions } from "./internal.js";
 export {

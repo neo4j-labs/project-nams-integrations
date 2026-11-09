@@ -13,7 +13,7 @@
  * exercise it directly.
  */
 
-import type { MemoryClient } from "@neo4j-labs/agent-memory";
+import type { MemoryClient } from "@neo4j-labs/nams";
 import { memoryClient } from "./deps.js";
 import { peekConversation } from "./memory-session.js";
 

@@ -11,7 +11,7 @@
   "dependencies": {
     "@mastra/core": "^1.66",
     "@mastra/memory": "^1.30",
-    "@neo4j-labs/agent-memory": "file:../.."
+    "@neo4j-labs/nams": "file:../.."
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

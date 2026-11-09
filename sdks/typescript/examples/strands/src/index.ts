@@ -24,11 +24,11 @@
  */
 
 import { Agent, tool, type ContentBlock } from "@strands-agents/sdk";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import {
   connectMemoryToAgent,
   isSyntheticStrandsMessage,
-} from "@neo4j-labs/agent-memory/integrations/strands";
+} from "@neo4j-labs/nams/integrations/strands";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { ensureSnapshotSafeMessages } from "./snapshot-compat.js";

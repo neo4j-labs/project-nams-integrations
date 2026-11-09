@@ -13,7 +13,7 @@
  * shopper and filters them on read, and why the tests can prove the filter works.
  */
 
-import type { Transport } from "@neo4j-labs/agent-memory";
+import type { Transport } from "@neo4j-labs/nams";
 
 interface StoredMessage {
   id: string;

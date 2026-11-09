@@ -9,7 +9,7 @@ import {
   type ToolSet,
 } from 'ai';
 import { z } from 'zod';
-import type { MemoryClient } from '@neo4j-labs/agent-memory';
+import type { MemoryClient } from '@neo4j-labs/nams';
 import {
   makeClient,
   getLogger,

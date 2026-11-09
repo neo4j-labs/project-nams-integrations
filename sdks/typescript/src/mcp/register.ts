@@ -9,8 +9,8 @@
  * ```ts
  * import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
  * import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
- * import { MemoryClient, VERSION } from "@neo4j-labs/agent-memory";
- * import { registerMemoryTools } from "@neo4j-labs/agent-memory/mcp/register";
+ * import { MemoryClient, VERSION } from "@neo4j-labs/nams";
+ * import { registerMemoryTools } from "@neo4j-labs/nams/mcp/register";
  *
  * const memory = new MemoryClient({ apiKey: process.env.MEMORY_API_KEY! });
  * const server = new McpServer({ name: "my-memory-server", version: VERSION });

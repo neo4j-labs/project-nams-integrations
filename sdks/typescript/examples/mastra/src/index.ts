@@ -22,8 +22,8 @@
 
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
-import { Neo4jMastraMemory } from "@neo4j-labs/agent-memory/integrations/mastra";
+import { MemoryClient } from "@neo4j-labs/nams";
+import { Neo4jMastraMemory } from "@neo4j-labs/nams/integrations/mastra";
 import { pathToFileURL } from "node:url";
 import { toMastraMessages } from "./nams-threads.js";
 

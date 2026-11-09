@@ -11,7 +11,7 @@
   "dependencies": {
     "@langchain/core": "^1.2",
     "@langchain/openai": "^1.5",
-    "@neo4j-labs/agent-memory": "file:../..",
+    "@neo4j-labs/nams": "file:../..",
     "langchain": "^1.5",
     "zod": "^4.6"
   },

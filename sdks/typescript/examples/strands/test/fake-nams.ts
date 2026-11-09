@@ -12,7 +12,7 @@
  * `waitForExtraction()` stops being awaited.
  */
 
-import type { Transport } from "@neo4j-labs/agent-memory";
+import type { Transport } from "@neo4j-labs/nams";
 
 interface StoredMessage {
   id: string;

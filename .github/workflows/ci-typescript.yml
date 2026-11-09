@@ -4,27 +4,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'typescript/**'
+      - 'sdks/typescript/**'
       - '.github/workflows/ci-typescript.yml'
-      - 'docs/modules/ROOT/pages/tutorials/*typescript.adoc'
-      - 'docs/modules/ROOT/partials/typescript-tutorial*.adoc'
-      - 'docs/modules/ROOT/pages/how-to/typescript/**'
-      - 'docs/modules/ROOT/pages/reference/typescript-api.adoc'
-      - 'docs/modules/ROOT/pages/reference/nams-ai-provider.adoc'
-      - 'docs/modules/ROOT/pages/explanation/nams-ai-provider-retrieval.adoc'
-      - 'docs/modules/ROOT/pages/sdks/typescript.adoc'
   pull_request:
     branches: [main]
     paths:
-      - 'typescript/**'
+      - 'sdks/typescript/**'
       - '.github/workflows/ci-typescript.yml'
-      - 'docs/modules/ROOT/pages/tutorials/*typescript.adoc'
-      - 'docs/modules/ROOT/partials/typescript-tutorial*.adoc'
-      - 'docs/modules/ROOT/pages/how-to/typescript/**'
-      - 'docs/modules/ROOT/pages/reference/typescript-api.adoc'
-      - 'docs/modules/ROOT/pages/reference/nams-ai-provider.adoc'
-      - 'docs/modules/ROOT/pages/explanation/nams-ai-provider-retrieval.adoc'
-      - 'docs/modules/ROOT/pages/sdks/typescript.adoc'
 
 permissions:
   contents: read
@@ -39,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: typescript
+        working-directory: sdks/typescript
     strategy:
       fail-fast: false
       matrix:
@@ -52,7 +38,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: 'npm'
-          cache-dependency-path: typescript/package-lock.json
+          cache-dependency-path: sdks/typescript/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -72,9 +58,9 @@ jobs:
       - name: Verify packed artifact
         run: npm pack --dry-run
 
-  # Every directory under typescript/examples/ is type-checked, tested and (where
+  # Every directory under sdks/typescript/examples/ is type-checked, tested and (where
   # it has a build script) built against the freshly built SDK, so API drift
-  # fails the PR that introduces it. Mirrored locally by `make ts-test-examples`.
+  # fails the PR that introduces it.
   #
   # Most examples use Node 24; maintained tutorials also exercise their Node 22 floor.
   type-check-examples:
@@ -113,10 +99,10 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: 'npm'
-          cache-dependency-path: typescript/package-lock.json
+          cache-dependency-path: sdks/typescript/package-lock.json
 
-      - name: 'Build SDK (populates typescript/dist for file: deps)'
-        working-directory: typescript
+      - name: 'Build SDK (populates sdks/typescript/dist for file: deps)'
+        working-directory: sdks/typescript
         run: |
           npm ci
           npm run build
@@ -126,7 +112,7 @@ jobs:
       # nextjs-memory-chat) need its dist/, which is gitignored. Build it
       # before installing any example whose package.json links the package.
       - name: 'Build vercel-ai-provider package (populates dist for examples that link it)'
-        working-directory: typescript
+        working-directory: sdks/typescript
         env:
           EXAMPLE: ${{ matrix.example }}
         run: |
@@ -139,11 +125,11 @@ jobs:
           fi
 
       # `npm ci` where the example commits a lockfile, `npm install` otherwise.
-      # See the lockfile policy in typescript/examples/README.md: a committed
+      # See the lockfile policy in sdks/typescript/examples/README.md: a committed
       # lockfile buys reproducibility, a floating example acts as a drift
       # detector against its frameworks' latest releases.
       - name: Install example dependencies
-        working-directory: typescript/examples/${{ matrix.example }}
+        working-directory: sdks/typescript/examples/${{ matrix.example }}
         run: |
           if [ -f package-lock.json ]; then
             npm ci
@@ -153,17 +139,17 @@ jobs:
           fi
 
       - name: Type-check example
-        working-directory: typescript/examples/${{ matrix.example }}
+        working-directory: sdks/typescript/examples/${{ matrix.example }}
         run: npx tsc --noEmit
 
       # All ten ship an offline vitest suite.
       - name: Test example
-        working-directory: typescript/examples/${{ matrix.example }}
+        working-directory: sdks/typescript/examples/${{ matrix.example }}
         run: npm test --if-present
 
       # Builds the Next.js flagship and the Workers bundle; a no-op elsewhere.
       - name: Build example
-        working-directory: typescript/examples/${{ matrix.example }}
+        working-directory: sdks/typescript/examples/${{ matrix.example }}
         run: npm run build --if-present
 
   vercel-ai-provider:
@@ -171,7 +157,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: typescript/packages/vercel-ai-provider
+        working-directory: sdks/typescript/packages/vercel-ai-provider
     strategy:
       fail-fast: false
       matrix:
@@ -184,13 +170,13 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: 'npm'
-          cache-dependency-path: typescript/packages/vercel-ai-provider/package-lock.json
+          cache-dependency-path: sdks/typescript/packages/vercel-ai-provider/package-lock.json
 
       # The package's devDependency on @neo4j-labs/agent-memory is a file:../..
       # link, so type-check and build resolve the checkout's dist — build it
       # first, exactly as the examples job does.
-      - name: 'Build SDK (populates typescript/dist for the file: dep)'
-        working-directory: typescript
+      - name: 'Build SDK (populates sdks/typescript/dist for the file: dep)'
+        working-directory: sdks/typescript
         run: |
           npm ci
           npm run build

@@ -1,15 +1,14 @@
 name: Publish TypeScript API docs
 
-# Generates TypeDoc and deploys to GitHub Pages on every push to main
-# and on tag pushes. The deployed site lives at
-# https://neo4j-labs.github.io/agent-memory-tck/typescript/
+# Generates TypeDoc for sdks/typescript and deploys it to this repository's
+# GitHub Pages site, under typescript/, on every push to main that changes it.
 on:
   push:
     branches: [main]
     paths:
-      - "clients/typescript/src/**"
-      - "clients/typescript/typedoc.json"
-      - "clients/typescript/package.json"
+      - "sdks/typescript/src/**"
+      - "sdks/typescript/typedoc.json"
+      - "sdks/typescript/package.json"
       - ".github/workflows/ts-typedoc.yml"
   workflow_dispatch:
 
@@ -27,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: clients/typescript
+        working-directory: sdks/typescript
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

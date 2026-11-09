@@ -1,7 +1,8 @@
 name: Client Tests
 
 # Per-client unit + integration tests and e2e tests (gated on
-# the MEMORY_API_KEY repo secret) for the six language SDKs.
+# the MEMORY_API_KEY repo secret) for the Python, Java, Go, C# and R SDKs.
+# The TypeScript SDK runs in ci-typescript.yml and e2e-typescript.yml.
 #
 # Forks and PRs without secret access still pass: every e2e test skips
 # gracefully when MEMORY_API_KEY is empty.
@@ -12,7 +13,11 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'clients/**'
+      - 'sdks/python/**'
+      - 'sdks/go/**'
+      - 'sdks/csharp/**'
+      - 'sdks/rlang/**'
+      - 'sdks/java/**'
 
 # Test jobs only need repository contents. The change detector gets
 # pull-request read access to list changed files.
@@ -45,7 +50,6 @@ jobs:
       pull-requests: read
     outputs:
       python: ${{ steps.filter.outputs.python }}
-      typescript: ${{ steps.filter.outputs.typescript }}
       java: ${{ steps.filter.outputs.java }}
       go: ${{ steps.filter.outputs.go }}
       csharp: ${{ steps.filter.outputs.csharp }}
@@ -57,17 +61,15 @@ jobs:
         with:
           filters: |
             python:
-              - 'clients/python/**'
-            typescript:
-              - 'clients/typescript/**'
+              - 'sdks/python/**'
             java:
-              - 'clients/java/**'
+              - 'sdks/java/**'
             go:
-              - 'clients/go/**'
+              - 'sdks/go/**'
             csharp:
-              - 'clients/csharp/**'
+              - 'sdks/csharp/**'
             rlang:
-              - 'clients/rlang/**'
+              - 'sdks/rlang/**'
 
   # ---------------- Python ----------------
   python-tests:
@@ -81,66 +83,27 @@ jobs:
       - name: Set up Python
         run: uv python install 3.12
       - name: Install Python client + dev deps
-        # uv sync creates a managed .venv at clients/python/.venv. We avoid
+        # uv sync creates a managed .venv at sdks/python/.venv. We avoid
         # `--system` because Ubuntu 24's Python 3.12 is marked PEP-668
         # externally-managed.
         run: |
-          cd clients/python
+          cd sdks/python
           uv sync --extra dev
       - name: Unit tests
         run: |
-          cd clients/python
+          cd sdks/python
           uv run pytest -m unit -v
       - name: Integration tests
         run: |
-          cd clients/python
+          cd sdks/python
           uv run pytest -m integration -v
       - name: E2E tests (skipped if MEMORY_API_KEY unset)
         env:
           MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
           MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
         run: |
-          cd clients/python
+          cd sdks/python
           uv run pytest -m e2e -v
-
-  # ---------------- TypeScript ----------------
-  typescript-tests:
-    needs: [changes, prepare-e2e-workspace]
-    if: github.event_name == 'push' || needs.changes.outputs.typescript == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Install
-        run: |
-          cd clients/typescript
-          npm install
-      - name: Verify package version sync
-        run: |
-          cd clients/typescript
-          npm run check:version
-      - name: Type check
-        run: |
-          cd clients/typescript
-          npx tsc --noEmit
-      - name: Unit tests
-        run: |
-          cd clients/typescript
-          npm run test:unit
-      - name: Integration tests
-        run: |
-          cd clients/typescript
-          npm run test:integration
-      - name: E2E tests (skipped if MEMORY_API_KEY unset)
-        env:
-          MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
-          MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
-        run: |
-          cd clients/typescript
-          npm run test:e2e
 
   # ---------------- Java ----------------
   java-tests:
@@ -149,7 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: clients/java
+        working-directory: sdks/java
     steps:
       - uses: actions/checkout@v4
       - name: Set up Java
@@ -158,7 +121,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-          cache-dependency-path: clients/java/**/pom.xml
+          cache-dependency-path: sdks/java/**/pom.xml
       - name: Unit tests
         run: mvn clean test
       - name: Verify (if MEMORY_API_KEY is set)
@@ -178,7 +141,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: clients/java
+        working-directory: sdks/java
     steps:
       - uses: actions/checkout@v4
       - name: Set up Java
@@ -187,7 +150,7 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-          cache-dependency-path: clients/java/**/pom.xml
+          cache-dependency-path: sdks/java/**/pom.xml
       - name: Test examples and dependencies
         run: mvn -B -Pexamples clean test
 
@@ -204,18 +167,18 @@ jobs:
           go-version: '1.22'
       - name: Vet
         run: |
-          cd clients/go
+          cd sdks/go
           go vet ./memory/
       - name: Unit + integration tests (default tags)
         run: |
-          cd clients/go
+          cd sdks/go
           go test -count=1 -v ./memory/
       - name: E2E tests (skipped if MEMORY_API_KEY unset)
         env:
           MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
           MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
         run: |
-          cd clients/go
+          cd sdks/go
           # `-tags=e2e` enables the e2e_hosted_test.go file. Tests inside
           # call t.Skip() when MEMORY_API_KEY is empty.
           go test -count=1 -tags=e2e -v -run TestE2E ./memory/
@@ -232,19 +195,19 @@ jobs:
         with:
           dotnet-version: '8.0'
       - name: Restore
-        run: dotnet restore clients/csharp/Neo4j.AgentMemory.sln
+        run: dotnet restore sdks/csharp/Neo4j.AgentMemory.sln
       - name: Build
-        run: dotnet build clients/csharp/Neo4j.AgentMemory.sln --no-restore
+        run: dotnet build sdks/csharp/Neo4j.AgentMemory.sln --no-restore
       - name: Unit + integration tests
         run: |
-          dotnet test clients/csharp/tests/Neo4j.AgentMemory.Tests/ \
+          dotnet test sdks/csharp/tests/Neo4j.AgentMemory.Tests/ \
             --no-build --filter "Category!=E2E"
       - name: E2E tests (skipped if MEMORY_API_KEY unset)
         env:
           MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
           MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
         run: |
-          dotnet test clients/csharp/tests/Neo4j.AgentMemory.Tests/ \
+          dotnet test sdks/csharp/tests/Neo4j.AgentMemory.Tests/ \
             --no-build --filter "Category=E2E"
 
   # ---------------- R ----------------
@@ -272,7 +235,7 @@ jobs:
         # Suggests but is required by the test runner.
         uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          working-directory: clients/rlang/neo4j.memory
+          working-directory: sdks/rlang/neo4j.memory
           extra-packages: |
             any::testthat
             any::httr2
@@ -288,7 +251,7 @@ jobs:
           "
       - name: Unit tests (skip e2e + bridge integration when no servers)
         run: |
-          cd clients/rlang/neo4j.memory
+          cd sdks/rlang/neo4j.memory
           Rscript -e "
             library(R6); library(httr2); library(jsonlite); library(testthat)
             for (f in list.files('R', full.names = TRUE)) source(f)
@@ -302,7 +265,7 @@ jobs:
           MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
           MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
         run: |
-          cd clients/rlang/neo4j.memory
+          cd sdks/rlang/neo4j.memory
           Rscript -e "
             library(R6); library(httr2); library(jsonlite); library(testthat)
             for (f in list.files('R', full.names = TRUE)) source(f)

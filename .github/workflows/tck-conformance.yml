@@ -2,7 +2,7 @@ name: TCK Conformance (Published Package)
 
 # Runs the agent-memory-tck Bronze conformance suite against the
 # *published* @neo4j-labs/agent-memory npm package. Distinct from the
-# opt-in in-tree typescript/test/tck/ suite (`npm run test:tck`), which
+# opt-in in-tree sdks/typescript/test/tck/ suite (`npm run test:tck`), which
 # ci-typescript.yml does not run — this verifies what users actually install.
 #
 # Activated only after the TCK-side companion PR lands and
@@ -23,6 +23,10 @@ permissions:
   contents: read
   issues: write
 
+env:
+  TCK_REPOSITORY: neo4j-labs/agent-memory-tck
+  TCK_REF: b8aa523f038a407f1008ddf724cc5a0618dded0f
+
 jobs:
   bronze:
     runs-on: ubuntu-latest
@@ -32,8 +36,10 @@ jobs:
       - name: Checkout TCK
         uses: actions/checkout@v7
         with:
-          repository: neo4j-labs/agent-memory-tck
+          repository: ${{ env.TCK_REPOSITORY }}
+          ref: ${{ env.TCK_REF }}
           path: tck
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@v4

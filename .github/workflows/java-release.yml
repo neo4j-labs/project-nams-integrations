@@ -1,17 +1,12 @@
 name: Release Java client
 
-# Releases org.neo4j:agent-memory-client as a GitHub Release whenever a merge
-# to main changes the client's main sources (clients/java ADR 0027). The
-# `revision` property in clients/java/pom.xml owns the version.
+# Releases org.neo4j:agent-memory-client as a GitHub Release when run by hand
+# on main. The `revision` property in sdks/java/pom.xml owns the version.
 # maven-release-plugin tags the released commit java-vX.Y.Z and commits the
 # next patch SNAPSHOT to main; JReleaser creates the GitHub Release from the
-# tag (clients/java/memory-client/pom.xml, `release` profile). Maven Central
+# tag (sdks/java/memory-client/pom.xml, `release` profile). Maven Central
 # publication happens outside this repository.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'clients/java/memory-client/src/main/**'
   workflow_dispatch:
 
 # Pushes the release and bump commits and the tag, and creates the release.
@@ -41,10 +36,10 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-          cache-dependency-path: clients/java/**/pom.xml
+          cache-dependency-path: sdks/java/**/pom.xml
 
       - name: Release
-        working-directory: clients/java
+        working-directory: sdks/java
         env:
           JRELEASER_GITHUB_TOKEN: ${{ github.token }}
         run: |

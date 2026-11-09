@@ -3,8 +3,7 @@ name: TypeScript E2E
 # Runs the TypeScript SDK's e2e suite (test/e2e/) against the live
 # NAMS hosted service.
 #
-# Mirrors nams-integration.yml on the Python side. Uses the same
-# MEMORY_API_KEY repo secret (set in repo Settings → Secrets and
+# Uses the MEMORY_API_KEY repo secret (set in repo Settings → Secrets and
 # variables → Actions). When the secret is absent (e.g. forks),
 # the workflow short-circuits cleanly to keep CI logs tidy — the
 # test files themselves also self-skip via `describe.skip` when
@@ -14,16 +13,14 @@ on:
   push:
     branches: [main]
     paths:
-      - 'typescript/**'
+      - 'sdks/typescript/**'
       - '.github/workflows/e2e-typescript.yml'
   pull_request:
     branches: [main]
     paths:
-      - 'typescript/**'
+      - 'sdks/typescript/**'
       - '.github/workflows/e2e-typescript.yml'
   schedule:
-    # 06:30 UTC — staggered 30 min after nams-integration.yml so the two
-    # don't hit the sandbox simultaneously.
     - cron: "30 6 * * *"
   workflow_dispatch:
 
@@ -38,7 +35,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: typescript
+        working-directory: sdks/typescript
     steps:
       - uses: actions/checkout@v7
 
@@ -47,7 +44,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: typescript/package-lock.json
+          cache-dependency-path: sdks/typescript/package-lock.json
 
       - name: Verify MEMORY_API_KEY is configured
         env:

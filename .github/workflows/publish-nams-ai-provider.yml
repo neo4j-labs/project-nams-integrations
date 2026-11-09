@@ -1,13 +1,11 @@
 name: Publish NAMS AI provider
 
 on:
-  push:
-    tags:
-      - "nams-ai-provider-v*"
+  workflow_dispatch:
 
 defaults:
   run:
-    working-directory: typescript/packages/vercel-ai-provider
+    working-directory: sdks/typescript/packages/vercel-ai-provider
 
 jobs:
   publish:
@@ -27,13 +25,13 @@ jobs:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
           cache: 'npm'
-          cache-dependency-path: typescript/packages/vercel-ai-provider/package-lock.json
+          cache-dependency-path: sdks/typescript/packages/vercel-ai-provider/package-lock.json
 
       # The package's devDependency on @neo4j-labs/agent-memory is a file:../..
       # link, so type-check and build resolve the checkout's dist — build it
       # first, exactly as ci-typescript.yml does.
-      - name: 'Build SDK (populates typescript/dist for the file: dep)'
-        working-directory: typescript
+      - name: 'Build SDK (populates sdks/typescript/dist for the file: dep)'
+        working-directory: sdks/typescript
         run: |
           npm ci
           npm run build

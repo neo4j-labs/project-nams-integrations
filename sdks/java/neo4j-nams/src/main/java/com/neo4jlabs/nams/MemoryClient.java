@@ -6,7 +6,9 @@ import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.MissingJsonCodecException;
+import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
+import com.neo4jlabs.nams.http.BridgeMemoryClient;
 import com.neo4jlabs.nams.http.HttpMemoryClient;
 import com.neo4jlabs.nams.reasoning.*;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
@@ -43,8 +45,14 @@ import java.util.concurrent.CompletableFuture;
  * confirm transport cancellation. The {@code await} helpers bound the
  * caller's wait without cancelling or completing the supplied future.
  *
- * <p>Authentication requires a Workspace API key bound to the target workspace.
- * Admin keys with an explicitly supplied workspace ID are not yet supported.
+ * <p>The configured {@link TransportMode} selects the wire protocol: the hosted
+ * REST API, or the TCK bridge protocol that conformance servers speak. On the
+ * bridge, a Conversation's UUID is the bridge session ID, and an operation with
+ * no bridge method completes exceptionally with {@link NotSupportedException}
+ * without sending a request.
+ *
+ * <p>The REST API requires a Workspace API key bound to the target workspace;
+ * the bridge needs no key. Admin keys with an explicitly supplied workspace ID are not yet supported.
  *
  * <p>The static {@code create} methods use the configured HTTP client,
  * or a new default JDK HTTP client when none is configured.
@@ -93,7 +101,7 @@ public interface MemoryClient {
     /**
      * Constructs a client with environment settings and a new default JDK HTTP client.
      * Equivalent to create(MemoryClientConfiguration.builder().build()).
-     * MEMORY_API_KEY is required.
+     * MEMORY_API_KEY is required for a REST endpoint and optional for a bridge endpoint.
      * MEMORY_ENDPOINT defaults to
      * https://memory.neo4jlabs.com/v1 when absent or blank.
      * Construction logs the base URL and makes no remote request.
@@ -110,6 +118,7 @@ public interface MemoryClient {
     /**
      * Constructs a client from validated configuration using the configured HTTP
      * client or transport, or the default JDK HTTP client when none is configured.
+     * The configuration's transport mode selects the REST or bridge client.
      * Logs the base URL without checking remote reachability or authentication.
      *
      * @param configuration immutable settings produced by the configuration builder
@@ -118,7 +127,10 @@ public interface MemoryClient {
      * @throws MissingJsonCodecException if neither Jackson 3 nor Jackson 2 is usable
      */
     static MemoryClient create(MemoryClientConfiguration configuration) {
-        return HttpMemoryClient.create(Objects.requireNonNull(configuration, "configuration"));
+        Objects.requireNonNull(configuration, "configuration");
+        return configuration.transportMode() == TransportMode.BRIDGE
+                ? BridgeMemoryClient.create(configuration)
+                : HttpMemoryClient.create(configuration);
     }
 
     /**
@@ -208,11 +220,13 @@ public interface MemoryClient {
 
     /**
      * Reads recent Messages using the hosted service's default limit of 50.
-     * The default HTTP adapter sends no explicit limit.
-     * Returns an immutable snapshot in the service's newest-first order.
+     * The client sends no explicit limit, so on the bridge the bridge chooses it.
+     * Returns an immutable snapshot in newest-first order.
      *
-     * <p>Preserves repeated Messages and performs no local sorting, reversal,
-     * deduplication, pagination, or remote-history trimming. An explicit
+     * <p>Preserves repeated Messages and performs no local sorting,
+     * deduplication, pagination, or remote-history trimming. On REST the
+     * service's order is kept; on the bridge the bridge's insertion order is
+     * reversed. An explicit
      * empty result succeeds; a missing or null required messages array in
      * an HTTP response fails the future with {@link ResponseDecodingException}.
      *
@@ -223,10 +237,11 @@ public interface MemoryClient {
 
     /**
      * Requests up to {@code limit} recent Messages from the Conversation.
-     * Returns an immutable snapshot in the service's newest-first order.
-     * Preserves the returned sequence without sorting, reversing,
-     * deduplicating, paginating, or locally truncating it.
-     * Reading does not trim remote history.
+     * Returns an immutable snapshot in newest-first order, without sorting,
+     * deduplicating, paginating, or locally truncating it. On REST the
+     * service's order is kept; on the bridge the bridge's insertion order is
+     * reversed, and the bridge chooses which Messages the limit keeps: the
+     * TCK reference bridge keeps the oldest. Reading does not trim remote history.
      *
      * <p>An explicit empty result succeeds; a missing or null required
      * messages array in an HTTP response fails the future with
@@ -264,8 +279,12 @@ public interface MemoryClient {
 
     /**
      * Records a Tool Call belonging to the identified Reasoning Step.
-     * Input and optional output are opaque strings; they are not parsed
-     * as JSON. Recording the Tool Call does not execute the tool.
+     * Input and optional output are opaque strings that REST does not parse
+     * as JSON. The bridge sends them as JSON, so there the input must be a JSON
+     * object and the output JSON, or the future fails with
+     * {@link MemoryClientException} before a request is sent; the returned
+     * payloads are the bridge's JSON, re-encoded. Recording the Tool Call does
+     * not execute the tool.
      *
      * @param stepId the Reasoning Step that owns the Tool Call
      * @param call the tool name, payloads, status, and optional duration

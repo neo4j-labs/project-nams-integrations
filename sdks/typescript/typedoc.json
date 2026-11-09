@@ -10,7 +10,7 @@
     "src/integrations/strands/index.ts",
     "src/testing.ts"
   ],
-  "out": "../docs/modules/ROOT/attachments/api/typescript",
+  "out": "docs-api",
   "name": "@neo4j-labs/agent-memory",
   "includeVersion": false,
   "excludePrivate": true,

@@ -36,6 +36,6 @@ For logging configuration, severity, or events: [application-owned JDK logging (
 
 ## Verification and delivery
 
-For client changes, run `mvn -f clients/java/pom.xml -pl memory-client -am test` from the repository root.
+For client changes, run `mvn -f sdks/java/pom.xml -pl memory-client -am test` from the repository root.
 
 For hosted verification or source delivery, follow [README.md](README.md#dependency-and-source-delivery); report skipped hosted checks separately from passing tests.

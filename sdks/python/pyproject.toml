@@ -22,8 +22,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/neo4j-labs/agent-memory-tck"
-Repository = "https://github.com/neo4j-labs/agent-memory-tck"
+Homepage = "https://github.com/neo4j-labs/project-nams-integrations"
+Repository = "https://github.com/neo4j-labs/project-nams-integrations"
 
 [build-system]
 requires = ["hatchling"]

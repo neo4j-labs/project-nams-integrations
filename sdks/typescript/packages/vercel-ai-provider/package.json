@@ -15,11 +15,11 @@
     "langchain",
     "llm"
   ],
-  "homepage": "https://github.com/neo4j-labs/agent-memory/tree/main/typescript/packages/vercel-ai-provider",
+  "homepage": "https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/packages/vercel-ai-provider",
   "repository": {
     "type": "git",
-    "url": "https://github.com/neo4j-labs/agent-memory.git",
-    "directory": "typescript/packages/vercel-ai-provider"
+    "url": "https://github.com/neo4j-labs/project-nams-integrations.git",
+    "directory": "sdks/typescript/packages/vercel-ai-provider"
   },
   "license": "Apache-2.0",
   "sideEffects": false,

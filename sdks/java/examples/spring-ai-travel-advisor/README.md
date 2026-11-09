@@ -69,7 +69,7 @@ This application uses the locally installed `org.neo4j:agent-memory-client:0.1.0
 git clone https://github.com/kubamarchwicki/agent-memory-tck.git
 cd agent-memory-tck
 git checkout 1b6d3e036c85e1e52790f8130cf32ee42b926902
-mvn -f clients/java/pom.xml -pl memory-client -am clean install
+mvn -f sdks/java/pom.xml -pl memory-client -am clean install
 ```
 
 `NamsConfiguration` builds the memory client with Boot's auto-configured `RestClient.Builder` and managed `applicationTaskExecutor`. The `spring-boot-starter-restclient` dependency enables Boot's default HTTP configuration, including request factory selection and HTTP client customizers, SSL settings, and observations. Blocking memory exchanges run on the application executor. See the [client's Spring integration documentation](https://github.com/kubamarchwicki/agent-memory-tck/blob/1b6d3e036c85e1e52790f8130cf32ee42b926902/clients/java/README.md#using-a-spring-restclient).

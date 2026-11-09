@@ -14,7 +14,7 @@ flowchart LR
 
 ## Build and run
 
-Install JDK 25. From `clients/java`, build this example and the memory client together:
+Install JDK 25. From `sdks/java`, build this example and the memory client together:
 
 ```bash
 mvn -Pexamples -pl examples/langchain4j-travel-advisor -am clean package -DskipTests

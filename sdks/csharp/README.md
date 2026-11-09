@@ -67,7 +67,7 @@ uv run pytest -m bronze --bridge-url http://localhost:3001 -v
 ## Project Structure
 
 ```
-clients/csharp/
+sdks/csharp/
 ├── src/Neo4j.AgentMemory/           # Core library
 │   ├── MemoryClient.cs              # Root client composing sub-clients
 │   ├── Transport/                   # ITransport + HttpTransport

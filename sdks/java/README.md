@@ -293,7 +293,7 @@ event=operation.completed operation=getConversation callId=8 outcome=failure dur
 
 The default Maven reactor builds the client and conformance modules on Java 17.
 The travel advisor examples require JDK 25 and are included through the opt-in
-`examples` profile. From `clients/java`, run:
+`examples` profile. From `sdks/java`, run:
 
 ```sh
 mvn -Pexamples clean test
@@ -311,11 +311,11 @@ separate Java 25 job. Release and TCK builds use the default reactor.
 
 ## Releasing
 
-A merge to `main` touching `clients/java/memory-client/src/main` runs
+A merge to `main` touching `sdks/java/memory-client/src/main` runs
 [Release Java client](../../.github/workflows/java-release.yml), which runs
-`mvn release:prepare release:perform` in `clients/java`. The
+`mvn release:prepare release:perform` in `sdks/java`. The
 [maven-release-plugin](https://maven.apache.org/maven-release/maven-release-plugin/)
-reads `<revision>` from `clients/java/pom.xml`, removes `-SNAPSHOT`, and verifies
+reads `<revision>` from `sdks/java/pom.xml`, removes `-SNAPSHOT`, and verifies
 the build with Java 17. Starting from `0.1.0-SNAPSHOT`, it commits
 `chore(java): release java-v0.1.0` and tags it with the annotated tag
 `java-v0.1.0`. It then commits `chore(java): prepare for next development
@@ -337,14 +337,14 @@ and attaches five assets:
 
 Download all the assets into one directory and run
 `sha256sum -c SHA256SUMS.sha256` there. Release notes contain one line
-`- <subject> (<short sha>)` for each non-merge commit touching `clients/java`
+`- <subject> (<short sha>)` for each non-merge commit touching `sdks/java`
 since the previous `java-v*` tag, excluding the release and bump commits. The
 parent `org.neo4j:agent-memory-java` and `org.neo4j:agent-memory-conformance`
 are never released. Maven Central publication and signing happen outside this
 repository.
 
 For a minor or major release, open a pull request setting `<revision>` in
-`clients/java/pom.xml`, for example to `0.2.0-SNAPSHOT` or `1.0.0-SNAPSHOT`.
+`sdks/java/pom.xml`, for example to `0.2.0-SNAPSHOT` or `1.0.0-SNAPSHOT`.
 The next qualifying source merge releases that version. Tests, dependencies,
 build configuration, and documentation alone do not trigger a release. To ship
 those changes without a source change, run **Release Java client** from the
@@ -355,11 +355,11 @@ no extra flags:
 
 ```sh
 git switch --detach java-v0.1.0
-mvn -f clients/java/pom.xml verify
+mvn -f sdks/java/pom.xml verify
 ```
 
-The three jars are under `clients/java/memory-client/target`; the flattened POM
-is `clients/java/memory-client/target/.flattened-pom.xml`. Hosted integration
+The three jars are under `sdks/java/memory-client/target`; the flattened POM
+is `sdks/java/memory-client/target/.flattened-pom.xml`. Hosted integration
 tests skip without `MEMORY_API_KEY`. See [Recovery](#recovery) for interrupted
 runs and [ADR 0027](docs/adr/0027-release-from-the-pom-revision.md) for the version
 and publication decisions.
@@ -380,7 +380,7 @@ and publication decisions.
 
   ```sh
   git switch --detach java-vX.Y.Z
-  JRELEASER_GITHUB_TOKEN=<token> mvn -f clients/java/pom.xml -B -Prelease package -DskipTests
+  JRELEASER_GITHUB_TOKEN=<token> mvn -f sdks/java/pom.xml -B -Prelease package -DskipTests
   ```
 
   If a partial release was created, delete it on GitHub first.

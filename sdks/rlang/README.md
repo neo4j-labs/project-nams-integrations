@@ -9,10 +9,10 @@ R client for neo4j-agent-memory, providing short-term, long-term, and reasoning 
 install.packages(c("httr2", "R6", "jsonlite"))
 
 # Install from source (from repo root)
-install.packages("clients/rlang/neo4j.memory", repos = NULL, type = "source")
+install.packages("sdks/rlang/neo4j.memory", repos = NULL, type = "source")
 
 # Or using devtools
-devtools::install("clients/rlang/neo4j.memory")
+devtools::install("sdks/rlang/neo4j.memory")
 ```
 
 ## Usage
@@ -47,8 +47,8 @@ The conformance server bridges the Python TCK test suite to the R client via HTT
 # Prerequisites
 install.packages(c("plumber", "httr2", "R6", "jsonlite"))
 
-# Start the server (from clients/rlang/conformance/)
-cd clients/rlang/conformance
+# Start the server (from sdks/rlang/conformance/)
+cd sdks/rlang/conformance
 MEMORY_ENDPOINT=http://localhost:3001 Rscript server.R
 ```
 
@@ -56,7 +56,7 @@ MEMORY_ENDPOINT=http://localhost:3001 Rscript server.R
 
 ```bash
 # Start Neo4j and the bridge server first, then:
-cd clients/rlang/conformance
+cd sdks/rlang/conformance
 MEMORY_ENDPOINT=http://localhost:3001 Rscript server.R
 
 # In another terminal, run TCK tests against the R conformance server:

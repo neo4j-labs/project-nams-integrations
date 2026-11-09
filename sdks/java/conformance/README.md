@@ -14,7 +14,7 @@ make conformance-java
 The equivalent launch command is:
 
 ```sh
-mvn -f clients/java/pom.xml -q -pl conformance -am compile exec:java
+mvn -f sdks/java/pom.xml -q -pl conformance -am compile exec:java
 ```
 
 For a local Neo4j TCK run, start `tck.bridge.reference_server` on port 3001,

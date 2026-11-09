@@ -9,7 +9,7 @@ An operation of the TCK bridge protocol, named after the TCK adapter method it c
 _Avoid_: Endpoint, route
 
 **Session**:
-A caller-chosen name under which the TCK groups messages. It is bound to at most one Conversation at a time; clearing a Session ends that binding, and its next message starts a new Conversation.
+A caller-chosen name under which the TCK groups messages. It is bound to one Conversation, whose UUID is derived from the name and is the bridge session ID; clearing a Session deletes that Conversation, and its next message starts it again.
 _Avoid_: Conversation (a Session is a name, not the persisted container it is bound to)
 
 **Trace**:
@@ -19,8 +19,5 @@ _Avoid_: Reasoning Trace (the client's history of one Conversation's Reasoning S
 ## Progress
 
 **Client Gap**:
-A Bridge Method the hosted service can honour but the Java client, through the conformance server, does not yet carry. Closing it is planned client or translation work.
-
-**Service Gap**:
-A Bridge Method with no hosted equivalent. The Java client cannot close it; it lifts only when the service changes.
-_Avoid_: Unsupported (it hides whether the client or the service is missing)
+A Bridge Method, or a value inside one, that the Java client cannot carry yet. The server answers it with HTTP 501 naming the gap, and the TCK reports the scenario as failed.
+_Avoid_: Unsupported (it hides that the gap is in the client)

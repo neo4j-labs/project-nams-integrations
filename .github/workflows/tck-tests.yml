@@ -339,16 +339,28 @@ jobs:
         env:
           MEMORY_ENDPOINT: http://localhost:3001
           TCK_BRIDGE_PORT: '3002'
-          TCK_PROXY_REFERENCE: 'true'
         run: |
-          mvn -f sdks/java/pom.xml -q -pl conformance -am compile exec:java &
-          for i in $(seq 1 120); do curl -s -X POST http://localhost:3002/setup > /dev/null 2>&1 && break || sleep 1; done
+          mvn -f sdks/java/pom.xml -q -pl conformance -am compile exec:java > /tmp/java-conformance.log 2>&1 &
+          for _ in $(seq 1 120); do
+            if curl -s -X POST http://localhost:3002/setup > /dev/null 2>&1; then
+              echo "Java conformance server ready on port 3002"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Java conformance server did not start within 120s. Logs:"
+          cat /tmp/java-conformance.log
+          exit 1
 
       - name: Run TCK Bronze via Java bridge
         working-directory: tck
         run: |
           uv run pytest -m bronze \
             --bridge-url http://localhost:3002 -v
+
+      - name: Show Java conformance server log
+        if: always()
+        run: cat /tmp/java-conformance.log
 
   go-conformance:
     runs-on: ubuntu-latest

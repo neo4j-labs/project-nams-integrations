@@ -12,7 +12,7 @@ import java.time.Duration;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 
-/** Runs the public bridge against a test-owned service endpoint. */
+/** Runs the public bridge against a test-owned upstream bridge. */
 final class BridgeProcess implements AutoCloseable {
     private final HttpClient http = HttpClient.newHttpClient();
     private final URI uri;
@@ -26,9 +26,7 @@ final class BridgeProcess implements AutoCloseable {
         uri = URI.create("http://127.0.0.1:" + port);
         var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-cp", System.getProperty("java.class.path"), ConformanceServer.class.getName());
-        // CI exports proxy mode for the conformance job; the bridge under test must run the client.
-        builder.environment().remove("TCK_PROXY_REFERENCE");
-        builder.environment().put("MEMORY_API_KEY", "test-key");
+        builder.environment().remove("MEMORY_API_KEY");
         builder.environment().put("MEMORY_ENDPOINT", endpoint);
         builder.environment().put("TCK_BRIDGE_PORT", Integer.toString(port));
         process = builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();

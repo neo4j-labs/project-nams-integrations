@@ -29,10 +29,6 @@ export(parse_agent_step_explanation)
 export(parse_tool_call)
 export(parse_tool_stats)
 
-export(mcp_tools)
-export(mcp_dispatch)
-export(register_memory_tools)
-
 import(R6)
 importFrom(httr2, request)
 importFrom(httr2, req_method)

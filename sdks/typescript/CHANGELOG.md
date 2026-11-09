@@ -15,6 +15,13 @@ appear in minor versions with a callout in this file.
   `@neo4j-labs/agent-memory` up to 0.6.0. Every subpath export keeps its
   path under the new name, for example `@neo4j-labs/nams/integrations/mastra`.
   The default `User-Agent` header starts with `@neo4j-labs/nams/`.
+- **The `@neo4j-labs/nams/mcp` and `@neo4j-labs/nams/mcp/register` subpaths
+  are removed.** They gave an application's own LLM a copy of 12 memory tools
+  (`createMemoryTools`, `handleMemoryToolCall`, `registerMemoryTools`, and the
+  helpers and types around them), with inputs that differ from the hosted
+  tools. Connect agents to the hosted NAMS MCP server at
+  `https://memory.neo4jlabs.com/mcp` instead. `@modelcontextprotocol/sdk` and
+  `zod` are no longer peer dependencies, and `examples/mcp` is removed.
 
 ## 0.6.0 — 2026-10-22
 

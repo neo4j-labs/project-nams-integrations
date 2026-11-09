@@ -16,6 +16,21 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
   return JSON.parse(text) as Record<string, unknown>;
 }
 
+// Values under these keys are the caller's own data, so their keys keep their casing.
+const CALLER_DATA_KEYS = new Set(["metadata", "properties", "arguments", "result"]);
+
+/** The client returns camelCase results; the bridge protocol answers in snake_case. */
+function toWire(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(toWire);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, v]) => [
+      key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`),
+      CALLER_DATA_KEYS.has(key) ? v : toWire(v),
+    ]),
+  );
+}
+
 function jsonResponse(res: ServerResponse, data: unknown, status = 200): void {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(data));
@@ -266,7 +281,7 @@ export function createBridgeServer(client: MemoryClient): Server {
       const body = await readBody(req);
       const result = await handler(body);
       if (result === undefined) noContent(res);
-      else jsonResponse(res, result);
+      else jsonResponse(res, toWire(result));
     } catch (error) {
       // The conformance server is a dev-only tool: log the full error
       // (including any stack) to stderr where the operator can read it, but

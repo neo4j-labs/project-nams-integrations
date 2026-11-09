@@ -87,6 +87,18 @@ describe("conformance server results", () => {
   });
 });
 
+describe("conformance server arguments", () => {
+  it("search_messages passes threshold through as the TCK sent it", async () => {
+    const { calls, client } = upstream({ search_messages: [] });
+    const base = await serve(client);
+
+    await call(base, "search_messages", { query: "Python", threshold: 0 });
+    await call(base, "search_messages", { query: "Python" });
+
+    expect(calls.map((c) => c.params["threshold"])).toEqual([0, undefined]);
+  });
+});
+
 describe("conformance server lifecycle", () => {
   it("clear_all_data asks the upstream to delete all data", async () => {
     const { calls, client } = upstream();

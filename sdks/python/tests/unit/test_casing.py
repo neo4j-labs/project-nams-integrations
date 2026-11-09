@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from neo4j_agent_memory_client.casing import camel_to_snake, snake_to_camel
+from neo4j_nams.casing import camel_to_snake, snake_to_camel
 
 
 @pytest.mark.unit

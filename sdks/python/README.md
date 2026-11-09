@@ -1,20 +1,20 @@
-# neo4j-agent-memory-client
+# neo4j-nams
 
 Python client for the Neo4j Agent Memory Service. Speaks both the TCK bridge
 protocol (POST `/{snake_case_method}`) and the hosted REST API at
 `https://memory.neo4jlabs.com/v1` from a single API.
 
 ```bash
-pip install neo4j-agent-memory-client
+pip install neo4j-nams
 # or
-uv add neo4j-agent-memory-client
+uv add neo4j-nams
 ```
 
 ## Usage
 
 ```python
 import asyncio
-from neo4j_agent_memory_client import MemoryClient
+from neo4j_nams import MemoryClient
 
 
 async def main():

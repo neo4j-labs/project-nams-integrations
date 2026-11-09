@@ -1,1 +1,25 @@
 # project-nams-integrations
+
+Templates and integrations that run alongside
+[NAMS](https://github.com/neo4j-labs/project-nams), the Neo4j Agent Memory
+Service.
+
+## SDKs
+
+Client SDKs for the NAMS REST API. TypeScript, Python, Go, C# and R also have
+a bridge transport, which the
+[agent-memory-tck](https://github.com/neo4j-labs/agent-memory-tck) conformance
+suite uses.
+
+| SDK | Path | Moved from |
+|---|---|---|
+| TypeScript, with the Vercel AI SDK provider in `packages/vercel-ai-provider` | [`sdks/typescript`](sdks/typescript) | `neo4j-labs/agent-memory`: `typescript/` |
+| Python | [`sdks/python`](sdks/python) | `neo4j-labs/agent-memory-tck`: `clients/python/` |
+| Go | [`sdks/go`](sdks/go) | `neo4j-labs/agent-memory-tck`: `clients/go/` |
+| C# | [`sdks/csharp`](sdks/csharp) | `neo4j-labs/agent-memory-tck`: `clients/csharp/` |
+| R | [`sdks/rlang`](sdks/rlang) | `neo4j-labs/agent-memory-tck`: `clients/rlang/` |
+| Java | [`sdks/java`](sdks/java) | `neo4j-labs/agent-memory-tck`: `clients/java/` |
+
+Each SDK kept its git history. The tags `typescript-v0.6.0`,
+`nams-ai-provider-v0.4.0` and `java-v0.1.1` are the last releases made from
+the old repositories.

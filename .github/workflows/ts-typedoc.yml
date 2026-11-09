@@ -1,0 +1,53 @@
+name: Publish TypeScript API docs
+
+# Generates TypeDoc for sdks/typescript and deploys it to this repository's
+# GitHub Pages site, under typescript/, on every push to main that changes it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "sdks/typescript/src/**"
+      - "sdks/typescript/typedoc.json"
+      - "sdks/typescript/package.json"
+      - ".github/workflows/ts-typedoc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdks/typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci || npm install
+      - run: npm run docs:api
+      - name: Move output into the deploy directory
+        run: |
+          mkdir -p ../../_site/typescript
+          cp -R docs-api/* ../../_site/typescript/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

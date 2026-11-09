@@ -152,6 +152,10 @@ jobs:
           cache: maven
           cache-dependency-path: sdks/java/**/pom.xml
       - name: Test examples and dependencies
+        # NamsToolCallingManagerTest blocks two supplyAsync tasks on the common
+        # pool at once; on a 2-vCPU runner that pool has one thread.
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.util.concurrent.ForkJoinPool.common.parallelism=4
         run: mvn -B -Pexamples clean test
 
   # ---------------- Go ----------------

@@ -115,7 +115,7 @@ jobs:
 
       - name: Run R integration tests
         run: |
-          cd sdks/rlang/neo4j.memory
+          cd sdks/rlang/neo4j.nams
           MEMORY_ENDPOINT=http://localhost:3001 Rscript -e "
             .libPaths(c(Sys.getenv('R_LIBS_USER'), .libPaths()))
             library(R6); library(httr2); library(jsonlite)

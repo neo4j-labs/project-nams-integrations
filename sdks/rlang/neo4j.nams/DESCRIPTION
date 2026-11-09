@@ -1,4 +1,4 @@
-Package: neo4j.memory
+Package: neo4j.nams
 Title: Neo4j Agent Memory Client for R
 Version: 0.2.0
 Authors@R: person("Neo4j Labs", email = "labs@neo4j.com", role = c("aut", "cre"))

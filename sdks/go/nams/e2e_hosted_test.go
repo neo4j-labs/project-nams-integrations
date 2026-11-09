@@ -11,7 +11,7 @@
 // Build tag `e2e` ensures these tests only run when explicitly invoked:
 //
 //	go test -tags=e2e ./memory/
-package memory_test
+package nams_test
 
 import (
 	"context"
@@ -27,7 +27,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
-	"github.com/neo4j-labs/agent-memory-tck/clients/go/memory"
+	"github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
 )
 
 func init() {
@@ -65,11 +65,11 @@ func e2eAPIKey(t *testing.T) string {
 	return key
 }
 
-func e2eClient(t *testing.T) *memory.Client {
+func e2eClient(t *testing.T) *nams.Client {
 	t.Helper()
-	c, err := memory.New(
-		memory.WithEndpoint(e2eEndpoint()),
-		memory.WithAPIKey(e2eAPIKey(t)),
+	c, err := nams.New(
+		nams.WithEndpoint(e2eEndpoint()),
+		nams.WithAPIKey(e2eAPIKey(t)),
 	)
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -120,9 +120,9 @@ func e2eRandomHex(n int) string {
 // metadata, plus records a reasoning step on it linking the conversation
 // back to the originating test (client + run + sha). Cleanup is registered
 // via t.Cleanup.
-func e2eNewConv(t *testing.T, c *memory.Client, suffix string) *memory.Conversation {
+func e2eNewConv(t *testing.T, c *nams.Client, suffix string) *nams.Conversation {
 	t.Helper()
-	conv, err := c.ShortTerm.CreateConversation(context.Background(), memory.CreateConversationParams{
+	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   e2eUserID(t, suffix),
 		Metadata: tckMetadataFor(t.Name(), map[string]interface{}{"tck_phase": "fixture"}),
 	})
@@ -139,7 +139,7 @@ func e2eNewConv(t *testing.T, c *memory.Client, suffix string) *memory.Conversat
 // e2eNewEntity creates a scratch entity whose description is prefixed with
 // a `[tck:go:<run>:<test>]` provenance tag so even ungraphed operators can
 // grep for test data. Cleanup is registered via t.Cleanup.
-func e2eNewEntity(t *testing.T, c *memory.Client, name, entityType, description string) *memory.BaseEntity {
+func e2eNewEntity(t *testing.T, c *nams.Client, name, entityType, description string) *nams.BaseEntity {
 	t.Helper()
 	if name == "" {
 		name = "TCK-Probe-" + e2eRandomHex(8)
@@ -151,7 +151,7 @@ func e2eNewEntity(t *testing.T, c *memory.Client, name, entityType, description 
 		description = "tck e2e probe entity"
 	}
 	tagged := tckTagDescription(t.Name(), description)
-	e, err := c.LongTerm.AddEntity(context.Background(), name, entityType, memory.WithDescription(tagged))
+	e, err := c.LongTerm.AddEntity(context.Background(), name, entityType, nams.WithDescription(tagged))
 	if err != nil {
 		t.Fatalf("AddEntity: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestE2EConnectSucceeds(t *testing.T) {
 
 func TestE2EBadKeyFails(t *testing.T) {
 	_ = e2eAPIKey(t)
-	bad, err := memory.New(memory.WithEndpoint(e2eEndpoint()), memory.WithAPIKey("nams_obviously_not_real_token"))
+	bad, err := nams.New(nams.WithEndpoint(e2eEndpoint()), nams.WithAPIKey("nams_obviously_not_real_token"))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestE2EBadKeyFails(t *testing.T) {
 	if err := bad.Connect(context.Background()); err == nil {
 		t.Fatal("expected auth failure")
 	} else {
-		var ae *memory.AuthenticationError
+		var ae *nams.AuthenticationError
 		if !errors.As(err, &ae) {
 			t.Errorf("expected AuthenticationError, got %T: %v", err, err)
 		}
@@ -203,7 +203,7 @@ func TestE2EBadKeyFails(t *testing.T) {
 
 func TestE2EEmptyKeyFails(t *testing.T) {
 	_ = e2eAPIKey(t)
-	bad, err := memory.New(memory.WithEndpoint(e2eEndpoint()), memory.WithAPIKey(""))
+	bad, err := nams.New(nams.WithEndpoint(e2eEndpoint()), nams.WithAPIKey(""))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestE2EEmptyKeyFails(t *testing.T) {
 func TestE2ECreateReturnsIDsAndUserID(t *testing.T) {
 	c := e2eClient(t)
 	uid := e2eUserID(t, "create")
-	conv, err := c.ShortTerm.CreateConversation(context.Background(), memory.CreateConversationParams{
+	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   uid,
 		Metadata: map[string]interface{}{"source": "e2e", "seq": "1"},
 	})
@@ -275,7 +275,7 @@ func TestE2EListIncludesCreated(t *testing.T) {
 
 func TestE2EDeleteIsIdempotent(t *testing.T) {
 	c := e2eClient(t)
-	conv, err := c.ShortTerm.CreateConversation(context.Background(), memory.CreateConversationParams{UserID: e2eUserID(t, "del")})
+	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{UserID: e2eUserID(t, "del")})
 	if err != nil {
 		t.Fatalf("CreateConversation: %v", err)
 	}
@@ -294,14 +294,14 @@ func TestE2EDeleteIsIdempotent(t *testing.T) {
 func TestE2EAddMessageReturnsIDAndRole(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser, "hello world")
+	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "hello world")
 	if err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
 	if msg.ID == "" {
 		t.Error("expected msg.ID")
 	}
-	if msg.Role != memory.RoleUser {
+	if msg.Role != nams.RoleUser {
 		t.Errorf("Role = %q, want user", msg.Role)
 	}
 	if msg.Content != "hello world" {
@@ -314,7 +314,7 @@ func TestE2EGetConversationReturnsAddedMessages(t *testing.T) {
 	conv := e2eNewConv(t, c, "")
 	contents := []string{"one", "two", "three", "four", "five"}
 	for _, txt := range contents {
-		if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser, txt); err != nil {
+		if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, txt); err != nil {
 			t.Fatalf("AddMessage(%q): %v", txt, err)
 		}
 	}
@@ -336,13 +336,13 @@ func TestE2EGetConversationReturnsAddedMessages(t *testing.T) {
 func TestE2ESearchMessagesReturnsArray(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser,
+	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
 		"Marie Curie won the Nobel Prize in Physics in 1903."); err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
 	results, err := c.ShortTerm.SearchMessages(context.Background(), "Nobel",
-		memory.WithSessionID(conv.ID),
-		memory.WithSearchLimit(5),
+		nams.WithSessionID(conv.ID),
+		nams.WithSearchLimit(5),
 	)
 	if err != nil {
 		t.Fatalf("SearchMessages: %v", err)
@@ -354,7 +354,7 @@ func TestE2ESearchMessagesReturnsArray(t *testing.T) {
 
 func TestE2EMessageRoleRoundTrip(t *testing.T) {
 	c := e2eClient(t)
-	for _, role := range []memory.MessageRole{memory.RoleUser, memory.RoleAssistant, memory.RoleSystem} {
+	for _, role := range []nams.MessageRole{nams.RoleUser, nams.RoleAssistant, nams.RoleSystem} {
 		t.Run(string(role), func(t *testing.T) {
 			conv := e2eNewConv(t, c, "role-"+string(role))
 			msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, role, "role "+string(role))
@@ -372,7 +372,7 @@ func TestE2EUnicodePreserved(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
 	content := "你好 🚀 émoji ñ ç ø"
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser, content)
+	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, content)
 	if err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
@@ -385,7 +385,7 @@ func TestE2ELongContentPreserved(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
 	content := strings.Repeat("x", 10_000)
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser, content)
+	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, content)
 	if err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
@@ -398,7 +398,7 @@ func TestE2ESpecialCharsPreserved(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
 	content := "quote \" backslash \\ newline\nreturn\r tab\t json {\"a\":1}"
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser, content)
+	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, content)
 	if err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
@@ -411,7 +411,7 @@ func TestE2EMetadataRoundTripsWithoutError(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
 	meta := map[string]interface{}{"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser, "with-meta", memory.WithMetadata(meta))
+	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "with-meta", nams.WithMetadata(meta))
 	if err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
@@ -427,9 +427,9 @@ func TestE2EMetadataRoundTripsWithoutError(t *testing.T) {
 func TestE2EBulkAdd5Messages(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	msgs := make([]memory.BulkMessageInput, 5)
+	msgs := make([]nams.BulkMessageInput, 5)
 	for i := range msgs {
-		msgs[i] = memory.BulkMessageInput{Role: memory.RoleUser, Content: fmt.Sprintf("bulk-%d", i)}
+		msgs[i] = nams.BulkMessageInput{Role: nams.RoleUser, Content: fmt.Sprintf("bulk-%d", i)}
 	}
 	out, err := c.ShortTerm.BulkAddMessages(context.Background(), conv.ID, msgs)
 	if err != nil {
@@ -443,9 +443,9 @@ func TestE2EBulkAdd5Messages(t *testing.T) {
 func TestE2EBulkAdd50Messages(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	msgs := make([]memory.BulkMessageInput, 50)
+	msgs := make([]nams.BulkMessageInput, 50)
 	for i := range msgs {
-		msgs[i] = memory.BulkMessageInput{Role: memory.RoleUser, Content: fmt.Sprintf("big-bulk-%d", i)}
+		msgs[i] = nams.BulkMessageInput{Role: nams.RoleUser, Content: fmt.Sprintf("big-bulk-%d", i)}
 	}
 	out, err := c.ShortTerm.BulkAddMessages(context.Background(), conv.ID, msgs)
 	if err != nil {
@@ -459,9 +459,9 @@ func TestE2EBulkAdd50Messages(t *testing.T) {
 func TestE2EBulkAddRejectsMoreThan100(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	msgs := make([]memory.BulkMessageInput, 101)
+	msgs := make([]nams.BulkMessageInput, 101)
 	for i := range msgs {
-		msgs[i] = memory.BulkMessageInput{Role: memory.RoleUser, Content: "x"}
+		msgs[i] = nams.BulkMessageInput{Role: nams.RoleUser, Content: "x"}
 	}
 	if _, err := c.ShortTerm.BulkAddMessages(context.Background(), conv.ID, msgs); err == nil {
 		t.Error("expected error when sending >100 messages")
@@ -475,7 +475,7 @@ func TestE2EBulkAddRejectsMoreThan100(t *testing.T) {
 func TestE2EContextThreeTierShape(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser, "Hello world"); err != nil {
+	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "Hello world"); err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
 	ctx, err := c.ShortTerm.GetContext(context.Background(), conv.ID)
@@ -514,7 +514,7 @@ func TestE2EReflectionsList(t *testing.T) {
 func TestE2EContextRecentMessages(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser, "context-probe-message"); err != nil {
+	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "context-probe-message"); err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
 	ctx, err := c.ShortTerm.GetContext(context.Background(), conv.ID)
@@ -589,7 +589,7 @@ func TestE2EGetEntityRelationships(t *testing.T) {
 func TestE2EUpdateEntityDescription(t *testing.T) {
 	c := e2eClient(t)
 	e := e2eNewEntity(t, c, "", "concept", "orig")
-	updated, err := c.LongTerm.UpdateEntity(context.Background(), e.ID, memory.UpdateEntityParams{Description: "rewritten"})
+	updated, err := c.LongTerm.UpdateEntity(context.Background(), e.ID, nams.UpdateEntityParams{Description: "rewritten"})
 	if err != nil {
 		t.Fatalf("UpdateEntity: %v", err)
 	}
@@ -602,7 +602,7 @@ func TestE2EUpdateEntityName(t *testing.T) {
 	c := e2eClient(t)
 	e := e2eNewEntity(t, c, "Original-"+e2eRandomHex(6), "concept", "")
 	newName := "Renamed-" + e2eRandomHex(6)
-	updated, err := c.LongTerm.UpdateEntity(context.Background(), e.ID, memory.UpdateEntityParams{Name: newName})
+	updated, err := c.LongTerm.UpdateEntity(context.Background(), e.ID, nams.UpdateEntityParams{Name: newName})
 	if err != nil {
 		t.Fatalf("UpdateEntity: %v", err)
 	}
@@ -614,7 +614,7 @@ func TestE2EUpdateEntityName(t *testing.T) {
 func TestE2EDeleteEntity(t *testing.T) {
 	c := e2eClient(t)
 	e, err := c.LongTerm.AddEntity(context.Background(), "TCK-DelProbe-"+e2eRandomHex(6), "concept",
-		memory.WithDescription("ephemeral"))
+		nams.WithDescription("ephemeral"))
 	if err != nil {
 		t.Fatalf("AddEntity: %v", err)
 	}
@@ -721,8 +721,8 @@ func TestE2EMergeEntities(t *testing.T) {
 	b := e2eNewEntity(t, c, "MergeB-"+e2eRandomHex(6), "", "")
 	res, err := c.LongTerm.MergeEntities(context.Background(), a.ID, b.ID)
 	if err != nil {
-		var te *memory.TransportError
-		var ae *memory.AuthenticationError
+		var te *nams.TransportError
+		var ae *nams.AuthenticationError
 		if errors.As(err, &te) || errors.As(err, &ae) {
 			t.Skipf("merge endpoint refused or unsupported: %v", err)
 		}
@@ -740,7 +740,7 @@ func TestE2EMergeEntities(t *testing.T) {
 func TestE2ERecordStepPersists(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	step, err := c.Reasoning.RecordStep(context.Background(), memory.RecordStepInput{
+	step, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
 		ConversationID: conv.ID,
 		Reasoning:      "hypothesizing user's intent",
 		ActionTaken:    "lookup_user_profile",
@@ -760,7 +760,7 @@ func TestE2ERecordStepPersists(t *testing.T) {
 func TestE2ERecordStepWithoutResult(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	step, err := c.Reasoning.RecordStep(context.Background(), memory.RecordStepInput{
+	step, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
 		ConversationID: conv.ID,
 		Reasoning:      "r",
 		ActionTaken:    "a",
@@ -776,11 +776,11 @@ func TestE2ERecordStepWithoutResult(t *testing.T) {
 func TestE2EListStepsReturnsRecorded(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	s1, err := c.Reasoning.RecordStep(context.Background(), memory.RecordStepInput{ConversationID: conv.ID, Reasoning: "r1", ActionTaken: "a1"})
+	s1, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r1", ActionTaken: "a1"})
 	if err != nil {
 		t.Fatalf("RecordStep s1: %v", err)
 	}
-	s2, err := c.Reasoning.RecordStep(context.Background(), memory.RecordStepInput{ConversationID: conv.ID, Reasoning: "r2", ActionTaken: "a2"})
+	s2, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r2", ActionTaken: "a2"})
 	if err != nil {
 		t.Fatalf("RecordStep s2: %v", err)
 	}
@@ -800,7 +800,7 @@ func TestE2EListStepsReturnsRecorded(t *testing.T) {
 func TestE2EExplainStep(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	step, err := c.Reasoning.RecordStep(context.Background(), memory.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: "a"})
+	step, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: "a"})
 	if err != nil {
 		t.Fatalf("RecordStep: %v", err)
 	}
@@ -828,7 +828,7 @@ func TestE2ETraceForEmptyConv(t *testing.T) {
 func TestE2ETraceWithRecordedSteps(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	if _, err := c.Reasoning.RecordStep(context.Background(), memory.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: "a"}); err != nil {
+	if _, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: "a"}); err != nil {
 		t.Fatalf("RecordStep: %v", err)
 	}
 	tr, err := c.Reasoning.GetTraceByConversation(context.Background(), conv.ID)
@@ -853,9 +853,9 @@ func TestE2ETraceWithRecordedSteps(t *testing.T) {
 
 func TestE2ECypherCount(t *testing.T) {
 	c := e2eClient(t)
-	res, err := c.Query.Cypher(context.Background(), memory.CypherInput{Cypher: "MATCH (n) RETURN count(n) AS total"})
+	res, err := c.Query.Cypher(context.Background(), nams.CypherInput{Cypher: "MATCH (n) RETURN count(n) AS total"})
 	if err != nil {
-		var ae *memory.AuthenticationError
+		var ae *nams.AuthenticationError
 		if errors.As(err, &ae) {
 			t.Skipf("API key lacks Cypher scope: %v", err)
 		}
@@ -868,12 +868,12 @@ func TestE2ECypherCount(t *testing.T) {
 
 func TestE2ECypherParameterised(t *testing.T) {
 	c := e2eClient(t)
-	res, err := c.Query.Cypher(context.Background(), memory.CypherInput{
+	res, err := c.Query.Cypher(context.Background(), nams.CypherInput{
 		Cypher: "MATCH (n) RETURN $label AS label LIMIT 1",
 		Params: map[string]interface{}{"label": "tck-e2e"},
 	})
 	if err != nil {
-		var ae *memory.AuthenticationError
+		var ae *nams.AuthenticationError
 		if errors.As(err, &ae) {
 			t.Skipf("API key lacks Cypher scope: %v", err)
 		}
@@ -900,7 +900,7 @@ func TestE2EListApiKeys(t *testing.T) {
 	}
 	keys, err := c.Auth.ListAPIKeys(context.Background(), meta.WorkspaceID)
 	if err != nil {
-		var ae *memory.AuthenticationError
+		var ae *nams.AuthenticationError
 		if errors.As(err, &ae) {
 			t.Skipf("API key lacks auth scope: %v", err)
 		}
@@ -919,11 +919,11 @@ func TestE2EMessageFlowToExtractedEntities(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "agent-flow")
 	uniqueName := "TCKMercury" + e2eRandomHex(8)
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser,
+	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
 		uniqueName+" is the smallest planet in the solar system."); err != nil {
 		t.Fatalf("AddMessage 1: %v", err)
 	}
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleAssistant,
+	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleAssistant,
 		"Yes, "+uniqueName+" has a thin atmosphere."); err != nil {
 		t.Fatalf("AddMessage 2: %v", err)
 	}
@@ -949,7 +949,7 @@ func TestE2EMultiStepReasoningChain(t *testing.T) {
 	conv := e2eNewConv(t, c, "")
 	want := map[string]bool{}
 	for i := 0; i < 3; i++ {
-		s, err := c.Reasoning.RecordStep(context.Background(), memory.RecordStepInput{
+		s, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
 			ConversationID: conv.ID,
 			Reasoning:      fmt.Sprintf("step %d reasoning", i),
 			ActionTaken:    fmt.Sprintf("action_%d", i),
@@ -986,7 +986,7 @@ func TestE2EMultiTurnConversationAppearsInContext(t *testing.T) {
 		{"user", "How long should I stay?"},
 	}
 	for _, turn := range turns {
-		if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.MessageRole(turn[0]), turn[1]); err != nil {
+		if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.MessageRole(turn[0]), turn[1]); err != nil {
 			t.Fatalf("AddMessage: %v", err)
 		}
 	}
@@ -1018,7 +1018,7 @@ func TestE2EConcurrentAddMessages(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, memory.RoleUser, fmt.Sprintf("concurrent-%d", i))
+			msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, fmt.Sprintf("concurrent-%d", i))
 			if err != nil {
 				errs[i] = err
 				return
@@ -1050,7 +1050,7 @@ func TestE2EConcurrentCreateConversations(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			conv, err := c.ShortTerm.CreateConversation(context.Background(), memory.CreateConversationParams{UserID: e2eUserID(t, fmt.Sprintf("concur-%d", i))})
+			conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{UserID: e2eUserID(t, fmt.Sprintf("concur-%d", i))})
 			if err != nil {
 				errs[i] = err
 				return

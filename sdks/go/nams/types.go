@@ -1,4 +1,4 @@
-// Package memory provides a Go client for neo4j-agent-memory.
+// Package nams provides a Go client for neo4j-agent-memory.
 //
 // Two transports ship in-box:
 //
@@ -9,7 +9,7 @@
 // All types use snake_case JSON tags so they round-trip through both
 // transports unchanged (the REST transport translates camelCase ↔ snake_case
 // at the wire layer).
-package memory
+package nams
 
 import (
 	"strings"

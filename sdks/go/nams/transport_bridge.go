@@ -1,4 +1,4 @@
-package memory
+package nams
 
 import (
 	"bytes"

@@ -173,11 +173,11 @@ jobs:
       - name: Vet
         run: |
           cd sdks/go
-          go vet ./memory/
+          go vet ./nams/
       - name: Unit + integration tests (default tags)
         run: |
           cd sdks/go
-          go test -count=1 -v ./memory/
+          go test -count=1 -v ./nams/
       - name: E2E tests (skipped if MEMORY_API_KEY unset)
         env:
           MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
@@ -186,7 +186,7 @@ jobs:
           cd sdks/go
           # `-tags=e2e` enables the e2e_hosted_test.go file. Tests inside
           # call t.Skip() when MEMORY_API_KEY is empty.
-          go test -count=1 -tags=e2e -v -run TestE2E ./memory/
+          go test -count=1 -tags=e2e -v -run TestE2E ./nams/
 
   # ---------------- C# ----------------
   csharp-tests:

@@ -1,4 +1,4 @@
-package memory_test
+package nams_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neo4j-labs/agent-memory-tck/clients/go/memory"
+	"github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
 )
 
 // Integration tests — run RestTransport against a local httptest.Server stub.
@@ -45,16 +45,16 @@ func (h *recordingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(h.respJSON))
 }
 
-func newRestClient(t *testing.T, h http.Handler) (*memory.Client, *httptest.Server) {
+func newRestClient(t *testing.T, h http.Handler) (*nams.Client, *httptest.Server) {
 	t.Helper()
 	srv := httptest.NewServer(h)
-	c, err := memory.New(
-		memory.WithEndpoint(srv.URL+"/v1"),
-		memory.WithAPIKey("nams_test_key"),
+	c, err := nams.New(
+		nams.WithEndpoint(srv.URL+"/v1"),
+		nams.WithAPIKey("nams_test_key"),
 	)
 	if err != nil {
 		srv.Close()
-		t.Fatalf("memory.New: %v", err)
+		t.Fatalf("nams.New: %v", err)
 	}
 	return c, srv
 }
@@ -67,7 +67,7 @@ func TestRestCreateConversation(t *testing.T) {
 	c, srv := newRestClient(t, h)
 	defer srv.Close()
 
-	conv, err := c.ShortTerm.CreateConversation(context.Background(), memory.CreateConversationParams{
+	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   "alice",
 		Metadata: map[string]interface{}{"source": "test"},
 	})
@@ -177,7 +177,7 @@ func TestRestCypherQuery(t *testing.T) {
 	c, srv := newRestClient(t, h)
 	defer srv.Close()
 
-	res, err := c.Query.Cypher(context.Background(), memory.CypherInput{
+	res, err := c.Query.Cypher(context.Background(), nams.CypherInput{
 		Cypher: "MATCH (n) RETURN count(n) AS name",
 		Params: map[string]interface{}{"n": 1},
 	})
@@ -217,7 +217,7 @@ func TestRestSearchMessagesOmitsUnsetThreshold(t *testing.T) {
 	c, srv := newRestClient(t, h)
 	defer srv.Close()
 
-	_, err := c.ShortTerm.SearchMessages(context.Background(), "nobel", memory.WithSessionID("conv-1"))
+	_, err := c.ShortTerm.SearchMessages(context.Background(), "nobel", nams.WithSessionID("conv-1"))
 	if err != nil {
 		t.Fatalf("SearchMessages: %v", err)
 	}
@@ -237,7 +237,7 @@ func TestRest401AuthenticationError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	var ae *memory.AuthenticationError
+	var ae *nams.AuthenticationError
 	if !errors.As(err, &ae) {
 		t.Errorf("expected AuthenticationError, got %T: %v", err, err)
 	}
@@ -250,11 +250,11 @@ func TestRest500TransportError(t *testing.T) {
 	c, srv := newRestClient(t, h)
 	defer srv.Close()
 
-	_, err := c.ShortTerm.CreateConversation(context.Background(), memory.CreateConversationParams{UserID: "x"})
+	_, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{UserID: "x"})
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	var te *memory.TransportError
+	var te *nams.TransportError
 	if !errors.As(err, &te) {
 		t.Errorf("expected TransportError, got %T: %v", err, err)
 	}
@@ -264,9 +264,9 @@ func TestRest500TransportError(t *testing.T) {
 }
 
 func TestRestLegacyMethodNotSupported(t *testing.T) {
-	c, err := memory.New(
-		memory.WithEndpoint("https://example.com/v1"),
-		memory.WithAPIKey("k"),
+	c, err := nams.New(
+		nams.WithEndpoint("https://example.com/v1"),
+		nams.WithAPIKey("k"),
 	)
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -275,7 +275,7 @@ func TestRestLegacyMethodNotSupported(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected NotSupportedError")
 	}
-	var nse *memory.NotSupportedError
+	var nse *nams.NotSupportedError
 	if !errors.As(err, &nse) {
 		t.Errorf("expected NotSupportedError, got %T", err)
 	}
@@ -296,9 +296,9 @@ func TestRestTokenProvider(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := memory.New(
-		memory.WithEndpoint(srv.URL+"/v1"),
-		memory.WithTokenProvider(provider),
+	c, err := nams.New(
+		nams.WithEndpoint(srv.URL+"/v1"),
+		nams.WithTokenProvider(provider),
 	)
 	if err != nil {
 		t.Fatalf("New: %v", err)

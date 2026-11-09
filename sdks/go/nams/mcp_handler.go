@@ -1,4 +1,4 @@
-package memory
+package nams
 
 import (
 	"context"
@@ -10,9 +10,9 @@ import (
 // MCPHandler returns an http.Handler that exposes the 12 standard MCP tools
 // matching the hosted server at https://memory.neo4jlabs.com/mcp.
 //
-//	client, _ := memory.New(
-//	    memory.WithEndpoint("https://memory.neo4jlabs.com/v1"),
-//	    memory.WithAPIKey(os.Getenv("MEMORY_API_KEY")),
+//	client, _ := nams.New(
+//	    nams.WithEndpoint("https://memory.neo4jlabs.com/v1"),
+//	    nams.WithAPIKey(os.Getenv("MEMORY_API_KEY")),
 //	)
 //	http.Handle("/mcp/", client.MCPHandler())
 func (c *Client) MCPHandler() http.Handler {

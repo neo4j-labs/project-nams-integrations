@@ -1,4 +1,4 @@
-# agent-memory-go
+# Go Client â€” nams
 
 [![neo4j-labs](https://img.shields.io/badge/Neo4j_Labs-Experimental-orange?logo=neo4j)](https://neo4j.com/labs/)
 [![TCK Bronze](https://img.shields.io/badge/agent--memory--tck-Bronze-F97316?logo=neo4j)](https://github.com/neo4j-labs/agent-memory-tck)
@@ -10,7 +10,7 @@ Go client for [neo4j-agent-memory](https://github.com/neo4j-labs/agent-memory) â
 ## Installation
 
 ```bash
-go get github.com/neo4j-labs/agent-memory-tck/clients/go/memory
+go get github.com/neo4j-labs/project-nams-integrations/sdks/go/nams
 ```
 
 ## Quick Start
@@ -23,15 +23,15 @@ import (
     "fmt"
     "log"
 
-    "github.com/neo4j-labs/agent-memory-tck/clients/go/memory"
+    "github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
 )
 
 func main() {
     ctx := context.Background()
 
-    client, err := memory.New(
-        memory.WithEndpoint("https://nams.neo4jsandbox.com"),
-        memory.WithAPIKey("your-api-key"),
+    client, err := nams.New(
+        nams.WithEndpoint("https://nams.neo4jsandbox.com"),
+        nams.WithAPIKey("your-api-key"),
     )
     if err != nil {
         log.Fatal(err)
@@ -43,7 +43,7 @@ func main() {
     }
 
     // Short-term memory
-    msg, _ := client.ShortTerm.AddMessage(ctx, "session-1", memory.RoleUser, "Hello!")
+    msg, _ := client.ShortTerm.AddMessage(ctx, "session-1", nams.RoleUser, "Hello!")
     fmt.Println("Message:", msg.Content)
 
     conv, _ := client.ShortTerm.GetConversation(ctx, "session-1")
@@ -51,23 +51,23 @@ func main() {
 
     // Long-term memory
     entity, _ := client.LongTerm.AddEntity(ctx, "Alice", "PERSON",
-        memory.WithDescription("Software engineer"),
+        nams.WithDescription("Software engineer"),
     )
     fmt.Println("Entity:", entity.Name)
 
     // Reasoning memory
     trace, _ := client.Reasoning.StartTrace(ctx, "session-1", "Research task")
     step, _ := client.Reasoning.AddStep(ctx, trace.ID,
-        memory.WithThought("Search for Alice"),
-        memory.WithAction("search_entities"),
+        nams.WithThought("Search for Alice"),
+        nams.WithAction("search_entities"),
     )
     client.Reasoning.RecordToolCall(ctx, step.ID, "search_entities",
         map[string]interface{}{"query": "Alice"},
-        memory.WithDurationMs(150),
+        nams.WithDurationMs(150),
     )
     client.Reasoning.CompleteTrace(ctx, trace.ID,
-        memory.WithOutcome("Found Alice"),
-        memory.WithSuccess(true),
+        nams.WithOutcome("Found Alice"),
+        nams.WithSuccess(true),
     )
 }
 ```
@@ -77,7 +77,7 @@ func main() {
 Expose memory operations as MCP endpoints on any Go HTTP server:
 
 ```go
-client, _ := memory.New(memory.WithEndpoint("..."))
+client, _ := nams.New(nams.WithEndpoint("..."))
 http.Handle("/mcp/", client.MCPHandler())
 http.ListenAndServe(":8080", nil)
 ```

@@ -18,7 +18,7 @@
 //	MATCH (e:Entity) WHERE e.description STARTS WITH '[tck:go' RETURN e
 //	MATCH (s:AgentStep) WHERE s.reasoning STARTS WITH 'TCK e2e' RETURN s
 
-package memory_test
+package nams_test
 
 import (
 	"context"
@@ -28,7 +28,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/neo4j-labs/agent-memory-tck/clients/go/memory"
+	"github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
 )
 
 const tckClientName = "go"
@@ -109,8 +109,8 @@ func tckProvenanceResult(testName string, extra map[string]interface{}) string {
 // tckRecordProvenanceStep is the best-effort hook called after a test
 // fixture creates a conversation. It records a reasoning step on the
 // conversation tying it back to the test/run/sha. Never fails the test.
-func tckRecordProvenanceStep(c *memory.Client, conversationID, testName, phase, action string) {
-	_, _ = c.Reasoning.RecordStep(context.Background(), memory.RecordStepInput{
+func tckRecordProvenanceStep(c *nams.Client, conversationID, testName, phase, action string) {
+	_, _ = c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
 		ConversationID: conversationID,
 		Reasoning:      tckProvenanceReasoning(testName, phase),
 		ActionTaken:    action,

@@ -31,6 +31,7 @@ public final class OpenApiContract {
     private static final String TIMESTAMP = Instant.parse("2026-08-26T09:15:30Z").toString();
     private static final int MAX_DEPTH = 8;
     private static JsonNode spec;
+    private static Format format;
     private static OpenApiInteractionValidator validator;
 
     static {
@@ -44,7 +45,10 @@ public final class OpenApiContract {
         return VENDORED;
     }
 
-    /** Validates and synthesizes against {@code document} for the rest of this JVM. */
+    /**
+     * Validates and synthesizes against {@code document}, a Swagger 2.0 or OpenAPI 3.0 contract,
+     * for the rest of this JVM.
+     */
     public static void use(String document) {
         JsonNode parsed;
         try {
@@ -52,11 +56,13 @@ public final class OpenApiContract {
         } catch (JsonProcessingException notJson) {
             parsed = MAPPER.missingNode();
         }
-        if (!"2.0".equals(parsed.path("swagger").asText()) || !parsed.path("paths").isObject()) {
-            fail("the document is not a Swagger 2.0 contract: %.80s", document);
+        var detected = Format.of(parsed);
+        if (detected == null || !parsed.path("paths").isObject()) {
+            fail("the document is not a Swagger 2.0 or OpenAPI 3.0 contract: %.80s", document);
         }
         var built = OpenApiInteractionValidator.createForInlineApiSpecification(document).build();
         spec = parsed;
+        format = detected;
         validator = built;
     }
 
@@ -83,7 +89,7 @@ public final class OpenApiContract {
     public static ResponseDefinitionBuilder response(String method, String path) {
         var responses = operation(method, path).get("responses");
         var status = declaredSuccessStatus(responses, method, path);
-        var schema = responses.get(String.valueOf(status)).get("schema");
+        var schema = format.responseSchema(responses.get(String.valueOf(status)));
         var response = WireMock.aResponse()
                 .withStatus(status)
                 .withHeader("Content-Type", "application/json");
@@ -93,8 +99,8 @@ public final class OpenApiContract {
     }
 
     /**
-     * The contract cannot express this: no definition sets additionalProperties to false, so a
-     * misspelled property name validates cleanly. Reject anything the request definition omits.
+     * The contract cannot express this: no schema sets additionalProperties to false, so a
+     * misspelled property name validates cleanly. Reject anything the request schema omits.
      */
     public static void assertOnlyDeclaredRequestProperties() {
         for (var event : WireMock.getAllServeEvents()) {
@@ -104,7 +110,7 @@ public final class OpenApiContract {
                 continue;
             }
             var path = templateFor(request.getUrl());
-            var schema = requestBodySchema(operation(request.getMethod().getName(), path));
+            var schema = format.requestBodySchema(operation(request.getMethod().getName(), path));
             if (schema != null) {
                 assertDeclared(readJson(body), schema, request.getMethod() + " " + path);
             }
@@ -216,25 +222,15 @@ public final class OpenApiContract {
         if (reference == null) {
             return schema;
         }
-        var name = reference.asText().substring(reference.asText().lastIndexOf('/') + 1);
-        var definition = spec.get("definitions").get(name);
-        assertThat(definition).as("unresolved definition '%s'", name).isNotNull();
-        return definition;
+        var target = spec.at(reference.asText().substring(1));
+        assertThat(target.isMissingNode()).as("unresolved reference '%s'", reference.asText()).isFalse();
+        return target;
     }
 
     private static JsonNode operation(String method, String path) {
         var operation = spec.get("paths").path(path).get(method.toLowerCase(Locale.ROOT));
         assertThat(operation).as("%s %s is not declared in the contract", method, path).isNotNull();
         return operation;
-    }
-
-    private static JsonNode requestBodySchema(JsonNode operation) {
-        for (var parameter : operation.path("parameters")) {
-            if ("body".equals(parameter.path("in").asText(""))) {
-                return parameter.get("schema");
-            }
-        }
-        return null;
     }
 
     private static int declaredSuccessStatus(JsonNode responses, String method, String path) {
@@ -274,6 +270,58 @@ public final class OpenApiContract {
             }
         }
         return fail("no declared path matches %s", url);
+    }
+
+    private enum Format {
+        SWAGGER_2 {
+            @Override
+            JsonNode requestBodySchema(JsonNode operation) {
+                for (var parameter : operation.path("parameters")) {
+                    if ("body".equals(parameter.path("in").asText(""))) {
+                        return parameter.get("schema");
+                    }
+                }
+                return null;
+            }
+
+            @Override
+            JsonNode responseSchema(JsonNode response) {
+                return response.get("schema");
+            }
+        },
+        OPENAPI_3 {
+            @Override
+            JsonNode requestBodySchema(JsonNode operation) {
+                return jsonSchema(operation.path("requestBody"));
+            }
+
+            @Override
+            JsonNode responseSchema(JsonNode response) {
+                return jsonSchema(response);
+            }
+        };
+
+        /**
+         * swagger-request-validator 2.x validates OpenAPI 3.1 only in part, so a 3.1 document is
+         * refused rather than validated loosely.
+         */
+        static Format of(JsonNode document) {
+            if ("2.0".equals(document.path("swagger").asText())) {
+                return SWAGGER_2;
+            }
+            if (document.path("openapi").asText().startsWith("3.0.")) {
+                return OPENAPI_3;
+            }
+            return null;
+        }
+
+        private static JsonNode jsonSchema(JsonNode bodyOrResponse) {
+            return bodyOrResponse.path("content").path("application/json").get("schema");
+        }
+
+        abstract JsonNode requestBodySchema(JsonNode operation);
+
+        abstract JsonNode responseSchema(JsonNode response);
     }
 
     private static JsonNode readJson(String json) {

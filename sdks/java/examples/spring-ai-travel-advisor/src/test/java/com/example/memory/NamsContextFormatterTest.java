@@ -4,9 +4,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
-import org.neo4j.agentmemory.conversation.ConversationContext;
-import org.neo4j.agentmemory.conversation.MessageRole;
-import org.neo4j.agentmemory.conversation.Reflection;
+import com.neo4jlabs.nams.conversation.ConversationContext;
+import com.neo4jlabs.nams.conversation.MessageRole;
+import com.neo4jlabs.nams.conversation.Reflection;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NamsContextFormatterTest {
     @Test void returnsAllTiersAsTypedChronologicalMessages() {
-        var recent = IntStream.range(0, 25).mapToObj(i -> new org.neo4j.agentmemory.conversation.Message(UUID.randomUUID(), i % 2 == 0 ? MessageRole.USER : MessageRole.ASSISTANT, "recent-" + i)).toList().reversed();
+        var recent = IntStream.range(0, 25).mapToObj(i -> new com.neo4jlabs.nams.conversation.Message(UUID.randomUUID(), i % 2 == 0 ? MessageRole.USER : MessageRole.ASSISTANT, "recent-" + i)).toList().reversed();
         var before = List.copyOf(recent);
         var context = new ConversationContext(List.of(new Reflection(UUID.randomUUID(), "remember {Zurich}")), List.of(), recent);
         var recalled = new NamsContextFormatter().format(context);
@@ -31,7 +31,7 @@ class NamsContextFormatterTest {
         assertEquals(before, context.recentMessages());
     }
     @Test void preservesRepeatedTextAndNativeSystemRole() {
-        var context = new ConversationContext(List.of(), List.of(), List.of(new org.neo4j.agentmemory.conversation.Message(UUID.randomUUID(), MessageRole.SYSTEM, "same"), new org.neo4j.agentmemory.conversation.Message(UUID.randomUUID(), MessageRole.USER, "same")));
+        var context = new ConversationContext(List.of(), List.of(), List.of(new com.neo4jlabs.nams.conversation.Message(UUID.randomUUID(), MessageRole.SYSTEM, "same"), new com.neo4jlabs.nams.conversation.Message(UUID.randomUUID(), MessageRole.USER, "same")));
         var recalled = new NamsContextFormatter().format(context);
         assertEquals(List.of("same", "same"), recalled.subList(1, 3).stream().map(Message::getText).toList());
         assertEquals(MessageType.SYSTEM, recalled.getLast().getMessageType());

@@ -1,7 +1,7 @@
 /** Hooks mode: your code, not the model, loads and saves the conversation. */
 
 import type { ModelMessage, ToolSet } from 'ai';
-import type { MemoryClient } from '@neo4j-labs/agent-memory';
+import type { MemoryClient } from '@neo4j-labs/nams';
 import {
   makeClient,
   getLogger,

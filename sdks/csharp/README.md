@@ -1,4 +1,4 @@
-# Neo4j.AgentMemory — C# Client
+# Neo4j.Nams — C# Client
 
 [![.NET 8](https://img.shields.io/badge/.NET-8.0+-512bd4.svg?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](../../LICENSE)
@@ -8,8 +8,8 @@ C# client for [neo4j-agent-memory](https://github.com/neo4j-labs/agent-memory) �
 ## Quick Start
 
 ```csharp
-using Neo4j.AgentMemory;
-using Neo4j.AgentMemory.Models;
+using Neo4j.Nams;
+using Neo4j.Nams.Models;
 
 await using var client = new MemoryClient(new MemoryClientOptions
 {
@@ -47,8 +47,8 @@ All methods are `async Task<T>` with optional `CancellationToken`. The client im
 ## Building
 
 ```bash
-dotnet build Neo4j.AgentMemory.sln
-dotnet test tests/Neo4j.AgentMemory.Tests/
+dotnet build Neo4j.Nams.sln
+dotnet test tests/Neo4j.Nams.Tests/
 ```
 
 ## Conformance Testing
@@ -57,7 +57,7 @@ The conformance server enables the Python TCK to validate this C# implementation
 
 ```bash
 # Terminal 1: Start the conformance server (proxies to upstream memory service)
-MEMORY_ENDPOINT=http://localhost:7474 dotnet run --project conformance/Neo4j.AgentMemory.Conformance
+MEMORY_ENDPOINT=http://localhost:7474 dotnet run --project conformance/Neo4j.Nams.Conformance
 
 # Terminal 2: Run the TCK against it
 cd ../..
@@ -68,7 +68,7 @@ uv run pytest -m bronze --bridge-url http://localhost:3001 -v
 
 ```
 sdks/csharp/
-├── src/Neo4j.AgentMemory/           # Core library
+├── src/Neo4j.Nams/                  # Core library
 │   ├── MemoryClient.cs              # Root client composing sub-clients
 │   ├── Transport/                   # ITransport + HttpTransport
 │   ├── ShortTerm/                   # Short-term memory operations
@@ -78,5 +78,5 @@ sdks/csharp/
 │   └── Errors/                      # Exception hierarchy
 ├── conformance/                     # TCK bridge conformance server
 ├── tests/                           # xUnit tests
-└── Neo4j.AgentMemory.sln
+└── Neo4j.Nams.sln
 ```

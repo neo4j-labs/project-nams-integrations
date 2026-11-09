@@ -12,7 +12,7 @@
  * no model key is involved.
  */
 
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 
 const USER_ID = process.env.DEMO_USER_ID ?? "traveller@example.com";
 

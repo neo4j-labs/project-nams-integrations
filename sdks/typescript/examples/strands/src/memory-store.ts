@@ -17,8 +17,8 @@
  */
 
 import { Agent, InvocationTrigger, MemoryManager, type ContentBlock } from "@strands-agents/sdk";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
-import { Neo4jMemoryStore } from "@neo4j-labs/agent-memory/integrations/strands";
+import { MemoryClient } from "@neo4j-labs/nams";
+import { Neo4jMemoryStore } from "@neo4j-labs/nams/integrations/strands";
 import { pathToFileURL } from "node:url";
 
 /** Whatever `new Agent({ model })` accepts — a provider instance or a Bedrock id. */

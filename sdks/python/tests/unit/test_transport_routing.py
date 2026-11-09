@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from neo4j_agent_memory_client.errors import NotSupportedError
-from neo4j_agent_memory_client.transport import _ROUTES, _NOOP, _UNSUPPORTED, RestTransport
+from neo4j_nams.errors import NotSupportedError
+from neo4j_nams.transport import _ROUTES, _NOOP, _UNSUPPORTED, RestTransport
 
 
 @pytest.mark.unit

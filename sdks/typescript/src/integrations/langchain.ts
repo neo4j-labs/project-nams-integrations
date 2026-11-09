@@ -7,9 +7,9 @@
  *
  * @example
  * ```ts
- * import { MemoryClient } from "@neo4j-labs/agent-memory";
+ * import { MemoryClient } from "@neo4j-labs/nams";
  * import { Neo4jChatMessageHistory, Neo4jEntityRetriever }
- *   from "@neo4j-labs/agent-memory/integrations/langchain";
+ *   from "@neo4j-labs/nams/integrations/langchain";
  *
  * const client = new MemoryClient({ endpoint: "...", apiKey: "..." });
  * const history = new Neo4jChatMessageHistory(client, "conversation-id");

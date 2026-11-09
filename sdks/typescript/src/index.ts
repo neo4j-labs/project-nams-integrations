@@ -1,9 +1,9 @@
 /**
- * @neo4j-labs/agent-memory — TypeScript client for the Neo4j Agent Memory Service.
+ * @neo4j-labs/nams — TypeScript client for the Neo4j Agent Memory Service.
  *
  * Usage against the hosted service:
  *
- *     import { MemoryClient } from "@neo4j-labs/agent-memory";
+ *     import { MemoryClient } from "@neo4j-labs/nams";
  *
  *     // Reads MEMORY_API_KEY from env; defaults to the hosted endpoint.
  *     const client = new MemoryClient();
@@ -13,7 +13,7 @@
  *     const ctx = await client.shortTerm.getContext(conv.id);
  *
  * Bridge transport for TCK conformance testing is available via the
- * `@neo4j-labs/agent-memory/testing` subpath.
+ * `@neo4j-labs/nams/testing` subpath.
  */
 
 export { MemoryClient } from "./client.js";

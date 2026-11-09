@@ -7,7 +7,7 @@
  * only become searchable after a couple of polls.
  */
 
-import type { Transport } from "@neo4j-labs/agent-memory";
+import type { Transport } from "@neo4j-labs/nams";
 
 interface StoredMessage {
   id: string;

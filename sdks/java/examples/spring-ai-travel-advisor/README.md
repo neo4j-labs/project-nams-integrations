@@ -63,13 +63,12 @@ Tests use real DuckDB databases and deterministic embedding stubs. The startup t
 
 ## NAMS client setup and memory behavior
 
-This application uses the locally installed `org.neo4j:agent-memory-client:0.1.0-SNAPSHOT` with `MemoryClientConfiguration` and Spring `RestClient` support, conversation types in `org.neo4j.agentmemory.conversation`, reasoning types in `org.neo4j.agentmemory.reasoning`, and exceptions in `org.neo4j.agentmemory.exception`. Earlier snapshots without the configuration builder or Spring adapter are incompatible. On a fresh machine, install JDK 25 and Maven, clone the client sources and install the updated module before building the application:
+This application uses a locally installed snapshot of `com.neo4jlabs:neo4j-nams` with `MemoryClientConfiguration` and Spring `RestClient` support, conversation types in `com.neo4jlabs.nams.conversation`, reasoning types in `com.neo4jlabs.nams.reasoning`, and exceptions in `com.neo4jlabs.nams.exception`. Earlier snapshots without the configuration builder or Spring adapter are incompatible. On a fresh machine, install JDK 25 and Maven, clone the client sources and install the updated module before building the application:
 
 ```bash
-git clone https://github.com/kubamarchwicki/agent-memory-tck.git
-cd agent-memory-tck
-git checkout 1b6d3e036c85e1e52790f8130cf32ee42b926902
-mvn -f sdks/java/pom.xml -pl memory-client -am clean install
+git clone https://github.com/neo4j-labs/project-nams-integrations.git
+cd project-nams-integrations
+mvn -f sdks/java/pom.xml -pl neo4j-nams -am clean install
 ```
 
 `NamsConfiguration` builds the memory client with Boot's auto-configured `RestClient.Builder` and managed `applicationTaskExecutor`. The `spring-boot-starter-restclient` dependency enables Boot's default HTTP configuration, including request factory selection and HTTP client customizers, SSL settings, and observations. Blocking memory exchanges run on the application executor. See the [client's Spring integration documentation](https://github.com/kubamarchwicki/agent-memory-tck/blob/1b6d3e036c85e1e52790f8130cf32ee42b926902/clients/java/README.md#using-a-spring-restclient).

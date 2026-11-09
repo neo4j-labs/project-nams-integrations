@@ -25,8 +25,8 @@
 
 import { openai } from "@ai-sdk/openai";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
-import { agentMemoryMiddleware } from "@neo4j-labs/agent-memory/middleware/vercel-ai";
+import { MemoryClient } from "@neo4j-labs/nams";
+import { agentMemoryMiddleware } from "@neo4j-labs/nams/middleware/vercel-ai";
 import { generateText, streamText, wrapLanguageModel } from "ai";
 import { pathToFileURL } from "node:url";
 

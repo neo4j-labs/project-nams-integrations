@@ -5,8 +5,8 @@ import dev.langchain4j.memory.chat.ChatMemoryProvider;
 import io.micronaut.context.annotation.Primary;
 import jakarta.inject.Singleton;
 import java.util.UUID;
-import org.neo4j.agentmemory.MemoryClient;
-import static org.neo4j.agentmemory.MemoryClient.await;
+import com.neo4jlabs.nams.MemoryClient;
+import static com.neo4jlabs.nams.MemoryClient.await;
 
 @Singleton
 @Primary

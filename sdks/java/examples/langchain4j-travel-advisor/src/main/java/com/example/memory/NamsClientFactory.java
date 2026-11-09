@@ -3,8 +3,8 @@ package com.example.memory;
 import io.micronaut.context.annotation.Factory;
 import jakarta.inject.Singleton;
 import java.net.URI;
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.MemoryClientConfiguration;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
 
 /** Validates runtime settings before constructing the client. */
 @Factory

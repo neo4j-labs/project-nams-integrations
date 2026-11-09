@@ -11,10 +11,10 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.neo4j.agentmemory.conversation.MessageRole;
-import org.neo4j.agentmemory.conversation.NewMessage;
-import org.neo4j.agentmemory.exception.MemoryClientException;
-import org.neo4j.agentmemory.exception.MemoryServiceException;
+import com.neo4jlabs.nams.conversation.MessageRole;
+import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.exception.MemoryClientException;
+import com.neo4jlabs.nams.exception.MemoryServiceException;
 
 class NamsConversationHistoryTest {
     private final MemoryServiceStub stub = new MemoryServiceStub();

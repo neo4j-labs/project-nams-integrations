@@ -7,12 +7,12 @@
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { MemoryClient, VERSION } from "@neo4j-labs/agent-memory";
-import { READ_ONLY_MEMORY_TOOLS } from "@neo4j-labs/agent-memory/mcp";
+import { MemoryClient, VERSION } from "@neo4j-labs/nams";
+import { READ_ONLY_MEMORY_TOOLS } from "@neo4j-labs/nams/mcp";
 import {
   registerMemoryTools,
   type MemoryToolCallAudit,
-} from "@neo4j-labs/agent-memory/mcp/register";
+} from "@neo4j-labs/nams/mcp/register";
 import { z } from "zod";
 
 /** The extra tool this server adds on top of the SDK's 12. */

@@ -1,4 +1,4 @@
-module github.com/neo4j-labs/agent-memory-tck/clients/go
+module github.com/neo4j-labs/project-nams-integrations/sdks/go
 
 go 1.22
 

@@ -58,7 +58,7 @@
   },
   "peerDependencies": {
     "@ai-sdk/mcp": "^2.0.0",
-    "@neo4j-labs/agent-memory": "~0.6.0",
+    "@neo4j-labs/nams": "~0.6.0",
     "ai": "^7.0.0",
     "eve": ">=0.84.0",
     "zod": "^3.25.76 || ^4.1.8"
@@ -74,7 +74,7 @@
   "devDependencies": {
     "@ai-sdk/mcp": "^2.0.81",
     "@ai-sdk/openai": "^4.0.99",
-    "@neo4j-labs/agent-memory": "file:../..",
+    "@neo4j-labs/nams": "file:../..",
     "@types/node": "^22",
     "ai": "^7.0.148",
     "eve": "~0.84.0",

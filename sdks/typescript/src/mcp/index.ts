@@ -21,12 +21,12 @@
  * `inputSchema` here is plain JSON Schema, which is what the low-level
  * `Server` + `ListToolsRequestSchema` API wants. For the high-level
  * `McpServer.registerTool` API — which requires Zod — import
- * {@link registerMemoryTools} from `@neo4j-labs/agent-memory/mcp/register`.
+ * {@link registerMemoryTools} from `@neo4j-labs/nams/mcp/register`.
  *
  * @example
  * ```ts
- * import { MemoryClient } from "@neo4j-labs/agent-memory";
- * import { createMemoryTools, handleMemoryToolCall } from "@neo4j-labs/agent-memory/mcp";
+ * import { MemoryClient } from "@neo4j-labs/nams";
+ * import { createMemoryTools, handleMemoryToolCall } from "@neo4j-labs/nams/mcp";
  *
  * const client = new MemoryClient({
  *   endpoint: "https://memory.neo4jlabs.com/v1",

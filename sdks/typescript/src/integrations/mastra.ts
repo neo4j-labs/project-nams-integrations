@@ -23,8 +23,8 @@
  *
  * @example
  * ```ts
- * import { MemoryClient } from "@neo4j-labs/agent-memory";
- * import { Neo4jMastraMemory } from "@neo4j-labs/agent-memory/integrations/mastra";
+ * import { MemoryClient } from "@neo4j-labs/nams";
+ * import { Neo4jMastraMemory } from "@neo4j-labs/nams/integrations/mastra";
  *
  * const client = new MemoryClient({ apiKey: process.env.MEMORY_API_KEY! });
  * const memory = new Neo4jMastraMemory(client);

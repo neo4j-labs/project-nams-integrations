@@ -1,7 +1,7 @@
 import { generateText, Output, zodSchema } from 'ai';
 import type { LanguageModel } from 'ai';
 import { z } from 'zod';
-import type { MemoryClient } from '@neo4j-labs/agent-memory';
+import type { MemoryClient } from '@neo4j-labs/nams';
 import { GraphExtractor, StoreInput } from './vercel-ai-provider-types';
 import { createEntity, findEntity, getLogger, reportRelationshipFailure } from './vercel-ai-provider-client';
 

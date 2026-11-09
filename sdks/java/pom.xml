@@ -2,8 +2,8 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>org.neo4j</groupId>
-    <artifactId>agent-memory-java</artifactId>
+    <groupId>com.neo4jlabs</groupId>
+    <artifactId>neo4j-nams-parent</artifactId>
     <version>${revision}</version>
     <packaging>pom</packaging>
 
@@ -18,7 +18,7 @@
   </scm>
 
     <modules>
-        <module>memory-client</module>
+        <module>neo4j-nams</module>
         <module>conformance</module>
     </modules>
 
@@ -63,7 +63,7 @@
                     <artifactId>exec-maven-plugin</artifactId>
                     <version>3.6.3</version>
                     <configuration>
-                        <mainClass>org.neo4j.agentmemory.conformance.ConformanceServer</mainClass>
+                        <mainClass>com.neo4jlabs.nams.conformance.ConformanceServer</mainClass>
                     </configuration>
                 </plugin>
             </plugins>

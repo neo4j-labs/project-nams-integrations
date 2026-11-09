@@ -8,7 +8,7 @@
  * here instead of at runtime in production.
  */
 
-import type { MemoryClient } from "@neo4j-labs/agent-memory";
+import type { MemoryClient } from "@neo4j-labs/nams";
 import type { ModelMessage } from "ai";
 import type { SessionAuthContext, SessionContext } from "eve/context";
 import type { HookContext } from "eve/hooks";

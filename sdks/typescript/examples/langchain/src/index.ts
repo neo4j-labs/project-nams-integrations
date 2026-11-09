@@ -16,11 +16,11 @@
  * Run: `cp .env.example .env && npm install && npm start`
  */
 
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import {
   Neo4jChatMessageHistory,
   Neo4jEntityRetriever,
-} from "@neo4j-labs/agent-memory/integrations/langchain";
+} from "@neo4j-labs/nams/integrations/langchain";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { pathToFileURL } from "node:url";
 import { HumanMessage, createAgent } from "langchain";

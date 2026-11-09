@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `@neo4j-labs/agent-memory` will be documented in
+All notable changes to `@neo4j-labs/nams` will be documented in
 this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project follows [Semantic Versioning](https://semver.org).
 
@@ -8,6 +8,13 @@ This is a Neo4j Labs project under Beta status — breaking changes may
 appear in minor versions with a callout in this file.
 
 ## [Unreleased]
+
+### Breaking
+
+- **The package is now `@neo4j-labs/nams`.** It was published as
+  `@neo4j-labs/agent-memory` up to 0.6.0. Every subpath export keeps its
+  path under the new name, for example `@neo4j-labs/nams/integrations/mastra`.
+  The default `User-Agent` header starts with `@neo4j-labs/nams/`.
 
 ## 0.6.0 — 2026-10-22
 

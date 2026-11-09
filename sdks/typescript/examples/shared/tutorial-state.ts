@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { MemoryClient, type Conversation, type Entity, type Message } from "@neo4j-labs/agent-memory";
+import { MemoryClient, type Conversation, type Entity, type Message } from "@neo4j-labs/nams";
 
 export interface TutorialConfig { endpoint: string; apiKey: string; workspaceId?: string }
 export type ResourceKind = "conversation" | "message" | "entity";

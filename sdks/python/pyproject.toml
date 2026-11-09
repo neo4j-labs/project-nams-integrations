@@ -1,5 +1,5 @@
 [project]
-name = "neo4j-agent-memory-client"
+name = "neo4j-nams"
 version = "0.1.0"
 description = "Python client for the Neo4j Agent Memory Service. Speaks both the TCK bridge protocol and the hosted REST API at memory.neo4jlabs.com/v1."
 readme = "README.md"
@@ -30,4 +30,4 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["neo4j_agent_memory_client"]
+packages = ["neo4j_nams"]

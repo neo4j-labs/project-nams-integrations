@@ -24,7 +24,7 @@ import type {
   LanguageModelV4StreamPart,
   LanguageModelV4Usage,
 } from "@ai-sdk/provider";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import { MockLanguageModelV4 } from "ai/test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";

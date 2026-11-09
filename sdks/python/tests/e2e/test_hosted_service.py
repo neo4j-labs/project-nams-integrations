@@ -21,11 +21,11 @@ import uuid
 
 import pytest
 
-from neo4j_agent_memory_client import (
+from neo4j_nams import (
     BulkMessageInput,
     MemoryClient,
 )
-from neo4j_agent_memory_client.errors import (
+from neo4j_nams.errors import (
     AuthenticationError,
     NotFoundError,
     TransportError,
@@ -362,7 +362,7 @@ class TestBulkAddMessages:
         assert len(out) == 50
 
     async def test_bulk_add_rejects_more_than_100(self, client: MemoryClient, conv):
-        from neo4j_agent_memory_client.errors import ValidationError
+        from neo4j_nams.errors import ValidationError
 
         msgs = [BulkMessageInput(role="user", content=f"x-{i}") for i in range(101)]
         with pytest.raises(ValidationError):

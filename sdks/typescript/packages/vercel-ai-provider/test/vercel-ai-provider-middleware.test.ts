@@ -15,7 +15,7 @@ import { makeFakeClient, makeFakeModel, drainStream, settle, type FakeClient, ow
 
 const holder = vi.hoisted(() => ({ client: undefined as unknown }));
 
-vi.mock('@neo4j-labs/agent-memory', () => ({
+vi.mock('@neo4j-labs/nams', () => ({
   MemoryClient: vi.fn().mockImplementation(function () { return holder.client; }),
 }));
 

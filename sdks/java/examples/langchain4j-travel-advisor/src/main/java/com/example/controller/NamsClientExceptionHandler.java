@@ -9,8 +9,8 @@ import io.micronaut.http.server.exceptions.response.ErrorResponseProcessor;
 import jakarta.inject.Singleton;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
-import org.neo4j.agentmemory.exception.MemoryClientException;
-import org.neo4j.agentmemory.exception.MemoryServiceException;
+import com.neo4jlabs.nams.exception.MemoryClientException;
+import com.neo4jlabs.nams.exception.MemoryServiceException;
 
 /** Converts native NAMS failures into safe HTTP responses at the HTTP boundary. */
 @Singleton

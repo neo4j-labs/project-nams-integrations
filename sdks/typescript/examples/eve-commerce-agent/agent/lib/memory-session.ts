@@ -10,7 +10,7 @@
  * forking a new one.
  */
 
-import type { MemoryClient } from "@neo4j-labs/agent-memory";
+import type { MemoryClient } from "@neo4j-labs/nams";
 import type { MemoryScope } from "eve/memory";
 
 /** Stamped on every conversation this example creates. */

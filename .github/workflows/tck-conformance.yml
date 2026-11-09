@@ -25,7 +25,6 @@ permissions:
 
 env:
   TCK_REPOSITORY: neo4j-labs/agent-memory-tck
-  TCK_REF: b8aa523f038a407f1008ddf724cc5a0618dded0f
 
 jobs:
   bronze:
@@ -33,6 +32,16 @@ jobs:
     # Until the TCK companion PR lands, default to manual-only
     if: github.event_name == 'workflow_dispatch'
     steps:
+      - name: Check out the TCK pin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/tck-ref
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Read the TCK pin
+        run: echo "TCK_REF=$(cat .github/tck-ref)" >> "$GITHUB_ENV"
+
       - name: Checkout TCK
         uses: actions/checkout@v7
         with:

@@ -23,3 +23,10 @@ suite uses.
 Each SDK kept its git history. The tags `typescript-v0.6.0`,
 `nams-ai-provider-v0.4.0` and `java-v0.1.1` are the last releases made from
 the old repositories.
+
+## TCK version
+
+Conformance CI runs the TCK at the commit in [`.github/tck-ref`](.github/tck-ref).
+The [TCK Pin](.github/workflows/tck-pin.yml) workflow checks TCK `main` each
+day. When `main` has new commits, it opens a PR that moves the pin, or updates
+its open PR.

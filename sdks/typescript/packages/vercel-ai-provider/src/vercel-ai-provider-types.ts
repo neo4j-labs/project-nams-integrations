@@ -1,4 +1,4 @@
-import type { MemoryClient } from '@neo4j-labs/agent-memory';
+import type { MemoryClient } from '@neo4j-labs/nams';
 
 export const DEFAULT_ENDPOINT = 'https://memory.neo4jlabs.com/v1';
 

@@ -2,8 +2,8 @@ package com.example.controller;
 
 import java.util.Map;
 import java.util.Set;
-import org.neo4j.agentmemory.exception.MemoryClientException;
-import org.neo4j.agentmemory.exception.MemoryServiceException;
+import com.neo4jlabs.nams.exception.MemoryClientException;
+import com.neo4jlabs.nams.exception.MemoryServiceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;

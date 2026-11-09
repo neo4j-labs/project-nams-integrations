@@ -9,7 +9,7 @@
  * eve runtime. Production code never writes to `deps`.
  */
 
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import { sessionCart, type CartStore } from "./cart.js";
 
 export interface Deps {

@@ -1,7 +1,7 @@
 package com.example.service;
 
 import java.util.Map;
-import org.neo4j.agentmemory.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.Conversation;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.SystemMessage;

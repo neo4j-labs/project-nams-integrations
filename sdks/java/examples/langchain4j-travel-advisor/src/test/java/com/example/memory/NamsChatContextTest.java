@@ -11,12 +11,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.neo4j.agentmemory.conversation.ConversationContext;
-import org.neo4j.agentmemory.conversation.Message;
-import org.neo4j.agentmemory.conversation.MessageRole;
-import org.neo4j.agentmemory.exception.MemoryClientException;
-import org.neo4j.agentmemory.conversation.Observation;
-import org.neo4j.agentmemory.conversation.Reflection;
+import com.neo4jlabs.nams.conversation.ConversationContext;
+import com.neo4jlabs.nams.conversation.Message;
+import com.neo4jlabs.nams.conversation.MessageRole;
+import com.neo4jlabs.nams.exception.MemoryClientException;
+import com.neo4jlabs.nams.conversation.Observation;
+import com.neo4jlabs.nams.conversation.Reflection;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

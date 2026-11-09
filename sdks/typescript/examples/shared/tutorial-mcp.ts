@@ -1,7 +1,7 @@
 /** Explicitly record returned Desktop tool IDs; no hidden interception or reseeding. */
 import { readFileSync } from "node:fs";
 import { cleanupTutorial } from "./tutorial-cleanup.js";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import { TutorialRun, inspectTutorialState, isTutorialEntryPoint, resolveTutorialConfig } from "./tutorial-state.js";
 
 export async function recordMcpResult(run: TutorialRun, kind: string, id: string, parentId?: string, createReceipt?: unknown): Promise<void> {

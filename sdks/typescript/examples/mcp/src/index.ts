@@ -28,7 +28,7 @@ import { createServer as createHttpServer, type IncomingMessage, type ServerResp
 
 import type { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 
 import { createMemoryMcpServer } from "./server.js";
 

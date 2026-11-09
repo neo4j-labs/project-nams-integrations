@@ -5,7 +5,7 @@
  * README does.
  */
 
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import { AIMessage, fakeModel } from "langchain";
 import { describe, expect, it } from "vitest";
 

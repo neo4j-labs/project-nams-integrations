@@ -1,8 +1,8 @@
 package com.example.memory;
 
 import org.junit.jupiter.api.Test;
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.MemoryClientConfiguration;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class NamsClientDependencyTest {

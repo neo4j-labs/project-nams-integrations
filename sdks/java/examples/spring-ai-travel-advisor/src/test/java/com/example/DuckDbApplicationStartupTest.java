@@ -32,8 +32,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.conversation.NewMessage;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.conversation.NewMessage;
 import org.springframework.ai.chat.model.ChatModel;
 
 import org.springframework.ai.chat.model.ToolContext;

@@ -17,7 +17,7 @@
  */
 
 import { createOpenAI } from "@ai-sdk/openai";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import { DEFAULT_MODEL, DEFAULT_USER_ID, requireBinding, type Env } from "./env.js";
 import {
   NamsTimings,

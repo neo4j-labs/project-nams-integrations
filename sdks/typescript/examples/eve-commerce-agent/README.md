@@ -266,7 +266,7 @@ produces the same `ORD-…` rather than a second order.
 Everything above is in the graph, readable with the same SDK the agent uses:
 
 ```ts
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 
 const client = new MemoryClient();
 

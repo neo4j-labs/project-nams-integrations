@@ -22,9 +22,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.MemoryClientConfiguration;
-import org.neo4j.agentmemory.conversation.NewMessage;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.conversation.NewMessage;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.neo4j.agentmemory.MemoryClient.await;
+import static com.neo4jlabs.nams.MemoryClient.await;
 
 class NamsMemoryRestartTest {
     @Test

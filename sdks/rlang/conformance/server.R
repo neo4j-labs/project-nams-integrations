@@ -6,7 +6,7 @@ library(jsonlite)
 
 `%||%` <- function(x, y) if (is.null(x)) y else x
 
-pkg_path <- file.path(dirname(getwd()), "neo4j.memory")
+pkg_path <- file.path(dirname(getwd()), "neo4j.nams")
 if (dir.exists(pkg_path)) {
   devtools_available <- requireNamespace("devtools", quietly = TRUE)
   if (devtools_available) {
@@ -15,7 +15,7 @@ if (dir.exists(pkg_path)) {
     for (f in list.files(file.path(pkg_path, "R"), full.names = TRUE)) source(f)
   }
 } else {
-  library(neo4j.memory)
+  library(neo4j.nams)
 }
 
 endpoint <- Sys.getenv("MEMORY_ENDPOINT")

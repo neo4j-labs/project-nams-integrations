@@ -7,7 +7,7 @@
  * `POST /ontologies/import`, `diff_ontology` onto `GET /ontologies/{id}/diff?from&to`,
  * and sends ontology bodies verbatim in snake_case. Stubbing `fetch` keeps that
  * route table and its snake/camel conversion in the test, so a route rename in
- * the SDK fails here. (The SDK's `@neo4j-labs/agent-memory/testing` export ships
+ * the SDK fails here. (The SDK's `@neo4j-labs/nams/testing` export ships
  * `BridgeTransport` for cross-language TCK conformance; the ontology endpoints
  * are not reachable over the bridge — the Python SDK refuses them outright.)
  *

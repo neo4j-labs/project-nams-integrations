@@ -6,7 +6,7 @@
  * which can only happen because it went to the graph and came back.
  */
 
-import { AuthenticationError, MemoryClient, TransportError } from "@neo4j-labs/agent-memory";
+import { AuthenticationError, MemoryClient, TransportError } from "@neo4j-labs/nams";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deps, resetDeps } from "../agent/lib/deps.js";
 import { forgetConversations, shopperTag } from "../agent/lib/memory-session.js";

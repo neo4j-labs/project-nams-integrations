@@ -7,13 +7,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.conversation.Conversation;
-import org.neo4j.agentmemory.conversation.CreateConversation;
-import org.neo4j.agentmemory.conversation.ListConversations;
-import org.neo4j.agentmemory.conversation.Message;
-import org.neo4j.agentmemory.conversation.MessageRole;
-import org.neo4j.agentmemory.exception.MemoryClientException;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ListConversations;
+import com.neo4jlabs.nams.conversation.Message;
+import com.neo4jlabs.nams.conversation.MessageRole;
+import com.neo4jlabs.nams.exception.MemoryClientException;
 
 /** Stateless browser projections over native, remotely stored conversations. */
 public final class NamsConversationHistory {

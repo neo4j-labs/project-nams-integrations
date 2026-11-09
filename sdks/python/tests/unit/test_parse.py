@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from neo4j_agent_memory_client._parse import (
+from neo4j_nams._parse import (
     parse_agent_step,
     parse_context,
     parse_conversation,

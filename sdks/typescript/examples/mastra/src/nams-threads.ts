@@ -3,7 +3,7 @@
  * one function. Copy this file into your own app.
  */
 
-import type { MastraMemoryMessage } from "@neo4j-labs/agent-memory/integrations/mastra";
+import type { MastraMemoryMessage } from "@neo4j-labs/nams/integrations/mastra";
 
 /**
  * One message as `agent.generate()` takes it. Mastra accepts AI SDK

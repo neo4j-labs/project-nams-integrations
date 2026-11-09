@@ -1,7 +1,7 @@
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { openai } from "@ai-sdk/openai";
 import { generateText, wrapLanguageModel } from "ai";
-import { agentMemoryMiddleware } from "@neo4j-labs/agent-memory/middleware/vercel-ai";
+import { agentMemoryMiddleware } from "@neo4j-labs/nams/middleware/vercel-ai";
 import { TutorialRun, isTutorialEntryPoint } from "../../../shared/tutorial-state.js";
 import { runTutorialCommand } from "../../../shared/tutorial-cleanup.js";
 

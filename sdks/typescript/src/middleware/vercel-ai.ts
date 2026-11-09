@@ -24,8 +24,8 @@
  * ```ts
  * import { generateText, wrapLanguageModel } from "ai";
  * import { openai } from "@ai-sdk/openai";
- * import { MemoryClient } from "@neo4j-labs/agent-memory";
- * import { agentMemoryMiddleware } from "@neo4j-labs/agent-memory/middleware/vercel-ai";
+ * import { MemoryClient } from "@neo4j-labs/nams";
+ * import { agentMemoryMiddleware } from "@neo4j-labs/nams/middleware/vercel-ai";
  *
  * const client = new MemoryClient({
  *   endpoint: "https://memory.neo4jlabs.com/v1",

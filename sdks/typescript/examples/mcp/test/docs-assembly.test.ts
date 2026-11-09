@@ -42,8 +42,8 @@ it("assembles base/custom/restricted lessons, records tool IDs immediately, rest
   const setup = [...tutorialPage.matchAll(/\[source,bash\]\n----\n([\s\S]*?)\n----/g)].map(match => match[1]!).find(block => block.includes("npm init -y"))!;
   const installs = setup.split("\n").filter(line => /^npm (init|install)\b/.test(line));
   const runtimeInstall = installs.find(line => line.startsWith("npm install ") && !line.includes("--save-dev"))!;
-  const sdkSpec = runtimeInstall.split(/\s+/).find(arg => arg.startsWith("@neo4j-labs/agent-memory@"));
-  expect(sdkSpec, "the lesson installs a pinned published SDK release").toMatch(/^@neo4j-labs\/agent-memory@\d+\.\d+\.\d+$/);
+  const sdkSpec = runtimeInstall.split(/\s+/).find(arg => arg.startsWith("@neo4j-labs/nams@"));
+  expect(sdkSpec, "the lesson installs a pinned published SDK release").toMatch(/^@neo4j-labs\/nams@\d+\.\d+\.\d+$/);
   expect(runtimeInstall).not.toContain("../typescript");
   expect(runtimeInstall).toMatch(/@modelcontextprotocol\/sdk@/);
   expect(runtimeInstall).toMatch(/ zod@/);
@@ -69,15 +69,15 @@ it("assembles base/custom/restricted lessons, records tool IDs immediately, rest
     if (readerInstall) {
       for (const line of installs) await exec(npm, line.split(/\s+/).slice(1), { cwd: directory, timeout: 240_000 });
     } else {
-      // What `npm install @neo4j-labs/agent-memory@x.y.z ...` lays out: the packed package with no nested node_modules.
+      // What `npm install @neo4j-labs/nams@x.y.z ...` lays out: the packed package with no nested node_modules.
       const packDir = join(directory, ".pack");
       await mkdir(packDir);
       const { stdout } = await exec(npm, ["pack", "--ignore-scripts", "--silent", "--pack-destination", packDir], { cwd: sdkRoot });
       const tarball = join(packDir, stdout.trim().split("\n").at(-1)!);
       await exec("tar", ["-xzf", tarball, "-C", packDir]);
       await mkdir(join(directory, "node_modules", "@neo4j-labs"), { recursive: true });
-      await rename(join(packDir, "package"), join(directory, "node_modules", "@neo4j-labs", "agent-memory"));
-      expect(await readdir(join(directory, "node_modules", "@neo4j-labs", "agent-memory"))).not.toContain("node_modules");
+      await rename(join(packDir, "package"), join(directory, "node_modules", "@neo4j-labs", "nams"));
+      expect(await readdir(join(directory, "node_modules", "@neo4j-labs", "nams"))).not.toContain("node_modules");
       for (const name of ["@modelcontextprotocol", "@types", "zod"]) await symlink(join(sdkRoot, "node_modules", name), join(directory, "node_modules", name));
       await writeFile(join(directory, "package.json"), JSON.stringify({ name: "my-memory-mcp", version: "1.0.0" }));
     }

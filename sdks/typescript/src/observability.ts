@@ -15,8 +15,8 @@ import { VERSION } from "./version.js";
 export function defaultUserAgent(): string {
   const runtime = detectRuntime();
   return runtime
-    ? `@neo4j-labs/agent-memory/${VERSION} (${runtime})`
-    : `@neo4j-labs/agent-memory/${VERSION}`;
+    ? `@neo4j-labs/nams/${VERSION} (${runtime})`
+    : `@neo4j-labs/nams/${VERSION}`;
 }
 
 export function supportsUserAgentHeader(): boolean {

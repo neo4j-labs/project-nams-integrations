@@ -11,7 +11,7 @@
 
 import { openai } from "@ai-sdk/openai";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import type { NamsConfig } from "@neo4j-labs/nams-ai-provider";
 
 /** Default traveller identity. Real apps read this from their session. */

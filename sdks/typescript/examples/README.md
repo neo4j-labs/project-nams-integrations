@@ -1,11 +1,11 @@
-# `@neo4j-labs/agent-memory` Examples
+# `@neo4j-labs/nams` Examples
 
 ![Neo4j Labs](https://img.shields.io/badge/Neo4j-Labs-6366F1?logo=neo4j)
 ![Status: Beta](https://img.shields.io/badge/Status-Beta-6366F1)
 ![Community Supported](https://img.shields.io/badge/Support-Community-6B7280)
 
 Repository examples for integrations in the current source of
-[`@neo4j-labs/agent-memory`](https://www.npmjs.com/package/@neo4j-labs/agent-memory).
+[`@neo4j-labs/nams`](https://www.npmjs.com/package/@neo4j-labs/nams).
 These are repository examples that build against the in-tree SDK. Most run
 against the hosted [Neo4j Agent Memory Service (NAMS)](https://memory.neo4jlabs.com).
 
@@ -61,7 +61,7 @@ needs and whether it reads `.env` or `.env.local`.
 
 ## Notes
 
-These examples use `"@neo4j-labs/agent-memory": "file:../.."`. Build the SDK
+These examples use `"@neo4j-labs/nams": "file:../.."`. Build the SDK
 before example installation. `nextjs-memory-chat/` and `nams-ai-provider/` also
 link `"@neo4j-labs/nams-ai-provider": "file:../../packages/vercel-ai-provider"`,
 so build that package as well. Strands' `install-links=true` copies the package,
@@ -95,7 +95,7 @@ so rebuild and reinstall after SDK changes. An install cannot create missing
 ## Contributing a TypeScript example
 
 1. Create `typescript/examples/<name>/` with
-   `"@neo4j-labs/agent-memory": "file:../.."`,
+   `"@neo4j-labs/nams": "file:../.."`,
    `"engines": {"node": ">=22"}`, and caret-pinned frameworks at their
    current major.
 2. Extend [`tsconfig.base.json`](./tsconfig.base.json) instead of

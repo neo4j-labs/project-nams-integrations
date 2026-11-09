@@ -3,13 +3,13 @@
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <artifactId>agent-memory-java</artifactId>
-    <groupId>org.neo4j</groupId>
+    <artifactId>neo4j-nams-parent</artifactId>
+    <groupId>com.neo4jlabs</groupId>
     <version>${revision}</version>
     <relativePath>../pom.xml</relativePath>
   </parent>
 
-  <artifactId>agent-memory-examples</artifactId>
+  <artifactId>neo4j-nams-examples</artifactId>
   <name>Neo4j Agent Memory Java: Examples</name>
   <packaging>pom</packaging>
 
@@ -21,8 +21,8 @@
   <dependencyManagement>
     <dependencies>
       <dependency>
-        <groupId>org.neo4j</groupId>
-        <artifactId>agent-memory-client</artifactId>
+        <groupId>com.neo4jlabs</groupId>
+        <artifactId>neo4j-nams</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>

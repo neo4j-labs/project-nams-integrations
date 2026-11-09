@@ -8,7 +8,7 @@
 
     <logger name="com.example" level="INFO"/>
     <logger name="com.example.logging.TravelAdvisorChatModelLogger" level="DEBUG"/>
-    <logger name="org.neo4j.agentmemory" level="DEBUG"/>
+    <logger name="com.neo4jlabs.nams" level="DEBUG"/>
     <logger name="org.flywaydb.core.FlywayExecutor" level="WARN"/>
 
     <root level="info">

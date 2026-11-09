@@ -1,4 +1,4 @@
-# R Client — neo4j.memory
+# R Client — neo4j.nams
 
 R client for neo4j-agent-memory, providing short-term, long-term, and reasoning memory operations via R6 classes and httr2.
 
@@ -9,16 +9,16 @@ R client for neo4j-agent-memory, providing short-term, long-term, and reasoning 
 install.packages(c("httr2", "R6", "jsonlite"))
 
 # Install from source (from repo root)
-install.packages("sdks/rlang/neo4j.memory", repos = NULL, type = "source")
+install.packages("sdks/rlang/neo4j.nams", repos = NULL, type = "source")
 
 # Or using devtools
-devtools::install("sdks/rlang/neo4j.memory")
+devtools::install("sdks/rlang/neo4j.nams")
 ```
 
 ## Usage
 
 ```r
-library(neo4j.memory)
+library(neo4j.nams)
 
 # Connect to a memory service endpoint
 mem <- MemoryClient$new(endpoint = "http://localhost:3001")
@@ -66,7 +66,7 @@ uv run pytest -m bronze --bridge-url http://localhost:3001 -v
 ## Package Structure
 
 ```
-neo4j.memory/
+neo4j.nams/
 ├── R/
 │   ��── transport.R       # HttpTransport R6 class
 │   ├── models.R          # Parse helpers for wire-format JSON

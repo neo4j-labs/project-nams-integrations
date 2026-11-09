@@ -6,7 +6,7 @@
 
 The minimal wiring for `agentMemoryMiddleware` — the
 [Vercel AI SDK](https://sdk.vercel.ai) (`ai` 7) language-model middleware
-provided by the `@neo4j-labs/agent-memory` source checkout — against the hosted
+provided by the `@neo4j-labs/nams` source checkout — against the hosted
 [Neo4j Agent Memory Service](https://memory.neo4jlabs.com).
 
 > ⚠️ **Neo4j Labs Project**

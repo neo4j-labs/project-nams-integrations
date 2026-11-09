@@ -17,14 +17,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.neo4j.agentmemory.conversation.Conversation;
-import org.neo4j.agentmemory.exception.MemoryServiceException;
-import org.neo4j.agentmemory.conversation.NewMessage;
-import org.neo4j.agentmemory.reasoning.NewReasoningStep;
-import org.neo4j.agentmemory.reasoning.NewToolCall;
-import org.neo4j.agentmemory.reasoning.ReasoningStep;
-import org.neo4j.agentmemory.reasoning.ToolCallStatus;
-import static org.neo4j.agentmemory.MemoryClient.await;
+import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.exception.MemoryServiceException;
+import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ReasoningStep;
+import com.neo4jlabs.nams.reasoning.ToolCallStatus;
+import static com.neo4jlabs.nams.MemoryClient.await;
 
 /** Reads native conversation context and retains tool exchanges only for the active turn. */
 public final class NamsChatMemory implements ChatMemory {

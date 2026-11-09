@@ -11,13 +11,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.neo4j.agentmemory.conversation.Conversation;
-import org.neo4j.agentmemory.conversation.CreateConversation;
-import org.neo4j.agentmemory.conversation.ListConversations;
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.conversation.Message;
-import org.neo4j.agentmemory.conversation.MessageRole;
-import static org.neo4j.agentmemory.MemoryClient.await;
+import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ListConversations;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.conversation.Message;
+import com.neo4jlabs.nams.conversation.MessageRole;
+import static com.neo4jlabs.nams.MemoryClient.await;
 
 /** Projects bounded NAMS conversation reads into the public conversation DTOs. */
 @Singleton

@@ -61,9 +61,9 @@ model invocation, with no separate history read. Context messages are deduplicat
 by native UUID and exclude text already represented by the active turn. When no
 remembered information remains, the application prompt and live turn are used alone.
 
-The agent-memory client uses JDK `System.Logger`. Following its [logging guide](https://github.com/kubamarchwicki/agent-memory-tck/blob/a5d7c925b4f22d0b6455013a290badcd71d44074/clients/java/README.md#blocking-helper-and-logging), the runtime dependency `slf4j-jdk-platform-logging` routes these events to the application's existing Logback console appender. Its version matches the Micronaut platform's managed `slf4j-api` version.
+The `neo4j-nams` client uses JDK `System.Logger`. Following its [logging guide](https://github.com/kubamarchwicki/agent-memory-tck/blob/a5d7c925b4f22d0b6455013a290badcd71d44074/clients/java/README.md#blocking-helper-and-logging), the runtime dependency `slf4j-jdk-platform-logging` routes these events to the application's existing Logback console appender. Its version matches the Micronaut platform's managed `slf4j-api` version.
 
-`src/main/resources/logback.xml` explicitly enables `org.neo4j.agentmemory.AwaitSupport` at INFO, including when the root level is raised to WARN. The client's default-timeout fallback logs once, at INFO for an absent or blank `NAMS_AWAIT_TIMEOUT_SECONDS`, or WARN for an invalid value. Application calls pass the explicit `nams.wait-timeout` duration, so they do not emit this fallback event.
+`src/main/resources/logback.xml` explicitly enables `com.neo4jlabs.nams.AwaitSupport` at INFO, including when the root level is raised to WARN. The client's default-timeout fallback logs once, at INFO for an absent or blank `NAMS_AWAIT_TIMEOUT_SECONDS`, or WARN for an invalid value. Application calls pass the explicit `nams.wait-timeout` duration, so they do not emit this fallback event.
 
 ## Search and conversations
 
@@ -85,7 +85,7 @@ Reuse the returned `conversationId` in subsequent chat requests to continue that
 ./mvnw clean test
 ```
 
-Client artifact verification, including contract and hosted integration checks, belongs to the `memory-client` JAR build process. This application consumes the resulting artifact and runs its application tests.
+Client artifact verification, including contract and hosted integration checks, belongs to the `neo4j-nams` JAR build process. This application consumes the resulting artifact and runs its application tests.
 
 Tests use real DuckDB databases and deterministic embedding stubs. The startup test uses the runtime datasource and Flyway versions and verifies seeding, HNSW indexes, pooled geographic calculations, repository queries, HTTP reads, and state reset across application contexts. Tests do not require an OpenAI key; first-time extension installation still needs network access.
 
@@ -117,7 +117,7 @@ The assistant is registered by a singleton factory using Micronaut's existing AI
 
 `NAMS_API_KEY` is a workspace-bound key; `NAMS_BASE_URL` must include the runtime `/v1` endpoint. Supply secrets through environment configuration, never tracked files. If a deployment secret is named `MEMORY_API_KEY`, map it to `NAMS_API_KEY` in the process environment. Rotate keys by updating configuration and restarting while retaining the same workspace.
 
-Maven resolves the client JAR as a required dependency and fails dependency resolution if it is unavailable. The application build does not build or install the client; its build and verification are handled by the `memory-client` project.
+Maven resolves the client JAR as a required dependency and fails dependency resolution if it is unavailable. The application build does not build or install the client; its build and verification are handled by the `neo4j-nams` project.
 
 For initial cutover, provision a fresh dedicated NAMS workspace and configure its key. Existing DuckDB conversation IDs and wishlists are discarded, not imported; old IDs return 404. Keep that workspace across subsequent restarts. Verify chat, sidebar/detail, and wishlist association before and after restarting the packaged JAR. Wishlist state resets while conversation identity/title/text remain.
 

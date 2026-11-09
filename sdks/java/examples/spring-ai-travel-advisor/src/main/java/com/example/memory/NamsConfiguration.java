@@ -1,7 +1,7 @@
 package com.example.memory;
 
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.MemoryClientConfiguration;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

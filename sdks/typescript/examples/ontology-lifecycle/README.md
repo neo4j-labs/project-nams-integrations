@@ -188,7 +188,7 @@ second poll, and migration jobs go `pending` → `running` → `completed` — s
 test fails if `waitForExtraction()` or the migration polling loop is replaced by
 a fixed sleep.
 
-The SDK's [`@neo4j-labs/agent-memory/testing`](../../src/testing.ts) export ships
+The SDK's [`@neo4j-labs/nams/testing`](../../src/testing.ts) export ships
 `BridgeTransport` for cross-language TCK conformance. It is deliberately **not**
 used here: the ontology endpoints are REST-only (the Python SDK refuses them over
 the bridge outright), so testing them through the bridge would assert a shape

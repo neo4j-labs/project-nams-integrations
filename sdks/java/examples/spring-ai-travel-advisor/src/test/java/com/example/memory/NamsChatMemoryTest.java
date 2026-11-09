@@ -10,10 +10,10 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.neo4j.agentmemory.conversation.NewMessage;
-import org.neo4j.agentmemory.exception.MemoryClientException;
-import org.neo4j.agentmemory.reasoning.NewToolCall;
-import org.neo4j.agentmemory.reasoning.ToolCallStatus;
+import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.exception.MemoryClientException;
+import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -43,7 +43,7 @@ class NamsChatMemoryTest {
         try (var stub = new MemoryServiceStub()) {
             var c = stub.seed("test", List.of());
             memory(stub).add(c.id().toString(), List.of(new UserMessage("same"), new UserMessage("same"), new AssistantMessage("answer")));
-            assertEquals(List.of("same", "same", "answer"), stub.messages(c.id()).stream().map(org.neo4j.agentmemory.conversation.Message::content).toList());
+            assertEquals(List.of("same", "same", "answer"), stub.messages(c.id()).stream().map(com.neo4jlabs.nams.conversation.Message::content).toList());
             var writes = stub.requests().stream().filter(r -> r.path().endsWith("/messages/bulk")).toList();
             assertEquals(1, writes.size());
             assertEquals(List.of("same", "same", "answer"), writes.getFirst().body().path("messages").findValuesAsText("content"));
@@ -100,7 +100,7 @@ class NamsChatMemoryTest {
         try (var stub = new MemoryServiceStub()) {
             var c = stub.seed("test", List.of()); var memory = memory(stub);
             assertEquals(1, memory.get(c.id().toString()).size());
-            org.neo4j.agentmemory.MemoryClient.await(c.addMessage(NewMessage.user("external update")), Duration.ofSeconds(2));
+            com.neo4jlabs.nams.MemoryClient.await(c.addMessage(NewMessage.user("external update")), Duration.ofSeconds(2));
             assertTrue(memory.get(c.id().toString()).stream().anyMatch(m -> "external update".equals(m.getText())));
         }
     }
@@ -184,7 +184,7 @@ class NamsChatMemoryTest {
             memory(stub).add(c.id().toString(), new UserMessage("durable"));
             stub.failNextMessage(c.id(), "assistant", 503, "{}");
             assertThrows(MemoryClientException.class, () -> memory(stub).add(c.id().toString(), List.of(new UserMessage("next"), new AssistantMessage("failed"))));
-            assertEquals(List.of("durable"), stub.messages(c.id()).stream().map(org.neo4j.agentmemory.conversation.Message::content).toList());
+            assertEquals(List.of("durable"), stub.messages(c.id()).stream().map(com.neo4jlabs.nams.conversation.Message::content).toList());
         }
     }
 }

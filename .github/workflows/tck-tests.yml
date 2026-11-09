@@ -115,7 +115,7 @@ jobs:
 
       - name: Run R integration tests
         run: |
-          cd sdks/rlang/neo4j.memory
+          cd sdks/rlang/neo4j.nams
           MEMORY_ENDPOINT=http://localhost:3001 Rscript -e "
             .libPaths(c(Sys.getenv('R_LIBS_USER'), .libPaths()))
             library(R6); library(httr2); library(jsonlite)
@@ -177,7 +177,7 @@ jobs:
         run: uv sync --extra reference --extra bridge
 
       - name: Build C# conformance server
-        run: dotnet build sdks/csharp/Neo4j.AgentMemory.sln
+        run: dotnet build sdks/csharp/Neo4j.Nams.sln
 
       - name: Start reference bridge server
         working-directory: tck
@@ -187,7 +187,7 @@ jobs:
 
       - name: Start C# conformance server
         run: |
-          cd sdks/csharp/conformance/Neo4j.AgentMemory.Conformance
+          cd sdks/csharp/conformance/Neo4j.Nams.Conformance
           MEMORY_ENDPOINT=http://localhost:3001 TCK_BRIDGE_PORT=3002 dotnet run --no-build &
           for i in $(seq 1 30); do curl -s http://localhost:3002/setup > /dev/null 2>&1 && break || sleep 1; done
 

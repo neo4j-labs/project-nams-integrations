@@ -11,8 +11,8 @@
  * the edge there is no driver, no filesystem, no socket — memory is `fetch`.
  */
 
-import { MemoryClient } from "@neo4j-labs/agent-memory";
-import { agentMemoryMiddleware } from "@neo4j-labs/agent-memory/middleware/vercel-ai";
+import { MemoryClient } from "@neo4j-labs/nams";
+import { agentMemoryMiddleware } from "@neo4j-labs/nams/middleware/vercel-ai";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { streamText, wrapLanguageModel } from "ai";
 

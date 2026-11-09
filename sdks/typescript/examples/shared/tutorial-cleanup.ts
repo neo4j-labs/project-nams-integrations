@@ -1,5 +1,5 @@
 /** Supported, conservative cleanup for one recorded NAMS tutorial run. */
-import type { CypherResult } from "@neo4j-labs/agent-memory";
+import type { CypherResult } from "@neo4j-labs/nams";
 import { resolve } from "node:path";
 import { inspectTutorialState, TutorialRun } from "./tutorial-state.js";
 

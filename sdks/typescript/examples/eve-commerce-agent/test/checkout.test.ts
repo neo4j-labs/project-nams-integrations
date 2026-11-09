@@ -3,7 +3,7 @@
  * writes to long-term memory.
  */
 
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deps, resetDeps } from "../agent/lib/deps.js";
 import { forgetConversations, resolveConversation } from "../agent/lib/memory-session.js";

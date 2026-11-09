@@ -147,9 +147,9 @@ await main({ model: new ChatAnthropic({ model: process.env.ANTHROPIC_MODEL }) })
 Copy `src/nams-memory.ts`, then:
 
 ```ts
-import { MemoryClient } from "@neo4j-labs/agent-memory";
+import { MemoryClient } from "@neo4j-labs/nams";
 import { Neo4jChatMessageHistory, Neo4jEntityRetriever }
-  from "@neo4j-labs/agent-memory/integrations/langchain";
+  from "@neo4j-labs/nams/integrations/langchain";
 import { ChatOpenAI } from "@langchain/openai";
 import { createAgent, HumanMessage } from "langchain";
 import { createEntityLookupTool, namsMemoryMiddleware } from "./nams-memory.js";

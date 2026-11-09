@@ -12,8 +12,8 @@ import httpx
 import pytest
 import respx
 
-from neo4j_agent_memory_client import MemoryClient
-from neo4j_agent_memory_client.errors import (
+from neo4j_nams import MemoryClient
+from neo4j_nams.errors import (
     AuthenticationError,
     NotSupportedError,
     TransportError,
@@ -252,7 +252,7 @@ async def test_transport_auto_selection():
     rest_client = MemoryClient(endpoint="https://memory.neo4jlabs.com/v1", api_key="k")
     bridge_client = MemoryClient(endpoint="http://localhost:3001", api_key="k")
 
-    from neo4j_agent_memory_client.transport import BridgeTransport, RestTransport
+    from neo4j_nams.transport import BridgeTransport, RestTransport
 
     assert isinstance(rest_client._transport, RestTransport)
     assert isinstance(bridge_client._transport, BridgeTransport)

@@ -20,10 +20,10 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/neo4j-labs/agent-memory-tck/clients/go/memory"
+	"github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
 )
 
-var client *memory.Client
+var client *nams.Client
 
 func main() {
 	endpoint := os.Getenv("MEMORY_ENDPOINT")
@@ -37,13 +37,13 @@ func main() {
 	}
 
 	apiKey := os.Getenv("MEMORY_API_KEY")
-	opts := []memory.Option{memory.WithEndpoint(endpoint)}
+	opts := []nams.Option{nams.WithEndpoint(endpoint)}
 	if apiKey != "" {
-		opts = append(opts, memory.WithAPIKey(apiKey))
+		opts = append(opts, nams.WithAPIKey(apiKey))
 	}
 
 	var err error
-	client, err = memory.New(opts...)
+	client, err = nams.New(opts...)
 	if err != nil {
 		log.Fatalf("Failed to create client: %v", err)
 	}
@@ -198,36 +198,36 @@ func handleClearAllData(ctx context.Context, _ map[string]interface{}) (interfac
 }
 
 func handleAddMessage(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.AddMessageParams){}
+	opts := []func(*nams.AddMessageParams){}
 	if m, ok := body["metadata"].(map[string]interface{}); ok {
-		opts = append(opts, memory.WithMetadata(m))
+		opts = append(opts, nams.WithMetadata(m))
 	}
-	return client.ShortTerm.AddMessage(ctx, s(body, "session_id"), memory.MessageRole(s(body, "role")), s(body, "content"), opts...)
+	return client.ShortTerm.AddMessage(ctx, s(body, "session_id"), nams.MessageRole(s(body, "role")), s(body, "content"), opts...)
 }
 
 func handleGetConversation(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.GetConversationParams){}
+	opts := []func(*nams.GetConversationParams){}
 	if _, ok := body["limit"]; ok {
-		opts = append(opts, memory.WithLimit(i(body, "limit", 0)))
+		opts = append(opts, nams.WithLimit(i(body, "limit", 0)))
 	}
 	return client.ShortTerm.GetConversation(ctx, s(body, "session_id"), opts...)
 }
 
 func handleSearchMessages(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.SearchMessagesParams){
-		memory.WithSearchLimit(i(body, "limit", 10)),
+	opts := []func(*nams.SearchMessagesParams){
+		nams.WithSearchLimit(i(body, "limit", 10)),
 	}
 	if _, ok := body["threshold"]; ok {
-		opts = append(opts, memory.WithThreshold(f(body, "threshold", 0)))
+		opts = append(opts, nams.WithThreshold(f(body, "threshold", 0)))
 	}
 	if sid := s(body, "session_id"); sid != "" {
-		opts = append(opts, memory.WithSessionID(sid))
+		opts = append(opts, nams.WithSessionID(sid))
 	}
 	return client.ShortTerm.SearchMessages(ctx, s(body, "query"), opts...)
 }
 
 func handleListSessions(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	return client.ShortTerm.ListSessions(ctx, memory.WithListLimit(i(body, "limit", 100)))
+	return client.ShortTerm.ListSessions(ctx, nams.WithListLimit(i(body, "limit", 100)))
 }
 
 func handleDeleteMessage(ctx context.Context, body map[string]interface{}) (interface{}, error) {
@@ -240,9 +240,9 @@ func handleClearSession(ctx context.Context, body map[string]interface{}) (inter
 }
 
 func handleAddEntity(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.AddEntityParams){}
+	opts := []func(*nams.AddEntityParams){}
 	if d := s(body, "description"); d != "" {
-		opts = append(opts, memory.WithDescription(d))
+		opts = append(opts, nams.WithDescription(d))
 	}
 	entityType := s(body, "entity_type")
 	if entityType == "" {
@@ -252,9 +252,9 @@ func handleAddEntity(ctx context.Context, body map[string]interface{}) (interfac
 }
 
 func handleAddPreference(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.AddPreferenceParams){}
+	opts := []func(*nams.AddPreferenceParams){}
 	if c := s(body, "context"); c != "" {
-		opts = append(opts, memory.WithContext(c))
+		opts = append(opts, nams.WithContext(c))
 	}
 	return client.LongTerm.AddPreference(ctx, s(body, "category"), s(body, "preference"), opts...)
 }
@@ -268,11 +268,11 @@ func handleSearchEntities(ctx context.Context, body map[string]interface{}) (int
 }
 
 func handleSearchPreferences(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.SearchPrefsParams){
-		memory.WithPrefsLimit(i(body, "limit", 10)),
+	opts := []func(*nams.SearchPrefsParams){
+		nams.WithPrefsLimit(i(body, "limit", 10)),
 	}
 	if c := s(body, "category"); c != "" {
-		opts = append(opts, memory.WithCategory(c))
+		opts = append(opts, nams.WithCategory(c))
 	}
 	return client.LongTerm.SearchPreferences(ctx, s(body, "query"), opts...)
 }
@@ -282,12 +282,12 @@ func handleGetEntityByName(ctx context.Context, body map[string]interface{}) (in
 }
 
 func handleGetRelatedEntities(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.RelatedParams){}
+	opts := []func(*nams.RelatedParams){}
 	if t := s(body, "relationship_type"); t != "" {
-		opts = append(opts, memory.WithRelType(t))
+		opts = append(opts, nams.WithRelType(t))
 	}
 	if _, ok := body["depth"]; ok {
-		opts = append(opts, memory.WithDepth(i(body, "depth", 1)))
+		opts = append(opts, nams.WithDepth(i(body, "depth", 1)))
 	}
 	return client.LongTerm.GetRelatedEntities(ctx, s(body, "entity_id"), opts...)
 }
@@ -297,15 +297,15 @@ func handleStartTrace(ctx context.Context, body map[string]interface{}) (interfa
 }
 
 func handleAddStep(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.AddStepParams){}
+	opts := []func(*nams.AddStepParams){}
 	if t := s(body, "thought"); t != "" {
-		opts = append(opts, memory.WithThought(t))
+		opts = append(opts, nams.WithThought(t))
 	}
 	if a := s(body, "action"); a != "" {
-		opts = append(opts, memory.WithAction(a))
+		opts = append(opts, nams.WithAction(a))
 	}
 	if o := s(body, "observation"); o != "" {
-		opts = append(opts, memory.WithObservation(o))
+		opts = append(opts, nams.WithObservation(o))
 	}
 	return client.Reasoning.AddStep(ctx, s(body, "trace_id"), opts...)
 }
@@ -315,29 +315,29 @@ func handleRecordToolCall(ctx context.Context, body map[string]interface{}) (int
 	if args == nil {
 		args = map[string]interface{}{}
 	}
-	opts := []func(*memory.RecordToolCallParams){}
+	opts := []func(*nams.RecordToolCallParams){}
 	if st := s(body, "status"); st != "" {
-		opts = append(opts, memory.WithStatus(memory.ToolCallStatus(st)))
+		opts = append(opts, nams.WithStatus(nams.ToolCallStatus(st)))
 	}
 	if r, ok := body["result"]; ok {
-		opts = append(opts, memory.WithResult(r))
+		opts = append(opts, nams.WithResult(r))
 	}
 	if _, ok := body["duration_ms"]; ok {
-		opts = append(opts, memory.WithDurationMs(i(body, "duration_ms", 0)))
+		opts = append(opts, nams.WithDurationMs(i(body, "duration_ms", 0)))
 	}
 	if e := s(body, "error"); e != "" {
-		opts = append(opts, memory.WithError(e))
+		opts = append(opts, nams.WithError(e))
 	}
 	return client.Reasoning.RecordToolCall(ctx, s(body, "step_id"), s(body, "tool_name"), args, opts...)
 }
 
 func handleCompleteTrace(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.CompleteTraceParams){}
+	opts := []func(*nams.CompleteTraceParams){}
 	if o := s(body, "outcome"); o != "" {
-		opts = append(opts, memory.WithOutcome(o))
+		opts = append(opts, nams.WithOutcome(o))
 	}
 	if v, ok := body["success"].(bool); ok {
-		opts = append(opts, memory.WithSuccess(v))
+		opts = append(opts, nams.WithSuccess(v))
 	}
 	return client.Reasoning.CompleteTrace(ctx, s(body, "trace_id"), opts...)
 }
@@ -347,11 +347,11 @@ func handleGetTraceWithSteps(ctx context.Context, body map[string]interface{}) (
 }
 
 func handleListTraces(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	opts := []func(*memory.ListTracesParams){
-		memory.WithTracesLimit(i(body, "limit", 100)),
+	opts := []func(*nams.ListTracesParams){
+		nams.WithTracesLimit(i(body, "limit", 100)),
 	}
 	if sid := s(body, "session_id"); sid != "" {
-		opts = append(opts, memory.WithTraceSessionID(sid))
+		opts = append(opts, nams.WithTraceSessionID(sid))
 	}
 	return client.Reasoning.ListTraces(ctx, opts...)
 }
@@ -379,7 +379,7 @@ func handleGetSimilarTraces(ctx context.Context, body map[string]interface{}) (i
 // ---- Volume 5 / Platinum -----------------------------------------------
 
 func handleCreateConversation(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	return client.ShortTerm.CreateConversation(ctx, memory.CreateConversationParams{
+	return client.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{
 		UserID:   s(body, "user_id"),
 		Metadata: anyMap(body, "metadata"),
 	})
@@ -403,14 +403,14 @@ func handleGetContext(ctx context.Context, body map[string]interface{}) (interfa
 
 func handleBulkAddMessages(ctx context.Context, body map[string]interface{}) (interface{}, error) {
 	raw, _ := body["messages"].([]interface{})
-	msgs := make([]memory.BulkMessageInput, 0, len(raw))
+	msgs := make([]nams.BulkMessageInput, 0, len(raw))
 	for _, item := range raw {
 		m, _ := item.(map[string]interface{})
 		if m == nil {
 			continue
 		}
-		msgs = append(msgs, memory.BulkMessageInput{
-			Role:     memory.MessageRole(s(m, "role")),
+		msgs = append(msgs, nams.BulkMessageInput{
+			Role:     nams.MessageRole(s(m, "role")),
 			Content:  s(m, "content"),
 			Metadata: anyMap(m, "metadata"),
 		})
@@ -435,7 +435,7 @@ func handleGetEntity(ctx context.Context, body map[string]interface{}) (interfac
 }
 
 func handleUpdateEntity(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	return client.LongTerm.UpdateEntity(ctx, s(body, "entity_id"), memory.UpdateEntityParams{
+	return client.LongTerm.UpdateEntity(ctx, s(body, "entity_id"), nams.UpdateEntityParams{
 		Name:        s(body, "name"),
 		Description: s(body, "description"),
 	})
@@ -463,7 +463,7 @@ func handleGetEntityGraph(ctx context.Context, _ map[string]interface{}) (interf
 }
 
 func handleRecordStep(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	return client.Reasoning.RecordStep(ctx, memory.RecordStepInput{
+	return client.Reasoning.RecordStep(ctx, nams.RecordStepInput{
 		ConversationID: s(body, "conversation_id"),
 		Reasoning:      s(body, "reasoning"),
 		ActionTaken:    s(body, "action_taken"),
@@ -488,7 +488,7 @@ func handleGetEntityProvenance(ctx context.Context, body map[string]interface{})
 }
 
 func handleCypherQuery(ctx context.Context, body map[string]interface{}) (interface{}, error) {
-	return client.Query.Cypher(ctx, memory.CypherInput{
+	return client.Query.Cypher(ctx, nams.CypherInput{
 		Cypher: s(body, "cypher"),
 		Params: anyMap(body, "params"),
 	})

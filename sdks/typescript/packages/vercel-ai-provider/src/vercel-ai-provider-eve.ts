@@ -1,7 +1,7 @@
 /** eve memory provider: recalls the user's memory before each turn, saves the turn, and adds search and remember tools. */
 
 import type { ModelMessage } from 'ai';
-import type { Conversation, MemoryClient, Message } from '@neo4j-labs/agent-memory';
+import type { Conversation, MemoryClient, Message } from '@neo4j-labs/nams';
 import {
   defineMemoryProvider,
   type MemoryProvider,

@@ -72,15 +72,10 @@ func main() {
 }
 ```
 
-## MCP Handler
+## MCP
 
-Expose memory operations as MCP endpoints on any Go HTTP server:
-
-```go
-client, _ := nams.New(nams.WithEndpoint("..."))
-http.Handle("/mcp/", client.MCPHandler())
-http.ListenAndServe(":8080", nil)
-```
+Agents that speak MCP connect to the hosted NAMS MCP server at
+`https://memory.neo4jlabs.com/mcp`.
 
 ## API Reference
 

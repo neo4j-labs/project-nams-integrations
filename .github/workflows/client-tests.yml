@@ -200,19 +200,19 @@ jobs:
         with:
           dotnet-version: '8.0'
       - name: Restore
-        run: dotnet restore sdks/csharp/Neo4j.AgentMemory.sln
+        run: dotnet restore sdks/csharp/Neo4j.Nams.sln
       - name: Build
-        run: dotnet build sdks/csharp/Neo4j.AgentMemory.sln --no-restore
+        run: dotnet build sdks/csharp/Neo4j.Nams.sln --no-restore
       - name: Unit + integration tests
         run: |
-          dotnet test sdks/csharp/tests/Neo4j.AgentMemory.Tests/ \
+          dotnet test sdks/csharp/tests/Neo4j.Nams.Tests/ \
             --no-build --filter "Category!=E2E"
       - name: E2E tests (skipped if MEMORY_API_KEY unset)
         env:
           MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
           MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
         run: |
-          dotnet test sdks/csharp/tests/Neo4j.AgentMemory.Tests/ \
+          dotnet test sdks/csharp/tests/Neo4j.Nams.Tests/ \
             --no-build --filter "Category=E2E"
 
   # ---------------- R ----------------

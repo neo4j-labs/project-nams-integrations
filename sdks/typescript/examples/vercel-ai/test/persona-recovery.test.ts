@@ -7,7 +7,6 @@ import { firstAgentCli } from "../src/tutorials/first-agent.js";
 import { inspectDocuments, observeDocuments } from "../src/tutorials/knowledge-graph.js";
 import { inspectTutorialState, TutorialRun } from "../../shared/tutorial-state.js";
 import { runTutorialCommand } from "../../shared/tutorial-cleanup.js";
-import { tutorialMcpCli } from "../../shared/tutorial-mcp.js";
 import { startHostedStub } from "./docs-hosted-stub.js";
 
 let directory: string;
@@ -52,12 +51,6 @@ describe("local preflight and explicitly unstarted retry", () => {
     await expect(runTutorialCommand("first-agent", ["retry-empty", run.path, next], "seed", ["seed"], seed)).rejects.toThrow("not proven unstarted");
     expect(seed).not.toHaveBeenCalled(); expect(existsSync(next)).toBe(false); expect(readFileSync(run.path, "utf8")).toBe(original);
   });
-  it("never treats an empty manually recorded MCP ledger as proof that no write occurred", async () => {
-    const run = TutorialRun.create(join(directory, "mcp.json"), "mcp", config); await run.client.close();
-    expect(inspectTutorialState(run.path)).toMatchObject({ unstarted: false });
-    expect(() => run.assertUnstarted()).toThrow("not proven unstarted");
-    await expect(tutorialMcpCli(["retry-empty", run.path, join(directory, "new.json")])).rejects.toThrow("Use check-access");
-  });
 });
 
 describe("offline redacted inspection and authenticated boundaries", () => {
@@ -81,33 +74,12 @@ describe("offline redacted inspection and authenticated boundaries", () => {
     }
     expect(fetch).not.toHaveBeenCalled();
   });
-  it("keeps MCP inspect local while MCP recording still rejects a rotated key", async () => {
-    const run = TutorialRun.create(join(directory, "mcp.json"), "mcp", config); await run.client.close();
-    vi.stubEnv("MEMORY_API_KEY", "rotated-key"); const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
-    await tutorialMcpCli(["inspect", run.path]);
-    await expect(tutorialMcpCli(["record", run.path, "conversation", "id"])).rejects.toThrow("credential changed");
-    expect(fetch).not.toHaveBeenCalled();
-  });
   it("rejects a corrupt ledger, different lesson and symlink during local inspection", async () => {
     const run = TutorialRun.create(join(directory, "state.json"), "first-agent", config); await run.client.close();
-    expect(() => inspectTutorialState(run.path, "mcp")).toThrow("different tutorial");
+    expect(() => inspectTutorialState(run.path, "knowledge-graph")).toThrow("different tutorial");
     const link = join(directory, "link.json"); symlinkSync(run.path, link);
     expect(() => inspectTutorialState(link)).toThrow("symbolic-link");
     writeFileSync(run.path, "{}"); expect(() => inspectTutorialState(run.path)).toThrow("Invalid tutorial state");
-  });
-  it.each([200, 401, 403])("MCP access check reports HTTP %s without printing records or creating state", async status => {
-    const fetch = vi.fn(async () => new Response(JSON.stringify(status === 200
-      ? { conversations: [{ id: "private-conversation", userId: "private-user", metadata: { private: "content" } }] }
-      : { error: "Not authorized" }), { status, headers: { "Content-Type": "application/json" } }));
-    vi.stubGlobal("fetch", fetch);
-    if (status === 200) await tutorialMcpCli(["check-access"]);
-    else await expect(tutorialMcpCli(["check-access"])).rejects.toThrow();
-    expect(fetch).toHaveBeenCalledOnce();
-    const [url, options] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(String(url)).toContain("/conversations?"); expect(options.method).toBe("GET");
-    const output = vi.mocked(console.log).mock.calls.flat().join(" ");
-    expect(output).not.toContain("private-conversation"); expect(output).not.toContain("private-user");
-    expect(output).not.toContain(config.apiKey); expect(existsSync(join(directory, ".tutorial-state"))).toBe(false);
   });
 });
 

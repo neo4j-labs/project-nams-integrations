@@ -76,7 +76,6 @@ jobs:
           - eve-commerce-agent
           - langchain
           - mastra
-          - mcp
           - nams-ai-provider
           - nextjs-memory-chat
           - ontology-lifecycle
@@ -84,8 +83,6 @@ jobs:
           - vercel-ai
         include:
           - example: vercel-ai
-            node: '22'
-          - example: mcp
             node: '22'
           - example: nams-ai-provider
             node: '22'
@@ -142,7 +139,7 @@ jobs:
         working-directory: sdks/typescript/examples/${{ matrix.example }}
         run: npx tsc --noEmit
 
-      # All ten ship an offline vitest suite.
+      # All nine ship an offline vitest suite.
       - name: Test example
         working-directory: sdks/typescript/examples/${{ matrix.example }}
         run: npm test --if-present

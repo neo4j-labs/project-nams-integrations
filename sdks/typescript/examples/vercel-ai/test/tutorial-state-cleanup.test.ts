@@ -7,7 +7,6 @@ import { recall } from "../src/tutorials/conversation.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TutorialRun, resolveTutorialConfig, sha256 } from "../../shared/tutorial-state.js";
 import { CLEANUP_QUERIES, cleanupTutorial, queryRows } from "../../shared/tutorial-cleanup.js";
-import { recordMcpResult } from "../../shared/tutorial-mcp.js";
 import { startHostedStub } from "./docs-hosted-stub.js";
 
 let directory: string;
@@ -194,24 +193,7 @@ describe("scoped supported cleanup", () => {
   });
 });
 
-describe("manual MCP record and turn verification", () => {
-  it.each(["merged", "missing"])("retains MCP entity merge evidence when the receipt is %s and GET omits it", async mode => {
-    await seed(); stub.behavior.derive = false;
-    const entity = await run.client.longTerm.addEntity(run.name, "organization");
-    const receipt = mode === "merged" ? { ...entity, metadata: { nams_resolution: { resolution: "merged" } } } : undefined;
-    await recordMcpResult(run, "entity", entity.id, undefined, receipt);
-    expect(run.state.resources.find(r => r.id === entity.id)?.merged).toBe(mode === "merged" ? true : undefined);
-    expect((await cleanupTutorial(run)).retainedIds).toEqual([entity.id]);
-    expect(deletes()).not.toContain(`DELETE /entities/${entity.id}`);
-  });
-  it("records only returned IDs with matching creation and parent ownership", async () => {
-    const c = await run.client.shortTerm.createConversation({ userId: run.userId, metadata: { run: run.state.runId } });
-    await recordMcpResult(run, "conversation", c.id);
-    const message = await run.client.shortTerm.addMessage(c.id, "user", "fictional message");
-    await expect(recordMcpResult(run, "message", message.id, "other-conversation")).rejects.toThrow("recorded conversation");
-    await recordMcpResult(run, "message", message.id, c.id); expect((await run.verify()).messages).toBe(1);
-    await expect(recordMcpResult(run, "step", "step-id")).rejects.toThrow("supported tutorial cleanup");
-  });
+describe("turn verification", () => {
   it("does not count preexisting matching text as a newly saved turn", async () => {
     await seed(); const user = await run.addMessage("user", "question"); const assistant = await run.addMessage("assistant", "answer");
     await expect(run.verifyTurn([user.id, assistant.id], "question", "answer")).rejects.toThrow("new user/assistant persistence");

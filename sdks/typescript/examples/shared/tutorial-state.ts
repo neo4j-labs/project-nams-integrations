@@ -10,7 +10,7 @@ export type ResourceKind = "conversation" | "message" | "entity";
 export interface TutorialResource {
   kind: ResourceKind; id: string; disposition: "present" | "deleted" | "retained";
   parentId?: string; role?: string; contentSha256?: string; name?: string;
-  createdAt?: string; merged?: boolean; origin?: "explicit" | "derived" | "recorded";
+  createdAt?: string; merged?: boolean; origin?: "explicit" | "derived";
   sourceIds?: string[]; reason?: string;
 }
 export interface TutorialOperation {
@@ -85,7 +85,7 @@ function stateSummary(state: TutorialState): object {
   // stored content/digests and free-form error text; never resolve current env.
   return { schemaVersion: state.schemaVersion, lesson: state.lesson, runId: state.runId, createdAt: state.createdAt,
     userId: `tutorial-${state.lesson}-${state.runId}`, entityName: `Lantern Orchard ${state.runId}`,
-    unstarted: state.lesson !== "mcp" && !state.resources.length && !state.operations.length && !state.cleanup,
+    unstarted: !state.resources.length && !state.operations.length && !state.cleanup,
     resources: state.resources.map(({ kind, id, disposition, parentId, origin, reason }) => ({ kind, id, disposition, parentId, origin, reason })),
     operations: state.operations.map(({ id, kind, parentId, status, returnedIds }) => ({ id, kind, parentId, status, returnedIds })),
     ...(state.cleanup ? { cleanup: { prepared: state.cleanup.prepared, complete: state.cleanup.complete,
@@ -146,7 +146,7 @@ export class TutorialRun {
     return stateSummary(this.state);
   }
   assertUnstarted(): void {
-    if (this.state.lesson === "mcp" || this.state.resources.length || this.state.operations.length || this.state.cleanup) {
+    if (this.state.resources.length || this.state.operations.length || this.state.cleanup) {
       throw new Error("Run is not proven unstarted. Preserve its ledger and resolve recorded or uncertain writes; do not retry-empty.");
     }
   }

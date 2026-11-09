@@ -18,6 +18,7 @@ on:
       - 'sdks/csharp/**'
       - 'sdks/rlang/**'
       - 'sdks/java/**'
+      - '.github/workflows/client-tests.yml'
 
 # Test jobs only need repository contents. The change detector gets
 # pull-request read access to list changed files.

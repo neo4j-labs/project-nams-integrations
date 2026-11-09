@@ -1,6 +1,6 @@
 # Neo4j Agent Memory Java client
 
-A non-opinionated Java client for the hosted Neo4j Agent Memory Service. The core artifact is `org.neo4j:agent-memory-client:<version>`. It uses the JDK HTTP client by default and can reuse an application's Spring `RestClient` or `WebClient`, its LangChain4j `HttpClient`, or any other client wrapped in a custom transport. The framework dependencies are optional. The client uses whichever Jackson major the application provides at runtime, preferring Jackson 3 when both are usable.
+A non-opinionated Java client for the hosted Neo4j Agent Memory Service. The core artifact is `com.neo4jlabs:neo4j-nams:<version>`. Releases up to `java-v0.1.1` were released as `org.neo4j:agent-memory-client`. It uses the JDK HTTP client by default and can reuse an application's Spring `RestClient` or `WebClient`, its LangChain4j `HttpClient`, or any other client wrapped in a custom transport. The framework dependencies are optional. The client uses whichever Jackson major the application provides at runtime, preferring Jackson 3 when both are usable.
 
 The minimum version of Java is Java 17 (to align with the minimal requirement for Langchain4j or Spring Framework).
 
@@ -9,8 +9,8 @@ The minimum version of Java is Java 17 (to align with the minimal requirement fo
 The minimum setup to instantiate memory client and connect to `https://memory.neo4jlabs.com/` is:
 
 ```java
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.MemoryClientConfiguration;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
 
 var client = MemoryClient.create();
 var conversation = client.createConversation(
@@ -18,12 +18,12 @@ var conversation = client.createConversation(
     );
 ```
 
-The required dependencies are `agent-memory-client` itself with a required `jackson` for JSON processing. The `jackson` itself is usually supplied by the agentic framework.
+The required dependencies are `neo4j-nams` itself with a required `jackson` for JSON processing. The `jackson` itself is usually supplied by the agentic framework.
 
 ```xml
 <dependency>
-  <groupId>org.neo4j</groupId>
-  <artifactId>agent-memory-client</artifactId>
+  <groupId>com.neo4jlabs</groupId>
+  <artifactId>neo4j-nams</artifactId>
   <version>${nams-version}</version>
 </dependency>
 <dependency>
@@ -62,8 +62,8 @@ The client expects a **Workspace API key** bound to the target workspace. It doe
 The only other factory is `MemoryClient.create(MemoryClientConfiguration)`. Use the fluent builder to override either setting; omitted settings still come from the environment:
 
 ```java
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.MemoryClientConfiguration;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
 
 var configuration = MemoryClientConfiguration.builder()
         .apiKey("<nams-api-key>")
@@ -78,24 +78,24 @@ MemoryClient defines all supported domain operations. Applications can use these
 
 | Package | Contents |
 | --- | --- |
-| org.neo4j.agentmemory | MemoryClient, MemoryClientConfiguration, default factories, and await helpers |
-| org.neo4j.agentmemory.conversation | Conversation, requests, Messages, and Conversation Context |
-| org.neo4j.agentmemory.reasoning | Reasoning Steps, traces, explanations, and Tool Calls |
-| org.neo4j.agentmemory.entity | Entity values and search inputs |
-| org.neo4j.agentmemory.user | User Memory deletion results |
-| org.neo4j.agentmemory.exception | Client-owned failures |
-| org.neo4j.agentmemory.http | The HTTP transport extension point (`HttpTransport`, `HttpCall`, `HttpResult`) and the internal `HttpMemoryClient` |
+| com.neo4jlabs.nams | MemoryClient, MemoryClientConfiguration, default factories, and await helpers |
+| com.neo4jlabs.nams.conversation | Conversation, requests, Messages, and Conversation Context |
+| com.neo4jlabs.nams.reasoning | Reasoning Steps, traces, explanations, and Tool Calls |
+| com.neo4jlabs.nams.entity | Entity values and search inputs |
+| com.neo4jlabs.nams.user | User Memory deletion results |
+| com.neo4jlabs.nams.exception | Client-owned failures |
+| com.neo4jlabs.nams.http | The HTTP transport extension point (`HttpTransport`, `HttpCall`, `HttpResult`) and the internal `HttpMemoryClient` |
 
 ```java
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import org.neo4j.agentmemory.conversation.CreateConversation;
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.conversation.NewMessage;
+import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.conversation.NewMessage;
 
-import static org.neo4j.agentmemory.MemoryClient.await;
+import static com.neo4jlabs.nams.MemoryClient.await;
 
 // Inside a method that declares throws Exception:
 var client = MemoryClient.create();
@@ -110,7 +110,7 @@ Messages accept string-valued metadata, which is returned on writes and reads:
 
 ```java
 var message = await(conversation.addMessage(new NewMessage(
-        org.neo4j.agentmemory.conversation.MessageRole.USER,
+        com.neo4jlabs.nams.conversation.MessageRole.USER,
         "Find hotels in Catalonia", Map.of("source", "travel-planner", "priority", "high"))));
 var source = message.metadata().get("source");
 ```
@@ -206,8 +206,8 @@ LangChain4j discards headers on non-2xx responses. Service exceptions retain the
 
 #### Bringing your own HTTP transport
 
-To use an HTTP client without a built-in setter, such as OkHttp, Apache  HttpClient, or Vert.x, wrap it in an implementation of `org.neo4j.agentmemory.http.HttpTransport` and pass it to
-`MemoryClientConfiguration.Builder.httpTransport(...)`. The `org.neo4j.agentmemory.http` package is the extension point: `HttpTransport`, the `HttpCall` it receives, and the `HttpResult` it returns. `HttpMemoryClient`, in the same package, is the memory client's implementation and not part of the extension point.
+To use an HTTP client without a built-in setter, such as OkHttp, Apache  HttpClient, or Vert.x, wrap it in an implementation of `com.neo4jlabs.nams.http.HttpTransport` and pass it to
+`MemoryClientConfiguration.Builder.httpTransport(...)`. The `com.neo4jlabs.nams.http` package is the extension point: `HttpTransport`, the `HttpCall` it receives, and the `HttpResult` it returns. `HttpMemoryClient`, in the same package, is the memory client's implementation and not part of the extension point.
 
 The memory client keeps routes, authentication, JSON, failure mapping, and logging; a transport only moves bytes. Each memory request reaches `send(HttpCall)` as a method, an absolute URI, the memory headers, and a body. `uri()` gives the expanded URI; `uriTemplate()` and `uriVariables()` give the route template for clients that tag requests by route. The transport sends the request through the wrapped client and completes the returned future with the response's status, headers, and body bytes.
 
@@ -237,11 +237,11 @@ Failures need no translation: an exception thrown by `send` or a failed future b
 `MemoryClient.await(future)` returns a future's value, including null for a successful void operation. `MemoryClient.await(future, Duration)` supplies a timeout for that call.`NAMS_AWAIT_TIMEOUT_SECONDS` configures the default wait in positive whole seconds. It is read once on first use of `await(future)` and defaults to 30 seconds when absent, blank, malformed, nonpositive, or too large. An explicit positive `Duration` bypasses it and supports subsecond waits.
 
 ```java
-import static org.neo4j.agentmemory.MemoryClient.await;
+import static com.neo4jlabs.nams.MemoryClient.await;
 
 import java.time.Duration;
 import java.util.UUID;
-import org.neo4j.agentmemory.MemoryClient;
+import com.neo4jlabs.nams.MemoryClient;
 
 public final class ReadConversationMessages {
     public static void main(String[] args) {
@@ -311,7 +311,7 @@ separate Java 25 job. Release and TCK builds use the default reactor.
 
 ## Releasing
 
-A merge to `main` touching `sdks/java/memory-client/src/main` runs
+A merge to `main` touching `sdks/java/neo4j-nams/src/main` runs
 [Release Java client](../../.github/workflows/java-release.yml), which runs
 `mvn release:prepare release:perform` in `sdks/java`. The
 [maven-release-plugin](https://maven.apache.org/maven-release/maven-release-plugin/)
@@ -325,21 +325,21 @@ rule. The bot push starts no further workflow runs; `main` must allow the
 workflow token to push these commits.
 
 `release:perform` builds the tag with the `release` profile of
-`memory-client/pom.xml`, which runs [JReleaser](https://jreleaser.org) to create
-the GitHub Release titled `agent-memory-client X.Y.Z`. It is not a prerelease
+`neo4j-nams/pom.xml`, which runs [JReleaser](https://jreleaser.org) to create
+the GitHub Release titled `neo4j-nams X.Y.Z`. It is not a prerelease
 and attaches five assets:
 
-- `agent-memory-client-X.Y.Z.jar`
-- `agent-memory-client-X.Y.Z-sources.jar`
-- `agent-memory-client-X.Y.Z-javadoc.jar`
-- `agent-memory-client-X.Y.Z.pom` (the flattened POM)
+- `neo4j-nams-X.Y.Z.jar`
+- `neo4j-nams-X.Y.Z-sources.jar`
+- `neo4j-nams-X.Y.Z-javadoc.jar`
+- `neo4j-nams-X.Y.Z.pom` (the flattened POM)
 - `SHA256SUMS.sha256` (a `SHA256SUMS` file, checksummed like the others)
 
 Download all the assets into one directory and run
 `sha256sum -c SHA256SUMS.sha256` there. Release notes contain one line
 `- <subject> (<short sha>)` for each non-merge commit touching `sdks/java`
 since the previous `java-v*` tag, excluding the release and bump commits. The
-parent `org.neo4j:agent-memory-java` and `org.neo4j:agent-memory-conformance`
+parent `com.neo4jlabs:neo4j-nams-parent` and `com.neo4jlabs:neo4j-nams-conformance`
 are never released. Maven Central publication and signing happen outside this
 repository.
 
@@ -358,8 +358,8 @@ git switch --detach java-v0.1.0
 mvn -f sdks/java/pom.xml verify
 ```
 
-The three jars are under `sdks/java/memory-client/target`; the flattened POM
-is `sdks/java/memory-client/target/.flattened-pom.xml`. Hosted integration
+The three jars are under `sdks/java/neo4j-nams/target`; the flattened POM
+is `sdks/java/neo4j-nams/target/.flattened-pom.xml`. Hosted integration
 tests skip without `MEMORY_API_KEY`. See [Recovery](#recovery) for interrupted
 runs and [ADR 0027](docs/adr/0027-release-from-the-pom-revision.md) for the version
 and publication decisions.

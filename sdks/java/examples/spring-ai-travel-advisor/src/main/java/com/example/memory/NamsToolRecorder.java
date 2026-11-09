@@ -8,9 +8,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.reasoning.NewReasoningStep;
-import org.neo4j.agentmemory.reasoning.NewToolCall;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewToolCall;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

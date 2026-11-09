@@ -3,7 +3,7 @@ package com.example.memory;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import org.neo4j.agentmemory.conversation.ConversationContext;
+import com.neo4jlabs.nams.conversation.ConversationContext;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;

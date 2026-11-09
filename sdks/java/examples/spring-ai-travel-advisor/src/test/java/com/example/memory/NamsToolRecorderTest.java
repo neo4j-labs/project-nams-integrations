@@ -27,12 +27,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.neo4j.agentmemory.MemoryClient;
-import org.neo4j.agentmemory.conversation.Conversation;
-import org.neo4j.agentmemory.reasoning.NewReasoningStep;
-import org.neo4j.agentmemory.reasoning.NewToolCall;
-import org.neo4j.agentmemory.reasoning.ReasoningStep;
-import org.neo4j.agentmemory.reasoning.ToolCallStatus;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ReasoningStep;
+import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import org.slf4j.LoggerFactory;
 
 class NamsToolRecorderTest {

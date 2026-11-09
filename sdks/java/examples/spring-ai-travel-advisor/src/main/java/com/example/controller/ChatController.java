@@ -4,7 +4,7 @@ import com.example.memory.NamsConversationHistory;
 import com.example.memory.NamsConversationHistory.ConversationDetail;
 import com.example.memory.NamsConversationHistory.ConversationSummary;
 import com.example.service.TravelAssistant;
-import org.neo4j.agentmemory.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.Conversation;
 
 import java.util.List;
 import java.util.UUID;

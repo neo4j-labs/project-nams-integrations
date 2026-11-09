@@ -24,7 +24,7 @@ Expose collections directly as immutable maps or lists, using empty values for o
 
 For transport, codecs, dependencies, or failures: [application HTTP clients through a published seam (0024)](docs/adr/0024-reuse-application-http-clients.md), superseding 0005, which superseded 0004; [internal codecs and optional dependencies (0003)](docs/adr/0003-optional-internal-json-adapters.md), refined by [runtime Jackson 3 or Jackson 2 selection (0025)](docs/adr/0025-select-jackson-major-at-runtime.md); [client-owned exceptions (0006)](docs/adr/0006-use-client-owned-exceptions.md).
 
-For HTTP changes, follow [0013](docs/adr/0013-validate-traffic-against-published-openapi.md): validate recorded exchanges synchronously against the [vendored contract](memory-client/src/test/resources/openapi.json), retaining focused behavioral assertions alongside schema checks, and re-vendor it from the published document when it lags. Give every client operation its own `MemoryClientContractTest` test, which `LiveContractIT` reruns against the published contract, and call it on the live service in `HostedServiceIT`.
+For HTTP changes, follow [0013](docs/adr/0013-validate-traffic-against-published-openapi.md): validate recorded exchanges synchronously against the [vendored contract](neo4j-nams/src/test/resources/openapi.json), retaining focused behavioral assertions alongside schema checks, and re-vendor it from the published document when it lags. Give every client operation its own `MemoryClientContractTest` test, which `LiveContractIT` reruns against the published contract, and call it on the live service in `HostedServiceIT`.
 
 ### Logging
 
@@ -36,6 +36,6 @@ For logging configuration, severity, or events: [application-owned JDK logging (
 
 ## Verification and delivery
 
-For client changes, run `mvn -f sdks/java/pom.xml -pl memory-client -am test` from the repository root.
+For client changes, run `mvn -f sdks/java/pom.xml -pl neo4j-nams -am test` from the repository root.
 
 For hosted verification or source delivery, follow [README.md](README.md#dependency-and-source-delivery); report skipped hosted checks separately from passing tests.

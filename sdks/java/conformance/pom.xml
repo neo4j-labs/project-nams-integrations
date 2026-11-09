@@ -3,13 +3,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>org.neo4j</groupId>
-        <artifactId>agent-memory-java</artifactId>
+        <groupId>com.neo4jlabs</groupId>
+        <artifactId>neo4j-nams-parent</artifactId>
         <version>${revision}</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <artifactId>agent-memory-conformance</artifactId>
+    <artifactId>neo4j-nams-conformance</artifactId>
     <name>Neo4j Agent Memory Java: Conformance Server</name>
 
     <properties>
@@ -19,8 +19,8 @@
 
     <dependencies>
         <dependency>
-            <groupId>org.neo4j</groupId>
-            <artifactId>agent-memory-client</artifactId>
+            <groupId>com.neo4jlabs</groupId>
+            <artifactId>neo4j-nams</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -52,7 +52,7 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>org.neo4j.agentmemory.conformance.ConformanceServer</mainClass>
+                    <mainClass>com.neo4jlabs.nams.conformance.ConformanceServer</mainClass>
                 </configuration>
             </plugin>
         </plugins>

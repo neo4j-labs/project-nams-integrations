@@ -16,6 +16,14 @@ appear in minor versions with a callout in this file.
   path under the new name, for example `@neo4j-labs/nams/integrations/mastra`.
   The default `User-Agent` header starts with `@neo4j-labs/nams/`.
 
+### Added
+
+- **`MemoryClient.clearAllData()`** deletes all memory data on a bridge
+  backend, such as the TCK reference bridge, as `clear_all_data` does in the Go,
+  C#, Python and R clients. On the REST transport it sends nothing and deletes
+  nothing, because hosted NAMS has no workspace-wide delete. The TCK
+  conformance server calls it before each scenario. _Code:_ `client.ts`.
+
 ## 0.6.0 — 2026-10-22
 
 Each entry below names the problem it fixes and the code that changed; the

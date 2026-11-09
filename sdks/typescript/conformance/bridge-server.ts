@@ -48,7 +48,10 @@ function createHandlers(client: MemoryClient): Record<string, Handler> {
     // ---- Lifecycle --------------------------------------------------------
     setup: async () => ({ ok: true, protocol_version: "0.2.0" }),
     teardown: async () => undefined,
-    clear_all_data: async () => undefined,
+    clear_all_data: async () => {
+      await client.clearAllData();
+      return undefined;
+    },
 
     // ---- Short-Term Memory (Bronze) --------------------------------------
     add_message: async (body) =>

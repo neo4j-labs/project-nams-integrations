@@ -86,3 +86,15 @@ describe("conformance server results", () => {
     expect(body).not.toHaveProperty("createdAt");
   });
 });
+
+describe("conformance server lifecycle", () => {
+  it("clear_all_data asks the upstream to delete all data", async () => {
+    const { calls, client } = upstream();
+    const base = await serve(client);
+
+    const response = await call(base, "clear_all_data");
+
+    expect(response.status).toBe(204);
+    expect(calls.map((c) => c.method)).toEqual(["clear_all_data"]);
+  });
+});

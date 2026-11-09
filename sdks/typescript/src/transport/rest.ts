@@ -119,8 +119,7 @@ const ROUTES: Record<string, RestCall | "noop" | "unsupported"> = {
   // Lifecycle ----------------------------------------------------------------
   setup: "noop",
   teardown: "noop",
-  // Hosted has no global clear; we delete every conversation owned by the API
-  // key. This is best-effort — see clearAllData() for the implementation.
+  // NAMS has no workspace-wide delete.
   clear_all_data: "noop",
 
   // Short-Term — legacy bridge methods (mapped where a clean REST equivalent

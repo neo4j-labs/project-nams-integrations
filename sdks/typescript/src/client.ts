@@ -76,6 +76,15 @@ export class MemoryClient {
   async close(): Promise<void> {
     await this.transport.close();
   }
+
+  /**
+   * Delete all memory data. For test isolation against a bridge backend, such
+   * as the TCK reference bridge. Hosted NAMS has no workspace-wide delete, so
+   * on the REST transport this sends nothing and deletes nothing.
+   */
+  async clearAllData(): Promise<void> {
+    await this.transport.request("clear_all_data", {});
+  }
 }
 
 function isTransport(obj: unknown): obj is Transport {

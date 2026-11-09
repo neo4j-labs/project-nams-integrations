@@ -19,14 +19,6 @@
       "import": "./dist/middleware/vercel-ai.js",
       "types": "./dist/middleware/vercel-ai.d.ts"
     },
-    "./mcp": {
-      "import": "./dist/mcp/index.js",
-      "types": "./dist/mcp/index.d.ts"
-    },
-    "./mcp/register": {
-      "import": "./dist/mcp/register.js",
-      "types": "./dist/mcp/register.d.ts"
-    },
     "./integrations/langchain": {
       "import": "./dist/integrations/langchain.js",
       "types": "./dist/integrations/langchain.d.ts"
@@ -73,7 +65,6 @@
   "devDependencies": {
     "@ai-sdk/provider": "^4.0.10",
     "@mastra/core": "^1.66.0",
-    "@modelcontextprotocol/sdk": "^1.30.0",
     "@opentelemetry/api": "^1.9.1",
     "@strands-agents/sdk": "^1.16.0",
     "@types/node": "^22.0.0",
@@ -83,30 +74,21 @@
     "tsx": "^4.0.0",
     "typedoc": "^0.28.0",
     "typescript": "^5.9.0",
-    "vitest": "^5.0.0",
-    "zod": "^4.6.0"
+    "vitest": "^5.0.0"
   },
   "peerDependencies": {
     "@ai-sdk/provider": ">=4.0.0 <5",
-    "@modelcontextprotocol/sdk": ">=1.30.0 <2",
     "@opentelemetry/api": "^1.9.0",
-    "@strands-agents/sdk": ">=1.16.0 <2",
-    "zod": "^4.0.0"
+    "@strands-agents/sdk": ">=1.16.0 <2"
   },
   "peerDependenciesMeta": {
     "@ai-sdk/provider": {
-      "optional": true
-    },
-    "@modelcontextprotocol/sdk": {
       "optional": true
     },
     "@opentelemetry/api": {
       "optional": true
     },
     "@strands-agents/sdk": {
-      "optional": true
-    },
-    "zod": {
       "optional": true
     }
   },

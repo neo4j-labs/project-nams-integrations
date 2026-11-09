@@ -28,13 +28,15 @@ against the hosted [Neo4j Agent Memory Service (NAMS)](https://memory.neo4jlabs.
 | [`nextjs-memory-chat/`](./nextjs-memory-chat) | **Flagship full-stack demo.** Next.js 16 App Router travel assistant on hosted NAMS: `createNamsProvider` from `@neo4j-labs/nams-ai-provider` in the route handler, a live entity-graph rail with lazy `expandGraph` on double-click, an extraction-status badge, and a reasoning-trace drawer |
 | [`vercel-ai/`](./vercel-ai) | The minimal middleware snippet — memory-augmented chat through the Vercel AI SDK in one script |
 | [`nams-ai-provider/`](./nams-ai-provider) | The four `@neo4j-labs/nams-ai-provider` integration modes — provider, middleware, tools, and lifecycle hooks — one runnable program each |
-| [`mcp/`](./mcp) | An MCP server you run yourself, exposing the SDK's 12 memory tools with Zod-validated inputs and read/write annotations, plus a 13th read-only Cypher console behind an allow-list |
 | [`langchain/`](./langchain) | Chat-history and entity-retriever shapes for LangChain JS, plus a NAMS-backed memory module |
 | [`mastra/`](./mastra) | Wrapping the client as a Mastra-compatible memory provider, with NAMS threads |
 | [`strands/`](./strands) | AWS Strands agent with session persistence, three-tier context, reasoning capture, and a `MemoryStore` script |
 | [`ontology-lifecycle/`](./ontology-lifecycle) | The NAMS ontology lifecycle through `OntologyClient` — import an Arrows diagram, activate it, ingest, diff two revisions, then migrate the graph onto a renamed type |
 | [`cloudflare-agents-edge/`](./cloudflare-agents-edge) | A Cloudflare Worker with no driver and no Node built-ins — memory over `fetch`, streamed turns persisted with `ctx.waitUntil`, tests that run inside `workerd` |
 | [`eve-commerce-agent/`](./eve-commerce-agent) | **Experimental contract demo; hosted profile/checkout paths are blocked by unsupported preference/fact APIs.** Explores Vercel's [eve](https://eve.dev) memory-provider, tool-trace and approval interfaces with mocked profile/order storage (Node 24+) |
+
+Agents that speak MCP connect to the hosted NAMS MCP server at
+`https://memory.neo4jlabs.com/mcp`, so there is no MCP example here.
 
 The Python gallery — twenty-five examples including the bolt backend, the
 framework integrations and four full-stack apps — is at

@@ -35,8 +35,8 @@
 - Zero-config construction — reads `MEMORY_API_KEY` from the
   environment and defaults to the hosted service.
 - Works in Node 22+, Bun, Deno, Cloudflare Workers, and Vercel Edge.
-- Five framework integrations: Vercel AI SDK middleware, MCP tools,
-  LangChain JS, Mastra, and AWS Strands Agents.
+- Four framework integrations: Vercel AI SDK middleware, LangChain JS,
+  Mastra, and AWS Strands Agents.
 - Built-in request logging, request-id correlation, and edge-friendly
   `fetch`-only transports.
 - TCK Bronze conformance verified by the
@@ -93,16 +93,18 @@ export default {
 
 ## 🧩 Integrations
 
-All five ship as subpath exports. See each integration's
+All four ship as subpath exports. See each integration's
 [example](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples) and how-to guide for a runnable walkthrough.
 
 | Integration | Import | Example |
 |---|---|---|
 | **Vercel AI SDK** | `@neo4j-labs/nams/middleware/vercel-ai` | [`examples/vercel-ai`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/vercel-ai) |
-| **MCP tools** | `@neo4j-labs/nams/mcp`, `…/mcp/register` | [`examples/mcp`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/mcp) |
 | **LangChain JS** | `@neo4j-labs/nams/integrations/langchain` | [`examples/langchain`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/langchain) |
 | **Mastra** | `@neo4j-labs/nams/integrations/mastra` | [`examples/mastra`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/mastra) |
 | **AWS Strands** | `@neo4j-labs/nams/integrations/strands` | [`examples/strands`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/strands) |
+
+Agents that speak MCP connect to the hosted NAMS MCP server at
+`https://memory.neo4jlabs.com/mcp`.
 
 ## 📖 Documentation
 

@@ -3,14 +3,14 @@
 // Comprehensive end-to-end tests against the live hosted Neo4j Agent Memory
 // Service.
 //
-// Mirrors the Python suite at clients/python/tests/e2e/test_hosted_service.py
+// Mirrors the Python suite at sdks/python/tests/e2e/test_hosted_service.py
 // — same scenarios, same skip patterns. Skipped wholesale when
-// MEMORY_API_KEY is unset; individual tests skip on 403 for endpoints that
-// require elevated workspace scope.
+// MEMORY_ENDPOINT or MEMORY_API_KEY is unset; individual tests skip on 403
+// for endpoints that require elevated workspace scope.
 //
 // Build tag `e2e` ensures these tests only run when explicitly invoked:
 //
-//	go test -tags=e2e ./memory/
+//	go test -tags=e2e ./nams/
 package nams_test
 
 import (
@@ -49,27 +49,22 @@ func init() {
 	}
 }
 
-func e2eEndpoint() string {
-	if v := os.Getenv("MEMORY_ENDPOINT"); v != "" {
-		return v
-	}
-	return "https://memory.neo4jlabs.com/v1"
-}
-
-func e2eAPIKey(t *testing.T) string {
+// e2eConfig skips the test when MEMORY_ENDPOINT or MEMORY_API_KEY is unset.
+func e2eConfig(t *testing.T) e2eSettings {
 	t.Helper()
-	key := strings.TrimSpace(os.Getenv("MEMORY_API_KEY"))
-	if key == "" {
-		t.Skip("MEMORY_API_KEY not set; skipping e2e test")
+	settings, skip := readE2ESettings(os.Getenv)
+	if skip != "" {
+		t.Skip(skip + "; skipping e2e test")
 	}
-	return key
+	return settings
 }
 
 func e2eClient(t *testing.T) *nams.Client {
 	t.Helper()
+	settings := e2eConfig(t)
 	c, err := nams.New(
-		nams.WithEndpoint(e2eEndpoint()),
-		nams.WithAPIKey(e2eAPIKey(t)),
+		nams.WithEndpoint(settings.Endpoint),
+		nams.WithAPIKey(settings.APIKey),
 	)
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -97,10 +92,7 @@ func e2eUniqueTag() string {
 
 func e2eUserID(t *testing.T, suffix string) string {
 	t.Helper()
-	prefix := os.Getenv("MEMORY_E2E_USER_ID")
-	if prefix == "" {
-		prefix = "tck-e2e-go"
-	}
+	prefix := e2eConfig(t).UserIDPrefix
 	rnd := make([]byte, 3)
 	_, _ = rand.Read(rnd)
 	base := fmt.Sprintf("%s-%s-%s", prefix, e2eUniqueTag(), hex.EncodeToString(rnd))
@@ -185,8 +177,7 @@ func TestE2EConnectSucceeds(t *testing.T) {
 }
 
 func TestE2EBadKeyFails(t *testing.T) {
-	_ = e2eAPIKey(t)
-	bad, err := nams.New(nams.WithEndpoint(e2eEndpoint()), nams.WithAPIKey("nams_obviously_not_real_token"))
+	bad, err := nams.New(nams.WithEndpoint(e2eConfig(t).Endpoint), nams.WithAPIKey("nams_obviously_not_real_token"))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -202,8 +193,7 @@ func TestE2EBadKeyFails(t *testing.T) {
 }
 
 func TestE2EEmptyKeyFails(t *testing.T) {
-	_ = e2eAPIKey(t)
-	bad, err := nams.New(nams.WithEndpoint(e2eEndpoint()), nams.WithAPIKey(""))
+	bad, err := nams.New(nams.WithEndpoint(e2eConfig(t).Endpoint), nams.WithAPIKey(""))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

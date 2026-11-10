@@ -1,7 +1,7 @@
 # Walks up from the package root looking for a `.env` file and loads each
 # `KEY=VALUE` line into the process environment. Used by e2e tests to pick
-# up MEMORY_API_KEY locally; CI sets the variable directly so this is a
-# no-op there.
+# up MEMORY_ENDPOINT and MEMORY_API_KEY locally; CI sets the variables
+# directly so this is a no-op there.
 
 load_dotenv_walking_up <- function() {
   dir <- normalizePath(getwd(), mustWork = FALSE)
@@ -36,19 +36,38 @@ load_dotenv_walking_up <- function() {
 
 load_dotenv_walking_up()
 
-skip_if_no_api_key <- function() {
-  if (nchar(Sys.getenv("MEMORY_API_KEY", "")) == 0) {
-    testthat::skip("MEMORY_API_KEY not set — skipping e2e test")
+# Settings for the e2e suite. There is no default endpoint, so a run never
+# sends e2e traffic to production by accident: without MEMORY_ENDPOINT or
+# MEMORY_API_KEY the suite skips, and the reason says which one is missing.
+# CI sets MEMORY_ENDPOINT to the NAMS dev API and MEMORY_E2E_USER_ID to a
+# prefix unique to the run.
+read_e2e_settings <- function(getenv = function(name) Sys.getenv(name, "")) {
+  api_key <- trimws(getenv("MEMORY_API_KEY"))
+  endpoint <- trimws(getenv("MEMORY_ENDPOINT"))
+  missing <- c(
+    if (!nzchar(api_key)) "MEMORY_API_KEY",
+    if (!nzchar(endpoint)) "MEMORY_ENDPOINT"
+  )
+  if (length(missing) > 0) {
+    verb <- if (length(missing) > 1) "are" else "is"
+    return(list(
+      settings = NULL,
+      skip_reason = paste(paste(missing, collapse = " and "), verb, "not set")
+    ))
   }
+  prefix <- trimws(getenv("MEMORY_E2E_USER_ID"))
+  if (!nzchar(prefix)) prefix <- "tck-e2e-r"
+  list(
+    settings = list(endpoint = endpoint, api_key = api_key, user_id_prefix = prefix),
+    skip_reason = NULL
+  )
 }
 
-e2e_endpoint <- function() {
-  endpoint <- Sys.getenv("MEMORY_ENDPOINT", "")
-  if (nchar(endpoint) == 0) endpoint <- "https://memory.neo4jlabs.com/v1"
-  endpoint
-}
-
-e2e_user_id <- function() {
-  base <- Sys.getenv("MEMORY_E2E_USER_ID", "tck-e2e-r")
-  paste0(base, "-", paste(sample(c(letters, 0:9), 8, replace = TRUE), collapse = ""))
+# The e2e settings, or a skip that names what is missing.
+e2e_settings <- function() {
+  setup <- read_e2e_settings()
+  if (is.null(setup$settings)) {
+    testthat::skip(paste(setup$skip_reason, "— skipping e2e test"))
+  }
+  setup$settings
 }

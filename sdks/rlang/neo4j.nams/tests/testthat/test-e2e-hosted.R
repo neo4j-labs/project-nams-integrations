@@ -1,21 +1,22 @@
 # Comprehensive end-to-end tests against the live hosted Neo4j Agent Memory
 # Service.
 #
-# Mirrors the Python suite at clients/python/tests/e2e/test_hosted_service.py
+# Mirrors the Python suite at sdks/python/tests/e2e/test_hosted_service.py
 # — same scenarios, same skip patterns. Skipped wholesale when
-# MEMORY_API_KEY is unset; individual tests skip on 403 for endpoints that
-# require elevated workspace scope (Cypher, API-key management).
+# MEMORY_ENDPOINT or MEMORY_API_KEY is unset; individual tests skip on 403
+# for endpoints that require elevated workspace scope (Cypher, API-key
+# management).
 #
-# Each test creates short-lived data tagged with the `tck-e2e-r-` user
-# prefix and tears it down via on.exit() handlers.
+# Each test creates short-lived data for users with the MEMORY_E2E_USER_ID
+# prefix (default `tck-e2e-r`) and tears it down via on.exit() handlers.
 
 # Helpers ---------------------------------------------------------------
 
 new_e2e_client <- function() {
-  skip_if_no_api_key()
+  settings <- e2e_settings()
   client <- MemoryClient$new(
-    endpoint = e2e_endpoint(),
-    api_key = Sys.getenv("MEMORY_API_KEY")
+    endpoint = settings$endpoint,
+    api_key = settings$api_key
   )
   client$connect()
   client
@@ -57,8 +58,7 @@ random_hex <- function(n) {
 }
 
 e2e_user_id_with <- function(suffix = "") {
-  base <- Sys.getenv("MEMORY_E2E_USER_ID", "tck-e2e-r")
-  rid <- paste0(base, "-", random_hex(8))
+  rid <- paste0(e2e_settings()$user_id_prefix, "-", random_hex(8))
   if (nzchar(suffix)) paste0(rid, "-", suffix) else rid
 }
 
@@ -81,17 +81,15 @@ test_that("e2e: connect succeeds with valid key", {
 })
 
 test_that("e2e: bogus key fails authentication", {
-  skip_if_no_api_key()
   bad <- MemoryClient$new(
-    endpoint = e2e_endpoint(),
+    endpoint = e2e_settings()$endpoint,
     api_key = "nams_obviously_not_real_token"
   )
   expect_error(bad$connect(), "[Aa]uthentication")
 })
 
 test_that("e2e: empty key fails authentication", {
-  skip_if_no_api_key()
-  bad <- MemoryClient$new(endpoint = e2e_endpoint(), api_key = "")
+  bad <- MemoryClient$new(endpoint = e2e_settings()$endpoint, api_key = "")
   expect_error(bad$connect(), "[Aa]uthentication")
 })
 

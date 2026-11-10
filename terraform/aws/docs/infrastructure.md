@@ -2,14 +2,12 @@
 
 A Terraform template (`terraform/aws/`) that an operator applies to their own
 AWS account to run NAMS on ECS Fargate, in the self-hosted mode of NAMS
-[ADR-0022](https://github.com/neo4j-labs/project-nams/blob/development/docs/adr/0022-self-hosted-deployment.md)
-(`NAMS_DEPLOYMENT=self-hosted`), with private workspace databases from
-[ADR-0023](https://github.com/neo4j-labs/project-nams/blob/development/docs/adr/0023-private-workspace-databases.md).
+(`NAMS_DEPLOYMENT=self-hosted`), with private workspace databases admitted by
+`ALLOWED_DATABASE_CIDRS`.
 
 Diagram: `infrastructure.drawio`.
 
-Status: v1 proposed. Needs NAMS images that read `ALLOWED_DATABASE_CIDRS` and
-`TELEMETRY_REGION` (project-nams#455).
+Status: v1 proposed. Needs NAMS 2.2.0 or later.
 
 ## Decisions
 
@@ -17,8 +15,7 @@ Status: v1 proposed. Needs NAMS images that read `ALLOWED_DATABASE_CIDRS` and
   database are the operator's. The ops database is Aura or a Neo4j with a
   publicly trusted certificate: a private-CA certificate needs `NEO4J_CA_PEM`,
   which NAMS does not read, and a Neo4j Community image in the template would
-  make the template redistribute GPLv3 software. The closed AWS Marketplace
-  proposal (project-nams#414) deployed both and is not pursued.
+  make the template redistribute GPLv3 software.
 - **Cognito is the default identity provider.** The template creates a user
   pool with a confidential client and sets `OIDC_SCOPE` and
   `OIDC_END_SESSION_URL`, which Cognito needs. Cognito is an OpenID Connect
@@ -39,9 +36,8 @@ Status: v1 proposed. Needs NAMS images that read `ALLOWED_DATABASE_CIDRS` and
   unreadable.
 - **The template follows `terraform/gcp/`**: the same variable names where the
   concept is the same, generated keys as ephemeral values in write-only secret
-  versions, and a `deployment_size` preset. A change to the settings in the
-  NAMS [self-hosted guide](https://github.com/neo4j-labs/project-nams/blob/development/docs/self-hosted.adoc) is made in both
-  templates.
+  versions, and a `deployment_size` preset. A change to the self-hosted
+  settings of NAMS is made in both templates.
 
 ## What the template deploys
 
@@ -112,8 +108,8 @@ Security groups:
 Services reach each other at `http://<workload>.<name_prefix>.internal:<port>`,
 which the template writes into `GAYLORD_API_URL`, `GAYLORD_AUTH_URL`,
 `GAYLORD_TENANTS_URL`, `GAYLORD_MCP_URL` and `EXTRACTION_SERVICE_URL`. The
-template sets every other variable that the NAMS
-[self-hosted guide](https://github.com/neo4j-labs/project-nams/blob/development/docs/self-hosted.adoc) requires.
+template sets every other variable a self-hosted deployment requires
+(`services.tf`).
 
 `deployment_size` (`small`, `medium`, `large`) sets each task's CPU and memory,
 its count and its ceiling. Every service has an Application Auto Scaling target
@@ -271,9 +267,9 @@ Bedrock only, authorized by the task role:
   `global`, anywhere;
 - embeddings: Titan Text Embeddings V2 in the region, at **1024 dimensions**.
 
-`EnsureTenantSchema` refuses DDL on a dimension mismatch, so the dimension is
-fixed before the first deploy. Changing it later requires
-`scripts/reembed-vector-indexes`.
+NAMS refuses to change the dimension of a workspace database's existing vector
+indexes, so the dimension is fixed before the first deploy. Changing it later
+means re-embedding every workspace database.
 
 The template refuses a `region` outside its map of regions where both models
 are served, checked against the Bedrock API. Each region uses the narrowest
@@ -296,8 +292,18 @@ certificate the system trust store accepts (`ops_db_uri`, `ops_db_user`,
 ### Workspace databases
 
 Each workspace uses its own Neo4j database, which its owner connects in the
-console. A new workspace stays `pending` until then. The requirements are those
-of the self-hosted guide; on AWS, the three placements are:
+console. A new workspace stays `pending` until then. Requirements:
+
+- Neo4j 5.26 LTS or later (Aura, Enterprise or Community) with HTTPS enabled;
+  the latest calendar release is recommended.
+- The URI carries the HTTPS port, `neo4j+s://host:7473`. NAMS speaks the Query
+  API over HTTPS, never Bolt; Aura URIs need no port.
+- A private address must lie in `allowed_database_cidrs`. Loopback,
+  link-local, the metadata addresses and the ops database's host are refused
+  regardless.
+- APOC Core only for workspace export and import.
+
+On AWS, the three placements are:
 
 1. **Aura on AWS**: public HTTPS to `*.databases.neo4j.io`, with the Elastic IP
    allowlisted if the instance filters by source address.

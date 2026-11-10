@@ -7,7 +7,7 @@
         <mxCell id="bg" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5F5F5;strokeColor=none;" value="" vertex="1">
           <mxGeometry x="0" y="0" width="2330" height="1460" as="geometry" />
         </mxCell>
-        <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=14;spacing=8;fontColor=#232F3E;" value="&lt;b&gt;NAMS self-hosted on AWS&lt;/b&gt;&lt;br&gt;Terraform template the operator applies to their own AWS account: ECS Fargate, self-hosted mode (NAMS ADR-0022 and ADR-0023). Neo4j is the operator&#x27;s.&lt;br&gt;Rafal Janicki | v1 - proposed" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=14;spacing=8;fontColor=#232F3E;" value="&lt;b&gt;NAMS self-hosted on AWS&lt;/b&gt;&lt;br&gt;Terraform template the operator applies to their own AWS account: ECS Fargate, self-hosted mode. Neo4j is the operator&#x27;s.&lt;br&gt;Rafal Janicki | v1 - proposed" vertex="1">
           <mxGeometry x="40" y="25" width="1000" height="80" as="geometry" />
         </mxCell>
         <mxCell id="legend" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=11;spacing=4;fontColor=#5A6C86;" value="Solid = request / data path&lt;br&gt;Dashed = identity, async and control paths&lt;br&gt;Inside the account boundary: created by the template, unless the operator supplies an existing VPC, Redis, certificate or OIDC provider." vertex="1">
@@ -118,7 +118,7 @@
         <mxCell id="ws_prem" parent="ws" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#E8F0FE;strokeColor=#4581C3;fontSize=11;fontColor=#232F3E;" value="On-premises / other cloud&lt;br&gt;&lt;font color=&quot;#5A6C86&quot; style=&quot;font-size:10px&quot;&gt;VPN or Direct Connect,&lt;br&gt;or public with the EIP allowlisted&lt;/font&gt;" vertex="1">
           <mxGeometry x="95" y="420" width="220" height="120" as="geometry" />
         </mxCell>
-        <mxCell id="neo4jnote" parent="neo4j" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=10;spacing=4;fontColor=#5A6C86;" value="HTTPS Query API, never Bolt. A private address must lie in ALLOWED_DATABASE_CIDRS (NAMS ADR-0023); the ops database&#x27;s host is always refused as a workspace database." vertex="1">
+        <mxCell id="neo4jnote" parent="neo4j" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=10;spacing=4;fontColor=#5A6C86;" value="HTTPS Query API, never Bolt. A private address must lie in ALLOWED_DATABASE_CIDRS; the ops database&#x27;s host is always refused as a workspace database." vertex="1">
           <mxGeometry x="30" y="890" width="410" height="60" as="geometry" />
         </mxCell>
         <mxCell id="telemetry" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#232F3D;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.internet_alt2;" value="Neo4j telemetry (opt-out)&lt;br&gt;&lt;font color=&quot;#5A6C86&quot; style=&quot;font-size:10px&quot;&gt;daily heartbeat from the worker&lt;/font&gt;" vertex="1">

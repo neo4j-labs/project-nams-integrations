@@ -3,9 +3,9 @@
 The Terraform template that runs NAMS on ECS Fargate in an operator's account.
 Design and decisions: `docs/infrastructure.md`.
 
-- **The container settings follow the NAMS `docs/self-hosted.adoc`.**
+- **The container settings follow the self-hosted settings of NAMS.**
   `services.tf` holds them in `go_env`, `frontend_env`, `extraction_env` and
-  `workload_secrets`. A variable added to or removed from that page changes
+  `workload_secrets`. A NAMS release that adds or removes a setting changes
   these maps too.
 - **`workload_secrets` is the only list of who reads what.** The execution
   roles in `iam.tf` are built from it, and `tests/wiring.tftest.hcl` fails when

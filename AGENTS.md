@@ -16,10 +16,14 @@ its own constraints in its `AGENTS.md`; read it before you change the template.
   `.github/workflows/terraform.yml` runs `fmt`, `validate`, `tflint` and
   `terraform test` on each. A new directory is picked up without a workflow
   change.
-- **The templates follow NAMS, not the other way round.** A setting that the
-  NAMS `docs/self-hosted.adoc` requires must be written by every template here,
-  or a deployment does not start. A NAMS change that adds one lands with, or
-  before, the change to each template, and needs released images.
+- **The templates follow NAMS, not the other way round.** A setting that a
+  self-hosted NAMS deployment requires must be written by every template here,
+  or a deployment does not start. A NAMS release that adds one needs a change
+  to each template, which then names that release as its minimum.
+- **Nothing here links to or names the private NAMS repository**: none of its
+  documents, file paths, function names, issues or pull requests, in files,
+  commit messages or PR descriptions. This repository is meant to be public and
+  that one never will be. Name a NAMS release, a setting or a behaviour instead.
 - **The templates read the same variables where the concept is the same**
   (`name_prefix`, `deployment_size`, `secret_version`, `image_repository`,
   `image_version`, `allowed_database_cidrs`, `oidc_*`).

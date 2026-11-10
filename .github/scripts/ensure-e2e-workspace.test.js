@@ -57,6 +57,12 @@ test('E2E workspace preparation', { concurrency: true, timeout: 75_000 }, async 
       assert.match(result.stderr, /MEMORY_API_KEY is required/);
       assert.equal(result.requests.length, 0);
     }),
+    t.test('requires the endpoint instead of falling back to production', async (t) => {
+      const result = await runScript(t, [], { MEMORY_ENDPOINT: '' });
+      assert.equal(result.code, 1);
+      assert.match(result.stderr, /MEMORY_ENDPOINT is required/);
+      assert.equal(result.requests.length, 0);
+    }),
     ...[
       [],
       [workspace('active'), { id: 'other', name: 'github_e2e-tests', status: 'active' }],

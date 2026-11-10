@@ -1,9 +1,11 @@
 // Run with Node.js 20+: node .github/scripts/ensure-e2e-workspace.js
-// GitHub Actions passes MEMORY_API_KEY as an environment variable.
-// API: https://memory.neo4jlabs.com/openapi.json
+// GitHub Actions passes MEMORY_ENDPOINT (the NAMS dev API, with /v1) and
+// MEMORY_API_KEY as environment variables. There is no default endpoint, so
+// e2e traffic never goes to production by accident.
+// API: <MEMORY_ENDPOINT without /v1>/openapi.json
 const { setTimeout: sleep } = require('node:timers/promises');
 
-const ENDPOINT = (process.env.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1').replace(/\/+$/, '');
+const ENDPOINT = (process.env.MEMORY_ENDPOINT || '').trim().replace(/\/+$/, '');
 const API_KEY = process.env.MEMORY_API_KEY?.trim();
 const WAIT_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 2_000;
@@ -52,6 +54,7 @@ function isActive(workspace) {
 
 async function main() {
   if (!API_KEY) throw new Error('MEMORY_API_KEY is required.');
+  if (!ENDPOINT) throw new Error('MEMORY_ENDPOINT is required.');
   console.log('[1/4] API key loaded from the environment.');
 
   const workspace = await findWorkspace();

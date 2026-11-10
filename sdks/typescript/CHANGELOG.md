@@ -23,6 +23,14 @@ appear in minor versions with a callout in this file.
   `https://memory.neo4jlabs.com/mcp` instead. `@modelcontextprotocol/sdk` and
   `zod` are no longer peer dependencies, and `examples/mcp` is removed.
 
+### Added
+
+- **`MemoryClient.clearAllData()`** deletes all memory data on a bridge
+  backend, such as the TCK reference bridge, as `clear_all_data` does in the Go,
+  C#, Python and R clients. On the REST transport it sends nothing and deletes
+  nothing, because hosted NAMS has no workspace-wide delete. The TCK
+  conformance server calls it before each scenario. _Code:_ `client.ts`.
+
 ## 0.6.0 — 2026-10-22
 
 Each entry below names the problem it fixes and the code that changed; the

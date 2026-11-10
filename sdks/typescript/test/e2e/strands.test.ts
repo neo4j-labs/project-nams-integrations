@@ -3,9 +3,10 @@
  * hosted Neo4j Agent Memory Service.
  *
  * Mirrors the hosted-service.test.ts conventions:
- *   - Skipped wholesale when MEMORY_API_KEY is unset.
- *   - Every conversation tagged with provenance metadata + `tck-e2e-ts-strands-`
- *     user prefix, deleted via afterAll. Failures during cleanup are swallowed.
+ *   - Skipped wholesale when MEMORY_ENDPOINT or MEMORY_API_KEY is unset.
+ *   - Every conversation tagged with provenance metadata, for a user with the
+ *     MEMORY_E2E_USER_ID prefix (default `tck-e2e-ts-strands`), deleted via
+ *     afterAll. Failures during cleanup are swallowed.
  *
  * Exercises the integration's three surfaces against real NAMS:
  *   1. Neo4jSessionStorage — full SnapshotStorage round-trip
@@ -35,16 +36,17 @@ import {
   Neo4jSessionStorage,
   registerReasoningHooks,
 } from "../../src/integrations/strands/index.js";
+import { describeE2E, readE2ESetup } from "./e2e-setup.js";
 import { metadataFor } from "./tck-provenance.js";
 
-const API_KEY = (process.env.MEMORY_API_KEY ?? "").trim();
-const ENDPOINT = process.env.MEMORY_ENDPOINT ?? "https://memory.neo4jlabs.com/v1";
-const HAS_KEY = API_KEY.length > 0;
+const SETUP = readE2ESetup(process.env, "tck-e2e-ts-strands");
+const API_KEY = SETUP.settings?.apiKey ?? "";
+const ENDPOINT = SETUP.settings?.endpoint ?? "";
 
-const describeOrSkip = HAS_KEY ? describe : describe.skip;
+const describeOrSkip = describeE2E(SETUP);
 
 const UNIQUE_TAG = randomHex(8);
-const USER_PREFIX = process.env.MEMORY_E2E_USER_ID ?? "tck-e2e-ts-strands";
+const USER_PREFIX = SETUP.settings?.userIdPrefix ?? "";
 
 function randomHex(n: number): string {
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {

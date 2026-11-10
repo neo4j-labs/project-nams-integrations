@@ -7,10 +7,10 @@ individual tests skip themselves when the service refuses an operation that
 requires elevated workspace scope (e.g. the Cypher console, API-key
 management).
 
-Each test creates short-lived data (conversations for users with the
-``MEMORY_E2E_USER_ID`` prefix, default ``tck-e2e-py``, and entities tagged
-with the run) and tears it down via finalizers. Failures during cleanup are
-swallowed — we never want teardown noise to mask a real test failure.
+Each test creates short-lived data (conversations / entities tagged with the
+``tck-e2e-py-`` user prefix) and tears it down via finalizers. Failures
+during cleanup are swallowed — we never want teardown noise to mask a real
+test failure.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ from tests.e2e._tck_provenance import (
 # ---------------------------------------------------------------------------
 
 
-SETUP = read_e2e_settings(os.environ, "tck-e2e-py")
+SETUP = read_e2e_settings(os.environ)
 SETTINGS = SETUP.settings
 
 pytestmark = [
@@ -56,7 +56,7 @@ pytestmark = [
 
 
 UNIQUE_TAG = uuid.uuid4().hex[:8]
-USER_PREFIX = SETTINGS.user_id_prefix if SETTINGS else ""
+USER_PREFIX = "tck-e2e-py"
 
 
 def _user_id(suffix: str = "") -> str:
@@ -404,8 +404,8 @@ class TestContextEndpoints:
 
 class TestEntityCRUD:
     async def test_add_entity_returns_id_and_fields(self, client: MemoryClient, entity_factory):
-        # A name that another suite also creates would be merged into that
-        # entity by entity resolution, and the merge result has no name.
+        # Entity resolution merges an entity into one of the same name that
+        # another run left in the workspace, and the merge result has no name.
         name = f"TCK Alice {uuid.uuid4().hex[:6]}"
         e = await entity_factory(name=name, description="test person")
         assert e.id and len(e.id) >= 8

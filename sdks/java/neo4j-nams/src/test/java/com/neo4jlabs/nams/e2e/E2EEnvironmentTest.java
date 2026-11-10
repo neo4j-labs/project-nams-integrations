@@ -37,15 +37,4 @@ class E2EEnvironmentTest {
         assertThat(E2EEnvironment.skipReason(env(Map.of())))
                 .contains("MEMORY_API_KEY and MEMORY_ENDPOINT are not set");
     }
-
-    @Test
-    void readsTheUserIdPrefix() {
-        assertThat(E2EEnvironment.userIdPrefix(env(Map.of("MEMORY_E2E_USER_ID", " e2e-7-1-java "))))
-                .isEqualTo("e2e-7-1-java");
-    }
-
-    @Test
-    void defaultsTheUserIdPrefix() {
-        assertThat(E2EEnvironment.userIdPrefix(env(Map.of()))).isEqualTo("tck-e2e-java");
-    }
 }

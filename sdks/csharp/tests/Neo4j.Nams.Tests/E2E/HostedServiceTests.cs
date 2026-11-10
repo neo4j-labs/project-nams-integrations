@@ -15,9 +15,8 @@ namespace Neo4j.Nams.Tests.E2E;
 /// rejects an operation that requires elevated workspace scope (Cypher,
 /// API-key management).
 ///
-/// Each test creates short-lived data for users with the MEMORY_E2E_USER_ID
-/// prefix (default `tck-e2e-cs`) and tears it down via the fixture's tracking
-/// lists.
+/// Each test creates short-lived data tagged with the `tck-e2e-cs-` user
+/// prefix and tears it down via the fixture's tracking lists.
 /// </summary>
 [Trait("Category", "E2E")]
 public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLifetime
@@ -735,7 +734,6 @@ public class HostedServiceFixture : IAsyncLifetime
     public MemoryClient? Client { get; private set; }
     public string SkipReason { get; private set; } = "";
 
-    private string _userIdBase = "";
     private string _uniqueTag = Guid.NewGuid().ToString("N").Substring(0, 8);
 
     public Task InitializeAsync()
@@ -749,7 +747,6 @@ public class HostedServiceFixture : IAsyncLifetime
             return Task.CompletedTask;
         }
         Endpoint = settings.Endpoint;
-        _userIdBase = settings.UserIdPrefix;
 
         Client = new MemoryClient(new MemoryClientOptions
         {
@@ -767,7 +764,7 @@ public class HostedServiceFixture : IAsyncLifetime
     public string UserId(string suffix = "")
     {
         var rand = Guid.NewGuid().ToString("N").Substring(0, 6);
-        var baseId = $"{_userIdBase}-{_uniqueTag}-{rand}";
+        var baseId = $"tck-e2e-cs-{_uniqueTag}-{rand}";
         return string.IsNullOrEmpty(suffix) ? baseId : $"{baseId}-{suffix}";
     }
 

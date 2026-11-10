@@ -8,10 +8,9 @@
  * themselves when the service rejects an operation that requires elevated
  * workspace scope.
  *
- * Each test creates short-lived data (conversations for users with the
- * MEMORY_E2E_USER_ID prefix, default `tck-e2e-ts`, and entities tagged with
- * the run) and tears it down via afterAll. Failures during cleanup are
- * swallowed.
+ * Each test creates short-lived data (conversations / entities tagged with
+ * the `tck-e2e-ts-` user prefix) and tears it down via afterAll. Failures
+ * during cleanup are swallowed.
  */
 
 import {
@@ -38,7 +37,7 @@ import {
   tagDescription,
 } from "./tck-provenance.js";
 
-const SETUP = readE2ESetup(process.env, "tck-e2e-ts");
+const SETUP = readE2ESetup(process.env);
 const API_KEY = SETUP.settings?.apiKey ?? "";
 const ENDPOINT = SETUP.settings?.endpoint ?? "";
 // Workspace id for header-scoped deployments; transmitted as X-Workspace-Id
@@ -48,7 +47,7 @@ const WORKSPACE_ID = SETUP.settings?.workspaceId;
 const describeOrSkip = describeE2E(SETUP);
 
 const UNIQUE_TAG = randomHex(8);
-const USER_PREFIX = SETUP.settings?.userIdPrefix ?? "";
+const USER_PREFIX = "tck-e2e-ts";
 
 function userId(suffix = ""): string {
   const rand = randomHex(6);
@@ -392,8 +391,8 @@ describeOrSkip("hosted service e2e", () => {
 
   describe("Entity CRUD", () => {
     it("addEntity returns id + fields", async () => {
-      // A name that another suite also creates would be merged into that
-      // entity by entity resolution, and the merge result has no name.
+      // Entity resolution merges an entity into one of the same name that
+      // another run left in the workspace, and the merge result has no name.
       const name = `TCK Alice ${randomHex(6)}`;
       const e = await newEntity({ name, description: "test person" });
       expect(e.id.length).toBeGreaterThanOrEqual(8);

@@ -39,8 +39,8 @@ load_dotenv_walking_up()
 # Settings for the e2e suite. There is no default endpoint, so a run never
 # sends e2e traffic to production by accident: without MEMORY_ENDPOINT or
 # MEMORY_API_KEY the suite skips, and the reason says which one is missing.
-# CI sets MEMORY_ENDPOINT to the NAMS dev API and MEMORY_E2E_USER_ID to a
-# prefix unique to the run.
+# CI sets MEMORY_ENDPOINT to the NAMS dev API, and MEMORY_API_KEY to the key
+# of a workspace that only the job uses.
 read_e2e_settings <- function(getenv = function(name) Sys.getenv(name, "")) {
   api_key <- trimws(getenv("MEMORY_API_KEY"))
   endpoint <- trimws(getenv("MEMORY_ENDPOINT"))
@@ -55,12 +55,7 @@ read_e2e_settings <- function(getenv = function(name) Sys.getenv(name, "")) {
       skip_reason = paste(paste(missing, collapse = " and "), verb, "not set")
     ))
   }
-  prefix <- trimws(getenv("MEMORY_E2E_USER_ID"))
-  if (!nzchar(prefix)) prefix <- "tck-e2e-r"
-  list(
-    settings = list(endpoint = endpoint, api_key = api_key, user_id_prefix = prefix),
-    skip_reason = NULL
-  )
+  list(settings = list(endpoint = endpoint, api_key = api_key), skip_reason = NULL)
 }
 
 # The e2e settings, or a skip that names what is missing.

@@ -37,8 +37,8 @@ import static com.neo4jlabs.nams.MemoryClient.await;
  * discovers it
  * during {@code verify}; every workflow is marked skipped when
  * {@code MEMORY_ENDPOINT} or {@code MEMORY_API_KEY} is absent or
- * blank. Each workflow creates uniquely identified data, for users with the
- * {@code MEMORY_E2E_USER_ID} prefix, and owns all state it uses. Workflows are
+ * blank. Each workflow creates uniquely identified data and owns all state it
+ * uses. Workflows are
  * parallel-safe but run sequentially by default.
  *
  * <p>
@@ -49,7 +49,6 @@ import static com.neo4jlabs.nams.MemoryClient.await;
 @Timeout(value = 30, unit = SECONDS)
 class HostedServiceIT {
         private static final Optional<String> SKIP_REASON = E2EEnvironment.skipReason(System::getenv);
-        private static final String USER_ID_PREFIX = E2EEnvironment.userIdPrefix(System::getenv);
 
         @BeforeEach
         void requireEndpointAndKey() {
@@ -207,6 +206,6 @@ class HostedServiceIT {
         }
 
         private static String uniqueUserId() {
-                return USER_ID_PREFIX + "-" + UUID.randomUUID();
+                return "tck-e2e-java-" + UUID.randomUUID();
         }
 }

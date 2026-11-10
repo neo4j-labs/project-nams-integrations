@@ -17,7 +17,7 @@ import { Neo4jMastraMemory } from "../../src/integrations/mastra.js";
 import { Neo4jChatMessageHistory } from "../../src/integrations/langchain.js";
 import { describeE2E, readE2ESetup } from "./e2e-setup.js";
 
-const SETUP = readE2ESetup(process.env, "tck-e2e-ts-smoke");
+const SETUP = readE2ESetup(process.env);
 const describeOrSkip = describeE2E(SETUP);
 
 const EXTRACTION_WAIT_MS = 45_000;
@@ -29,7 +29,7 @@ function marker(): string {
 }
 
 function userId(m: string): string {
-  return `${SETUP.settings?.userIdPrefix}-${m}`;
+  return `tck-e2e-ts-smoke-${m}`;
 }
 
 async function expectExtracted(ctx: TestContext, client: MemoryClient, name: string): Promise<void> {

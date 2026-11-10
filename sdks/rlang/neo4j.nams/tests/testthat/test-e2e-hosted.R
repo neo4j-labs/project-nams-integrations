@@ -7,8 +7,8 @@
 # for endpoints that require elevated workspace scope (Cypher, API-key
 # management).
 #
-# Each test creates short-lived data for users with the MEMORY_E2E_USER_ID
-# prefix (default `tck-e2e-r`) and tears it down via on.exit() handlers.
+# Each test creates short-lived data tagged with the `tck-e2e-r-` user
+# prefix and tears it down via on.exit() handlers.
 
 # Helpers ---------------------------------------------------------------
 
@@ -58,7 +58,7 @@ random_hex <- function(n) {
 }
 
 e2e_user_id_with <- function(suffix = "") {
-  rid <- paste0(e2e_settings()$user_id_prefix, "-", random_hex(8))
+  rid <- paste0("tck-e2e-r-", random_hex(8))
   if (nzchar(suffix)) paste0(rid, "-", suffix) else rid
 }
 

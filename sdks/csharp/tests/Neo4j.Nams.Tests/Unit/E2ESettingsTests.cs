@@ -12,27 +12,15 @@ public class E2ESettingsTests
         name => values.TryGetValue(name, out var value) ? value : null;
 
     [Fact]
-    public void ReadsEndpointKeyAndUserPrefix()
+    public void ReadsEndpointAndKey()
     {
         var (settings, skipReason) = E2ESettings.Read(Env(new()
         {
             ["MEMORY_ENDPOINT"] = $" {Dev} ",
             ["MEMORY_API_KEY"] = " key ",
-            ["MEMORY_E2E_USER_ID"] = "e2e-7-1-cs",
         }));
         Assert.Null(skipReason);
-        Assert.Equal(new E2ESettings(Dev, "key", "e2e-7-1-cs"), settings);
-    }
-
-    [Fact]
-    public void UsesTheSuitePrefixWhenNoneIsSet()
-    {
-        var (settings, _) = E2ESettings.Read(Env(new()
-        {
-            ["MEMORY_ENDPOINT"] = Dev,
-            ["MEMORY_API_KEY"] = "key",
-        }));
-        Assert.Equal("tck-e2e-cs", settings?.UserIdPrefix);
+        Assert.Equal(new E2ESettings(Dev, "key"), settings);
     }
 
     [Fact]

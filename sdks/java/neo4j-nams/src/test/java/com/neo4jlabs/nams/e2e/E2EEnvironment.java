@@ -5,17 +5,15 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Decides whether the live suites run, and with which user IDs.
+ * Decides whether the live suites run.
  *
  * <p>
  * The client falls back to the production URL when {@code MEMORY_ENDPOINT} is absent, so the live
  * suites skip instead, and the reason names each of {@code MEMORY_API_KEY} and
- * {@code MEMORY_ENDPOINT} that is missing. CI sets {@code MEMORY_ENDPOINT} to the NAMS dev API and
- * {@code MEMORY_E2E_USER_ID} to a prefix unique to the run.
+ * {@code MEMORY_ENDPOINT} that is missing. CI sets {@code MEMORY_ENDPOINT} to the NAMS dev API, and
+ * {@code MEMORY_API_KEY} to the key of a workspace that only the job uses.
  */
 public final class E2EEnvironment {
-    private static final String DEFAULT_USER_ID_PREFIX = "tck-e2e-java";
-
     private E2EEnvironment() {
     }
 
@@ -31,11 +29,6 @@ public final class E2EEnvironment {
             return Optional.empty();
         }
         return Optional.of(String.join(" and ", missing) + (missing.size() > 1 ? " are" : " is") + " not set");
-    }
-
-    public static String userIdPrefix(Function<String, String> getenv) {
-        var prefix = getenv.apply("MEMORY_E2E_USER_ID");
-        return isBlank(prefix) ? DEFAULT_USER_ID_PREFIX : prefix.trim();
     }
 
     private static boolean isBlank(String value) {

@@ -10,23 +10,12 @@ func envOf(values map[string]string) func(string) string {
 
 func TestReadE2ESettingsFromEnvironment(t *testing.T) {
 	got, skip := readE2ESettings(envOf(map[string]string{
-		"MEMORY_ENDPOINT":    " " + e2eTestDevEndpoint + " ",
-		"MEMORY_API_KEY":     " key ",
-		"MEMORY_E2E_USER_ID": "e2e-7-1-go",
+		"MEMORY_ENDPOINT": " " + e2eTestDevEndpoint + " ",
+		"MEMORY_API_KEY":  " key ",
 	}))
-	want := e2eSettings{Endpoint: e2eTestDevEndpoint, APIKey: "key", UserIDPrefix: "e2e-7-1-go"}
+	want := e2eSettings{Endpoint: e2eTestDevEndpoint, APIKey: "key"}
 	if skip != "" || got != want {
 		t.Fatalf("got %+v, skip %q; want %+v", got, skip, want)
-	}
-}
-
-func TestReadE2ESettingsDefaultsTheUserPrefix(t *testing.T) {
-	got, _ := readE2ESettings(envOf(map[string]string{
-		"MEMORY_ENDPOINT": e2eTestDevEndpoint,
-		"MEMORY_API_KEY":  "key",
-	}))
-	if got.UserIDPrefix != "tck-e2e-go" {
-		t.Errorf("UserIDPrefix = %q, want tck-e2e-go", got.UserIDPrefix)
 	}
 }
 

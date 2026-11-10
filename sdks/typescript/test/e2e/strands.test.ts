@@ -4,9 +4,8 @@
  *
  * Mirrors the hosted-service.test.ts conventions:
  *   - Skipped wholesale when MEMORY_ENDPOINT or MEMORY_API_KEY is unset.
- *   - Every conversation tagged with provenance metadata, for a user with the
- *     MEMORY_E2E_USER_ID prefix (default `tck-e2e-ts-strands`), deleted via
- *     afterAll. Failures during cleanup are swallowed.
+ *   - Every conversation tagged with provenance metadata + `tck-e2e-ts-strands-`
+ *     user prefix, deleted via afterAll. Failures during cleanup are swallowed.
  *
  * Exercises the integration's three surfaces against real NAMS:
  *   1. Neo4jSessionStorage — full SnapshotStorage round-trip
@@ -39,14 +38,14 @@ import {
 import { describeE2E, readE2ESetup } from "./e2e-setup.js";
 import { metadataFor } from "./tck-provenance.js";
 
-const SETUP = readE2ESetup(process.env, "tck-e2e-ts-strands");
+const SETUP = readE2ESetup(process.env);
 const API_KEY = SETUP.settings?.apiKey ?? "";
 const ENDPOINT = SETUP.settings?.endpoint ?? "";
 
 const describeOrSkip = describeE2E(SETUP);
 
 const UNIQUE_TAG = randomHex(8);
-const USER_PREFIX = SETUP.settings?.userIdPrefix ?? "";
+const USER_PREFIX = "tck-e2e-ts-strands";
 
 function randomHex(n: number): string {
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {

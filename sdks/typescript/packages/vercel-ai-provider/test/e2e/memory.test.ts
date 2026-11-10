@@ -16,7 +16,7 @@ import { MemoryClient } from '@neo4j-labs/nams';
 import { createNams } from '../../src';
 import { readE2ESetup } from './e2e-setup';
 
-const SETUP = readE2ESetup(process.env, 'tck-e2e-ts-vercel');
+const SETUP = readE2ESetup(process.env);
 const describeLive = SETUP.settings
   ? describe
   : (name: string, fn: () => void) => describe.skip(`${name} [skipped: ${SETUP.skipReason}]`, fn);
@@ -45,8 +45,8 @@ describeLive('Vercel AI provider (live NAMS)', () => {
   let nams: ReturnType<typeof createNams>;
 
   beforeAll(() => {
-    const { endpoint, apiKey, workspaceId, userIdPrefix } = SETUP.settings!;
-    userId = `${userIdPrefix}-${randomUUID().slice(0, 8)}`;
+    const { endpoint, apiKey, workspaceId } = SETUP.settings!;
+    userId = `tck-e2e-ts-vercel-${randomUUID().slice(0, 8)}`;
     client = new MemoryClient({ endpoint, apiKey, workspaceId });
     nams = createNams({ endpoint, apiKey, workspaceId });
   });

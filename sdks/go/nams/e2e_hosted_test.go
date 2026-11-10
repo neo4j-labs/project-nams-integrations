@@ -92,10 +92,9 @@ func e2eUniqueTag() string {
 
 func e2eUserID(t *testing.T, suffix string) string {
 	t.Helper()
-	prefix := e2eConfig(t).UserIDPrefix
 	rnd := make([]byte, 3)
 	_, _ = rand.Read(rnd)
-	base := fmt.Sprintf("%s-%s-%s", prefix, e2eUniqueTag(), hex.EncodeToString(rnd))
+	base := fmt.Sprintf("tck-e2e-go-%s-%s", e2eUniqueTag(), hex.EncodeToString(rnd))
 	if suffix != "" {
 		return base + "-" + suffix
 	}

@@ -4,8 +4,8 @@
  * Requires MEMORY_ENDPOINT, MEMORY_API_KEY and RUN_ISOLATED_ONTOLOGY_TESTS=1
  * in an exclusively owned test workspace. Mutates workspace-global
  * active-ontology state, so it snapshots and restores the active version, and
- * deletes the test clone afterward. CI runs it after every other e2e job of
- * the run has finished.
+ * deletes the test clone afterward. CI runs it in a job of its own, with a
+ * workspace that no other suite writes to.
  */
 
 import { it, expect, beforeAll, afterAll } from "vitest";
@@ -14,7 +14,7 @@ import { TransportError } from "../../src/errors.js";
 import type { ActiveOntology } from "../../src/ontology/index.js";
 import { describeE2E, readE2ESetup } from "./e2e-setup.js";
 
-const SETUP = readE2ESetup(process.env, "tck-e2e-ts-ontology");
+const SETUP = readE2ESetup(process.env);
 const ENDPOINT = SETUP.settings?.endpoint ?? "";
 const API_KEY = SETUP.settings?.apiKey ?? "";
 const WORKSPACE_ID = SETUP.settings?.workspaceId;

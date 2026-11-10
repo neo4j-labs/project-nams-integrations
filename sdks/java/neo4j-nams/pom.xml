@@ -330,6 +330,14 @@
             <build>
                 <plugins>
                     <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-deploy-plugin</artifactId>
+                        <configuration>
+                            <skip>false</skip>
+                            <altDeploymentRepository>local::file://${project.build.directory}/staging-deploy</altDeploymentRepository>
+                        </configuration>
+                    </plugin>
+                    <plugin>
                         <groupId>org.jreleaser</groupId>
                         <artifactId>jreleaser-maven-plugin</artifactId>
                         <version>1.26.0</version>
@@ -376,6 +384,27 @@
                                         </changelog>
                                     </github>
                                 </release>
+                                <signing>
+                                    <active>RELEASE</active>
+                                    <pgp>
+                                        <active>RELEASE</active>
+                                        <armored>true</armored>
+                                        <mode>MEMORY</mode>
+                                    </pgp>
+                                </signing>
+                                <deploy>
+                                    <maven>
+                                        <mavenCentral>
+                                            <sonatype>
+                                                <active>RELEASE</active>
+                                                <url>https://central.sonatype.com/api/v1/publisher</url>
+                                                <stagingRepositories>
+                                                    <stagingRepository>${project.build.directory}/staging-deploy</stagingRepository>
+                                                </stagingRepositories>
+                                            </sonatype>
+                                        </mavenCentral>
+                                    </maven>
+                                </deploy>
                                 <checksum>
                                     <name>SHA256SUMS</name>
                                 </checksum>
@@ -401,9 +430,9 @@
                         <executions>
                             <execution>
                                 <id>release</id>
-                                <phase>package</phase>
+                                <phase>deploy</phase>
                                 <goals>
-                                    <goal>release</goal>
+                                    <goal>full-release</goal>
                                 </goals>
                             </execution>
                         </executions>

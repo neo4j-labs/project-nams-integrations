@@ -24,6 +24,22 @@
 
     <profiles>
         <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-deploy-plugin</artifactId>
+                        <version>3.1.4</version>
+                        <configuration>
+                            <!-- Only the client opts in to staging for publication. -->
+                            <skip>true</skip>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
             <id>examples</id>
             <modules>
                 <module>examples</module>
@@ -54,8 +70,8 @@
                         <scmReleaseCommitComment>@{prefix} release @{releaseLabel}</scmReleaseCommitComment>
                         <scmDevelopmentCommitComment>@{prefix} prepare for next development iteration</scmDevelopmentCommitComment>
                         <releaseProfiles>release</releaseProfiles>
-                        <!-- prepare already ran the tests; perform only packages and releases. -->
-                        <goals>package -DskipTests</goals>
+                        <!-- prepare already ran the tests; perform stages and publishes. -->
+                        <goals>deploy -DskipTests</goals>
                     </configuration>
                 </plugin>
                 <plugin>

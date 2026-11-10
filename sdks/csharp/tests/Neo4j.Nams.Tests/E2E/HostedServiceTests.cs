@@ -10,12 +10,14 @@ namespace Neo4j.Nams.Tests.E2E;
 /// Comprehensive end-to-end tests against the live hosted Neo4j Agent Memory
 /// Service.
 ///
-/// Mirrors the Python suite. Skipped wholesale when MEMORY_API_KEY is unset;
-/// individual tests skip themselves when the service rejects an operation
-/// that requires elevated workspace scope (Cypher, API-key management).
+/// Mirrors the Python suite. Skipped wholesale when MEMORY_ENDPOINT or
+/// MEMORY_API_KEY is unset; individual tests skip themselves when the service
+/// rejects an operation that requires elevated workspace scope (Cypher,
+/// API-key management).
 ///
-/// Each test creates short-lived data tagged with the `tck-e2e-cs-` user
-/// prefix and tears it down via the fixture's tracking lists.
+/// Each test creates short-lived data for users with the MEMORY_E2E_USER_ID
+/// prefix (default `tck-e2e-cs`) and tears it down via the fixture's tracking
+/// lists.
 /// </summary>
 [Trait("Category", "E2E")]
 public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLifetime
@@ -45,7 +47,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     {
         get
         {
-            Skip.If(_fx.Client == null, "MEMORY_API_KEY not set");
+            Skip.If(_fx.Client == null, _fx.SkipReason);
             return _fx.Client!;
         }
     }
@@ -130,14 +132,14 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     [SkippableFact]
     public void Connect_SucceedsWithValidKey()
     {
-        Skip.If(_fx.Client == null, "MEMORY_API_KEY not set");
+        Skip.If(_fx.Client == null, _fx.SkipReason);
         Assert.NotNull(_fx.Client);
     }
 
     [SkippableFact]
     public async Task BadKey_ThrowsAuthenticationException()
     {
-        Skip.If(_fx.Client == null, "MEMORY_API_KEY not set");
+        Skip.If(_fx.Client == null, _fx.SkipReason);
         using var bad = new MemoryClient(new MemoryClientOptions
         {
             Endpoint = _fx.Endpoint,
@@ -149,7 +151,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     [SkippableFact]
     public async Task EmptyKey_ThrowsAuthenticationException()
     {
-        Skip.If(_fx.Client == null, "MEMORY_API_KEY not set");
+        Skip.If(_fx.Client == null, _fx.SkipReason);
         using var bad = new MemoryClient(new MemoryClientOptions
         {
             Endpoint = _fx.Endpoint,
@@ -729,26 +731,30 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
 public class HostedServiceFixture : IAsyncLifetime
 {
     private static readonly object _envLock = new();
-    public string Endpoint { get; private set; } = "https://memory.neo4jlabs.com/v1";
+    public string Endpoint { get; private set; } = "";
     public MemoryClient? Client { get; private set; }
+    public string SkipReason { get; private set; } = "";
 
-    private string _userIdBase = "tck-e2e-cs";
+    private string _userIdBase = "";
     private string _uniqueTag = Guid.NewGuid().ToString("N").Substring(0, 8);
 
     public Task InitializeAsync()
     {
         LoadDotEnv();
 
-        var apiKey = Environment.GetEnvironmentVariable("MEMORY_API_KEY")?.Trim() ?? "";
-        Endpoint = Environment.GetEnvironmentVariable("MEMORY_ENDPOINT") ?? Endpoint;
-        _userIdBase = Environment.GetEnvironmentVariable("MEMORY_E2E_USER_ID") ?? "tck-e2e-cs";
-
-        if (string.IsNullOrEmpty(apiKey)) return Task.CompletedTask;
+        var (settings, skipReason) = E2ESettings.Read(Environment.GetEnvironmentVariable);
+        if (settings == null)
+        {
+            SkipReason = skipReason!;
+            return Task.CompletedTask;
+        }
+        Endpoint = settings.Endpoint;
+        _userIdBase = settings.UserIdPrefix;
 
         Client = new MemoryClient(new MemoryClientOptions
         {
-            Endpoint = Endpoint,
-            ApiKey = apiKey,
+            Endpoint = settings.Endpoint,
+            ApiKey = settings.ApiKey,
         });
         return Client.ConnectAsync();
     }

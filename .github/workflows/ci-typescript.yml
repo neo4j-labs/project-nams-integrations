@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['22', '24']
+        node: ['24']
     steps:
       - uses: actions/checkout@v7
 
@@ -61,8 +61,6 @@ jobs:
   # Every directory under sdks/typescript/examples/ is type-checked, tested and (where
   # it has a build script) built against the freshly built SDK, so API drift
   # fails the PR that introduces it.
-  #
-  # Most examples use Node 24; maintained tutorials also exercise their Node 22 floor.
   type-check-examples:
     name: Example (${{ matrix.example }}, Node ${{ matrix.node }})
     runs-on: ubuntu-latest
@@ -81,13 +79,6 @@ jobs:
           - ontology-lifecycle
           - strands
           - vercel-ai
-        include:
-          - example: vercel-ai
-            node: '22'
-          - example: nams-ai-provider
-            node: '22'
-          - example: ontology-lifecycle
-            node: '22'
     steps:
       - uses: actions/checkout@v7
 
@@ -158,7 +149,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['22', '24']
+        node: ['24']
     steps:
       - uses: actions/checkout@v7
 

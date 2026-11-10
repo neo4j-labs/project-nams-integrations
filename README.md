@@ -40,8 +40,16 @@ change that breaks an SDK shows up without an SDK PR. Each job logs the NAMS
 version and commit it ran against.
 
 The suites read `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, and skip when either
-is missing; no suite falls back to production. In CI they come from the
-`MEMORY_ENDPOINT` repository variable and the `MEMORY_API_KEY` secret, a
-workspace key for the dev workspace `sdk-e2e`. Runs queue, because they share
-that workspace. Each run's user IDs start with `e2e-<run id>-`, and the last
-job deletes only that run's data.
+is missing; no suite falls back to production. In CI, `MEMORY_ENDPOINT` is a
+repository variable, and each e2e job gets a dev workspace of its own. Its
+first step uses the `MEMORY_ADMIN_API_KEY` secret, an account-wide admin key,
+to create and provision `sdk-e2e-<run id>-<run attempt>-<job>` and a
+workspace key for it, which the tests get as `MEMORY_API_KEY`. Its last step
+revokes the key and deletes the workspace, also when the job fails. Without
+the secret, every e2e job skips.
+
+The [E2E Sweep](.github/workflows/e2e-sweep.yml) workflow deletes the
+workspaces and keys that a lost runner left behind. It runs each day and
+before the nightly e2e run. It removes only what has a CI name and is older
+than any e2e job can run, because the account also owns workspaces that are
+not from CI. Run it by hand with `dry-run` to see what it would remove.

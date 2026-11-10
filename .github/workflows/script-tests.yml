@@ -6,11 +6,15 @@ on:
     paths:
       - '.github/scripts/**'
       - '.github/workflows/script-tests.yml'
+      # The sweep's age rule is checked against the job timeouts in e2e.yml.
+      - '.github/workflows/e2e.yml'
   pull_request:
     branches: [main]
     paths:
       - '.github/scripts/**'
       - '.github/workflows/script-tests.yml'
+      # The sweep's age rule is checked against the job timeouts in e2e.yml.
+      - '.github/workflows/e2e.yml'
 
 permissions:
   contents: read

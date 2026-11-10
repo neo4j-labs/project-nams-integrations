@@ -9,7 +9,7 @@
           <mxGeometry height="1070" width="2040" as="geometry" />
         </mxCell>
 
-        <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=14;spacing=8;fontColor=#202124;" value="&lt;b&gt;NAMS self-hosted on Google Cloud&lt;/b&gt;&lt;br&gt;Terraform template the operator applies to their own Google Cloud project: Cloud Run, self-hosted mode (NAMS ADR-0022 and ADR-0023). Neo4j is the operator&#39;s.&lt;br&gt;Rafal Janicki | v1 - proposed" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=14;spacing=8;fontColor=#202124;" value="&lt;b&gt;NAMS self-hosted on Google Cloud&lt;/b&gt;&lt;br&gt;Terraform template the operator applies to their own Google Cloud project: Cloud Run, self-hosted mode. Neo4j is the operator&#39;s.&lt;br&gt;Rafal Janicki | v1 - proposed" vertex="1">
           <mxGeometry height="80" width="1300" x="40" y="25" as="geometry" />
         </mxCell>
 
@@ -160,7 +160,7 @@
           <mxGeometry height="48" width="320" x="1660" y="679" as="geometry" />
         </mxCell>
 
-        <mxCell id="wsnote" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=10;fontColor=#5F6368;" value="HTTPS Query API (neo4j+s://host:7473), never Bolt. A private address must lie in ALLOWED_DATABASE_CIDRS (NAMS ADR-0023); the ops database&#39;s host is always refused." vertex="1">
+        <mxCell id="wsnote" parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=10;fontColor=#5F6368;" value="HTTPS Query API (neo4j+s://host:7473), never Bolt. A private address must lie in ALLOWED_DATABASE_CIDRS; the ops database&#39;s host is always refused." vertex="1">
           <mxGeometry height="50" width="320" x="1660" y="741" as="geometry" />
         </mxCell>
 

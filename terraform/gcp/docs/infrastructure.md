@@ -2,14 +2,13 @@
 
 A Terraform template (`terraform/gcp/`) that an operator applies to their own
 Google Cloud project to run NAMS on Cloud Run, in the self-hosted mode of NAMS
-[ADR-0022](https://github.com/neo4j-labs/project-nams/blob/development/docs/adr/0022-self-hosted-deployment.md)
-(`NAMS_DEPLOYMENT=self-hosted`), with private workspace databases from
-[ADR-0023](https://github.com/neo4j-labs/project-nams/blob/development/docs/adr/0023-private-workspace-databases.md).
+(`NAMS_DEPLOYMENT=self-hosted`), with private workspace databases admitted by
+`ALLOWED_DATABASE_CIDRS`.
 
 Diagram: `infrastructure.drawio`.
 
-Status: v1 proposed. Needs NAMS images with the Vertex AI provider and the
-OIDC provider settings below (neo4j-labs/project-nams#PRGCP).
+Status: v1 proposed. Needs NAMS 2.2.0 or later, the first release with the
+Vertex AI provider and the OIDC provider settings below.
 
 ## Decisions
 
@@ -20,8 +19,7 @@ OIDC provider settings below (neo4j-labs/project-nams#PRGCP).
   in through the operator's OpenID Connect provider, as every NAMS deployment
   does. Three cloud-neutral NAMS settings let that path use Google accounts:
   `OIDC_USE_ID_TOKEN`, `OIDC_LOCAL_LOGOUT` and `OIDC_AUTHORIZATION_PARAMS`
-  (see [Identity](#identity) and the NAMS
-  [self-hosted guide](https://github.com/neo4j-labs/project-nams/blob/development/docs/self-hosted.adoc)).
+  (see [Identity](#identity)).
 - **Vertex AI is the default model provider.** `LLM_PROVIDER=vertex` runs chat
   on Gemini and embeddings on `gemini-embedding-001`, authenticated by the
   service's own identity, with no key. Gemini 3 is served only from Vertex's
@@ -30,8 +28,8 @@ OIDC provider settings below (neo4j-labs/project-nams#PRGCP).
 - **Images come from a variable.** `image_repository` and `image_version` name
   the images. Publishing them to a public Artifact Registry repository on each
   release is follow-up work.
-- **The template is a supported surface.** A change to the settings in the NAMS
-  self-hosted guide is made here and in `terraform/aws/`.
+- **The template is a supported surface.** A change to the self-hosted settings
+  of NAMS is made here and in `terraform/aws/`.
 
 ## What the template deploys
 
@@ -109,24 +107,23 @@ Every service:
 - reaches the other services at their `run.app` URLs, which the template writes
   into `GAYLORD_AUTH_URL`, `GAYLORD_TENANTS_URL`, `GAYLORD_API_URL`,
   `GAYLORD_MCP_URL` and `EXTRACTION_SERVICE_URL`. The template sets every other
-  variable that the NAMS self-hosted guide requires.
+  variable a self-hosted deployment requires (`services.tf`).
 
 Services scale with Cloud Run's own autoscaling. Worker pools do not autoscale,
 so the worker runs a fixed instance count. A `deployment_size` parameter
 (`small`, `medium`, `large`) sets CPU, memory, minimum and maximum instances,
 and the worker count.
 
-Routing at the load balancer, as URL map route rules with prefix matches,
-ordered by priority:
+Routing at the load balancer, as URL map path rules. The longest matching path
+wins, so `/v1/auth/*` goes to `nams-auth` and the rest of `/v1/*` to
+`nams-api`:
 
-| Path prefix | Service |
+| Paths | Service |
 |---|---|
-| `/v1/auth/`, `/.well-known/jwks.json` | `nams-auth` |
-| `/mcp`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` | `nams-mcp` |
-| `/v1/`, `/.well-known/skill-attest-jwks.json` | `nams-api` |
+| `/v1/auth/*`, `/.well-known/jwks.json` | `nams-auth` |
+| `/mcp`, `/mcp/*`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource*` | `nams-mcp` |
+| `/v1/*`, `/.well-known/skill-attest-jwks.json` | `nams-api` |
 | everything else | `nams-frontend` |
-
-`/v1/auth/` has a higher priority than `/v1/`.
 
 ### nams-memory-worker
 
@@ -150,8 +147,8 @@ Model weights are baked into the image, so startup is a 30–60s eager load:
 - A request timeout above `EXTRACT_CALL_TIMEOUT_SECS` (360s by default).
   Cloud Run's default timeout is 300s.
 - Memory sized at roughly 3–4 GB per `UVICORN_WORKERS` process, within Cloud
-  Run's limit of 32 GiB and 8 vCPU per instance. Inference is serialised behind
-  the module-level lock, so per-instance concurrency follows the process count.
+  Run's limit of 32 GiB and 8 vCPU per instance. Each process runs one
+  inference at a time, so per-instance concurrency follows the process count.
 - Cloud Run's writable file system is in memory. Any file the service writes
   at runtime counts against the instance's memory limit.
 
@@ -209,7 +206,7 @@ Okta, Entra ID, Auth0, Keycloak) with a confidential client, the
 authorization-code flow and the redirect URIs
 `https://<hostname>/auth/callback` (console) and
 `https://<hostname>/mcp/oauth/callback` (nams-mcp). This is the single login
-path of NAMS (ADR-0022). Every account the provider admits to the client gets a NAMS
+path of NAMS. Every account the provider admits to the client gets a NAMS
 account and a workspace, so the operator restricts sign-in at the provider.
 
 **Google accounts.** The operator creates the OAuth client in the Google Cloud
@@ -237,11 +234,11 @@ apply), registers the URIs, then applies the rest.
 Vertex AI by default; `llm_provider = "openai"` switches to OpenAI, so egress to
 a third-party API stays open.
 
-`llm_provider.py` gains a `vertex` branch on the `google-genai` SDK with
-Application Default Credentials: the `entity-extraction` service account holds
-`roles/aiplatform.user`, and no key exists. Structured output goes through
-Instructor's genai integration, so the one-attempt rule and the schemas' field
-validators apply as for every other provider.
+The `vertex` provider of NAMS authenticates with Application Default
+Credentials: the `entity-extraction` service account holds
+`roles/aiplatform.user`, and no key exists. Chat asks Gemini for JSON in the
+response schema, with a timeout from the request's budget, and validates the
+reply against the same schemas as every other provider.
 
 Chat uses `gemini-3.1-flash-lite` (GA) on Vertex's **global** endpoint. Gemini 3
 is not served from any regional or EU endpoint, so a request may be processed
@@ -258,9 +255,9 @@ Embeddings use `gemini-embedding-001` in the deployment's region, at
   uses the symmetric `SEMANTIC_SIMILARITY` task type. The API's default is
   `RETRIEVAL_QUERY`.
 - The API truncates an input past 2048 tokens.
-- `EnsureTenantSchema` refuses DDL on a dimension mismatch, so the dimension is
-  fixed before first deploy; changing it later requires
-  `scripts/reembed-vector-indexes`.
+- NAMS refuses to change the dimension of a workspace database's existing
+  vector indexes, so the dimension is fixed before the first deploy. Changing
+  it later means re-embedding every workspace database.
 
 ## Neo4j
 
@@ -287,7 +284,7 @@ Requirements:
   a result over 16 MB instead of paging it.
 - The URI carries the HTTPS port, `neo4j+s://host:7473`. NAMS speaks the Query
   API over HTTPS, never Bolt; Aura URIs need no port.
-- A private address must lie in `ALLOWED_DATABASE_CIDRS` (NAMS ADR-0023). Loopback,
+- A private address must lie in `ALLOWED_DATABASE_CIDRS`. Loopback,
   link-local, the metadata address and the ops database's host are refused
   regardless.
 - APOC Core only for workspace export and import.
@@ -315,7 +312,6 @@ Neo4j, or reused connections fail with `connection reset by peer`.
 |---|---|
 | `project_id`, `region` | target project and region |
 | `hostname`, `dns_zone` | DNS name for the managed certificate; optional Cloud DNS zone |
-| `load_balancer` | `external` \| `internal` |
 | `enable_cloud_armor` | attach a security policy to an external load balancer |
 | `create_vpc`, `network`, `subnetwork` | new VPC, or an existing one |
 | `create_redis`, `redis_url` | Memorystore, or an existing Redis 7 |
@@ -346,6 +342,4 @@ passwords are ephemeral variables, so none of them is in Terraform state.
 - **Image publishing.** No workflow pushes to the public Artifact Registry
   repository yet. Its location, and the network cost of pulls from other
   regions, are open.
-- **`deployment_size` presets** for Cloud Run: CPU, memory, instance counts and
-  the worker count per size.
 - Shared VPC support. An existing VPC must be in the deployment's own project.

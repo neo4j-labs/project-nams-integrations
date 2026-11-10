@@ -1,0 +1,42 @@
+.claude/worktrees/
+.pi/
+
+.env
+.env.local
+.env.*.local
+.dev.vars
+.dev.vars.*
+.tutorial-state/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+sdks/python/build/
+sdks/python/dist/
+sdks/python/uv.lock
+
+# Node
+node_modules/
+.next/
+.turbo/
+*.tsbuildinfo
+
+# Go
+*.test
+
+# .NET
+bin/
+obj/
+
+# Java
+target/
+
+# R
+.Rhistory
+.RData
+
+# TypeDoc
+sdks/typescript/docs-api/

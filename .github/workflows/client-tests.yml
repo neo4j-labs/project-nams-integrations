@@ -1,11 +1,8 @@
 name: Client Tests
 
-# Per-client unit + integration tests and e2e tests (gated on
-# the MEMORY_API_KEY repo secret) for the Python, Java, Go, C# and R SDKs.
-# The TypeScript SDK runs in ci-typescript.yml and e2e-typescript.yml.
-#
-# Forks and PRs without secret access still pass: every e2e test skips
-# gracefully when MEMORY_API_KEY is empty.
+# Per-client unit + integration tests for the Python, Java, Go, C# and R
+# SDKs. The TypeScript SDK runs in ci-typescript.yml. The e2e suites of all
+# SDKs run against the NAMS dev environment in e2e.yml.
 
 on:
   push:
@@ -26,25 +23,6 @@ permissions:
   contents: read
 
 jobs:
-  prepare-e2e-workspace:
-    runs-on: ubuntu-latest
-    env:
-      MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Ensure E2E workspace is Active
-        if: env.MEMORY_API_KEY != ''
-        env:
-          MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
-        run: node .github/scripts/ensure-e2e-workspace.js
-      - name: Skip workspace preparation when secrets are unavailable
-        if: env.MEMORY_API_KEY == ''
-        run: echo "MEMORY_API_KEY is unset; skipping workspace preparation."
-
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -74,7 +52,7 @@ jobs:
 
   # ---------------- Python ----------------
   python-tests:
-    needs: [changes, prepare-e2e-workspace]
+    needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -98,17 +76,10 @@ jobs:
         run: |
           cd sdks/python
           uv run pytest -m integration -v
-      - name: E2E tests (skipped if MEMORY_API_KEY unset)
-        env:
-          MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
-          MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
-        run: |
-          cd sdks/python
-          uv run pytest -m e2e -v
 
   # ---------------- Java ----------------
   java-tests:
-    needs: [changes, prepare-e2e-workspace]
+    needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     defaults:
@@ -125,16 +96,6 @@ jobs:
           cache-dependency-path: sdks/java/**/pom.xml
       - name: Unit tests
         run: mvn clean test
-      - name: Verify (if MEMORY_API_KEY is set)
-        env:
-          MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
-          MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
-        run: |
-          if [ -n "$MEMORY_API_KEY" ]; then
-            mvn clean verify
-          else
-            echo "Skipping verification: MEMORY_API_KEY is not set."
-          fi
 
   java-examples:
     needs: changes
@@ -161,7 +122,7 @@ jobs:
 
   # ---------------- Go ----------------
   go-tests:
-    needs: [changes, prepare-e2e-workspace]
+    needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -178,19 +139,10 @@ jobs:
         run: |
           cd sdks/go
           go test -count=1 -v ./nams/
-      - name: E2E tests (skipped if MEMORY_API_KEY unset)
-        env:
-          MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
-          MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
-        run: |
-          cd sdks/go
-          # `-tags=e2e` enables the e2e_hosted_test.go file. Tests inside
-          # call t.Skip() when MEMORY_API_KEY is empty.
-          go test -count=1 -tags=e2e -v -run TestE2E ./nams/
 
   # ---------------- C# ----------------
   csharp-tests:
-    needs: [changes, prepare-e2e-workspace]
+    needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.csharp == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -207,17 +159,10 @@ jobs:
         run: |
           dotnet test sdks/csharp/tests/Neo4j.Nams.Tests/ \
             --no-build --filter "Category!=E2E"
-      - name: E2E tests (skipped if MEMORY_API_KEY unset)
-        env:
-          MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
-          MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
-        run: |
-          dotnet test sdks/csharp/tests/Neo4j.Nams.Tests/ \
-            --no-build --filter "Category=E2E"
 
   # ---------------- R ----------------
   rlang-tests:
-    needs: [changes, prepare-e2e-workspace]
+    needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.rlang == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -263,17 +208,5 @@ jobs:
             # Skip integration + e2e here — they need a live endpoint.
             testthat::test_dir('tests/testthat', reporter = 'summary',
               stop_on_failure = TRUE,
-              filter = '^(casing|transport-selection|short-term|long-term|reasoning|models|memory-client|transport)$')
-          "
-      - name: E2E tests (skipped if MEMORY_API_KEY unset)
-        env:
-          MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT || 'https://memory.neo4jlabs.com/v1' }}
-          MEMORY_API_KEY: ${{ secrets.MEMORY_API_KEY }}
-        run: |
-          cd sdks/rlang/neo4j.nams
-          Rscript -e "
-            library(R6); library(httr2); library(jsonlite); library(testthat)
-            for (f in list.files('R', full.names = TRUE)) source(f)
-            testthat::test_dir('tests/testthat', reporter = 'summary',
-              stop_on_failure = TRUE, filter = 'e2e-hosted')
+              filter = '^(casing|transport-selection|short-term|long-term|reasoning|models|memory-client|transport|e2e-settings)$')
           "

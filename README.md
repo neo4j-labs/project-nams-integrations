@@ -30,3 +30,18 @@ Conformance CI runs the TCK at the commit in [`.github/tck-ref`](.github/tck-ref
 The [TCK Pin](.github/workflows/tck-pin.yml) workflow checks TCK `main` each
 day. When `main` has new commits, it opens a PR that moves the pin, or updates
 its open PR.
+
+## E2E tests
+
+The [E2E](.github/workflows/e2e.yml) workflow runs the e2e suite of every SDK
+against the NAMS dev environment, which the NAMS `development` branch deploys
+to. It runs on PRs and pushes to `main`, and each night on `main`, so a NAMS
+change that breaks an SDK shows up without an SDK PR. Each job logs the NAMS
+version and commit it ran against.
+
+The suites read `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, and skip when either
+is missing; no suite falls back to production. In CI they come from the
+`MEMORY_ENDPOINT` repository variable and the `MEMORY_API_KEY` secret, a
+workspace key for the dev workspace `sdk-e2e`. Runs queue, because they share
+that workspace. Each run's user IDs start with `e2e-<run id>-`, and the last
+job deletes only that run's data.

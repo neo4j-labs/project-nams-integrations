@@ -13,9 +13,10 @@ Diagram: `infrastructure.drawio`.
 | Network | A VPC with one regional subnet (`create_vpc`), or an existing VPC and subnet. A Cloud Router and Cloud NAT with a reserved static IP. |
 | Compute | Six Cloud Run services and one Cloud Run worker pool, each with its own service account. |
 | Ingress | A global external Application Load Balancer with serverless NEGs, a Google-managed certificate and an HTTP-to-HTTPS redirect. An optional Cloud Armor policy. |
+| DNS | An A record for `hostname` in an existing Cloud DNS zone (`dns_zone`), or none. |
 | Cache and queue | Memorystore for Valkey over Private Service Connect (`create_redis`), or an existing Redis 7. |
 | Secrets | Secret Manager. |
-| Alerting | A Cloud Monitoring email channel and alert policy, when `alert_email` is set. |
+| Alerting | A Cloud Monitoring email channel and alert policies, when `alert_email` is set. |
 
 The template deploys no Neo4j and no identity provider. The ops database, every
 workspace database and the OpenID Connect provider are the operator's.
@@ -60,8 +61,8 @@ Every service:
   apply;
 - has CPU always allocated and startup CPU boost on;
 - reaches the other services at their `run.app` URLs, which the template writes
-  into `GAYLORD_AUTH_URL`, `GAYLORD_TENANTS_URL`, `GAYLORD_API_URL`,
-  `GAYLORD_MCP_URL` and `EXTRACTION_SERVICE_URL`.
+  into `NAMS_AUTH_URL`, `NAMS_TENANTS_URL`, `NAMS_API_URL`,
+  `NAMS_MCP_URL` and `EXTRACTION_SERVICE_URL`.
 
 Services scale between their minimum and maximum instance counts with Cloud
 Run autoscaling. The worker pool runs a fixed instance count.
@@ -93,9 +94,12 @@ delete the services, the worker pool and Memorystore.
 The load balancer is global and external (`EXTERNAL_MANAGED`), on one reserved
 global address (`load_balancer_ip` output). Port 443 terminates TLS with a
 Google-managed certificate for `hostname`. Port 80 answers with a 301 redirect
-to HTTPS. With no `hostname`, the hostname is the address with dots replaced by
-dashes under `sslip.io`. The certificate becomes active up to an hour after the
-DNS name resolves to the address.
+to HTTPS.
+
+With `dns_zone`, the template creates an A record for `hostname` in that Cloud
+DNS zone, which must be in `project_id` and contain `hostname`. Without it, the
+operator points `hostname` at `load_balancer_ip`. The certificate becomes
+active up to an hour after `hostname` resolves to the address.
 
 The URL map routes by path rules, and the longest matching path wins:
 
@@ -259,9 +263,13 @@ writes JSON log lines, filtered by `jsonPayload.level`. The load balancer logs
 every request. Cloud Run, the load balancer and Memorystore report their
 built-in metrics to Cloud Monitoring.
 
-With `alert_email`, the template creates an email notification channel and one
-alert policy: more than 25 load balancer responses with a 5xx status in 5
-minutes.
+With `alert_email`, the template creates an email notification channel and
+these alert policies:
+
+- more than 25 load balancer responses with a 5xx status in 5 minutes;
+- a Cloud Run service or the worker pool with no running instance, or no
+  instance metric, for 10 minutes;
+- Memorystore memory above 80% for 10 minutes, when the template creates it.
 
 With `telemetry_enabled` (default `true`), `nams-memory-worker` sends one HTTPS
 request a day to `https://memory.neo4jlabs.com/v1/telemetry` through Cloud NAT,
@@ -273,7 +281,8 @@ with `TELEMETRY_REGION` set to `region`.
 |---|---|
 | `project_id`, `region` | target project and region |
 | `name_prefix` | prefix of every resource name, 2 to 15 characters; default `nams` |
-| `hostname` | DNS name for the certificate; empty uses `<address>.sslip.io` |
+| `hostname` | DNS name the console, REST API and MCP server are served on |
+| `dns_zone` | Cloud DNS zone in which to create the A record for `hostname`; empty creates none |
 | `image_repository`, `image_version` | Artifact Registry path of the NAMS images, and the tag to deploy |
 | `deployment_size` | `small`, `medium` or `large` |
 | `create_vpc`, `network`, `subnetwork`, `subnet_cidr` | a new VPC and subnet, or an existing one |
@@ -298,5 +307,5 @@ variables.
 |---|---|
 | `url` | console URL |
 | `mcp_url` | MCP server URL (`<url>/mcp`) |
-| `load_balancer_ip` | load balancer address, for the hostname's DNS record |
+| `load_balancer_ip` | load balancer address, for `hostname`'s A record without `dns_zone` |
 | `egress_ip` | NAT address, for allowlists |

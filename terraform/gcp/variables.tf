@@ -20,7 +20,17 @@ variable "name_prefix" {
 }
 
 variable "hostname" {
-  description = "Public hostname for the managed certificate. Empty uses <load balancer IP>.sslip.io."
+  description = "Hostname the console, REST API and MCP server are served on, e.g. memory.example.com."
+  type        = string
+
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.hostname))
+    error_message = "hostname must be a lowercase DNS name, e.g. memory.example.com."
+  }
+}
+
+variable "dns_zone" {
+  description = "Cloud DNS managed zone in project_id that holds hostname. Set: the module creates the A record. Empty: point hostname at the load_balancer_ip output."
   type        = string
   default     = ""
 }

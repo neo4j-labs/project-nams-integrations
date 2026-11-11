@@ -12,7 +12,7 @@ locals {
 
   go_env = {
     NAMS_DEPLOYMENT        = "self-hosted"
-    GAYLORD_ENV            = "production"
+    NAMS_ENV               = "production"
     NEO4J_URI              = var.ops_db_uri
     NEO4J_USERNAME         = var.ops_db_user
     NEO4J_DATABASE         = var.ops_db_database
@@ -21,11 +21,11 @@ locals {
     OIDC_CLIENT_ID         = var.oidc_client_id
     OIDC_AUDIENCE          = var.oidc_audience
     OIDC_USE_ID_TOKEN      = tostring(var.oidc_use_id_token)
-    GAYLORD_SITE_URL       = local.origin
-    GAYLORD_MCP_BASE_URL   = local.origin
-    GAYLORD_AUTH_URL       = local.run_url.auth
-    GAYLORD_TENANTS_URL    = local.run_url.tenants
-    GAYLORD_MCP_URL        = local.run_url.mcp
+    NAMS_SITE_URL          = local.origin
+    NAMS_MCP_BASE_URL      = local.origin
+    NAMS_AUTH_URL          = local.run_url.auth
+    NAMS_TENANTS_URL       = local.run_url.tenants
+    NAMS_MCP_URL           = local.run_url.mcp
     EXTRACTION_SERVICE_URL = local.run_url.extraction
     EMBEDDING_DIMENSIONS   = "1536"
     FEEDBACK_ENABLED       = "false"
@@ -47,9 +47,9 @@ locals {
   signing_secrets = { JWT_PRIVATE_KEY_PEM = "jwt-private-key" }
 
   frontend_env = {
-    GAYLORD_API_URL           = local.run_url.api
-    GAYLORD_AUTH_URL          = local.run_url.auth
-    GAYLORD_TENANTS_URL       = local.run_url.tenants
+    NAMS_API_URL              = local.run_url.api
+    NAMS_AUTH_URL             = local.run_url.auth
+    NAMS_TENANTS_URL          = local.run_url.tenants
     SITE_URL                  = local.origin
     APP_BASE_URL              = local.origin
     MCP_URL                   = local.origin
@@ -120,7 +120,6 @@ locals {
 
   worker_secrets = local.go_secrets
 
-  # Every (workload, secret) pair a service account must read.
   secret_grants = merge(
     merge([for svc, s in local.services : { for env, secret in s.secrets : "${svc}/${secret}" => { workload = svc, secret = secret } }]...),
     { for env, secret in local.worker_secrets : "worker/${secret}" => { workload = "worker", secret = secret } },
@@ -157,9 +156,7 @@ resource "google_cloud_run_v2_service" "svc" {
 
   name     = "${var.name_prefix}-${each.key}"
   location = var.region
-  # Public services take traffic from the load balancer and from the VPC;
-  # the rest only from the VPC.
-  ingress = each.value.public ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  ingress  = each.value.public ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : "INGRESS_TRAFFIC_INTERNAL_ONLY"
   # Browsers, MCP clients and NAMS services carry no Google ID token; ingress
   # decides who can reach a service.
   invoker_iam_disabled = true

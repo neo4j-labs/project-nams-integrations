@@ -15,8 +15,7 @@ locals {
     "serviceconsumermanagement.googleapis.com",
   ])
 
-  hostname = var.hostname != "" ? var.hostname : "${replace(google_compute_global_address.lb.address, ".", "-")}.sslip.io"
-  origin   = "https://${local.hostname}"
+  origin = "https://${var.hostname}"
 
   # Cloud Run service URLs are deterministic, so services can name each other
   # without a dependency cycle.

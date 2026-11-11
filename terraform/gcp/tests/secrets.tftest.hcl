@@ -9,6 +9,7 @@ mock_provider "google" {
 variables {
   project_id         = "nams-test"
   region             = "europe-west1"
+  hostname           = "memory.example.com"
   image_repository   = "europe-west1-docker.pkg.dev/nams-test/nams"
   image_version      = "test"
   ops_db_uri         = "neo4j+s://ops.example.com"

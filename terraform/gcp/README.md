@@ -1,10 +1,9 @@
 # NAMS on Google Cloud
 
-A Terraform root module that deploys NAMS in self-hosted mode on Cloud Run in
-one Google Cloud project. The design is in
-[`docs/infrastructure.md`](docs/infrastructure.md), and `services.tf` holds
-every setting the module gives the containers. The module needs NAMS 2.2.0 or
-later.
+This Terraform root module deploys NAMS in self-hosted mode on Cloud Run, in
+one Google Cloud project. [`docs/infrastructure.md`](docs/infrastructure.md)
+describes what it creates, and `services.tf` has every setting it passes to the
+containers. It needs NAMS 2.2.0 or later.
 
 ## Before you apply
 
@@ -17,6 +16,8 @@ later.
   from (`image_repository`, `image_version`).
 - An OpenID Connect provider and a client registered with it (see
   [Identity](#identity)).
+- A DNS name for NAMS. With a Cloud DNS zone for it in the project, the module
+  creates the record.
 
 ## Apply
 
@@ -24,6 +25,8 @@ later.
 cat > nams.tfvars <<'EOF'
 project_id       = "my-project"
 region           = "europe-west1"
+hostname         = "memory.example.com"
+dns_zone         = "example-com"
 image_repository = "europe-west1-docker.pkg.dev/<project>/<repo>"
 image_version    = "<tag>"
 ops_db_uri       = "neo4j+s://<id>.databases.neo4j.io"
@@ -35,55 +38,45 @@ terraform init
 TF_VAR_ops_db_password=... TF_VAR_oidc_client_secret=... terraform apply -var-file=nams.tfvars
 ```
 
-`ops_db_password`, `oidc_client_secret` and `openai_api_key` are ephemeral:
-pass them through `TF_VAR_*` on every plan and apply. They reach Secret
-Manager as write-only versions, as do the generated keys (JWT signing,
-skill attestation, credential encryption, session and extraction tokens), so
-none of them is in the state file. Raise `secret_version` to rotate them,
-except the credential encryption key: it decrypts the stored workspace
-database passwords, so it is written once.
+`ops_db_password`, `oidc_client_secret` and `openai_api_key` are ephemeral,
+so pass them through `TF_VAR_*` on every plan and apply. The module writes
+them to Secret Manager as write-only versions, together with the keys it
+generates (JWT signing, skill attestation, credential encryption, session and
+extraction tokens). None of them ends up in the state file. Raising
+`secret_version` rotates all of them except the credential encryption key,
+which is written once because it decrypts the stored workspace database
+passwords.
 
-With no `hostname`, the console is served at `<load balancer IP>.sslip.io`.
-The Google-managed certificate becomes active up to an hour after the first
-apply; until then HTTPS fails.
+`dns_zone` names a Cloud DNS managed zone in the project that contains
+`hostname`, and the module adds the A record to it. Leave it empty to manage
+DNS elsewhere, and point `hostname` at the `load_balancer_ip` output. HTTPS
+fails until the Google-managed certificate is active, which can take up to an
+hour after the name resolves.
 
-Outputs: `url` (console), `mcp_url`, `load_balancer_ip` (point your DNS name
-here) and `egress_ip` (allowlist NAMS on a Neo4j or API that filters by source
-address).
+The other outputs are `url` (the console), `mcp_url`, and `egress_ip`, the
+source address of every outbound connection, for a Neo4j or API that filters
+by address.
 
 ## Identity
 
 NAMS signs users in with your OpenID Connect provider (Auth0, Okta, Entra ID,
 Keycloak, Google and others) as a confidential client. Set `oidc_issuer`,
-`oidc_client_id` and `oidc_client_secret` and, when its access tokens carry an
-API audience, `oidc_audience`. Register the redirect URIs
-`<url>/auth/callback` (console) and `<url>/mcp/oauth/callback` (MCP clients).
+`oidc_client_id` and `oidc_client_secret`, and set `oidc_audience` when the
+provider's access tokens carry an API audience. Register two redirect URIs:
+`https://<hostname>/auth/callback` for the console and
+`https://<hostname>/mcp/oauth/callback` for MCP clients.
 
 Everyone the provider lets sign in to this client gets a NAMS account and a
-workspace. Restrict sign-in at the provider.
-
-The redirect URIs need the console's address before the first full apply.
-With your own `hostname`, it is known. With the default sslip.io address,
-create the load balancer address first. The OIDC client does not exist yet, so
-set any placeholder for `oidc_client_id` and `TF_VAR_oidc_client_secret` in
-this step; they are not used by it:
-
-```sh
-terraform apply -var-file=nams.tfvars -target=google_compute_global_address.lb
-```
-
-The console is then at `https://<address with dots as dashes>.sslip.io`.
-Register the redirect URIs, set the real client ID and secret, and apply
-without `-target`.
+workspace, so restrict sign-in at the provider.
 
 ### Sign in with Google
 
-Google accounts work as the provider, with one step Terraform cannot do:
-create the OAuth client in the console.
+To use Google accounts, create the OAuth client in the Google Cloud console,
+since Terraform cannot create it.
 
-1. In Google Auth Platform, set the audience to **Internal**, so only accounts
-   of your Google Workspace or Cloud Identity organisation can sign in.
-   External lets every Google account sign in.
+1. In Google Auth Platform, set the audience to Internal, so only accounts of
+   your Google Workspace or Cloud Identity organisation can sign in. External
+   would let any Google account sign in.
 2. Under Clients, create a Web application client with the two redirect URIs
    above.
 3. Set:
@@ -99,16 +92,17 @@ oidc_authorization_params = "access_type=offline&prompt=consent"
 
 Google's access tokens are opaque, so `oidc_use_id_token` makes NAMS read the
 user from the ID token. Google has no logout endpoint, so `oidc_local_logout`
-signs out of the console only; the Google session stays. Google issues a
-refresh token only with `access_type=offline`, and on a repeat sign-in only
-with `prompt=consent`, and it refuses the `offline_access` scope.
+signs the user out of the console and leaves the Google session open. Google
+refuses the `offline_access` scope and issues a refresh token only with
+`access_type=offline`, and on a repeat sign-in only with `prompt=consent`.
 
 ## Destroy
 
-Set `deletion_protection = false` and apply, then `terraform destroy`. The
-Neo4j databases are yours and are not touched.
+Set `deletion_protection = false` and apply, then run `terraform destroy`. It
+leaves your Neo4j databases alone.
 
-Cloud Run releases the subnet addresses its Direct VPC egress reserved
-(`serverless-ipv4-*`) up to two hours after the services are deleted, and
-until then the subnet cannot be deleted. If `terraform destroy` stops at the
-subnet with `resourceInUseByAnotherResource`, run it again later.
+Cloud Run keeps the subnet addresses it reserved for Direct VPC egress
+(`serverless-ipv4-*`) for up to two hours after the services are deleted, and
+the subnet cannot be deleted until it releases them. If `terraform destroy`
+stops at the subnet with `resourceInUseByAnotherResource`, run it again
+later.

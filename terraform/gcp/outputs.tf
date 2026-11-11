@@ -9,7 +9,7 @@ output "mcp_url" {
 }
 
 output "load_balancer_ip" {
-  description = "Point the hostname's DNS record here."
+  description = "Load balancer address. Without dns_zone, point hostname's A record here."
   value       = google_compute_global_address.lb.address
 }
 

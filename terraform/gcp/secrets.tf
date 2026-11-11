@@ -1,8 +1,4 @@
-# Keys are generated as ephemeral values and written as write-only secret
-# versions, so they reach neither state nor plan files. Raising
-# var.secret_version rewrites all of them except the credential encryption
-# key, which decrypts every stored workspace-database password.
-
+# NAMS warns at startup on an RSA key below 3072 bits.
 ephemeral "tls_private_key" "jwt" {
   algorithm = "RSA"
   rsa_bits  = 3072
@@ -68,8 +64,10 @@ resource "google_secret_manager_secret" "wo" {
 resource "google_secret_manager_secret_version" "wo" {
   for_each = local.write_only_secret_names
 
-  secret                 = google_secret_manager_secret.wo[each.key].id
-  secret_data_wo         = local.write_only_secrets[each.key]
+  secret         = google_secret_manager_secret.wo[each.key].id
+  secret_data_wo = local.write_only_secrets[each.key]
+  # The credential encryption key decrypts every stored workspace-database
+  # password, so a new value would lock out every connected workspace.
   secret_data_wo_version = each.key == "credential-encryption-key" ? 1 : var.secret_version
 }
 

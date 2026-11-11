@@ -90,10 +90,10 @@ resource "google_compute_url_map" "https" {
 }
 
 resource "google_compute_managed_ssl_certificate" "lb" {
-  name = "${var.name_prefix}-${substr(sha1(local.hostname), 0, 8)}"
+  name = "${var.name_prefix}-${substr(sha1(var.hostname), 0, 8)}"
 
   managed {
-    domains = [local.hostname]
+    domains = [var.hostname]
   }
 
   lifecycle {

@@ -1,345 +1,302 @@
-# NAMS self-hosted on Google Cloud
+# NAMS on Google Cloud: infrastructure
 
-A Terraform template (`terraform/gcp/`) that an operator applies to their own
-Google Cloud project to run NAMS on Cloud Run, in the self-hosted mode of NAMS
-(`NAMS_DEPLOYMENT=self-hosted`), with private workspace databases admitted by
-`ALLOWED_DATABASE_CIDRS`.
+`terraform/gcp` deploys NAMS in self-hosted mode (`NAMS_DEPLOYMENT=self-hosted`)
+into one Google Cloud project and region. It needs NAMS 2.2.0 or later.
 
 Diagram: `infrastructure.drawio`.
 
-Status: v1 proposed. Needs NAMS 2.2.0 or later, the first release with the
-Vertex AI provider and the OIDC provider settings below.
+## Resources
 
-## Decisions
-
-- **Cloud Run, Memorystore, Secret Manager and Cloud NAT** behind an
-  Application Load Balancer. Neo4j is not part of the template: the ops
-  database and every workspace database stay the operator's.
-- **One login path, with three provider settings.** The template signs users
-  in through the operator's OpenID Connect provider, as every NAMS deployment
-  does. Three cloud-neutral NAMS settings let that path use Google accounts:
-  `OIDC_USE_ID_TOKEN`, `OIDC_LOCAL_LOGOUT` and `OIDC_AUTHORIZATION_PARAMS`
-  (see [Identity](#identity)).
-- **Vertex AI is the default model provider.** `LLM_PROVIDER=vertex` runs chat
-  on Gemini and embeddings on `gemini-embedding-001`, authenticated by the
-  service's own identity, with no key. Gemini 3 is served only from Vertex's
-  global endpoint, so chat requests may be processed outside the deployment's
-  region. Embeddings stay in the region.
-- **Images come from a variable.** `image_repository` and `image_version` name
-  the images. Publishing them to a public Artifact Registry repository on each
-  release is follow-up work.
-- **The template is a supported surface.** A change to the self-hosted settings
-  of NAMS is made here and in `terraform/aws/`.
-
-## What the template deploys
-
-Each row marked *or existing* is created by the template unless the operator
-supplies their own.
-
-| Layer | Resource |
+| Layer | Resources |
 |---|---|
-| Network | One VPC and one regional subnet with Private Google Access, *or existing*; Cloud Router, Cloud NAT with a reserved static IP |
-| Compute | Cloud Run: 6 services and 1 worker pool, with Direct VPC egress into the subnet |
-| Ingress | Application Load Balancer with serverless NEGs, global external or regional internal, with a Google-managed certificate; optional Cloud Armor policy when external |
-| Cache and queue | Memorystore for Valkey, private via PSC, *or existing* Redis 7 |
-| Identity | The operator's OpenID Connect provider, such as Google accounts |
-| Secrets | Secret Manager, read by Cloud Run |
-| Models | Vertex AI, or OpenAI |
-| Telemetry | Cloud Logging, Cloud Monitoring alert policies |
+| APIs | Vertex AI, Compute Engine, Cloud Logging, Memorystore, Cloud Monitoring, Network Connectivity, Cloud Run, Secret Manager, Service Consumer Management. They stay enabled after `terraform destroy`. |
+| Network | A VPC with one regional subnet (`create_vpc`), or an existing VPC and subnet. A Cloud Router and Cloud NAT with a reserved static IP. |
+| Compute | Six Cloud Run services and one Cloud Run worker pool, each with its own service account. |
+| Ingress | A global external Application Load Balancer with serverless NEGs, a Google-managed certificate and an HTTP-to-HTTPS redirect. An optional Cloud Armor policy. |
+| Cache and queue | Memorystore for Valkey over Private Service Connect (`create_redis`), or an existing Redis 7. |
+| Secrets | Secret Manager. |
+| Alerting | A Cloud Monitoring email channel and alert policy, when `alert_email` is set. |
 
-Neo4j is not deployed. The ops database and every workspace database are the
-operator's (see [Neo4j](#neo4j)).
-
-Cloud Run runs each service's instances across the zones of its region.
-
-## Distribution
-
-- A Terraform root module in this repository, applied by the operator with
-  Terraform or Infrastructure Manager.
-- Images in a public Artifact Registry repository in a Neo4j project, readable
-  by `allUsers`. Each release pushes its images there; the module takes the
-  release as `image_version`.
+The template deploys no Neo4j and no identity provider. The ops database, every
+workspace database and the OpenID Connect provider are the operator's.
 
 ## Network
 
-A VPC created by the template, with one regional subnet, or an existing VPC and
-subnet in the same project. Direct VPC egress takes addresses from the subnet,
-so it is `/26` or larger. Private Google Access is on, so the services reach
-`run.app` URLs and Google APIs without leaving the VPC.
+The created VPC has one subnet in `region` (`subnet_cidr`, `10.10.0.0/24` by
+default) with Private Google Access on. With `create_vpc = false`, the template
+uses `network` and `subnetwork`, which must be in the same project; the subnet
+must be `/26` or larger.
 
-Every service and the worker pool send **all** egress through the VPC
-(`vpc-egress=all-traffic`). This makes their calls to the internal services
-count as internal traffic, and it sends their internet traffic through Cloud NAT
-and its **reserved static IP**. The address stays the same across redeploys, so
-an operator can allowlist it on an internet-reachable Neo4j.
+Every service and the worker pool use Direct VPC egress into the subnet with
+all traffic routed through the VPC. Calls between services therefore count as
+internal traffic, and internet traffic leaves through Cloud NAT. NAT uses only
+the reserved address (`egress_ip` output), so the source address of every
+outbound connection stays the same across redeploys.
 
-Traffic to Neo4j over Cloud VPN or Interconnect follows Cloud Router routes and
-does not pass through NAT. The operator attaches the VPN or Interconnect.
+Traffic to a network attached by Cloud VPN or Interconnect follows Cloud Router
+routes and does not pass through NAT. The operator attaches the VPN or
+Interconnect.
 
-A regional internal load balancer also needs a proxy-only subnet in the region.
-The template creates it, or checks that an existing VPC has one.
-
-Cloud Run needs no ingress firewall rules: its traffic arrives only through the
-load balancer and the `run.app` front end.
+The template creates no firewall rules. Cloud Run receives traffic only through
+the load balancer and its `run.app` URLs.
 
 ## Workloads
 
-| Workload | Cloud Run resource | Ingress | Notes |
-|---|---|---|---|
-| `nams-frontend` | service | load balancer | console |
-| `nams-api` | service | load balancer | reverse-proxies `nams-tenants` |
-| `nams-auth` | service | load balancer | token exchange, keys, JWKS; applies the ops database schema at startup |
-| `nams-mcp` | service | load balancer | own route, reached directly by MCP clients |
-| `nams-tenants` | service | internal | reached through `nams-api` and the console |
-| `entity-extraction` | service | internal | called by the worker |
-| `nams-memory-worker` | worker pool | none | stream consumer, telemetry heartbeat |
-
-`nams-stats` and `nams-metering` are not deployed.
+| Workload | Cloud Run resource | Port | Ingress | Request timeout | Concurrency | Startup probe |
+|---|---|---|---|---|---|---|
+| `nams-frontend` | service | 3000 | internal and load balancer | 60s | 80 | TCP (Cloud Run default) |
+| `nams-auth` | service | 8081 | internal and load balancer | 60s | 80 | `GET /health`, 60s |
+| `nams-api` | service | 8080 | internal and load balancer | 300s | 80 | `GET /health`, 60s |
+| `nams-mcp` | service | 9090 | internal and load balancer | 300s | 80 | `GET /health`, 60s |
+| `nams-tenants` | service | 8082 | internal | 60s | 80 | `GET /health`, 60s |
+| `entity-extraction` | service | 8085 | internal | 600s | 4 | `GET /health`, 300s |
+| `nams-memory-worker` | worker pool | none | none | none | none | none |
 
 Every service:
 
-- runs with the invoker IAM check off. Browsers, MCP clients and the other NAMS
-  services call it without Google ID tokens, so ingress settings decide who can
-  reach it. The organization policy `constraints/run.managed.requireInvokerIam`
-  blocks this, and the template fails early when it is enforced;
-- has CPU always allocated (instance-based billing) and at least one instance,
-  like the always-on Fargate tasks of the AWS deployment;
+- has the invoker IAM check off, so callers need no Google ID token and the
+  ingress setting decides who reaches it. A project that enforces the
+  organization policy `constraints/run.managed.requireInvokerIam` refuses the
+  apply;
+- has CPU always allocated and startup CPU boost on;
 - reaches the other services at their `run.app` URLs, which the template writes
   into `GAYLORD_AUTH_URL`, `GAYLORD_TENANTS_URL`, `GAYLORD_API_URL`,
-  `GAYLORD_MCP_URL` and `EXTRACTION_SERVICE_URL`. The template sets every other
-  variable a self-hosted deployment requires (`services.tf`).
+  `GAYLORD_MCP_URL` and `EXTRACTION_SERVICE_URL`.
 
-Services scale with Cloud Run's own autoscaling. Worker pools do not autoscale,
-so the worker runs a fixed instance count. A `deployment_size` parameter
-(`small`, `medium`, `large`) sets CPU, memory, minimum and maximum instances,
-and the worker count.
+Services scale between their minimum and maximum instance counts with Cloud
+Run autoscaling. The worker pool runs a fixed instance count.
 
-Routing at the load balancer, as URL map path rules. The longest matching path
-wins, so `/v1/auth/*` goes to `nams-auth` and the rest of `/v1/*` to
-`nams-api`:
+`deployment_size` sets CPU, memory and instance counts:
+
+| Size | Services (each) | `entity-extraction` | `nams-memory-worker` |
+|---|---|---|---|
+| `small` (default) | 1 vCPU, 1 GiB, 1 to 3 instances | 2 vCPU, 6 GiB, 1 to 2 instances | 1 instance, 1 vCPU, 1 GiB |
+| `medium` | 1 vCPU, 2 GiB, 1 to 6 instances | 4 vCPU, 12 GiB, 2 to 4 instances | 2 instances, 2 vCPU, 2 GiB |
+| `large` | 2 vCPU, 4 GiB, 2 to 10 instances | 8 vCPU, 16 GiB, 3 to 8 instances | 4 instances, 2 vCPU, 4 GiB |
+
+`entity-extraction` runs one process (`UVICORN_WORKERS=1`) with
+`TORCH_NUM_THREADS` set to its vCPU count. Its model weights are in the image
+and load in 30 to 60 seconds, which the 300s startup probe covers. Cloud Run's
+writable file system is in memory, so files the service writes count against
+its memory limit.
+
+Cloud Run allows 10 seconds between SIGTERM and SIGKILL. The template sets
+`WORKER_DRAIN_GRACE_SECS=8`, so the worker releases its locks before the kill.
+An extraction that is still running at the kill is redelivered to another
+consumer.
+
+With `deletion_protection` (default `true`), `terraform destroy` refuses to
+delete the services, the worker pool and Memorystore.
+
+## Load balancer
+
+The load balancer is global and external (`EXTERNAL_MANAGED`), on one reserved
+global address (`load_balancer_ip` output). Port 443 terminates TLS with a
+Google-managed certificate for `hostname`. Port 80 answers with a 301 redirect
+to HTTPS. With no `hostname`, the hostname is the address with dots replaced by
+dashes under `sslip.io`. The certificate becomes active up to an hour after the
+DNS name resolves to the address.
+
+The URL map routes by path rules, and the longest matching path wins:
 
 | Paths | Service |
 |---|---|
 | `/v1/auth/*`, `/.well-known/jwks.json` | `nams-auth` |
-| `/mcp`, `/mcp/*`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource*` | `nams-mcp` |
+| `/mcp`, `/mcp/*`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/*` | `nams-mcp` |
 | `/v1/*`, `/.well-known/skill-attest-jwks.json` | `nams-api` |
 | everything else | `nams-frontend` |
 
-### nams-memory-worker
+Each routed service has one serverless NEG and one backend service, with
+request logging on. With `enable_cloud_armor`, a Cloud Armor policy with a
+single allow-all rule is attached to the four backend services; the operator
+adds rules to it.
 
-Consumer names are `hostname + random suffix`, so instances need no
-coordination. Work shards in-process by `conversation_id` across
-`WORKER_CONCURRENCY` serial lanes, so an instance is sized by lane count rather
-than by request rate.
+## Memorystore
 
-Cloud Run gives an instance **10 seconds** between SIGTERM and SIGKILL.
-`WORKER_DRAIN_GRACE_SECS` (20s by default) is set below that, so the drain
-cancels in-flight work and releases its locks before the kill. An extraction
-still running at that point is cut, and its job is redelivered. Every redeploy
-of the worker pool does this.
+With `create_redis`, the template creates a service connection policy for
+Memorystore on the network and a Valkey instance in cluster-disabled mode with
+one shard:
 
-### entity-extraction
-
-Model weights are baked into the image, so startup is a 30–60s eager load:
-
-- At least one instance, a startup probe whose failure threshold covers the
-  load, and startup CPU boost.
-- A request timeout above `EXTRACT_CALL_TIMEOUT_SECS` (360s by default).
-  Cloud Run's default timeout is 300s.
-- Memory sized at roughly 3–4 GB per `UVICORN_WORKERS` process, within Cloud
-  Run's limit of 32 GiB and 8 vCPU per instance. Each process runs one
-  inference at a time, so per-instance concurrency follows the process count.
-- Cloud Run's writable file system is in memory. Any file the service writes
-  at runtime counts against the instance's memory limit.
-
-## Managed services
-
-| Concern | Service | Implementation notes |
+| `deployment_size` | Node type | Replicas |
 |---|---|---|
-| Ingress | Application Load Balancer, serverless NEGs | `EXTERNAL_MANAGED` (global) or `INTERNAL_MANAGED` (regional); one serverless NEG and backend service per public service. A regional internal load balancer, its NEGs and the services share one region. Cloud Armor only on the external one |
-| DNS | Cloud DNS | operator supplies the zone and hostname; a private zone for an internal load balancer |
-| Cache and queue | Memorystore for Valkey | private via PSC, see below; or an existing Redis 7 by URL |
-| Secrets | Secret Manager | exposed to Cloud Run as environment variables; Google-managed keys by default, CMEK optional |
-| Egress | Cloud NAT + reserved static IP | OpenAI, telemetry and internet-reachable Neo4j |
-| Models | Vertex AI | `roles/aiplatform.user` on the `entity-extraction` service account only |
-| Telemetry | Cloud Logging, Cloud Monitoring | |
+| `small` | `SHARED_CORE_NANO` | 0 |
+| `medium`, `large` | `STANDARD_SMALL` | 1 |
 
-Every Cloud Run resource runs as its own service account, with access only to
-its own secrets. No service-account keys are created.
+`maxmemory-policy` is `noeviction`: when the instance is full, writes fail and
+no key is evicted. The services reach the primary endpoint at a `redis://` URL
+through Private Service Connect, from inside the VPC only, without TLS or AUTH.
 
-### Memorystore
+With `create_redis = false`, `redis_url` names an existing Redis 7 that the
+subnet can reach.
 
-`maxmemory-policy` is pinned to `noeviction`. The default, `volatile-lru`,
-evicts keys carrying a TTL first — which is exactly the extraction token bucket
-and the resolve locks, both of which fail open. An evicting instance therefore
-disables throttling and duplicate prevention while continuing to serve traffic.
-Under any `allkeys-*` policy the stream key itself becomes an eviction
-candidate, and losing it destroys the consumer groups and pending-entries lists
-with it.
+## Secrets
 
-`noeviction` trades write availability for durability, so size with headroom and
-bound stream growth with `XTRIM MAXLEN ~ N`.
+Each workload's service account can read only the secrets its container is
+given. Cloud Run reads the `latest` version of each secret when an instance
+starts.
 
-## Telemetry and alerting
+| Secret | Read by | Value |
+|---|---|---|
+| `jwt-private-key` | `nams-auth`, `nams-mcp` | generated RSA 3072-bit key |
+| `jwt-public-key` | the Go workloads | its public key |
+| `skill-attest-private-key`, `skill-attest-public-key` | `nams-api` | generated RSA 3072-bit key pair, PKCS #8 |
+| `session-secret` | `nams-frontend` | generated, 64 characters |
+| `extraction-service-token` | the Go workloads, `entity-extraction` | generated, 48 characters |
+| `credential-encryption-key` | the Go workloads, `entity-extraction` | generated, 32 bytes; encrypts the stored workspace database passwords |
+| `ops-db-password` | the Go workloads, `entity-extraction` | `ops_db_password` |
+| `oidc-client-secret` | the Go workloads, `nams-frontend` | `oidc_client_secret` |
+| `openai-api-key` | `entity-extraction` | `openai_api_key`, when `llm_provider = "openai"` |
+| `redis-url` | the Go workloads | the Memorystore endpoint, or `redis_url` |
 
-No application change is required. Cloud Run sends every container's stdout and
-stderr to Cloud Logging. Cloud Run, the load balancer and Memorystore publish
-their own metrics to Cloud Monitoring; the services' `/metrics` endpoints are
-not collected.
+The Go workloads are `nams-auth`, `nams-api`, `nams-mcp`, `nams-tenants` and
+`nams-memory-worker`. Secret names carry `name_prefix` (`nams-jwt-private-key`).
+Replication is automatic, with Google-managed encryption keys.
 
-Cloud Monitoring alert policies, to an email notification channel
-(`alert_email`):
-
-- more than 25 load balancer server errors in 5 minutes;
-- `nams-memory-worker` or `entity-extraction` with no running instance;
-- Memorystore memory above 80%.
-
-With `telemetry_enabled` (default on), `nams-memory-worker` sends one HTTPS
-request a day to `https://memory.neo4jlabs.com/v1/telemetry` through Cloud NAT.
-The template sets `TELEMETRY_REGION` to the deployment's region, which the
-heartbeat reports.
+Every secret except `redis-url` is written as a write-only version from an
+ephemeral value or an ephemeral variable, so its value is in neither the
+Terraform state nor a plan file. A higher `secret_version` writes new versions
+of all of them except `credential-encryption-key`, which is written once: a new
+key cannot decrypt the stored workspace database passwords. `redis-url` is an
+ordinary secret version, and its value is in the state.
 
 ## Identity
 
-Users sign in through the operator's OpenID Connect provider (Google accounts,
-Okta, Entra ID, Auth0, Keycloak) with a confidential client, the
-authorization-code flow and the redirect URIs
-`https://<hostname>/auth/callback` (console) and
-`https://<hostname>/mcp/oauth/callback` (nams-mcp). This is the single login
-path of NAMS. Every account the provider admits to the client gets a NAMS
-account and a workspace, so the operator restricts sign-in at the provider.
+Users sign in through the operator's OpenID Connect provider (`oidc_issuer`,
+`oidc_client_id`, `oidc_client_secret`) with a confidential client, the
+authorization-code flow and two redirect URIs:
 
-**Google accounts.** The operator creates the OAuth client in the Google Cloud
-console, since no API creates one, with the Internal audience so only the
-organisation's accounts sign in. Google's access tokens are opaque and it has
-no logout endpoint, so the module sets the three provider settings of
-NAMS:
+- `https://<hostname>/auth/callback` (console)
+- `https://<hostname>/mcp/oauth/callback` (`nams-mcp`)
 
-- `oidc_use_id_token` (`OIDC_USE_ID_TOKEN`): NAMS reads the user from the ID
-  token, at sign-in and as the console's bearer to the backends. The ID token
-  stays in the console's encrypted session cookie and expires an hour after
-  issue; Google cannot revoke it earlier. `oidc_audience` must be empty.
-- `oidc_local_logout` (`OIDC_LOCAL_LOGOUT`): sign-out ends the console session
-  and revokes the refresh token; the Google session stays.
-- `oidc_authorization_params = "access_type=offline&prompt=consent"`: Google
-  issues a refresh token only with these, and `oidc_scope = "openid profile
-  email"`, because Google refuses `offline_access`.
+Every account that the provider lets sign in to the client gets a NAMS account
+and a workspace.
 
-With the default sslip.io hostname, the redirect URIs depend on the load
-balancer address, so the operator creates that address first (a targeted
-apply), registers the URIs, then applies the rest.
+The template passes these provider settings to the services:
+
+| Variable | Setting | Effect |
+|---|---|---|
+| `oidc_audience` | `OIDC_AUDIENCE` | the access-token audience; empty matches the client ID |
+| `oidc_scope` | `OIDC_SCOPE` | console scopes; empty means `openid profile email offline_access` |
+| `oidc_use_id_token` | `OIDC_USE_ID_TOKEN` | NAMS reads the user from the ID token, and the console sends the ID token to the backends; `oidc_audience` must then be empty |
+| `oidc_local_logout` | `OIDC_LOCAL_LOGOUT` | sign-out ends the console session only |
+| `oidc_authorization_params` | `OIDC_AUTHORIZATION_PARAMS` | extra query parameters for the console's sign-in request |
+
+For Google accounts, the client is a Google OAuth web client whose consent
+screen has the Internal audience, and the settings are:
+
+| Variable | Value |
+|---|---|
+| `oidc_issuer` | `https://accounts.google.com` |
+| `oidc_scope` | `openid profile email` |
+| `oidc_use_id_token` | `true` |
+| `oidc_local_logout` | `true` |
+| `oidc_authorization_params` | `access_type=offline&prompt=consent` |
+
+With these settings, the console's bearer is the Google ID token. It expires an
+hour after issue, and signing out of the console does not sign the user out of
+Google.
+
+`JWT_ISSUER` is the console origin.
 
 ## Model providers
 
-Vertex AI by default; `llm_provider = "openai"` switches to OpenAI, so egress to
-a third-party API stays open.
+`llm_provider` selects the provider for `entity-extraction`.
 
-The `vertex` provider of NAMS authenticates with Application Default
-Credentials: the `entity-extraction` service account holds
-`roles/aiplatform.user`, and no key exists. Chat asks Gemini for JSON in the
-response schema, with a timeout from the request's budget, and validates the
-reply against the same schemas as every other provider.
+**`vertex` (default).** `entity-extraction` authenticates as its service
+account, which holds `roles/aiplatform.user` on the project. No key exists.
 
-Chat uses `gemini-3.1-flash-lite` (GA) on Vertex's **global** endpoint. Gemini 3
-is not served from any regional or EU endpoint, so a request may be processed
-outside the deployment's region. Temperature stays at Gemini 3's default of
-1.0, as Google advises.
+- Chat: `vertex_chat_model` (default `gemini-3.1-flash-lite`) at
+  `vertex_chat_location` (default `global`). On the global endpoint, a request
+  can be processed outside `region`.
+- Embeddings: `gemini-embedding-001` in `region`.
 
-Embeddings use `gemini-embedding-001` in the deployment's region, at
-**1536 dimensions**:
+**`openai`.** `entity-extraction` calls the OpenAI API through Cloud NAT with
+`openai_api_key`.
 
-- Below 3072 dimensions the vectors are **not normalised**. The provider
-  L2-normalises them, which Bedrock Titan v2 does server-side.
-- One text per request, sent in parallel.
-- `/embed` does not say whether a text is a query or a document, so every text
-  uses the symmetric `SEMANTIC_SIMILARITY` task type. The API's default is
-  `RETRIEVAL_QUERY`.
-- The API truncates an input past 2048 tokens.
-- NAMS refuses to change the dimension of a workspace database's existing
-  vector indexes, so the dimension is fixed before the first deploy. Changing
-  it later means re-embedding every workspace database.
+`EMBEDDING_DIMENSIONS` is `1536` for both providers. NAMS does not change the
+dimension of a workspace database's existing vector indexes, so another
+dimension means re-embedding every workspace database.
 
 ## Neo4j
 
-The template deploys no Neo4j.
-
 ### Ops database
 
-The ops database holds the control plane: users, workspaces, API keys,
-ontologies and the encrypted connection details of every workspace database.
-It is Aura or an existing Neo4j 5.26 LTS or later, reached over HTTPS with a
-certificate the system trust store accepts (`ops_db_uri`, `ops_db_user`,
+The ops database holds users, workspaces, API keys, ontologies and the
+encrypted connection details of every workspace database. It is Aura or Neo4j
+5.26 LTS or later, reached over HTTPS with a certificate that the system trust
+store accepts (`ops_db_uri`, `ops_db_user`, `ops_db_database`,
 `ops_db_password`). Its backups are the operator's.
 
 ### Workspace databases
 
-Each workspace uses its own Neo4j database, which the operator provides and
-connects in the console; a new workspace stays `pending` until its owner does.
-Requirements:
+Each workspace uses its own Neo4j database, which the workspace owner connects
+in the console. A workspace stays `pending` until its database is connected.
+A workspace database must:
 
-- Neo4j 5.26 LTS or later (Aura, Enterprise or Community) with HTTPS enabled;
-  the latest calendar release is recommended. NAMS's Cypher uses the
-  `CALL (x) { }` scope clause (5.23) and needs the Query API enabled by default
-  (5.25). Below 2025.12 the server cannot stream, so the query console refuses
-  a result over 16 MB instead of paging it.
-- The URI carries the HTTPS port, `neo4j+s://host:7473`. NAMS speaks the Query
-  API over HTTPS, never Bolt; Aura URIs need no port.
-- A private address must lie in `ALLOWED_DATABASE_CIDRS`. Loopback,
-  link-local, the metadata address and the ops database's host are refused
-  regardless.
-- APOC Core only for workspace export and import.
+- run Neo4j 5.26 LTS or later (Aura, Enterprise or Community) with HTTPS on;
+- be given as `neo4j+s://host:7473`, with the HTTPS port (Aura URIs need no
+  port). NAMS uses the Query API over HTTPS and never Bolt;
+- have a certificate from a public CA for the name NAMS connects to. A
+  self-signed or private-CA certificate is refused;
+- resolve to a public address, or to a private address inside
+  `allowed_database_cidrs`. Loopback, link-local and metadata addresses and the
+  ops database's host are always refused;
+- have APOC Core, for workspace export and import only.
 
-Three placements:
+It can be:
 
-1. **Aura on GCP** — public HTTPS to `*.databases.neo4j.io`. Self-serve tiers
-   cover roughly ten GCP regions, so region eligibility is checked before Aura
-   is recommended.
-2. **Operator's Neo4j inside their VPC** — private IP, in the same VPC when the
-   operator supplies it, otherwise over VPC peering, with its range in
-   `ALLOWED_DATABASE_CIDRS`.
-3. **On-prem or another cloud** — Cloud VPN or Interconnect over Cloud Router
-   routes, with its range in `ALLOWED_DATABASE_CIDRS`, or the public internet
-   with the NAT IP allowlisted.
+1. Aura, over public HTTPS to `*.databases.neo4j.io`.
+2. The operator's Neo4j in the VPC, or in a peered VPC, with its range in
+   `allowed_database_cidrs`.
+3. On-premises or in another cloud, over Cloud VPN or Interconnect with its
+   range in `allowed_database_cidrs`, or over the internet with `egress_ip`
+   allowlisted.
 
-Credentials are encrypted with AES-256-GCM before storage, keyed by
-`CREDENTIAL_ENCRYPTION_KEY` from Secret Manager. `NAMS_IDLE_CONN_TIMEOUT_SECS`
-stays below the idle window of whatever load balancer fronts the operator's
-Neo4j, or reused connections fail with `connection reset by peer`.
+## Telemetry and alerting
 
-## Template variables
+Cloud Run sends each container's stdout and stderr to Cloud Logging. NAMS
+writes JSON log lines, filtered by `jsonPayload.level`. The load balancer logs
+every request. Cloud Run, the load balancer and Memorystore report their
+built-in metrics to Cloud Monitoring.
+
+With `alert_email`, the template creates an email notification channel and one
+alert policy: more than 25 load balancer responses with a 5xx status in 5
+minutes.
+
+With `telemetry_enabled` (default `true`), `nams-memory-worker` sends one HTTPS
+request a day to `https://memory.neo4jlabs.com/v1/telemetry` through Cloud NAT,
+with `TELEMETRY_REGION` set to `region`.
+
+## Variables
 
 | Variable | Purpose |
 |---|---|
 | `project_id`, `region` | target project and region |
-| `hostname`, `dns_zone` | DNS name for the managed certificate; optional Cloud DNS zone |
-| `enable_cloud_armor` | attach a security policy to an external load balancer |
-| `create_vpc`, `network`, `subnetwork` | new VPC, or an existing one |
+| `name_prefix` | prefix of every resource name, 2 to 15 characters; default `nams` |
+| `hostname` | DNS name for the certificate; empty uses `<address>.sslip.io` |
+| `image_repository`, `image_version` | Artifact Registry path of the NAMS images, and the tag to deploy |
+| `deployment_size` | `small`, `medium` or `large` |
+| `create_vpc`, `network`, `subnetwork`, `subnet_cidr` | a new VPC and subnet, or an existing one |
 | `create_redis`, `redis_url` | Memorystore, or an existing Redis 7 |
-| `ops_db_uri`, `ops_db_user`, `ops_db_password` | the operator's ops database |
-| `oidc_issuer`, `oidc_client_id`, `oidc_client_secret`, `oidc_audience` | the operator's OpenID Connect provider |
-| `oidc_scope`, `oidc_use_id_token`, `oidc_local_logout`, `oidc_authorization_params` | provider settings; see Identity for Google |
-| `deployment_size` | `small` \| `medium` \| `large` |
-| `allowed_database_cidrs` | private ranges workspace databases may resolve to; empty by default |
-| `llm_provider`, `openai_api_key` | `vertex` \| `openai` |
-| `image_version` | release to deploy |
-| `telemetry_enabled`, `alert_email` | daily heartbeat; alert notification channel |
+| `ops_db_uri`, `ops_db_user`, `ops_db_database`, `ops_db_password` | the ops database |
+| `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` | the OpenID Connect provider and client |
+| `oidc_audience`, `oidc_scope`, `oidc_use_id_token`, `oidc_local_logout`, `oidc_authorization_params` | provider settings (see [Identity](#identity)) |
+| `allowed_database_cidrs` | private ranges a workspace database may resolve to; empty by default |
+| `llm_provider`, `vertex_chat_model`, `vertex_chat_location`, `openai_api_key` | model provider |
+| `enable_cloud_armor` | Cloud Armor policy on the load balancer |
+| `telemetry_enabled` | daily heartbeat |
+| `alert_email` | alert notification address; empty creates no alerting |
+| `deletion_protection` | destroy protection for Cloud Run and Memorystore; default `true` |
+| `secret_version` | raise to write new secret versions |
 
-The module writes secrets to Secret Manager and never exposes them as Terraform
-outputs. The generated keys (the JWT signing pair, the skill-attest pair,
-`CREDENTIAL_ENCRYPTION_KEY`, `SESSION_SECRET`, `EXTRACTION_SERVICE_TOKEN`) are
-ephemeral resources written as write-only secret versions, and the supplied
-passwords are ephemeral variables, so none of them is in Terraform state.
+`ops_db_password`, `oidc_client_secret` and `openai_api_key` are ephemeral
+variables.
 
-## Unresolved
+## Outputs
 
-- **TLS for private workspace databases.** NAMS trusts only the system trust
-  store, so a private Neo4j needs a certificate from a public CA for the name
-  NAMS reaches it at. A self-signed or private-CA certificate cannot be
-  connected.
-- **Internal load balancer.** The module deploys the global external load
-  balancer only; `load_balancer = "internal"` and its proxy-only subnet are
-  not written yet.
-- **Image publishing.** No workflow pushes to the public Artifact Registry
-  repository yet. Its location, and the network cost of pulls from other
-  regions, are open.
-- Shared VPC support. An existing VPC must be in the deployment's own project.
+| Output | Value |
+|---|---|
+| `url` | console URL |
+| `mcp_url` | MCP server URL (`<url>/mcp`) |
+| `load_balancer_ip` | load balancer address, for the hostname's DNS record |
+| `egress_ip` | NAT address, for allowlists |

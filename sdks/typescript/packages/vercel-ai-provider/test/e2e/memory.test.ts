@@ -1,13 +1,3 @@
-/**
- * Live smoke test: the provider against a NAMS service.
- *
- * A stub model stands in for the LLM, so no model key is needed. The test
- * checks what the provider does with NAMS: it saves a turn to the user's
- * conversation, and on the next turn it adds that saved turn to the prompt.
- * Skips unless MEMORY_ENDPOINT and MEMORY_API_KEY are set; CI points it at
- * the NAMS dev API.
- */
-
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateText } from 'ai';

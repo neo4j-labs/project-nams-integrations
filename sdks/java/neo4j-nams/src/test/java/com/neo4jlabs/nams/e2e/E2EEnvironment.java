@@ -5,13 +5,8 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Decides whether the live suites run.
- *
- * <p>
- * The client falls back to the production URL when {@code MEMORY_ENDPOINT} is absent, so the live
- * suites skip instead, and the reason names each of {@code MEMORY_API_KEY} and
- * {@code MEMORY_ENDPOINT} that is missing. CI sets {@code MEMORY_ENDPOINT} to the NAMS dev API, and
- * {@code MEMORY_API_KEY} to the key of a workspace that only the job uses.
+ * The client falls back to the production URL without {@code MEMORY_ENDPOINT}, so the live suites
+ * skip instead.
  */
 public final class E2EEnvironment {
     private E2EEnvironment() {

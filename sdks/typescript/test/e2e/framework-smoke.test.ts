@@ -6,9 +6,9 @@
  * asynchronous extraction pipeline, and asserts the entity became searchable —
  * proving the integration's write path works on the hosted backend.
  *
- * Skips unless MEMORY_ENDPOINT and MEMORY_API_KEY are set. The adapters use
- * type-only framework imports, so these run without the framework packages
- * installed. AWS Strands has its own dedicated e2e suite (`strands.test.ts`).
+ * The adapters use type-only framework imports, so these run without the
+ * framework packages installed. AWS Strands has its own dedicated e2e suite
+ * (`strands.test.ts`).
  */
 
 import { describe, it, expect, beforeAll, type TestContext } from "vitest";
@@ -39,8 +39,7 @@ async function expectExtracted(ctx: TestContext, client: MemoryClient, name: str
     timeoutMs: EXTRACTION_WAIT_MS,
     intervalMs: 3_000,
   });
-  // Extraction on the shared dev service can lag by minutes when its queue is
-  // long; that is a capacity signal, not an SDK regression.
+  // Dev extraction can lag by minutes; that is a capacity signal, not an SDK regression.
   if (!ready) ctx.skip(`entity extraction did not finish within ${EXTRACTION_WAIT_MS / 1000} s`);
   expect(ready).toBe(true);
 }

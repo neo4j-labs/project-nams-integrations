@@ -1,9 +1,5 @@
 name: Client Tests
 
-# Per-client unit + integration tests for the Python, Java, Go, C# and R
-# SDKs. The TypeScript SDK runs in ci-typescript.yml. The e2e suites of all
-# SDKs run against the NAMS dev environment in e2e.yml.
-
 on:
   push:
     branches: [main]

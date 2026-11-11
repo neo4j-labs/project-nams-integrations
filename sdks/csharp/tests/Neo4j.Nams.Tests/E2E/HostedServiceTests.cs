@@ -10,8 +10,7 @@ namespace Neo4j.Nams.Tests.E2E;
 /// Comprehensive end-to-end tests against the live hosted Neo4j Agent Memory
 /// Service.
 ///
-/// Mirrors the Python suite. Skipped wholesale when MEMORY_ENDPOINT or
-/// MEMORY_API_KEY is unset; individual tests skip themselves when the service
+/// Mirrors the Python suite. Individual tests skip themselves when the service
 /// rejects an operation that requires elevated workspace scope (Cypher,
 /// API-key management).
 ///

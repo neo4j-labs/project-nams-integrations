@@ -1,5 +1,3 @@
-"""Unit tests for the e2e settings helper."""
-
 from __future__ import annotations
 
 import pytest

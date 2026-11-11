@@ -2,8 +2,7 @@
 Service.
 
 Covers every public REST endpoint plus several end-to-end agent workflows.
-Skipped wholesale when ``MEMORY_ENDPOINT`` or ``MEMORY_API_KEY`` is unset;
-individual tests skip themselves when the service refuses an operation that
+Individual tests skip themselves when the service refuses an operation that
 requires elevated workspace scope (e.g. the Cypher console, API-key
 management).
 

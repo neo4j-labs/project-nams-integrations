@@ -1,7 +1,4 @@
-# Walks up from the package root looking for a `.env` file and loads each
-# `KEY=VALUE` line into the process environment. Used by e2e tests to pick
-# up MEMORY_ENDPOINT and MEMORY_API_KEY locally; CI sets the variables
-# directly so this is a no-op there.
+# For local e2e runs; CI sets the variables directly.
 
 load_dotenv_walking_up <- function() {
   dir <- normalizePath(getwd(), mustWork = FALSE)
@@ -36,11 +33,6 @@ load_dotenv_walking_up <- function() {
 
 load_dotenv_walking_up()
 
-# Settings for the e2e suite. There is no default endpoint, so a run never
-# sends e2e traffic to production by accident: without MEMORY_ENDPOINT or
-# MEMORY_API_KEY the suite skips, and the reason says which one is missing.
-# CI sets MEMORY_ENDPOINT to the NAMS dev API, and MEMORY_API_KEY to the key
-# of a workspace that only the job uses.
 read_e2e_settings <- function(getenv = function(name) Sys.getenv(name, "")) {
   api_key <- trimws(getenv("MEMORY_API_KEY"))
   endpoint <- trimws(getenv("MEMORY_ENDPOINT"))
@@ -58,8 +50,7 @@ read_e2e_settings <- function(getenv = function(name) Sys.getenv(name, "")) {
   list(settings = list(endpoint = endpoint, api_key = api_key), skip_reason = NULL)
 }
 
-# The e2e settings, or a skip that names what is missing.
-e2e_settings <- function() {
+e2e_settings_or_skip <- function() {
   setup <- read_e2e_settings()
   if (is.null(setup$settings)) {
     testthat::skip(paste(setup$skip_reason, "— skipping e2e test"))

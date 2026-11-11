@@ -1,7 +1,3 @@
-// Run with Node.js 20+: node .github/scripts/nams-version.js
-// Logs the version and commit of the NAMS service at MEMORY_ENDPOINT (with
-// /v1), and adds them to the job summary, so each e2e result names the
-// deployment it ran against. /version needs no key.
 const { appendFileSync } = require('node:fs');
 
 const ENDPOINT = (process.env.MEMORY_ENDPOINT || '').trim().replace(/\/+$/, '');

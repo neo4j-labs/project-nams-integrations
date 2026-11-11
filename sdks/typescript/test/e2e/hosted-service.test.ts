@@ -3,8 +3,7 @@
  * Service.
  *
  * Mirrors the Python suite at sdks/python/tests/e2e/test_hosted_service.py
- * — same scenarios, same fixtures, same skip patterns. Skipped wholesale
- * when MEMORY_ENDPOINT or MEMORY_API_KEY is unset; individual tests skip
+ * — same scenarios, same fixtures, same skip patterns. Individual tests skip
  * themselves when the service rejects an operation that requires elevated
  * workspace scope.
  *
@@ -40,8 +39,7 @@ import {
 const SETUP = readE2ESetup(process.env);
 const API_KEY = SETUP.settings?.apiKey ?? "";
 const ENDPOINT = SETUP.settings?.endpoint ?? "";
-// Workspace id for header-scoped deployments; transmitted as X-Workspace-Id
-// by the client. Unset is harmless for a workspace key.
+// Unset is harmless with a workspace key.
 const WORKSPACE_ID = SETUP.settings?.workspaceId;
 
 const describeOrSkip = describeE2E(SETUP);

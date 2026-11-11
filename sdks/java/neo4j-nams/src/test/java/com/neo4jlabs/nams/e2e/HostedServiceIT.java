@@ -35,9 +35,7 @@ import static com.neo4jlabs.nams.MemoryClient.await;
  * <p>
  * The suite exercises only the initial conversation workflows. Maven Failsafe
  * discovers it
- * during {@code verify}; every workflow is marked skipped when
- * {@code MEMORY_ENDPOINT} or {@code MEMORY_API_KEY} is absent or
- * blank. Each workflow creates uniquely identified data and owns all state it
+ * during {@code verify}. Each workflow creates uniquely identified data and owns all state it
  * uses. Workflows are
  * parallel-safe but run sequentially by default.
  *

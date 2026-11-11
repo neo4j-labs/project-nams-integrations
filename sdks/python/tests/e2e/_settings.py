@@ -1,12 +1,3 @@
-"""Settings for the e2e suite, read from the environment.
-
-There is no default endpoint, so a run never sends e2e traffic to production
-by accident: without ``MEMORY_ENDPOINT`` or ``MEMORY_API_KEY`` the suite skips,
-and the skip reason says which one is missing. CI sets ``MEMORY_ENDPOINT`` to
-the NAMS dev API, and ``MEMORY_API_KEY`` to the key of a workspace that only
-the job uses.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping

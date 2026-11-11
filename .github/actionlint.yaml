@@ -1,6 +1,5 @@
 paths:
   .github/workflows/e2e.yml:
     ignore:
-      # GitHub added `queue` to concurrency in May 2026; actionlint does not
-      # know it yet (rhysd/actionlint#657, open in v1.7.12).
+      # actionlint does not know concurrency `queue` yet (rhysd/actionlint#657).
       - 'unexpected key "queue" for "concurrency" section'

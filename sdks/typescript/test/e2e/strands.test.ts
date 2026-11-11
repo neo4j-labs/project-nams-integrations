@@ -3,7 +3,6 @@
  * hosted Neo4j Agent Memory Service.
  *
  * Mirrors the hosted-service.test.ts conventions:
- *   - Skipped wholesale when MEMORY_ENDPOINT or MEMORY_API_KEY is unset.
  *   - Every conversation tagged with provenance metadata + `tck-e2e-ts-strands-`
  *     user prefix, deleted via afterAll. Failures during cleanup are swallowed.
  *

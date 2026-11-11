@@ -1,9 +1,4 @@
-"""Shared pytest configuration + dotenv loading for the Python client suites.
-
-Loads `.env` from the repo root if present so e2e tests can pick up
-`MEMORY_ENDPOINT` and `MEMORY_API_KEY` locally. CI uses real env vars (the
-`MEMORY_ENDPOINT` repository variable and the `MEMORY_API_KEY` secret).
-"""
+"""Shared pytest configuration + dotenv loading for the Python client suites."""
 
 from __future__ import annotations
 

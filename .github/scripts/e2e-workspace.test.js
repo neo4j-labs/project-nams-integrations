@@ -11,8 +11,6 @@ const ADMIN_KEY = 'nams_admin_test_key';
 const PASSPHRASE = 'test passphrase for e2e keys';
 const WORKSPACE_KEY = 'nams_workspace_test_key';
 
-// A fake NAMS behind a mocked fetch. Each `METHOD /path` answers from its
-// own queue, or from a function of the request, and every request is recorded.
 function fakeNams(t, routes) {
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
@@ -34,8 +32,8 @@ function fakeNams(t, routes) {
   return calls;
 }
 
-// Runs the CLI in-process with GITHUB_ENV and GITHUB_OUTPUT files. Each write
-// to stdout records what GITHUB_ENV held at that moment.
+// Each stdout write records GITHUB_ENV at that moment, so a test can see
+// whether the mask came before the export.
 async function run(argv, env = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'e2e-workspace-'));
   const files = { GITHUB_ENV: join(dir, 'env'), GITHUB_OUTPUT: join(dir, 'output') };
@@ -121,7 +119,6 @@ test('mint', { timeout: 10_000 }, async (t) => {
 
   await t.test('creates and provisions the workspace when the account owns none of that name', async (t) => {
     const calls = fakeNams(t, {
-      // Shared with this account by someone else.
       'GET /v1/users/me/workspaces': [listed(workspace('sdk-e2e-python', { id: 'ws-theirs', role: 'member' }))],
       'POST /v1/workspaces': [{ status: 201, body: { id: 'ws-new', name: 'sdk-e2e-python', status: 'pending' } }],
       'POST /v1/workspace/provision': [{ body: { status: 'active', adopted: false } }],
@@ -141,7 +138,6 @@ test('mint', { timeout: 10_000 }, async (t) => {
 
   await t.test('uses the workspace that NAMS names when the name is already taken', async (t) => {
     const calls = fakeNams(t, {
-      // Another run created it after this one listed the workspaces.
       'GET /v1/users/me/workspaces': [listed()],
       'POST /v1/workspaces': [{ status: 409, body: { error: 'name_taken', existing_workspace_id: 'ws-python' } }],
       'POST /v1/workspace/provision': [{ body: { status: 'active', adopted: true } }],
@@ -198,7 +194,6 @@ test('mint', { timeout: 10_000 }, async (t) => {
     t.mock.timers.enable({ apis: ['Date'] });
     const calls = fakeNams(t, {
       'GET /v1/users/me/workspaces': [listed(workspace('sdk-e2e-python', { status: 'deprovisioned' }))],
-      // Each call uses up the server's request budget before it answers 202.
       'POST /v1/workspace/provision': () => {
         t.mock.timers.tick(50_000);
         return stillStarting;
@@ -300,7 +295,6 @@ test('mint', { timeout: 10_000 }, async (t) => {
   });
 });
 
-// Mints a key for one job, as the mint job does, and returns its outputs.
 async function mintedFor(t, job, env = {}) {
   const label = `sdk-e2e-4277-${env.GITHUB_RUN_ATTEMPT ?? '2'}-${job}`;
   fakeNams(t, {
@@ -312,7 +306,6 @@ async function mintedFor(t, job, env = {}) {
   return result.outputs;
 }
 
-// The env of a test job's unlock step, which has no admin key.
 const testJob = (job, encrypted, env = {}) => ({
   MEMORY_ADMIN_API_KEY: '', GITHUB_JOB: job, E2E_KEY: encrypted, ...env,
 });
@@ -414,7 +407,6 @@ test('reset-ontology', { timeout: 10_000 }, async (t) => {
           ontologies: [
             ontology('onto-default', 'nams-default', { is_system: true, current_revision: 3 }),
             ontology('onto-conservation', 'conservation', { is_system: true }),
-            // Left by a run that was cancelled before its cleanup.
             ontology('onto-clone', 'conservation-clone', { is_active: true, current_revision: 2 }),
             ontology('onto-other', 'another-clone'),
           ],
@@ -479,7 +471,7 @@ test('revoke', { timeout: 10_000 }, async (t) => {
     });
     const mintResult = await run(['mint'], { E2E_JOBS: 'python go java' });
     assert.equal(mintResult.code, 1);
-    // As e2e.yml passes them: one line per job, empty for a job without a key.
+    // As e2e.yml passes them, with an empty line for a job without a key.
     const keyIds = ['python', 'go', 'java'].map((job) => mintResult.outputs[`${job}-key-id`] ?? '').join('\n');
 
     const calls = fakeNams(t, {
@@ -533,10 +525,8 @@ const GITHUB_API = 'https://api.github.example.test';
 const GITHUB_TOKEN = 'ghs_test_token';
 const REPOSITORY = 'neo4j-labs/project-nams-integrations';
 
-// The account's keys behind the fake NAMS, and the run attempts behind a fake
-// GitHub API. `runs` maps "<run id>-<attempt>" to a status (completed when
-// absent), or to an HTTP status for a lookup that fails. `failing` lists the
-// key IDs whose revoke NAMS refuses.
+// `runs` maps "<run id>-<attempt>" to a status (completed when absent), or to
+// the HTTP status of a failed lookup.
 function fakeAccount(t, { keys = [], runs = {}, failing = [] }) {
   const routes = { 'GET /v1/auth/api-keys': () => ({ body: { keys } }) };
   for (const key of keys) {
@@ -561,7 +551,6 @@ function fakeAccount(t, { keys = [], runs = {}, failing = [] }) {
 
 const sweepEnv = { GITHUB_API_URL: GITHUB_API, GITHUB_REPOSITORY: REPOSITORY, GITHUB_TOKEN, GITHUB_JOB: 'sweep' };
 
-// The jobs of e2e.yml by ID, each as the text of its block.
 function e2eJobs() {
   const workflow = readFileSync(join(__dirname, '..', 'workflows', 'e2e.yml'), 'utf8');
   const blocks = workflow.split(/^jobs:$/m)[1].split(/^  (?=[a-z0-9_-]+:$)/m).filter((job) => /^    runs-on:/m.test(job));

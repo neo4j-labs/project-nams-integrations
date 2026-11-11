@@ -2,9 +2,8 @@
 # Service.
 #
 # Mirrors the Python suite at sdks/python/tests/e2e/test_hosted_service.py
-# — same scenarios, same skip patterns. Skipped wholesale when
-# MEMORY_ENDPOINT or MEMORY_API_KEY is unset; individual tests skip on 403
-# for endpoints that require elevated workspace scope (Cypher, API-key
+# — same scenarios, same skip patterns. Individual tests skip on 403 for
+# endpoints that require elevated workspace scope (Cypher, API-key
 # management).
 #
 # Each test creates short-lived data tagged with the `tck-e2e-r-` user
@@ -13,7 +12,7 @@
 # Helpers ---------------------------------------------------------------
 
 new_e2e_client <- function() {
-  settings <- e2e_settings()
+  settings <- e2e_settings_or_skip()
   client <- MemoryClient$new(
     endpoint = settings$endpoint,
     api_key = settings$api_key
@@ -82,14 +81,14 @@ test_that("e2e: connect succeeds with valid key", {
 
 test_that("e2e: bogus key fails authentication", {
   bad <- MemoryClient$new(
-    endpoint = e2e_settings()$endpoint,
+    endpoint = e2e_settings_or_skip()$endpoint,
     api_key = "nams_obviously_not_real_token"
   )
   expect_error(bad$connect(), "[Aa]uthentication")
 })
 
 test_that("e2e: empty key fails authentication", {
-  bad <- MemoryClient$new(endpoint = e2e_settings()$endpoint, api_key = "")
+  bad <- MemoryClient$new(endpoint = e2e_settings_or_skip()$endpoint, api_key = "")
   expect_error(bad$connect(), "[Aa]uthentication")
 })
 

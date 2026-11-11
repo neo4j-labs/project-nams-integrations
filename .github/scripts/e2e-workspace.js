@@ -1,50 +1,21 @@
-// Gives each e2e job a key to its own NAMS dev workspace for one run. Run with
-// Node.js 22 or later (the mint, revoke and sweep jobs use the runner's Node):
-//
-//   node .github/scripts/e2e-workspace.js mint
-//     With the admin key, for each job in E2E_JOBS: finds or creates the
-//     workspace sdk-e2e-<job>, provisions it when it is not active, and
-//     creates the workspace key sdk-e2e-<run id>-<run attempt>-<job>. The step
-//     outputs are <job>-key-id and <job>-key, the key encrypted with
-//     E2E_KEY_PASSPHRASE.
-//   node .github/scripts/e2e-workspace.js unlock
-//     In a test job: decrypts E2E_KEY, masks it, and exports it as
-//     MEMORY_API_KEY to the later steps.
-//   node .github/scripts/e2e-workspace.js wipe
-//     In a test job: deletes all memory of the job's workspace.
-//   node .github/scripts/e2e-workspace.js reset-ontology
-//     In the ontology job: puts the workspace's ontology back to the one that
-//     a new workspace starts with.
-//   node .github/scripts/e2e-workspace.js revoke
-//     With the admin key: revokes the keys E2E_KEY_IDS. It never fails.
-//   node .github/scripts/e2e-workspace.js sweep [--dry-run]
-//     With the admin key: revokes the CI keys that a run left behind.
-//
-// MEMORY_ENDPOINT is the NAMS dev API, with /v1. There is no default endpoint,
-// so nothing here reaches production by accident.
-// API: <MEMORY_ENDPOINT without /v1>/openapi.json
+// Keep to Node 22 APIs: the jobs with the admin key run this on the runner's Node.
 const { appendFileSync } = require('node:fs');
 const { createCipheriv, createDecipheriv, randomBytes, scryptSync } = require('node:crypto');
 
 const REQUEST_TIMEOUT_MS = 30_000;
-// NAMS answers a provision or wipe call within its 55 s request budget, and
-// CloudFront and the load balancer close the connection at 60 s.
+// Above the 55 s request budget of NAMS and the 60 s timeout of its proxies.
 const LONG_CALL_TIMEOUT_MS = 90_000;
-// Usually about a minute, occasionally two or three (POST /v1/workspace/provision).
+// Provisioning usually takes a minute, occasionally two or three.
 const PROVISION_TIME_LIMIT_MINUTES = 5;
-// What one run leaves takes one call (DELETE /v1/memory/all).
 const WIPE_TIME_LIMIT_MINUTES = 10;
-// The system ontology that NAMS binds to a new workspace.
 const DEFAULT_ONTOLOGY = 'nams-default';
 
-// Only CI creates keys with labels like this, so the sweep revokes no other
-// key of the account.
+// Only CI creates keys with this label, so the sweep revokes no other key of the account.
 const CI_KEY_LABEL = /^sdk-e2e-(\d+)-(\d+)-([a-z0-9-]+)$/;
-// Longer than the longest job timeout in e2e.yml, with a margin. A key that a
-// queued job still needs can be older; the sweep asks GitHub for that.
+// Longer than the longest job timeout in e2e.yml.
 const SWEEP_MIN_AGE_MINUTES = 90;
-// IDs from NAMS go into step outputs, headers, URL paths and the log, where a
-// newline would start another output or a workflow command.
+// IDs from NAMS reach step outputs and the log, where a newline would start
+// another output or a workflow command.
 const PLAIN_ID = /^[A-Za-z0-9_-]+$/;
 
 function required(env, name) {
@@ -106,8 +77,7 @@ function parseLabel(label) {
   return { run, attempt, job };
 }
 
-// AES-256-GCM with a key derived from the passphrase. The label is
-// authenticated, so a key cannot be handed to another job or run attempt.
+// The label is authenticated, so a key cannot be handed to another job or run attempt.
 function encrypt(plaintext, passphrase, label) {
   const salt = randomBytes(16);
   const iv = randomBytes(12);
@@ -134,8 +104,6 @@ function decrypt(encrypted, passphrase, label) {
   }
 }
 
-// "Re-run failed jobs" passes on the outputs of the earlier attempt's mint
-// job, whose keys that attempt's revoke job has revoked.
 function rerunHint(keyLabel, label) {
   const minted = parseLabel(keyLabel);
   const wanted = parseLabel(label);
@@ -143,20 +111,18 @@ function rerunHint(keyLabel, label) {
   return ` The revoke job of run attempt ${minted.attempt} has revoked it: re-run all jobs, not only the failed ones.`;
 }
 
-// Writes a workflow command. Its message is escaped, so that it stays one annotation.
 function annotate(stdout, level, title, message) {
   const escaped = message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
   stdout.write(`::${level} title=${title}::${escaped}\n`);
 }
 
-// The ID of the workspace that NAMS created, or of the one that already holds
-// the name, for example because another run created it meanwhile.
 async function createWorkspace(request, name, stdout) {
   let id;
   try {
     id = (await request('POST', '/workspaces', { body: { name } })).body.id;
     stdout.write(`Created workspace ${name} (${shown(id)}).\n`);
   } catch (error) {
+    // Another run may have created it since the list was read.
     if (error.status !== 409 || error.body?.error !== 'name_taken') throw error;
     id = error.body.existing_workspace_id;
     if (id === undefined) {
@@ -182,8 +148,7 @@ async function provision(request, workspace, stdout) {
     + `${PROVISION_TIME_LIMIT_MINUTES} minutes; NAMS still answered 202.`);
 }
 
-// The job's workspace, active. Dev archives a workspace that has been idle
-// for a while, and provisioning gives it a new, empty database.
+// Dev archives idle workspaces.
 async function readyWorkspace(request, workspaces, name, stdout) {
   let workspace = workspaces.find((w) => w.name === name && w.role === 'owner');
   if (workspace) {
@@ -211,8 +176,6 @@ async function mintOne(request, env, { job, label, workspaces, passphrase, stdou
   stdout.write(`Created workspace key ${label} (${key.id}).\n`);
 }
 
-// Tries every job, so that one workspace that will not provision stops only
-// its own job.
 async function mint(env, { stdout, stderr }) {
   const request = nams(env, required(env, 'MEMORY_ADMIN_API_KEY'));
   const passphrase = required(env, 'E2E_KEY_PASSPHRASE');
@@ -245,8 +208,6 @@ function unlock(env, { stdout }) {
   return 0;
 }
 
-// Removes what earlier runs left in the job's workspace. Its ontology, keys
-// and settings stay.
 async function wipe(env, { stdout }) {
   const request = nams(env, required(env, 'MEMORY_API_KEY'));
   const deadline = Date.now() + WIPE_TIME_LIMIT_MINUTES * 60_000;
@@ -263,15 +224,13 @@ async function wipe(env, { stdout }) {
     + `(${calls} calls); NAMS still answered incomplete.`);
 }
 
-// Activates the newest nams-default version, which NAMS binds to a new
-// workspace, and deletes the workspace's own ontologies, among them a clone
-// that a cancelled run left active.
 async function resetOntology(env, { stdout }) {
   const request = nams(env, required(env, 'MEMORY_API_KEY'));
   const { ontologies } = (await request('GET', '/ontologies')).body;
   const template = ontologies.find((o) => o.is_system && o.name === DEFAULT_ONTOLOGY);
   if (!template) throw new Error(`GET /ontologies lists no system ontology named ${DEFAULT_ONTOLOGY}.`);
   const { versions } = (await request('GET', `/ontologies/${encodeURIComponent(template.id)}`)).body;
+  // NAMS binds a new workspace to the newest version.
   const newest = versions.reduce((a, b) => (b.revision > a.revision ? b : a));
   await request('POST', '/ontologies/active', { body: { version_id: newest.id } });
   stdout.write(`Activated ${DEFAULT_ONTOLOGY} revision ${newest.revision} (${shown(newest.id)}).\n`);
@@ -287,7 +246,6 @@ async function resetOntology(env, { stdout }) {
   return 0;
 }
 
-// NAMS answers 404 for a key that is already revoked.
 async function revokeKey(request, id) {
   try {
     await request('DELETE', `/auth/api-keys/${encodeURIComponent(id)}`);
@@ -299,8 +257,6 @@ async function revokeKey(request, id) {
 
 const revoked = ({ gone }, name) => (gone ? `The workspace key ${name} was already gone.\n` : `Revoked workspace key ${name}.\n`);
 
-// Never fails the run: what it cannot revoke becomes a warning, and the sweep
-// revokes it later.
 async function revoke(env, { stdout }) {
   const ids = (env.E2E_KEY_IDS ?? '').split(/\s+/).filter(Boolean);
   const leftBehind = (message) => annotate(stdout, 'warning', 'E2E key left behind', message);
@@ -337,8 +293,7 @@ function minutesSince(timestamp) {
   return Number.isNaN(time) ? undefined : Math.floor((Date.now() - time) / 60_000);
 }
 
-// Why the sweep keeps a CI key created at that time, or undefined.
-function tooYoung(createdAt) {
+function whyTooYoung(createdAt) {
   const age = minutesSince(createdAt);
   if (age === undefined) return 'NAMS gave no creation time';
   if (age < SWEEP_MIN_AGE_MINUTES) {
@@ -347,9 +302,8 @@ function tooYoung(createdAt) {
   return undefined;
 }
 
-// The status of a run attempt of this repository: GitHub reports it as
-// completed only after the attempt's revoke job. Undefined when GitHub has no
-// such run attempt. One lookup per run attempt.
+// A queued job can still need a key older than SWEEP_MIN_AGE_MINUTES. GitHub
+// reports a run attempt as completed only after its revoke job.
 function runAttempts(env) {
   const repository = required(env, 'GITHUB_REPOSITORY');
   const request = connect(required(env, 'GITHUB_API_URL'), required(env, 'GITHUB_TOKEN'), {
@@ -370,8 +324,6 @@ function runAttempts(env) {
   };
 }
 
-// Revokes only keys with a CI label that are bound to a workspace (never an
-// admin key), old enough, and whose run attempt has completed.
 async function sweep(env, { stdout }, { dryRun }) {
   const request = nams(env, required(env, 'MEMORY_ADMIN_API_KEY'));
   const runAttempt = runAttempts(env);
@@ -380,15 +332,16 @@ async function sweep(env, { stdout }, { dryRun }) {
   const { keys } = (await request('GET', '/auth/api-keys')).body;
   let failures = 0;
   for (const { id, label, workspaceId, revokedAt, createdAt } of keys) {
+    // A key without a workspace is an admin key.
     if (!CI_KEY_LABEL.test(label) || !workspaceId || revokedAt) continue;
     if (!isPlainId(id)) {
       stdout.write(`Kept workspace key ${label}: NAMS gave the ID ${JSON.stringify(id)}, which is not plain text.\n`);
       continue;
     }
     const name = `${label} (${id})`;
-    const young = tooYoung(createdAt);
-    if (young) {
-      stdout.write(`Kept workspace key ${name}: ${young}.\n`);
+    const tooYoung = whyTooYoung(createdAt);
+    if (tooYoung) {
+      stdout.write(`Kept workspace key ${name}: ${tooYoung}.\n`);
       continue;
     }
     const { run, attempt } = parseLabel(label);

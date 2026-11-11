@@ -1,12 +1,5 @@
 namespace Neo4j.Nams.Tests.E2E;
 
-/// <summary>
-/// What the e2e suite reads from the environment. There is no default
-/// endpoint, so a run never sends e2e traffic to production by accident:
-/// without MEMORY_ENDPOINT or MEMORY_API_KEY the suite skips, and the reason
-/// says which one is missing. CI sets MEMORY_ENDPOINT to the NAMS dev API, and
-/// MEMORY_API_KEY to the key of a workspace that only the job uses.
-/// </summary>
 public sealed record E2ESettings(string Endpoint, string ApiKey)
 {
     public static (E2ESettings? Settings, string? SkipReason) Read(Func<string, string?> getenv)

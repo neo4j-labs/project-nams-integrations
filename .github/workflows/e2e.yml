@@ -1,32 +1,5 @@
 name: E2E
 
-# Runs the e2e suite of every SDK against the NAMS dev environment, which the
-# NAMS `development` branch deploys to, so the suites test the NAMS version
-# that the pinned spec comes from. The nightly run on main shows a NAMS change
-# that breaks an SDK without an SDK PR.
-#
-# The endpoint is the MEMORY_ENDPOINT repository variable. Nothing here has a
-# default endpoint: without the variable, the MEMORY_ADMIN_API_KEY secret or
-# the E2E_KEY_PASSPHRASE secret (for example on a PR from a fork), the mint
-# job says which one is missing and every other job skips.
-#
-# Each test job has a fixed dev workspace, sdk-e2e-<job>, and a workspace key
-# for it that lives for one run (.github/scripts/e2e-workspace.js):
-# - mint is the only job, with revoke, that gets the admin key. It runs only
-#   the checkout and this repository's script, because every step of a job can
-#   read the job's secrets, and the test jobs run npm, pip, Maven and the like.
-#   It finds or creates each workspace, provisions it when dev archived it, and
-#   creates a key labelled sdk-e2e-<run id>-<run attempt>-<job>. GitHub drops a
-#   job output that holds a masked value, so the key goes to its job encrypted
-#   with E2E_KEY_PASSPHRASE.
-# - A test job decrypts its key, masks it, exports it as MEMORY_API_KEY and
-#   deletes all memory of its workspace before its tests.
-# - revoke revokes the run's keys after the test jobs, also when they failed or
-#   were cancelled.
-# NAMS refuses to delete a workspace with an API key, so the workspaces stay.
-# The E2E Sweep workflow (e2e-sweep.yml) revokes the keys that a lost runner
-# left behind.
-
 on:
   push:
     branches: [main]
@@ -49,9 +22,6 @@ on:
 permissions:
   contents: read
 
-# On a PR, a newer commit cancels the older run. Runs of other events never
-# cancel each other: the concurrency group of each test job keeps two runs out
-# of its workspace at the same time.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -60,7 +30,6 @@ env:
   MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT }}
 
 jobs:
-  # On a PR, only the SDKs that the PR changes run. Every other event runs all.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -102,14 +71,14 @@ jobs:
               - *shared
               - 'sdks/java/**'
 
-  # Readies the workspace of each test job that this run starts and mints its
-  # key. A test job runs only when mint gave it a key; when one workspace
-  # fails, mint still mints the other keys, and then fails.
+  # The admin key is only in mint and revoke, which run no dependency code:
+  # any step of a job can read the job's secrets.
   mint:
     needs: changes
     runs-on: ubuntu-latest
     # Provisioning can take up to 5 minutes per workspace.
     timeout-minutes: 45
+    # The keys are encrypted: GitHub drops a job output that holds a masked value.
     outputs:
       ready: ${{ steps.config.outputs.ready }}
       typescript-key: ${{ steps.mint.outputs.typescript-key }}
@@ -172,14 +141,13 @@ jobs:
             ${{ needs.changes.outputs.java == 'true' && 'java' || '' }}
         run: node .github/scripts/e2e-workspace.js mint
 
-  # Each test job queues behind the same job of other runs, which use the same
-  # workspace, and never cancels it.
   typescript:
     name: TypeScript
     needs: mint
     if: ${{ !cancelled() && needs.mint.outputs.typescript-key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Each test job queues on its own workspace.
     concurrency:
       group: e2e-typescript
       cancel-in-progress: false
@@ -250,8 +218,7 @@ jobs:
             sdks/typescript/package-lock.json
             sdks/typescript/packages/vercel-ai-provider/package-lock.json
 
-      # The provider's devDependency on @neo4j-labs/nams is a file:../.. link
-      # to the built SDK.
+      # The provider's devDependency on @neo4j-labs/nams is file:../.., the built SDK.
       - name: Install and build the SDK
         working-directory: sdks/typescript
         run: |
@@ -266,9 +233,8 @@ jobs:
       - name: E2E
         run: npm run test:e2e -- --reporter=verbose
 
-  # Activates a cloned ontology in strict mode, which would make the entity
-  # writes of the other TypeScript suites fail, so it has a job and a
-  # workspace of its own.
+  # A workspace of its own: its strict-mode ontology would fail the entity
+  # writes of the other suites.
   typescript-ontology:
     name: TypeScript ontology lifecycle
     needs: mint
@@ -478,8 +444,7 @@ jobs:
       - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
           r-version: '4.4.0'
-          # RSPM defaults have produced empty libraries on Ubuntu Noble in
-          # client-tests.yml, so this uses vanilla CRAN as that job does.
+          # RSPM has produced empty libraries on Ubuntu Noble.
           use-public-rspm: false
 
       - name: Install system dependencies
@@ -550,13 +515,9 @@ jobs:
       - name: Log the NAMS dev version
         run: node ../../.github/scripts/nams-version.js
 
-      # LiveContractIT and HostedServiceIT. client-tests.yml runs the unit tests.
       - name: E2E
         run: mvn -B -ntp -pl neo4j-nams test-compile failsafe:integration-test failsafe:verify
 
-  # Revokes the keys that mint created, after every test job, also when one
-  # failed or the run was cancelled. A key it cannot revoke is a warning; the
-  # E2E Sweep revokes it later.
   revoke:
     needs: [mint, typescript, vercel-ai-provider, typescript-ontology, python, go, csharp, rlang, java]
     if: ${{ always() && needs.mint.outputs.ready == 'true' }}

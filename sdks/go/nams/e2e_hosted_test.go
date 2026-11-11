@@ -4,9 +4,8 @@
 // Service.
 //
 // Mirrors the Python suite at sdks/python/tests/e2e/test_hosted_service.py
-// — same scenarios, same skip patterns. Skipped wholesale when
-// MEMORY_ENDPOINT or MEMORY_API_KEY is unset; individual tests skip on 403
-// for endpoints that require elevated workspace scope.
+// — same scenarios, same skip patterns. Individual tests skip on 403 for
+// endpoints that require elevated workspace scope.
 //
 // Build tag `e2e` ensures these tests only run when explicitly invoked:
 //
@@ -49,8 +48,7 @@ func init() {
 	}
 }
 
-// e2eConfig skips the test when MEMORY_ENDPOINT or MEMORY_API_KEY is unset.
-func e2eConfig(t *testing.T) e2eSettings {
+func e2eSettingsOrSkip(t *testing.T) e2eSettings {
 	t.Helper()
 	settings, skip := readE2ESettings(os.Getenv)
 	if skip != "" {
@@ -61,7 +59,7 @@ func e2eConfig(t *testing.T) e2eSettings {
 
 func e2eClient(t *testing.T) *nams.Client {
 	t.Helper()
-	settings := e2eConfig(t)
+	settings := e2eSettingsOrSkip(t)
 	c, err := nams.New(
 		nams.WithEndpoint(settings.Endpoint),
 		nams.WithAPIKey(settings.APIKey),
@@ -176,7 +174,7 @@ func TestE2EConnectSucceeds(t *testing.T) {
 }
 
 func TestE2EBadKeyFails(t *testing.T) {
-	bad, err := nams.New(nams.WithEndpoint(e2eConfig(t).Endpoint), nams.WithAPIKey("nams_obviously_not_real_token"))
+	bad, err := nams.New(nams.WithEndpoint(e2eSettingsOrSkip(t).Endpoint), nams.WithAPIKey("nams_obviously_not_real_token"))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -192,7 +190,7 @@ func TestE2EBadKeyFails(t *testing.T) {
 }
 
 func TestE2EEmptyKeyFails(t *testing.T) {
-	bad, err := nams.New(nams.WithEndpoint(e2eConfig(t).Endpoint), nams.WithAPIKey(""))
+	bad, err := nams.New(nams.WithEndpoint(e2eSettingsOrSkip(t).Endpoint), nams.WithAPIKey(""))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

@@ -1,17 +1,6 @@
 name: E2E Sweep
 
-# Revokes the NAMS dev workspace keys that e2e runs left behind
-# (`node .github/scripts/e2e-workspace.js sweep`). The revoke job of each E2E
-# run revokes its own keys, so the sweep finds only what a lost runner, a
-# cancelled mint job or a failed revoke left. It revokes only workspace keys
-# labelled sdk-e2e-<run id>-<run attempt>-<job> that are older than any e2e
-# job can run and whose run attempt GitHub reports as completed; the account
-# has other keys too. It never deletes a workspace: the e2e workspaces are
-# fixed, and NAMS refuses to delete a workspace with an API key.
-#
-# It runs each day. Run it by hand with dry-run to list what it would revoke.
-# Like the mint and revoke jobs of e2e.yml, it holds the admin key, so it runs
-# only the checkout and this repository's script, on the runner's Node.
+# Holds the admin key, so it runs no dependency code.
 
 on:
   schedule:
@@ -25,7 +14,7 @@ on:
 
 permissions:
   contents: read
-  # To ask whether the run that created a key has completed.
+  # To read the status of the run that created a key.
   actions: read
 
 jobs:

@@ -1,13 +1,3 @@
-/**
- * Settings for the e2e suites, read from the environment.
- *
- * There is no default endpoint, so a run never sends e2e traffic to
- * production by accident: without MEMORY_ENDPOINT or MEMORY_API_KEY a suite
- * skips, and its name says which one is missing. CI sets MEMORY_ENDPOINT to
- * the NAMS dev API, and MEMORY_API_KEY to the key of a workspace that only
- * the job uses.
- */
-
 import { describe } from "vitest";
 
 export interface E2ESettings {
@@ -37,7 +27,6 @@ export function readE2ESetup(env: Record<string, string | undefined>): E2ESetup 
   };
 }
 
-/** `describe` when the suite can run; otherwise a skipped `describe` whose name gives the reason. */
 export function describeE2E(setup: E2ESetup): (name: string, fn: () => void) => void {
   if (setup.settings) return describe;
   return (name, fn) => describe.skip(`${name} [skipped: ${setup.skipReason}]`, fn);

@@ -55,7 +55,7 @@ while (!deletion.complete()) {
 }
 ```
 
-`MemoryClient.create()` uses the default configuration, that resolves environment settings: `MEMORY_API_KEY` must contain a nonblank Workspace API key. `MEMORY_ENDPOINT` is optional: when absent or blank, the client uses `https://memory.neo4jlabs.com/v1` and emits a WARN identifying the default URL on each successful build. Explicit builder settings take precedence over environment settings. The default JDK http transport is used.
+`MemoryClient.create()` uses the default configuration, that resolves environment settings: for the hosted REST API, `MEMORY_API_KEY` must contain a nonblank Workspace API key. `MEMORY_ENDPOINT` is optional: when absent or blank, the client uses `https://memory.neo4jlabs.com/v1` and emits a WARN identifying the default URL on each successful build. Explicit builder settings take precedence over environment settings. The default JDK http transport is used.
 
 The client expects a **Workspace API key** bound to the target workspace. It does not yet support an Admin key combined with an explicitly provided workspace ID.
 
@@ -74,17 +74,32 @@ var client = MemoryClient.create(configuration);
 
 `apiKey(String)` and `baseUrl(String)` override their environment variables.
 
+### REST and bridge transports
+
+The client speaks two wire protocols. `transportMode(TransportMode)` selects one; the default, `TransportMode.AUTO`, picks REST when a segment of the base URL path is `v` followed by digits, such as `/v1`, and the TCK bridge protocol otherwise. `MemoryClientConfiguration.transportMode()` returns the resolved mode. The other SDKs in this repository use the same rule.
+
+- **REST** calls the hosted Neo4j Agent Memory API and needs a Workspace API key.
+- **Bridge** sends each operation as `POST {baseUrl}/{snake_case_method}`, the protocol of the TCK conformance servers and the TCK reference bridge. It needs a base URL and no key; a configured key is sent as a bearer token. A Conversation's UUID is the bridge session ID. Operations that only the hosted service has (`createConversation`, `addMessages`, `context`, `recordStep`, `trace`, `explainReasoningStep`, `deleteUserMemory`, and user or type filters) fail with `NotSupportedException` before any request.
+
+```java
+var bridge = MemoryClient.create(MemoryClientConfiguration.builder()
+        .baseUrl("http://localhost:3001")
+        .build());
+```
+
+Both transports use the configured HTTP client. See [ADR 0028](docs/adr/0028-speak-the-tck-bridge-protocol-as-a-second-transport.md) for the operation mapping.
+
 MemoryClient defines all supported domain operations. Applications can use these operations  directly or through the live Conversation handle. Every returned handle is bound to the client that produced it. Alternate adapters implement MemoryClient and can construct those same handles from domain values.
 
 | Package | Contents |
 | --- | --- |
-| com.neo4jlabs.nams | MemoryClient, MemoryClientConfiguration, default factories, and await helpers |
+| com.neo4jlabs.nams | MemoryClient, MemoryClientConfiguration, TransportMode, default factories, and await helpers |
 | com.neo4jlabs.nams.conversation | Conversation, requests, Messages, and Conversation Context |
 | com.neo4jlabs.nams.reasoning | Reasoning Steps, traces, explanations, and Tool Calls |
 | com.neo4jlabs.nams.entity | Entity values and search inputs |
 | com.neo4jlabs.nams.user | User Memory deletion results |
 | com.neo4jlabs.nams.exception | Client-owned failures |
-| com.neo4jlabs.nams.http | The HTTP transport extension point (`HttpTransport`, `HttpCall`, `HttpResult`) and the internal `HttpMemoryClient` |
+| com.neo4jlabs.nams.http | The HTTP transport extension point (`HttpTransport`, `HttpCall`, `HttpResult`) and the internal `HttpMemoryClient` and `BridgeMemoryClient` |
 
 ```java
 import java.util.ArrayList;
@@ -360,8 +375,9 @@ mvn -f sdks/java/pom.xml verify
 
 The three jars are under `sdks/java/neo4j-nams/target`; the flattened POM
 is `sdks/java/neo4j-nams/target/.flattened-pom.xml`. Hosted integration
-tests skip without `MEMORY_API_KEY`. See [Recovery](#recovery) for interrupted
-runs and [ADR 0027](docs/adr/0027-release-from-the-pom-revision.md) for the version
+tests skip without `MEMORY_ENDPOINT` or `MEMORY_API_KEY`. See
+[Recovery](#recovery) for interrupted runs and
+[ADR 0027](docs/adr/0027-release-from-the-pom-revision.md) for the version
 and publication decisions.
 
 ### Recovery

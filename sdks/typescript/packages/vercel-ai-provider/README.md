@@ -937,6 +937,7 @@ logged and skipped — the other sources still answer.
 ```bash
 npm ci             # install dev dependencies
 npm test           # vitest: provider, middleware, tools, hooks, extraction and eve
+npm run test:e2e   # live smoke test; needs MEMORY_ENDPOINT and MEMORY_API_KEY
 npm run typecheck  # tsc --noEmit
 npm run build      # tsup → dist/
 ```

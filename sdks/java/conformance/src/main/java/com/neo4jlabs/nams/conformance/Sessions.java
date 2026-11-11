@@ -2,69 +2,65 @@ package com.neo4jlabs.nams.conformance;
 
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.conversation.Conversation;
-import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
 
-import java.time.Duration;
 import java.util.HashMap;
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
+import java.util.UUID;
 
-/** Binds TCK Sessions to hosted Conversations; used by the serial bridge executor. */
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+/**
+ * Binds TCK Sessions to Conversations. A Session's Conversation UUID is derived
+ * from its name, and the bridge transport sends that UUID as the session ID.
+ * Used by the serial bridge executor.
+ */
 final class Sessions {
-    static final String USER_ID = "tck-java";
-    static final String METADATA_KEY = "tck.session";
-    private static final Duration AWAIT_TIMEOUT = Duration.ofSeconds(20);
+    private static final int PAGE_SIZE = 100;
+    private static final int MAX_CLEAR_PAGES = 100;
 
     private final MemoryClient client;
-    private final Map<String, Conversation> cache = new HashMap<>();
+    private final Map<UUID, String> names = new HashMap<>();
 
     Sessions(MemoryClient client) {
         this.client = client;
     }
 
-    Optional<Conversation> find(String name) {
-        var cached = cache.get(name);
-        if (cached != null) {
-            return Optional.of(cached);
-        }
-        var found = MemoryClient.await(
-                        client.listConversations(new ListConversations(200, USER_ID)), AWAIT_TIMEOUT)
-                .stream().filter(c -> name.equals(c.metadata().get(METADATA_KEY))).findFirst();
-        found.ifPresent(c -> cache.put(name, c));
-        return found;
+    UUID bind(String name) {
+        var id = UUID.nameUUIDFromBytes(("tck.session:" + name).getBytes(UTF_8));
+        names.put(id, name);
+        return id;
     }
 
-    Conversation bind(String name) {
-        return find(name).orElseGet(() -> {
-            var conversation = MemoryClient.await(client.createConversation(
-                    new CreateConversation(USER_ID, Map.of(METADATA_KEY, name))), AWAIT_TIMEOUT);
-            cache.put(name, conversation);
-            return conversation;
-        });
+    /** Lists the bridge's Conversations that belong to Sessions bound by this server, by Session name. */
+    Map<String, Conversation> all(int limit) {
+        var result = new LinkedHashMap<String, Conversation>();
+        for (var conversation : BridgeMethods.await(
+                client.listConversations(new ListConversations(limit)))) {
+            var name = names.get(conversation.id());
+            if (name != null) result.put(name, conversation);
+        }
+        return result;
     }
 
     void clear(String name) {
-        find(name).ifPresent(conversation -> {
-            MemoryClient.await(client.deleteConversation(conversation.id()), AWAIT_TIMEOUT);
-            cache.remove(name);
-        });
+        BridgeMethods.await(client.deleteConversation(bind(name)));
     }
 
-    List<Conversation> all(int limit) {
-        return MemoryClient.await(
-                        client.listConversations(new ListConversations(limit, USER_ID)), AWAIT_TIMEOUT)
-                .stream().filter(c -> c.metadata().containsKey(METADATA_KEY)).toList();
-    }
-
-    void forgetAll() {
-        for (int call = 0; call < 10; call++) {
-            if (MemoryClient.await(client.deleteUserMemory(USER_ID), AWAIT_TIMEOUT).complete()) {
-                cache.clear();
+    /** Deletes every Conversation the client lists, a page at a time, until none is left. */
+    void clearAll() {
+        for (int page = 0; page < MAX_CLEAR_PAGES; page++) {
+            var conversations = BridgeMethods.await(
+                    client.listConversations(new ListConversations(PAGE_SIZE)));
+            if (conversations.isEmpty()) {
+                names.clear();
                 return;
             }
+            for (var conversation : conversations) {
+                BridgeMethods.await(client.deleteConversation(conversation.id()));
+            }
         }
-        throw new IllegalStateException("clear_all_data still incomplete after 10 calls");
+        throw new IllegalStateException("clear_all_data still found sessions after " + MAX_CLEAR_PAGES + " pages");
     }
 }

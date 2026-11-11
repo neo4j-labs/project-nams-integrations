@@ -1,22 +1,26 @@
 /**
  * E2E ontology lifecycle against the hosted service (staging).
  *
- * Requires MEMORY_API_KEY and RUN_ISOLATED_ONTOLOGY_TESTS=1 in an exclusively
- * owned test workspace. Mutates workspace-global active-ontology
- * state, so it snapshots and restores the active version, and deletes the
- * test clone afterward.
+ * Requires RUN_ISOLATED_ONTOLOGY_TESTS=1 in an exclusively owned test
+ * workspace. Mutates workspace-global active-ontology state, so it snapshots
+ * and restores the active version, and deletes the test clone afterward.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { it, expect, beforeAll, afterAll } from "vitest";
 import { MemoryClient } from "../../src/client.js";
 import { TransportError } from "../../src/errors.js";
 import type { ActiveOntology } from "../../src/ontology/index.js";
+import { describeE2E, readE2ESetup } from "./e2e-setup.js";
 
-const API_KEY = (process.env.MEMORY_API_KEY ?? "").trim();
-const ENDPOINT = process.env.MEMORY_ENDPOINT ?? "https://memory.neo4jlabs.com/v1";
-const WORKSPACE_ID = (process.env.MEMORY_WORKSPACE_ID ?? "").trim() || undefined;
-const describeOrSkip = API_KEY.length > 0 && process.env.RUN_ISOLATED_ONTOLOGY_TESTS === "1"
-  ? describe : describe.skip;
+const SETUP = readE2ESetup(process.env);
+const ENDPOINT = SETUP.settings?.endpoint ?? "";
+const API_KEY = SETUP.settings?.apiKey ?? "";
+const WORKSPACE_ID = SETUP.settings?.workspaceId;
+const describeOrSkip = describeE2E(
+  SETUP.skipReason || process.env.RUN_ISOLATED_ONTOLOGY_TESTS === "1"
+    ? SETUP
+    : { skipReason: "RUN_ISOLATED_ONTOLOGY_TESTS is not 1" },
+);
 
 const TEMPLATE = "conservation";
 const CLONE_NAME = `${TEMPLATE}-clone`;

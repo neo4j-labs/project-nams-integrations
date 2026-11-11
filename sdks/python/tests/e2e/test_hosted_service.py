@@ -2,9 +2,9 @@
 Service.
 
 Covers every public REST endpoint plus several end-to-end agent workflows.
-Skipped wholesale when ``MEMORY_API_KEY`` is unset; individual tests skip
-themselves when the service refuses an operation that requires elevated
-workspace scope (e.g. the Cypher console, API-key management).
+Individual tests skip themselves when the service refuses an operation that
+requires elevated workspace scope (e.g. the Cypher console, API-key
+management).
 
 Each test creates short-lived data (conversations / entities tagged with the
 ``tck-e2e-py-`` user prefix) and tears it down via finalizers. Failures
@@ -31,6 +31,7 @@ from neo4j_nams.errors import (
     TransportError,
 )
 
+from tests.e2e._settings import read_e2e_settings
 from tests.e2e._tck_provenance import (
     metadata_for as _tck_meta,
     provenance_reasoning,
@@ -44,18 +45,17 @@ from tests.e2e._tck_provenance import (
 # ---------------------------------------------------------------------------
 
 
-def _has_api_key() -> bool:
-    return bool(os.environ.get("MEMORY_API_KEY", "").strip())
-
+SETUP = read_e2e_settings(os.environ)
+SETTINGS = SETUP.settings
 
 pytestmark = [
     pytest.mark.e2e,
-    pytest.mark.skipif(not _has_api_key(), reason="MEMORY_API_KEY not set"),
+    pytest.mark.skipif(SETTINGS is None, reason=SETUP.skip_reason or ""),
 ]
 
 
 UNIQUE_TAG = uuid.uuid4().hex[:8]
-USER_PREFIX = os.environ.get("MEMORY_E2E_USER_ID", "tck-e2e-py")
+USER_PREFIX = "tck-e2e-py"
 
 
 def _user_id(suffix: str = "") -> str:
@@ -68,9 +68,7 @@ def _user_id(suffix: str = "") -> str:
 @pytest.fixture
 async def client():
     """A MemoryClient per test (pytest-asyncio default fixture scope is function)."""
-    endpoint = os.environ.get("MEMORY_ENDPOINT", "https://memory.neo4jlabs.com/v1")
-    api_key = os.environ["MEMORY_API_KEY"]
-    c = MemoryClient(endpoint=endpoint, api_key=api_key)
+    c = MemoryClient(endpoint=SETTINGS.endpoint, api_key=SETTINGS.api_key)
     await c.connect()
     yield c
     await c.close()
@@ -227,8 +225,7 @@ class TestConnectionAndAuth:
         assert client._transport is not None
 
     async def test_invalid_api_key_yields_auth_error(self):
-        endpoint = os.environ.get("MEMORY_ENDPOINT", "https://memory.neo4jlabs.com/v1")
-        bad = MemoryClient(endpoint=endpoint, api_key="nams_obviously_not_real_token")
+        bad = MemoryClient(endpoint=SETTINGS.endpoint, api_key="nams_obviously_not_real_token")
         try:
             with pytest.raises(AuthenticationError):
                 await bad.connect()
@@ -236,8 +233,7 @@ class TestConnectionAndAuth:
             await bad.close()
 
     async def test_empty_api_key_yields_auth_error(self):
-        endpoint = os.environ.get("MEMORY_ENDPOINT", "https://memory.neo4jlabs.com/v1")
-        bad = MemoryClient(endpoint=endpoint, api_key="")
+        bad = MemoryClient(endpoint=SETTINGS.endpoint, api_key="")
         try:
             with pytest.raises(AuthenticationError):
                 await bad.connect()
@@ -407,9 +403,12 @@ class TestContextEndpoints:
 
 class TestEntityCRUD:
     async def test_add_entity_returns_id_and_fields(self, client: MemoryClient, entity_factory):
-        e = await entity_factory(name="TCK Alice", description="test person")
+        # Entity resolution merges an entity into one of the same name that
+        # another run left in the workspace, and the merge result has no name.
+        name = f"TCK Alice {uuid.uuid4().hex[:6]}"
+        e = await entity_factory(name=name, description="test person")
         assert e.id and len(e.id) >= 8
-        assert e.name == "TCK Alice"
+        assert e.name == name
         # entity_factory tags the description with a tck-provenance prefix;
         # the original payload is preserved at the end of the string.
         assert e.description and e.description.endswith("test person")

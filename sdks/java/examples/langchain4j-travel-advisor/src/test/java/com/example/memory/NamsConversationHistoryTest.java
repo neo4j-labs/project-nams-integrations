@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,7 +35,7 @@ class NamsConversationHistoryTest {
             .baseUrl(nams.url()).apiKey("test-key").build());
             var history = new NamsConversationHistory(client, configuration);
             String id = history.createConversation("Plan Zermatt");
-            var conversation = MemoryClient.await(client.getConversation(UUID.fromString(id)),
+            var conversation = MemoryClient.await(client.shortTerm().getConversationMetadata(UUID.fromString(id)),
                 configuration.getWaitTimeout());
             MemoryClient.await(conversation.addMessage(NewMessage.user("Plan Zermatt")),
                 configuration.getWaitTimeout());
@@ -58,7 +59,7 @@ class NamsConversationHistoryTest {
             var client = MemoryClient.create(MemoryClientConfiguration.builder()
             .baseUrl(nams.url()).apiKey("test-key").build());
             var configuration = new NamsMemoryConfiguration();
-            var conversation = MemoryClient.await(client.getConversation(id), configuration.getWaitTimeout());
+            var conversation = MemoryClient.await(client.shortTerm().getConversationMetadata(id), configuration.getWaitTimeout());
             MemoryClient.await(conversation.delete(), configuration.getWaitTimeout());
 
             var read = assertThrows(MemoryServiceException.class,
@@ -84,7 +85,7 @@ class NamsConversationHistoryTest {
             String id = history.createConversation("  Find hotels in Zermatt  ");
             assertEquals(FakeNamsServer.ID, id);
             assertEquals("Find hotels in Zermatt", history.getConversation(id).title());
-            var conversation = MemoryClient.await(client.getConversation(UUID.fromString(id)), configuration.getWaitTimeout());
+            var conversation = MemoryClient.await(client.shortTerm().getConversationMetadata(UUID.fromString(id)), configuration.getWaitTimeout());
             for (int i = 0; i < 21; i++) MemoryClient.await(conversation.addMessage(NewMessage.user("old " + i)), configuration.getWaitTimeout());
             MemoryClient.await(conversation.addMessage(NewMessage.assistant(" repeated\n latest  text ")), configuration.getWaitTimeout());
             MemoryClient.await(conversation.addMessage(NewMessage.assistant(" repeated\n latest  text ")), configuration.getWaitTimeout());
@@ -127,7 +128,7 @@ class NamsConversationHistoryTest {
 
     @Test
     void sortsMissingTimesLastAndProjectsOnlyVisibleRolesWithoutMutatingHistory() {
-        var client = mock(MemoryClient.class);
+        var client = mock(MemoryClient.class, RETURNS_DEEP_STUBS);
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
         var third = UUID.randomUUID();
@@ -137,19 +138,19 @@ class NamsConversationHistoryTest {
             conversation(second, Map.of(), Instant.EPOCH, Instant.EPOCH),
             conversation(third, Map.of(), Instant.EPOCH.plusSeconds(1), Instant.EPOCH),
             conversation(fourth, Map.of(), null, Instant.EPOCH.plusSeconds(1)));
-        when(client.listConversations(any())).thenReturn(CompletableFuture.completedFuture(conversations));
+        when(client.shortTerm().listConversations(any())).thenReturn(CompletableFuture.completedFuture(conversations));
         for (var conversation : conversations) {
             when(conversation.messages(1)).thenReturn(CompletableFuture.completedFuture(List.of(
                 message(MessageRole.ASSISTANT, "x".repeat(97)))));
         }
         var history = new NamsConversationHistory(client, new NamsMemoryConfiguration());
         var summaries = history.listConversations();
-        verify(client).listConversations(new ListConversations(50));
+        verify(client.shortTerm()).listConversations(new ListConversations(50));
         assertEquals(List.of(fourth, third, second, first).stream().map(UUID::toString).toList(),
             summaries.stream().map(NamsConversationHistory.ConversationSummary::conversationId).toList());
         assertEquals("x".repeat(95) + "…", summaries.getFirst().preview());
         assertNull(summaries.getLast().createdAt());
-        when(client.getConversation(first)).thenReturn(CompletableFuture.completedFuture(conversations.getFirst()));
+        when(client.shortTerm().getConversationMetadata(first)).thenReturn(CompletableFuture.completedFuture(conversations.getFirst()));
         var newestFirst = List.of(message(MessageRole.ASSISTANT, "reply"),
             message(MessageRole.SYSTEM, "hidden"), message(MessageRole.USER, "question"));
         when(conversations.getFirst().messages(20)).thenReturn(CompletableFuture.completedFuture(newestFirst));
@@ -162,12 +163,12 @@ class NamsConversationHistoryTest {
 
     @Test
     void ordersIdenticalTimestampsByDescendingConversationId() {
-        var client = mock(MemoryClient.class);
+        var client = mock(MemoryClient.class, RETURNS_DEEP_STUBS);
         var earlierId = UUID.fromString("00000000-0000-0000-0000-000000000001");
         var laterId = UUID.fromString("00000000-0000-0000-0000-000000000010");
         var earlier = conversation(earlierId, Map.of(), Instant.EPOCH, Instant.EPOCH);
         var later = conversation(laterId, Map.of(), Instant.EPOCH, Instant.EPOCH);
-        when(client.listConversations(new ListConversations(50))).thenReturn(
+        when(client.shortTerm().listConversations(new ListConversations(50))).thenReturn(
             CompletableFuture.completedFuture(List.of(earlier, later)));
         when(earlier.messages(1)).thenReturn(CompletableFuture.completedFuture(List.of()));
         when(later.messages(1)).thenReturn(CompletableFuture.completedFuture(List.of()));

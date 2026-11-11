@@ -36,7 +36,7 @@ class NamsClientExceptionHandlerTest {
 
     @Test
     void mapsConversationScoped404() {
-        for (String operation : List.of("getConversation", "addMessage", "messages", "context", "recordStep", "recordToolCall", "deleteConversation")) {
+        for (String operation : List.of("getConversationMetadata", "addMessage", "getConversation", "getContext", "recordStep", "recordToolCall", "deleteConversation")) {
             var failure = service(operation, 404);
             var response = new NamsClientExceptionHandler(processor).handle(request, failure);
             assertEquals(HttpStatus.NOT_FOUND, response.getStatus());
@@ -56,7 +56,7 @@ class NamsClientExceptionHandlerTest {
     @Test
     void service500AndDecodingFailureAreBadGateway() {
         var handler = new NamsClientExceptionHandler(processor);
-        for (var failure : List.of(service("messages", 500), new MemoryClientException("secret decode failure"))) {
+        for (var failure : List.of(service("getConversation", 500), new MemoryClientException("secret decode failure"))) {
             var response = handler.handle(request, failure);
             assertEquals(HttpStatus.BAD_GATEWAY, response.getStatus());
             assertEquals(Map.of("message", "NAMS operation failed"), response.getBody().orElseThrow());

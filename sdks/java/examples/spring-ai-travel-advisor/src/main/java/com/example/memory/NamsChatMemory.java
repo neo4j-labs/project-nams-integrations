@@ -34,7 +34,7 @@ public final class NamsChatMemory implements ChatMemory {
     }
 
     @Override public List<Message> get(String conversationId) {
-        var conversation = MemoryClient.await(client.getConversation(UUID.fromString(conversationId)), timeout);
+        var conversation = MemoryClient.await(client.shortTerm().getConversationMetadata(UUID.fromString(conversationId)), timeout);
         return formatter.format(MemoryClient.await(conversation.context(), timeout));
     }
 
@@ -54,7 +54,7 @@ public final class NamsChatMemory implements ChatMemory {
             }
         }
         if (!text.isEmpty()) {
-            var conversation = MemoryClient.await(client.getConversation(UUID.fromString(conversationId)), timeout);
+            var conversation = MemoryClient.await(client.shortTerm().getConversationMetadata(UUID.fromString(conversationId)), timeout);
             var acknowledged = MemoryClient.await(conversation.addMessages(text), timeout);
             if (acknowledged == null || acknowledged.size() != text.size()) {
                 throw new MemoryClientException("Insufficient memory message acknowledgement");

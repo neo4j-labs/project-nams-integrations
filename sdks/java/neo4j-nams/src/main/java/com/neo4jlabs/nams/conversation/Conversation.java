@@ -1,9 +1,9 @@
 package com.neo4jlabs.nams.conversation;
 
 import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
-import com.neo4jlabs.nams.reasoning.ReasoningStep;
-import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.AgentStep;
+import com.neo4jlabs.nams.reasoning.ConversationTrace;
 
 import java.time.Instant;
 import java.util.*;
@@ -95,66 +95,70 @@ public final class Conversation {
     }
 
     /**
-     * @see MemoryClient#addMessage(UUID, NewMessage)
+     * @see ShortTermMemory#addMessage(UUID, NewMessage)
      */
     public CompletableFuture<Message> addMessage(NewMessage message) {
-        return client.addMessage(id, message);
+        return client.shortTerm().addMessage(id, message);
     }
 
     /**
-     * @see MemoryClient#addMessages(UUID, List)
+     * @see ShortTermMemory#bulkAddMessages(UUID, List)
      */
     public CompletableFuture<List<Message>> addMessages(List<NewMessage> messages) {
-        return client.addMessages(id, messages);
+        return client.shortTerm().bulkAddMessages(id, messages);
     }
 
     /**
-     * Reads an immutable newest-first sequence in service order.
-     * Sends no limit; the documented service default is 50.
-     * @see MemoryClient#messages(UUID)
+     * Reads the Messages of {@link ShortTermMemory#getConversation(UUID)}, newest first.
+     * @see ShortTermMemory#getConversation(UUID)
      */
     public CompletableFuture<List<Message>> messages() {
-        return client.messages(id);
+        return client.shortTerm().getConversation(id).thenApply(Conversation::newestFirst);
     }
 
     /**
-     * Reads up to {@code limit} recent messages, newest first in service order.
-     * No reversal, sorting, deduplication, pagination or remote trimming is performed.
+     * Reads the Messages of {@link ShortTermMemory#getConversation(UUID, int)}, newest first.
      *
      * @param limit number of messages, from 1 through 200 inclusive
      * @throws IllegalArgumentException synchronously when limit is outside 1–200
-     * @see MemoryClient#messages(UUID, int)
+     * @see ShortTermMemory#getConversation(UUID, int)
      */
     public CompletableFuture<List<Message>> messages(int limit) {
-        return client.messages(id, limit);
+        return client.shortTerm().getConversation(id, limit).thenApply(Conversation::newestFirst);
+    }
+
+    private static List<Message> newestFirst(ConversationHistory history) {
+        var messages = new ArrayList<>(history.messages());
+        Collections.reverse(messages);
+        return List.copyOf(messages);
     }
 
     /**
-     * @see MemoryClient#context(UUID)
+     * @see ShortTermMemory#getContext(UUID)
      */
     public CompletableFuture<ConversationContext> context() {
-        return client.context(id);
+        return client.shortTerm().getContext(id);
     }
 
     /**
-     * @see MemoryClient#recordStep(UUID, NewReasoningStep)
+     * @see com.neo4jlabs.nams.reasoning.ReasoningMemory#recordStep(UUID, NewAgentStep)
      */
-    public CompletableFuture<ReasoningStep> recordStep(NewReasoningStep step) {
-        return client.recordStep(id, step);
+    public CompletableFuture<AgentStep> recordStep(NewAgentStep step) {
+        return client.reasoning().recordStep(id, step);
     }
 
     /**
-     * @see MemoryClient#trace(UUID)
+     * @see com.neo4jlabs.nams.reasoning.ReasoningMemory#getTraceByConversation(UUID)
      */
-    public CompletableFuture<ReasoningTrace> trace() {
-        return client.trace(id);
+    public CompletableFuture<ConversationTrace> trace() {
+        return client.reasoning().getTraceByConversation(id);
     }
 
     /**
-     * @see MemoryClient#deleteConversation(UUID)
+     * @see ShortTermMemory#deleteConversation(UUID)
      */
     public CompletableFuture<Void> delete() {
-        return client.deleteConversation(id);
+        return client.shortTerm().deleteConversation(id);
     }
 
     @Override

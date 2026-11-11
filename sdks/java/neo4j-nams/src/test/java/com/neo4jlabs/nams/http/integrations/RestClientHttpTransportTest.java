@@ -31,7 +31,7 @@ class RestClientHttpTransportTest {
         var restClient = builder().observationRegistry(registry).build();
         stubConversation();
 
-        await(client(server, restClient).getConversation(ID));
+        await(client(server, restClient).shortTerm().getConversationMetadata(ID));
 
         TestObservationRegistryAssert.assertThat(registry)
                 .hasObservationWithNameEqualTo("http.client.requests").that()
@@ -47,7 +47,7 @@ class RestClientHttpTransportTest {
         }).build();
         stubConversation();
 
-        await(client(server, restClient).getConversation(ID));
+        await(client(server, restClient).shortTerm().getConversationMetadata(ID));
 
         verify(getRequestedFor(urlEqualTo(PATH)).withHeader("X-App-Trace", equalTo("trace-1")));
         assertContract();
@@ -64,7 +64,7 @@ class RestClientHttpTransportTest {
                         .header("Authorization", "Bearer app-request-token")).build();
         stubConversation();
 
-        await(client(server, restClient).getConversation(ID));
+        await(client(server, restClient).shortTerm().getConversationMetadata(ID));
 
         verify(getRequestedFor(urlEqualTo(PATH))
                 .withHeader("Authorization", equalTo("Bearer nams-key"))
@@ -82,7 +82,7 @@ class RestClientHttpTransportTest {
         stubFor(get(urlEqualTo(PATH)).willReturn(aResponse().withStatus(503)
                 .withHeader("X-Request-ID", "req-503")));
 
-        var failure = catchThrowable(() -> await(client(server, restClient).getConversation(ID)));
+        var failure = catchThrowable(() -> await(client(server, restClient).shortTerm().getConversationMetadata(ID)));
 
         assertThat(failure).isInstanceOf(MemoryServiceException.class);
         var serviceFailure = (MemoryServiceException) failure;

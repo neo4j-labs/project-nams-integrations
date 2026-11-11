@@ -48,7 +48,7 @@ class LangChain4jHttpTransportTest {
                 .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("api-key-secret")
                 .langChain4jHttpClient(httpClient, HttpClientUnderTest.TEST_EXECUTOR).build());
 
-        await(client.getConversation(ID));
+        await(client.shortTerm().getConversationMetadata(ID));
 
         assertThat(calls).hasValue(1);
         assertThat(body.get()).isNull();

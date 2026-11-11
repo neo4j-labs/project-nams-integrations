@@ -174,16 +174,15 @@ class ShortTermBridgeTest {
     }
 
     @Test
-    void clearAllDataDeletesEverySessionTheClientCanList() throws Exception {
+    void clearAllDataClearsTheBridgeAndForgetsTheBoundSessions() throws Exception {
         add("bound", "message");
-        for (int i = 0; i < 150; i++) {
-            reference.addSession(UUID.randomUUID().toString(), "message " + i);
-        }
+        reference.addSession(UUID.randomUUID().toString(), "not bound by this server");
 
         assertThat(bridge.call("clear_all_data", "{}").statusCode()).isEqualTo(204);
 
-        assertThat(JSON.readTree(bridge.call("list_sessions", "{}").body())).isEmpty();
+        assertThat(reference.requests("clear_all_data")).hasSize(1);
         assertThat(reference.sessionCount()).isZero();
+        assertThat(JSON.readTree(bridge.call("list_sessions", "{}").body())).isEmpty();
     }
 
     private static void add(String session, String content) throws Exception {

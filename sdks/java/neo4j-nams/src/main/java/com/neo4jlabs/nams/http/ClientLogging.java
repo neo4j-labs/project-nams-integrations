@@ -1,8 +1,8 @@
 package com.neo4jlabs.nams.http;
 
 import com.neo4jlabs.nams.conversation.ConversationContext;
-import com.neo4jlabs.nams.reasoning.ReasoningStepExplanation;
-import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
+import com.neo4jlabs.nams.reasoning.ConversationTrace;
 
 import java.net.URI;
 import java.util.List;
@@ -107,10 +107,10 @@ final class ClientLogging {
                     + " observationCount=" + context.observations().size()
                     + " messageCount=" + context.recentMessages().size();
         }
-        if (value instanceof ReasoningTrace trace) {
+        if (value instanceof ConversationTrace trace) {
             return " stepCount=" + trace.steps().size() + " toolCallCount=" + trace.toolCalls().size();
         }
-        if (value instanceof ReasoningStepExplanation explanation) {
+        if (value instanceof AgentStepExplanation explanation) {
             return " toolCallCount=" + explanation.toolCalls().size()
                     + " entityCount=" + explanation.influencedEntities().size();
         }

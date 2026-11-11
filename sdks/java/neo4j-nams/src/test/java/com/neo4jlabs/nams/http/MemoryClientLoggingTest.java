@@ -17,7 +17,7 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.MissingJsonCodecException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
 import com.neo4jlabs.nams.http.internal.HttpTransports;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 
@@ -51,7 +51,7 @@ class MemoryClientLoggingTest {
         var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
         var client = new HttpMemoryClient(URI.create(wireMock.getHttpBaseUrl() + "/v1"),
                 "api-key-secret", HttpTransports.select(HttpClient.newHttpClient()), new Jackson3JsonCodec(), new ClientLogging(sink));
-        assertThatThrownBy(() -> await(client.listConversations(new ListConversations(20))))
+        assertThatThrownBy(() -> await(client.shortTerm().listConversations(new ListConversations(20))))
                 .isInstanceOf(ResponseDecodingException.class);
         var events = sink.awaitEvents(3);
         assertThat(events.get(2).message()).contains("outcome=failure", "status=200",
@@ -76,7 +76,7 @@ class MemoryClientLoggingTest {
     void emptyListCountsAndRespectsThreshold(String threshold, WireMockRuntimeInfo server) throws Exception {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20")).willReturn(okJson("{\"conversations\":[]}")));
         var sink = new RecordingClientLogger(System.Logger.Level.valueOf(threshold));
-        assertThat(await(client(server, sink).listConversations(new ListConversations(20)))).isEmpty();
+        assertThat(await(client(server, sink).shortTerm().listConversations(new ListConversations(20)))).isEmpty();
         if (threshold.equals("DEBUG")) terminal(sink, "listConversations", "resultCount=0", "status=200");
         else assertThat(sink.entries()).hasSize(1);
         assertContract();
@@ -88,9 +88,9 @@ class MemoryClientLoggingTest {
                 .willReturn(okJson("{\"messages\":[{\"id\":\"" + ID + "\",\"role\":\"user\",\"content\":\"response-secret\"},"
                         + "{\"id\":\"" + ID + "\",\"role\":\"assistant\",\"content\":\"response-secret\"}]}").withStatus(201)));
         var sink = debug();
-        assertThat(await(client(server, sink).addMessages(ID, List.of(
+        assertThat(await(client(server, sink).shortTerm().bulkAddMessages(ID, List.of(
                 NewMessage.user("payload-secret"), NewMessage.assistant("payload-secret"))))).hasSize(2);
-        terminal(sink, "addMessages", "resultCount=2");
+        terminal(sink, "bulkAddMessages", "resultCount=2");
         assertContract();
     }
 
@@ -103,14 +103,14 @@ class MemoryClientLoggingTest {
         stubFor(get(urlEqualTo("/v1/reasoning/explain/" + ID))
                 .willReturn(okJson("{\"id\":\"" + ID + "\",\"toolCalls\":[],\"influencedEntities\":[]}")));
         var contextSink = debug();
-        assertThat(await(client(server, contextSink).context(ID)).recentMessages()).isEmpty();
-        terminal(contextSink, "context", "reflectionCount=0", "observationCount=0", "messageCount=0");
+        assertThat(await(client(server, contextSink).shortTerm().getContext(ID)).recentMessages()).isEmpty();
+        terminal(contextSink, "getContext", "reflectionCount=0", "observationCount=0", "messageCount=0");
         var traceSink = debug();
-        assertThat(await(client(server, traceSink).trace(ID)).steps()).isEmpty();
-        terminal(traceSink, "trace", "stepCount=0", "toolCallCount=0");
+        assertThat(await(client(server, traceSink).reasoning().getTraceByConversation(ID)).steps()).isEmpty();
+        terminal(traceSink, "getTraceByConversation", "stepCount=0", "toolCallCount=0");
         var explainSink = debug();
-        assertThat(await(client(server, explainSink).explainReasoningStep(ID)).toolCalls()).isEmpty();
-        terminal(explainSink, "explainReasoningStep", "toolCallCount=0", "entityCount=0");
+        assertThat(await(client(server, explainSink).reasoning().explainStep(ID)).toolCalls()).isEmpty();
+        terminal(explainSink, "explainStep", "toolCallCount=0", "entityCount=0");
         assertContract();
     }
 
@@ -118,7 +118,7 @@ class MemoryClientLoggingTest {
     void deleteCompletesWithoutDecoding(WireMockRuntimeInfo server) throws Exception {
         stubFor(delete(urlEqualTo("/v1/conversations/" + ID)).willReturn(aResponse().withStatus(204)));
         var sink = debug();
-        assertThat(await(client(server, sink).deleteConversation(ID))).isNull();
+        assertThat(await(client(server, sink).shortTerm().deleteConversation(ID))).isNull();
         assertThat(terminal(sink, "deleteConversation", "status=204")).doesNotContain("Count=", "phase=decode");
         // The published contract declares 200 only; 204 deliberately exercises empty-body compatibility.
         verify(1, deleteRequestedFor(urlEqualTo("/v1/conversations/" + ID)));
@@ -129,7 +129,7 @@ class MemoryClientLoggingTest {
         stubFor(delete(urlEqualTo("/v1/conversations/" + ID))
                 .willReturn(OpenApiContract.response("delete", "/v1/conversations/{id}")));
         var sink = debug();
-        assertThat(await(client(server, sink).deleteConversation(ID))).isNull();
+        assertThat(await(client(server, sink).shortTerm().deleteConversation(ID))).isNull();
         terminal(sink, "deleteConversation", "outcome=success", "status=200");
         assertContract();
     }
@@ -142,7 +142,7 @@ class MemoryClientLoggingTest {
                         .withHeader("x-secret", "header-secret").withHeader("x-request-id", "req-http")
                         .withBody("body-secret")));
         var sink = debug();
-        var future = client(server, sink).listConversations(new ListConversations(20));
+        var future = client(server, sink).shortTerm().listConversations(new ListConversations(20));
         var failure = catchThrowable(() -> await(future));
         assertThat(failure).isInstanceOf(MemoryServiceException.class);
         var service = (MemoryServiceException) failure;
@@ -160,7 +160,7 @@ class MemoryClientLoggingTest {
     void invalidDomainResponseIsDecodingFailure(String body, WireMockRuntimeInfo server) throws Exception {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20")).willReturn(okJson(body)));
         var sink = debug();
-        assertThatThrownBy(() -> await(client(server, sink).listConversations(new ListConversations(20))))
+        assertThatThrownBy(() -> await(client(server, sink).shortTerm().listConversations(new ListConversations(20))))
                 .isInstanceOf(ResponseDecodingException.class);
         assertThat(terminal(sink, "listConversations", "phase=decode", "outcome=failure"))
                 .doesNotContain("outcome=success", "invalid-uuid-secret");
@@ -177,7 +177,7 @@ class MemoryClientLoggingTest {
         var sink = debug();
         var client = new HttpMemoryClient(URI.create(server.getHttpBaseUrl() + "/v1"),
                 "api-key-secret", HttpTransports.select(HttpClient.newHttpClient()), codec, new ClientLogging(sink));
-        var future = client.createConversation(new CreateConversation());
+        var future = client.shortTerm().createConversation(new CreateConversation());
         assertThat(catchThrowable(() -> await(future))).isInstanceOf(MemoryClientException.class).hasCause(original);
         terminal(sink, "createConversation", "phase=encode", "outcome=failure");
         assertThat(getAllServeEvents()).isEmpty();
@@ -188,7 +188,7 @@ class MemoryClientLoggingTest {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20"))
                 .willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
         var sink = debug();
-        var future = client(server, sink).listConversations(new ListConversations(20));
+        var future = client(server, sink).shortTerm().listConversations(new ListConversations(20));
         assertThatThrownBy(() -> future.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(MemoryClientException.class);
         assertThat(terminal(sink, "listConversations", "phase=transport", "outcome=failure"))
                 .doesNotContain("status=", "requestId=");
@@ -208,10 +208,10 @@ class MemoryClientLoggingTest {
         record RequestCase(String operation, Supplier<CompletableFuture<?>> invoke) {}
         var requestCase = switch (method) {
             case "post" -> new RequestCase("createConversation",
-                    () -> client.createConversation(new CreateConversation()));
-            case "delete" -> new RequestCase("deleteConversation", () -> client.deleteConversation(ID));
+                    () -> client.shortTerm().createConversation(new CreateConversation()));
+            case "delete" -> new RequestCase("deleteConversation", () -> client.shortTerm().deleteConversation(ID));
             default -> new RequestCase("listConversations",
-                    () -> client.listConversations(new ListConversations(20)));
+                    () -> client.shortTerm().listConversations(new ListConversations(20)));
         };
         var future = requestCase.invoke().get();
         assertThatThrownBy(() -> await(future)).isInstanceOf(MemoryClientException.class);
@@ -224,7 +224,7 @@ class MemoryClientLoggingTest {
     void invalidLimitDoesNotStartOperation(WireMockRuntimeInfo server) {
         var sink = debug();
         var client = client(server, sink);
-        assertThatThrownBy(() -> client.messages(ID, 0)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> client.shortTerm().getConversation(ID, 0)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("limit must be between 1 and 200");
         assertThat(sink.entries()).hasSize(1);
         assertThat(getAllServeEvents()).isEmpty();
@@ -251,18 +251,18 @@ class MemoryClientLoggingTest {
         stubFor(post(urlEqualTo("/v1/conversations"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations")));
         var sink = debug();
-        assertThat(await(client(server, sink).createConversation(new CreateConversation()))).isNotNull();
+        assertThat(await(client(server, sink).shortTerm().createConversation(new CreateConversation()))).isNotNull();
         terminal(sink, "createConversation", "outcome=success");
         assertContract();
     }
 
     @Test
-    void getConversationUsesConstantName(WireMockRuntimeInfo server) throws Exception {
+    void getConversationMetadataUsesConstantName(WireMockRuntimeInfo server) throws Exception {
         stubFor(get(urlEqualTo("/v1/conversations/" + ID))
                 .willReturn(OpenApiContract.response("get", "/v1/conversations/{id}")));
         var sink = debug();
-        assertThat(await(client(server, sink).getConversation(ID))).isNotNull();
-        terminal(sink, "getConversation", "outcome=success");
+        assertThat(await(client(server, sink).shortTerm().getConversationMetadata(ID))).isNotNull();
+        terminal(sink, "getConversationMetadata", "outcome=success");
         assertContract();
     }
 
@@ -271,7 +271,7 @@ class MemoryClientLoggingTest {
         stubFor(post(urlEqualTo("/v1/entities/search"))
                 .willReturn(OpenApiContract.response("post", "/v1/entities/search")));
         var sink = debug();
-        assertThat(await(client(server, sink).searchEntities(new EntitySearch("payload-secret")))).isNotNull();
+        assertThat(await(client(server, sink).longTerm().searchEntities(new EntitySearch("payload-secret")))).isNotNull();
         terminal(sink, "searchEntities", "outcome=success");
         assertContract();
     }
@@ -281,28 +281,28 @@ class MemoryClientLoggingTest {
         stubFor(post(urlEqualTo("/v1/conversations/" + ID + "/messages"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations/{id}/messages")));
         var sink = debug();
-        assertThat(await(client(server, sink).addMessage(ID, NewMessage.user("payload-secret")))).isNotNull();
+        assertThat(await(client(server, sink).shortTerm().addMessage(ID, NewMessage.user("payload-secret")))).isNotNull();
         terminal(sink, "addMessage", "outcome=success");
         assertContract();
     }
 
     @Test
-    void messagesUsesConstantName(WireMockRuntimeInfo server) throws Exception {
+    void getConversationUsesConstantName(WireMockRuntimeInfo server) throws Exception {
         stubFor(get(urlEqualTo("/v1/conversations/" + ID + "/messages"))
                 .willReturn(OpenApiContract.response("get", "/v1/conversations/{id}/messages")));
         var sink = debug();
-        assertThat(await(client(server, sink).messages(ID))).isNotNull();
-        terminal(sink, "messages", "outcome=success");
+        assertThat(await(client(server, sink).shortTerm().getConversation(ID))).isNotNull();
+        terminal(sink, "getConversation", "outcome=success");
         assertContract();
     }
 
     @Test
-    void limitedMessagesUsesConstantName(WireMockRuntimeInfo server) throws Exception {
+    void limitedGetConversationUsesConstantName(WireMockRuntimeInfo server) throws Exception {
         stubFor(get(urlEqualTo("/v1/conversations/" + ID + "/messages?limit=20"))
                 .willReturn(OpenApiContract.response("get", "/v1/conversations/{id}/messages")));
         var sink = debug();
-        assertThat(await(client(server, sink).messages(ID, 20))).isNotNull();
-        terminal(sink, "messages", "outcome=success");
+        assertThat(await(client(server, sink).shortTerm().getConversation(ID, 20))).isNotNull();
+        terminal(sink, "getConversation", "outcome=success");
         assertContract();
     }
 
@@ -311,7 +311,7 @@ class MemoryClientLoggingTest {
         stubFor(post(urlEqualTo("/v1/reasoning/steps"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));
         var sink = debug();
-        assertThat(await(client(server, sink).recordStep(ID, new NewReasoningStep("payload-secret", "payload-secret")))).isNotNull();
+        assertThat(await(client(server, sink).reasoning().recordStep(ID, new NewAgentStep("payload-secret", "payload-secret")))).isNotNull();
         terminal(sink, "recordStep", "outcome=success");
         assertContract();
     }
@@ -321,7 +321,7 @@ class MemoryClientLoggingTest {
         stubFor(post(urlEqualTo("/v1/reasoning/tool-calls"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/tool-calls")));
         var sink = debug();
-        assertThat(await(client(server, sink).recordToolCall(ID, NewToolCall.builder("payload-secret", "payload-secret").build()))).isNotNull();
+        assertThat(await(client(server, sink).reasoning().recordToolCall(ID, NewToolCall.builder("payload-secret", "payload-secret").build()))).isNotNull();
         terminal(sink, "recordToolCall", "outcome=success");
         assertContract();
     }

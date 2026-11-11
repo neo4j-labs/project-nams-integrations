@@ -28,6 +28,7 @@ final class FakeReferenceBridge implements AutoCloseable {
     private final HttpServer server;
     private final Map<String, List<ObjectNode>> sessions = new LinkedHashMap<>();
     private final List<Request> requests = new ArrayList<>();
+    private final Map<String, String> canned = new LinkedHashMap<>();
 
     FakeReferenceBridge() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -42,6 +43,12 @@ final class FakeReferenceBridge implements AutoCloseable {
     synchronized void reset() {
         sessions.clear();
         requests.clear();
+        canned.clear();
+    }
+
+    /** Answers every later call of {@code method} with {@code json} and HTTP 200, or with 204 when it is empty. */
+    synchronized void respond(String method, String json) {
+        canned.put(method, json);
     }
 
     synchronized List<Request> requests(String method) {
@@ -68,12 +75,17 @@ final class FakeReferenceBridge implements AutoCloseable {
             var status = 200;
             synchronized (this) {
                 requests.add(new Request(method, body));
-                response = switch (method) {
+                response = canned.containsKey(method)
+                        ? (canned.get(method).isEmpty() ? null : JSON.readTree(canned.get(method))) : switch (method) {
                     case "add_message" -> addMessage(body);
                     case "get_conversation" -> conversation(body);
                     case "list_sessions" -> listSessions(body);
                     case "clear_session" -> {
                         sessions.remove(body.get("session_id").asString());
+                        yield null;
+                    }
+                    case "clear_all_data" -> {
+                        sessions.clear();
                         yield null;
                     }
                     case "record_tool_call" -> toolCall(body);
@@ -123,7 +135,8 @@ final class FakeReferenceBridge implements AutoCloseable {
     private ObjectNode toolCall(ObjectNode body) {
         var result = JSON.createObjectNode().put("id", "3b3af5b6-2bff-41fc-bdb2-c72e63822d47")
                 .put("tool_name", "stored_" + body.get("tool_name").asString())
-                .put("status", body.path("status").asString("success")).putNull("error");
+                .put("status", body.path("status").asString("success"));
+        result.set("error", body.get("error"));
         result.set("arguments", body.get("arguments"));
         result.set("result", body.get("result"));
         result.set("duration_ms", body.get("duration_ms"));

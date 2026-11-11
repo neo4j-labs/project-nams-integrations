@@ -4,6 +4,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
@@ -15,7 +16,7 @@ import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
@@ -56,7 +57,7 @@ class BridgeTransportTest {
                  "embedding":null,"metadata":{"source":"bridge"}}
                 """.formatted(MESSAGE))));
 
-        var message = await(bridge(server).addMessage(CONVERSATION,
+        var message = await(bridge(server).shortTerm().addMessage(CONVERSATION,
                 new NewMessage(MessageRole.USER, "hello", Map.of("source", "test"))));
 
         assertThat(message).usingRecursiveComparison()
@@ -69,7 +70,7 @@ class BridgeTransportTest {
     }
 
     @Test
-    void messagesReadTheBridgeConversationNewestFirst(WireMockRuntimeInfo server) {
+    void theConversationHandleReadsTheBridgeConversationNewestFirst(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/get_conversation")).willReturn(okJson("""
                 {"id":"%s","session_id":"%s","title":null,"created_at":"2026-11-09T10:00:00Z",
                  "updated_at":null,"messages":[
@@ -77,32 +78,12 @@ class BridgeTransportTest {
                    {"id":"%s","role":"assistant","content":"second","timestamp":"2026-11-09T10:00:01Z","metadata":{}}]}
                 """.formatted(UUID.randomUUID(), CONVERSATION, MESSAGE, OTHER_MESSAGE))));
 
-        var messages = await(bridge(server).messages(CONVERSATION, 2));
+        var messages = await(new Conversation(bridge(server), CONVERSATION, null).messages(2));
 
         assertThat(messages).extracting(Message::content).containsExactly("second", "first");
         assertThat(messages).extracting(Message::id).containsExactly(OTHER_MESSAGE, MESSAGE);
         verify(postRequestedFor(urlEqualTo("/get_conversation"))
                 .withRequestBody(equalToJson("{\"session_id\":\"%s\",\"limit\":2}".formatted(CONVERSATION))));
-    }
-
-    @Test
-    void listConversationsReadsBridgeSessionsAsConversations(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/list_sessions")).willReturn(okJson("""
-                [{"session_id":"%s","message_count":3,"created_at":"2026-11-09T10:00:00+00:00",
-                  "updated_at":null,"title":"ignored"}]
-                """.formatted(CONVERSATION))));
-
-        var conversations = await(bridge(server).listConversations(new ListConversations(25)));
-
-        assertThat(conversations).singleElement().satisfies(conversation -> {
-            assertThat(conversation.id()).isEqualTo(CONVERSATION);
-            assertThat(conversation.messageCount()).contains(3L);
-            assertThat(conversation.createdAt()).contains(Instant.parse("2026-11-09T10:00:00Z"));
-            assertThat(conversation.updatedAt()).isEmpty();
-            assertThat(conversation.userId()).isEmpty();
-            assertThat(conversation.metadata()).isEmpty();
-        });
-        verify(postRequestedFor(urlEqualTo("/list_sessions")).withRequestBody(equalToJson("{\"limit\":25}")));
     }
 
     @Test
@@ -112,53 +93,10 @@ class BridgeTransportTest {
                   "updated_at":"2026-11-09T12:00:00+02:00"}]
                 """.formatted(CONVERSATION))));
 
-        var conversation = await(bridge(server).listConversations(new ListConversations(1))).get(0);
+        var session = await(bridge(server).shortTerm().listSessions(1)).get(0);
 
-        assertThat(conversation.createdAt()).contains(Instant.parse("2026-11-09T10:00:00.123456Z"));
-        assertThat(conversation.updatedAt()).contains(Instant.parse("2026-11-09T10:00:00Z"));
-    }
-
-    @Test
-    void deleteConversationClearsTheBridgeSession(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/clear_session")).willReturn(noContent()));
-
-        assertThat(await(bridge(server).deleteConversation(CONVERSATION))).isNull();
-
-        verify(postRequestedFor(urlEqualTo("/clear_session"))
-                .withRequestBody(equalToJson("{\"session_id\":\"%s\"}".formatted(CONVERSATION))));
-    }
-
-    @Test
-    void getConversationReadsTheBridgeConversationUnderTheRequestedIdentity(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/get_conversation")).willReturn(okJson("""
-                {"id":"%s","session_id":"%s","title":"Trip","created_at":"2026-11-09T10:00:00Z",
-                 "updated_at":"2026-11-09T10:05:00Z","messages":[]}
-                """.formatted(UUID.randomUUID(), CONVERSATION))));
-
-        var conversation = await(bridge(server).getConversation(CONVERSATION));
-
-        assertThat(conversation.id()).isEqualTo(CONVERSATION);
-        assertThat(conversation.title()).contains("Trip");
-        assertThat(conversation.createdAt()).contains(Instant.parse("2026-11-09T10:00:00Z"));
-        assertThat(conversation.updatedAt()).contains(Instant.parse("2026-11-09T10:05:00Z"));
-        verify(postRequestedFor(urlEqualTo("/get_conversation"))
-                .withRequestBody(equalToJson("{\"session_id\":\"%s\"}".formatted(CONVERSATION))));
-    }
-
-    @Test
-    void searchEntitiesPostsTheQueryAndLimit(WireMockRuntimeInfo server) {
-        var entity = UUID.randomUUID();
-        stubFor(post(urlEqualTo("/search_entities")).willReturn(okJson("""
-                [{"id":"%s","name":"Acme","type":"ORGANIZATION","subtype":null,"description":"A company",
-                  "embedding":[0.1],"canonical_name":null,"created_at":"2026-11-09T10:00:00Z"}]
-                """.formatted(entity))));
-
-        var entities = await(bridge(server).searchEntities(new EntitySearch("Acme", 5)));
-
-        assertThat(entities).singleElement().usingRecursiveComparison()
-                .isEqualTo(new Entity(entity, "Acme", "ORGANIZATION", "A company"));
-        verify(postRequestedFor(urlEqualTo("/search_entities"))
-                .withRequestBody(equalToJson("{\"query\":\"Acme\",\"limit\":5}")));
+        assertThat(session.createdAt()).isEqualTo(Instant.parse("2026-11-09T10:00:00.123456Z"));
+        assertThat(session.updatedAt()).isEqualTo(Instant.parse("2026-11-09T10:00:00Z"));
     }
 
     @Test
@@ -170,7 +108,7 @@ class BridgeTransportTest {
                  "status":"failure","duration_ms":150,"error":null}
                 """.formatted(call))));
 
-        var recorded = await(bridge(server).recordToolCall(step, NewToolCall.builder("weather", "{\"city\":\"Paris\"}")
+        var recorded = await(bridge(server).reasoning().recordToolCall(step, NewToolCall.builder("weather", "{\"city\":\"Paris\"}")
                 .output("{\"temp\":21}").status(ToolCallStatus.FAILURE).duration(Duration.ofMillis(150)).build()));
 
         assertThat(recorded).usingRecursiveComparison().isEqualTo(new ToolCall(call, step, "weather",
@@ -184,21 +122,11 @@ class BridgeTransportTest {
     @ParameterizedTest
     @ValueSource(strings = {"not json", "[\"a\"]", "42"})
     void recordToolCallNeedsAJsonObjectInputForTheBridgeArguments(String input, WireMockRuntimeInfo server) {
-        var future = bridge(server).recordToolCall(UUID.randomUUID(), NewToolCall.builder("weather", input).build());
+        var future = bridge(server).reasoning().recordToolCall(UUID.randomUUID(), NewToolCall.builder("weather", input).build());
 
         assertThatThrownBy(() -> await(future)).isExactlyInstanceOf(MemoryClientException.class)
                 .hasMessage("recordToolCall could not encode request JSON");
         assertThat(getAllServeEvents()).isEmpty();
-    }
-
-    @Test
-    void messagesWithoutALimitLetTheBridgeChoose(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/get_conversation")).willReturn(okJson("{\"messages\":[]}")));
-
-        assertThat(await(bridge(server).messages(CONVERSATION))).isEmpty();
-
-        verify(postRequestedFor(urlEqualTo("/get_conversation"))
-                .withRequestBody(equalToJson("{\"session_id\":\"%s\"}".formatted(CONVERSATION))));
     }
 
     @ParameterizedTest
@@ -207,7 +135,7 @@ class BridgeTransportTest {
         stubFor(post(urlEqualTo("/add_message")).willReturn(aResponse().withStatus(status)
                 .withHeader("Content-Type", "application/json").withBody("{\"error\":\"KeyError: 'role'\"}")));
 
-        var future = bridge(server).addMessage(CONVERSATION, NewMessage.user("hello"));
+        var future = bridge(server).shortTerm().addMessage(CONVERSATION, NewMessage.user("hello"));
 
         assertThatThrownBy(() -> await(future)).isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
             assertThat(failure.operation()).isEqualTo("addMessage");
@@ -221,7 +149,7 @@ class BridgeTransportTest {
     void aConversationWithoutMessagesFailsDecoding(String body, WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/get_conversation")).willReturn(okJson(body)));
 
-        assertThatThrownBy(() -> await(bridge(server).messages(CONVERSATION)))
+        assertThatThrownBy(() -> await(bridge(server).shortTerm().getConversation(CONVERSATION)))
                 .isInstanceOf(ResponseDecodingException.class);
     }
 
@@ -230,7 +158,7 @@ class BridgeTransportTest {
     void aSessionThatIsNotAConversationIdentityFailsDecoding(String body, WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_sessions")).willReturn(okJson(body)));
 
-        assertThatThrownBy(() -> await(bridge(server).listConversations(new ListConversations(10))))
+        assertThatThrownBy(() -> await(bridge(server).shortTerm().listSessions(10)))
                 .isInstanceOf(ResponseDecodingException.class);
     }
 
@@ -250,24 +178,15 @@ class BridgeTransportTest {
     static Stream<Arguments> hostedOnlyOperations() {
         var step = UUID.randomUUID();
         return Stream.of(
-                operation("createConversation", client -> client.createConversation(new CreateConversation("alice"))),
-                operation("addMessages", client -> client.addMessages(CONVERSATION, List.of(NewMessage.user("hi")))),
-                operation("context", client -> client.context(CONVERSATION)),
-                operation("recordStep", client -> client.recordStep(CONVERSATION,
-                        new NewReasoningStep("why", "act", null))),
-                operation("trace", client -> client.trace(CONVERSATION)),
-                operation("explainReasoningStep", client -> client.explainReasoningStep(step)),
-                operation("deleteUserMemory", client -> client.deleteUserMemory("alice")),
-                operation("listConversations", client -> client.listConversations(new ListConversations(10, "alice"))),
-                operation("searchEntities", client -> client.searchEntities(new EntitySearch("Acme", "ORGANIZATION"))));
+                operation("deleteUserMemory", client -> client.deleteUserMemory("alice")));
     }
 
     @Test
     void hostedOnlyOperationsKeepTheirDocumentedArgumentChecks(WireMockRuntimeInfo server) {
         var client = bridge(server);
 
-        assertThatThrownBy(() -> client.addMessages(CONVERSATION, null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> client.addMessages(CONVERSATION, Arrays.asList(NewMessage.user("hi"), null)))
+        assertThatThrownBy(() -> client.shortTerm().bulkAddMessages(CONVERSATION, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> client.shortTerm().bulkAddMessages(CONVERSATION, Arrays.asList(NewMessage.user("hi"), null)))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> client.deleteUserMemory(null))
                 .isInstanceOf(NullPointerException.class).hasMessage("userId");

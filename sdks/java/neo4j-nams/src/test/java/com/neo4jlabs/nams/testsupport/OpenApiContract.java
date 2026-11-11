@@ -7,6 +7,7 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -88,7 +89,14 @@ public final class OpenApiContract {
     /** A WireMock response for one operation: its declared status and a fully populated body. */
     public static ResponseDefinitionBuilder response(String method, String path) {
         var responses = operation(method, path).get("responses");
-        var status = declaredSuccessStatus(responses, method, path);
+        return response(method, path, declaredSuccessStatus(responses, method, path));
+    }
+
+    /** A WireMock response for one operation with one of its declared statuses and a fully populated body. */
+    public static ResponseDefinitionBuilder response(String method, String path, int status) {
+        var responses = operation(method, path).get("responses");
+        assertThat(responses.has(String.valueOf(status)))
+                .as("%s %s declares no %d response", method, path, status).isTrue();
         var schema = format.responseSchema(responses.get(String.valueOf(status)));
         var response = WireMock.aResponse()
                 .withStatus(status)
@@ -96,6 +104,14 @@ public final class OpenApiContract {
         return schema == null
                 ? response
                 : response.withBody(synthesize(schema, "", 0).toString());
+    }
+
+    /** {@link #response(String, String)} with one top-level string field of the body replaced. */
+    public static ResponseDefinitionBuilder response(String method, String path, String field, String value) {
+        var response = response(method, path);
+        var body = (ObjectNode) readJson(response.build().getBody());
+        body.put(field, value);
+        return response.withBody(body.toString());
     }
 
     /**
@@ -173,6 +189,9 @@ public final class OpenApiContract {
         if (resolved.has("enum")) {
             return resolved.get("enum").get(0);
         }
+        if (resolved.path("allOf").size() > 0) {
+            return synthesize(resolved.get("allOf").get(0), name, depth + 1);
+        }
         var type = resolved.path("type").asText("string");
         if ("array".equals(type)) {
             var array = MAPPER.createArrayNode();
@@ -191,15 +210,15 @@ public final class OpenApiContract {
     }
 
     /**
-     * The document declares no format on any property and no enum on any response property, so
-     * these four conventions carry the constraints this client actually binds. Anything else keeps
-     * the plain value its declared type implies.
+     * The document declares no format on any property, so these four naming conventions carry the
+     * constraints this client actually binds: identities, times, roles, and statuses. Anything else
+     * keeps the plain value its declared type implies.
      */
     private static Object scalar(String type, String name) {
         if (name.equals("id") || name.endsWith("Id") || name.endsWith("Ids")) {
             return UUID.randomUUID().toString();
         }
-        if (name.equals("createdAt") || name.equals("updatedAt")) {
+        if (name.endsWith("At")) {
             return TIMESTAMP;
         }
         if (name.equals("role")) {

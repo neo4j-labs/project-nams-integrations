@@ -1,5 +1,10 @@
 # Keep the Java memory surface domain-oriented
 
+> Amended by [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md):
+> the operations are grouped into the namespaces of the other SDKs, such as
+> `shortTerm()` and `reasoning()`. The live handles stay and call the namespaces;
+> `ReasoningStep` is now `AgentStep`.
+
 > Refined by [ADR 0022](0022-organize-packages-around-memory-operations.md):
 > MemoryClient now defines all domain operations, including raw-ID operations,
 > and live handles bind to that interface across the capability packages.

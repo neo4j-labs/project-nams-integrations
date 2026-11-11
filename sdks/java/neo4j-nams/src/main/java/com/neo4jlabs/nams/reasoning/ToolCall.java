@@ -5,6 +5,11 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * A recorded Tool Call. Equality is by identity.
+ *
+ * @param error the tool's error message, or null
+ */
 public record ToolCall(
         UUID id,
         UUID stepId,
@@ -13,7 +18,17 @@ public record ToolCall(
         String output,
         ToolCallStatus status,
         Duration duration,
-        Instant createdAt) {
+        Instant createdAt,
+        String error) {
+    public ToolCall(UUID id, UUID stepId, String toolName, String input, String output, ToolCallStatus status,
+            Duration duration, Instant createdAt) {
+        this(id, stepId, toolName, input, output, status, duration, createdAt, null);
+    }
+
+    public Optional<String> getError() {
+        return Optional.ofNullable(error);
+    }
+
     public Optional<String> getOutput() {
         return Optional.ofNullable(output);
     }

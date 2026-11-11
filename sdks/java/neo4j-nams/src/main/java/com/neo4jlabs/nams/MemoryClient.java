@@ -1,8 +1,9 @@
 package com.neo4jlabs.nams;
 
-import com.neo4jlabs.nams.conversation.*;
-import com.neo4jlabs.nams.entity.Entity;
-import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.auth.AuthClient;
+import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.ShortTermMemory;
+import com.neo4jlabs.nams.entity.LongTermMemory;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.MissingJsonCodecException;
@@ -10,20 +11,25 @@ import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
 import com.neo4jlabs.nams.http.BridgeMemoryClient;
 import com.neo4jlabs.nams.http.HttpMemoryClient;
-import com.neo4jlabs.nams.reasoning.*;
+import com.neo4jlabs.nams.query.QueryConsole;
+import com.neo4jlabs.nams.reasoning.AgentStep;
+import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Provides asynchronous operations on hosted agent memory.
+ * Provides asynchronous operations on agent memory, grouped as in the other SDKs:
+ * {@link #shortTerm()} for Conversations and Messages, {@link #longTerm()} for
+ * Entities, relationships, preferences, and facts, {@link #reasoning()} for traces,
+ * Agent Steps, and Tool Calls, {@link #query()} for the Cypher console, and
+ * {@link #auth()} for API keys. The client itself connects, closes, clears all data,
+ * and deletes a user's memory.
  *
  * <p>Implementations return domain values and live handles. Every returned
- * {@link Conversation} and {@link ReasoningStep}, including steps inside
+ * {@link Conversation} and {@link AgentStep}, including steps inside
  * traces and explanations, is bound to the client that produced it.
  * Handle operations use that client and the handle's stored identity.
  *
@@ -47,17 +53,19 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>The configured {@link TransportMode} selects the wire protocol: the hosted
  * REST API, or the TCK bridge protocol that conformance servers speak. On the
- * bridge, a Conversation's UUID is the bridge session ID, and an operation with
- * no bridge method completes exceptionally with {@link NotSupportedException}
- * without sending a request.
+ * bridge, every operation posts its Bridge Method, and a Conversation's UUID is the
+ * bridge session ID. On REST, an operation that the hosted API has no route for
+ * completes exceptionally with {@link NotSupportedException} without sending a
+ * request, as in the TypeScript client. {@link #deleteUserMemory(String)} has no
+ * Bridge Method and fails the same way on the bridge.
  *
  * <p>The REST API requires a Workspace API key bound to the target workspace;
  * the bridge needs no key. Admin keys with an explicitly supplied workspace ID are not yet supported.
  *
  * <p>The static {@code create} methods use the configured HTTP client,
  * or a new default JDK HTTP client when none is configured.
- * Another adapter can implement this interface and bind the same live
- * handle classes to itself.
+ * Another adapter can implement this interface and its namespaces and bind
+ * the same live handle classes to itself.
  */
 public interface MemoryClient {
     /**
@@ -133,185 +141,47 @@ public interface MemoryClient {
                 : HttpMemoryClient.create(configuration);
     }
 
-    /**
-     * Creates a Conversation with a service-generated identity.
-     * The request can contain an optional user ID and string metadata.
-     * The returned handle retains the response snapshot and this client.
-     *
-     * @param request the initial user association and metadata
-     * @return a future containing the new live Conversation
-     */
-    CompletableFuture<Conversation> createConversation(CreateConversation request);
+    /** Short-term memory: Conversations and their Messages. */
+    ShortTermMemory shortTerm();
+
+    /** Long-term memory: Entities, relationships, preferences, and facts. */
+    LongTermMemory longTerm();
+
+    /** Reasoning memory: traces, Agent Steps, Tool Calls, and provenance. */
+    ReasoningMemory reasoning();
+
+    /** The read-only Cypher console. */
+    QueryConsole query();
+
+    /** API-key management and token refresh. */
+    AuthClient auth();
 
     /**
-     * Reads one service-selected set of Conversations using the supplied limit.
-     * Preserves service order and performs no automatic pagination or local
-     * sorting. Each returned handle retains its available response details
-     * and is bound to this client.
+     * Checks that the endpoint answers and accepts the configured key. REST reads one
+     * Conversation and fails with {@link MemoryServiceException} on HTTP 401, 403, or a
+     * 5xx status; the bridge posts {@code setup} and fails only on HTTP 401 or 403, as
+     * the other SDKs do. Operations need no prior call.
      *
-     * <p>An explicit empty result succeeds. A missing or null required
-     * conversations array in an HTTP response fails the future with
-     * {@link ResponseDecodingException}.
-     *
-     * <p>A present user ID restricts results to Conversations created for that
-     * user; matching is exact and case-sensitive. An absent user ID lists
-     * Conversations without a user filter.
-     *
-     * @param request the requested list limit and optional user ID
-     * @return a future containing an immutable list of live Conversations
+     * @return a future that completes with null when the endpoint answers
      */
-    CompletableFuture<List<Conversation>> listConversations(ListConversations request);
+    CompletableFuture<Void> connect();
 
     /**
-     * Fetches a Conversation and its currently available details.
-     * Fetch again to observe later changes to its metadata or display fields.
-     * The returned handle is bound to this client.
+     * Completes at once. The client holds no connection: the application owns the HTTP
+     * client and its executor.
      *
-     * @param conversationId the identity of the Conversation to fetch
-     * @return a future containing the live Conversation
+     * @return a completed future
      */
-    CompletableFuture<Conversation> getConversation(UUID conversationId);
+    CompletableFuture<Void> close();
 
     /**
-     * Searches for Entities with a limit of 10 and no type filter.
-     * Delegates to {@link #searchEntities(EntitySearch)}.
+     * Deletes all memory data, to isolate tests against a bridge backend such as the TCK
+     * reference bridge. The hosted service has no workspace-wide delete, so on REST this
+     * sends nothing and deletes nothing.
      *
-     * @param query the search text
-     * @return a future containing an immutable list of matching Entities
+     * @return a future that completes with null when the data is cleared
      */
-    default CompletableFuture<List<Entity>> searchEntities(String query) {
-        return searchEntities(new EntitySearch(query));
-    }
-
-    /**
-     * Searches for Entities using the supplied query, limit, and optional
-     * type filter. Entity types are service-provided strings.
-     * Preserves service result order; no matches produce an empty list.
-     *
-     * @param search the query, limit, and optional type filter
-     * @return a future containing an immutable list of matching Entities
-     */
-    CompletableFuture<List<Entity>> searchEntities(EntitySearch search);
-
-    /**
-     * Persists one Message in the identified Conversation.
-     * The client does not retry the write automatically.
-     *
-     * @param conversationId the Conversation that receives the Message
-     * @param message the role and content to persist
-     * @return a future containing the persisted Message
-     */
-    CompletableFuture<Message> addMessage(UUID conversationId, NewMessage message);
-
-    /**
-     * Submits an ordered batch of Messages to the identified Conversation.
-     * Copies the input list before asynchronous work so later caller changes
-     * to the list do not change the submitted batch. Preserves service result
-     * order and does not retry the write automatically.
-     *
-     * @param conversationId the Conversation that receives the Messages
-     * @param messages the ordered Message inputs
-     * @return a future containing an immutable list of returned Messages
-     * @throws NullPointerException if messages is null or contains null;
-     *         thrown before this method returns a future
-     */
-    CompletableFuture<List<Message>> addMessages(
-            UUID conversationId, List<NewMessage> messages);
-
-    /**
-     * Reads recent Messages using the hosted service's default limit of 50.
-     * The client sends no explicit limit, so on the bridge the bridge chooses it.
-     * Returns an immutable snapshot in newest-first order.
-     *
-     * <p>Preserves repeated Messages and performs no local sorting,
-     * deduplication, pagination, or remote-history trimming. On REST the
-     * service's order is kept; on the bridge the bridge's insertion order is
-     * reversed. An explicit
-     * empty result succeeds; a missing or null required messages array in
-     * an HTTP response fails the future with {@link ResponseDecodingException}.
-     *
-     * @param conversationId the Conversation to read
-     * @return a future containing the recent Messages
-     */
-    CompletableFuture<List<Message>> messages(UUID conversationId);
-
-    /**
-     * Requests up to {@code limit} recent Messages from the Conversation.
-     * Returns an immutable snapshot in newest-first order, without sorting,
-     * deduplicating, paginating, or locally truncating it. On REST the
-     * service's order is kept; on the bridge the bridge's insertion order is
-     * reversed, and the bridge chooses which Messages the limit keeps: the
-     * TCK reference bridge keeps the oldest. Reading does not trim remote history.
-     *
-     * <p>An explicit empty result succeeds; a missing or null required
-     * messages array in an HTTP response fails the future with
-     * {@link ResponseDecodingException}.
-     *
-     * @param conversationId the Conversation to read
-     * @param limit the requested maximum number of Messages, from 1 through 200
-     * @return a future containing the recent Messages
-     * @throws IllegalArgumentException if limit is outside 1–200;
-     *         thrown before this method returns a future or sends a request
-     */
-    CompletableFuture<List<Message>> messages(UUID conversationId, int limit);
-
-    /**
-     * Fetches Conversation Context containing reflections, observations,
-     * and recent Messages. All three collections are immutable and present;
-     * absent optional collections become empty lists.
-     *
-     * @param conversationId the Conversation whose context is required
-     * @return a future containing a fresh Conversation Context snapshot
-     */
-    CompletableFuture<ConversationContext> context(UUID conversationId);
-
-    /**
-     * Persists a Reasoning Step in the identified Conversation.
-     * Reasoning, action, and optional result are supplied by the application;
-     * the client does not obtain reasoning from a model or execute the action.
-     *
-     * @param conversationId the Conversation that owns the Reasoning Step
-     * @param step the reasoning, action, and optional result to record
-     * @return a future containing a live Reasoning Step bound to this client
-     */
-    CompletableFuture<ReasoningStep> recordStep(
-            UUID conversationId, NewReasoningStep step);
-
-    /**
-     * Records a Tool Call belonging to the identified Reasoning Step.
-     * Input and optional output are opaque strings that REST does not parse
-     * as JSON. The bridge sends them as JSON, so there the input must be a JSON
-     * object and the output JSON, or the future fails with
-     * {@link MemoryClientException} before a request is sent; the returned
-     * payloads are the bridge's JSON, re-encoded. Recording the Tool Call does
-     * not execute the tool.
-     *
-     * @param stepId the Reasoning Step that owns the Tool Call
-     * @param call the tool name, payloads, status, and optional duration
-     * @return a future containing the recorded Tool Call snapshot
-     */
-    CompletableFuture<ToolCall> recordToolCall(UUID stepId, NewToolCall call);
-
-    /**
-     * Fetches the Reasoning Trace for a Conversation.
-     * Step and Tool Call collections are immutable snapshots in service
-     * order. Every included Reasoning Step remains a live handle bound
-     * to this client.
-     *
-     * @param conversationId the Conversation whose trace is required
-     * @return a future containing the Reasoning Trace
-     */
-    CompletableFuture<ReasoningTrace> trace(UUID conversationId);
-
-    /**
-     * Fetches a Reasoning Step Explanation containing the step, its recorded
-     * Tool Calls, and influenced Entities. Returned collections are immutable
-     * snapshots, and the included Reasoning Step is bound to this client.
-     *
-     * @param stepId the Reasoning Step to explain
-     * @return a future containing the Reasoning Step Explanation
-     */
-    CompletableFuture<ReasoningStepExplanation> explainReasoningStep(UUID stepId);
+    CompletableFuture<Void> clearAllData();
 
     /**
      * Deletes the identified user's User Memory in one service call.
@@ -327,12 +197,4 @@ public interface MemoryClient {
      */
     CompletableFuture<UserMemoryDeletion> deleteUserMemory(String userId);
 
-    /**
-     * Deletes the identified Conversation.
-     * The client does not retry the write automatically.
-     *
-     * @param conversationId the Conversation to delete
-     * @return a future that completes with null when deletion succeeds
-     */
-    CompletableFuture<Void> deleteConversation(UUID conversationId);
 }

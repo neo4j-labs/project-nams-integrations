@@ -4,6 +4,12 @@ status: accepted
 
 # Organize packages around memory operations
 
+> Amended by [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md):
+> MemoryClient returns one namespace interface per package, `ShortTermMemory`,
+> `LongTermMemory`, `ReasoningMemory`, `QueryConsole`, and `AuthClient`, and the
+> `query` and `auth` packages are new. The entity package also owns relationships,
+> the graph, preferences, and facts.
+
 > Amended by [ADR 0024](0024-reuse-application-http-clients.md):
 > `org.neo4j.agentmemory.http` replaces `internal.http`. It is the published
 > `HttpTransport` SPI package and also holds `HttpMemoryClient` (formerly

@@ -48,7 +48,7 @@ class MemoryClientFactoryTest {
         var client = MemoryClient.create(MemoryClientConfiguration.builder()
                 .apiKey("workspace-key").baseUrl(server.getHttpBaseUrl() + "/v1").build());
 
-        assertThat(await(client.getConversation(id)).id()).isNotNull();
+        assertThat(await(client.shortTerm().getConversationMetadata(id)).id()).isNotNull();
         logs.assertContains("event=client.initialized transport=jdk-http");
         verify(getRequestedFor(urlEqualTo("/v1/conversations/" + id))
                 .withHeader("Authorization", equalTo("Bearer workspace-key")));
@@ -71,7 +71,7 @@ class MemoryClientFactoryTest {
                     .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("workspace-key")
                     .jdkHttpClient(HttpClient.newBuilder().executor(counting).build()).build());
 
-            assertThat(await(client.getConversation(id)).id()).isNotNull();
+            assertThat(await(client.shortTerm().getConversationMetadata(id)).id()).isNotNull();
             assertThat(executions.get()).isGreaterThan(0);
             OpenApiContract.assertEveryExchangeMatchesTheContract();
             OpenApiContract.assertOnlyDeclaredRequestProperties();
@@ -196,11 +196,11 @@ class MemoryClientFactoryTest {
 
     private static void stubConversationList() {
         stubFor(get(urlEqualTo("/v1/conversations?limit=10"))
-                .willReturn(OpenApiContract.response("get", "/v1/conversations")));
+                .willReturn(OpenApiContract.response("get", "/v1/conversations", "next_cursor", "")));
     }
 
     private void assertConversationList(MemoryClient client, String apiKey) {
-        assertThat(await(client.listConversations(new ListConversations(10)))).isNotEmpty();
+        assertThat(await(client.shortTerm().listConversations(new ListConversations(10)))).isNotEmpty();
         verify(getRequestedFor(urlEqualTo("/v1/conversations?limit=10"))
                 .withHeader("Authorization", equalTo("Bearer " + apiKey)));
         assertNoCredentialsLogged();

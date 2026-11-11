@@ -1,0 +1,139 @@
+package com.neo4jlabs.nams.http;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.auth.NewApiKey;
+import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ListConversations;
+import com.neo4jlabs.nams.conversation.MessageSearch;
+import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.NewPreference;
+import com.neo4jlabs.nams.exception.MemoryServiceException;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewToolCall;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.stream.Stream;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Every operation that sends a request reports a failed response as a {@link MemoryServiceException}. */
+@WireMockTest
+@ClearEnvironmentVariable(key = "MEMORY_API_KEY")
+@ClearEnvironmentVariable(key = "MEMORY_ENDPOINT")
+class OperationFailureTest {
+    private static final UUID ID = UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("bridgeOperations")
+    void aBridgeErrorKeepsItsStatusAndMessage(String operation, Function<MemoryClient, CompletableFuture<?>> call,
+            WireMockRuntimeInfo server) {
+        stubFor(any(anyUrl()).willReturn(aResponse().withStatus(500)
+                .withHeader("Content-Type", "application/json").withBody("{\"error\":\"KeyError: 'x'\"}")));
+
+        assertFailure(operation, call.apply(BridgeShortTermMemoryTest.bridge(server)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("restOperations")
+    void aServiceErrorKeepsItsStatusAndMessage(String operation, Function<MemoryClient, CompletableFuture<?>> call,
+            WireMockRuntimeInfo server) {
+        stubFor(any(anyUrl()).willReturn(aResponse().withStatus(500)
+                .withHeader("Content-Type", "application/json").withBody("{\"error\":\"KeyError: 'x'\"}")));
+
+        assertFailure(operation, call.apply(RestShortTermMemoryTest.rest(server)));
+    }
+
+    private static void assertFailure(String operation, CompletableFuture<?> future) {
+        assertThatThrownBy(() -> await(future)).isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
+            assertThat(failure.operation()).isEqualTo(operation);
+            assertThat(failure.statusCode()).isEqualTo(500);
+            assertThat(failure.responseBodyExcerpt()).isEqualTo("{\"error\":\"KeyError: 'x'\"}");
+        });
+    }
+
+    /** The operations that both transports send and fail on any error status. */
+    static Stream<Arguments> sharedOperations() {
+        return Stream.of(
+                operation("searchMessages", client -> client.shortTerm().searchMessages("q")),
+                operation("addMessage", client -> client.shortTerm().addMessage(ID, NewMessage.user("hi"))),
+                operation("getConversation", client -> client.shortTerm().getConversation(ID)),
+                operation("listSessions", client -> client.shortTerm().listSessions()),
+                operation("clearSession", client -> client.shortTerm().clearSession(ID)),
+                operation("createConversation", client -> client.shortTerm().createConversation(new CreateConversation())),
+                operation("listConversations", client -> client.shortTerm().listConversations(new ListConversations(5))),
+                operation("getConversationMetadata", client -> client.shortTerm().getConversationMetadata(ID)),
+                operation("deleteConversation", client -> client.shortTerm().deleteConversation(ID)),
+                operation("getContext", client -> client.shortTerm().getContext(ID)),
+                operation("bulkAddMessages", client -> client.shortTerm().bulkAddMessages(ID, List.of(NewMessage.user("hi")))),
+                operation("getObservations", client -> client.shortTerm().getObservations(ID)),
+                operation("getReflections", client -> client.shortTerm().getReflections(ID)),
+                operation("searchMessages", client -> client.shortTerm().searchMessages(new MessageSearch("q", ID))),
+                operation("addEntity", client -> client.longTerm().addEntity(new NewEntity("Acme", "organization"))),
+                operation("searchEntities", client -> client.longTerm().searchEntities("Acme")),
+                operation("getEntityByName", client -> client.longTerm().getEntityByName("Acme")),
+                operation("addRelationship", client -> client.longTerm().addRelationship(ID, ID, "KNOWS")),
+                operation("listEntities", client -> client.longTerm().listEntities()),
+                operation("getEntity", client -> client.longTerm().getEntity(ID)),
+                operation("deleteEntity", client -> client.longTerm().deleteEntity(ID)),
+                operation("getEntityHistory", client -> client.longTerm().getEntityHistory(ID)),
+                operation("mergeEntities", client -> client.longTerm().mergeEntities(ID, ID)),
+                operation("getEntityGraph", client -> client.longTerm().getEntityGraph()),
+                operation("recordStep", client -> client.reasoning().recordStep(ID, new NewAgentStep("why", "act"))),
+                operation("listSteps", client -> client.reasoning().listSteps(ID)),
+                operation("recordToolCall", client -> client.reasoning().recordToolCall(ID, NewToolCall.builder("t", "{}").build())),
+                operation("explainStep", client -> client.reasoning().explainStep(ID)),
+                operation("getTraceByConversation", client -> client.reasoning().getTraceByConversation(ID)),
+                operation("getEntityProvenance", client -> client.reasoning().getEntityProvenance(ID)),
+                operation("cypher", client -> client.query().cypher("RETURN 1")),
+                operation("listApiKeys", client -> client.auth().listApiKeys("ws")),
+                operation("createApiKey", client -> client.auth().createApiKey(new NewApiKey("ci", List.of(), "ws"))),
+                operation("revokeApiKey", client -> client.auth().revokeApiKey("key")),
+                operation("revealApiKey", client -> client.auth().revealApiKey("key", "ws")),
+                operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token")));
+    }
+
+    static Stream<Arguments> bridgeOperations() {
+        return Stream.concat(sharedOperations(), Stream.of(
+                operation("updateEntity", client -> client.longTerm().updateEntity(ID, new EntityUpdate("Acme", null))),
+                operation("setEntityFeedback", client -> client.longTerm().setEntityFeedback(ID, 0.5, true)),
+                operation("clearAllData", MemoryClient::clearAllData),
+                operation("deleteMessage", client -> client.shortTerm().deleteMessage(ID)),
+                operation("addPreference", client -> client.longTerm().addPreference(new NewPreference("c", "p"))),
+                operation("addFact", client -> client.longTerm().addFact("s", "p", "o")),
+                operation("searchPreferences", client -> client.longTerm().searchPreferences("q")),
+                operation("getRelatedEntities", client -> client.longTerm().getRelatedEntities(ID)),
+                operation("mergeDuplicateEntities", client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
+                operation("startTrace", client -> client.reasoning().startTrace(ID, "task")),
+                operation("addStep", client -> client.reasoning().addStep(ID, new NewReasoningStep("t", null, null))),
+                operation("completeTrace", client -> client.reasoning().completeTrace(ID)),
+                operation("getTraceWithSteps", client -> client.reasoning().getTraceWithSteps(ID)),
+                operation("listTraces", client -> client.reasoning().listTraces()),
+                operation("getToolStats", client -> client.reasoning().getToolStats()),
+                operation("getSimilarTraces", client -> client.reasoning().getSimilarTraces("task"))));
+    }
+
+    static Stream<Arguments> restOperations() {
+        return Stream.concat(sharedOperations(), Stream.of(
+                operation("connect", MemoryClient::connect),
+                operation("deleteUserMemory", client -> client.deleteUserMemory("alice"))));
+    }
+
+    private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {
+        return Arguments.of(name, call);
+    }
+}

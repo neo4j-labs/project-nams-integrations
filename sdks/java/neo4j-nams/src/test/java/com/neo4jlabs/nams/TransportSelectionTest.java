@@ -56,7 +56,7 @@ class TransportSelectionTest {
         var configuration = MemoryClientConfiguration.builder().baseUrl(server.getHttpBaseUrl() + "/v1")
                 .transportMode(TransportMode.BRIDGE).build();
 
-        await(MemoryClient.create(configuration).addMessage(CONVERSATION, NewMessage.user("hello")));
+        await(MemoryClient.create(configuration).shortTerm().addMessage(CONVERSATION, NewMessage.user("hello")));
 
         assertThat(configuration.transportMode()).isEqualTo(TransportMode.BRIDGE);
         verify(postRequestedFor(urlEqualTo("/v1/add_message")));
@@ -68,7 +68,7 @@ class TransportSelectionTest {
         var configuration = MemoryClientConfiguration.builder().baseUrl(server.getHttpBaseUrl())
                 .apiKey("key").transportMode(TransportMode.REST).build();
 
-        await(MemoryClient.create(configuration).addMessage(CONVERSATION, NewMessage.user("hello")));
+        await(MemoryClient.create(configuration).shortTerm().addMessage(CONVERSATION, NewMessage.user("hello")));
 
         assertThat(configuration.transportMode()).isEqualTo(TransportMode.REST);
         verify(postRequestedFor(urlEqualTo("/conversations/" + CONVERSATION + "/messages")));
@@ -79,9 +79,9 @@ class TransportSelectionTest {
         stubFor(post(urlEqualTo("/add_message")).willReturn(okJson(MESSAGE)));
 
         await(MemoryClient.create(MemoryClientConfiguration.builder().baseUrl(server.getHttpBaseUrl())
-                .apiKey("bridge-key").build()).addMessage(CONVERSATION, NewMessage.user("hello")));
+                .apiKey("bridge-key").build()).shortTerm().addMessage(CONVERSATION, NewMessage.user("hello")));
         await(MemoryClient.create(MemoryClientConfiguration.builder().baseUrl(server.getHttpBaseUrl())
-                .build()).addMessage(CONVERSATION, NewMessage.user("hello")));
+                .build()).shortTerm().addMessage(CONVERSATION, NewMessage.user("hello")));
 
         verify(1, postRequestedFor(urlEqualTo("/add_message"))
                 .withHeader("Authorization", equalTo("Bearer bridge-key")));

@@ -96,7 +96,7 @@ class JsonCodecSelectionTest {
     }
 
     private static void assertReadAndWrite(MemoryClient client, UUID id) {
-        var conversation = await(client.getConversation(id));
+        var conversation = await(client.shortTerm().getConversationMetadata(id));
         var message = await(conversation.addMessage(NewMessage.user("zażółć")));
         assertThat(conversation.id()).isEqualTo(id);
         assertThat(message.role()).isEqualTo(MessageRole.USER);

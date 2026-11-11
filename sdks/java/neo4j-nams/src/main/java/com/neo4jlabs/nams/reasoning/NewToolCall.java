@@ -4,19 +4,34 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 
+/**
+ * Tool Call recording input.
+ *
+ * @param error the tool's error message, or null
+ */
 public record NewToolCall(
         String toolName,
         String input,
         String output,
         ToolCallStatus status,
-        Duration duration) {
+        Duration duration,
+        String error) {
+    public NewToolCall(String toolName, String input, String output, ToolCallStatus status, Duration duration) {
+        this(toolName, input, output, status, duration, null);
+    }
+
     private NewToolCall(Builder builder) {
         this(
                 builder.toolName,
                 builder.input,
                 builder.output,
                 builder.status,
-                builder.duration);
+                builder.duration,
+                builder.error);
+    }
+
+    public Optional<String> getError() {
+        return Optional.ofNullable(error);
     }
 
     public Optional<String> getOutput() {
@@ -37,6 +52,7 @@ public record NewToolCall(
         private String output;
         private ToolCallStatus status = ToolCallStatus.SUCCESS;
         private Duration duration;
+        private String error;
 
         private Builder(String toolName, String input) {
             this.toolName = toolName;
@@ -55,6 +71,11 @@ public record NewToolCall(
 
         public Builder duration(Duration duration) {
             this.duration = duration;
+            return this;
+        }
+
+        public Builder error(String error) {
+            this.error = error;
             return this;
         }
 

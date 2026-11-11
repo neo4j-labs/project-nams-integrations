@@ -74,7 +74,7 @@ class NamsChatMemoryTest {
             configuration.setWaitTimeout(Duration.ofSeconds(1));
             var client = MemoryClient.create(MemoryClientConfiguration.builder()
             .baseUrl(nams.url()).apiKey("test-key").build());
-            var conversation = MemoryClient.await(client.createConversation(
+            var conversation = MemoryClient.await(client.shortTerm().createConversation(
                 new CreateConversation(null, Map.of("title", "Save Zermatt"))),
                 configuration.getWaitTimeout());
             var memory = new NamsChatMemory(conversation, configuration);
@@ -445,7 +445,7 @@ class NamsChatMemoryTest {
             assertEquals(404, assertThrows(MemoryServiceException.class, fixture.memory::messages).statusCode());
             assertEquals(404, assertThrows(MemoryServiceException.class,
                 () -> fixture.memory.add(UserMessage.from("Continue"))).statusCode());
-            MemoryClient.await(fixture.client.createConversation(new CreateConversation(null, Map.of("title", "Recreated"))), fixture.configuration.getWaitTimeout());
+            MemoryClient.await(fixture.client.shortTerm().createConversation(new CreateConversation(null, Map.of("title", "Recreated"))), fixture.configuration.getWaitTimeout());
             assertEquals(List.of(SystemMessage.from("current prompt")), fixture.memory.messages());
         }
     }
@@ -626,7 +626,7 @@ class NamsChatMemoryTest {
             fixture.nams.observations.add(Map.of("id", UUID.randomUUID().toString(), "content", "Main only"));
             var id = UUID.randomUUID();
             fixture.nams.seedEmptyConversation(id.toString());
-            var empty = MemoryClient.await(fixture.client.getConversation(id), fixture.configuration.getWaitTimeout());
+            var empty = MemoryClient.await(fixture.client.shortTerm().getConversationMetadata(id), fixture.configuration.getWaitTimeout());
             assertTrue(MemoryClient.await(empty.context(), fixture.configuration.getWaitTimeout()).observations().isEmpty());
             MemoryClient.await(empty.delete(), fixture.configuration.getWaitTimeout());
             assertEquals(404, assertThrows(MemoryServiceException.class,
@@ -651,7 +651,7 @@ class NamsChatMemoryTest {
 
         Fixture() throws Exception {
             configuration.setWaitTimeout(Duration.ofSeconds(1));
-            conversation = MemoryClient.await(client.createConversation(new CreateConversation(null, Map.of("title", "Save Zermatt"))), configuration.getWaitTimeout());
+            conversation = MemoryClient.await(client.shortTerm().createConversation(new CreateConversation(null, Map.of("title", "Save Zermatt"))), configuration.getWaitTimeout());
             memory = new NamsChatMemory(conversation, configuration);
         }
 

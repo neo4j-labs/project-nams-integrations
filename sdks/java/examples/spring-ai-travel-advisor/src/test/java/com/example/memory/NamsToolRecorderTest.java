@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -29,9 +30,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.conversation.Conversation;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
-import com.neo4jlabs.nams.reasoning.ReasoningStep;
+import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import org.slf4j.LoggerFactory;
 
@@ -129,7 +130,7 @@ class NamsToolRecorderTest {
         }
     }
     @Test void synchronousChildDispatchFailurePreservesSibling() throws Exception {
-        var step = mock(ReasoningStep.class); var batch = attempts();
+        var step = mock(AgentStep.class); var batch = attempts();
         when(step.recordToolCall(batch.get(0))).thenThrow(new IllegalStateException("dispatch"));
         when(step.recordToolCall(batch.get(1))).thenReturn(CompletableFuture.completedFuture(null));
         var recorder = mockedRecorder(step);
@@ -138,16 +139,16 @@ class NamsToolRecorderTest {
     }
     @ParameterizedTest @ValueSource(booleans = {true, false})
     void synchronousParentDispatchFailureStartsNoChildren(boolean lookup) throws Exception {
-        var client = mock(MemoryClient.class); var conversation = mock(Conversation.class);
+        var client = mock(MemoryClient.class, RETURNS_DEEP_STUBS); var conversation = mock(Conversation.class);
         var failure = new IllegalStateException("dispatch");
-        if (lookup) when(client.getConversation(any(UUID.class))).thenThrow(failure);
+        if (lookup) when(client.shortTerm().getConversationMetadata(any(UUID.class))).thenThrow(failure);
         else {
-            when(client.getConversation(any(UUID.class))).thenReturn(CompletableFuture.completedFuture(conversation));
-            when(conversation.recordStep(any(NewReasoningStep.class))).thenThrow(failure);
+            when(client.shortTerm().getConversationMetadata(any(UUID.class))).thenReturn(CompletableFuture.completedFuture(conversation));
+            when(conversation.recordStep(any(NewAgentStep.class))).thenThrow(failure);
         }
         var recorder = new NamsToolRecorder(client, NORMAL);
         assertThrows(ExecutionException.class, () -> recorder.record(UUID.randomUUID().toString(), attempts()).get(5, TimeUnit.SECONDS));
-        verify(conversation, times(lookup ? 0 : 1)).recordStep(any(NewReasoningStep.class));
+        verify(conversation, times(lookup ? 0 : 1)).recordStep(any(NewAgentStep.class));
     }
     @Test void nullBatchAndNullAttemptFailThroughCompletion() throws Exception {
         try (var stub = new MemoryServiceStub()) {
@@ -159,14 +160,14 @@ class NamsToolRecorderTest {
             assertEquals(before, stub.requests().size());
         }
     }
-    private NamsToolRecorder mockedRecorder(ReasoningStep step) {
-        var client = mock(MemoryClient.class); var conversation = mock(Conversation.class);
-        when(client.getConversation(any(UUID.class))).thenReturn(CompletableFuture.completedFuture(conversation));
-        when(conversation.recordStep(any(NewReasoningStep.class))).thenReturn(CompletableFuture.completedFuture(step));
+    private NamsToolRecorder mockedRecorder(AgentStep step) {
+        var client = mock(MemoryClient.class, RETURNS_DEEP_STUBS); var conversation = mock(Conversation.class);
+        when(client.shortTerm().getConversationMetadata(any(UUID.class))).thenReturn(CompletableFuture.completedFuture(conversation));
+        when(conversation.recordStep(any(NewAgentStep.class))).thenReturn(CompletableFuture.completedFuture(step));
         return new NamsToolRecorder(client, NORMAL);
     }
     @Test void recordingErrorsDoNotLogContent() throws Exception {
-        var step = mock(ReasoningStep.class);
+        var step = mock(AgentStep.class);
         var attempt = new NewToolCall("probe", "sensitive-input", "sensitive-output", ToolCallStatus.ERROR, Duration.ZERO);
         when(step.recordToolCall(attempt)).thenThrow(new IllegalStateException("sensitive-exception-message"));
         Logger logger = (Logger) LoggerFactory.getLogger(NamsToolRecorder.class);

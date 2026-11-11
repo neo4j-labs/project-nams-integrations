@@ -28,7 +28,7 @@ class ReadEnvelopeTest {
     void listConversationsRejectsMissingOrNullArray(String body, WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20")).willReturn(okJson(body)));
 
-        assertDecodingFailure(client(server).listConversations(new ListConversations(20)));
+        assertDecodingFailure(client(server).shortTerm().listConversations(new ListConversations(20)));
     }
 
     @ParameterizedTest
@@ -80,7 +80,7 @@ class ReadEnvelopeTest {
                 ]}
                 """)));
 
-        assertThat(await(client(server).listConversations(new ListConversations(20))))
+        assertThat(await(client(server).shortTerm().listConversations(new ListConversations(20))))
                 .extracting(Conversation::id)
                 .containsExactly(
                         UUID.fromString("00000000-0000-0000-0000-000000000003"),
@@ -89,7 +89,7 @@ class ReadEnvelopeTest {
 
     private static CompletableFuture<? extends List<?>> read(String read, WireMockRuntimeInfo server) {
         if (read.equals("conversations")) {
-            return client(server).listConversations(new ListConversations(20));
+            return client(server).shortTerm().listConversations(new ListConversations(20));
         }
         var conversation = conversation(server);
         return read.equals("limitedMessages") ? conversation.messages(20) : conversation.messages();

@@ -20,9 +20,9 @@ import java.util.stream.Collectors;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.conversation.NewMessage;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
-import com.neo4jlabs.nams.reasoning.ReasoningStep;
+import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import static com.neo4jlabs.nams.MemoryClient.await;
 
@@ -35,7 +35,7 @@ public final class NamsChatMemory implements ChatMemory {
     private final Set<UUID> turnTextIds = new HashSet<>();
     private final Map<String, RecordedToolRequest> toolRequests = new HashMap<>();
 
-    private record RecordedToolRequest(ReasoningStep step, ToolExecutionRequest request) {}
+    private record RecordedToolRequest(AgentStep step, ToolExecutionRequest request) {}
 
     public NamsChatMemory(Conversation conversation, NamsMemoryConfiguration configuration) {
         this.conversation = conversation;
@@ -118,7 +118,7 @@ public final class NamsChatMemory implements ChatMemory {
         }
         String action = "Call tools: " + ai.toolExecutionRequests().stream()
             .map(ToolExecutionRequest::name).collect(Collectors.joining(", "));
-        var step = await(conversation.recordStep(new NewReasoningStep(
+        var step = await(conversation.recordStep(new NewAgentStep(
             "Assistant requested tool execution", action)), waitTimeout);
         for (ToolExecutionRequest request : ai.toolExecutionRequests()) {
             toolRequests.put(request.id(), new RecordedToolRequest(step, request));

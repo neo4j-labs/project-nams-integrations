@@ -26,14 +26,14 @@ public final class NamsConversationHistory {
     }
     public Conversation create(String firstUserMessage) {
         if (firstUserMessage == null || firstUserMessage.isBlank()) throw new IllegalArgumentException("First user message cannot be blank");
-        return MemoryClient.await(client.createConversation(new CreateConversation(null,
+        return MemoryClient.await(client.shortTerm().createConversation(new CreateConversation(null,
                 Map.of("title", truncate(firstUserMessage.trim(), 80)))), timeout);
     }
     public Conversation require(UUID id) {
-        return MemoryClient.await(client.getConversation(id), timeout);
+        return MemoryClient.await(client.shortTerm().getConversationMetadata(id), timeout);
     }
     public List<ConversationSummary> list() {
-        return MemoryClient.await(client.listConversations(new ListConversations(50)), timeout).stream()
+        return MemoryClient.await(client.shortTerm().listConversations(new ListConversations(50)), timeout).stream()
                 .map(conversation -> new ConversationSummary(conversation.id().toString(), title(conversation),
                         conversation.firstMessageSnippet().filter(text -> !text.isBlank())
                                 .map(text -> truncate(text.replaceAll("\\s+", " ").trim(), 96)).orElse("No messages yet"),

@@ -114,12 +114,11 @@ class ToolCallBridgeTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"Connection refused", ""})
-    void reportsTheErrorFieldAsAClientGapBeforeWriting(String error) throws Exception {
-        var response = bridge.call("record_tool_call", input().put("error", error).toString());
-        assertThat(response.statusCode()).isEqualTo(501);
-        assertThat(JSON.readTree(response.body()).get("error").asString())
-                .isEqualTo("client gap: Java tool calls have no error field");
-        assertThat(reference.requestCount()).isZero();
+    void passesTheErrorThroughTheJavaClient(String error) throws Exception {
+        var response = bridge.call("record_tool_call", input().put("status", "error").put("error", error).toString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(request().get("error").asString()).isEqualTo(error);
+        assertThat(JSON.readTree(response.body()).get("error").asString()).isEqualTo(error);
     }
 
     @ParameterizedTest

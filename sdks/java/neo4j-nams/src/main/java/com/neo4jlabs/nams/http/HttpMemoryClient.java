@@ -2,34 +2,37 @@ package com.neo4jlabs.nams.http;
 
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
-import com.neo4jlabs.nams.conversation.*;
-import com.neo4jlabs.nams.entity.Entity;
-import com.neo4jlabs.nams.entity.EntitySearch;
-import com.neo4jlabs.nams.reasoning.*;
+import com.neo4jlabs.nams.auth.AuthClient;
+import com.neo4jlabs.nams.conversation.ShortTermMemory;
+import com.neo4jlabs.nams.entity.LongTermMemory;
+import com.neo4jlabs.nams.query.QueryConsole;
+import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 
 import java.net.URI;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.*;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
 
 /**
  * HTTP memory operations. Internal implementation and not part of the
  * {@link HttpTransport} SPI; use MemoryClient factories.
  */
 public final class HttpMemoryClient implements MemoryClient {
-    private final URI endpoint;
-    private final String apiKey;
-    private final JsonExchange exchange;
-    private final ClientLogging logging;
+    private final RestCalls rest;
+    private final ShortTermMemory shortTerm;
+    private final LongTermMemory longTerm;
+    private final ReasoningMemory reasoning;
+    private final QueryConsole query;
+    private final AuthClient auth;
 
     HttpMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
-        this.endpoint = endpoint;
-        this.apiKey = apiKey;
-        this.exchange = new JsonExchange(transport, jsonCodec);
-        this.logging = logging;
+        this.rest = new RestCalls(endpoint, apiKey, transport, jsonCodec, logging);
+        this.shortTerm = new RestShortTermMemory(this, rest);
+        this.longTerm = new RestLongTermMemory(this, rest);
+        this.reasoning = new RestReasoningMemory(this, rest);
+        this.query = new RestQueryConsole(rest);
+        this.auth = new RestAuthClient(rest);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
 
@@ -40,157 +43,45 @@ public final class HttpMemoryClient implements MemoryClient {
     }
 
     @Override
-    public CompletableFuture<Conversation> createConversation(CreateConversation request) {
-        var body = new CreateConversationRequest(
-                request.userId(), request.metadata().isEmpty() ? null : request.metadata());
-        return post(
-                "createConversation",
-                "/conversations", Map.of(),
-                body,
-                ConversationResponse.class,
-                this::conversation);
+    public ShortTermMemory shortTerm() {
+        return shortTerm;
     }
 
     @Override
-    public CompletableFuture<List<Conversation>> listConversations(ListConversations request) {
-        var path = request.getUserId().isPresent()
-                ? "/conversations?limit={limit}&userId={userId}" : "/conversations?limit={limit}";
-        Map<String, Object> variables = request.getUserId().isPresent()
-                ? Map.of("limit", request.limit(), "userId", request.userId()) : Map.of("limit", request.limit());
-        return get(
-                "listConversations",
-                path, variables,
-                ConversationsResponse.class,
-                response -> Objects.requireNonNull(
-                                response.conversations(), "conversations array is required")
-                        .stream()
-                        .map(this::conversation)
-                        .toList());
+    public LongTermMemory longTerm() {
+        return longTerm;
     }
 
     @Override
-    public CompletableFuture<Conversation> getConversation(UUID conversationId) {
-        return get(
-                "getConversation",
-                "/conversations/{conversationId}", Map.of("conversationId", conversationId),
-                ConversationResponse.class,
-                this::conversation);
+    public ReasoningMemory reasoning() {
+        return reasoning;
     }
 
     @Override
-    public CompletableFuture<List<Entity>> searchEntities(EntitySearch search) {
-        var body = new SearchEntitiesRequest(search.query(), search.limit(), search.type());
-        return post(
-                "searchEntities",
-                "/entities/search", Map.of(),
-                body,
-                EntitiesResponse.class,
-                response -> nullToEmpty(response.entities()).stream()
-                        .map(entity -> Objects.requireNonNull(entity, "entity"))
-                        .toList());
+    public QueryConsole query() {
+        return query;
     }
 
     @Override
-    public CompletableFuture<Message> addMessage(UUID conversationId, NewMessage message) {
-        return post(
-                "addMessage",
-                "/conversations/{conversationId}/messages", Map.of("conversationId", conversationId),
-                new AddMessageRequest(message),
-                Message.class,
-                response -> response);
+    public AuthClient auth() {
+        return auth;
     }
 
     @Override
-    public CompletableFuture<List<Message>> addMessages(
-            UUID conversationId, List<NewMessage> messages) {
-        var snapshot = messages.stream().map(AddMessageRequest::new).toList();
-        return post(
-                "addMessages",
-                "/conversations/{conversationId}/messages/bulk", Map.of("conversationId", conversationId),
-                new AddMessagesRequest(snapshot),
-                MessagesResponse.class,
-                response -> List.copyOf(nullToEmpty(response.messages())));
+    public CompletableFuture<Void> connect() {
+        return rest.probe("connect", "/conversations?limit={limit}", Map.of("limit", 1),
+                status -> status == 401 || status == 403 || status >= 500);
     }
 
     @Override
-    public CompletableFuture<List<Message>> messages(UUID conversationId) {
-        return readMessages("/conversations/{conversationId}/messages", Map.of("conversationId", conversationId));
+    public CompletableFuture<Void> close() {
+        return rest.noOp("close");
     }
 
+    /** The hosted service has no workspace-wide delete. */
     @Override
-    public CompletableFuture<List<Message>> messages(UUID conversationId, int limit) {
-        if (limit < 1 || limit > 200) {
-            throw new IllegalArgumentException("limit must be between 1 and 200");
-        }
-        return readMessages("/conversations/{conversationId}/messages?limit={limit}",
-                Map.of("conversationId", conversationId, "limit", limit));
-    }
-
-    private CompletableFuture<List<Message>> readMessages(String path, Map<String, Object> variables) {
-        return get("messages", path, variables, MessagesResponse.class,
-                response -> List.copyOf(Objects.requireNonNull(
-                        response.messages(), "messages array is required")));
-    }
-
-    @Override
-    public CompletableFuture<ConversationContext> context(UUID conversationId) {
-        return get(
-                "context",
-                "/conversations/{conversationId}/context", Map.of("conversationId", conversationId),
-                ConversationContext.class,
-                response -> response);
-    }
-
-    @Override
-    public CompletableFuture<ReasoningStep> recordStep(
-            UUID conversationId, NewReasoningStep step) {
-        var body = new RecordStepRequest(
-                conversationId, step.reasoning(), step.actionTaken(), step.result());
-        return post(
-                "recordStep",
-                "/reasoning/steps", Map.of(),
-                body,
-                RecordReasoningStepResponse.class,
-                this::recordedReasoningStep);
-    }
-
-    @Override
-    public CompletableFuture<ToolCall> recordToolCall(UUID stepId, NewToolCall call) {
-        var body = new RecordToolCallRequest(
-                stepId, call.toolName(), call.input(), call.status(), call.output(),
-                call.duration() == null ? null : call.duration().toMillis());
-        return post(
-                "recordToolCall",
-                "/reasoning/tool-calls", Map.of(),
-                body,
-                RecordToolCallResponse.class,
-                response -> new ToolCall(
-                        response.id(),
-                        response.stepId(),
-                        response.toolName(),
-                        call.input(),
-                        call.output(),
-                        response.status(),
-                        call.duration(),
-                        null));
-    }
-
-    @Override
-    public CompletableFuture<ReasoningTrace> trace(UUID conversationId) {
-        return get(
-                "trace",
-                "/reasoning/trace/{conversationId}", Map.of("conversationId", conversationId),
-                ReasoningTraceResponse.class,
-                response -> reasoningTrace(conversationId, response));
-    }
-
-    @Override
-    public CompletableFuture<ReasoningStepExplanation> explainReasoningStep(UUID stepId) {
-        return get(
-                "explainReasoningStep",
-                "/reasoning/explain/{stepId}", Map.of("stepId", stepId),
-                ReasoningStepExplanationResponse.class,
-                this::reasoningStepExplanation);
+    public CompletableFuture<Void> clearAllData() {
+        return rest.noOp("clearAllData");
     }
 
     @Override
@@ -199,218 +90,16 @@ public final class HttpMemoryClient implements MemoryClient {
         if (userId.isBlank()) {
             throw new IllegalArgumentException("userId must not be blank");
         }
-        var operation = "deleteUserMemory";
-        return logging.call(operation, log -> {
-            var call = HttpCall.delete(uriTemplate("/memory?userId={userId}"),
-                    Map.of("userId", userId), headers());
-            return exchange.send(operation, call, UserMemoryDeletionResponse.class,
-                    response -> {
-                        var complete = switch (Objects.requireNonNull(response.status(), "status is required")) {
-                            case "deleted" -> true;
-                            case "incomplete" -> false;
-                            default -> throw new IllegalArgumentException("unknown deletion status");
-                        };
-                        return new UserMemoryDeletion(response.userId(), complete);
-                    }, log);
-        });
-    }
-
-    @Override
-    public CompletableFuture<Void> deleteConversation(UUID conversationId) {
-        var operation = "deleteConversation";
-        return logging.call(operation, log -> {
-            var call = HttpCall.delete(uriTemplate("/conversations/{conversationId}"),
-                    Map.of("conversationId", conversationId), headers());
-            return exchange.send(operation, call, null, ignored -> null, log);
-        });
-    }
-
-    private <W, T> CompletableFuture<T> get(
-            String operation, String path, Map<String, Object> variables, Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> exchange.send(
-                operation, HttpCall.get(uriTemplate(path), variables, headers()), wireType, transform, log));
-    }
-
-    private <W, T> CompletableFuture<T> post(
-            String operation, String path, Map<String, Object> variables, Object wireRequest,
-            Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> exchange.post(
-                operation, uriTemplate(path), variables, headers(), () -> wireRequest, wireType, transform, log));
-    }
-
-    private String uriTemplate(String path) {
-        return endpoint.toString().replaceAll("/+$", "") + path;
-    }
-
-    private Map<String, String> headers() {
-        var headers = new LinkedHashMap<String, String>();
-        headers.put("Authorization", "Bearer " + apiKey);
-        headers.put("Accept", "application/json");
-        headers.put("Content-Type", "application/json");
-        return headers;
-    }
-
-    private Conversation conversation(ConversationResponse response) {
-        return new Conversation(this, response.id(), response.userId(), response.metadata(),
-                instant(response.createdAt()), instant(response.updatedAt()), response.title(),
-                response.firstMessageSnippet(), response.messageCount());
-    }
-
-    private ReasoningStep recordedReasoningStep(RecordReasoningStepResponse response) {
-        return new ReasoningStep(
-                this,
-                response.id(),
-                response.conversationId(),
-                response.reasoning(),
-                response.actionTaken(),
-                response.result(),
-                null);
-    }
-
-    private ReasoningTrace reasoningTrace(
-            UUID requestedConversationId, ReasoningTraceResponse response) {
-        var conversationId = response.conversationId() == null
-                ? requestedConversationId
-                : response.conversationId();
-        var steps = nullToEmpty(response.steps()).stream()
-                .map(step -> new ReasoningStep(
-                        this,
-                        step.id(),
-                        conversationId,
-                        step.reasoning(),
-                        step.actionTaken(),
-                        step.result(),
-                        instant(step.createdAt())))
-                .toList();
-        var toolCalls = nullToEmpty(response.toolCalls()).stream()
-                .map(this::toolCall)
-                .toList();
-        return new ReasoningTrace(conversationId, steps, toolCalls);
-    }
-
-    private ReasoningStepExplanation reasoningStepExplanation(
-            ReasoningStepExplanationResponse response) {
-        var step = new ReasoningStep(
-                this,
-                response.id(),
-                response.conversationId(),
-                response.reasoning(),
-                response.actionTaken(),
-                response.result(),
-                instant(response.createdAt()));
-        var calls = nullToEmpty(response.toolCalls()).stream()
-                .map(this::toolCall)
-                .toList();
-        var entities = nullToEmpty(response.influencedEntities()).stream()
-                .map(entity -> new Entity(
-                        entity.id(), entity.name(), entity.type(), (String) null))
-                .toList();
-        return new ReasoningStepExplanation(step, calls, entities);
-    }
-
-    private ToolCall toolCall(ToolCallResponse response) {
-        return new ToolCall(
-                response.id(),
-                response.stepId(),
-                response.toolName(),
-                response.input(),
-                response.output(),
-                response.status(),
-                response.durationMs() == null
-                        ? null
-                        : Duration.ofMillis(response.durationMs()),
-                instant(response.createdAt()));
-    }
-
-    private static Instant instant(String value) {
-        return value == null || value.isBlank() ? null : Instant.parse(value);
-    }
-
-    private static <T> List<T> nullToEmpty(List<T> values) {
-        return values == null ? List.of() : values;
+        return rest.delete("deleteUserMemory", "/memory?userId={userId}", Map.of("userId", userId),
+                UserMemoryDeletionResponse.class, response -> {
+                    var complete = switch (Objects.requireNonNull(response.status(), "status is required")) {
+                        case "deleted" -> true;
+                        case "incomplete" -> false;
+                        default -> throw new IllegalArgumentException("unknown deletion status");
+                    };
+                    return new UserMemoryDeletion(response.userId(), complete);
+                });
     }
 
     private record UserMemoryDeletionResponse(String userId, String status) {}
-
-    private record CreateConversationRequest(String userId, Map<String, String> metadata) {}
-
-    private record SearchEntitiesRequest(String query, int limit, String type) {}
-
-    private record RecordStepRequest(
-            UUID conversationId, String reasoning, String actionTaken, String result) {}
-
-    private record RecordToolCallRequest(
-            UUID stepId, String toolName, String input, ToolCallStatus status,
-            String output, Long durationMs) {}
-
-    private record ConversationResponse(
-            UUID id, String userId, Map<String, String> metadata,
-            String createdAt, String updatedAt, String title,
-            String firstMessageSnippet, Long messageCount) {}
-
-    private record ConversationsResponse(List<ConversationResponse> conversations) {}
-
-    private record MessagesResponse(List<Message> messages) {}
-
-    private record AddMessageRequest(MessageRole role, String content, Map<String, String> metadata) {
-        AddMessageRequest(NewMessage message) {
-            this(message.role(), message.content(), message.metadata().isEmpty() ? null : message.metadata());
-        }
-    }
-
-    private record AddMessagesRequest(List<AddMessageRequest> messages) {}
-
-    private record EntitiesResponse(
-            List<Entity> entities,
-            String searchType) {}
-
-    private record RecordReasoningStepResponse(
-            UUID id,
-            UUID conversationId,
-            String reasoning,
-            String actionTaken,
-            String result) {}
-
-    private record ReasoningStepResponse(
-            UUID id,
-            String reasoning,
-            String actionTaken,
-            String result,
-            String createdAt) {}
-
-    private record RecordToolCallResponse(
-            UUID id,
-            UUID stepId,
-            String toolName,
-            ToolCallStatus status) {}
-
-    private record ToolCallResponse(
-            UUID id,
-            UUID stepId,
-            String toolName,
-            String input,
-            String output,
-            ToolCallStatus status,
-            Long durationMs,
-            String createdAt) {}
-
-    private record ReasoningTraceResponse(
-            UUID conversationId,
-            List<ReasoningStepResponse> steps,
-            List<ToolCallResponse> toolCalls) {}
-
-    private record InfluencedEntityResponse(
-            UUID id,
-            String name,
-            String type) {}
-
-    private record ReasoningStepExplanationResponse(
-            UUID id,
-            UUID conversationId,
-            String reasoning,
-            String actionTaken,
-            String result,
-            String createdAt,
-            List<ToolCallResponse> toolCalls,
-            List<InfluencedEntityResponse> influencedEntities) {}
 }

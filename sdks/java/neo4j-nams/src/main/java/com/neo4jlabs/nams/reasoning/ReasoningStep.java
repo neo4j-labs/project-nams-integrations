@@ -1,90 +1,51 @@
 package com.neo4jlabs.nams.reasoning;
 
-import com.neo4jlabs.nams.MemoryClient;
-
-import java.time.Instant;
-import java.util.Objects;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
-public final class ReasoningStep {
-    private final MemoryClient client;
-    private final UUID id;
-    private final UUID conversationId;
-    private final String reasoning;
-    private final String actionTaken;
-    private final String result;
-    private final Instant createdAt;
-
-    /**
-     * Binds an existing remote identity and its supplied response details
-     * to a client. Construction performs no remote operation and does not
-     * verify that the remote identity exists.
-     */
-    public ReasoningStep(
-            MemoryClient client,
-            UUID id,
-            UUID conversationId,
-            String reasoning,
-            String actionTaken,
-            String result,
-            Instant createdAt) {
-        this.client = client;
-        this.id = id;
-        this.conversationId = conversationId;
-        this.reasoning = reasoning;
-        this.actionTaken = actionTaken;
-        this.result = result;
-        this.createdAt = createdAt;
+/**
+ * A step of a TCK reasoning trace. Equality is by identity.
+ *
+ * @param id the step's identity
+ * @param traceId the trace it belongs to
+ * @param stepNumber its position in the trace, from 1
+ * @param thought the thought, or null
+ * @param action the action, or null
+ * @param observation the observation, or null
+ * @param toolCalls an immutable list of its Tool Calls
+ */
+public record ReasoningStep(
+        UUID id,
+        UUID traceId,
+        int stepNumber,
+        String thought,
+        String action,
+        String observation,
+        List<ToolCall> toolCalls) {
+    public ReasoningStep {
+        toolCalls = toolCalls == null ? List.of() : List.copyOf(toolCalls);
     }
 
-    public UUID id() {
-        return id;
+    public Optional<String> getThought() {
+        return Optional.ofNullable(thought);
     }
 
-    public UUID conversationId() {
-        return conversationId;
+    public Optional<String> getAction() {
+        return Optional.ofNullable(action);
     }
 
-    public String reasoning() {
-        return reasoning;
-    }
-
-    public String actionTaken() {
-        return actionTaken;
-    }
-
-    public Optional<String> result() {
-        return Optional.ofNullable(result);
-    }
-
-    public Optional<Instant> createdAt() {
-        return Optional.ofNullable(createdAt);
-    }
-
-    /**
-     * @see MemoryClient#recordToolCall(UUID, NewToolCall)
-     */
-    public CompletableFuture<ToolCall> recordToolCall(NewToolCall call) {
-        return client.recordToolCall(id, call);
-    }
-
-    /**
-     * @see MemoryClient#explainReasoningStep(UUID)
-     */
-    public CompletableFuture<ReasoningStepExplanation> explanation() {
-        return client.explainReasoningStep(id);
+    public Optional<String> getObservation() {
+        return Optional.ofNullable(observation);
     }
 
     @Override
     public boolean equals(Object other) {
-        return this == other
-                || other instanceof ReasoningStep that && Objects.equals(id, that.id);
+        return this == other || other instanceof ReasoningStep that && java.util.Objects.equals(id, that.id);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hashCode(id);
+        return java.util.Objects.hashCode(id);
     }
 }

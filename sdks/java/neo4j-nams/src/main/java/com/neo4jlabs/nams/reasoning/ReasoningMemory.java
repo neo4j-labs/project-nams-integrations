@@ -1,0 +1,187 @@
+package com.neo4jlabs.nams.reasoning;
+
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.exception.MemoryClientException;
+import com.neo4jlabs.nams.exception.NotSupportedException;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Reasoning memory: TCK reasoning traces, the hosted service's Agent Steps, Tool
+ * Calls, and provenance. Obtained from {@link MemoryClient#reasoning()}; the
+ * operations follow the shared contract that {@link MemoryClient} documents.
+ */
+public interface ReasoningMemory {
+    /**
+     * Starts a TCK reasoning trace for a task in a Session. The hosted REST API has no
+     * route for this yet, so on REST the future fails with {@link NotSupportedException}.
+     *
+     * @param sessionId the Session the trace belongs to
+     * @param task the task
+     * @return a future containing the started trace
+     */
+    CompletableFuture<ReasoningTrace> startTrace(UUID sessionId, String task);
+
+    /**
+     * Adds a step to a TCK reasoning trace. On REST the future fails with
+     * {@link NotSupportedException}.
+     *
+     * @param traceId the trace
+     * @param step the optional thought, action, and observation
+     * @return a future containing the added step
+     */
+    CompletableFuture<ReasoningStep> addStep(UUID traceId, NewReasoningStep step);
+
+    /**
+     * Completes a TCK reasoning trace without an outcome.
+     * Delegates to {@link #completeTrace(UUID, TraceCompletion)}.
+     *
+     * @param traceId the trace
+     * @return a future containing the completed trace
+     */
+    default CompletableFuture<ReasoningTrace> completeTrace(UUID traceId) {
+        return completeTrace(traceId, new TraceCompletion(null, null));
+    }
+
+    /**
+     * Completes a TCK reasoning trace. On REST the future fails with {@link NotSupportedException}.
+     *
+     * @param traceId the trace
+     * @param completion the optional outcome and success
+     * @return a future containing the completed trace
+     */
+    CompletableFuture<ReasoningTrace> completeTrace(UUID traceId, TraceCompletion completion);
+
+    /**
+     * Reads a TCK reasoning trace with its steps and their Tool Calls. On REST the
+     * future fails with {@link NotSupportedException}.
+     *
+     * @param traceId the trace
+     * @return a future containing the trace, or empty when there is none
+     */
+    CompletableFuture<Optional<ReasoningTrace>> getTraceWithSteps(UUID traceId);
+
+    /**
+     * Lists up to 100 TCK reasoning traces of every Session.
+     * Delegates to {@link #listTraces(ListTraces)}.
+     *
+     * @return a future containing an immutable list of traces
+     */
+    default CompletableFuture<List<ReasoningTrace>> listTraces() {
+        return listTraces(new ListTraces());
+    }
+
+    /**
+     * Lists TCK reasoning traces, optionally of one Session. On REST the future fails
+     * with {@link NotSupportedException}.
+     *
+     * @param request the optional Session and the limit
+     * @return a future containing an immutable list of traces
+     */
+    CompletableFuture<List<ReasoningTrace>> listTraces(ListTraces request);
+
+    /**
+     * Reads the usage statistics of every tool. Delegates to {@link #getToolStats(String)}.
+     *
+     * @return a future containing an immutable list of statistics
+     */
+    default CompletableFuture<List<ToolStats>> getToolStats() {
+        return getToolStats(null);
+    }
+
+    /**
+     * Reads tool usage statistics. On REST the future fails with {@link NotSupportedException}.
+     *
+     * @param toolName the tool, or null for every tool
+     * @return a future containing an immutable list of statistics
+     */
+    CompletableFuture<List<ToolStats>> getToolStats(String toolName);
+
+    /**
+     * Finds up to 5 successful TCK reasoning traces for tasks like this one.
+     * Delegates to {@link #getSimilarTraces(String, int, boolean)}.
+     *
+     * @param task the task
+     * @return a future containing an immutable list of traces, most similar first
+     */
+    default CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task) {
+        return getSimilarTraces(task, 5, true);
+    }
+
+    /**
+     * Finds TCK reasoning traces for tasks like this one. On REST the future fails with
+     * {@link NotSupportedException}.
+     *
+     * @param task the task
+     * @param limit the maximum number of traces
+     * @param successOnly whether to keep only successful traces
+     * @return a future containing an immutable list of traces, most similar first
+     */
+    CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly);
+
+    /**
+     * Persists an Agent Step in the identified Conversation.
+     * Reasoning, action, and optional result are supplied by the application;
+     * the client does not obtain reasoning from a model or execute the action.
+     *
+     * @param conversationId the Conversation that owns the Agent Step
+     * @param step the reasoning, action, and optional result to record
+     * @return a future containing a live Agent Step bound to the client
+     */
+    CompletableFuture<AgentStep> recordStep(UUID conversationId, NewAgentStep step);
+
+    /**
+     * Lists the Agent Steps of a Conversation, each a live handle bound to the client.
+     *
+     * @param conversationId the Conversation
+     * @return a future containing an immutable list of Agent Steps in service order
+     */
+    CompletableFuture<List<AgentStep>> listSteps(UUID conversationId);
+
+    /**
+     * Records a Tool Call belonging to the identified step.
+     * Input and optional output are opaque strings that REST does not parse
+     * as JSON. The bridge sends them as JSON, so there the input must be a JSON
+     * object and the output JSON, or the future fails with
+     * {@link MemoryClientException} before a request is sent; the returned
+     * payloads are the bridge's JSON, re-encoded. Recording the Tool Call does
+     * not execute the tool.
+     *
+     * @param stepId the step that owns the Tool Call
+     * @param call the tool name, payloads, status, and optional duration and error
+     * @return a future containing the recorded Tool Call snapshot
+     */
+    CompletableFuture<ToolCall> recordToolCall(UUID stepId, NewToolCall call);
+
+    /**
+     * Fetches the Conversation Trace: the Agent Steps and Tool Calls of a Conversation.
+     * Step and Tool Call collections are immutable snapshots in service
+     * order. Every included Agent Step remains a live handle bound to the client.
+     *
+     * @param conversationId the Conversation whose trace is required
+     * @return a future containing the Conversation Trace
+     */
+    CompletableFuture<ConversationTrace> getTraceByConversation(UUID conversationId);
+
+    /**
+     * Fetches an Agent Step Explanation containing the step, its recorded
+     * Tool Calls, and influenced Entities. Returned collections are immutable
+     * snapshots, and the included Agent Step is bound to the client.
+     *
+     * @param stepId the Agent Step to explain
+     * @return a future containing the Agent Step Explanation
+     */
+    CompletableFuture<AgentStepExplanation> explainStep(UUID stepId);
+
+    /**
+     * Reads the Agent Steps that influenced an Entity. The hosted service lists one row
+     * per step and Tool Call, so a step can appear more than once.
+     *
+     * @param entityId the Entity
+     * @return a future containing the Entity's provenance
+     */
+    CompletableFuture<EntityProvenance> getEntityProvenance(UUID entityId);
+}

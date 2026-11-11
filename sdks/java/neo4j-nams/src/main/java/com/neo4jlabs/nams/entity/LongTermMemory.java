@@ -1,0 +1,251 @@
+package com.neo4jlabs.nams.entity;
+
+import com.neo4jlabs.nams.MemoryClient;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Long-term memory: Entities, their relationships and graph, preferences, and facts.
+ * Obtained from {@link MemoryClient#longTerm()}; the operations follow the shared
+ * contract that {@link MemoryClient} documents.
+ */
+public interface LongTermMemory {
+    /**
+     * Searches for Entities with a limit of 10 and no type filter.
+     * Delegates to {@link #searchEntities(EntitySearch)}.
+     *
+     * @param query the search text
+     * @return a future containing an immutable list of matching Entities
+     */
+    default CompletableFuture<List<Entity>> searchEntities(String query) {
+        return searchEntities(new EntitySearch(query));
+    }
+
+    /**
+     * Searches for Entities using the supplied query, limit, and optional
+     * type filter. Entity types are service-provided strings.
+     * Preserves service result order; no matches produce an empty list.
+     *
+     * @param search the query, limit, and optional type filter
+     * @return a future containing an immutable list of matching Entities
+     */
+    CompletableFuture<List<Entity>> searchEntities(EntitySearch search);
+
+    /**
+     * Creates an Entity. The hosted service can resolve the new name to an existing
+     * Entity and merge it there; REST then reads that Entity, or returns the request's
+     * name and lower-cased type under the merged identity when the read finds nothing.
+     *
+     * @param entity the name, type, and optional description
+     * @return a future containing the created or merged Entity
+     */
+    CompletableFuture<Entity> addEntity(NewEntity entity);
+
+    /**
+     * Finds the Entity that best matches a name. On REST the service resolves the name
+     * as its entity resolution does: case, punctuation, and corporate suffixes are ignored.
+     *
+     * @param name the name to look up
+     * @return a future containing the best match, or empty when nothing matches
+     */
+    CompletableFuture<Optional<Entity>> getEntityByName(String name);
+
+    /**
+     * Lists Entities of every type with the service's default limit.
+     * Delegates to {@link #listEntities(ListEntities)}.
+     *
+     * @return a future containing an immutable list of Entities in service order
+     */
+    default CompletableFuture<List<Entity>> listEntities() {
+        return listEntities(new ListEntities());
+    }
+
+    /**
+     * Lists Entities, optionally of one type.
+     *
+     * @param request the optional type and limit
+     * @return a future containing an immutable list of Entities in service order
+     */
+    CompletableFuture<List<Entity>> listEntities(ListEntities request);
+
+    /**
+     * Fetches one Entity with its relationships.
+     *
+     * @param entityId the Entity to fetch
+     * @return a future containing the Entity
+     */
+    CompletableFuture<Entity> getEntity(UUID entityId);
+
+    /**
+     * Deletes an Entity and its relationships.
+     *
+     * @param entityId the Entity to delete
+     * @return a future that completes with null when deletion succeeds
+     */
+    CompletableFuture<Void> deleteEntity(UUID entityId);
+
+    /**
+     * Changes an Entity's name or description and reads it back; the bridge reads
+     * the Entity again when its answer is not one. The hosted route is a PUT, which
+     * the HTTP transport seam does not send, so on REST the future fails with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException}.
+     *
+     * @param entityId the Entity to change
+     * @param update the new name or description
+     * @return a future containing the updated Entity
+     */
+    CompletableFuture<Entity> updateEntity(UUID entityId, EntityUpdate update);
+
+    /**
+     * Scores an Entity from 0 to 1 and marks whether a person confirmed it. The
+     * hosted route is a PUT, which the HTTP transport seam does not send, so on
+     * REST the future fails with {@link com.neo4jlabs.nams.exception.NotSupportedException}.
+     *
+     * @param entityId the Entity to score
+     * @param userScore the score, from 0 to 1
+     * @param confirmed whether a person confirmed the Entity
+     * @return a future containing whether the feedback was stored
+     */
+    CompletableFuture<EntityFeedbackResult> setEntityFeedback(UUID entityId, double userScore, boolean confirmed);
+
+    /**
+     * Reads every mention of an Entity across Conversations.
+     *
+     * @param entityId the Entity
+     * @return a future containing the Entity's mentions
+     */
+    CompletableFuture<EntityHistory> getEntityHistory(UUID entityId);
+
+    /**
+     * Merges one Entity into another; the service links them so the merge can be traced.
+     *
+     * @param sourceId the Entity to merge away
+     * @param targetId the Entity that remains
+     * @return a future containing the merge outcome
+     */
+    CompletableFuture<EntityMergeResult> mergeEntities(UUID sourceId, UUID targetId);
+
+    /**
+     * Reads Entities and the relationships among them.
+     *
+     * @return a future containing the graph
+     */
+    CompletableFuture<EntityGraph> getEntityGraph();
+
+    /**
+     * Relates two Entities with a type and no properties.
+     *
+     * @param sourceId the Entity the relationship starts at
+     * @param targetId the Entity the relationship ends at
+     * @param relationshipType the relationship type
+     * @return a future containing the relationship
+     */
+    default CompletableFuture<Relationship> addRelationship(UUID sourceId, UUID targetId, String relationshipType) {
+        return addRelationship(sourceId, targetId, relationshipType, Map.of());
+    }
+
+    /**
+     * Relates two Entities with a type and properties. Both transports send the
+     * properties as a JSON object; an empty map sends none.
+     *
+     * @param sourceId the Entity the relationship starts at
+     * @param targetId the Entity the relationship ends at
+     * @param relationshipType the relationship type
+     * @param properties the relationship's properties, as JSON values
+     * @return a future containing the relationship
+     * @throws NullPointerException synchronously when properties is null
+     */
+    CompletableFuture<Relationship> addRelationship(UUID sourceId, UUID targetId, String relationshipType,
+            Map<String, ?> properties);
+
+    /**
+     * Reads the Entities one hop from an Entity, of any relationship type.
+     * Delegates to {@link #getRelatedEntities(UUID, String, int)}.
+     *
+     * @param entityId the Entity to start at
+     * @return a future containing an immutable list of related Entities
+     */
+    default CompletableFuture<List<Entity>> getRelatedEntities(UUID entityId) {
+        return getRelatedEntities(entityId, null, 1);
+    }
+
+    /**
+     * Reads the Entities up to {@code depth} hops from an Entity. The hosted REST API
+     * has no route for this yet, so on REST the future fails with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException}.
+     *
+     * @param entityId the Entity to start at
+     * @param relationshipType the relationship type to follow, or null for every type
+     * @param depth the number of hops
+     * @return a future containing an immutable list of related Entities
+     */
+    CompletableFuture<List<Entity>> getRelatedEntities(UUID entityId, String relationshipType, int depth);
+
+    /**
+     * Merges a duplicate Entity into another and returns the one that remains. The
+     * hosted REST API has no route for this yet, so on REST the future fails with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException}; use
+     * {@link #mergeEntities(UUID, UUID)} there.
+     *
+     * @param sourceId the duplicate to merge away
+     * @param targetId the Entity that remains
+     * @return a future containing the Entity that remains
+     */
+    default CompletableFuture<Entity> mergeDuplicateEntities(UUID sourceId, UUID targetId) {
+        return mergeDuplicateEntities(sourceId, targetId, null);
+    }
+
+    /**
+     * As {@link #mergeDuplicateEntities(UUID, UUID)}, naming the Entity that remains.
+     *
+     * @param sourceId the duplicate to merge away
+     * @param targetId the Entity that remains
+     * @param canonicalName the name of the Entity that remains, or null to keep its name
+     * @return a future containing the Entity that remains
+     */
+    CompletableFuture<Entity> mergeDuplicateEntities(UUID sourceId, UUID targetId, String canonicalName);
+
+    /**
+     * Stores a user preference. The hosted service has no preferences, so on REST
+     * the future fails with {@link com.neo4jlabs.nams.exception.NotSupportedException}.
+     *
+     * @param preference the category, preference, and optional context
+     * @return a future containing the stored preference
+     */
+    CompletableFuture<Preference> addPreference(NewPreference preference);
+
+    /**
+     * Searches preferences in every category with a limit of 10.
+     * Delegates to {@link #searchPreferences(PreferenceSearch)}.
+     *
+     * @param query the search text
+     * @return a future containing an immutable list of matching preferences
+     */
+    default CompletableFuture<List<Preference>> searchPreferences(String query) {
+        return searchPreferences(new PreferenceSearch(query));
+    }
+
+    /**
+     * Searches preferences by similarity. The hosted service has no preferences, so on
+     * REST the future fails with {@link com.neo4jlabs.nams.exception.NotSupportedException}.
+     *
+     * @param search the query, optional category, and limit
+     * @return a future containing an immutable list of matching preferences
+     */
+    CompletableFuture<List<Preference>> searchPreferences(PreferenceSearch search);
+
+    /**
+     * Stores a subject, predicate, and object triple. The hosted service has no facts,
+     * so on REST the future fails with {@link com.neo4jlabs.nams.exception.NotSupportedException}.
+     *
+     * @param subject the fact's subject
+     * @param predicate its predicate
+     * @param object its object
+     * @return a future containing the stored fact
+     */
+    CompletableFuture<Fact> addFact(String subject, String predicate, String object);
+}

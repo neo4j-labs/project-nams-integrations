@@ -6,8 +6,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
-import com.neo4jlabs.nams.reasoning.ReasoningStepExplanation;
-import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
+import com.neo4jlabs.nams.reasoning.ConversationTrace;
 
 import java.net.URI;
 import java.util.List;
@@ -151,8 +151,8 @@ class ClientLoggingTest {
     @Test
     void emptyDomainResultsExposeOnlyExactZeroCounts() throws Exception {
         var values = List.of(List.of(), new ConversationContext(List.of(), List.of(), List.of()),
-                new ReasoningTrace(null, List.of(), List.of()),
-                new ReasoningStepExplanation(null, List.of(), List.of()));
+                new ConversationTrace(null, List.of(), List.of()),
+                new AgentStepExplanation(null, List.of(), List.of()));
         var counts = List.of(" resultCount=0", " reflectionCount=0 observationCount=0 messageCount=0",
                 " stepCount=0 toolCallCount=0", " toolCallCount=0 entityCount=0");
         for (int index = 0; index < values.size(); index++) {

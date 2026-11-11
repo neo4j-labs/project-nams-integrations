@@ -1,8 +1,7 @@
 package com.neo4jlabs.nams.conformance;
 
 import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.conversation.Conversation;
-import com.neo4jlabs.nams.conversation.ListConversations;
+import com.neo4jlabs.nams.conversation.SessionInfo;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,9 +16,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * Used by the serial bridge executor.
  */
 final class Sessions {
-    private static final int PAGE_SIZE = 100;
-    private static final int MAX_CLEAR_PAGES = 100;
-
     private final MemoryClient client;
     private final Map<UUID, String> names = new HashMap<>();
 
@@ -33,34 +29,22 @@ final class Sessions {
         return id;
     }
 
-    /** Lists the bridge's Conversations that belong to Sessions bound by this server, by Session name. */
-    Map<String, Conversation> all(int limit) {
-        var result = new LinkedHashMap<String, Conversation>();
-        for (var conversation : BridgeMethods.await(
-                client.listConversations(new ListConversations(limit)))) {
-            var name = names.get(conversation.id());
-            if (name != null) result.put(name, conversation);
+    /** The name of the Session bound to a Conversation, or the Conversation's UUID when none is. */
+    String name(UUID id) {
+        return names.getOrDefault(id, id.toString());
+    }
+
+    /** Lists the bridge's Sessions that this server bound, by Session name. */
+    Map<String, SessionInfo> all(int limit) {
+        var result = new LinkedHashMap<String, SessionInfo>();
+        for (var session : BridgeMethods.await(client.shortTerm().listSessions(limit))) {
+            var name = names.get(session.sessionId());
+            if (name != null) result.put(name, session);
         }
         return result;
     }
 
-    void clear(String name) {
-        BridgeMethods.await(client.deleteConversation(bind(name)));
-    }
-
-    /** Deletes every Conversation the client lists, a page at a time, until none is left. */
-    void clearAll() {
-        for (int page = 0; page < MAX_CLEAR_PAGES; page++) {
-            var conversations = BridgeMethods.await(
-                    client.listConversations(new ListConversations(PAGE_SIZE)));
-            if (conversations.isEmpty()) {
-                names.clear();
-                return;
-            }
-            for (var conversation : conversations) {
-                BridgeMethods.await(client.deleteConversation(conversation.id()));
-            }
-        }
-        throw new IllegalStateException("clear_all_data still found sessions after " + MAX_CLEAR_PAGES + " pages");
+    void forgetAll() {
+        names.clear();
     }
 }

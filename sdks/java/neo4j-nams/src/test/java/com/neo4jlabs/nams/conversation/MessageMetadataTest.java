@@ -51,7 +51,7 @@ class MessageMetadataTest {
         var request = new NewMessage(USER, "hello", input);
         input.put("source", "changed");
 
-        var message = await(client(server).addMessage(CONVERSATION_ID, request));
+        var message = await(client(server).shortTerm().addMessage(CONVERSATION_ID, request));
 
         verify(postRequestedFor(urlEqualTo(PATH)).withRequestBody(equalToJson("""
                 {"role":"user","content":"hello","metadata":{"source":"test","priority":"high"}}
@@ -81,8 +81,8 @@ class MessageMetadataTest {
         var client = client(server);
         for (var request : List.of(NewMessage.user("hello"), new NewMessage(USER, "hello", null),
                 new NewMessage(USER, "hello", Map.of()))) {
-            assertThat(await(client.addMessage(CONVERSATION_ID, request)).metadata()).isEmpty();
-            assertThat(await(client.addMessages(CONVERSATION_ID, List.of(request))))
+            assertThat(await(client.shortTerm().addMessage(CONVERSATION_ID, request)).metadata()).isEmpty();
+            assertThat(await(client.shortTerm().bulkAddMessages(CONVERSATION_ID, List.of(request))))
                     .singleElement().satisfies(message -> assertThat(message.metadata()).isEmpty());
         }
 
@@ -108,7 +108,7 @@ class MessageMetadataTest {
         stubFor(get(urlPathEqualTo(PATH)).willReturn(okJson(response)));
         var client = client(server);
         var metadata = Map.of("source", "test", "literal", "42", "unicode", "世界");
-        var added = await(client.addMessages(CONVERSATION_ID, List.of(
+        var added = await(client.shortTerm().bulkAddMessages(CONVERSATION_ID, List.of(
                 new NewMessage(USER, "hello", metadata), NewMessage.assistant("hi"))));
 
         verify(postRequestedFor(urlEqualTo(PATH + "/bulk")).withRequestBody(equalToJson("""
@@ -117,8 +117,8 @@ class MessageMetadataTest {
                   {"role":"assistant","content":"hi"}
                 ]}
                 """)));
-        for (var messages : List.of(added, await(client.messages(CONVERSATION_ID)),
-                await(client.messages(CONVERSATION_ID, 20)))) {
+        var conversation = new Conversation(client, CONVERSATION_ID, null);
+        for (var messages : List.of(added, await(conversation.messages()), await(conversation.messages(20)))) {
             assertThat(messages).hasSize(2);
             assertThat(messages.get(0).metadata()).isEqualTo(metadata);
             assertThat(messages.get(1).metadata()).isEmpty();

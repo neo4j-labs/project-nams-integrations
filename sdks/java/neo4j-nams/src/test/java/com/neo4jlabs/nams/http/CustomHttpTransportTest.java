@@ -42,7 +42,7 @@ class CustomHttpTransportTest {
                 .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("nams-key")
                 .httpTransport(transport).build();
 
-        await(MemoryClient.create(configuration).getConversation(ID));
+        await(MemoryClient.create(configuration).shortTerm().getConversationMetadata(ID));
 
         assertThat(configuration.httpTransport()).isSameAs(transport);
         assertThat(calls).hasValue(1);
@@ -65,7 +65,7 @@ class CustomHttpTransportTest {
         var client = MemoryClient.create(MemoryClientConfiguration.builder()
                 .baseUrl("https://memory.test/v1").apiKey("nams-key").httpTransport(transport).build());
 
-        var failure = catchThrowable(() -> await(client.getConversation(ID)));
+        var failure = catchThrowable(() -> await(client.shortTerm().getConversationMetadata(ID)));
 
         assertThat(failure).isInstanceOf(MemoryClientException.class);
         if ("failed".equals(outcome)) {

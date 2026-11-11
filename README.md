@@ -41,15 +41,17 @@ version and commit it ran against.
 
 The suites read `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, and skip when either
 is missing; no suite falls back to production. In CI, `MEMORY_ENDPOINT` is a
-repository variable, and each e2e job gets a dev workspace of its own. Its
-first step uses the `MEMORY_ADMIN_API_KEY` secret, an account-wide admin key,
-to create and provision `sdk-e2e-<run id>-<run attempt>-<job>` and a
-workspace key for it, which the tests get as `MEMORY_API_KEY`. Its last step
-revokes the key and deletes the workspace, also when the job fails. Without
-the secret, every e2e job skips.
+repository variable, and each e2e job has a fixed dev workspace,
+`sdk-e2e-<job>`. A `mint` job uses the `MEMORY_ADMIN_API_KEY` secret, an
+account-wide admin key, to ready those workspaces and create a workspace key
+for each job of the run. The key reaches its job encrypted with the
+`E2E_KEY_PASSPHRASE` secret, and the job gets it as `MEMORY_API_KEY`. Each job
+deletes all memory of its workspace before its tests, and runs of the same job
+take turns. A `revoke` job revokes the run's keys at the end, also when a job
+fails. Without either secret, every e2e job skips.
 
-The [E2E Sweep](.github/workflows/e2e-sweep.yml) workflow deletes the
-workspaces and keys that a lost runner left behind. It runs each day and
-before the nightly e2e run. It removes only what has a CI name and is older
-than any e2e job can run, because the account also owns workspaces that are
-not from CI. Run it by hand with `dry-run` to see what it would remove.
+The [E2E Sweep](.github/workflows/e2e-sweep.yml) workflow revokes the keys
+that a lost runner left behind. It runs each day. It revokes only keys with a
+CI label that are older than any e2e job can run and whose run has completed,
+because the account also has keys that are not from CI. Run it by hand with
+`dry-run` to see what it would revoke.

@@ -6,21 +6,26 @@ name: E2E
 # that breaks an SDK without an SDK PR.
 #
 # The endpoint is the MEMORY_ENDPOINT repository variable. Nothing here has a
-# default endpoint: without the variable or the MEMORY_ADMIN_API_KEY secret
-# (for example on a PR from a fork), the preflight job says which one is
-# missing and every other job skips.
+# default endpoint: without the variable, the MEMORY_ADMIN_API_KEY secret or
+# the E2E_KEY_PASSPHRASE secret (for example on a PR from a fork), the mint
+# job says which one is missing and every other job skips.
 #
-# Each e2e job has a dev workspace of its own (.github/scripts/e2e-workspace.js):
-# - Its first step uses the admin key to create and provision the workspace
-#   sdk-e2e-<run id>-<run attempt>-<job>, and a workspace key for it. Later
-#   steps get that key as MEMORY_API_KEY; the admin key is only in the setup
-#   and teardown steps.
-# - Its last step revokes the key and deletes the workspace, also when the
-#   job failed or was cancelled.
-# - Secrets do not pass between jobs, so a job cannot share another job's
-#   workspace key.
-# The E2E Sweep workflow (e2e-sweep.yml) removes what a lost runner left
-# behind; the nightly run calls it first.
+# Each test job has a fixed dev workspace, sdk-e2e-<job>, and a workspace key
+# for it that lives for one run (.github/scripts/e2e-workspace.js):
+# - mint is the only job, with revoke, that gets the admin key. It runs only
+#   the checkout and this repository's script, because every step of a job can
+#   read the job's secrets, and the test jobs run npm, pip, Maven and the like.
+#   It finds or creates each workspace, provisions it when dev archived it, and
+#   creates a key labelled sdk-e2e-<run id>-<run attempt>-<job>. GitHub drops a
+#   job output that holds a masked value, so the key goes to its job encrypted
+#   with E2E_KEY_PASSPHRASE.
+# - A test job decrypts its key, masks it, exports it as MEMORY_API_KEY and
+#   deletes all memory of its workspace before its tests.
+# - revoke revokes the run's keys after the test jobs, also when they failed or
+#   were cancelled.
+# NAMS refuses to delete a workspace with an API key, so the workspaces stay.
+# The E2E Sweep workflow (e2e-sweep.yml) revokes the keys that a lost runner
+# left behind.
 
 on:
   push:
@@ -44,10 +49,11 @@ on:
 permissions:
   contents: read
 
-# A newer commit on a PR cancels the older run; a cancelled job still runs its
-# teardown step. The nightly run has a group of its own.
+# On a PR, a newer commit cancels the older run. Runs of other events never
+# cancel each other: the concurrency group of each test job keeps two runs out
+# of its workspace at the same time.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && github.run_id || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -96,22 +102,44 @@ jobs:
               - *shared
               - 'sdks/java/**'
 
-  preflight:
+  # Readies the workspace of each test job that this run starts and mints its
+  # key. A test job runs only when mint gave it a key; when one workspace
+  # fails, mint still mints the other keys, and then fails.
+  mint:
+    needs: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Provisioning can take up to 5 minutes per workspace.
+    timeout-minutes: 45
     outputs:
       ready: ${{ steps.config.outputs.ready }}
+      typescript-key: ${{ steps.mint.outputs.typescript-key }}
+      typescript-key-id: ${{ steps.mint.outputs.typescript-key-id }}
+      vercel-ai-provider-key: ${{ steps.mint.outputs.vercel-ai-provider-key }}
+      vercel-ai-provider-key-id: ${{ steps.mint.outputs.vercel-ai-provider-key-id }}
+      typescript-ontology-key: ${{ steps.mint.outputs.typescript-ontology-key }}
+      typescript-ontology-key-id: ${{ steps.mint.outputs.typescript-ontology-key-id }}
+      python-key: ${{ steps.mint.outputs.python-key }}
+      python-key-id: ${{ steps.mint.outputs.python-key-id }}
+      go-key: ${{ steps.mint.outputs.go-key }}
+      go-key-id: ${{ steps.mint.outputs.go-key-id }}
+      csharp-key: ${{ steps.mint.outputs.csharp-key }}
+      csharp-key-id: ${{ steps.mint.outputs.csharp-key-id }}
+      rlang-key: ${{ steps.mint.outputs.rlang-key }}
+      rlang-key-id: ${{ steps.mint.outputs.rlang-key-id }}
+      java-key: ${{ steps.mint.outputs.java-key }}
+      java-key-id: ${{ steps.mint.outputs.java-key-id }}
     steps:
       - name: Check the e2e configuration
         id: config
         env:
           MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
         run: |
           missing=""
-          [ -n "$MEMORY_ADMIN_API_KEY" ] || missing="the MEMORY_ADMIN_API_KEY secret"
-          if [ -z "$MEMORY_ENDPOINT" ]; then
-            missing="${missing:+$missing and }the MEMORY_ENDPOINT variable"
-          fi
+          add() { missing="${missing:+$missing and }$1"; }
+          [ -n "$MEMORY_ADMIN_API_KEY" ] || add "the MEMORY_ADMIN_API_KEY secret"
+          [ -n "$E2E_KEY_PASSPHRASE" ] || add "the E2E_KEY_PASSPHRASE secret"
+          [ -n "$MEMORY_ENDPOINT" ] || add "the MEMORY_ENDPOINT variable"
           case "$missing" in
             *" and "*) missing="$missing are not set" ;;
             ?*) missing="$missing is not set" ;;
@@ -129,29 +157,33 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Mint a workspace key for each e2e job
+        id: mint
         if: steps.config.outputs.ready == 'true'
-        with:
-          node-version: '24'
+        env:
+          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+          E2E_JOBS: >-
+            ${{ needs.changes.outputs.typescript == 'true' && 'typescript vercel-ai-provider typescript-ontology' || '' }}
+            ${{ needs.changes.outputs.python == 'true' && 'python' || '' }}
+            ${{ needs.changes.outputs.go == 'true' && 'go' || '' }}
+            ${{ needs.changes.outputs.csharp == 'true' && 'csharp' || '' }}
+            ${{ needs.changes.outputs.rlang == 'true' && 'rlang' || '' }}
+            ${{ needs.changes.outputs.java == 'true' && 'java' || '' }}
+        run: node .github/scripts/e2e-workspace.js mint
 
-      - name: Log the NAMS dev version
-        if: steps.config.outputs.ready == 'true'
-        run: node .github/scripts/nams-version.js
-
-  # Before the nightly run, removes the workspaces that lost runners left.
-  sweep:
-    needs: preflight
-    if: github.event_name == 'schedule' && needs.preflight.outputs.ready == 'true'
-    uses: ./.github/workflows/e2e-sweep.yml
-    secrets:
-      MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-
+  # Each test job queues behind the same job of other runs, which use the same
+  # workspace, and never cancels it.
   typescript:
     name: TypeScript
-    needs: [changes, preflight, sweep]
-    if: ${{ !cancelled() && needs.preflight.outputs.ready == 'true' && needs.changes.outputs.typescript == 'true' }}
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.typescript-key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: e2e-typescript
+      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: sdks/typescript
@@ -160,17 +192,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.typescript-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: sdks/typescript/package-lock.json
-
-      - name: Create this job's workspace
-        id: workspace
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-        run: node ../../.github/scripts/e2e-workspace.js setup
 
       - run: npm ci
 
@@ -180,20 +215,16 @@ jobs:
       - name: E2E
         run: npx vitest run test/e2e --reporter=verbose
 
-      - name: Delete this job's workspace
-        if: ${{ always() && steps.workspace.outcome != 'skipped' }}
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-          E2E_WORKSPACE_ID: ${{ steps.workspace.outputs.workspace-id }}
-          E2E_KEY_ID: ${{ steps.workspace.outputs.key-id }}
-        run: node ../../.github/scripts/e2e-workspace.js teardown
-
   vercel-ai-provider:
     name: Vercel AI provider
-    needs: [changes, preflight, sweep]
-    if: ${{ !cancelled() && needs.preflight.outputs.ready == 'true' && needs.changes.outputs.typescript == 'true' }}
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.vercel-ai-provider-key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: e2e-vercel-ai-provider
+      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: sdks/typescript/packages/vercel-ai-provider
@@ -202,6 +233,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.vercel-ai-provider-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../../../.github/scripts/e2e-workspace.js wipe
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
@@ -209,12 +249,6 @@ jobs:
           cache-dependency-path: |
             sdks/typescript/package-lock.json
             sdks/typescript/packages/vercel-ai-provider/package-lock.json
-
-      - name: Create this job's workspace
-        id: workspace
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-        run: node ../../../../.github/scripts/e2e-workspace.js setup
 
       # The provider's devDependency on @neo4j-labs/nams is a file:../.. link
       # to the built SDK.
@@ -232,23 +266,19 @@ jobs:
       - name: E2E
         run: npm run test:e2e -- --reporter=verbose
 
-      - name: Delete this job's workspace
-        if: ${{ always() && steps.workspace.outcome != 'skipped' }}
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-          E2E_WORKSPACE_ID: ${{ steps.workspace.outputs.workspace-id }}
-          E2E_KEY_ID: ${{ steps.workspace.outputs.key-id }}
-        run: node ../../../../.github/scripts/e2e-workspace.js teardown
-
   # Activates a cloned ontology in strict mode, which would make the entity
   # writes of the other TypeScript suites fail, so it has a job and a
   # workspace of its own.
   typescript-ontology:
     name: TypeScript ontology lifecycle
-    needs: [changes, preflight, sweep]
-    if: ${{ !cancelled() && needs.preflight.outputs.ready == 'true' && needs.changes.outputs.typescript == 'true' }}
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.typescript-ontology-key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: e2e-typescript-ontology
+      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: sdks/typescript
@@ -257,17 +287,24 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.typescript-ontology-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
+      # A run cancelled during the test leaves its clone, maybe active.
+      - name: Put back the ontology of a new workspace
+        run: node ../../.github/scripts/e2e-workspace.js reset-ontology
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: sdks/typescript/package-lock.json
-
-      - name: Create this job's workspace
-        id: workspace
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-        run: node ../../.github/scripts/e2e-workspace.js setup
 
       - run: npm ci
 
@@ -279,20 +316,16 @@ jobs:
           RUN_ISOLATED_ONTOLOGY_TESTS: '1'
         run: npx vitest run test/e2e/ontology.test.ts --reporter=verbose
 
-      - name: Delete this job's workspace
-        if: ${{ always() && steps.workspace.outcome != 'skipped' }}
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-          E2E_WORKSPACE_ID: ${{ steps.workspace.outputs.workspace-id }}
-          E2E_KEY_ID: ${{ steps.workspace.outputs.key-id }}
-        run: node ../../.github/scripts/e2e-workspace.js teardown
-
   python:
     name: Python
-    needs: [changes, preflight, sweep]
-    if: ${{ !cancelled() && needs.preflight.outputs.ready == 'true' && needs.changes.outputs.python == 'true' }}
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.python-key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: e2e-python
+      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: sdks/python
@@ -301,15 +334,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.python-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-
-      - name: Create this job's workspace
-        id: workspace
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-        run: node ../../.github/scripts/e2e-workspace.js setup
 
       - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
 
@@ -324,20 +360,16 @@ jobs:
       - name: E2E
         run: uv run pytest -m e2e -v -rs
 
-      - name: Delete this job's workspace
-        if: ${{ always() && steps.workspace.outcome != 'skipped' }}
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-          E2E_WORKSPACE_ID: ${{ steps.workspace.outputs.workspace-id }}
-          E2E_KEY_ID: ${{ steps.workspace.outputs.key-id }}
-        run: node ../../.github/scripts/e2e-workspace.js teardown
-
   go:
     name: Go
-    needs: [changes, preflight, sweep]
-    if: ${{ !cancelled() && needs.preflight.outputs.ready == 'true' && needs.changes.outputs.go == 'true' }}
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.go-key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: e2e-go
+      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: sdks/go
@@ -346,15 +378,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.go-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-
-      - name: Create this job's workspace
-        id: workspace
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-        run: node ../../.github/scripts/e2e-workspace.js setup
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
@@ -367,34 +402,33 @@ jobs:
       - name: E2E
         run: go test -count=1 -tags=e2e -v -run TestE2E ./nams/
 
-      - name: Delete this job's workspace
-        if: ${{ always() && steps.workspace.outcome != 'skipped' }}
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-          E2E_WORKSPACE_ID: ${{ steps.workspace.outputs.workspace-id }}
-          E2E_KEY_ID: ${{ steps.workspace.outputs.key-id }}
-        run: node ../../.github/scripts/e2e-workspace.js teardown
-
   csharp:
     name: C#
-    needs: [changes, preflight, sweep]
-    if: ${{ !cancelled() && needs.preflight.outputs.ready == 'true' && needs.changes.outputs.csharp == 'true' }}
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.csharp-key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: e2e-csharp
+      cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.csharp-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node .github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node .github/scripts/e2e-workspace.js wipe
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-
-      - name: Create this job's workspace
-        id: workspace
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-        run: node .github/scripts/e2e-workspace.js setup
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
@@ -413,34 +447,33 @@ jobs:
           dotnet test sdks/csharp/tests/Neo4j.Nams.Tests/ \
             --no-build --filter "Category=E2E" --logger "console;verbosity=normal"
 
-      - name: Delete this job's workspace
-        if: ${{ always() && steps.workspace.outcome != 'skipped' }}
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-          E2E_WORKSPACE_ID: ${{ steps.workspace.outputs.workspace-id }}
-          E2E_KEY_ID: ${{ steps.workspace.outputs.key-id }}
-        run: node .github/scripts/e2e-workspace.js teardown
-
   rlang:
     name: R
-    needs: [changes, preflight, sweep]
-    if: ${{ !cancelled() && needs.preflight.outputs.ready == 'true' && needs.changes.outputs.rlang == 'true' }}
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.rlang-key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    concurrency:
+      group: e2e-rlang
+      cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.rlang-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node .github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node .github/scripts/e2e-workspace.js wipe
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-
-      - name: Create this job's workspace
-        id: workspace
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-        run: node .github/scripts/e2e-workspace.js setup
 
       - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
@@ -476,20 +509,16 @@ jobs:
               stop_on_failure = TRUE, filter = 'e2e-hosted')
           "
 
-      - name: Delete this job's workspace
-        if: ${{ always() && steps.workspace.outcome != 'skipped' }}
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-          E2E_WORKSPACE_ID: ${{ steps.workspace.outputs.workspace-id }}
-          E2E_KEY_ID: ${{ steps.workspace.outputs.key-id }}
-        run: node .github/scripts/e2e-workspace.js teardown
-
   java:
     name: Java
-    needs: [changes, preflight, sweep]
-    if: ${{ !cancelled() && needs.preflight.outputs.ready == 'true' && needs.changes.outputs.java == 'true' }}
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.java-key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: e2e-java
+      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: sdks/java
@@ -498,15 +527,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.java-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-
-      - name: Create this job's workspace
-        id: workspace
-        env:
-          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-        run: node ../../.github/scripts/e2e-workspace.js setup
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
@@ -522,10 +554,30 @@ jobs:
       - name: E2E
         run: mvn -B -ntp -pl neo4j-nams test-compile failsafe:integration-test failsafe:verify
 
-      - name: Delete this job's workspace
-        if: ${{ always() && steps.workspace.outcome != 'skipped' }}
+  # Revokes the keys that mint created, after every test job, also when one
+  # failed or the run was cancelled. A key it cannot revoke is a warning; the
+  # E2E Sweep revokes it later.
+  revoke:
+    needs: [mint, typescript, vercel-ai-provider, typescript-ontology, python, go, csharp, rlang, java]
+    if: ${{ always() && needs.mint.outputs.ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Revoke this run's workspace keys
         env:
           MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
-          E2E_WORKSPACE_ID: ${{ steps.workspace.outputs.workspace-id }}
-          E2E_KEY_ID: ${{ steps.workspace.outputs.key-id }}
-        run: node ../../.github/scripts/e2e-workspace.js teardown
+          E2E_KEY_IDS: >-
+            ${{ needs.mint.outputs.typescript-key-id }}
+            ${{ needs.mint.outputs.vercel-ai-provider-key-id }}
+            ${{ needs.mint.outputs.typescript-ontology-key-id }}
+            ${{ needs.mint.outputs.python-key-id }}
+            ${{ needs.mint.outputs.go-key-id }}
+            ${{ needs.mint.outputs.csharp-key-id }}
+            ${{ needs.mint.outputs.rlang-key-id }}
+            ${{ needs.mint.outputs.java-key-id }}
+        run: node .github/scripts/e2e-workspace.js revoke

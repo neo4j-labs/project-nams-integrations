@@ -1,14 +1,17 @@
 name: E2E Sweep
 
-# Deletes the NAMS dev workspaces, and revokes the workspace keys, that e2e
-# jobs left behind (`node .github/scripts/e2e-workspace.js sweep`). Each e2e
-# job removes its own when it ends, so the sweep finds only what a lost runner
-# or a failed teardown left. It removes only what is named
-# sdk-e2e-<run id>-<run attempt>-<job> and is older than any e2e job can run;
-# the account also owns workspaces that are not from CI.
+# Revokes the NAMS dev workspace keys that e2e runs left behind
+# (`node .github/scripts/e2e-workspace.js sweep`). The revoke job of each E2E
+# run revokes its own keys, so the sweep finds only what a lost runner, a
+# cancelled mint job or a failed revoke left. It revokes only workspace keys
+# labelled sdk-e2e-<run id>-<run attempt>-<job> that are older than any e2e
+# job can run and whose run attempt GitHub reports as completed; the account
+# has other keys too. It never deletes a workspace: the e2e workspaces are
+# fixed, and NAMS refuses to delete a workspace with an API key.
 #
-# It runs each day, and the nightly E2E run calls it before its jobs. Run it by
-# hand with dry-run to list what it would remove.
+# It runs each day. Run it by hand with dry-run to list what it would revoke.
+# Like the mint and revoke jobs of e2e.yml, it holds the admin key, so it runs
+# only the checkout and this repository's script, on the runner's Node.
 
 on:
   schedule:
@@ -16,20 +19,14 @@ on:
   workflow_dispatch:
     inputs:
       dry-run:
-        description: List what the sweep would remove, and remove nothing
+        description: List what the sweep would revoke, and revoke nothing
         type: boolean
         default: false
-  workflow_call:
-    inputs:
-      dry-run:
-        type: boolean
-        default: false
-    secrets:
-      MEMORY_ADMIN_API_KEY:
-        required: false
 
 permissions:
   contents: read
+  # To ask whether the run that created a key has completed.
+  actions: read
 
 jobs:
   sweep:
@@ -64,15 +61,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: steps.config.outputs.ready == 'true'
-        with:
-          node-version: '24'
-
       - name: Sweep
         if: steps.config.outputs.ready == 'true'
         env:
           MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
           if [ "$DRY_RUN" = true ]; then

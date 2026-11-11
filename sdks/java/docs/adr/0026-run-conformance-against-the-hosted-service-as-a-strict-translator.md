@@ -1,8 +1,13 @@
 ---
-status: accepted
+status: superseded by ADR-0028
 ---
 
 # Run conformance against the hosted service as a strict translator
+
+> Superseded by [ADR 0028](0028-speak-the-tck-bridge-protocol-as-a-second-transport.md):
+> the conformance server runs the TCK through the client's bridge transport
+> against the TCK reference bridge. Hosted runs, the TCK user, the
+> `tck.session` metadata binding, and proxy mode are removed.
 
 The Java conformance server measures the Java client against the TCK through the HTTP bridge, and it does so against the hosted service only. The TypeScript, Go, C#, and R conformance jobs chain their client's bridge transport into `tck.bridge.reference_server`, but the Java client has no bridge transport under [ADR 0014](0014-keep-java-client-within-hosted-service-boundary.md), and adding one only to fit the harness would widen the client boundary for test convenience. The server is therefore configured exactly like an application, through `MemoryClient.create()`, and a run needs a Workspace API key.
 

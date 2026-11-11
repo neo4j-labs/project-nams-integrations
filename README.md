@@ -6,10 +6,9 @@ Service.
 
 ## SDKs
 
-Client SDKs for the NAMS REST API. TypeScript, Python, Go, C# and R also have
-a bridge transport, which the
-[agent-memory-tck](https://github.com/neo4j-labs/agent-memory-tck) conformance
-suite uses.
+Client SDKs for the NAMS REST API. Each SDK also has a bridge transport, which
+the [agent-memory-tck](https://github.com/neo4j-labs/agent-memory-tck)
+conformance suite uses.
 
 | SDK | Path | Moved from |
 |---|---|---|

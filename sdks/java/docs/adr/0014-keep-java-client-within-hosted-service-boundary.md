@@ -1,9 +1,14 @@
 ---
-status: accepted
+status: superseded by ADR-0028
 ---
 
 # Keep the Java client within the hosted service boundary
 
+> Superseded by [ADR 0028](0028-speak-the-tck-bridge-protocol-as-a-second-transport.md):
+> the client also speaks the TCK bridge protocol, and conformance runs through
+> that transport against the TCK reference bridge. The client still contains no
+> self-hosted engine, and framework integrations stay downstream.
+>
 > Refined by [ADR 0024](0024-reuse-application-http-clients.md): HTTP-client
 > adapters for Spring `RestClient` and LangChain4j ship inside the core artifact
 > behind optional dependencies. The core still runs without either framework,

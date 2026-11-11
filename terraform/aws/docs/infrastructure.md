@@ -1,45 +1,11 @@
-# NAMS self-hosted on AWS
+# NAMS on AWS: infrastructure
 
-A Terraform template (`terraform/aws/`) that an operator applies to their own
-AWS account to run NAMS on ECS Fargate, in the self-hosted mode of NAMS
-(`NAMS_DEPLOYMENT=self-hosted`), with private workspace databases admitted by
-`ALLOWED_DATABASE_CIDRS`.
+`terraform/aws` deploys NAMS in self-hosted mode (`NAMS_DEPLOYMENT=self-hosted`)
+on ECS Fargate in one AWS account and region. It needs NAMS 2.2.0 or later.
 
 Diagram: `infrastructure.drawio`.
 
-Status: v1 proposed. Needs NAMS 2.2.0 or later.
-
-## Decisions
-
-- **Neo4j is not part of the template.** The ops database and every workspace
-  database are the operator's. The ops database is Aura or a Neo4j with a
-  publicly trusted certificate: a private-CA certificate needs `NEO4J_CA_PEM`,
-  which NAMS does not read, and a Neo4j Community image in the template would
-  make the template redistribute GPLv3 software.
-- **Cognito is the default identity provider.** The template creates a user
-  pool with a confidential client and sets `OIDC_SCOPE` and
-  `OIDC_END_SESSION_URL`, which Cognito needs. Cognito is an OpenID Connect
-  authorization server, so the generic OIDC sign-in of NAMS serves it with no
-  code change. `identity_provider = "oidc"` uses the operator's provider.
-- **Bedrock is the only model provider.** Claude Haiku 4.5 through the region's
-  cross-region inference profile and Titan Text Embeddings V2, authorized by
-  the extraction task role. The template refuses a region where Bedrock does
-  not serve both. Chat requests can be processed in another region of the
-  inference profile's geography (`eu`, `us`, `jp`, `au`) or, for `global`,
-  anywhere; embeddings stay in the region. An operator who uses OpenAI or
-  another model provider on AWS edits the module.
-- **Images come from a variable.** `image_repository` and `image_version` name
-  the images. Publishing them to a public registry on each release is not yet
-  decided.
-- **The credential encryption key is written once** and never rotated by the
-  template, because a new key makes every stored workspace-database password
-  unreadable.
-- **The template follows `terraform/gcp/`**: the same variable names where the
-  concept is the same, generated keys as ephemeral values in write-only secret
-  versions, and a `deployment_size` preset. A change to the self-hosted
-  settings of NAMS is made in both templates.
-
-## What the template deploys
+## Resources
 
 Each row marked *or existing* is created by the template unless the operator
 supplies their own.
@@ -57,15 +23,14 @@ supplies their own.
 | Models | Bedrock |
 | Telemetry | CloudWatch Logs, CloudWatch alarms to an SNS topic |
 
-Neo4j is not deployed. The ops database and every workspace database are the
-operator's (see [Neo4j](#neo4j)).
+The template deploys no Neo4j. The ops database and every workspace database
+are the operator's (see [Neo4j](#neo4j)).
 
-## Distribution
+## Images
 
-- A Terraform root module in this repository, applied by the operator.
-- Images from `image_repository` at tag `image_version`. When the repository is
-  in ECR, each execution role gets pull access to exactly the seven NAMS
-  repositories under that path. A public registry needs no permission.
+Images come from `image_repository` at tag `image_version`. When the repository
+is in ECR, each execution role gets pull access to exactly the seven NAMS
+repositories under that path. A public registry needs no permission.
 
 ## Network
 
@@ -102,8 +67,6 @@ Security groups:
 | `nams-tenants` | 8082 | Cloud Map | reached through `nams-api` and the console |
 | `entity-extraction` | 8085 | Cloud Map | called by the Go services |
 | `nams-memory-worker` | none | none | stream consumer, telemetry heartbeat |
-
-`nams-stats` and `nams-metering` are not deployed.
 
 Services reach each other at `http://<workload>.<name_prefix>.internal:<port>`,
 which the template writes into `GAYLORD_API_URL`, `GAYLORD_AUTH_URL`,
@@ -143,14 +106,12 @@ Port 80 answers with a redirect to 443. The TLS policy is
 header fields.
 
 Target groups check `GET /health` every 30s and deregister a target after 30s.
-The load balancer's idle timeout is 60s, so the console's `KEEP_ALIVE_TIMEOUT` is
-65s: Next.js must keep an idle connection open longer than the load balancer
-reuses it, or a request on a connection the server just closed returns a 502.
+The load balancer's idle timeout is 60s. The console's `KEEP_ALIVE_TIMEOUT` is
+65s, so the console keeps an idle connection open longer than the load balancer
+reuses it.
 
 The optional WAF web ACL (`enable_waf`) has the AWS IP reputation and
-known-bad-inputs rule groups. The common rule set is left out: its body rules
-refuse requests over 8 KB and text that looks like a script or a path, which
-is ordinary memory content.
+known-bad-inputs rule groups.
 
 ### nams-memory-worker
 
@@ -198,23 +159,16 @@ make no AWS API calls.
 
 ### Valkey
 
-`maxmemory-policy` is pinned to `noeviction` in a custom parameter group. The
-default, `volatile-lru`, evicts keys carrying a TTL first: the extraction token
-bucket and the resolve locks, both of which fail open. Under any `allkeys-*`
-policy the stream key itself becomes an eviction candidate, and losing it
-destroys the consumer groups and pending-entries lists with it.
-
-`noeviction` trades write availability for durability, so the memory alarm is
-at 80%.
+`maxmemory-policy` is `noeviction`, set in a custom parameter group: when the
+node is full, writes fail and no key is evicted. The memory alarm is at 80%.
 
 The Valkey URL carries no password: only the services' security group can
 reach port 6379.
 
 ## Telemetry and alerting
 
-No application change is required. Each container's stdout and stderr go to
-CloudWatch Logs (`log_retention_days`). The services' `/metrics` endpoints are
-not collected.
+Each container's stdout and stderr go to CloudWatch Logs
+(`log_retention_days`).
 
 CloudWatch alarms, to the SNS topic (`alarm_topic_arn`), with an email
 subscription when `alert_email` is set:
@@ -272,10 +226,9 @@ indexes, so the dimension is fixed before the first deploy. Changing it later
 means re-embedding every workspace database.
 
 The template refuses a `region` outside its map of regions where both models
-are served, checked against the Bedrock API. Each region uses the narrowest
-profile it has. `ap-south-1` uses `global` because the `in` profile does not
-support the structured output extraction uses; `sa-east-1` and
-`ap-northeast-2` have only `global`.
+are served. Each region uses the narrowest inference profile that supports
+structured output; `ap-south-1`, `sa-east-1` and `ap-northeast-2` use
+`global`.
 
 ## Neo4j
 
@@ -351,11 +304,3 @@ because a task reads its secrets only at start.
 | `telemetry_enabled`, `alert_email`, `log_retention_days` | daily heartbeat; alarm email; log retention |
 | `kms_key_arn` | customer managed key for secrets, logs, Valkey and SNS |
 | `deletion_protection`, `secret_version` | destroy protection; rotation |
-
-## Unresolved
-
-- **Image publishing.** No workflow pushes the images to a public registry
-  yet. ECR Public is the likely place.
-- **TLS for private workspace databases.** As on Google Cloud, a self-signed
-  or private-CA certificate cannot be connected.
-- Shared VPCs owned by another account (AWS RAM) are not tested.

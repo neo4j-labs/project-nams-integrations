@@ -3,6 +3,7 @@ package com.neo4jlabs.nams.conformance;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageRole;
+import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
@@ -15,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 final class BridgeJson {
@@ -90,7 +92,7 @@ final class BridgeJson {
         var error = body.get("error");
         if (error != null && !error.isNull()) {
             if (!error.isString()) throw new InvalidArgument("error must be a string");
-            throw new BridgeMethods.Gap("service gap: tool call error has no hosted equivalent");
+            throw new BridgeMethods.Gap("Java tool calls have no error field");
         }
         return builder.build();
     }
@@ -114,13 +116,17 @@ final class BridgeJson {
         throw new InvalidArgument("unknown role");
     }
 
-    int limit(ObjectNode body, int fallback) {
+    OptionalInt limit(ObjectNode body) {
         var value = body.get("limit");
-        if (value == null || value.isNull()) return fallback;
+        if (value == null || value.isNull()) return OptionalInt.empty();
         if (!value.isIntegralNumber() || !value.canConvertToInt() || value.asInt() < 1) {
             throw new InvalidArgument("limit must be a positive integer");
         }
-        return Math.min(value.asInt(), 200);
+        return OptionalInt.of(Math.min(value.asInt(), 200));
+    }
+
+    int limit(ObjectNode body, int fallback) {
+        return limit(body).orElse(fallback);
     }
 
     Map<String, String> metadata(ObjectNode body) {
@@ -130,7 +136,7 @@ final class BridgeJson {
         var result = new HashMap<String, String>();
         for (var entry : metadata.properties()) {
             if (!entry.getValue().isString()) {
-                throw new BridgeMethods.Gap("service gap: message metadata supports only string values");
+                throw new BridgeMethods.Gap("Java message metadata supports only string values");
             }
             result.put(entry.getKey(), entry.getValue().asString());
         }
@@ -145,27 +151,28 @@ final class BridgeJson {
     }
 
     ObjectNode conversation(String session, Conversation conversation, List<Message> messages) {
-        var result = object().put("id", conversation == null
-                        ? "00000000-0000-0000-0000-000000000000" : conversation.id().toString())
-                .put("session_id", session);
+        var result = object().put("id", conversation.id().toString()).put("session_id", session);
         var array = result.putArray("messages");
         messages.forEach(message -> array.add(message(message)));
-        result.put("title", conversation == null ? null : conversation.title().orElse(null));
-        result.put("created_at", conversation == null ? null
-                : conversation.createdAt().map(Object::toString).orElse(null));
-        result.put("updated_at", conversation == null ? null
-                : conversation.updatedAt().map(Object::toString).orElse(null));
-        return result;
+        return result.put("title", conversation.title().orElse(null))
+                .put("created_at", conversation.createdAt().map(Object::toString).orElse(null))
+                .put("updated_at", conversation.updatedAt().map(Object::toString).orElse(null));
     }
 
-    ObjectNode session(Conversation conversation) {
-        return object().put("session_id", conversation.metadata().get(Sessions.METADATA_KEY))
+    ObjectNode session(String name, Conversation conversation) {
+        return object().put("session_id", name)
                 .put("message_count", conversation.messageCount().orElse(0L))
                 .put("created_at", conversation.createdAt().map(Object::toString).orElse(null))
                 .put("updated_at", conversation.updatedAt().map(Object::toString).orElse(null));
     }
 
-    String serviceCode(String excerpt) {
+    ObjectNode entity(Entity entity) {
+        return object().put("id", entity.id().toString()).put("name", entity.name()).put("type", entity.type())
+                .putNull("subtype").put("description", entity.description()).putNull("embedding")
+                .putNull("canonical_name").putNull("created_at");
+    }
+
+    String upstreamError(String excerpt) {
         try {
             var body = mapper.readTree(excerpt);
             var code = body == null ? null : body.get("error");

@@ -9,31 +9,39 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.util.Objects;
 import java.util.concurrent.Executor;
+import java.util.regex.Pattern;
 
 /**
- * Immutable settings for constructing a hosted memory client.
+ * Immutable settings for constructing a memory client.
  * Build with {@link #builder()}; environment settings are resolved and validated
- * by {@link Builder#build()}. Authentication requires a Workspace API key;
- * Admin keys with an explicit workspace ID are not yet supported.
+ * by {@link Builder#build()}. Authentication with the hosted service requires a
+ * Workspace API key; Admin keys with an explicit workspace ID are not yet supported.
  */
 public final class MemoryClientConfiguration {
     private static final String DEFAULT_BASE_URL = "https://memory.neo4jlabs.com/v1";
+    private static final Pattern VERSION_SEGMENT = Pattern.compile("(.*/)?v\\d+(/.*)?");
     private final URI baseUrl;
     private final String apiKey;
     private final HttpTransport httpTransport;
+    private final TransportMode transportMode;
 
-    private MemoryClientConfiguration(URI baseUrl, String apiKey, HttpTransport httpTransport) {
+    private MemoryClientConfiguration(URI baseUrl, String apiKey, HttpTransport httpTransport,
+            TransportMode transportMode) {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.httpTransport = httpTransport;
+        this.transportMode = transportMode;
     }
 
-    /** Returns the service base URL, including its version path. */
+    /** Returns the service base URL: the REST root including its version path, or the bridge root. */
     public URI baseUrl() {
         return baseUrl;
     }
 
-    /** Returns the Workspace API key used for hosted operations. */
+    /**
+     * Returns the API key: the Workspace API key for the REST API, or the optional
+     * bridge key, which is null when none is configured.
+     */
     public String apiKey() {
         return apiKey;
     }
@@ -47,6 +55,11 @@ public final class MemoryClientConfiguration {
         return httpTransport;
     }
 
+    /** Returns the resolved wire protocol: {@link TransportMode#REST} or {@link TransportMode#BRIDGE}. */
+    public TransportMode transportMode() {
+        return transportMode;
+    }
+
     /** Returns a new builder with no explicit overrides. */
     public static Builder builder() {
         return new Builder();
@@ -57,11 +70,13 @@ public final class MemoryClientConfiguration {
         private String baseUrl;
         private String apiKey;
         private HttpTransport httpTransport;
+        private TransportMode transportMode = TransportMode.AUTO;
 
         private Builder() {}
 
         /**
-         * Overrides MEMORY_ENDPOINT with a service URL including its version path.
+         * Overrides MEMORY_ENDPOINT with a REST URL including its version path, or
+         * a bridge root URL.
          * Leading and trailing whitespace is trimmed when building; a trailing
          * slash is supported. Null is rejected immediately; blank values fail in build().
          *
@@ -171,26 +186,42 @@ public final class MemoryClientConfiguration {
         }
 
         /**
+         * Selects the wire protocol. {@link TransportMode#AUTO}, the default, selects
+         * REST when the base URL path has a segment such as {@code v1}, and the bridge
+         * otherwise. The bridge transport needs an explicit or environment base URL;
+         * its API key is optional and sent as a bearer token when present.
+         *
+         * @param transportMode the protocol to use
+         * @return this builder
+         * @throws NullPointerException if transportMode is null
+         */
+        public Builder transportMode(TransportMode transportMode) {
+            this.transportMode = Objects.requireNonNull(transportMode, "transportMode");
+            return this;
+        }
+
+        /**
          * Resolves omitted settings from MEMORY_API_KEY and MEMORY_ENDPOINT and
          * validates them without creating a client or making a remote request.
          * An absent or blank environment base URL defaults to
-         * https://memory.neo4jlabs.com/v1 and emits a WARNING through System.Logger.
-         * The key is required.
+         * https://memory.neo4jlabs.com/v1 and emits a WARNING through System.Logger,
+         * except in explicit bridge mode, which needs a base URL.
+         * The key is required for the REST API and optional for the bridge.
          *
          * @return a new immutable configuration, independent of later builder changes
-         * @throws IllegalArgumentException if the key is null or blank, or the
-         *         base URL is not an absolute HTTP(S) URL with a host and no
-         *         user info, query, or fragment
+         * @throws IllegalArgumentException if an explicit key is blank, the REST API
+         *         has no key, the bridge has no base URL, or the base URL is not an
+         *         absolute HTTP(S) URL with a host and no user info, query, or fragment
          */
         public MemoryClientConfiguration build() {
             var resolvedKey = apiKey != null ? apiKey : System.getenv("MEMORY_API_KEY");
             var resolvedUrl = baseUrl != null ? baseUrl : System.getenv("MEMORY_ENDPOINT");
-            if (resolvedKey == null || resolvedKey.isBlank()) {
-                throw new IllegalArgumentException("apiKey must not be blank");
-            }
-            if (baseUrl == null && (resolvedUrl == null || resolvedUrl.isBlank())) {
+            var defaultUrl = baseUrl == null && (resolvedUrl == null || resolvedUrl.isBlank());
+            if (defaultUrl) {
+                if (transportMode == TransportMode.BRIDGE) {
+                    throw new IllegalArgumentException("baseUrl must be set for the bridge transport");
+                }
                 resolvedUrl = DEFAULT_BASE_URL;
-                logDefaultBaseUrl();
             }
             URI url;
             try {
@@ -203,9 +234,24 @@ public final class MemoryClientConfiguration {
                     || url.getRawUserInfo() != null || url.getRawQuery() != null || url.getRawFragment() != null) {
                 throw invalidBaseUrl();
             }
+            var resolvedMode = transportMode == TransportMode.AUTO ? modeFor(url) : transportMode;
+            if (resolvedKey == null || resolvedKey.isBlank()) {
+                if (resolvedMode == TransportMode.REST || apiKey != null) {
+                    throw new IllegalArgumentException("apiKey must not be blank");
+                }
+                resolvedKey = null;
+            }
+            if (defaultUrl) {
+                logDefaultBaseUrl();
+            }
 
             var resolvedHttpTransport = httpTransport != null? httpTransport : HttpTransports.select(HttpClient.newHttpClient());
-            return new MemoryClientConfiguration(url, resolvedKey, resolvedHttpTransport);
+            return new MemoryClientConfiguration(url, resolvedKey, resolvedHttpTransport, resolvedMode);
+        }
+
+        private static TransportMode modeFor(URI url) {
+            var path = url.getRawPath();
+            return path != null && VERSION_SEGMENT.matcher(path).matches() ? TransportMode.REST : TransportMode.BRIDGE;
         }
 
         private static IllegalArgumentException invalidBaseUrl() {

@@ -5,9 +5,6 @@ import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.conversation.*;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntitySearch;
-import com.neo4jlabs.nams.exception.MemoryClientException;
-import com.neo4jlabs.nams.exception.MemoryServiceException;
-import com.neo4jlabs.nams.exception.ResponseDecodingException;
 import com.neo4jlabs.nams.reasoning.*;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 
@@ -16,29 +13,22 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.function.Function;
-
-import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * HTTP memory operations. Internal implementation and not part of the
  * {@link HttpTransport} SPI; use MemoryClient factories.
  */
 public final class HttpMemoryClient implements MemoryClient {
-    private static final int BODY_EXCERPT_LIMIT = 1024;
-
     private final URI endpoint;
     private final String apiKey;
-    private final HttpTransport transport;
-    private final JsonCodec jsonCodec;
+    private final JsonExchange exchange;
     private final ClientLogging logging;
 
     HttpMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
         this.endpoint = endpoint;
         this.apiKey = apiKey;
-        this.transport = transport;
-        this.jsonCodec = jsonCodec;
+        this.exchange = new JsonExchange(transport, jsonCodec);
         this.logging = logging;
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
@@ -213,7 +203,7 @@ public final class HttpMemoryClient implements MemoryClient {
         return logging.call(operation, log -> {
             var call = HttpCall.delete(uriTemplate("/memory?userId={userId}"),
                     Map.of("userId", userId), headers());
-            return exchangeAndDecode(operation, call, UserMemoryDeletionResponse.class,
+            return exchange.send(operation, call, UserMemoryDeletionResponse.class,
                     response -> {
                         var complete = switch (Objects.requireNonNull(response.status(), "status is required")) {
                             case "deleted" -> true;
@@ -231,37 +221,21 @@ public final class HttpMemoryClient implements MemoryClient {
         return logging.call(operation, log -> {
             var call = HttpCall.delete(uriTemplate("/conversations/{conversationId}"),
                     Map.of("conversationId", conversationId), headers());
-            return exchange(operation, call, log).thenApply(result -> {
-                requireSuccess(operation, result);
-                return null;
-            });
+            return exchange.send(operation, call, null, ignored -> null, log);
         });
     }
 
     private <W, T> CompletableFuture<T> get(
             String operation, String path, Map<String, Object> variables, Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> {
-            var call = HttpCall.get(uriTemplate(path), variables, headers());
-            return exchangeAndDecode(operation, call, wireType, transform, log);
-        });
+        return logging.call(operation, log -> exchange.send(
+                operation, HttpCall.get(uriTemplate(path), variables, headers()), wireType, transform, log));
     }
 
     private <W, T> CompletableFuture<T> post(
             String operation, String path, Map<String, Object> variables, Object wireRequest,
             Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> {
-            log.phase(ClientLogging.Phase.ENCODE);
-            final byte[] body;
-            try {
-                body = jsonCodec.encode(wireRequest);
-            } catch (RuntimeException failure) {
-                return CompletableFuture.failedFuture(new MemoryClientException(
-                        operation + " could not encode request JSON", failure));
-            }
-            log.phase(ClientLogging.Phase.REQUEST);
-            var call = HttpCall.post(uriTemplate(path), variables, headers(), new HttpCall.ByteArrayBody(body));
-            return exchangeAndDecode(operation, call, wireType, transform, log);
-        });
+        return logging.call(operation, log -> exchange.post(
+                operation, uriTemplate(path), variables, headers(), () -> wireRequest, wireType, transform, log));
     }
 
     private String uriTemplate(String path) {
@@ -274,61 +248,6 @@ public final class HttpMemoryClient implements MemoryClient {
         headers.put("Accept", "application/json");
         headers.put("Content-Type", "application/json");
         return headers;
-    }
-
-//    private HttpCall call(String method, String path, Map<String, Object> variables, byte[] body) {
-//        return new HttpCall(method, endpoint.toString().replaceAll("/+$", "") + path,
-//                variables, headers, body);
-//    }
-
-    private <W, T> CompletableFuture<T> exchangeAndDecode(
-            String operation,
-            HttpCall call,
-            Class<W> wireType,
-            Function<W, T> transform, ClientLogging.Operation log) {
-        return exchange(operation, call, log).thenApply(result -> {
-            requireSuccess(operation, result);
-            log.phase(ClientLogging.Phase.DECODE);
-            try {
-                return transform.apply(jsonCodec.decode(result.body(), wireType));
-            } catch (RuntimeException failure) {
-                throw new ResponseDecodingException(
-                        operation,
-                        result.status(),
-                        result.contentType(),
-                        excerpt(result.body()),
-                        failure);
-            }
-        });
-    }
-
-    private CompletableFuture<HttpResult> exchange(
-            String operation, HttpCall call, ClientLogging.Operation log) {
-        log.phase(ClientLogging.Phase.TRANSPORT);
-        try {
-            return transport.send(call).handle((result, failure) -> {
-                if (failure != null) {
-                    throw new MemoryClientException(
-                            operation + " HTTP request failed", unwrap(failure));
-                }
-                log.response(result);
-                return result;
-            });
-        } catch (RuntimeException failure) {
-            return CompletableFuture.failedFuture(new MemoryClientException(
-                    operation + " HTTP request failed", failure));
-        }
-    }
-
-    private static void requireSuccess(String operation, HttpResult result) {
-        if (!result.isSuccess()) {
-            throw new MemoryServiceException(
-                    operation,
-                    result.status(),
-                    result.headers(),
-                    result.contentType(),
-                    excerpt(result.body()));
-        }
     }
 
     private Conversation conversation(ConversationResponse response) {
@@ -409,21 +328,6 @@ public final class HttpMemoryClient implements MemoryClient {
 
     private static <T> List<T> nullToEmpty(List<T> values) {
         return values == null ? List.of() : values;
-    }
-
-    private static Throwable unwrap(Throwable failure) {
-        var current = failure;
-        while (current instanceof CompletionException && current.getCause() != null) {
-            current = current.getCause();
-        }
-        return current;
-    }
-
-    private static String excerpt(byte[] body) {
-        var text = new String(body, UTF_8);
-        return text.length() <= BODY_EXCERPT_LIMIT
-                ? text
-                : text.substring(0, BODY_EXCERPT_LIMIT) + "…";
     }
 
     private record UserMemoryDeletionResponse(String userId, String status) {}

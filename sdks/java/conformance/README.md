@@ -1,69 +1,49 @@
 # Conformance server
 
-The Java conformance server measures the client against the hosted service through the TCK HTTP bridge. It is a strict translator: it reshapes requests and responses without emulating missing client or service behavior. Bronze and Silver are the target; full compliance is out of reach on the hosted API. See [ADR 0026](../docs/adr/0026-run-conformance-against-the-hosted-service-as-a-strict-translator.md) and the [conformance glossary](GLOSSARY.md).
+The Java conformance server runs the TCK against the Java client. It serves the TCK HTTP bridge protocol and carries each Bridge Method through the client's bridge transport to the TCK reference bridge, `tck.bridge.reference_server`, as the other SDKs do. It translates between the bridge vocabulary and the client's domain and emulates nothing. See [ADR 0028](../docs/adr/0028-speak-the-tck-bridge-protocol-as-a-second-transport.md) and the [conformance glossary](GLOSSARY.md).
 
-Run these commands from the repository root with Java 17 and Maven installed:
+## Run Bronze locally
 
-```sh
-export MEMORY_API_KEY='<workspace-api-key>'
-export MEMORY_ENDPOINT='https://memory.neo4jlabs.com/v1'
-export TCK_BRIDGE_PORT=3001
-make conformance-java
-```
+You need Java 17, Maven, [uv](https://docs.astral.sh/uv/), a checkout of `neo4j-labs/agent-memory-tck` at the commit in [`.github/tck-ref`](../../../.github/tck-ref), and a Neo4j 5 database with APOC for the reference bridge.
 
-The equivalent launch command is:
+In the TCK checkout, start the reference bridge on port 3001:
 
 ```sh
-mvn -f sdks/java/pom.xml -q -pl conformance -am compile exec:java
+uv sync --extra reference --extra bridge
+NEO4J_URI=bolt://localhost:7687 NEO4J_USERNAME=neo4j NEO4J_PASSWORD=<password> \
+  uv run python -m tck.bridge.reference_server
 ```
 
-For a local Neo4j TCK run, start `tck.bridge.reference_server` on port 3001,
-then start the Java server in proxy mode:
+From the root of this repository, start the Java server on port 3002:
 
 ```sh
 MEMORY_ENDPOINT=http://localhost:3001 TCK_BRIDGE_PORT=3002 \
-  TCK_PROXY_REFERENCE=true make conformance-java
-uv run pytest -m 'bronze or silver' --bridge-url http://localhost:3002 -v
+  mvn -f sdks/java/pom.xml -q -pl conformance -am compile exec:java
 ```
 
-Proxy mode forwards bridge requests to the Python reference adapter. It checks
-the Java server's HTTP forwarding and the reference implementation, but does not
-exercise the Java `MemoryClient`. Use the hosted mode above to measure the Java
-client itself.
-
-`MEMORY_API_KEY` must be a Workspace API key for the target workspace. `MEMORY_ENDPOINT` is optional and defaults to `https://memory.neo4jlabs.com/v1` when absent or blank. `TCK_BRIDGE_PORT` is optional and defaults to `3001`.
-
-**Every test deletes the `tck-java` user's memory in the target workspace.** Reserve that user for conformance runs. Sessions bind to that user's Conversations through the `tck.session` metadata key.
-
-With the server running, use a second terminal at the repository root to run all 160 Bronze and Silver scenarios:
+Then run Bronze from the TCK checkout:
 
 ```sh
-uv run --extra bridge pytest -m 'bronze or silver' \
-  --bridge-url http://localhost:3001 \
-  --json-report --json-report-file=java-conformance-results.json -v
+uv run pytest -m bronze --bridge-url http://localhost:3002 -v
 ```
 
-If you change `TCK_BRIDGE_PORT`, use the same port in `--bridge-url`. Pytest reports the conformance results directly and exits nonzero when scenarios fail, including known gaps. The JSON report records the results for inspection or use with the shared TCK compliance reporter.
+`MEMORY_ENDPOINT` is the URL of the reference bridge and is required. The server always uses the bridge transport, so a URL with a `/v1` segment does not switch it to REST. `MEMORY_API_KEY` is optional; when it is set, the client sends it as a bearer token. `TCK_BRIDGE_PORT` defaults to `3001`. The reference bridge reads `TCK_BRIDGE_PORT` too, so set it only for the Java server when both run on one machine.
 
-Some scenarios pass through defaults supplied by the bridge adapter, such as timestamps and empty metadata. Those passes do not demonstrate client support for the fields. Client Gaps require client or translation work; Service Gaps require a hosted service change. Gold and Platinum Bridge Methods are outside this server's scope and answer HTTP 404.
+## Sessions
 
-Message metadata is forwarded to the client and returned from service responses.
-Absent, null, or empty metadata is accepted. The hosted contract supports only
-string values: numeric, boolean, null, array, or object values within metadata
-receive HTTP 501 naming the Service Gap before any service call. A non-object
-metadata field receives HTTP 400. The string-only metadata scenario can pass;
-the typed and nested metadata scenarios still require a service change.
+The server binds each TCK Session to a Conversation whose UUID it derives from the Session name, and the bridge transport sends that UUID as the session ID. `list_sessions` reports only the Sessions that the server has bound since it started. `clear_all_data` deletes every Conversation that the client can list. `get_conversation` returns messages in insertion order and `null` timestamps, because the client's messages have no timestamp.
 
-`record_tool_call` accepts an existing hosted Reasoning Step UUID as `step_id`.
-It translates the required `arguments` object and optional JSON `result` to the
-Java client's opaque input/output strings, and converts `duration_ms` to a
-`Duration`. Duration must be a non-negative integer; an omitted or null duration
-remains absent. All six statuses are supported, with `success` as the default.
-The response exposes the client-returned payloads as JSON values. A non-null
-`error` string receives HTTP 501 before writing because the hosted service has
-no separate tool-call error field; malformed arguments receive HTTP 400.
+Give the reference bridge a database that only the Java server writes to. The client reads a session ID as a Conversation UUID, so one session from another client or from a direct TCK run, such as `tck-session-alpha`, makes `listConversations` fail with `ResponseDecodingException`, and `clear_all_data` then fails before every scenario. Empty the database to recover.
 
-The TCK task-trace lifecycle and `add_step` remain Service Gaps. Consequently,
-the Silver tool-call scenarios still stop at `start_trace`. To exercise the
-supported bridge operation directly, first obtain a step UUID using the Java
-client's `recordStep` operation on a hosted Conversation.
+## Client Gaps
+
+A Bridge Method that the Java client cannot carry yet answers HTTP 501 and names the Client Gap:
+
+- `search_messages`, `delete_message`, `add_entity`, `add_preference`, `add_fact`, `search_preferences`, `get_entity_by_name`, and `get_related_entities`;
+- the Trace lifecycle: `start_trace`, `add_step`, `complete_trace`, `get_trace_with_steps`, `list_traces`, and `get_tool_stats`;
+- message metadata with a value that is not a string, because the client's metadata is string-only;
+- a tool call with a non-null `error`, because the client's tool calls have no error field.
+
+The TCK reports every HTTP error over the bridge as a failed scenario, so the Bronze scenarios that need one of these fail. Gold and Platinum Bridge Methods are outside this server's scope and answer HTTP 404.
+
+`record_tool_call` translates the `arguments` object and optional JSON `result` to the client's opaque input and output strings, and the bridge transport sends them back as JSON. `duration_ms` becomes a `Duration`; it must be a non-negative integer, and an omitted or null duration stays absent. All six statuses are supported, with `success` as the default. Malformed arguments receive HTTP 400.

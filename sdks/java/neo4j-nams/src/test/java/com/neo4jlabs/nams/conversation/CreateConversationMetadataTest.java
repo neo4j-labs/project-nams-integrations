@@ -38,7 +38,7 @@ class CreateConversationMetadataTest {
         var input = new HashMap<>(Map.of("title", "Find hotels in Zermatt", "origin", "java"));
         var request = new CreateConversation(" alice ", input);
         input.put("title", "changed after construction");
-        var created = await(client(server).createConversation(request));
+        var created = await(client(server).shortTerm().createConversation(request));
         assertThat(created.id()).isEqualTo(ID);
         assertThat(created.title()).contains("Find hotels in Zermatt");
         assertThat(created.createdAt()).isEmpty();
@@ -56,11 +56,11 @@ class CreateConversationMetadataTest {
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"id\":\"" + ID + "\"}")));
         var client = client(server);
-        await(client.createConversation(new CreateConversation()));
-        await(client.createConversation(new CreateConversation("alice")));
-        await(client.createConversation(new CreateConversation(null, null)));
-        await(client.createConversation(new CreateConversation(null, Map.of())));
-        await(client.createConversation(new CreateConversation(null, Map.of("title", "Find hotels in Zermatt"))));
+        await(client.shortTerm().createConversation(new CreateConversation()));
+        await(client.shortTerm().createConversation(new CreateConversation("alice")));
+        await(client.shortTerm().createConversation(new CreateConversation(null, null)));
+        await(client.shortTerm().createConversation(new CreateConversation(null, Map.of())));
+        await(client.shortTerm().createConversation(new CreateConversation(null, Map.of("title", "Find hotels in Zermatt"))));
         verify(3, postRequestedFor(urlEqualTo(PATH)).withRequestBody(equalToJson("{}")));
         verify(1, postRequestedFor(urlEqualTo(PATH)).withRequestBody(equalToJson("{\"userId\":\"alice\"}")));
         verify(1, postRequestedFor(urlEqualTo(PATH)).withRequestBody(equalToJson(

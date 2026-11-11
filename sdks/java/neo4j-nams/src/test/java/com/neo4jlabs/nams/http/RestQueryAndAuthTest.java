@@ -1,0 +1,97 @@
+package com.neo4jlabs.nams.http;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.auth.AccessTokenPair;
+import com.neo4jlabs.nams.auth.NewApiKey;
+import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
+
+import java.util.List;
+import java.util.Map;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The query console and API-key management over REST. */
+@WireMockTest
+@ClearEnvironmentVariable(key = "MEMORY_API_KEY")
+@ClearEnvironmentVariable(key = "MEMORY_ENDPOINT")
+class RestQueryAndAuthTest {
+    @Test
+    void cypherPostsTheQueryWithItsParametersUnchanged(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/query")).willReturn(okJson("""
+                {"columns":["entityName"],"rows":[{"entityName":"Acme"}],"stats":{},"offset":0,"hasMore":false}
+                """)));
+
+        var result = await(rest(server).query().cypher("MATCH (e) WHERE e.userId = $user_id RETURN e.name AS entityName",
+                Map.of("user_id", "alice")));
+
+        assertThat(result.columns()).containsExactly("entityName");
+        assertThat(result.rows()).containsExactly(Map.of("entityName", "Acme"));
+        verify(postRequestedFor(urlEqualTo("/v1/query")).withRequestBody(equalToJson("""
+                {"cypher":"MATCH (e) WHERE e.userId = $user_id RETURN e.name AS entityName","params":{"user_id":"alice"}}
+                """)));
+    }
+
+    @Test
+    void listApiKeysReadsTheKeysAndSplitsTheirScopes(WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/auth/api-keys")).willReturn(okJson("""
+                {"keys":[{"id":"key-1","label":"ci","scopes":"memory:read, memory:write","workspaceId":"ws-1",
+                  "createdAt":"2026-11-09T10:00:00Z"}]}
+                """)));
+
+        assertThat(await(rest(server).auth().listApiKeys("ws-1"))).singleElement().satisfies(key -> {
+            assertThat(key.scopes()).containsExactly("memory:read", "memory:write");
+            assertThat(key.workspaceId()).isEqualTo("ws-1");
+        });
+    }
+
+    @Test
+    void createApiKeyPostsTheLabelAndWorkspace(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/auth/api-keys")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody("""
+                        {"id":"key-1","label":"ci","workspaceId":"ws-1","category":"workspace","key":"nams_fixture"}
+                        """)));
+
+        var key = await(rest(server).auth().createApiKey(new NewApiKey("ci", List.of("memory:read"), "ws-1")));
+
+        assertThat(key.key()).isEqualTo("nams_fixture");
+        verify(postRequestedFor(urlEqualTo("/v1/auth/api-keys"))
+                .withRequestBody(equalToJson("{\"label\":\"ci\",\"workspaceId\":\"ws-1\"}")));
+    }
+
+    @Test
+    void revokeApiKeyDeletesTheKey(WireMockRuntimeInfo server) {
+        stubFor(delete(urlEqualTo("/v1/auth/api-keys/key-1")).willReturn(okJson("{\"status\":\"revoked\"}")));
+
+        assertThat(await(rest(server).auth().revokeApiKey("key-1"))).isNull();
+
+        verify(deleteRequestedFor(urlEqualTo("/v1/auth/api-keys/key-1")));
+    }
+
+    @Test
+    void revealApiKeyReadsTheKey(WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/auth/api-keys/key-1/reveal"))
+                .willReturn(okJson("{\"id\":\"key-1\",\"key\":\"nams_fixture\"}")));
+
+        var key = await(rest(server).auth().revealApiKey("key-1", "ws-1"));
+
+        assertThat(key.id()).isEqualTo("key-1");
+        assertThat(key.key()).isEqualTo("nams_fixture");
+    }
+
+    @Test
+    void refreshAccessTokenSendsTheRefreshTokenUnderTheServicesName(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/auth/refresh")).willReturn(okJson("""
+                {"token":"access-fixture","refresh_token":"refresh-fixture"}
+                """)));
+
+        assertThat(await(rest(server).auth().refreshAccessToken("old-refresh-fixture")))
+                .isEqualTo(new AccessTokenPair("access-fixture", "refresh-fixture", null));
+        verify(postRequestedFor(urlEqualTo("/v1/auth/refresh"))
+                .withRequestBody(equalToJson("{\"refresh_token\":\"old-refresh-fixture\"}")));
+    }
+}

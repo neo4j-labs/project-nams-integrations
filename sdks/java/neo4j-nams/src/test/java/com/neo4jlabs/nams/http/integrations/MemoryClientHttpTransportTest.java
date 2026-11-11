@@ -49,7 +49,7 @@ class MemoryClientHttpTransportTest {
                 .willReturn(aResponse().withHeader("Content-Type", "application/json")
                         .withBody("{\"conversations\":[]}")));
 
-        await(client(wireMock).listConversations(new ListConversations(25, "user one&a+b/ł")));
+        await(client(wireMock).shortTerm().listConversations(new ListConversations(25, "user one&a+b/ł")));
 
         assertThat(findAll(getRequestedFor(urlPathEqualTo("/v1/conversations"))))
                 .singleElement().satisfies(request -> assertThat(request.getUrl())
@@ -79,7 +79,7 @@ class MemoryClientHttpTransportTest {
                         .withBody("{\"conversations\":[]}")));
 
         await(MemoryClient.create(configuration.build())
-                .listConversations(new ListConversations(25, "user one&a+b/ł")));
+                .shortTerm().listConversations(new ListConversations(25, "user one&a+b/ł")));
 
         assertThat(findAll(getRequestedFor(urlPathEqualTo("/v1/conversations"))))
                 .singleElement().satisfies(request -> assertThat(request.getUrl())
@@ -101,7 +101,7 @@ class MemoryClientHttpTransportTest {
                         """)));
         var client = client(wireMock);
 
-        await(client.createConversation(new CreateConversation("alice")));
+        await(client.shortTerm().createConversation(new CreateConversation("alice")));
 
         verify(1, postRequestedFor(urlEqualTo("/v1/conversations"))
                 .withHeader("Authorization", equalTo("Bearer test-api-key"))
@@ -152,7 +152,7 @@ class MemoryClientHttpTransportTest {
                                 """)));
         var client = client(wireMock);
 
-        var conversation = await(client.createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
         var step = await(conversation
                 .recordStep(new NewAgentStep("reason", "act")));
         var call = await(step.recordToolCall(NewToolCall.builder("search", "{}").build()));
@@ -191,7 +191,7 @@ class MemoryClientHttpTransportTest {
                         .withBody("{\"id\":\"15c63f73-f00f-45de-b62e-851ea483a552\","
                                 + "\"role\":\"user\",\"content\":\"" + content + "\"}")));
 
-        var message = await(client(wireMock).addMessage(id,
+        var message = await(client(wireMock).shortTerm().addMessage(id,
                 new NewMessage(
                         MessageRole.USER, content)));
 
@@ -209,7 +209,7 @@ class MemoryClientHttpTransportTest {
                         .withHeader("content-type", "application/problem+json").withBody("{\"detail\":\"busy\"}")));
 
         var failure = catchThrowable(
-                () -> await(client(wireMock).getConversation(id)));
+                () -> await(client(wireMock).shortTerm().getConversationMetadata(id)));
         assertThat(failure).isInstanceOf(MemoryServiceException.class);
         var serviceFailure = (MemoryServiceException) failure;
         assertThat(serviceFailure.statusCode()).isEqualTo(503);
@@ -232,7 +232,7 @@ class MemoryClientHttpTransportTest {
                 .willReturn(aResponse().withFault(com.github.tomakehurst.wiremock.http.Fault.EMPTY_RESPONSE)));
 
         var failure = catchThrowable(
-                () -> await(client(wireMock).getConversation(id)));
+                () -> await(client(wireMock).shortTerm().getConversationMetadata(id)));
         assertThat(failure).isInstanceOf(MemoryClientException.class)
                 .satisfies(clientFailure -> assertThat(clientFailure.getCause()).isNotNull());
     }
@@ -245,7 +245,7 @@ class MemoryClientHttpTransportTest {
         var client = MemoryClient.create(httpClient.configure(MemoryClientConfiguration.builder()
                 .baseUrl(wireMock.getHttpBaseUrl() + "/v1").apiKey("test-api-key"), executor).build());
 
-        var future = client.getConversation(UUID.randomUUID());
+        var future = client.shortTerm().getConversationMetadata(UUID.randomUUID());
         var failure = catchThrowable(() -> await(future));
         assertThat(failure).isInstanceOf(MemoryClientException.class)
                 .hasCauseInstanceOf(RejectedExecutionException.class);

@@ -53,10 +53,10 @@ public final class MemoryServiceStub implements AutoCloseable {
     public URI endpoint() { return URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1"); }
     public MemoryClient client() { return client; }
     public Conversation seed(String title, List<NewMessage> chronological) {
-        Conversation conversation = MemoryClient.await(client.createConversation(new CreateConversation(null,
+        Conversation conversation = MemoryClient.await(client.shortTerm().createConversation(new CreateConversation(null,
                 title == null ? Map.of() : Map.of("title", title))), WAIT);
         for (NewMessage message : chronological) MemoryClient.await(conversation.addMessage(message), WAIT);
-        return MemoryClient.await(client.getConversation(conversation.id()), WAIT);
+        return MemoryClient.await(client.shortTerm().getConversationMetadata(conversation.id()), WAIT);
     }
     public synchronized void setListOrder(List<UUID> ids) { listOrder = List.copyOf(ids); }
     public synchronized void setContext(UUID id, ConversationContext context) { stored(id).context = context; }

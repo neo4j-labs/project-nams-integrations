@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -138,11 +139,11 @@ class NamsToolRecorderTest {
     }
     @ParameterizedTest @ValueSource(booleans = {true, false})
     void synchronousParentDispatchFailureStartsNoChildren(boolean lookup) throws Exception {
-        var client = mock(MemoryClient.class); var conversation = mock(Conversation.class);
+        var client = mock(MemoryClient.class, RETURNS_DEEP_STUBS); var conversation = mock(Conversation.class);
         var failure = new IllegalStateException("dispatch");
-        if (lookup) when(client.getConversation(any(UUID.class))).thenThrow(failure);
+        if (lookup) when(client.shortTerm().getConversationMetadata(any(UUID.class))).thenThrow(failure);
         else {
-            when(client.getConversation(any(UUID.class))).thenReturn(CompletableFuture.completedFuture(conversation));
+            when(client.shortTerm().getConversationMetadata(any(UUID.class))).thenReturn(CompletableFuture.completedFuture(conversation));
             when(conversation.recordStep(any(NewAgentStep.class))).thenThrow(failure);
         }
         var recorder = new NamsToolRecorder(client, NORMAL);
@@ -160,8 +161,8 @@ class NamsToolRecorderTest {
         }
     }
     private NamsToolRecorder mockedRecorder(AgentStep step) {
-        var client = mock(MemoryClient.class); var conversation = mock(Conversation.class);
-        when(client.getConversation(any(UUID.class))).thenReturn(CompletableFuture.completedFuture(conversation));
+        var client = mock(MemoryClient.class, RETURNS_DEEP_STUBS); var conversation = mock(Conversation.class);
+        when(client.shortTerm().getConversationMetadata(any(UUID.class))).thenReturn(CompletableFuture.completedFuture(conversation));
         when(conversation.recordStep(any(NewAgentStep.class))).thenReturn(CompletableFuture.completedFuture(step));
         return new NamsToolRecorder(client, NORMAL);
     }

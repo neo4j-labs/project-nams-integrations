@@ -33,17 +33,17 @@ public class NamsConversationHistory {
     public String createConversation(String firstUserMessage) {
         String title = firstUserMessage == null ? "" : firstUserMessage.trim();
         title = title.isEmpty() ? "New Swiss adventure" : truncate(title, 80);
-        return await(client.createConversation(new CreateConversation(null,
+        return await(client.shortTerm().createConversation(new CreateConversation(null,
             Map.of("title", title))), waitTimeout).id().toString();
     }
 
     public void requireConversation(String conversationId) {
-        await(client.getConversation(ConversationIds.parse(conversationId)), waitTimeout);
+        await(client.shortTerm().getConversationMetadata(ConversationIds.parse(conversationId)), waitTimeout);
     }
 
     public List<ConversationSummary> listConversations() {
         Comparator<Instant> descendingTime = Comparator.nullsLast(Comparator.reverseOrder());
-        return await(client.listConversations(new ListConversations(50)), waitTimeout).stream().map(conversation -> new ConversationSummary(
+        return await(client.shortTerm().listConversations(new ListConversations(50)), waitTimeout).stream().map(conversation -> new ConversationSummary(
             conversation.id().toString(), title(conversation), preview(conversation),
             conversation.createdAt().orElse(null), conversation.updatedAt().orElse(null)))
             .sorted(Comparator.comparing(ConversationSummary::updatedAt, descendingTime)
@@ -54,7 +54,7 @@ public class NamsConversationHistory {
 
     public ConversationDetail getConversation(String conversationId) {
         UUID id = ConversationIds.parse(conversationId);
-        var conversation = await(client.getConversation(id), waitTimeout);
+        var conversation = await(client.shortTerm().getConversationMetadata(id), waitTimeout);
         var chronological = new ArrayList<>(await(conversation.messages(20), waitTimeout));
         Collections.reverse(chronological);
         var messages = chronological.stream().filter(NamsConversationHistory::visible)

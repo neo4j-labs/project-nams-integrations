@@ -34,7 +34,7 @@ class WebClientHttpTransportTest {
         var webClient = WebClient.builder().observationRegistry(registry).build();
         stubConversation();
 
-        await(client(server, webClient).getConversation(ID));
+        await(client(server, webClient).shortTerm().getConversationMetadata(ID));
 
         TestObservationRegistryAssert.assertThat(registry)
                 .hasObservationWithNameEqualTo("http.client.requests").that()
@@ -48,7 +48,7 @@ class WebClientHttpTransportTest {
                 ClientRequest.from(request).header("X-App-Trace", "trace-1").build())).build();
         stubConversation();
 
-        await(client(server, webClient).getConversation(ID));
+        await(client(server, webClient).shortTerm().getConversationMetadata(ID));
 
         verify(getRequestedFor(urlEqualTo(PATH)).withHeader("X-App-Trace", equalTo("trace-1")));
         assertContract();
@@ -64,7 +64,7 @@ class WebClientHttpTransportTest {
                 .defaultRequest(request -> request.header("X-App-Request", "request-1")).build();
         stubConversation();
 
-        await(client(server, webClient).getConversation(ID));
+        await(client(server, webClient).shortTerm().getConversationMetadata(ID));
 
         verify(getRequestedFor(urlEqualTo(PATH))
                 .withHeader("Authorization", equalTo("Bearer nams-key"))
@@ -81,7 +81,7 @@ class WebClientHttpTransportTest {
         stubFor(get(urlEqualTo(PATH)).willReturn(aResponse().withStatus(503)
                 .withHeader("X-Request-ID", "req-503")));
 
-        var failure = catchThrowable(() -> await(client(server, webClient).getConversation(ID)));
+        var failure = catchThrowable(() -> await(client(server, webClient).shortTerm().getConversationMetadata(ID)));
 
         assertThat(failure).isInstanceOf(MemoryServiceException.class);
         var serviceFailure = (MemoryServiceException) failure;
@@ -96,7 +96,7 @@ class WebClientHttpTransportTest {
                 .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(16)).build();
         stubConversation();
 
-        var failure = catchThrowable(() -> await(client(server, webClient).getConversation(ID)));
+        var failure = catchThrowable(() -> await(client(server, webClient).shortTerm().getConversationMetadata(ID)));
 
         assertThat(failure).isInstanceOf(MemoryClientException.class)
                 .hasRootCauseInstanceOf(DataBufferLimitException.class);

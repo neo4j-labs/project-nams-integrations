@@ -33,7 +33,7 @@ public final class NamsToolRecorder {
             List<NewToolCall> batch = List.copyOf(attempts);
             if (batch.isEmpty()) return CompletableFuture.completedFuture(null);
             UUID id = UUID.fromString(conversationId);
-            return nativeStage("lookup", () -> client.getConversation(id))
+            return nativeStage("lookup", () -> client.shortTerm().getConversationMetadata(id))
                     .thenCompose(conversation -> nativeStage("step", () -> conversation.recordStep(
                             new NewAgentStep("Tool execution round", "Execute requested tools"))))
                     .thenCompose(step -> {

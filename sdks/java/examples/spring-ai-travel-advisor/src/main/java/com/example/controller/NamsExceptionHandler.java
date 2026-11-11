@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(assignableTypes = ChatController.class)
 public class NamsExceptionHandler {
-    private static final Set<String> CONVERSATION_OPERATIONS = Set.of("getConversation", "messages", "context", "addMessage", "addMessages");
+    private static final Set<String> CONVERSATION_OPERATIONS = Set.of("getConversationMetadata", "getConversation", "getContext", "addMessage", "bulkAddMessages");
     @ExceptionHandler(MemoryClientException.class)
     public ResponseEntity<Map<String, String>> handle(MemoryClientException failure) {
         if (failure instanceof MemoryServiceException service && service.statusCode() == 404

@@ -23,6 +23,6 @@ public final class NamsChatMemoryProvider implements ChatMemoryProvider {
     public ChatMemory get(Object memoryId) {
         UUID id = ConversationIds.parse(memoryId);
         return new NamsChatMemory(
-            await(client.getConversation(id), configuration.getWaitTimeout()), configuration);
+            await(client.shortTerm().getConversationMetadata(id), configuration.getWaitTimeout()), configuration);
     }
 }

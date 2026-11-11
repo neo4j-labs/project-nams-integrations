@@ -64,17 +64,17 @@ public final class AgentStep {
     }
 
     /**
-     * @see MemoryClient#recordToolCall(UUID, NewToolCall)
+     * @see ReasoningMemory#recordToolCall(UUID, NewToolCall)
      */
     public CompletableFuture<ToolCall> recordToolCall(NewToolCall call) {
-        return client.recordToolCall(id, call);
+        return client.reasoning().recordToolCall(id, call);
     }
 
     /**
-     * @see MemoryClient#explainReasoningStep(UUID)
+     * @see ReasoningMemory#explainStep(UUID)
      */
     public CompletableFuture<AgentStepExplanation> explanation() {
-        return client.explainReasoningStep(id);
+        return client.reasoning().explainStep(id);
     }
 
     @Override

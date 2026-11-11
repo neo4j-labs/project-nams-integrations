@@ -49,7 +49,7 @@ class NamsMemoryRestartTest {
             var memoryClient = MemoryClient.create(MemoryClientConfiguration.builder()
             .baseUrl(nams.url()).apiKey("test-key").build());
             String id = new NamsConversationHistory(memoryClient, configuration).createConversation("Lucerne hotels");
-            var conversation = await(memoryClient.getConversation(UUID.fromString(id)), configuration.getWaitTimeout());
+            var conversation = await(memoryClient.shortTerm().getConversationMetadata(UUID.fromString(id)), configuration.getWaitTimeout());
             var pastMessages = List.of(
                 NewMessage.user("Find me a quiet lakeside hotel near Lucerne under 250 CHF"),
                 NewMessage.assistant("Old Town Guesthouse (ID: 6), Lucerne, 120 CHF per night."),

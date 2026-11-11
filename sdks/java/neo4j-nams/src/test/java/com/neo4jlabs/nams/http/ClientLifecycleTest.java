@@ -1,0 +1,88 @@
+package com.neo4jlabs.nams.http;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.exception.MemoryServiceException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
+import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** connect, close, and clearAllData, which act on the client rather than on one kind of memory. */
+@WireMockTest
+@ClearEnvironmentVariable(key = "MEMORY_API_KEY")
+@ClearEnvironmentVariable(key = "MEMORY_ENDPOINT")
+class ClientLifecycleTest {
+    @Test
+    void clearAllDataPostsTheBridgeMethod(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/clear_all_data")).willReturn(noContent()));
+
+        assertThat(await(bridge(server).clearAllData())).isNull();
+
+        verify(postRequestedFor(urlEqualTo("/clear_all_data")).withRequestBody(equalToJson("{}")));
+    }
+
+    @Test
+    void clearAllDataSendsNothingOverRestBecauseTheServiceCannotClearAWorkspace(WireMockRuntimeInfo server) {
+        assertThat(await(rest(server).clearAllData())).isNull();
+
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 400, 404})
+    void connectOverRestPassesUnlessTheServiceRefusesTheKeyOrFails(int status, WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/conversations?limit=1")).willReturn(aResponse().withStatus(status)
+                .withHeader("Content-Type", "application/json").withBody("{\"conversations\":[]}")));
+
+        assertThat(await(rest(server).connect())).isNull();
+
+        verify(getRequestedFor(urlEqualTo("/v1/conversations?limit=1")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403, 500, 503})
+    void connectOverRestFailsWhenTheServiceRefusesTheKeyOrFails(int status, WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/conversations?limit=1")).willReturn(aResponse().withStatus(status)));
+
+        assertThatThrownBy(() -> await(rest(server).connect())).isInstanceOfSatisfying(MemoryServiceException.class,
+                failure -> {
+                    assertThat(failure.operation()).isEqualTo("connect");
+                    assertThat(failure.statusCode()).isEqualTo(status);
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 404, 500})
+    void connectOverTheBridgePostsSetupAndFailsOnlyWhenTheKeyIsRefused(int status, WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/setup")).willReturn(aResponse().withStatus(status)
+                .withHeader("Content-Type", "application/json").withBody("{\"ok\":true}")));
+
+        assertThat(await(bridge(server).connect())).isNull();
+
+        verify(postRequestedFor(urlEqualTo("/setup")).withRequestBody(equalToJson("{}")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403})
+    void connectOverTheBridgeFailsWhenTheKeyIsRefused(int status, WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/setup")).willReturn(aResponse().withStatus(status)));
+
+        assertThatThrownBy(() -> await(bridge(server).connect())).isInstanceOf(MemoryServiceException.class);
+    }
+
+    @Test
+    void closeSendsNothing(WireMockRuntimeInfo server) {
+        assertThat(await(rest(server).close())).isNull();
+        assertThat(await(bridge(server).close())).isNull();
+
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+}

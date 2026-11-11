@@ -1,0 +1,192 @@
+package com.neo4jlabs.nams.http;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.entity.*;
+import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Long-term memory over REST: the route, query, and body of each operation, and its response mapping. */
+@WireMockTest
+@ClearEnvironmentVariable(key = "MEMORY_API_KEY")
+@ClearEnvironmentVariable(key = "MEMORY_ENDPOINT")
+class RestLongTermMemoryTest {
+    private static final UUID ENTITY = UUID.fromString("5f1d0c3a-3c0e-4f43-9a65-8b8f2a6f4a10");
+    private static final UUID OTHER = UUID.fromString("0e8b6c63-1b9a-4b55-9c1e-6a0f41d2f6aa");
+    private static final String ACME = """
+            {"id":"5f1d0c3a-3c0e-4f43-9a65-8b8f2a6f4a10","name":"Acme","type":"organization",
+             "description":"A company","createdAt":"2026-11-09T10:00:00Z","userId":""}
+            """;
+
+    @Test
+    void addEntityPostsTheNameTypeAndDescription(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/entities")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody(ACME)));
+
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("Acme", "organization", "A company")));
+
+        assertThat(entity).usingRecursiveComparison().isEqualTo(new Entity(ENTITY, "Acme", "organization",
+                "A company", Instant.parse("2026-11-09T10:00:00Z"), null));
+        verify(postRequestedFor(urlEqualTo("/v1/entities")).withRequestBody(equalToJson("""
+                {"name":"Acme","type":"organization","description":"A company"}
+                """)));
+    }
+
+    @Test
+    void addEntityReadsTheEntityThatTheServiceMergedTheNewOneInto(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/entities")).willReturn(okJson("""
+                {"id":"%s","resolution":"merged","merged_into":"%s","confidence":0.97}
+                """.formatted(OTHER, ENTITY))));
+        stubFor(get(urlEqualTo("/v1/entities/" + ENTITY)).willReturn(okJson(ACME)));
+
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("ACME Inc", "organization")));
+
+        assertThat(entity.id()).isEqualTo(ENTITY);
+        assertThat(entity.name()).isEqualTo("Acme");
+    }
+
+    @Test
+    void addEntityFallsBackToTheRequestWhenTheMergedEntityIsGone(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/entities")).willReturn(okJson("""
+                {"id":"%s","resolution":"merged","merged_into":"%s"}
+                """.formatted(OTHER, ENTITY))));
+        stubFor(get(urlEqualTo("/v1/entities/" + ENTITY)).willReturn(notFound()));
+
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("ACME Inc", "Organization")));
+
+        assertThat(entity).usingRecursiveComparison()
+                .isEqualTo(new Entity(ENTITY, "ACME Inc", "organization", null, null, null));
+    }
+
+    @Test
+    void searchEntitiesReadsTheCreationTime(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/entities/search")).willReturn(okJson("{\"entities\":[" + ACME + "]}")));
+
+        assertThat(await(rest(server).longTerm().searchEntities("Acme"))).singleElement()
+                .satisfies(entity -> assertThat(entity.createdAt()).isEqualTo(Instant.parse("2026-11-09T10:00:00Z")));
+    }
+
+    @Test
+    void getEntityByNameReadsTheBestMatch(WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/entities/by-name?name=Acme%20Inc")).willReturn(okJson("""
+                {"entities":[%s,{"id":"%s","name":"Acme Labs","type":"organization"}]}
+                """.formatted(ACME, OTHER))));
+        stubFor(get(urlEqualTo("/v1/entities/by-name?name=Nobody")).willReturn(okJson("{\"entities\":[]}")));
+
+        assertThat(await(rest(server).longTerm().getEntityByName("Acme Inc"))).hasValueSatisfying(entity ->
+                assertThat(entity.id()).isEqualTo(ENTITY));
+        assertThat(await(rest(server).longTerm().getEntityByName("Nobody"))).isEmpty();
+    }
+
+    @Test
+    void getEntityReadsItsRelationships(WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/entities/" + ENTITY)).willReturn(okJson("""
+                {"id":"%s","name":"Acme","type":"organization","relationships":[
+                  {"id":"rel-1","relationshipType":"EMPLOYS","relType":"EMPLOYS","direction":"out",
+                   "targetId":"%s","targetName":"Alice","targetType":"person"},
+                  {"id":"rel-2","relType":"LOCATED_IN","targetId":"%s"}]}
+                """.formatted(ENTITY, OTHER, OTHER))));
+
+        var entity = await(rest(server).longTerm().getEntity(ENTITY));
+
+        assertThat(entity.relationships()).containsExactly(
+                new EntityRelationship("rel-1", "EMPLOYS", OTHER, "Alice"),
+                new EntityRelationship("rel-2", "LOCATED_IN", OTHER, null));
+    }
+
+    @Test
+    void listEntitiesSendsTheTypeAndLimitWhenGiven(WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/entities?type=organization&limit=5")).willReturn(okJson("{\"entities\":[" + ACME + "]}")));
+        stubFor(get(urlEqualTo("/v1/entities")).willReturn(okJson("{\"entities\":[]}")));
+
+        assertThat(await(rest(server).longTerm().listEntities(new ListEntities("organization", 5)))).hasSize(1);
+        assertThat(await(rest(server).longTerm().listEntities())).isEmpty();
+    }
+
+    @Test
+    void deleteEntityDeletesTheEntity(WireMockRuntimeInfo server) {
+        stubFor(delete(urlEqualTo("/v1/entities/" + ENTITY)).willReturn(okJson("{\"status\":\"deleted\"}")));
+
+        assertThat(await(rest(server).longTerm().deleteEntity(ENTITY))).isNull();
+
+        verify(deleteRequestedFor(urlEqualTo("/v1/entities/" + ENTITY)));
+    }
+
+    @Test
+    void getEntityHistoryReadsTheMentionTimes(WireMockRuntimeInfo server) {
+        var conversation = UUID.randomUUID();
+        var message = UUID.randomUUID();
+        stubFor(get(urlEqualTo("/v1/entities/" + ENTITY + "/history")).willReturn(okJson("""
+                {"entityId":"%s","mentions":[{"conversationId":"%s","messageId":"%s","role":"user",
+                  "content":"Acme rocks","createdAt":"2026-11-09T10:00:00Z"}]}
+                """.formatted(ENTITY, conversation, message))));
+
+        assertThat(await(rest(server).longTerm().getEntityHistory(ENTITY))).isEqualTo(new EntityHistory(ENTITY,
+                List.of(new EntityMention(conversation, message, "Acme rocks", Instant.parse("2026-11-09T10:00:00Z")))));
+    }
+
+    @Test
+    void mergeEntitiesPostsTheTargetToTheSource(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/entities/" + OTHER + "/merge")).willReturn(okJson("""
+                {"sourceId":"%s","targetId":"%s","status":"merged"}
+                """.formatted(OTHER, ENTITY))));
+
+        assertThat(await(rest(server).longTerm().mergeEntities(OTHER, ENTITY)))
+                .isEqualTo(new EntityMergeResult(OTHER, ENTITY, "merged"));
+        verify(postRequestedFor(urlEqualTo("/v1/entities/" + OTHER + "/merge"))
+                .withRequestBody(equalToJson("{\"targetId\":\"%s\"}".formatted(ENTITY))));
+    }
+
+    @Test
+    void getEntityGraphReadsTheEdgeEndpoints(WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/entities/graph")).willReturn(okJson("""
+                {"nodes":[{"id":"%s","name":"Acme","type":"organization","confidence":0.9}],
+                 "edges":[{"id":"%s|EMPLOYS|%s","sourceId":"%s","targetId":"%s","type":"EMPLOYS"}],"truncated":false}
+                """.formatted(ENTITY, ENTITY, OTHER, ENTITY, OTHER))));
+
+        var graph = await(rest(server).longTerm().getEntityGraph());
+
+        assertThat(graph).isEqualTo(new EntityGraph(
+                List.of(new EntityGraphNode(ENTITY, "Acme", "organization")),
+                List.of(new EntityGraphEdge(ENTITY + "|EMPLOYS|" + OTHER, ENTITY, OTHER, "EMPLOYS"))));
+    }
+
+    @Test
+    void addRelationshipPostsTheEndpointsAndType(WireMockRuntimeInfo server) {
+        var relationship = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/relationships")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody("""
+                        {"id":"%s","sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","created":true}
+                        """.formatted(relationship, ENTITY, OTHER))));
+
+        assertThat(await(rest(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS")))
+                .isEqualTo(new Relationship(relationship.toString(), ENTITY, OTHER, "EMPLOYS"));
+        verify(postRequestedFor(urlEqualTo("/v1/relationships")).withRequestBody(equalToJson("""
+                {"sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS"}
+                """.formatted(ENTITY, OTHER))));
+    }
+
+    @Test
+    void addRelationshipPostsItsProperties(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/relationships")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody("""
+                        {"id":"%s","sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","created":true}
+                        """.formatted(UUID.randomUUID(), ENTITY, OTHER))));
+
+        await(rest(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of("since", 2020)));
+
+        verify(postRequestedFor(urlEqualTo("/v1/relationships")).withRequestBody(equalToJson("""
+                {"sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","properties":{"since":2020}}
+                """.formatted(ENTITY, OTHER))));
+    }
+}

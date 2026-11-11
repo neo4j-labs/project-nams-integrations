@@ -33,8 +33,8 @@ public final class NamsClientExceptionHandler
             message = "NAMS operation interrupted";
         } else if (failure instanceof MemoryServiceException service
                 && service.statusCode() == 404
-                && Set.of("getConversation", "addMessage", "messages", "context", "recordStep",
-                    "recordToolCall", "deleteConversation")
+                && Set.of("getConversationMetadata", "addMessage", "getConversation", "getContext",
+                    "recordStep", "recordToolCall", "deleteConversation")
                     .contains(service.operation())) {
             status = HttpStatus.NOT_FOUND;
             message = "Conversation not found";

@@ -10,7 +10,7 @@ Use [GLOSSARY.md](GLOSSARY.md) for shared domain language. Read the ADRs for eve
 
 - **Client configuration:** [immutable validated settings and base URL initialization logging (0023)](docs/adr/0023-build-validated-client-configuration.md).
 
-- **API boundaries:** [live domain handles (0002)](docs/adr/0002-domain-oriented-java-memory-client.md), [integration-owned orchestration (0007)](docs/adr/0007-keep-agent-workflow-orchestration-outside-core.md), [REST and bridge transports, and bridge conformance (0028)](docs/adr/0028-speak-the-tck-bridge-protocol-as-a-second-transport.md), superseding 0014 and 0026.
+- **API boundaries:** [namespaces and methods shared with the other SDKs (0029)](docs/adr/0029-group-operations-into-the-namespaces-of-the-other-sdks.md), [live domain handles (0002)](docs/adr/0002-domain-oriented-java-memory-client.md), [integration-owned orchestration (0007)](docs/adr/0007-keep-agent-workflow-orchestration-outside-core.md), [REST and bridge transports, and bridge conformance (0028)](docs/adr/0028-speak-the-tck-bridge-protocol-as-a-second-transport.md), superseding 0014 and 0026.
 - **Async and blocking:** [operation return types (0001)](docs/adr/0001-completablefuture-for-java-client.md), [bounded waits, exception identity, and future preservation (0018)](docs/adr/0018-bound-waits-without-mutating-futures.md).
 
 ### Models

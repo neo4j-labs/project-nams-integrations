@@ -13,7 +13,7 @@ import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 
 var client = MemoryClient.create();
-var conversation = client.createConversation(
+var conversation = client.shortTerm().createConversation(
         new CreateConversation("<user>", Map.of("title", "Plan my next trip"))
     );
 ```
@@ -43,7 +43,9 @@ Verified supported application frameworks are:
 
 ## Public API
 
-List one user's Conversations with `client.listConversations(new ListConversations(25, "alice"))`.
+The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, and `client.auth()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
+
+List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`.
 
 Delete one user's User Memory with one service call per invocation. An incomplete
 result means the service ran out of time; the caller decides whether to repeat:
@@ -79,7 +81,7 @@ var client = MemoryClient.create(configuration);
 The client speaks two wire protocols. `transportMode(TransportMode)` selects one; the default, `TransportMode.AUTO`, picks REST when a segment of the base URL path is `v` followed by digits, such as `/v1`, and the TCK bridge protocol otherwise. `MemoryClientConfiguration.transportMode()` returns the resolved mode. The other SDKs in this repository use the same rule.
 
 - **REST** calls the hosted Neo4j Agent Memory API and needs a Workspace API key.
-- **Bridge** sends each operation as `POST {baseUrl}/{snake_case_method}`, the protocol of the TCK conformance servers and the TCK reference bridge. It needs a base URL and no key; a configured key is sent as a bearer token. A Conversation's UUID is the bridge session ID. Operations that only the hosted service has (`createConversation`, `addMessages`, `context`, `recordStep`, `trace`, `explainReasoningStep`, `deleteUserMemory`, and user or type filters) fail with `NotSupportedException` before any request.
+- **Bridge** sends each operation as `POST {baseUrl}/{snake_case_method}`, the protocol of the TCK conformance servers and the TCK reference bridge, with the body that the TypeScript and Go clients send. It needs a base URL and no key; a configured key is sent as a bearer token. A Conversation's UUID is the bridge session ID. Only `deleteUserMemory`, which has no Bridge Method, fails with `NotSupportedException` before any request.
 
 ```java
 var bridge = MemoryClient.create(MemoryClientConfiguration.builder()
@@ -87,16 +89,18 @@ var bridge = MemoryClient.create(MemoryClientConfiguration.builder()
         .build());
 ```
 
-Both transports use the configured HTTP client. See [ADR 0028](docs/adr/0028-speak-the-tck-bridge-protocol-as-a-second-transport.md) for the operation mapping.
+Both transports use the configured HTTP client. See [ADR 0028](docs/adr/0028-speak-the-tck-bridge-protocol-as-a-second-transport.md) and [ADR 0029](docs/adr/0029-group-operations-into-the-namespaces-of-the-other-sdks.md) for the operation mapping.
 
-MemoryClient defines all supported domain operations. Applications can use these operations  directly or through the live Conversation handle. Every returned handle is bound to the client that produced it. Alternate adapters implement MemoryClient and can construct those same handles from domain values.
+MemoryClient and its namespaces define all supported domain operations. Applications can use these operations directly or through the live Conversation and Agent Step handles. Every returned handle is bound to the client that produced it. Alternate adapters implement MemoryClient and its namespaces and can construct those same handles from domain values.
 
 | Package | Contents |
 | --- | --- |
 | com.neo4jlabs.nams | MemoryClient, MemoryClientConfiguration, TransportMode, default factories, and await helpers |
-| com.neo4jlabs.nams.conversation | Conversation, requests, Messages, and Conversation Context |
-| com.neo4jlabs.nams.reasoning | Reasoning Steps, traces, explanations, and Tool Calls |
-| com.neo4jlabs.nams.entity | Entity values and search inputs |
+| com.neo4jlabs.nams.conversation | `ShortTermMemory`, Conversation, requests, Messages, Sessions, and Conversation Context |
+| com.neo4jlabs.nams.reasoning | `ReasoningMemory`, Agent Steps, Conversation Traces, TCK Reasoning Traces, explanations, and Tool Calls |
+| com.neo4jlabs.nams.entity | `LongTermMemory`, Entities, relationships, the entity graph, preferences, and facts |
+| com.neo4jlabs.nams.query | `QueryConsole` and Cypher results |
+| com.neo4jlabs.nams.auth | `AuthClient`, API keys, and access tokens |
 | com.neo4jlabs.nams.user | User Memory deletion results |
 | com.neo4jlabs.nams.exception | Client-owned failures |
 | com.neo4jlabs.nams.http | The HTTP transport extension point (`HttpTransport`, `HttpCall`, `HttpResult`) and the internal `HttpMemoryClient` and `BridgeMemoryClient` |
@@ -114,7 +118,7 @@ import static com.neo4jlabs.nams.MemoryClient.await;
 
 // Inside a method that declares throws Exception:
 var client = MemoryClient.create();
-var conversation = await(client.createConversation(
+var conversation = await(client.shortTerm().createConversation(
             new CreateConversation("<user>", Map.of("title", "Plan my next trip"))
         ));
 conversation.addMessage(NewMessage.user("Find hotels in Catalona"));
@@ -136,6 +140,69 @@ when metadata is absent or null. Existing constructors and the `user` and
 metadata. The hosted service accepts only string values, with at most 8192 bytes
 of keys and values combined; numbers, booleans, arrays, and nested objects are
 outside its metadata contract.
+
+### Methods
+
+The TypeScript, Python, Go, C#, and R clients have the same methods in the same namespaces, except `deleteUserMemory`, which only Java has. On the bridge each method posts the Bridge Method in the table. On REST it calls the route in the table, or fails with `NotSupportedException` before any request where the hosted API has no route, as the TypeScript client does.
+
+| Namespace | Method | Bridge Method | REST |
+| --- | --- | --- | --- |
+| client | `connect()` | `setup` | `GET /conversations?limit=1` |
+| client | `close()` | none | none |
+| client | `clearAllData()` | `clear_all_data` | none: the service has no workspace-wide delete |
+| client | `deleteUserMemory(userId)` | not supported | `DELETE /memory?userId=` |
+| `shortTerm()` | `addMessage(sessionId, message)` | `add_message` | `POST /conversations/{id}/messages` |
+| `shortTerm()` | `getConversation(sessionId[, limit])` | `get_conversation` | `GET /conversations/{id}/messages`, with `?limit=` when given |
+| `shortTerm()` | `searchMessages(search)` | `search_messages` | `POST /conversations/{id}/search`, or `POST /messages/search` without a session |
+| `shortTerm()` | `listSessions([limit])` | `list_sessions` | `GET /conversations?limit=` |
+| `shortTerm()` | `deleteMessage(messageId)` | `delete_message` | not supported |
+| `shortTerm()` | `clearSession(sessionId)` | `clear_session` | `DELETE /conversations/{id}` |
+| `shortTerm()` | `createConversation(request)` | `create_conversation` | `POST /conversations` |
+| `shortTerm()` | `listConversations(request)` | `list_conversations` | `GET /conversations?limit=` |
+| `shortTerm()` | `getConversationMetadata(conversationId)` | `get_conversation_metadata` | `GET /conversations/{id}` |
+| `shortTerm()` | `deleteConversation(conversationId)` | `clear_session` | `DELETE /conversations/{id}` |
+| `shortTerm()` | `getContext(conversationId)` | `get_context` | `GET /conversations/{id}/context` |
+| `shortTerm()` | `bulkAddMessages(conversationId, messages)` | `bulk_add_messages` | `POST /conversations/{id}/messages/bulk` |
+| `shortTerm()` | `getObservations(conversationId[, limit])` | `get_observations` | `GET /conversations/{id}/observations` |
+| `shortTerm()` | `getReflections(conversationId)` | `get_reflections` | `GET /conversations/{id}/reflections` |
+| `longTerm()` | `addEntity(entity)` | `add_entity` | `POST /entities` |
+| `longTerm()` | `addPreference(preference)` | `add_preference` | not supported |
+| `longTerm()` | `addFact(subject, predicate, object)` | `add_fact` | not supported |
+| `longTerm()` | `searchEntities(search)` | `search_entities` | `POST /entities/search` |
+| `longTerm()` | `searchPreferences(search)` | `search_preferences` | not supported |
+| `longTerm()` | `getEntityByName(name)` | `get_entity_by_name` | `GET /entities/by-name` |
+| `longTerm()` | `getRelatedEntities(entityId[, type, depth])` | `get_related_entities` | not supported |
+| `longTerm()` | `addRelationship(sourceId, targetId, type[, properties])` | `add_relationship` | `POST /relationships` |
+| `longTerm()` | `mergeDuplicateEntities(sourceId, targetId[, canonicalName])` | `merge_duplicate_entities` | not supported |
+| `longTerm()` | `listEntities([request])` | `list_entities` | `GET /entities` |
+| `longTerm()` | `getEntity(entityId)` | `get_entity` | `GET /entities/{id}` |
+| `longTerm()` | `updateEntity(entityId, update)` | `update_entity` | not supported: the route is a PUT |
+| `longTerm()` | `deleteEntity(entityId)` | `delete_entity` | `DELETE /entities/{id}` |
+| `longTerm()` | `setEntityFeedback(entityId, userScore, confirmed)` | `set_entity_feedback` | not supported: the route is a PUT |
+| `longTerm()` | `getEntityHistory(entityId)` | `get_entity_history` | `GET /entities/{id}/history` |
+| `longTerm()` | `mergeEntities(sourceId, targetId)` | `merge_entities` | `POST /entities/{sourceId}/merge` |
+| `longTerm()` | `getEntityGraph()` | `get_entity_graph` | `GET /entities/graph` |
+| `reasoning()` | `startTrace(sessionId, task)` | `start_trace` | not supported |
+| `reasoning()` | `addStep(traceId, step)` | `add_step` | not supported |
+| `reasoning()` | `recordToolCall(stepId, call)` | `record_tool_call` | `POST /reasoning/tool-calls` |
+| `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | not supported |
+| `reasoning()` | `getTraceWithSteps(traceId)` | `get_trace_with_steps` | not supported |
+| `reasoning()` | `listTraces([request])` | `list_traces` | not supported |
+| `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | not supported |
+| `reasoning()` | `getSimilarTraces(task[, limit, successOnly])` | `get_similar_traces` | not supported |
+| `reasoning()` | `recordStep(conversationId, step)` | `record_step` | `POST /reasoning/steps` |
+| `reasoning()` | `listSteps(conversationId)` | `list_steps` | `GET /reasoning/steps?conversation_id=` |
+| `reasoning()` | `explainStep(stepId)` | `explain_step` | `GET /reasoning/explain/{stepId}` |
+| `reasoning()` | `getTraceByConversation(conversationId)` | `get_trace_by_conversation` | `GET /reasoning/trace/{conversationId}` |
+| `reasoning()` | `getEntityProvenance(entityId)` | `get_entity_provenance` | `GET /reasoning/provenance/{entityId}` |
+| `query()` | `cypher(cypher[, params])` | `cypher_query` | `POST /query` |
+| `auth()` | `listApiKeys(workspaceId)` | `list_api_keys` | `GET /auth/api-keys` |
+| `auth()` | `createApiKey(key)` | `create_api_key` | `POST /auth/api-keys` |
+| `auth()` | `revokeApiKey(keyId)` | `revoke_api_key` | `DELETE /auth/api-keys/{id}` |
+| `auth()` | `revealApiKey(keyId, workspaceId)` | `reveal_api_key` | `GET /auth/api-keys/{id}/reveal` |
+| `auth()` | `refreshAccessToken(refreshToken)` | `refresh_access_token` | `POST /auth/refresh` |
+
+REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
 
 ### Supplying and configuring http transport
 
@@ -264,7 +331,7 @@ public final class ReadConversationMessages {
         var conversationId = UUID.fromString(args[0]);
 
         // Uses NAMS_AWAIT_TIMEOUT_SECONDS, falling back to 30 seconds.
-        var conversation = await(client.getConversation(conversationId));
+        var conversation = await(client.shortTerm().getConversationMetadata(conversationId));
 
         // Overrides the default for this call and returns List<Message> directly.
         var messages = await(conversation.messages(20), Duration.ofSeconds(5));

@@ -31,19 +31,18 @@ uv run pytest -m bronze --bridge-url http://localhost:3002 -v
 
 ## Sessions
 
-The server binds each TCK Session to a Conversation whose UUID it derives from the Session name, and the bridge transport sends that UUID as the session ID. `list_sessions` reports only the Sessions that the server has bound since it started. `clear_all_data` deletes every Conversation that the client can list. `get_conversation` returns messages in insertion order and `null` timestamps, because the client's messages have no timestamp.
+The server binds each TCK Session to a Conversation whose UUID it derives from the Session name, and the bridge transport sends that UUID as the session ID. A trace's `session_id` goes back to the TCK as the bound Session name. `list_sessions` reports only the Sessions that the server has bound since it started. `clear_all_data` calls the client's `clearAllData()`, which posts `clear_all_data` to the reference bridge, and forgets the bound Sessions. `get_conversation` returns messages in insertion order and `null` timestamps, because the client's messages have no timestamp.
 
-Give the reference bridge a database that only the Java server writes to. The client reads a session ID as a Conversation UUID, so one session from another client or from a direct TCK run, such as `tck-session-alpha`, makes `listConversations` fail with `ResponseDecodingException`, and `clear_all_data` then fails before every scenario. Empty the database to recover.
+Give the reference bridge a database that only the Java server writes to. The client reads a session ID as a Conversation UUID, so one session from another client or from a direct TCK run, such as `tck-session-alpha`, makes `list_sessions` fail with `ResponseDecodingException` until `clear_all_data` empties the database.
+
+## Bridge Methods
+
+Every Bridge Method of the TCK protocol goes through the Java client: the short-term, long-term, reasoning, and Gold methods, and the Platinum methods that mirror the hosted API. The client posts each one to the reference bridge, which implements the Bronze, Silver, and Gold methods only, so a Platinum method answers HTTP 500 with the reference bridge's 404.
 
 ## Client Gaps
 
-A Bridge Method that the Java client cannot carry yet answers HTTP 501 and names the Client Gap:
+Message or conversation metadata with a value that is not a string answers HTTP 501 and names the Client Gap, because the client's metadata is string-only. The client also fails to read such a value from the reference bridge, which adds a search's similarity to each result's metadata as a number, so `search_messages` answers HTTP 500. The TCK reports every HTTP error over the bridge as a failed scenario, so the Bronze scenarios that write typed metadata or search messages fail.
 
-- `search_messages`, `delete_message`, `add_entity`, `add_preference`, `add_fact`, `search_preferences`, `get_entity_by_name`, and `get_related_entities`;
-- the Trace lifecycle: `start_trace`, `add_step`, `complete_trace`, `get_trace_with_steps`, `list_traces`, and `get_tool_stats`;
-- message metadata with a value that is not a string, because the client's metadata is string-only;
-- a tool call with a non-null `error`, because the client's tool calls have no error field.
+`add_relationship` passes its `properties` and `merge_duplicate_entities` its `canonical_name` through the client. A relationship's answer carries no properties, because the client's relationships have none. `delete_conversation` reaches the reference bridge as `clear_session`.
 
-The TCK reports every HTTP error over the bridge as a failed scenario, so the Bronze scenarios that need one of these fail. Gold and Platinum Bridge Methods are outside this server's scope and answer HTTP 404.
-
-`record_tool_call` translates the `arguments` object and optional JSON `result` to the client's opaque input and output strings, and the bridge transport sends them back as JSON. `duration_ms` becomes a `Duration`; it must be a non-negative integer, and an omitted or null duration stays absent. All six statuses are supported, with `success` as the default. Malformed arguments receive HTTP 400.
+`record_tool_call` translates the `arguments` object and optional JSON `result` to the client's opaque input and output strings, and the bridge transport sends them back as JSON. `duration_ms` becomes a `Duration`; it must be a non-negative integer, and an omitted or null duration stays absent. All six statuses are supported, with `success` as the default, and `error` passes through. Malformed arguments receive HTTP 400.

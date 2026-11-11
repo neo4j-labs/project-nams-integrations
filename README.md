@@ -29,3 +29,32 @@ Conformance CI runs the TCK at the commit in [`.github/tck-ref`](.github/tck-ref
 The [TCK Pin](.github/workflows/tck-pin.yml) workflow checks TCK `main` each
 day. When `main` has new commits, it opens a PR that moves the pin, or updates
 its open PR.
+
+## E2E tests
+
+The [E2E](.github/workflows/e2e.yml) workflow runs the e2e suite of every SDK
+against the NAMS dev environment, which the NAMS `development` branch deploys
+to. It runs on PRs and pushes to `main`, and each night on `main`, so a NAMS
+change that breaks an SDK shows up without an SDK PR. On a PR, only the suites
+of the SDKs that the PR changes run. Each job logs the NAMS version and commit
+it ran against.
+
+The suites read `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, and skip when either
+is missing; no suite falls back to production. In CI, `MEMORY_ENDPOINT` is a
+repository variable, and each e2e job has a fixed dev workspace,
+`sdk-e2e-<job>`. The workspaces stay, because NAMS does not let an API key
+delete a workspace. A `mint` job uses the `MEMORY_ADMIN_API_KEY` secret, an
+account-wide admin key, to ready those workspaces and create a workspace key
+for each job of the run. The key reaches its job encrypted with the
+`E2E_KEY_PASSPHRASE` secret, and the job gets it as `MEMORY_API_KEY`. Each job
+deletes all memory of its workspace before its tests, and runs of the same job
+take turns. A `revoke` job revokes the run's keys at the end, also when a job
+fails. Without either secret, as on a PR from a fork, every e2e job skips. To
+re-run a failed run, re-run all jobs: "Re-run failed jobs" reuses the keys
+that `revoke` revoked at the end of the earlier attempt.
+
+The [E2E Sweep](.github/workflows/e2e-sweep.yml) workflow revokes the keys
+that a lost runner or a failed `revoke` left behind. It runs each day. It
+revokes only keys with a CI label that are older than any e2e job can run and
+whose run has completed, because the account also has keys that are not from
+CI. Run it by hand with `dry-run` to see what it would revoke.

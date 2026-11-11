@@ -1,0 +1,64 @@
+name: E2E Sweep
+
+# Holds the admin key, so it runs no dependency code.
+
+on:
+  schedule:
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: List what the sweep would revoke, and revoke nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  # To read the status of the run that created a key.
+  actions: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT }}
+    steps:
+      - name: Check the configuration
+        id: config
+        env:
+          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
+        run: |
+          missing=""
+          [ -n "$MEMORY_ADMIN_API_KEY" ] || missing="the MEMORY_ADMIN_API_KEY secret"
+          if [ -z "$MEMORY_ENDPOINT" ]; then
+            missing="${missing:+$missing and }the MEMORY_ENDPOINT variable"
+          fi
+          case "$missing" in
+            *" and "*) missing="$missing are not set" ;;
+            ?*) missing="$missing is not set" ;;
+          esac
+          if [ -n "$missing" ]; then
+            echo "::warning title=E2E sweep skipped::The sweep skips: $missing."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.config.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Sweep
+        if: steps.config.outputs.ready == 'true'
+        env:
+          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            node .github/scripts/e2e-workspace.js sweep --dry-run
+          else
+            node .github/scripts/e2e-workspace.js sweep
+          fi

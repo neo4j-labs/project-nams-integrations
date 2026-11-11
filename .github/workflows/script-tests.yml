@@ -6,11 +6,14 @@ on:
     paths:
       - '.github/scripts/**'
       - '.github/workflows/script-tests.yml'
+      # e2e-workspace.test.js checks the job timeouts and key wiring of e2e.yml.
+      - '.github/workflows/e2e.yml'
   pull_request:
     branches: [main]
     paths:
       - '.github/scripts/**'
       - '.github/workflows/script-tests.yml'
+      - '.github/workflows/e2e.yml'
 
 permissions:
   contents: read

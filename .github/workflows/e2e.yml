@@ -1,0 +1,544 @@
+name: E2E
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'sdks/**'
+      - '.github/scripts/e2e-workspace.js'
+      - '.github/scripts/nams-version.js'
+      - '.github/workflows/e2e.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'sdks/**'
+      - '.github/scripts/e2e-workspace.js'
+      - '.github/scripts/nams-version.js'
+      - '.github/workflows/e2e.yml'
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      typescript: ${{ github.event_name != 'pull_request' || steps.filter.outputs.typescript == 'true' }}
+      python: ${{ github.event_name != 'pull_request' || steps.filter.outputs.python == 'true' }}
+      go: ${{ github.event_name != 'pull_request' || steps.filter.outputs.go == 'true' }}
+      csharp: ${{ github.event_name != 'pull_request' || steps.filter.outputs.csharp == 'true' }}
+      rlang: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rlang == 'true' }}
+      java: ${{ github.event_name != 'pull_request' || steps.filter.outputs.java == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - '.github/scripts/e2e-workspace.js'
+              - '.github/scripts/nams-version.js'
+              - '.github/workflows/e2e.yml'
+            typescript:
+              - *shared
+              - 'sdks/typescript/**'
+            python:
+              - *shared
+              - 'sdks/python/**'
+            go:
+              - *shared
+              - 'sdks/go/**'
+            csharp:
+              - *shared
+              - 'sdks/csharp/**'
+            rlang:
+              - *shared
+              - 'sdks/rlang/**'
+            java:
+              - *shared
+              - 'sdks/java/**'
+
+  # The admin key is only in mint and revoke, which run no dependency code:
+  # any step of a job can read the job's secrets.
+  mint:
+    needs: changes
+    runs-on: ubuntu-latest
+    # Provisioning can take up to 5 minutes per workspace.
+    timeout-minutes: 45
+    # The keys are encrypted: GitHub drops a job output that holds a masked value.
+    outputs:
+      ready: ${{ steps.config.outputs.ready }}
+      typescript-key: ${{ steps.mint.outputs.typescript-key }}
+      typescript-key-id: ${{ steps.mint.outputs.typescript-key-id }}
+      vercel-ai-provider-key: ${{ steps.mint.outputs.vercel-ai-provider-key }}
+      vercel-ai-provider-key-id: ${{ steps.mint.outputs.vercel-ai-provider-key-id }}
+      typescript-ontology-key: ${{ steps.mint.outputs.typescript-ontology-key }}
+      typescript-ontology-key-id: ${{ steps.mint.outputs.typescript-ontology-key-id }}
+      python-key: ${{ steps.mint.outputs.python-key }}
+      python-key-id: ${{ steps.mint.outputs.python-key-id }}
+      go-key: ${{ steps.mint.outputs.go-key }}
+      go-key-id: ${{ steps.mint.outputs.go-key-id }}
+      csharp-key: ${{ steps.mint.outputs.csharp-key }}
+      csharp-key-id: ${{ steps.mint.outputs.csharp-key-id }}
+      rlang-key: ${{ steps.mint.outputs.rlang-key }}
+      rlang-key-id: ${{ steps.mint.outputs.rlang-key-id }}
+      java-key: ${{ steps.mint.outputs.java-key }}
+      java-key-id: ${{ steps.mint.outputs.java-key-id }}
+    steps:
+      - name: Check the e2e configuration
+        id: config
+        env:
+          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: |
+          missing=""
+          add() { missing="${missing:+$missing and }$1"; }
+          [ -n "$MEMORY_ADMIN_API_KEY" ] || add "the MEMORY_ADMIN_API_KEY secret"
+          [ -n "$E2E_KEY_PASSPHRASE" ] || add "the E2E_KEY_PASSPHRASE secret"
+          [ -n "$MEMORY_ENDPOINT" ] || add "the MEMORY_ENDPOINT variable"
+          case "$missing" in
+            *" and "*) missing="$missing are not set" ;;
+            ?*) missing="$missing is not set" ;;
+          esac
+          if [ -n "$missing" ]; then
+            echo "::warning title=E2E skipped::Every e2e job skips: $missing."
+            echo "E2E skipped: $missing." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.config.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Mint a workspace key for each e2e job
+        id: mint
+        if: steps.config.outputs.ready == 'true'
+        env:
+          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+          E2E_JOBS: >-
+            ${{ needs.changes.outputs.typescript == 'true' && 'typescript vercel-ai-provider typescript-ontology' || '' }}
+            ${{ needs.changes.outputs.python == 'true' && 'python' || '' }}
+            ${{ needs.changes.outputs.go == 'true' && 'go' || '' }}
+            ${{ needs.changes.outputs.csharp == 'true' && 'csharp' || '' }}
+            ${{ needs.changes.outputs.rlang == 'true' && 'rlang' || '' }}
+            ${{ needs.changes.outputs.java == 'true' && 'java' || '' }}
+        run: node .github/scripts/e2e-workspace.js mint
+
+  typescript:
+    name: TypeScript
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.typescript-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Each test job queues on its own workspace.
+    concurrency:
+      group: e2e-typescript
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        working-directory: sdks/typescript
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.typescript-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: sdks/typescript/package-lock.json
+
+      - run: npm ci
+
+      - name: Log the NAMS dev version
+        run: node ../../.github/scripts/nams-version.js
+
+      - name: E2E
+        run: npx vitest run test/e2e --reporter=verbose
+
+  vercel-ai-provider:
+    name: Vercel AI provider
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.vercel-ai-provider-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: e2e-vercel-ai-provider
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        working-directory: sdks/typescript/packages/vercel-ai-provider
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.vercel-ai-provider-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../../../.github/scripts/e2e-workspace.js wipe
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            sdks/typescript/package-lock.json
+            sdks/typescript/packages/vercel-ai-provider/package-lock.json
+
+      # The provider's devDependency on @neo4j-labs/nams is file:../.., the built SDK.
+      - name: Install and build the SDK
+        working-directory: sdks/typescript
+        run: |
+          npm ci
+          npm run build
+
+      - run: npm ci
+
+      - name: Log the NAMS dev version
+        run: node ../../../../.github/scripts/nams-version.js
+
+      - name: E2E
+        run: npm run test:e2e -- --reporter=verbose
+
+  # A workspace of its own: its strict-mode ontology would fail the entity
+  # writes of the other suites.
+  typescript-ontology:
+    name: TypeScript ontology lifecycle
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.typescript-ontology-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: e2e-typescript-ontology
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        working-directory: sdks/typescript
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.typescript-ontology-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
+      # A run cancelled during the test leaves its clone, maybe active.
+      - name: Put back the ontology of a new workspace
+        run: node ../../.github/scripts/e2e-workspace.js reset-ontology
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: sdks/typescript/package-lock.json
+
+      - run: npm ci
+
+      - name: Log the NAMS dev version
+        run: node ../../.github/scripts/nams-version.js
+
+      - name: Ontology e2e
+        env:
+          RUN_ISOLATED_ONTOLOGY_TESTS: '1'
+        run: npx vitest run test/e2e/ontology.test.ts --reporter=verbose
+
+  python:
+    name: Python
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.python-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: e2e-python
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        working-directory: sdks/python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.python-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
+
+      - name: Install Python and the dev dependencies
+        run: |
+          uv python install 3.12
+          uv sync --extra dev
+
+      - name: Log the NAMS dev version
+        run: node ../../.github/scripts/nams-version.js
+
+      - name: E2E
+        run: uv run pytest -m e2e -v -rs
+
+  go:
+    name: Go
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.go-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: e2e-go
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        working-directory: sdks/go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.go-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.22'
+          cache-dependency-path: sdks/go/go.sum
+
+      - name: Log the NAMS dev version
+        run: node ../../.github/scripts/nams-version.js
+
+      - name: E2E
+        run: go test -count=1 -tags=e2e -v -run TestE2E ./nams/
+
+  csharp:
+    name: C#
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.csharp-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: e2e-csharp
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.csharp-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node .github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node .github/scripts/e2e-workspace.js wipe
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '8.0'
+
+      - name: Build
+        run: |
+          dotnet restore sdks/csharp/Neo4j.Nams.sln
+          dotnet build sdks/csharp/Neo4j.Nams.sln --no-restore
+
+      - name: Log the NAMS dev version
+        run: node .github/scripts/nams-version.js
+
+      - name: E2E
+        run: |
+          dotnet test sdks/csharp/tests/Neo4j.Nams.Tests/ \
+            --no-build --filter "Category=E2E" --logger "console;verbosity=normal"
+
+  rlang:
+    name: R
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.rlang-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: e2e-rlang
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.rlang-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node .github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node .github/scripts/e2e-workspace.js wipe
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: '4.4.0'
+          # RSPM has produced empty libraries on Ubuntu Noble.
+          use-public-rspm: false
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libsodium-dev
+
+      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          working-directory: sdks/rlang/neo4j.nams
+          extra-packages: |
+            any::testthat
+            any::httr2
+            any::R6
+            any::jsonlite
+
+      - name: Log the NAMS dev version
+        run: node .github/scripts/nams-version.js
+
+      - name: E2E
+        working-directory: sdks/rlang/neo4j.nams
+        run: |
+          Rscript -e "
+            library(R6); library(httr2); library(jsonlite); library(testthat)
+            for (f in list.files('R', full.names = TRUE)) source(f)
+            testthat::test_dir('tests/testthat', reporter = 'summary',
+              stop_on_failure = TRUE, filter = 'e2e-hosted')
+          "
+
+  java:
+    name: Java
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.java-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: e2e-java
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        working-directory: sdks/java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.java-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: sdks/java/**/pom.xml
+
+      - name: Log the NAMS dev version
+        run: node ../../.github/scripts/nams-version.js
+
+      - name: E2E
+        run: mvn -B -ntp -pl neo4j-nams test-compile failsafe:integration-test failsafe:verify
+
+  revoke:
+    needs: [mint, typescript, vercel-ai-provider, typescript-ontology, python, go, csharp, rlang, java]
+    if: ${{ always() && needs.mint.outputs.ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Revoke this run's workspace keys
+        env:
+          MEMORY_ADMIN_API_KEY: ${{ secrets.MEMORY_ADMIN_API_KEY }}
+          E2E_KEY_IDS: >-
+            ${{ needs.mint.outputs.typescript-key-id }}
+            ${{ needs.mint.outputs.vercel-ai-provider-key-id }}
+            ${{ needs.mint.outputs.typescript-ontology-key-id }}
+            ${{ needs.mint.outputs.python-key-id }}
+            ${{ needs.mint.outputs.go-key-id }}
+            ${{ needs.mint.outputs.csharp-key-id }}
+            ${{ needs.mint.outputs.rlang-key-id }}
+            ${{ needs.mint.outputs.java-key-id }}
+        run: node .github/scripts/e2e-workspace.js revoke

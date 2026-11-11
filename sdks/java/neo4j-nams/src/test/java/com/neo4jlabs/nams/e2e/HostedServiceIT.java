@@ -17,11 +17,12 @@ import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.neo4jlabs.nams.conversation.MessageRole.ASSISTANT;
 import static com.neo4jlabs.nams.conversation.MessageRole.USER;
 import static com.neo4jlabs.nams.conversation.NewMessage.assistant;
@@ -34,9 +35,7 @@ import static com.neo4jlabs.nams.MemoryClient.await;
  * <p>
  * The suite exercises only the initial conversation workflows. Maven Failsafe
  * discovers it
- * during {@code verify}; every workflow is marked skipped when
- * {@code MEMORY_API_KEY} is absent or
- * blank. Each workflow creates uniquely identified data and owns all state it
+ * during {@code verify}. Each workflow creates uniquely identified data and owns all state it
  * uses. Workflows are
  * parallel-safe but run sequentially by default.
  *
@@ -47,11 +46,11 @@ import static com.neo4jlabs.nams.MemoryClient.await;
  */
 @Timeout(value = 30, unit = SECONDS)
 class HostedServiceIT {
-        private static final String API_KEY = environment("MEMORY_API_KEY", "").trim();
+        private static final Optional<String> SKIP_REASON = E2EEnvironment.skipReason(System::getenv);
 
         @BeforeEach
-        void requireApiKey() {
-                assumeFalse(API_KEY.isBlank(), "MEMORY_API_KEY are not set");
+        void requireEndpointAndKey() {
+                assumeTrue(SKIP_REASON.isEmpty(), SKIP_REASON.orElse(""));
         }
 
         @Test
@@ -206,10 +205,5 @@ class HostedServiceIT {
 
         private static String uniqueUserId() {
                 return "tck-e2e-java-" + UUID.randomUUID();
-        }
-
-        private static String environment(String name, String fallback) {
-                var value = System.getenv(name);
-                return value == null || value.isBlank() ? fallback : value;
         }
 }

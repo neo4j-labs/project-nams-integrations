@@ -375,8 +375,9 @@ mvn -f sdks/java/pom.xml verify
 
 The three jars are under `sdks/java/neo4j-nams/target`; the flattened POM
 is `sdks/java/neo4j-nams/target/.flattened-pom.xml`. Hosted integration
-tests skip without `MEMORY_API_KEY`. See [Recovery](#recovery) for interrupted
-runs and [ADR 0027](docs/adr/0027-release-from-the-pom-revision.md) for the version
+tests skip without `MEMORY_ENDPOINT` or `MEMORY_API_KEY`. See
+[Recovery](#recovery) for interrupted runs and
+[ADR 0027](docs/adr/0027-release-from-the-pom-revision.md) for the version
 and publication decisions.
 
 ### Recovery

@@ -1,9 +1,9 @@
 package com.neo4jlabs.nams.conversation;
 
 import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
-import com.neo4jlabs.nams.reasoning.ReasoningStep;
-import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.AgentStep;
+import com.neo4jlabs.nams.reasoning.ConversationTrace;
 
 import java.time.Instant;
 import java.util.*;
@@ -137,16 +137,16 @@ public final class Conversation {
     }
 
     /**
-     * @see MemoryClient#recordStep(UUID, NewReasoningStep)
+     * @see MemoryClient#recordStep(UUID, NewAgentStep)
      */
-    public CompletableFuture<ReasoningStep> recordStep(NewReasoningStep step) {
+    public CompletableFuture<AgentStep> recordStep(NewAgentStep step) {
         return client.recordStep(id, step);
     }
 
     /**
      * @see MemoryClient#trace(UUID)
      */
-    public CompletableFuture<ReasoningTrace> trace() {
+    public CompletableFuture<ConversationTrace> trace() {
         return client.trace(id);
     }
 

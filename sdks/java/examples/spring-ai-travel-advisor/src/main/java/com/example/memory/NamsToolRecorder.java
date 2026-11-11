@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,7 +35,7 @@ public final class NamsToolRecorder {
             UUID id = UUID.fromString(conversationId);
             return nativeStage("lookup", () -> client.getConversation(id))
                     .thenCompose(conversation -> nativeStage("step", () -> conversation.recordStep(
-                            new NewReasoningStep("Tool execution round", "Execute requested tools"))))
+                            new NewAgentStep("Tool execution round", "Execute requested tools"))))
                     .thenCompose(step -> {
                         List<CompletableFuture<?>> children = batch.stream()
                                 .map(attempt -> nativeStage("tool call", () -> step.recordToolCall(attempt)))

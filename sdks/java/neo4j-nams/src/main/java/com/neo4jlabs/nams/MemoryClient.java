@@ -23,7 +23,7 @@ import java.util.concurrent.CompletableFuture;
  * Provides asynchronous operations on hosted agent memory.
  *
  * <p>Implementations return domain values and live handles. Every returned
- * {@link Conversation} and {@link ReasoningStep}, including steps inside
+ * {@link Conversation} and {@link AgentStep}, including steps inside
  * traces and explanations, is bound to the client that produced it.
  * Handle operations use that client and the handle's stored identity.
  *
@@ -274,8 +274,8 @@ public interface MemoryClient {
      * @param step the reasoning, action, and optional result to record
      * @return a future containing a live Reasoning Step bound to this client
      */
-    CompletableFuture<ReasoningStep> recordStep(
-            UUID conversationId, NewReasoningStep step);
+    CompletableFuture<AgentStep> recordStep(
+            UUID conversationId, NewAgentStep step);
 
     /**
      * Records a Tool Call belonging to the identified Reasoning Step.
@@ -301,7 +301,7 @@ public interface MemoryClient {
      * @param conversationId the Conversation whose trace is required
      * @return a future containing the Reasoning Trace
      */
-    CompletableFuture<ReasoningTrace> trace(UUID conversationId);
+    CompletableFuture<ConversationTrace> trace(UUID conversationId);
 
     /**
      * Fetches a Reasoning Step Explanation containing the step, its recorded
@@ -311,7 +311,7 @@ public interface MemoryClient {
      * @param stepId the Reasoning Step to explain
      * @return a future containing the Reasoning Step Explanation
      */
-    CompletableFuture<ReasoningStepExplanation> explainReasoningStep(UUID stepId);
+    CompletableFuture<AgentStepExplanation> explainReasoningStep(UUID stepId);
 
     /**
      * Deletes the identified user's User Memory in one service call.

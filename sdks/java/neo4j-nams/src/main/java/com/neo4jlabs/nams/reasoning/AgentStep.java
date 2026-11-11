@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-public final class ReasoningStep {
+public final class AgentStep {
     private final MemoryClient client;
     private final UUID id;
     private final UUID conversationId;
@@ -22,7 +22,7 @@ public final class ReasoningStep {
      * to a client. Construction performs no remote operation and does not
      * verify that the remote identity exists.
      */
-    public ReasoningStep(
+    public AgentStep(
             MemoryClient client,
             UUID id,
             UUID conversationId,
@@ -73,14 +73,14 @@ public final class ReasoningStep {
     /**
      * @see MemoryClient#explainReasoningStep(UUID)
      */
-    public CompletableFuture<ReasoningStepExplanation> explanation() {
+    public CompletableFuture<AgentStepExplanation> explanation() {
         return client.explainReasoningStep(id);
     }
 
     @Override
     public boolean equals(Object other) {
         return this == other
-                || other instanceof ReasoningStep that && Objects.equals(id, that.id);
+                || other instanceof AgentStep that && Objects.equals(id, that.id);
     }
 
     @Override

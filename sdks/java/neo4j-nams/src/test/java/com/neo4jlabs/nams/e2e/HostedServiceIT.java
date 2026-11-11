@@ -11,7 +11,7 @@ import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.e2e.assertions.ConversationAssert;
 import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 
@@ -157,7 +157,7 @@ class HostedServiceIT {
                                 .containsExactly(USER, ASSISTANT);
 
                 var step = await(conversation
-                                .recordStep(new NewReasoningStep(
+                                .recordStep(new NewAgentStep(
                                                 "Application supplied reasoning " + marker,
                                                 "Search prior entities",
                                                 "Search completed")));

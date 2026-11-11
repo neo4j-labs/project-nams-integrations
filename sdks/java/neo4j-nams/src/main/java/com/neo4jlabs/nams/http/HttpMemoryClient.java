@@ -142,8 +142,8 @@ public final class HttpMemoryClient implements MemoryClient {
     }
 
     @Override
-    public CompletableFuture<ReasoningStep> recordStep(
-            UUID conversationId, NewReasoningStep step) {
+    public CompletableFuture<AgentStep> recordStep(
+            UUID conversationId, NewAgentStep step) {
         var body = new RecordStepRequest(
                 conversationId, step.reasoning(), step.actionTaken(), step.result());
         return post(
@@ -176,7 +176,7 @@ public final class HttpMemoryClient implements MemoryClient {
     }
 
     @Override
-    public CompletableFuture<ReasoningTrace> trace(UUID conversationId) {
+    public CompletableFuture<ConversationTrace> trace(UUID conversationId) {
         return get(
                 "trace",
                 "/reasoning/trace/{conversationId}", Map.of("conversationId", conversationId),
@@ -185,7 +185,7 @@ public final class HttpMemoryClient implements MemoryClient {
     }
 
     @Override
-    public CompletableFuture<ReasoningStepExplanation> explainReasoningStep(UUID stepId) {
+    public CompletableFuture<AgentStepExplanation> explainReasoningStep(UUID stepId) {
         return get(
                 "explainReasoningStep",
                 "/reasoning/explain/{stepId}", Map.of("stepId", stepId),
@@ -256,8 +256,8 @@ public final class HttpMemoryClient implements MemoryClient {
                 response.firstMessageSnippet(), response.messageCount());
     }
 
-    private ReasoningStep recordedReasoningStep(RecordReasoningStepResponse response) {
-        return new ReasoningStep(
+    private AgentStep recordedReasoningStep(RecordReasoningStepResponse response) {
+        return new AgentStep(
                 this,
                 response.id(),
                 response.conversationId(),
@@ -267,13 +267,13 @@ public final class HttpMemoryClient implements MemoryClient {
                 null);
     }
 
-    private ReasoningTrace reasoningTrace(
+    private ConversationTrace reasoningTrace(
             UUID requestedConversationId, ReasoningTraceResponse response) {
         var conversationId = response.conversationId() == null
                 ? requestedConversationId
                 : response.conversationId();
         var steps = nullToEmpty(response.steps()).stream()
-                .map(step -> new ReasoningStep(
+                .map(step -> new AgentStep(
                         this,
                         step.id(),
                         conversationId,
@@ -285,12 +285,12 @@ public final class HttpMemoryClient implements MemoryClient {
         var toolCalls = nullToEmpty(response.toolCalls()).stream()
                 .map(this::toolCall)
                 .toList();
-        return new ReasoningTrace(conversationId, steps, toolCalls);
+        return new ConversationTrace(conversationId, steps, toolCalls);
     }
 
-    private ReasoningStepExplanation reasoningStepExplanation(
+    private AgentStepExplanation reasoningStepExplanation(
             ReasoningStepExplanationResponse response) {
-        var step = new ReasoningStep(
+        var step = new AgentStep(
                 this,
                 response.id(),
                 response.conversationId(),
@@ -305,7 +305,7 @@ public final class HttpMemoryClient implements MemoryClient {
                 .map(entity -> new Entity(
                         entity.id(), entity.name(), entity.type(), (String) null))
                 .toList();
-        return new ReasoningStepExplanation(step, calls, entities);
+        return new AgentStepExplanation(step, calls, entities);
     }
 
     private ToolCall toolCall(ToolCallResponse response) {

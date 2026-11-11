@@ -17,7 +17,7 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.MissingJsonCodecException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
 import com.neo4jlabs.nams.http.internal.HttpTransports;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 
@@ -311,7 +311,7 @@ class MemoryClientLoggingTest {
         stubFor(post(urlEqualTo("/v1/reasoning/steps"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));
         var sink = debug();
-        assertThat(await(client(server, sink).recordStep(ID, new NewReasoningStep("payload-secret", "payload-secret")))).isNotNull();
+        assertThat(await(client(server, sink).recordStep(ID, new NewAgentStep("payload-secret", "payload-secret")))).isNotNull();
         terminal(sink, "recordStep", "outcome=success");
         assertContract();
     }

@@ -134,7 +134,7 @@ public final class BridgeMemoryClient implements MemoryClient {
     }
 
     @Override
-    public CompletableFuture<ReasoningStep> recordStep(UUID conversationId, NewReasoningStep step) {
+    public CompletableFuture<AgentStep> recordStep(UUID conversationId, NewAgentStep step) {
         return notSupported("recordStep");
     }
 
@@ -155,12 +155,12 @@ public final class BridgeMemoryClient implements MemoryClient {
     }
 
     @Override
-    public CompletableFuture<ReasoningTrace> trace(UUID conversationId) {
+    public CompletableFuture<ConversationTrace> trace(UUID conversationId) {
         return notSupported("trace");
     }
 
     @Override
-    public CompletableFuture<ReasoningStepExplanation> explainReasoningStep(UUID stepId) {
+    public CompletableFuture<AgentStepExplanation> explainReasoningStep(UUID stepId) {
         return notSupported("explainReasoningStep");
     }
 

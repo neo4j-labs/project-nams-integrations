@@ -2,11 +2,11 @@ package com.neo4jlabs.nams.reasoning;
 
 import java.util.Optional;
 
-public record NewReasoningStep(
+public record NewAgentStep(
         String reasoning,
         String actionTaken,
         String result) {
-    public NewReasoningStep(String reasoning, String actionTaken) {
+    public NewAgentStep(String reasoning, String actionTaken) {
         this(reasoning, actionTaken, null);
     }
 

@@ -71,7 +71,7 @@ final class FakeMemoryClient implements MemoryClient {
     }
 
     @Override
-    public CompletableFuture<ReasoningStep> recordStep(UUID conversationId, NewReasoningStep step) {
+    public CompletableFuture<AgentStep> recordStep(UUID conversationId, NewAgentStep step) {
         throw new UnsupportedOperationException();
     }
 
@@ -81,12 +81,12 @@ final class FakeMemoryClient implements MemoryClient {
     }
 
     @Override
-    public CompletableFuture<ReasoningTrace> trace(UUID conversationId) {
+    public CompletableFuture<ConversationTrace> trace(UUID conversationId) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public CompletableFuture<ReasoningStepExplanation> explainReasoningStep(UUID stepId) {
+    public CompletableFuture<AgentStepExplanation> explainReasoningStep(UUID stepId) {
         throw new UnsupportedOperationException();
     }
 }

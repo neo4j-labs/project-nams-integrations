@@ -15,7 +15,7 @@ import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
@@ -254,7 +254,7 @@ class BridgeTransportTest {
                 operation("addMessages", client -> client.addMessages(CONVERSATION, List.of(NewMessage.user("hi")))),
                 operation("context", client -> client.context(CONVERSATION)),
                 operation("recordStep", client -> client.recordStep(CONVERSATION,
-                        new NewReasoningStep("why", "act", null))),
+                        new NewAgentStep("why", "act", null))),
                 operation("trace", client -> client.trace(CONVERSATION)),
                 operation("explainReasoningStep", client -> client.explainReasoningStep(step)),
                 operation("deleteUserMemory", client -> client.deleteUserMemory("alice")),

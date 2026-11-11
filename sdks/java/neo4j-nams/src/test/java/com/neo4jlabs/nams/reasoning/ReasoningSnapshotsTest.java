@@ -27,7 +27,7 @@ class ReasoningSnapshotsTest {
                 CALL_ID, STEP_ID, "search", "{}", "[]",
                 ToolCallStatus.SUCCESS, null, null);
         var source = new ArrayList<>(List.of(step));
-        var trace = new ReasoningTrace(CONVERSATION_ID, source, List.of(call));
+        var trace = new ConversationTrace(CONVERSATION_ID, source, List.of(call));
 
         source.clear();
 
@@ -41,7 +41,7 @@ class ReasoningSnapshotsTest {
 
     @Test
     void explanationsCopyToolCallsAndInfluencedEntities() {
-        var explanation = new ReasoningStepExplanation(
+        var explanation = new AgentStepExplanation(
                 step(),
                 List.of(),
                 List.of(new Entity(
@@ -52,8 +52,8 @@ class ReasoningSnapshotsTest {
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
-    private static ReasoningStep step() {
-        return new ReasoningStep(
+    private static AgentStep step() {
+        return new AgentStep(
                 client(), STEP_ID, CONVERSATION_ID,
                 "reason", "act", null, null);
     }

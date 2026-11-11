@@ -21,7 +21,7 @@ import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 
 import java.util.UUID;
@@ -154,7 +154,7 @@ class MemoryClientHttpTransportTest {
 
         var conversation = await(client.createConversation(new CreateConversation()));
         var step = await(conversation
-                .recordStep(new NewReasoningStep("reason", "act")));
+                .recordStep(new NewAgentStep("reason", "act")));
         var call = await(step.recordToolCall(NewToolCall.builder("search", "{}").build()));
 
         verify(1, postRequestedFor(urlEqualTo("/v1/conversations"))

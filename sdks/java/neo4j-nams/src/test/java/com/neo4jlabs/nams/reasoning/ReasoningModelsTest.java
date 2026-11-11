@@ -16,10 +16,10 @@ class ReasoningModelsTest {
 
     @Test
     void supportsReasoningStepsWithAndWithoutResult() {
-        var withoutResult = new NewReasoningStep("reason", "act");
-        var withResult = new NewReasoningStep("reason", "act", "done");
+        var withoutResult = new NewAgentStep("reason", "act");
+        var withResult = new NewAgentStep("reason", "act", "done");
 
-        assertThat(NewReasoningStep.class.isRecord()).isTrue();
+        assertThat(NewAgentStep.class.isRecord()).isTrue();
         assertThat(withoutResult.result()).isNull();
         assertThat(withoutResult.getResult()).isEmpty();
         assertThat(withResult.result()).isEqualTo("done");

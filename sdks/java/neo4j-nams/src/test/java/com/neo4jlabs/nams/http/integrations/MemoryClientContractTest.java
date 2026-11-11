@@ -18,7 +18,7 @@ import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
@@ -206,7 +206,7 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/reasoning/steps"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));
 
-        var step = await(conversation().recordStep(new NewReasoningStep("why", "what", "done")));
+        var step = await(conversation().recordStep(new NewAgentStep("why", "what", "done")));
 
         assertThat(step.id()).isNotNull();
     }
@@ -218,7 +218,7 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/reasoning/tool-calls"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/tool-calls")));
 
-        var step = await(conversation().recordStep(new NewReasoningStep("why", "what")));
+        var step = await(conversation().recordStep(new NewAgentStep("why", "what")));
         var call = await(step.recordToolCall(NewToolCall.builder("search", "{}")
                         .output("{}")
                         .duration(Duration.ofMillis(150))
@@ -243,7 +243,7 @@ class MemoryClientContractTest {
     void explainReasoningStep() {
         stubFor(post(urlEqualTo("/v1/reasoning/steps"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));
-        var step = await(conversation().recordStep(new NewReasoningStep("why", "what")));
+        var step = await(conversation().recordStep(new NewAgentStep("why", "what")));
         stubFor(get(urlEqualTo("/v1/reasoning/explain/" + step.id()))
                 .willReturn(OpenApiContract.response("get", "/v1/reasoning/explain/{stepId}")));
 

@@ -4,7 +4,7 @@ variable "region" {
 
   validation {
     condition     = contains(keys(local.bedrock_chat_models), var.region)
-    error_message = "region must be one where Bedrock serves Claude Haiku 4.5 and Titan Text Embeddings V2: ${join(", ", sort(keys(local.bedrock_chat_models)))}."
+    error_message = "region must be one where Bedrock serves Claude Haiku 5.5 and Titan Text Embeddings V2: ${join(", ", sort(keys(local.bedrock_chat_models)))}."
   }
 }
 

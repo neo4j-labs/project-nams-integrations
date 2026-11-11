@@ -5,7 +5,7 @@ locals {
 
   oidc_issuer    = local.cognito ? "https://cognito-idp.${var.region}.amazonaws.com/${aws_cognito_user_pool.this[0].id}" : var.oidc_issuer
   oidc_client_id = local.cognito ? aws_cognito_user_pool_client.this[0].id : var.oidc_client_id
-  # Cognito access tokens carry no aud; nams matches them to the client id.
+  # Cognito access tokens carry no aud; NAMS matches them to the client id.
   oidc_audience = local.cognito ? "" : var.oidc_audience
 
   # Cognito refuses offline_access, which the console requests by default,
@@ -25,7 +25,6 @@ resource "aws_cognito_user_pool" "this" {
   mfa_configuration        = "OPTIONAL"
   deletion_protection      = var.deletion_protection ? "ACTIVE" : "INACTIVE"
 
-  # Access is granted by adding a user to the pool.
   admin_create_user_config {
     allow_admin_create_user_only = true
   }

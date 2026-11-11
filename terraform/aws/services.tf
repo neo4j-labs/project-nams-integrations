@@ -3,7 +3,7 @@ locals {
 
   go_env = {
     NAMS_DEPLOYMENT        = "self-hosted"
-    GAYLORD_ENV            = "production"
+    NAMS_ENV               = "production"
     NEO4J_URI              = var.ops_db_uri
     NEO4J_USERNAME         = var.ops_db_user
     NEO4J_DATABASE         = var.ops_db_database
@@ -11,12 +11,12 @@ locals {
     OIDC_ISSUER            = local.oidc_issuer
     OIDC_CLIENT_ID         = local.oidc_client_id
     OIDC_AUDIENCE          = local.oidc_audience
-    GAYLORD_SITE_URL       = local.origin
-    GAYLORD_MCP_BASE_URL   = local.origin
+    NAMS_SITE_URL          = local.origin
+    NAMS_MCP_BASE_URL      = local.origin
     CORS_ALLOWED_ORIGINS   = local.origin
-    GAYLORD_AUTH_URL       = local.internal_url.auth
-    GAYLORD_TENANTS_URL    = local.internal_url.tenants
-    GAYLORD_MCP_URL        = local.internal_url.mcp
+    NAMS_AUTH_URL          = local.internal_url.auth
+    NAMS_TENANTS_URL       = local.internal_url.tenants
+    NAMS_MCP_URL           = local.internal_url.mcp
     EXTRACTION_SERVICE_URL = local.internal_url.extraction
     EMBEDDING_DIMENSIONS   = "1024"
     FEEDBACK_ENABLED       = "false"
@@ -40,16 +40,16 @@ locals {
 
   frontend_env = merge(
     {
-      NODE_ENV            = "production"
-      GAYLORD_API_URL     = local.internal_url.api
-      GAYLORD_AUTH_URL    = local.internal_url.auth
-      GAYLORD_TENANTS_URL = local.internal_url.tenants
-      SITE_URL            = local.origin
-      APP_BASE_URL        = local.origin
-      MCP_URL             = local.origin
-      OIDC_ISSUER         = local.oidc_issuer
-      OIDC_CLIENT_ID      = local.oidc_client_id
-      OIDC_AUDIENCE       = local.oidc_audience
+      NODE_ENV         = "production"
+      NAMS_API_URL     = local.internal_url.api
+      NAMS_AUTH_URL    = local.internal_url.auth
+      NAMS_TENANTS_URL = local.internal_url.tenants
+      SITE_URL         = local.origin
+      APP_BASE_URL     = local.origin
+      MCP_URL          = local.origin
+      OIDC_ISSUER      = local.oidc_issuer
+      OIDC_CLIENT_ID   = local.oidc_client_id
+      OIDC_AUDIENCE    = local.oidc_audience
       # Next.js must keep an idle connection open longer than the load
       # balancer does, or a request on a connection the server just closed
       # comes back as a 502.
@@ -81,7 +81,6 @@ locals {
     extraction = local.extraction_env
   }
 
-  # Environment variable => secret name, per workload.
   workload_secrets = {
     frontend = { SESSION_SECRET = "session-secret", OIDC_CLIENT_SECRET = "oidc-client-secret" }
     auth     = merge(local.go_secrets, local.signing_secrets)

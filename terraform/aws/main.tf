@@ -9,8 +9,6 @@ locals {
   origin    = "https://${var.hostname}"
   namespace = "${var.name_prefix}.internal"
 
-  # port is the image's listen port; routed services sit behind the load
-  # balancer, the rest are reached only through Cloud Map.
   workloads = {
     frontend   = { image = "nams-frontend", port = 3000, routed = true }
     auth       = { image = "nams-auth", port = 8081, routed = true }
@@ -24,17 +22,17 @@ locals {
   listening    = { for k, w in local.workloads : k => w if w.port != null }
   internal_url = { for k, w in local.listening : k => "http://${k}.${local.namespace}:${w.port}" }
 
-  haiku    = "anthropic.claude-haiku-4-5-20251001-v1:0"
+  haiku    = "anthropic.claude-haiku-5-5"
   titan_v2 = "amazon.titan-embed-text-v2:0"
 
-  # Claude Haiku 4.5 has no in-region on-demand id, so chat goes through a
+  # Claude Haiku 5.5 has no in-region on-demand id, so chat goes through a
   # cross-region inference profile, the narrowest the region offers; Titan Text
   # Embeddings V2 is in-region only.
   bedrock_profile_prefix = {
     "us-east-1"      = "us"
     "us-east-2"      = "us"
     "us-west-2"      = "us"
-    "ca-central-1"   = "us"
+    "ca-central-1"   = "ca"
     "sa-east-1"      = "global"
     "eu-central-1"   = "eu"
     "eu-west-1"      = "eu"
@@ -45,8 +43,7 @@ locals {
     "ap-northeast-2" = "global"
     "ap-northeast-3" = "jp"
     "ap-southeast-2" = "au"
-    # The in. profile does not support structured outputs, which extraction uses.
-    "ap-south-1" = "global"
+    "ap-south-1"     = "global"
   }
   bedrock_chat_models = { for region, prefix in local.bedrock_profile_prefix : region => "${prefix}.${local.haiku}" }
 

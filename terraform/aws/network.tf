@@ -51,8 +51,6 @@ resource "aws_subnet" "private" {
   tags = { Name = "${var.name_prefix}-private-${local.azs[count.index]}" }
 }
 
-# Every outbound connection leaves through this address, so an ops or
-# workspace database that filters by source address can allowlist it.
 resource "aws_eip" "nat" {
   count = var.create_vpc ? 1 : 0
 

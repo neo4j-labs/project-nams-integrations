@@ -12,7 +12,7 @@ later.
   Route 53, ElastiCache, Cognito, Secrets Manager, IAM, Cloud Map, CloudWatch
   and SNS resources.
 - Terraform 1.11 or later.
-- A region where Bedrock serves Claude Haiku 4.5 and Titan Text Embeddings V2;
+- A region where Bedrock serves Claude Haiku 5.5 and Titan Text Embeddings V2;
   the module lists them in its error when `region` is not one. Bedrock model
   access is granted on first use, except Anthropic models in an account that
   has not yet submitted Anthropic's use-case form in the Bedrock console.

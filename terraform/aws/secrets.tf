@@ -1,7 +1,4 @@
-# Keys are generated as ephemeral values and written as write-only secret
-# versions, so they reach neither state nor plan files.
-
-# The issuer warns at startup on an RSA key below 3072 bits (minRSAKeyBits).
+# NAMS warns at startup on an RSA key below 3072 bits.
 ephemeral "tls_private_key" "jwt" {
   algorithm = "RSA"
   rsa_bits  = 3072
@@ -52,7 +49,8 @@ locals {
   # password, so a new value would lock out every connected workspace.
   fixed_secrets = toset(["credential-encryption-key"])
 
-  # Derived from resources in state, or supplied as a variable.
+  # These values are in state already, so a write-only version would keep
+  # nothing out of it.
   stateful_secrets = merge(
     { "redis-url" = local.redis_url },
     local.cognito ? { "oidc-client-secret" = aws_cognito_user_pool_client.this[0].client_secret } : {},

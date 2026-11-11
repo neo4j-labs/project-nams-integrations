@@ -69,8 +69,8 @@ Security groups:
 | `nams-memory-worker` | none | none | stream consumer, telemetry heartbeat |
 
 Services reach each other at `http://<workload>.<name_prefix>.internal:<port>`,
-which the template writes into `GAYLORD_API_URL`, `GAYLORD_AUTH_URL`,
-`GAYLORD_TENANTS_URL`, `GAYLORD_MCP_URL` and `EXTRACTION_SERVICE_URL`. The
+which the template writes into `NAMS_API_URL`, `NAMS_AUTH_URL`,
+`NAMS_TENANTS_URL`, `NAMS_MCP_URL` and `EXTRACTION_SERVICE_URL`. The
 template sets every other variable a self-hosted deployment requires
 (`services.tf`).
 
@@ -152,7 +152,7 @@ container is given, write only its own log group, pull only its own image, and
 decrypt with `kms_key_arn` when one is set. The trust policy names the account
 as `aws:SourceAccount`.
 
-Only `entity-extraction` has a task role. It can invoke Claude Haiku 4.5
+Only `entity-extraction` has a task role. It can invoke Claude Haiku 5.5
 through the region's inference profile, in any region the profile routes to,
 and Titan Text Embeddings V2 in the region. The Go services and the console
 make no AWS API calls.
@@ -215,10 +215,10 @@ and the two redirect URIs above (`oidc_redirect_uris`).
 
 Bedrock only, authorized by the task role:
 
-- chat: Claude Haiku 4.5 through the region's cross-region inference profile.
-  Haiku 4.5 has no in-region on-demand model ID, so a request can be processed
-  in another region of the profile's geography (`us`, `eu`, `jp`, `au`) or, for
-  `global`, anywhere;
+- chat: Claude Haiku 5.5 through the region's cross-region inference profile.
+  Haiku 5.5 has no in-region on-demand model ID, so a request can be processed
+  in another region of the profile's geography (`us`, `ca`, `eu`, `jp`, `au`)
+  or, for `global`, anywhere;
 - embeddings: Titan Text Embeddings V2 in the region, at **1024 dimensions**.
 
 NAMS refuses to change the dimension of a workspace database's existing vector
@@ -226,9 +226,9 @@ indexes, so the dimension is fixed before the first deploy. Changing it later
 means re-embedding every workspace database.
 
 The template refuses a `region` outside its map of regions where both models
-are served. Each region uses the narrowest inference profile that supports
-structured output; `ap-south-1`, `sa-east-1` and `ap-northeast-2` use
-`global`.
+are served. Each region uses the narrowest inference profile it has;
+`ap-south-1`, `sa-east-1` and `ap-northeast-2` have only `global`, and
+`ca-central-1` uses `ca`, which stays in Canada.
 
 ## Neo4j
 

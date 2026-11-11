@@ -1,6 +1,4 @@
 locals {
-  # <account>.dkr.ecr.<region>.amazonaws.com/<path>: the execution roles get
-  # pull access to exactly the NAMS repositories under <path>.
   ecr_match = try(regex("^([0-9]{12})\\.dkr\\.ecr\\.([a-z0-9-]+)\\.amazonaws\\.com(?:\\.cn)?/(.+)$", var.image_repository), null)
   is_ecr    = local.ecr_match != null
   ecr       = local.is_ecr ? local.ecr_match : ["", "", ""]
@@ -16,8 +14,6 @@ locals {
   })
 }
 
-# One execution role per workload: each reads only the secrets its container
-# is given.
 resource "aws_iam_role" "execution" {
   for_each = local.workloads
 

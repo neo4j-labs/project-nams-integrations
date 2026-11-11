@@ -89,8 +89,8 @@ resource "aws_lb_listener_rule" "route" {
   }
 }
 
-# The common rule set is left out: its body rules (size, XSS, LFI) refuse
-# memory content such as code snippets and long messages.
+# The common rule set's body rules (size, XSS, LFI) refuse memory content such
+# as code snippets and long messages.
 resource "aws_wafv2_web_acl" "this" {
   count = var.enable_waf ? 1 : 0
 

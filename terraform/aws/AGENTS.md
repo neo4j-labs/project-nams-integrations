@@ -20,7 +20,7 @@ Design and decisions: `docs/infrastructure.md`.
   stated in the README.
 - **`region` must be a key of `bedrock_chat_models`** in `main.tf`. Check an
   addition against the Bedrock API (`aws bedrock list-inference-profiles`) for
-  Claude Haiku 4.5 and Titan Text Embeddings V2 in that region.
+  Claude Haiku 5.5 and Titan Text Embeddings V2 in that region.
 - **Tests run with mock providers** (`terraform test`, `tests/mocks/`). The
   mocks give ARNs only to resources whose ARN the provider validates; the secret
   ARNs stay random so each is distinct. Terraform 1.11 cannot mock ephemeral

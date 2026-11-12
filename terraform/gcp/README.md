@@ -3,7 +3,7 @@
 This Terraform root module deploys NAMS in self-hosted mode on Cloud Run, in
 one Google Cloud project. [`docs/infrastructure.md`](docs/infrastructure.md)
 describes what it creates, and `services.tf` has every setting it passes to the
-containers. It needs NAMS 2.2.0 or later.
+containers. It needs NAMS 2.3.0 or later.
 
 ## Before you apply
 

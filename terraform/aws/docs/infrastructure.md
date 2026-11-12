@@ -1,7 +1,7 @@
 # NAMS on AWS: infrastructure
 
 `terraform/aws` deploys NAMS in self-hosted mode (`NAMS_DEPLOYMENT=self-hosted`)
-on ECS Fargate in one AWS account and region. It needs NAMS 2.2.0 or later.
+on ECS Fargate in one AWS account and region. It needs NAMS 2.3.0 or later.
 
 Diagram: `infrastructure.drawio`.
 

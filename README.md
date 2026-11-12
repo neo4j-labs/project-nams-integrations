@@ -194,7 +194,7 @@ CI. Run it by hand with `dry-run` to see what it would revoke.
 
 Each directory under `terraform/` is a root module that deploys NAMS in
 self-hosted mode (`NAMS_DEPLOYMENT=self-hosted`) in the operator's own cloud
-account. The templates need NAMS 2.2.0 or later. Each template's README and
+account. The templates need NAMS 2.3.0 or later. Each template's README and
 `docs/infrastructure.md` describe what it deploys.
 
 | Template | Runs NAMS on |

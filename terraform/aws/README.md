@@ -3,7 +3,7 @@
 A Terraform root module that deploys NAMS in self-hosted mode on ECS Fargate in
 one AWS account and region. The design is in
 [`docs/infrastructure.md`](docs/infrastructure.md), and `services.tf` holds
-every setting the module gives the containers. The module needs NAMS 2.2.0 or
+every setting the module gives the containers. The module needs NAMS 2.3.0 or
 later.
 
 ## Before you apply

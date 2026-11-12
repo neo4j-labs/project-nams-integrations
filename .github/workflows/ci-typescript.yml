@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - 'sdks/typescript/**'
+      - 'contract/**'
       - '.github/workflows/ci-typescript.yml'
   pull_request:
     branches: [main]
     paths:
       - 'sdks/typescript/**'
+      - 'contract/**'
       - '.github/workflows/ci-typescript.yml'
 
 permissions:
@@ -51,6 +53,9 @@ jobs:
 
       - name: Integration tests
         run: npm run test:integration
+
+      - name: Contract tests
+        run: npm run test:contract
 
       - name: Build
         run: npm run build

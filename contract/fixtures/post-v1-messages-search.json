@@ -1,0 +1,21 @@
+{
+  "operation": "POST /v1/messages/search",
+  "status": 200,
+  "body": {
+    "searchType": "vector",
+    "messages": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000002",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "role": "user",
+        "content": "Find hotels in Zermatt",
+        "metadata": {
+          "sourceApp": "docs"
+        },
+        "createdAt": "2026-08-26T09:15:30Z",
+        "tokenCount": 4,
+        "score": 0.92
+      }
+    ]
+  }
+}

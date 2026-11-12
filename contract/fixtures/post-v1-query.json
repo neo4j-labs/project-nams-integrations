@@ -1,0 +1,18 @@
+{
+  "operation": "POST /v1/query",
+  "status": 200,
+  "body": {
+    "columns": [
+      "entityName"
+    ],
+    "rows": [
+      {
+        "entityName": "Alice"
+      }
+    ],
+    "offset": 0,
+    "hasMore": false,
+    "nextOffset": 0,
+    "stats": {}
+  }
+}

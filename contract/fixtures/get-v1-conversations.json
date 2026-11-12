@@ -1,0 +1,21 @@
+{
+  "operation": "GET /v1/conversations",
+  "status": 200,
+  "body": {
+    "conversations": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "userId": "alice",
+        "title": "Trip to Zermatt",
+        "firstMessageSnippet": "Find hotels",
+        "messageCount": 2,
+        "metadata": {
+          "sourceApp": "docs"
+        },
+        "createdAt": "2026-08-26T09:15:30Z",
+        "updatedAt": "2026-08-26T09:16:00Z"
+      }
+    ],
+    "next_cursor": ""
+  }
+}

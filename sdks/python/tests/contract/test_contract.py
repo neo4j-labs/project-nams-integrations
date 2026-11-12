@@ -1,0 +1,423 @@
+"""One contract test per method that ``contract/coverage.json`` maps for
+Python: the method is called through the REST transport against a local stub,
+the captured request must be the manifest's operation and match the pinned
+spec, and the operation's fixture must match the spec and be mapped by the SDK.
+
+A case with ``gap`` is a known mismatch that a later plan item fixes. It is a
+strict xfail, so the PR that fixes the mismatch must remove the marker.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+import respx
+
+from neo4j_nams import MemoryClient
+from tests.contract.harness import Contract, Stub, coverage, fixture
+
+pytestmark = pytest.mark.contract
+
+
+def _id(n: int) -> str:
+    return f"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:02d}"
+
+
+CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL = (
+    _id(1),
+    _id(2),
+    _id(3),
+    _id(11),
+    _id(12),
+    _id(21),
+    _id(22),
+)
+OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
+T1 = "2026-08-26T09:15:30Z"
+ENDPOINT = "http://nams.stub/v1"
+
+# User data that the SDK sends, and that NAMS returns, with its keys as written.
+SENT_METADATA = {"trip_id": "t-1"}
+RETURNED_METADATA = {"sourceApp": "docs"}
+
+
+@dataclass
+class Case:
+    call: Callable[[MemoryClient], Awaitable[Any]]
+    maps: Callable[[Any], None] | None = None
+    sent: Callable[[Any], None] | None = None
+    gap: str | None = None
+
+
+def _has(obj: Any, **expected: Any) -> None:
+    """Each expected attribute is on the result, with the fixture's value."""
+    actual = {name: getattr(obj, name, "<no such attribute>") for name in expected}
+    assert actual == expected
+
+
+def _maps_get_conversation(conv: Any) -> None:
+    assert [m.id for m in conv.messages] == [MSG1, MSG2]
+    _has(conv.messages[0], role="user", timestamp=T1, metadata=RETURNED_METADATA)
+
+
+def _maps_context(ctx: Any) -> None:
+    _has(ctx.reflections[0], id=REFL, source_obs_ids=[OBS], superseded_by_id=REFL0)
+    _has(ctx.observations[0], id=OBS, source_msg_ids=[MSG1, MSG2])
+    _has(ctx.recent_messages[0], id=MSG2, role="assistant")
+
+
+def _maps_entity(entity: Any) -> None:
+    _has(entity, id=ENT1, name="Alice")
+    _has(
+        entity.relationships[0],
+        id=REL,
+        type="VISITED",
+        target_id=ENT2,
+        target_name="Zermatt",
+        direction="out",
+    )
+
+
+def _maps_history(history: Any) -> None:
+    assert history.entity_id == ENT1
+    _has(history.mentions[0], conversation_id=CONV, message_id=MSG1, timestamp=T1)
+
+
+def _maps_graph(graph: Any) -> None:
+    _has(graph.nodes[0], id=ENT1, name="Alice")
+    _has(graph.edges[0], id=REL, source=ENT1, target=ENT2, type="VISITED")
+
+
+def _maps_explanation(step: Any) -> None:
+    _has(step, id=STEP, conversation_id=CONV, action_taken="search_hotels")
+    _has(step.tool_calls[0], id=TOOL, tool_name="search_hotels")
+    _has(step.influenced_entities[0], id=ENT2, name="Zermatt")
+
+
+def _maps_trace(trace: Any) -> None:
+    assert trace.conversation_id == CONV
+    _has(trace.steps[0], id=STEP, reasoning="Look up hotels")
+    _has(trace.tool_calls[0], id=TOOL, tool_name="search_hotels")
+
+
+def _maps_provenance(provenance: Any) -> None:
+    assert provenance.entity_id == ENT2
+    _has(provenance.steps[0], id=STEP, conversation_id=CONV)
+
+
+def _maps_cypher(result: Any) -> None:
+    assert result.columns == ["entityName"]
+    assert result.rows[0] == {"entityName": "Alice"}
+
+
+CASES: dict[str, Case] = {
+    # Short-term memory
+    "short_term.add_message": Case(
+        call=lambda c: c.short_term.add_message(
+            CONV, "user", "Find hotels in Zermatt", metadata=SENT_METADATA
+        ),
+        sent=lambda body: _has_key(body, "metadata", SENT_METADATA),
+        maps=lambda m: _has(
+            m,
+            id=MSG1,
+            role="user",
+            content="Find hotels in Zermatt",
+            conversation_id=CONV,
+            metadata=RETURNED_METADATA,
+        ),
+        gap="F7",
+    ),
+    "short_term.get_conversation": Case(
+        call=lambda c: c.short_term.get_conversation(CONV),
+        maps=_maps_get_conversation,
+        gap="F7",
+    ),
+    "short_term.search_messages": Case(
+        call=lambda c: c.short_term.search_messages("hotels", session_id=CONV, limit=5),
+        maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
+        gap="F7",
+    ),
+    "short_term.create_conversation": Case(
+        call=lambda c: c.short_term.create_conversation(
+            user_id="alice", metadata=SENT_METADATA
+        ),
+        sent=lambda body: _has_key(body, "metadata", SENT_METADATA),
+        maps=lambda conv: _has(
+            conv, id=CONV, user_id="alice", workspace_id=WS, metadata=RETURNED_METADATA
+        ),
+        gap="F7",
+    ),
+    "short_term.list_conversations": Case(
+        call=lambda c: c.short_term.list_conversations(limit=25),
+        maps=lambda convs: _has(
+            convs[0],
+            id=CONV,
+            user_id="alice",
+            title="Trip to Zermatt",
+            metadata=RETURNED_METADATA,
+        ),
+        gap="F7",
+    ),
+    "short_term.get_conversation_metadata": Case(
+        call=lambda c: c.short_term.get_conversation_metadata(CONV),
+        maps=lambda conv: _has(
+            conv,
+            id=CONV,
+            user_id="alice",
+            workspace_id=WS,
+            created_at=T1,
+            metadata=RETURNED_METADATA,
+        ),
+        gap="F7",
+    ),
+    "short_term.delete_conversation": Case(
+        call=lambda c: c.short_term.delete_conversation(CONV)
+    ),
+    "short_term.get_context": Case(
+        call=lambda c: c.short_term.get_context(CONV), maps=_maps_context, gap="B7"
+    ),
+    "short_term.bulk_add_messages": Case(
+        call=lambda c: c.short_term.bulk_add_messages(
+            CONV,
+            [
+                {
+                    "role": "user",
+                    "content": "Find hotels in Zermatt",
+                    "metadata": SENT_METADATA,
+                },
+                {"role": "assistant", "content": "Here are three hotels."},
+            ],
+        ),
+        sent=lambda body: _has_key(body["messages"][0], "metadata", SENT_METADATA),
+        maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
+        gap="F7",
+    ),
+    "short_term.get_observations": Case(
+        call=lambda c: c.short_term.get_observations(CONV, limit=10),
+        maps=lambda obs: _has(
+            obs[0], id=OBS, conversation_id=CONV, source_msg_ids=[MSG1, MSG2]
+        ),
+        gap="B7",
+    ),
+    "short_term.get_reflections": Case(
+        call=lambda c: c.short_term.get_reflections(CONV),
+        maps=lambda refl: _has(
+            refl[0],
+            id=REFL,
+            conversation_id=CONV,
+            source_obs_ids=[OBS],
+            superseded_by_id=REFL0,
+        ),
+        gap="B7",
+    ),
+    # Long-term memory
+    "long_term.add_entity": Case(
+        call=lambda c: c.long_term.add_entity(
+            "Alice", "PERSON", description="A traveller"
+        ),
+        maps=lambda e: _has(
+            e, id=ENT1, name="Alice", type="PERSON", description="A traveller"
+        ),
+        gap="B8",
+    ),
+    "long_term.search_entities": Case(
+        call=lambda c: c.long_term.search_entities("Alice", limit=5),
+        maps=lambda es: _has(
+            es[0], id=ENT1, name="Alice", type="PERSON", confidence=0.9
+        ),
+    ),
+    "long_term.list_entities": Case(
+        call=lambda c: c.long_term.list_entities(type="PERSON", limit=10),
+        maps=lambda es: _has(
+            es[0], id=ENT1, name="Alice", created_at=T1, source_stage="extraction"
+        ),
+    ),
+    "long_term.get_entity": Case(
+        call=lambda c: c.long_term.get_entity(ENT1), maps=_maps_entity, gap="B7"
+    ),
+    "long_term.update_entity": Case(
+        call=lambda c: c.long_term.update_entity(
+            ENT1, name="Alice Smith", description="A frequent traveller"
+        ),
+        sent=lambda body: _equals(
+            body, {"name": "Alice Smith", "description": "A frequent traveller"}
+        ),
+        maps=lambda e: _has(e, id=ENT1),
+    ),
+    "long_term.delete_entity": Case(call=lambda c: c.long_term.delete_entity(ENT1)),
+    "long_term.set_entity_feedback": Case(
+        call=lambda c: c.long_term.set_entity_feedback(
+            ENT1, user_score=0.9, confirmed=True
+        ),
+        maps=lambda r: _has(r, id=ENT1, updated=True),
+    ),
+    "long_term.get_entity_history": Case(
+        call=lambda c: c.long_term.get_entity_history(ENT1),
+        maps=_maps_history,
+        gap="B7",
+    ),
+    "long_term.merge_entities": Case(
+        call=lambda c: c.long_term.merge_entities(ENT2, ENT1),
+        maps=lambda r: _has(r, source_id=ENT2, target_id=ENT1, status="merged"),
+    ),
+    "long_term.get_entity_graph": Case(
+        call=lambda c: c.long_term.get_entity_graph(), maps=_maps_graph
+    ),
+    # Reasoning memory
+    "reasoning.record_step": Case(
+        call=lambda c: c.reasoning.record_step(
+            conversation_id=CONV,
+            reasoning="Look up hotels",
+            action_taken="search_hotels",
+            result="Found 3 hotels",
+        ),
+        maps=lambda s: _has(
+            s,
+            id=STEP,
+            conversation_id=CONV,
+            reasoning="Look up hotels",
+            action_taken="search_hotels",
+        ),
+    ),
+    "reasoning.record_tool_call": Case(
+        call=lambda c: c.reasoning.record_tool_call(
+            STEP,
+            "search_hotels",
+            {"city": "Zermatt"},
+            result='{"count":3}',
+            duration_ms=120,
+        ),
+        sent=lambda body: _has_key(body, "input", '{"city": "Zermatt"}'),
+        maps=lambda t: _has(t, id=TOOL, tool_name="search_hotels", status="success"),
+        gap="B1",
+    ),
+    "reasoning.list_steps": Case(
+        call=lambda c: c.reasoning.list_steps(CONV),
+        maps=lambda steps: _has(
+            steps[0], id=STEP, reasoning="Look up hotels", action_taken="search_hotels"
+        ),
+    ),
+    "reasoning.explain_step": Case(
+        call=lambda c: c.reasoning.explain_step(STEP), maps=_maps_explanation
+    ),
+    "reasoning.get_trace_by_conversation": Case(
+        call=lambda c: c.reasoning.get_trace_by_conversation(CONV), maps=_maps_trace
+    ),
+    "reasoning.get_entity_provenance": Case(
+        call=lambda c: c.reasoning.get_entity_provenance(ENT2), maps=_maps_provenance
+    ),
+    # Query console
+    "query.cypher": Case(
+        call=lambda c: c.query.cypher(
+            "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName",
+            {"user_id": "alice"},
+        ),
+        sent=lambda body: _has_key(body, "params", {"user_id": "alice"}),
+        maps=_maps_cypher,
+        gap="F7",
+    ),
+    # Auth
+    "auth.list_api_keys": Case(
+        call=lambda c: c.auth.list_api_keys(WS),
+        maps=lambda keys: _has(
+            keys[0],
+            id=KEY,
+            label="ci",
+            workspace_id=WS,
+            scopes=["memory:read", "memory:write"],
+        ),
+        gap="B6",
+    ),
+    "auth.create_api_key": Case(
+        call=lambda c: c.auth.create_api_key(
+            label="ci", scopes=["memory:read"], workspace_id=WS
+        ),
+        maps=lambda k: _has(
+            k, id=KEY, key="nams_contract-created", label="ci", workspace_id=WS
+        ),
+        gap="B6",
+    ),
+    "auth.revoke_api_key": Case(call=lambda c: c.auth.revoke_api_key(KEY)),
+    "auth.reveal_api_key": Case(
+        call=lambda c: c.auth.reveal_api_key(KEY, workspace_id=WS),
+        maps=lambda k: _has(k, id=KEY, key="nams_contract-revealed"),
+        gap="B6",
+    ),
+    "auth.refresh_access_token": Case(
+        call=lambda c: c.auth.refresh_access_token("contract-refresh"),
+        maps=lambda t: _has(
+            t,
+            access_token="contract-access-token",
+            refresh_token="contract-refresh-token",
+        ),
+        gap="B5",
+    ),
+}
+
+
+def _has_key(body: Any, key: str, expected: Any) -> None:
+    assert body[key] == expected
+
+
+def _equals(body: Any, expected: Any) -> None:
+    assert body == expected
+
+
+MAPPED = coverage("python")
+
+
+def _params() -> list[Any]:
+    return [
+        pytest.param(
+            name,
+            marks=pytest.mark.xfail(
+                strict=True, reason=f"expected to fail until {case.gap}"
+            ),
+        )
+        if case.gap
+        else name
+        for name, case in CASES.items()
+    ]
+
+
+@pytest.fixture(scope="module")
+def contract() -> Contract:
+    return Contract.load()
+
+
+def test_each_method_that_coverage_maps_for_python_has_a_contract_test() -> None:
+    assert sorted(CASES) == sorted(MAPPED)
+
+
+@pytest.mark.parametrize("method", _params())
+async def test_contract(method: str, contract: Contract) -> None:
+    case = CASES[method]
+    operation = MAPPED[method]
+    stub = Stub(contract)
+    client = MemoryClient(
+        endpoint=ENDPOINT, api_key="nams_contract-test", transport_mode="rest"
+    )
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            router.route().mock(side_effect=stub)
+            result = await case.call(client)
+    finally:
+        await client.close()
+
+    assert stub.requests, f"{method} sent no request"
+    first = stub.requests[0]
+    assert contract.operation_of(first) == operation
+    for request in stub.requests:
+        assert contract.validate_request(request) == [], (
+            f"{request.method} {request.path}"
+        )
+    if case.sent:
+        case.sent(first.body)
+
+    reply = fixture(operation)
+    assert contract.validate_response(operation, reply["status"], reply["body"]) == []
+    if case.maps:
+        case.maps(result)

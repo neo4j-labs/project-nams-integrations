@@ -25,3 +25,6 @@ jobs:
 
       - name: Check the coverage manifest against the pinned spec
         run: node .github/scripts/check-coverage.js
+
+      - name: Check the fixtures against the pinned spec
+        run: node --test 'contract/*.test.js'

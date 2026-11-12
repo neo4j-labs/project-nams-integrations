@@ -1,0 +1,28 @@
+{
+  "operation": "GET /v1/entities/graph",
+  "status": 200,
+  "body": {
+    "nodes": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "name": "Alice",
+        "type": "PERSON"
+      },
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "name": "Zermatt",
+        "type": "LOCATION"
+      }
+    ],
+    "edges": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000061",
+        "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "type": "VISITED",
+        "predicate": "visited",
+        "confidence": 0.8
+      }
+    ]
+  }
+}

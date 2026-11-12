@@ -1,0 +1,22 @@
+{
+  "operation": "GET /v1/ontologies/{id}/diff",
+  "status": 200,
+  "body": {
+    "from_revision": 1,
+    "to_revision": 2,
+    "entity_types": {
+      "added": [
+        {
+          "label": "Hotel"
+        }
+      ],
+      "removed": [],
+      "modified": [],
+      "renamed": []
+    },
+    "relationships": {
+      "added": [],
+      "removed": []
+    }
+  }
+}

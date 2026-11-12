@@ -1,0 +1,7 @@
+{
+  "operation": "DELETE /v1/auth/api-keys/{id}",
+  "status": 200,
+  "body": {
+    "status": "revoked"
+  }
+}

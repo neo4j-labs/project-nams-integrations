@@ -1,0 +1,366 @@
+/**
+ * One contract test per method that `contract/coverage.json` maps for
+ * TypeScript: the method is called through the REST transport against a local
+ * stub, the captured request must be the manifest's operation and match the
+ * pinned spec, and the operation's fixture must match the spec and be mapped
+ * by the SDK.
+ *
+ * `gap` marks a known mismatch that a later plan item fixes. The test is then
+ * expected to fail, and passes only while the mismatch is there, so the PR
+ * that fixes it must remove the marker.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryClient } from "../../src/index.js";
+import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harness.js";
+
+const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
+const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21), TOOL = id(22);
+const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
+const REL = id(61), WS = id(71);
+const T1 = "2026-08-26T09:15:30Z";
+
+/** User data that the SDK sends, and that NAMS returns, with its keys as written. */
+const SENT_METADATA = { trip_id: "t-1" };
+const RETURNED_METADATA = { sourceApp: "docs" };
+
+const ONTOLOGY = {
+  domain: { id: "travel", name: "Travel" },
+  entityTypes: [{ label: "Hotel", poleType: "LOCATION" as const, properties: [] }],
+  relationships: [{ type: "LOCATED_IN", source: "Hotel", target: "City" }],
+};
+
+interface Case {
+  call: (client: MemoryClient) => Promise<unknown>;
+  /** Asserts that the SDK maps the fixture into its result. */
+  maps?: (result: any) => void;
+  /** Asserts on the body of the first request, beyond the spec. */
+  sent?: (body: any) => void;
+  gap?: string;
+}
+
+const cases: Record<string, Case> = {
+  // Short-term memory
+  "shortTerm.addMessage": {
+    call: (c) => c.shortTerm.addMessage(CONV, "user", "Find hotels in Zermatt", { metadata: SENT_METADATA }),
+    sent: (body) => expect(body.metadata).toEqual(SENT_METADATA),
+    maps: (m) =>
+      expect(m).toMatchObject({ id: MSG1, role: "user", content: "Find hotels in Zermatt", conversationId: CONV, metadata: RETURNED_METADATA }),
+  },
+  "shortTerm.getConversation": {
+    call: (c) => c.shortTerm.getConversation(CONV),
+    maps: (conv) => {
+      expect(conv.messages.map((m: { id: string }) => m.id)).toEqual([MSG1, MSG2]);
+      expect(conv.messages[0]).toMatchObject({ role: "user", timestamp: T1, metadata: RETURNED_METADATA });
+    },
+  },
+  "shortTerm.searchMessages": {
+    call: (c) => c.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5 }),
+    maps: (messages) => expect(messages[0]).toMatchObject({ id: MSG1, score: 0.92, metadata: RETURNED_METADATA }),
+  },
+  "shortTerm.createConversation": {
+    call: (c) => c.shortTerm.createConversation({ userId: "alice", metadata: SENT_METADATA }),
+    sent: (body) => expect(body.metadata).toEqual(SENT_METADATA),
+    maps: (conv) => expect(conv).toMatchObject({ id: CONV, userId: "alice", workspaceId: WS, metadata: RETURNED_METADATA }),
+  },
+  "shortTerm.listConversations": {
+    call: (c) => c.shortTerm.listConversations({ limit: 25, userId: "alice" }),
+    maps: (list) =>
+      expect(list[0]).toMatchObject({ id: CONV, userId: "alice", messageCount: 2, title: "Trip to Zermatt", metadata: RETURNED_METADATA }),
+  },
+  "shortTerm.getConversationMetadata": {
+    call: (c) => c.shortTerm.getConversationMetadata(CONV),
+    maps: (conv) =>
+      expect(conv).toMatchObject({ id: CONV, userId: "alice", workspaceId: WS, createdAt: T1, metadata: RETURNED_METADATA }),
+  },
+  "shortTerm.deleteConversation": {
+    call: (c) => c.shortTerm.deleteConversation(CONV),
+  },
+  "shortTerm.getContext": {
+    call: (c) => c.shortTerm.getContext(CONV),
+    maps: (ctx) => {
+      expect(ctx.reflections[0]).toMatchObject({ id: REFL, sourceObsIds: [OBS], supersededById: REFL0 });
+      expect(ctx.observations[0]).toMatchObject({ id: OBS, sourceMsgIds: [MSG1, MSG2] });
+      expect(ctx.recentMessages[0]).toMatchObject({ id: MSG2, role: "assistant" });
+    },
+    gap: "B7",
+  },
+  "shortTerm.bulkAddMessages": {
+    call: (c) =>
+      c.shortTerm.bulkAddMessages(CONV, [
+        { role: "user", content: "Find hotels in Zermatt", metadata: SENT_METADATA },
+        { role: "assistant", content: "Here are three hotels." },
+      ]),
+    sent: (body) => expect(body.messages[0].metadata).toEqual(SENT_METADATA),
+    maps: (messages) => {
+      expect(messages.map((m: { id: string }) => m.id)).toEqual([MSG1, MSG2]);
+      expect(messages[0].metadata).toEqual(RETURNED_METADATA);
+    },
+  },
+  "shortTerm.getObservations": {
+    call: (c) => c.shortTerm.getObservations(CONV, { limit: 10 }),
+    maps: (list) =>
+      expect(list[0]).toMatchObject({ id: OBS, conversationId: CONV, content: "Alice is planning a trip to Zermatt.", sourceMsgIds: [MSG1, MSG2] }),
+    gap: "B7",
+  },
+  "shortTerm.getReflections": {
+    call: (c) => c.shortTerm.getReflections(CONV),
+    maps: (list) => expect(list[0]).toMatchObject({ id: REFL, conversationId: CONV, sourceObsIds: [OBS], supersededById: REFL0 }),
+    gap: "B7",
+  },
+
+  // Long-term memory
+  "longTerm.addEntity": {
+    call: (c) => c.longTerm.addEntity("Alice", "PERSON", { description: "A traveller", userId: "alice" }),
+    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" }),
+  },
+  "longTerm.searchEntities": {
+    call: (c) => c.longTerm.searchEntities("Alice", { limit: 5, userId: "alice" }),
+    maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", confidence: 0.9 }),
+  },
+  "longTerm.listEntities": {
+    call: (c) => c.longTerm.listEntities({ type: "PERSON", limit: 10 }),
+    maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", createdAt: T1, sourceStage: "extraction" }),
+  },
+  "longTerm.getEntityByName": {
+    call: (c) => c.longTerm.getEntityByName("Alice", { type: "PERSON" }),
+    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON" }),
+  },
+  "longTerm.getEntity": {
+    call: (c) => c.longTerm.getEntity(ENT1),
+    maps: (e) => {
+      expect(e).toMatchObject({ id: ENT1, name: "Alice" });
+      expect(e.relationships[0]).toMatchObject({ id: REL, type: "VISITED", direction: "out", targetId: ENT2, targetName: "Zermatt" });
+    },
+  },
+  "longTerm.updateEntity": {
+    call: (c) => c.longTerm.updateEntity(ENT1, { name: "Alice Smith", description: "A frequent traveller" }),
+    sent: (body) => expect(body).toEqual({ name: "Alice Smith", description: "A frequent traveller" }),
+    maps: (e) => expect(e).toMatchObject({ id: ENT1 }),
+  },
+  "longTerm.deleteEntity": {
+    call: (c) => c.longTerm.deleteEntity(ENT1),
+  },
+  "longTerm.setEntityFeedback": {
+    call: (c) => c.longTerm.setEntityFeedback(ENT1, { userScore: 0.9, confirmed: true }),
+    maps: (r) => expect(r).toEqual({ id: ENT1, updated: true }),
+  },
+  "longTerm.getEntityHistory": {
+    call: (c) => c.longTerm.getEntityHistory(ENT1),
+    maps: (h) => {
+      expect(h.entityId).toBe(ENT1);
+      expect(h.mentions[0]).toMatchObject({ conversationId: CONV, messageId: MSG1, timestamp: T1 });
+    },
+    gap: "B7",
+  },
+  "longTerm.mergeEntities": {
+    call: (c) => c.longTerm.mergeEntities(ENT2, ENT1),
+    maps: (r) => expect(r).toEqual({ sourceId: ENT2, targetId: ENT1, status: "merged" }),
+  },
+  "longTerm.getEntityGraph": {
+    call: (c) => c.longTerm.getEntityGraph(),
+    maps: (g) => {
+      expect(g.nodes[0]).toMatchObject({ id: ENT1, name: "Alice" });
+      expect(g.edges[0]).toMatchObject({ id: REL, source: ENT1, target: ENT2, type: "VISITED" });
+    },
+    gap: "B7",
+  },
+  "longTerm.addRelationship": {
+    call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA }),
+    sent: (body) => expect(body.properties).toEqual(SENT_METADATA),
+    maps: (r) => expect(r).toMatchObject({ id: REL, sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED" }),
+  },
+  "longTerm.expandGraph": {
+    call: (c) => c.longTerm.expandGraph(ENT1, [ENT2]),
+    maps: (g) => {
+      expect(g.nodes[0]).toMatchObject({ id: ENT1, labels: ["Entity", "PERSON"], properties: { name: "Alice" } });
+      expect(g.edges).toHaveLength(1);
+    },
+  },
+
+  // Reasoning memory
+  "reasoning.recordStep": {
+    call: (c) =>
+      c.reasoning.recordStep({ conversationId: CONV, reasoning: "Look up hotels", actionTaken: "search_hotels", result: "Found 3 hotels" }),
+    maps: (s) => expect(s).toMatchObject({ id: STEP, conversationId: CONV, reasoning: "Look up hotels", actionTaken: "search_hotels" }),
+  },
+  "reasoning.recordToolCall": {
+    call: (c) => c.reasoning.recordToolCall(STEP, "search_hotels", { city: "Zermatt" }, { result: '{"count":3}', durationMs: 120 }),
+    sent: (body) => expect(body.input).toBe('{"city":"Zermatt"}'),
+    maps: (t) => expect(t).toMatchObject({ id: TOOL, toolName: "search_hotels", status: "success" }),
+    gap: "B1",
+  },
+  "reasoning.listSteps": {
+    call: (c) => c.reasoning.listSteps(CONV),
+    maps: (list) => expect(list[0]).toMatchObject({ id: STEP, reasoning: "Look up hotels", actionTaken: "search_hotels" }),
+  },
+  "reasoning.explainStep": {
+    call: (c) => c.reasoning.explainStep(STEP),
+    maps: (s) => {
+      expect(s).toMatchObject({ id: STEP, conversationId: CONV, actionTaken: "search_hotels" });
+      expect(s.toolCalls[0]).toMatchObject({ id: TOOL, toolName: "search_hotels", arguments: { city: "Zermatt" } });
+      expect(s.influencedEntities[0]).toMatchObject({ id: ENT2, name: "Zermatt" });
+    },
+  },
+  "reasoning.getTraceByConversation": {
+    call: (c) => c.reasoning.getTraceByConversation(CONV),
+    maps: (t) => {
+      expect(t.conversationId).toBe(CONV);
+      expect(t.steps[0]).toMatchObject({ id: STEP, reasoning: "Look up hotels" });
+      expect(t.toolCalls[0]).toMatchObject({ id: TOOL, toolName: "search_hotels" });
+    },
+  },
+  "reasoning.getEntityProvenance": {
+    call: (c) => c.reasoning.getEntityProvenance(ENT2),
+    maps: (p) => {
+      expect(p.entityId).toBe(ENT2);
+      expect(p.steps[0]).toMatchObject({ id: STEP, conversationId: CONV });
+    },
+  },
+
+  // Query console
+  "query.cypher": {
+    call: (c) => c.query.cypher({ cypher: "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName", params: { user_id: "alice" } }),
+    sent: (body) => expect(body.params).toEqual({ user_id: "alice" }),
+    maps: (r) => {
+      expect(r.columns).toEqual(["entityName"]);
+      expect(r.rows[0]).toEqual({ entityName: "Alice" });
+    },
+    gap: "F7",
+  },
+
+  // Auth
+  "auth.listApiKeys": {
+    call: (c) => c.auth.listApiKeys(WS),
+    maps: (keys) => expect(keys[0]).toMatchObject({ id: KEY, label: "ci", workspaceId: WS, scopes: ["memory:read", "memory:write"] }),
+    gap: "B6",
+  },
+  "auth.createApiKey": {
+    call: (c) => c.auth.createApiKey({ label: "ci", workspaceId: WS }),
+    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-created", label: "ci", workspaceId: WS }),
+  },
+  "auth.revokeApiKey": {
+    call: (c) => c.auth.revokeApiKey(KEY),
+  },
+  "auth.rotateApiKey": {
+    call: (c) => c.auth.rotateApiKey(KEY),
+    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-rotated" }),
+  },
+  "auth.revealApiKey": {
+    call: (c) => c.auth.revealApiKey(KEY, WS),
+    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-revealed" }),
+    gap: "B6",
+  },
+  "auth.refreshAccessToken": {
+    call: (c) => c.auth.refreshAccessToken("contract-refresh"),
+    maps: (t) => expect(t).toMatchObject({ accessToken: "contract-access-token", refreshToken: "contract-refresh-token" }),
+    gap: "B5",
+  },
+
+  // Ontologies
+  "ontology.list": {
+    call: (c) => c.ontology.list(),
+    maps: (list) => expect(list[0]).toMatchObject({ id: ONT, name: "travel", displayName: "Travel", isActive: true, currentRevision: 2 }),
+  },
+  "ontology.get": {
+    call: (c) => c.ontology.get(ONT),
+    maps: (o) => {
+      expect(o.record).toMatchObject({ id: ONT, name: "travel", workspaceId: WS });
+      expect(o.versions[0]).toMatchObject({ id: VER, revision: 2, validationMode: "strict" });
+    },
+  },
+  "ontology.getActive": {
+    call: (c) => c.ontology.getActive(),
+    maps: (a) => {
+      expect(a).toMatchObject({ ontologyId: ONT, versionId: VER, revision: 2, validationMode: "strict" });
+      expect(a.document.entityTypes[0].label).toBe("Hotel");
+    },
+  },
+  "ontology.clone": {
+    call: (c) => c.ontology.clone("travel"),
+    maps: (v) => expect(v).toMatchObject({ id: VER, ontologyId: ONT, revision: 1 }),
+  },
+  "ontology.create": {
+    call: (c) => c.ontology.create({ schema: ONTOLOGY, validationMode: "strict" }),
+    maps: (v) => expect(v).toMatchObject({ id: VER, ontologyId: ONT, revision: 2 }),
+  },
+  "ontology.update": {
+    call: (c) => c.ontology.update({ id: ONT, schema: ONTOLOGY, validationMode: "strict" }),
+    maps: (v) => expect(v).toMatchObject({ id: VER, revision: 2 }),
+  },
+  "ontology.activate": {
+    call: (c) => c.ontology.activate(VER),
+    maps: (v) => expect(v).toMatchObject({ id: VER, ontologyId: ONT }),
+  },
+  "ontology.delete": {
+    call: (c) => c.ontology.delete(ONT),
+  },
+  "ontology.import": {
+    call: (c) => c.ontology.import({ format: "json", content: '{"entity_types":[{"label":"Hotel"}]}' }),
+    maps: (r) => {
+      expect(r).toMatchObject({ detectedFormat: "json", suggestedName: "travel" });
+      expect(r.warnings[0]).toMatchObject({ code: "unknown_field" });
+      expect(r.document.entityTypes[0].label).toBe("Hotel");
+    },
+  },
+  "ontology.diff": {
+    call: (c) => c.ontology.diff(ONT, 1, 2),
+    maps: (d) => expect(d).toMatchObject({ fromRevision: 1, toRevision: 2 }),
+  },
+  "ontology.migrate": {
+    call: (c) =>
+      c.ontology.migrate(ONT, { fromVersionId: VER0, toVersionId: VER, typeMappings: [{ from: "Lodging", to: "Hotel" }], batchSize: 500 }),
+    maps: (j) => expect(j).toMatchObject({ id: JOB, ontologyId: ONT, status: "pending", total: 10 }),
+  },
+  "ontology.getMigration": {
+    call: (c) => c.ontology.getMigration(JOB),
+    maps: (j) => expect(j).toMatchObject({ id: JOB, status: "completed", processed: 10 }),
+  },
+};
+
+const mapped = coverage("typescript");
+let contract: Contract;
+let stub: Stub;
+
+beforeAll(async () => {
+  contract = await Contract.load();
+  stub = await Stub.start(contract);
+});
+
+afterAll(async () => {
+  await stub.stop();
+});
+
+async function check(method: string, c: Case): Promise<void> {
+  const operation = mapped.get(method);
+  expect(operation, `coverage.json maps no operation to ${method}`).toBeDefined();
+  stub.reset();
+  const client = new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+  const result = await c.call(client);
+
+  const [first] = stub.requests as [CapturedRequest];
+  expect(first, `${method} sent no request`).toBeDefined();
+  expect(contract.operationOf(first)).toBe(operation);
+  for (const request of stub.requests) {
+    expect(contract.validateRequest(request), `${request.method} ${request.path}`).toEqual([]);
+  }
+  c.sent?.(first.body);
+
+  const reply = fixture(operation!);
+  expect(contract.validateResponse(operation!, reply.status, reply.body)).toEqual([]);
+  c.maps?.(result);
+}
+
+describe("REST contract", () => {
+  it("has one contract test for each method that coverage.json maps for TypeScript", () => {
+    expect(Object.keys(cases).sort()).toEqual([...mapped.keys()].sort());
+  });
+
+  for (const [method, c] of Object.entries(cases)) {
+    if (c.gap) {
+      it.fails(`${method} (expected to fail until ${c.gap})`, () => check(method, c));
+    } else {
+      it(method, () => check(method, c));
+    }
+  }
+});

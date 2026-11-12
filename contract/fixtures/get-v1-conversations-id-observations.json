@@ -1,0 +1,18 @@
+{
+  "operation": "GET /v1/conversations/{id}/observations",
+  "status": 200,
+  "body": {
+    "observations": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000031",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "content": "Alice is planning a trip to Zermatt.",
+        "sourceMsgIds": [
+          "3f2b8c1e-5d4a-4e7b-9c6f-000000000002",
+          "3f2b8c1e-5d4a-4e7b-9c6f-000000000003"
+        ],
+        "createdAt": "2026-08-26T09:16:00Z"
+      }
+    ]
+  }
+}

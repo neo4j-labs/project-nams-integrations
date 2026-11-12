@@ -1,0 +1,29 @@
+{
+  "operation": "POST /v1/ontologies/{id}/migrate",
+  "status": 202,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000053",
+    "ontology_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000051",
+    "workspace_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000071",
+    "spec": {
+      "from_version_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000054",
+      "to_version_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000052",
+      "type_mappings": [
+        {
+          "from": "Lodging",
+          "to": "Hotel"
+        }
+      ],
+      "batch_size": 500,
+      "dry_run": false,
+      "dedup_by_name": true
+    },
+    "status": "pending",
+    "total": 10,
+    "processed": 0,
+    "errored": 0,
+    "created_by": "alice",
+    "created_at": "2026-08-26T09:15:30Z",
+    "updated_at": "2026-08-26T09:16:00Z"
+  }
+}

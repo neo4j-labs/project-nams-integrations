@@ -1,0 +1,17 @@
+{
+  "operation": "GET /v1/reasoning/steps",
+  "status": 200,
+  "body": {
+    "steps": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000021",
+        "traceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000023",
+        "stepNumber": 1,
+        "reasoning": "Look up hotels",
+        "actionTaken": "search_hotels",
+        "result": "Found 3 hotels",
+        "createdAt": "2026-08-26T09:15:30Z"
+      }
+    ]
+  }
+}

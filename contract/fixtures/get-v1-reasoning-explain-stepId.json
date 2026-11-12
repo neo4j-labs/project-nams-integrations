@@ -1,0 +1,31 @@
+{
+  "operation": "GET /v1/reasoning/explain/{stepId}",
+  "status": 200,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000021",
+    "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+    "reasoning": "Look up hotels",
+    "actionTaken": "search_hotels",
+    "result": "Found 3 hotels",
+    "createdAt": "2026-08-26T09:15:30Z",
+    "toolCalls": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000022",
+        "stepId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000021",
+        "toolName": "search_hotels",
+        "input": "{\"city\":\"Zermatt\"}",
+        "output": "{\"count\":3}",
+        "status": "success",
+        "durationMs": 120,
+        "createdAt": "2026-08-26T09:15:30Z"
+      }
+    ],
+    "influencedEntities": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "name": "Zermatt",
+        "type": "LOCATION"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "operation": "DELETE /v1/memory",
+  "status": 200,
+  "body": {
+    "status": "deleted",
+    "userId": "alice",
+    "deleted": {
+      "conversations": 2,
+      "messages": 7,
+      "entities": 3,
+      "relationships": 1,
+      "aliases": 0,
+      "observations": 1,
+      "reflections": 1,
+      "reasoningTraces": 1,
+      "agentSteps": 2,
+      "toolCalls": 1
+    }
+  }
+}

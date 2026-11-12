@@ -1,0 +1,43 @@
+{
+  "operation": "GET /v1/conversations/{id}/context",
+  "status": 200,
+  "body": {
+    "reflections": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000032",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "content": "Alice prefers mountain destinations.",
+        "sourceObsIds": [
+          "3f2b8c1e-5d4a-4e7b-9c6f-000000000031"
+        ],
+        "supersededById": "3f2b8c1e-5d4a-4e7b-9c6f-000000000033",
+        "createdAt": "2026-08-26T09:16:00Z"
+      }
+    ],
+    "observations": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000031",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "content": "Alice is planning a trip to Zermatt.",
+        "sourceMsgIds": [
+          "3f2b8c1e-5d4a-4e7b-9c6f-000000000002",
+          "3f2b8c1e-5d4a-4e7b-9c6f-000000000003"
+        ],
+        "createdAt": "2026-08-26T09:16:00Z"
+      }
+    ],
+    "recentMessages": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000003",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "role": "assistant",
+        "content": "Here are three hotels.",
+        "metadata": {
+          "sourceApp": "docs"
+        },
+        "createdAt": "2026-08-26T09:16:00Z",
+        "tokenCount": 4
+      }
+    ]
+  }
+}

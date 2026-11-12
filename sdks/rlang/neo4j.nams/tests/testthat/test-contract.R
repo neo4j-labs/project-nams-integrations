@@ -1,0 +1,286 @@
+# One contract test per method that contract/coverage.json maps for R: the
+# method is called through the REST transport against a local stub, the
+# captured request must be the manifest's operation and match the pinned spec,
+# and the operation's fixture must match the spec and be mapped by the SDK.
+#
+# A case with `gap` is a known mismatch that a later plan item fixes. It runs
+# through expect_gap(), so the PR that fixes the mismatch must remove the marker.
+
+cid <- function(n) sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n)
+CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
+STEP <- cid(21); TOOL <- cid(22); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
+KEY <- cid(41); REL <- cid(61); WS <- cid(71)
+T1 <- "2026-08-26T09:15:30Z"
+
+# User data that the SDK sends, and that NAMS returns, with its keys as written.
+SENT_METADATA <- list(trip_id = "t-1")
+RETURNED_METADATA <- list(sourceApp = "docs")
+
+contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL) {
+  list(call = call, maps = maps, sent = sent, gap = gap)
+}
+
+cases <- list(
+  # Short-term memory
+  "short_term$add_message" = contract_case(
+    function(c) c$short_term$add_message(CONV, "user", "Find hotels in Zermatt", metadata = SENT_METADATA),
+    maps = function(m) {
+      expect_equal(m[c("id", "role", "conversation_id")], list(id = MSG1, role = "user", conversation_id = CONV))
+      expect_equal(m$metadata, RETURNED_METADATA)
+    },
+    sent = function(body) expect_equal(body$metadata, SENT_METADATA),
+    gap = "F7"),
+  "short_term$get_conversation" = contract_case(
+    function(c) c$short_term$get_conversation(CONV),
+    maps = function(conv) {
+      expect_equal(vapply(conv$messages, `[[`, "", "id"), c(MSG1, MSG2))
+      expect_equal(conv$messages[[1]]$timestamp, T1)
+      expect_equal(conv$messages[[1]]$metadata, RETURNED_METADATA)
+    },
+    gap = "F7"),
+  "short_term$search_messages" = contract_case(
+    function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L),
+    maps = function(messages) {
+      expect_equal(messages[[1]]$id, MSG1)
+      expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
+    },
+    gap = "F7"),
+  "short_term$create_conversation" = contract_case(
+    function(c) c$short_term$create_conversation("alice", metadata = SENT_METADATA),
+    maps = function(conv) {
+      expect_equal(conv[c("id", "user_id", "workspace_id")], list(id = CONV, user_id = "alice", workspace_id = WS))
+      expect_equal(conv$metadata, RETURNED_METADATA)
+    },
+    sent = function(body) expect_equal(body$metadata, SENT_METADATA),
+    gap = "F7"),
+  "short_term$list_conversations" = contract_case(
+    function(c) c$short_term$list_conversations(limit = 25L),
+    maps = function(convs) {
+      expect_equal(convs[[1]][c("id", "user_id", "title")], list(id = CONV, user_id = "alice", title = "Trip to Zermatt"))
+      expect_equal(convs[[1]]$metadata, RETURNED_METADATA)
+    },
+    gap = "F7"),
+  "short_term$get_conversation_metadata" = contract_case(
+    function(c) c$short_term$get_conversation_metadata(CONV),
+    maps = function(conv) {
+      expect_equal(conv[c("id", "user_id", "workspace_id", "created_at")],
+                   list(id = CONV, user_id = "alice", workspace_id = WS, created_at = T1))
+      expect_equal(conv$metadata, RETURNED_METADATA)
+    },
+    gap = "F7"),
+  "short_term$delete_conversation" = contract_case(
+    function(c) c$short_term$delete_conversation(CONV)),
+  "short_term$get_context" = contract_case(
+    function(c) c$short_term$get_context(CONV),
+    maps = function(ctx) {
+      expect_equal(ctx$recent_messages[[1]]$id, MSG2)
+      expect_equal(ctx$reflections[[1]][c("id", "source_obs_ids", "superseded_by_id")],
+                   list(id = REFL, source_obs_ids = list(OBS), superseded_by_id = REFL0))
+      expect_equal(ctx$observations[[1]][c("id", "source_msg_ids")], list(id = OBS, source_msg_ids = list(MSG1, MSG2)))
+    },
+    gap = "B7"),
+  "short_term$bulk_add_messages" = contract_case(
+    function(c) c$short_term$bulk_add_messages(CONV, list(
+      list(role = "user", content = "Find hotels in Zermatt", metadata = SENT_METADATA),
+      list(role = "assistant", content = "Here are three hotels."))),
+    maps = function(messages) {
+      expect_equal(vapply(messages, `[[`, "", "id"), c(MSG1, MSG2))
+      expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
+    },
+    sent = function(body) expect_equal(body$messages[[1]]$metadata, SENT_METADATA),
+    gap = "F7"),
+  "short_term$get_observations" = contract_case(
+    function(c) c$short_term$get_observations(CONV, limit = 10L),
+    maps = function(obs) {
+      expect_equal(obs[[1]][c("id", "conversation_id", "source_msg_ids")],
+                   list(id = OBS, conversation_id = CONV, source_msg_ids = list(MSG1, MSG2)))
+    },
+    gap = "B7"),
+  "short_term$get_reflections" = contract_case(
+    function(c) c$short_term$get_reflections(CONV),
+    maps = function(refl) {
+      expect_equal(refl[[1]][c("id", "conversation_id", "source_obs_ids", "superseded_by_id")],
+                   list(id = REFL, conversation_id = CONV, source_obs_ids = list(OBS), superseded_by_id = REFL0))
+    },
+    gap = "B7"),
+
+  # Long-term memory
+  "long_term$add_entity" = contract_case(
+    function(c) c$long_term$add_entity("Alice", "PERSON", description = "A traveller"),
+    maps = function(e) {
+      expect_equal(e[c("id", "name", "type", "description")],
+                   list(id = ENT1, name = "Alice", type = "PERSON", description = "A traveller"))
+    },
+    gap = "B8"),
+  "long_term$search_entities" = contract_case(
+    function(c) c$long_term$search_entities("Alice", limit = 5L),
+    maps = function(es) {
+      expect_equal(es[[1]][c("id", "name", "type", "confidence")],
+                   list(id = ENT1, name = "Alice", type = "PERSON", confidence = 0.9))
+    }),
+  "long_term$list_entities" = contract_case(
+    function(c) c$long_term$list_entities(type = "PERSON", limit = 10L),
+    maps = function(es) {
+      expect_equal(es[[1]][c("id", "name", "created_at", "source_stage")],
+                   list(id = ENT1, name = "Alice", created_at = T1, source_stage = "extraction"))
+    }),
+  "long_term$get_entity" = contract_case(
+    function(c) c$long_term$get_entity(ENT1),
+    maps = function(e) {
+      expect_equal(e[c("id", "name")], list(id = ENT1, name = "Alice"))
+      expect_equal(e$relationships[[1]][c("id", "relationship_type", "direction", "target_id", "target_name")],
+                   list(id = REL, relationship_type = "VISITED", direction = "out", target_id = ENT2, target_name = "Zermatt"))
+    }),
+  "long_term$update_entity" = contract_case(
+    function(c) c$long_term$update_entity(ENT1, name = "Alice Smith", description = "A frequent traveller"),
+    maps = function(e) expect_equal(e$id, ENT1),
+    sent = function(body) expect_equal(body, list(name = "Alice Smith", description = "A frequent traveller"))),
+  "long_term$delete_entity" = contract_case(
+    function(c) c$long_term$delete_entity(ENT1)),
+  "long_term$set_entity_feedback" = contract_case(
+    function(c) c$long_term$set_entity_feedback(ENT1, 0.9, TRUE),
+    maps = function(r) expect_equal(r, list(id = ENT1, updated = TRUE))),
+  "long_term$get_entity_history" = contract_case(
+    function(c) c$long_term$get_entity_history(ENT1),
+    maps = function(h) {
+      expect_equal(h$entity_id, ENT1)
+      expect_equal(h$mentions[[1]][c("conversation_id", "message_id", "created_at")],
+                   list(conversation_id = CONV, message_id = MSG1, created_at = T1))
+    }),
+  "long_term$merge_entities" = contract_case(
+    function(c) c$long_term$merge_entities(ENT2, ENT1),
+    maps = function(r) expect_equal(r, list(source_id = ENT2, target_id = ENT1, status = "merged"))),
+  "long_term$get_entity_graph" = contract_case(
+    function(c) c$long_term$get_entity_graph(),
+    maps = function(g) {
+      expect_equal(g$nodes[[1]][c("id", "name")], list(id = ENT1, name = "Alice"))
+      expect_equal(g$edges[[1]][c("id", "source_id", "target_id", "type")],
+                   list(id = REL, source_id = ENT1, target_id = ENT2, type = "VISITED"))
+    }),
+
+  # Reasoning memory
+  "reasoning$record_step" = contract_case(
+    function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels"),
+    maps = function(s) {
+      expect_equal(s[c("id", "conversation_id", "reasoning", "action_taken")],
+                   list(id = STEP, conversation_id = CONV, reasoning = "Look up hotels", action_taken = "search_hotels"))
+    }),
+  "reasoning$record_tool_call" = contract_case(
+    function(c) c$reasoning$record_tool_call(STEP, "search_hotels", list(city = "Zermatt"),
+                                             result = '{"count":3}', duration_ms = 120L),
+    maps = function(t) {
+      expect_equal(t[c("id", "tool_name", "status")], list(id = TOOL, tool_name = "search_hotels", status = "success"))
+    },
+    gap = "B1"),
+  "reasoning$list_steps" = contract_case(
+    function(c) c$reasoning$list_steps(CONV),
+    maps = function(steps) {
+      expect_equal(steps[[1]][c("id", "reasoning", "action_taken")],
+                   list(id = STEP, reasoning = "Look up hotels", action_taken = "search_hotels"))
+    }),
+  "reasoning$explain_step" = contract_case(
+    function(c) c$reasoning$explain_step(STEP),
+    maps = function(s) {
+      expect_equal(s[c("id", "conversation_id", "action_taken")],
+                   list(id = STEP, conversation_id = CONV, action_taken = "search_hotels"))
+      expect_equal(s$tool_calls[[1]][c("id", "tool_name")], list(id = TOOL, tool_name = "search_hotels"))
+      expect_equal(s$influenced_entities[[1]][c("id", "name")], list(id = ENT2, name = "Zermatt"))
+    }),
+  "reasoning$get_trace_by_conversation" = contract_case(
+    function(c) c$reasoning$get_trace_by_conversation(CONV),
+    maps = function(t) {
+      expect_equal(t$conversation_id, CONV)
+      expect_equal(t$steps[[1]]$id, STEP)
+      expect_equal(t$tool_calls[[1]][c("id", "tool_name")], list(id = TOOL, tool_name = "search_hotels"))
+    }),
+  "reasoning$get_entity_provenance" = contract_case(
+    function(c) c$reasoning$get_entity_provenance(ENT2),
+    maps = function(p) {
+      expect_equal(p$entity_id, ENT2)
+      expect_equal(p$steps[[1]][c("id", "conversation_id")], list(id = STEP, conversation_id = CONV))
+    }),
+
+  # Query console
+  "query$cypher" = contract_case(
+    function(c) c$query$cypher("MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName",
+                               params = list(user_id = "alice")),
+    maps = function(r) {
+      expect_equal(r$columns, list("entityName"))
+      expect_equal(r$rows[[1]], list(entityName = "Alice"))
+    },
+    sent = function(body) expect_equal(body$params, list(user_id = "alice")),
+    gap = "F7"),
+
+  # Auth
+  "auth$list_api_keys" = contract_case(
+    function(c) c$auth$list_api_keys(WS),
+    maps = function(keys) {
+      expect_equal(keys[[1]][c("id", "label", "workspace_id")], list(id = KEY, label = "ci", workspace_id = WS))
+      expect_equal(keys[[1]]$scopes, list("memory:read", "memory:write"))
+    },
+    gap = "B6"),
+  "auth$create_api_key" = contract_case(
+    function(c) c$auth$create_api_key("ci", list("memory:read"), WS),
+    maps = function(k) {
+      expect_equal(k[c("id", "key", "label", "workspace_id")],
+                   list(id = KEY, key = "nams_contract-created", label = "ci", workspace_id = WS))
+    },
+    gap = "B6"),
+  "auth$revoke_api_key" = contract_case(
+    function(c) c$auth$revoke_api_key(KEY)),
+  "auth$reveal_api_key" = contract_case(
+    function(c) c$auth$reveal_api_key(KEY, WS),
+    maps = function(k) expect_equal(k[c("id", "key")], list(id = KEY, key = "nams_contract-revealed")),
+    gap = "B6"),
+  "auth$refresh_access_token" = contract_case(
+    function(c) c$auth$refresh_access_token("contract-refresh"),
+    maps = function(t) {
+      expect_equal(t[c("token", "refresh_token")],
+                   list(token = "contract-access-token", refresh_token = "contract-refresh-token"))
+    },
+    gap = "B5")
+)
+
+mapped <- contract_coverage("r")
+
+test_that("each method that coverage.json maps for R has a contract test", {
+  expect_equal(sort(names(cases)), sort(names(mapped)))
+})
+
+stub <- contract_stub()
+withr::defer(stub$stop(), testthat::teardown_env())
+
+check_contract <- function(method, case) {
+  operation <- mapped[[method]]
+  expect_false(is.null(operation), info = paste("coverage.json maps no operation to", method))
+  contract_reset(stub)
+  client <- MemoryClient$new(endpoint = stub$url("/v1"), api_key = "nams_contract-test", transport_mode = "rest")
+  result <- case$call(client)
+
+  requests <- contract_captured(stub)
+  expect_gt(length(requests), 0)
+  first <- requests[[1]]
+  expect_equal(contract_operation_of(first$method, first$path), operation)
+  for (req in requests) {
+    expect_equal(contract_validate_request(req), character(0), info = paste(req$method, req$path))
+  }
+  if (!is.null(case$sent)) case$sent(jsonlite::fromJSON(first$body, simplifyVector = FALSE))
+
+  fixture <- contract_fixture(operation)
+  expect_equal(contract_validate_response(operation, fixture$status, fixture$body), character(0))
+  if (!is.null(case$maps)) case$maps(result)
+}
+
+for (method in sort(names(cases))) {
+  local({
+    method <- method
+    case <- cases[[method]]
+    if (is.null(case$gap)) {
+      test_that(method, check_contract(method, case))
+    } else {
+      test_that(sprintf("%s (expected to fail until %s)", method, case$gap), {
+        expect_gap(case$gap, check_contract(method, case))
+      })
+    }
+  })
+}

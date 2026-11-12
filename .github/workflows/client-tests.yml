@@ -11,6 +11,7 @@ on:
       - 'sdks/csharp/**'
       - 'sdks/rlang/**'
       - 'sdks/java/**'
+      - 'contract/**'
       - '.github/workflows/client-tests.yml'
 
 # Test jobs only need repository contents. The change detector gets
@@ -37,14 +38,19 @@ jobs:
           filters: |
             python:
               - 'sdks/python/**'
+              - 'contract/**'
             java:
               - 'sdks/java/**'
+              - 'contract/**'
             go:
               - 'sdks/go/**'
+              - 'contract/**'
             csharp:
               - 'sdks/csharp/**'
+              - 'contract/**'
             rlang:
               - 'sdks/rlang/**'
+              - 'contract/**'
 
   # ---------------- Python ----------------
   python-tests:
@@ -72,6 +78,10 @@ jobs:
         run: |
           cd sdks/python
           uv run pytest -m integration -v
+      - name: Contract tests
+        run: |
+          cd sdks/python
+          uv run pytest -m contract -v
 
   # ---------------- Java ----------------
   java-tests:
@@ -174,7 +184,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libsodium-dev
+          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libsodium-dev libnode-dev
       - name: Install R dependencies
         # setup-r-dependencies handles caching and reads Imports/Suggests
         # from DESCRIPTION. We add testthat explicitly because it lives in
@@ -187,10 +197,12 @@ jobs:
             any::httr2
             any::R6
             any::jsonlite
+            any::jsonvalidate
+            any::webfakes
       - name: Verify packages installed
         run: |
           Rscript -e "
-            for (p in c('testthat', 'httr2', 'R6', 'jsonlite')) {
+            for (p in c('testthat', 'httr2', 'R6', 'jsonlite', 'jsonvalidate', 'webfakes')) {
               if (!requireNamespace(p, quietly = TRUE)) stop(paste('missing:', p))
             }
             cat('all R packages installed\n')
@@ -204,5 +216,5 @@ jobs:
             # Skip integration + e2e here — they need a live endpoint.
             testthat::test_dir('tests/testthat', reporter = 'summary',
               stop_on_failure = TRUE,
-              filter = '^(casing|transport-selection|short-term|long-term|reasoning|models|memory-client|transport|e2e-settings)$')
+              filter = '^(casing|transport-selection|short-term|long-term|reasoning|models|memory-client|transport|e2e-settings|contract-harness|contract)$')
           "

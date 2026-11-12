@@ -1,0 +1,9 @@
+{
+  "operation": "POST /v1/entities/{id}/merge",
+  "status": 200,
+  "body": {
+    "status": "merged",
+    "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+    "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011"
+  }
+}

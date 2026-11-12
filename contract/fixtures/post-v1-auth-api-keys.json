@@ -1,0 +1,11 @@
+{
+  "operation": "POST /v1/auth/api-keys",
+  "status": 201,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000041",
+    "key": "nams_contract-created",
+    "label": "ci",
+    "category": "workspace",
+    "workspaceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000071"
+  }
+}

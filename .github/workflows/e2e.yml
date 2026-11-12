@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'sdks/**'
+      - 'contract/**'
       - '.github/scripts/e2e-workspace.js'
       - '.github/scripts/nams-version.js'
       - '.github/workflows/e2e.yml'
@@ -12,6 +13,7 @@ on:
     branches: [main]
     paths:
       - 'sdks/**'
+      - 'contract/**'
       - '.github/scripts/e2e-workspace.js'
       - '.github/scripts/nams-version.js'
       - '.github/workflows/e2e.yml'
@@ -49,6 +51,7 @@ jobs:
         with:
           filters: |
             shared: &shared
+              - 'contract/**'
               - '.github/scripts/e2e-workspace.js'
               - '.github/scripts/nams-version.js'
               - '.github/workflows/e2e.yml'

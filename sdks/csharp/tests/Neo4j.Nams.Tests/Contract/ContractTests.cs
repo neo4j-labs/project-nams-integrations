@@ -1,0 +1,394 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Neo4j.Nams.Models;
+using Xunit;
+
+namespace Neo4j.Nams.Tests.Contract;
+
+/// <summary>
+/// Runs a check that is expected to fail because of a gap that a later plan
+/// item fixes. When the check passes, the gap is gone and the test fails, so
+/// the item's PR must remove the marker.
+/// </summary>
+public static class Gap
+{
+    public static async Task Expect(string item, Func<Task> check)
+    {
+        try
+        {
+            await check();
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        Assert.Fail($"passes, so the gap that {item} fixes is gone: remove the gap marker");
+    }
+}
+
+/// <summary>
+/// One contract test per method that <c>contract/coverage.json</c> maps for
+/// C#: the method is called through the REST transport against a local stub,
+/// the captured request must be the manifest's operation and match the pinned
+/// spec, and the operation's fixture must match the spec and be mapped by the
+/// SDK. A case with a gap is run through <see cref="Gap.Expect"/>.
+/// </summary>
+[Trait("Category", "Contract")]
+public class ContractTests
+{
+    private static string Id(int n) => $"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:00}";
+
+    private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
+        Tool = Id(22), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71);
+    private const string T1 = "2026-08-26T09:15:30Z";
+
+    /// <summary>User data that the SDK sends, and that NAMS returns, with its keys as written.</summary>
+    private static Dictionary<string, object?> SentMetadata() => new() { ["trip_id"] = "t-1" };
+    private static readonly Dictionary<string, string?> SentStrings = new() { ["trip_id"] = "t-1" };
+    private static readonly Dictionary<string, string?> ReturnedMetadata = new() { ["sourceApp"] = "docs" };
+
+    private sealed record Case(
+        Func<MemoryClient, Task<object?>> Call,
+        Action<object?>? Maps = null,
+        Action<JsonNode?>? Sent = null,
+        string? Gap = null);
+
+    private static Dictionary<string, string?>? Strings(Dictionary<string, object?>? map) =>
+        map?.ToDictionary(kv => kv.Key, kv => kv.Value?.ToString());
+
+    private static Dictionary<string, string?>? Strings(JsonNode? node) =>
+        node?.AsObject().ToDictionary(kv => kv.Key, kv => kv.Value?.GetValue<string>());
+
+    /// <summary>Reads a property that the SDK type may not have yet.</summary>
+    private static object? Property(object target, string name)
+    {
+        var property = target.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
+        Assert.True(property != null, $"{target.GetType().Name} has no property {name}");
+        return property!.GetValue(target);
+    }
+
+    private static readonly Dictionary<string, Case> Cases = new()
+    {
+        // Short-term memory
+        ["ShortTerm.AddMessageAsync"] = new(
+            async c => await c.ShortTerm.AddMessageAsync(Conv, MessageRole.User, "Find hotels in Zermatt", SentMetadata()),
+            r =>
+            {
+                var m = (Message)r!;
+                Assert.Equal((Msg1, "user", Conv), (m.Id, m.Role, m.ConversationId));
+                Assert.Equal(ReturnedMetadata, Strings(m.Metadata));
+            },
+            body => Assert.Equal(SentStrings, Strings(body!["metadata"])),
+            "F7"),
+        ["ShortTerm.GetConversationAsync"] = new(
+            async c => await c.ShortTerm.GetConversationAsync(Conv),
+            r =>
+            {
+                var conv = (Conversation)r!;
+                Assert.Equal(new[] { Msg1, Msg2 }, conv.Messages.Select(m => m.Id));
+                Assert.Equal(T1, conv.Messages[0].Timestamp);
+                Assert.Equal(ReturnedMetadata, Strings(conv.Messages[0].Metadata));
+            },
+            Gap: "B7, F7"),
+        ["ShortTerm.SearchMessagesAsync"] = new(
+            async c => await c.ShortTerm.SearchMessagesAsync("hotels", Conv, 5),
+            r =>
+            {
+                var m = ((List<Message>)r!)[0];
+                Assert.Equal(Msg1, m.Id);
+                Assert.Equal(ReturnedMetadata, Strings(m.Metadata));
+            },
+            Gap: "F7"),
+        ["ShortTerm.CreateConversationAsync"] = new(
+            async c => await c.ShortTerm.CreateConversationAsync("alice", SentMetadata()),
+            r =>
+            {
+                var conv = (Conversation)r!;
+                Assert.Equal((Conv, "alice", Ws), (conv.Id, conv.UserId, conv.WorkspaceId));
+                Assert.Equal(ReturnedMetadata, Strings(conv.Metadata));
+            },
+            body => Assert.Equal(SentStrings, Strings(body!["metadata"])),
+            "F7"),
+        ["ShortTerm.ListConversationsAsync"] = new(
+            async c => await c.ShortTerm.ListConversationsAsync(25),
+            r =>
+            {
+                var conv = ((List<Conversation>)r!)[0];
+                Assert.Equal((Conv, "alice", "Trip to Zermatt"), (conv.Id, conv.UserId, conv.Title));
+                Assert.Equal(ReturnedMetadata, Strings(conv.Metadata));
+            },
+            Gap: "F7"),
+        ["ShortTerm.GetConversationMetadataAsync"] = new(
+            async c => await c.ShortTerm.GetConversationMetadataAsync(Conv),
+            r =>
+            {
+                var conv = (Conversation)r!;
+                Assert.Equal((Conv, "alice", Ws, T1), (conv.Id, conv.UserId, conv.WorkspaceId, conv.CreatedAt));
+                Assert.Equal(ReturnedMetadata, Strings(conv.Metadata));
+            },
+            Gap: "F7"),
+        ["ShortTerm.DeleteConversationAsync"] = new(
+            async c => { await c.ShortTerm.DeleteConversationAsync(Conv); return null; }),
+        ["ShortTerm.GetContextAsync"] = new(
+            async c => await c.ShortTerm.GetContextAsync(Conv),
+            r =>
+            {
+                var ctx = (ConversationContext)r!;
+                Assert.Equal(Msg2, ctx.RecentMessages[0].Id);
+                Assert.Equal(Refl, ctx.Reflections[0].Id);
+                Assert.Equal(new List<string> { Obs }, Property(ctx.Reflections[0], "SourceObsIds"));
+                Assert.Equal(new List<string> { Msg1, Msg2 }, Property(ctx.Observations[0], "SourceMsgIds"));
+            },
+            Gap: "B7"),
+        ["ShortTerm.BulkAddMessagesAsync"] = new(
+            async c => await c.ShortTerm.BulkAddMessagesAsync(Conv, new[]
+            {
+                new BulkMessageInput { Role = "user", Content = "Find hotels in Zermatt", Metadata = SentMetadata() },
+                new BulkMessageInput { Role = "assistant", Content = "Here are three hotels." },
+            }),
+            r =>
+            {
+                var messages = (List<Message>)r!;
+                Assert.Equal(new[] { Msg1, Msg2 }, messages.Select(m => m.Id));
+                Assert.Equal(ReturnedMetadata, Strings(messages[0].Metadata));
+            },
+            body => Assert.Equal(SentStrings, Strings(body!["messages"]![0]!["metadata"])),
+            "F7"),
+        ["ShortTerm.GetObservationsAsync"] = new(
+            async c => await c.ShortTerm.GetObservationsAsync(Conv, 10),
+            r =>
+            {
+                var o = ((List<Observation>)r!)[0];
+                Assert.Equal((Obs, Conv), (o.Id, o.ConversationId));
+                Assert.Equal(new List<string> { Msg1, Msg2 }, Property(o, "SourceMsgIds"));
+            },
+            Gap: "B7"),
+        ["ShortTerm.GetReflectionsAsync"] = new(
+            async c => await c.ShortTerm.GetReflectionsAsync(Conv),
+            r =>
+            {
+                var refl = ((List<Reflection>)r!)[0];
+                Assert.Equal((Refl, Conv), (refl.Id, refl.ConversationId));
+                Assert.Equal(new List<string> { Obs }, Property(refl, "SourceObsIds"));
+                Assert.Equal(Refl0, Property(refl, "SupersededById"));
+            },
+            Gap: "B7"),
+
+        // Long-term memory
+        ["LongTerm.AddEntityAsync"] = new(
+            async c => await c.LongTerm.AddEntityAsync("Alice", "PERSON", "A traveller"),
+            r =>
+            {
+                var e = (Entity)r!;
+                Assert.Equal((Ent1, "Alice", "PERSON", "A traveller"), (e.Id, e.Name, e.Type, e.Description));
+            },
+            Gap: "B8"),
+        ["LongTerm.SearchEntitiesAsync"] = new(
+            async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5),
+            r =>
+            {
+                var e = ((List<Entity>)r!)[0];
+                Assert.Equal((Ent1, "Alice", "PERSON", 0.9), (e.Id, e.Name, e.Type, e.Confidence));
+            }),
+        ["LongTerm.ListEntitiesAsync"] = new(
+            async c => await c.LongTerm.ListEntitiesAsync("PERSON", 10),
+            r =>
+            {
+                var e = ((List<Entity>)r!)[0];
+                Assert.Equal((Ent1, "Alice", T1, "extraction"), (e.Id, e.Name, e.CreatedAt, e.SourceStage));
+            }),
+        ["LongTerm.GetEntityAsync"] = new(
+            async c => await c.LongTerm.GetEntityAsync(Ent1),
+            r =>
+            {
+                var e = (Entity)r!;
+                Assert.Equal((Ent1, "Alice"), (e.Id, e.Name));
+                var rel = e.Relationships![0];
+                Assert.Equal((Rel, "VISITED", Ent2, "Zermatt"), (rel.Id, rel.Type, rel.TargetId, rel.TargetName));
+                Assert.Equal("out", Property(rel, "Direction"));
+            },
+            Gap: "B7"),
+        ["LongTerm.UpdateEntityAsync"] = new(
+            async c => await c.LongTerm.UpdateEntityAsync(Ent1, "Alice Smith", "A frequent traveller"),
+            r => Assert.Equal(Ent1, ((Entity)r!).Id),
+            body => Assert.Equal(new Dictionary<string, string?> { ["name"] = "Alice Smith", ["description"] = "A frequent traveller" }, Strings(body))),
+        ["LongTerm.DeleteEntityAsync"] = new(
+            async c => { await c.LongTerm.DeleteEntityAsync(Ent1); return null; }),
+        ["LongTerm.SetEntityFeedbackAsync"] = new(
+            async c => await c.LongTerm.SetEntityFeedbackAsync(Ent1, 0.9, true),
+            r =>
+            {
+                var f = (EntityFeedbackResult)r!;
+                Assert.Equal((Ent1, true), (f.Id, f.Updated));
+            }),
+        ["LongTerm.GetEntityHistoryAsync"] = new(
+            async c => await c.LongTerm.GetEntityHistoryAsync(Ent1),
+            r =>
+            {
+                var h = (EntityHistory)r!;
+                Assert.Equal(Ent1, h.EntityId);
+                var m = h.Mentions[0];
+                Assert.Equal((Conv, Msg1, T1), (m.ConversationId, m.MessageId, m.Timestamp));
+            },
+            Gap: "B7"),
+        ["LongTerm.MergeEntitiesAsync"] = new(
+            async c => await c.LongTerm.MergeEntitiesAsync(Ent2, Ent1),
+            r =>
+            {
+                var m = (EntityMergeResult)r!;
+                Assert.Equal((Ent2, Ent1, "merged"), (m.SourceId, m.TargetId, m.Status));
+            }),
+        ["LongTerm.GetEntityGraphAsync"] = new(
+            async c => await c.LongTerm.GetEntityGraphAsync(),
+            r =>
+            {
+                var g = (EntityGraph)r!;
+                Assert.Equal((Ent1, "Alice"), (g.Nodes[0].Id, g.Nodes[0].Name));
+                Assert.Equal((Rel, Ent1, Ent2, "VISITED"), (g.Edges[0].Id, g.Edges[0].Source, g.Edges[0].Target, g.Edges[0].Type));
+            },
+            Gap: "B7"),
+
+        // Reasoning memory
+        ["Reasoning.RecordStepAsync"] = new(
+            async c => await c.Reasoning.RecordStepAsync(Conv, "Look up hotels", "search_hotels", "Found 3 hotels"),
+            r =>
+            {
+                var s = (AgentStep)r!;
+                Assert.Equal((Step, Conv, "Look up hotels", "search_hotels"), (s.Id, s.ConversationId, s.Reasoning, s.ActionTaken));
+            }),
+        ["Reasoning.RecordToolCallAsync"] = new(
+            async c => await c.Reasoning.RecordToolCallAsync(Step, "search_hotels",
+                new Dictionary<string, object?> { ["city"] = "Zermatt" }, "{\"count\":3}", durationMs: 120),
+            r =>
+            {
+                var t = (ToolCall)r!;
+                Assert.Equal((Tool, "search_hotels", ToolCallStatus.Success), (t.Id, t.ToolName, t.Status));
+            },
+            Gap: "B1"),
+        ["Reasoning.ListStepsAsync"] = new(
+            async c => await c.Reasoning.ListStepsAsync(Conv),
+            r =>
+            {
+                var s = ((List<AgentStep>)r!)[0];
+                Assert.Equal((Step, "Look up hotels", "search_hotels"), (s.Id, s.Reasoning, s.ActionTaken));
+            }),
+        ["Reasoning.ExplainStepAsync"] = new(
+            async c => await c.Reasoning.ExplainStepAsync(Step),
+            r =>
+            {
+                var s = (AgentStepExplanation)r!;
+                Assert.Equal((Step, Conv, "search_hotels"), (s.Id, s.ConversationId, s.ActionTaken));
+                Assert.Equal((Tool, "search_hotels"), (s.ToolCalls[0].Id, s.ToolCalls[0].ToolName));
+                Assert.Equal((Ent2, "Zermatt"), (s.InfluencedEntities[0].Id, s.InfluencedEntities[0].Name));
+            }),
+        ["Reasoning.GetTraceByConversationAsync"] = new(
+            async c => await c.Reasoning.GetTraceByConversationAsync(Conv),
+            r =>
+            {
+                var t = (ConversationTrace)r!;
+                Assert.Equal((Conv, Step, Tool, "search_hotels"), (t.ConversationId, t.Steps[0].Id, t.ToolCalls[0].Id, t.ToolCalls[0].ToolName));
+            }),
+        ["Reasoning.GetEntityProvenanceAsync"] = new(
+            async c => await c.Reasoning.GetEntityProvenanceAsync(Ent2),
+            r =>
+            {
+                var p = (EntityProvenance)r!;
+                Assert.Equal((Ent2, Step, Conv), (p.EntityId, p.Steps[0].Id, p.Steps[0].ConversationId));
+            }),
+
+        // Query console
+        ["Query.CypherAsync"] = new(
+            async c => await c.Query.CypherAsync("MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName",
+                new Dictionary<string, object?> { ["user_id"] = "alice" }),
+            r =>
+            {
+                var result = (CypherResult)r!;
+                Assert.Equal(new[] { "entityName" }, result.Columns);
+                Assert.Equal(new Dictionary<string, string?> { ["entityName"] = "Alice" }, Strings(result.Rows[0]));
+            },
+            body => Assert.Equal(new Dictionary<string, string?> { ["user_id"] = "alice" }, Strings(body!["params"])),
+            "F7"),
+
+        // Auth
+        ["Auth.ListApiKeysAsync"] = new(
+            async c => await c.Auth.ListApiKeysAsync(Ws),
+            r =>
+            {
+                var k = ((List<ApiKey>)r!)[0];
+                Assert.Equal((Key, "ci", Ws), (k.Id, k.Label, k.WorkspaceId));
+                Assert.Equal(new[] { "memory:read", "memory:write" }, k.Scopes);
+            },
+            Gap: "B6"),
+        ["Auth.CreateApiKeyAsync"] = new(
+            async c => await c.Auth.CreateApiKeyAsync("ci", new[] { "memory:read" }, Ws),
+            r =>
+            {
+                var k = (ApiKey)r!;
+                Assert.Equal((Key, "nams_contract-created", "ci", Ws), (k.Id, k.Key, k.Label, k.WorkspaceId));
+            },
+            Gap: "B6"),
+        ["Auth.RevokeApiKeyAsync"] = new(
+            async c => { await c.Auth.RevokeApiKeyAsync(Key); return null; }),
+        ["Auth.RevealApiKeyAsync"] = new(
+            async c => await c.Auth.RevealApiKeyAsync(Key, Ws),
+            r =>
+            {
+                var k = (ApiKey)r!;
+                Assert.Equal((Key, "nams_contract-revealed"), (k.Id, k.Key));
+            },
+            Gap: "B6"),
+        ["Auth.RefreshAccessTokenAsync"] = new(
+            async c => await c.Auth.RefreshAccessTokenAsync("contract-refresh"),
+            r =>
+            {
+                var p = (AccessTokenPair)r!;
+                Assert.Equal(("contract-access-token", "contract-refresh-token"), (p.AccessToken, p.RefreshToken));
+            },
+            Gap: "B5"),
+    };
+
+    private static readonly Dictionary<string, string> Mapped = PinnedSpec.Coverage("csharp");
+
+    public static IEnumerable<object[]> Methods() => Cases.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => new object[] { k });
+
+    [Fact]
+    public void EachMethodThatCoverageMapsForCSharpHasAContractTest()
+    {
+        Assert.Equal(Mapped.Keys.OrderBy(k => k, StringComparer.Ordinal), Cases.Keys.OrderBy(k => k, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Methods))]
+    public async Task Contract(string method)
+    {
+        var c = Cases[method];
+        if (c.Gap != null) await Gap.Expect(c.Gap, () => Check(method, c));
+        else await Check(method, c);
+    }
+
+    private static async Task Check(string method, Case c)
+    {
+        Assert.True(Mapped.TryGetValue(method, out var operation), $"coverage.json maps no operation to {method}");
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+        var result = await c.Call(client);
+
+        var requests = stub.Requests;
+        Assert.NotEmpty(requests);
+        Assert.Equal(operation, spec.OperationOf(requests[0]));
+        foreach (var request in requests)
+            Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        c.Sent?.Invoke(requests[0].Body == null ? null : JsonNode.Parse(requests[0].Body!));
+
+        var fixture = Fixture.For(operation!);
+        Assert.Equal(new List<string>(), spec.ValidateResponse(operation!, fixture.Status, fixture.Body));
+        c.Maps?.Invoke(result);
+    }
+}

@@ -31,7 +31,7 @@ The terms are in [`CONTEXT.md`](CONTEXT.md), and the design is in
 | File | What it is |
 |---|---|
 | `nams-openapi.json` | The pinned spec: the NAMS OpenAPI 3.0.x spec, from `make generate-openapi` in NAMS, with the production host in place of the host that generated it. [`pin-spec.js`](.github/scripts/pin-spec.js) writes it. |
-| `nams-source.json` | The NAMS commit and PR that the pinned spec came from, its `info.version`, and its SHA-256. |
+| `nams-source.json` | The NAMS commit and PR that the pinned spec came from, its `info.version`, and its SHA-256. It has no `pullRequest` when the commit is a push to NAMS `development` that no PR made. |
 | `coverage.json` | The coverage manifest. For each operation of the pinned spec, keyed `METHOD /path`, either `{"excluded": "<reason>"}`, or the SDK method that sends it in each language (`typescript`, `python`, `go`, `csharp`, `r`, `java`), or `"pending"`. |
 
 A method is named as a caller writes it, from the client: `shortTerm.listConversations`
@@ -50,6 +50,24 @@ sorted in its canonical form (`JSON.stringify(manifest, null, 2)` with sorted
 operations and the languages in the order above). It does not fail on
 `pending`: it writes the mapped and pending counts of each language and the
 pending operations to the job summary.
+
+The NAMS sync job runs [`sync-spec.js`](.github/scripts/sync-spec.js) at the
+root of a checkout of `main`:
+
+```sh
+node .github/scripts/sync-spec.js <generated-spec.json> --commit <NAMS sha> [--pr <number>] --body <path>
+```
+
+When the generated spec, with the production host, has the SHA-256 in
+`nams-source.json`, it changes nothing and writes no `--body`. Otherwise it
+pins the spec, adds each new operation to `coverage.json` as `pending`, and
+removes each removed operation that no language maps. A removed operation that
+a language still maps stays, so the coverage check fails until a person removes
+it from the SDKs. It writes the bot PR description to `--body`: the NAMS commit
+and PR, and the added, changed and removed operations. An operation has changed
+when its parameters, request body, responses or security differ, with every
+`$ref` inlined; a change to a description, summary, title or example alone does
+not count.
 
 ## TCK version
 

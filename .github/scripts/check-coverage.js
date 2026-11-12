@@ -104,10 +104,12 @@ function report(source, manifest, operations) {
   const counted = entries.filter(([, entry]) => !('excluded' in entry));
   const pendingIn = (entry) => LANGUAGES.filter((language) => entry[language] === 'pending');
 
+  const origin = source.pullRequest ? `${source.repository}#${source.pullRequest}` : `${source.repository}, no PR`;
+
   const lines = [
     '## Coverage of the pinned spec',
     '',
-    `NAMS ${source.infoVersion} at \`${String(source.commit).slice(0, 7)}\` (${source.repository}#${source.pullRequest}): ${operations.length} operations, ${excluded} excluded.`,
+    `NAMS ${source.infoVersion} at \`${String(source.commit).slice(0, 7)}\` (${origin}): ${operations.length} operations, ${excluded} excluded.`,
     '',
     '| Language | Mapped | Pending |',
     '|---|---|---|',
@@ -143,9 +145,13 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(`check-coverage: ${error.message}`);
-  process.exitCode = 1;
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error(`check-coverage: ${error.message}`);
+    process.exitCode = 1;
+  }
 }
+
+module.exports = { LANGUAGES, canonical, isEntry, specOperations };

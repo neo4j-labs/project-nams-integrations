@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 _SNAKE_RE = re.compile(r"_([a-z0-9])")
@@ -17,17 +18,39 @@ def _snake_key(s: str) -> str:
     return _CAMEL_RE.sub(lambda m: "_" + m.group(1).lower(), s)
 
 
-def snake_to_camel(value: Any) -> Any:
+# Keys whose value is the caller's own data, with keys that NAMS uses as
+# written: metadata, entity and relationship properties, Cypher params and
+# result rows, tool-call payloads and trace metrics. The value passes through
+# unchanged, nested keys included.
+_USER_DATA_KEYS = frozenset(
+    {
+        "metadata",
+        "properties",
+        "params",
+        "rows",
+        "input",
+        "output",
+        "arguments",
+        "result",
+        "metrics",
+    }
+)
+
+
+def _convert_keys(value: Any, convert_key: Callable[[str], str]) -> Any:
     if isinstance(value, dict):
-        return {_camel_key(k): snake_to_camel(v) for k, v in value.items()}
+        return {
+            convert_key(k): v if k in _USER_DATA_KEYS else _convert_keys(v, convert_key)
+            for k, v in value.items()
+        }
     if isinstance(value, list):
-        return [snake_to_camel(v) for v in value]
+        return [_convert_keys(v, convert_key) for v in value]
     return value
+
+
+def snake_to_camel(value: Any) -> Any:
+    return _convert_keys(value, _camel_key)
 
 
 def camel_to_snake(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {_snake_key(k): camel_to_snake(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [camel_to_snake(v) for v in value]
-    return value
+    return _convert_keys(value, _snake_key)

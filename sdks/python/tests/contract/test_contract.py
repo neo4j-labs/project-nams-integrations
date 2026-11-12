@@ -128,17 +128,14 @@ CASES: dict[str, Case] = {
             conversation_id=CONV,
             metadata=RETURNED_METADATA,
         ),
-        gap="F7",
     ),
     "short_term.get_conversation": Case(
         call=lambda c: c.short_term.get_conversation(CONV),
         maps=_maps_get_conversation,
-        gap="F7",
     ),
     "short_term.search_messages": Case(
         call=lambda c: c.short_term.search_messages("hotels", session_id=CONV, limit=5),
         maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
-        gap="F7",
     ),
     "short_term.create_conversation": Case(
         call=lambda c: c.short_term.create_conversation(
@@ -148,7 +145,6 @@ CASES: dict[str, Case] = {
         maps=lambda conv: _has(
             conv, id=CONV, user_id="alice", workspace_id=WS, metadata=RETURNED_METADATA
         ),
-        gap="F7",
     ),
     "short_term.list_conversations": Case(
         call=lambda c: c.short_term.list_conversations(limit=25),
@@ -159,7 +155,6 @@ CASES: dict[str, Case] = {
             title="Trip to Zermatt",
             metadata=RETURNED_METADATA,
         ),
-        gap="F7",
     ),
     "short_term.get_conversation_metadata": Case(
         call=lambda c: c.short_term.get_conversation_metadata(CONV),
@@ -171,7 +166,6 @@ CASES: dict[str, Case] = {
             created_at=T1,
             metadata=RETURNED_METADATA,
         ),
-        gap="F7",
     ),
     "short_term.delete_conversation": Case(
         call=lambda c: c.short_term.delete_conversation(CONV)
@@ -193,7 +187,6 @@ CASES: dict[str, Case] = {
         ),
         sent=lambda body: _has_key(body["messages"][0], "metadata", SENT_METADATA),
         maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
-        gap="F7",
     ),
     "short_term.get_observations": Case(
         call=lambda c: c.short_term.get_observations(CONV, limit=10),
@@ -317,7 +310,6 @@ CASES: dict[str, Case] = {
         ),
         sent=lambda body: _has_key(body, "params", {"user_id": "alice"}),
         maps=_maps_cypher,
-        gap="F7",
     ),
     # Auth
     "auth.list_api_keys": Case(

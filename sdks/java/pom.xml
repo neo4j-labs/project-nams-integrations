@@ -9,20 +9,28 @@
 
     <name>Neo4j Agent Memory Java</name>
 
-    <!-- maven-release-plugin tags and pushes through this; the client declares its own scm for Central. -->
-    <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
-        <connection>scm:git:https://github.com/neo4j-labs/project-nams-integrations.git</connection>
-        <developerConnection>scm:git:https://github.com/neo4j-labs/project-nams-integrations.git</developerConnection>
-        <url>https://github.com/neo4j-labs/project-nams-integrations</url>
-      <tag>HEAD</tag>
-  </scm>
-
     <modules>
         <module>neo4j-nams</module>
         <module>conformance</module>
     </modules>
 
     <profiles>
+        <!-- Only the client is published; release.yml stages it with this profile. -->
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-deploy-plugin</artifactId>
+                        <version>3.1.4</version>
+                        <configuration>
+                            <skip>true</skip>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>examples</id>
             <modules>
@@ -42,22 +50,6 @@
     <build>
         <pluginManagement>
             <plugins>
-                <!-- Releases are run by .github/workflows/java-release.yml; see ADR 0027. -->
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-release-plugin</artifactId>
-                    <version>3.3.1</version>
-                    <configuration>
-                        <autoVersionSubmodules>true</autoVersionSubmodules>
-                        <tagNameFormat>java-v@{project.version}</tagNameFormat>
-                        <scmCommentPrefix>chore(java):</scmCommentPrefix>
-                        <scmReleaseCommitComment>@{prefix} release @{releaseLabel}</scmReleaseCommitComment>
-                        <scmDevelopmentCommitComment>@{prefix} prepare for next development iteration</scmDevelopmentCommitComment>
-                        <releaseProfiles>release</releaseProfiles>
-                        <!-- prepare already ran the tests; perform only packages and releases. -->
-                        <goals>package -DskipTests</goals>
-                    </configuration>
-                </plugin>
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>exec-maven-plugin</artifactId>

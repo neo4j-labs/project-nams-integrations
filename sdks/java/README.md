@@ -393,77 +393,23 @@ separate Java 25 job. Release and TCK builds use the default reactor.
 
 ## Releasing
 
-A merge to `main` touching `sdks/java/neo4j-nams/src/main` runs
-[Release Java client](../../.github/workflows/java-release.yml), which runs
-`mvn release:prepare release:perform` in `sdks/java`. The
-[maven-release-plugin](https://maven.apache.org/maven-release/maven-release-plugin/)
-reads `<revision>` from `sdks/java/pom.xml`, removes `-SNAPSHOT`, and verifies
-the build with Java 17. Starting from `0.1.0-SNAPSHOT`, it commits
-`chore(java): release java-v0.1.0` and tags it with the annotated tag
-`java-v0.1.0`. It then commits `chore(java): prepare for next development
-iteration`, which sets `0.1.1-SNAPSHOT`. All commits are pushed to `main` as
-`github-actions[bot]`. Subsequent releases follow the same patch increment
-rule. The bot push starts no further workflow runs; `main` must allow the
-workflow token to push these commits.
+The Java client is released with the other five SDKs, at one version, when a
+`vX.Y.Z` tag is pushed; see [Releasing](../../README.md#releasing). The
+`revision` property in `sdks/java/pom.xml` holds that version, without
+`-SNAPSHOT`.
 
-`release:perform` builds the tag with the `release` profile of
-`neo4j-nams/pom.xml`, which runs [JReleaser](https://jreleaser.org) to create
-the GitHub Release titled `neo4j-nams X.Y.Z`. It is not a prerelease
-and attaches five assets:
-
-- `neo4j-nams-X.Y.Z.jar`
-- `neo4j-nams-X.Y.Z-sources.jar`
-- `neo4j-nams-X.Y.Z-javadoc.jar`
-- `neo4j-nams-X.Y.Z.pom` (the flattened POM)
-- `SHA256SUMS.sha256` (a `SHA256SUMS` file, checksummed like the others)
-
-Download all the assets into one directory and run
-`sha256sum -c SHA256SUMS.sha256` there. Release notes contain one line
-`- <subject> (<short sha>)` for each non-merge commit touching `sdks/java`
-since the previous `java-v*` tag, excluding the release and bump commits. The
-parent `com.neo4jlabs:neo4j-nams-parent` and `com.neo4jlabs:neo4j-nams-conformance`
-are never released. Maven Central publication and signing happen outside this
-repository.
-
-For a minor or major release, open a pull request setting `<revision>` in
-`sdks/java/pom.xml`, for example to `0.2.0-SNAPSHOT` or `1.0.0-SNAPSHOT`.
-The next qualifying source merge releases that version. Tests, dependencies,
-build configuration, and documentation alone do not trigger a release. To ship
-those changes without a source change, run **Release Java client** from the
-Actions tab on `main`. A manual run always releases.
-
-The tagged POM holds the released version, so rebuilding version `0.1.0` needs
-no extra flags:
+The [Release](../../.github/workflows/release.yml) workflow builds the tag with
+the `release` profile of `neo4j-nams/pom.xml`:
 
 ```sh
-git switch --detach java-v0.1.0
-mvn -f sdks/java/pom.xml verify
+mvn -f sdks/java/pom.xml -B -Prelease -pl neo4j-nams -DskipTests deploy
 ```
 
-The three jars are under `sdks/java/neo4j-nams/target`; the flattened POM
-is `sdks/java/neo4j-nams/target/.flattened-pom.xml`. Hosted integration
-tests skip without `MEMORY_ENDPOINT` or `MEMORY_API_KEY`. See
-[Recovery](#recovery) for interrupted runs and
-[ADR 0027](docs/adr/0027-release-from-the-pom-revision.md) for the version
-and publication decisions.
-
-### Recovery
-
-- **Push rejected because someone merged to `main` during the run:** the first
-  push failed, so nothing was published. The run triggered by that merge
-  releases. If the merge did not touch the source trigger path, rerun
-  **Release Java client** on `main`.
-- **The release commit is pushed but the run failed later:** a rerun would
-  release the next version rather than repair this one. If the tag is missing,
-  or `main` still reads a release version instead of a `-SNAPSHOT`, fix that
-  with a pull request. Then create the GitHub Release for the existing tag as
-  below.
-- **JReleaser failed after the push:** the tag and bump are already on GitHub.
-  In a separate checkout, build the tag with the release profile:
-
-  ```sh
-  git switch --detach java-vX.Y.Z
-  JRELEASER_GITHUB_TOKEN=<token> mvn -f sdks/java/pom.xml -B -Prelease package -DskipTests
-  ```
-
-  If a partial release was created, delete it on GitHub first.
+This stages the jar, the sources and javadoc jars and the flattened POM in
+`sdks/java/neo4j-nams/target/staging-deploy`. In the `release` environment,
+`mvn -Prelease -pl neo4j-nams jreleaser:deploy` then signs them with the
+`GPG_*` secrets and publishes them to Maven Central with the
+`MAVEN_CENTRAL_*` secrets. The parent `com.neo4jlabs:neo4j-nams-parent` and
+`com.neo4jlabs:neo4j-nams-conformance` are never published. The GitHub
+Release of the tag carries the same four files, with their SHA-256 sums in
+`SHA256SUMS`.

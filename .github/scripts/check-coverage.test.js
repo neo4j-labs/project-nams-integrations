@@ -96,6 +96,12 @@ test('reports the mapped and pending count of each language and the pending oper
   assert.doesNotMatch(summary, /`GET \/v1\/conversations` \|/);
 });
 
+test('reports a pinned spec that no NAMS PR made', () => {
+  const { status, stderr, summary } = check({ source: { pullRequest: undefined } });
+  assert.equal(status, 0, stderr);
+  assert.match(summary, /NAMS 2\.2\.0 at `468cd44` \(neo4j-labs\/project-nams, no PR\): 4 operations/);
+});
+
 test('fails when an operation of the pinned spec has no entry', () => {
   const entries = manifest();
   delete entries['POST /v1/conversations'];

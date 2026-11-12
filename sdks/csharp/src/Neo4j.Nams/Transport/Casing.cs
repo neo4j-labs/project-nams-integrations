@@ -42,34 +42,38 @@ internal static class Casing
         return sb.ToString();
     }
 
-    /// <summary>Recursively rewrite map keys from snake_case to camelCase.</summary>
+    /// <summary>Recursively rewrite map keys from snake_case to camelCase, except below a user-data key.</summary>
     public static object? SnakeToCamel(object? value)
     {
         return Rewrite(value, ToCamel);
     }
 
-    /// <summary>Recursively rewrite map keys from camelCase to snake_case.</summary>
+    /// <summary>Recursively rewrite map keys from camelCase to snake_case, except below a user-data key.</summary>
     public static object? CamelToSnake(object? value)
     {
         return Rewrite(value, ToSnake);
     }
 
+    /// <summary>
+    /// Keys whose value is the caller's own data, with keys that NAMS uses as
+    /// written: metadata, entity and relationship properties, Cypher params
+    /// and result rows, tool-call payloads and trace metrics. The value passes
+    /// through unchanged, nested keys included.
+    /// </summary>
+    private static readonly HashSet<string> UserDataKeys = new(StringComparer.Ordinal)
+    {
+        "metadata", "properties", "params", "rows", "input", "output", "arguments", "result", "metrics",
+    };
+
     private static object? Rewrite(object? value, Func<string, string> rewrite)
     {
         switch (value)
         {
-            case Dictionary<string, object?> dict:
+            case IDictionary<string, object?> dict:
             {
                 var res = new Dictionary<string, object?>(dict.Count);
                 foreach (var kv in dict)
-                    res[rewrite(kv.Key)] = Rewrite(kv.Value, rewrite);
-                return res;
-            }
-            case IDictionary<string, object?> idict:
-            {
-                var res = new Dictionary<string, object?>();
-                foreach (var kv in idict)
-                    res[rewrite(kv.Key)] = Rewrite(kv.Value, rewrite);
+                    res[rewrite(kv.Key)] = UserDataKeys.Contains(kv.Key) ? kv.Value : Rewrite(kv.Value, rewrite);
                 return res;
             }
             case List<object?> list:

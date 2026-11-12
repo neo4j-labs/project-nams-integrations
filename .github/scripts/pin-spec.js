@@ -30,9 +30,7 @@ function withProductionHost(text, spec) {
   return pinned.endsWith('\n') ? pinned : `${pinned}\n`;
 }
 
-function main() {
-  const options = parseArgs(process.argv.slice(2));
-  const text = readFileSync(options.input, 'utf8');
+function pinSpec(text, { commit, pr }) {
   const spec = JSON.parse(text);
   if (!/^3\.0\.\d+$/.test(spec.openapi || '')) {
     throw new Error(`the generated spec must be OpenAPI 3.0.x, got ${spec.openapi ? `openapi ${spec.openapi}` : `swagger ${spec.swagger}`}.`);
@@ -41,20 +39,30 @@ function main() {
   const pinned = withProductionHost(text, spec);
   const source = {
     repository: 'neo4j-labs/project-nams',
-    commit: options.commit,
-    pullRequest: Number(options.pr),
+    commit,
+    ...(pr === undefined ? {} : { pullRequest: Number(pr) }),
     infoVersion: spec.info.version,
     sha256: createHash('sha256').update(pinned).digest('hex'),
   };
+  return { pinned, source };
+}
+
+function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const { pinned, source } = pinSpec(readFileSync(options.input, 'utf8'), options);
   mkdirSync(options.out, { recursive: true });
   writeFileSync(join(options.out, 'nams-openapi.json'), pinned);
   writeFileSync(join(options.out, 'nams-source.json'), `${JSON.stringify(source, null, 2)}\n`);
   console.log(`Pinned NAMS ${source.infoVersion} at ${source.commit} (PR #${source.pullRequest}), sha256 ${source.sha256}`);
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(`pin-spec: ${error.message}`);
-  process.exitCode = 1;
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error(`pin-spec: ${error.message}`);
+    process.exitCode = 1;
+  }
 }
+
+module.exports = { pinSpec };

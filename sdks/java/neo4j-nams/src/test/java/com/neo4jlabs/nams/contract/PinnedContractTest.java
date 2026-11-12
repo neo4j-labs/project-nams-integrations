@@ -1,0 +1,453 @@
+package com.neo4jlabs.nams.contract;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.auth.AccessTokenPair;
+import com.neo4jlabs.nams.auth.ApiKey;
+import com.neo4jlabs.nams.auth.NewApiKey;
+import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.ConversationContext;
+import com.neo4jlabs.nams.conversation.ConversationHistory;
+import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ListConversations;
+import com.neo4jlabs.nams.conversation.Message;
+import com.neo4jlabs.nams.conversation.MessageRole;
+import com.neo4jlabs.nams.conversation.MessageSearch;
+import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.conversation.Observation;
+import com.neo4jlabs.nams.conversation.Reflection;
+import com.neo4jlabs.nams.entity.Entity;
+import com.neo4jlabs.nams.entity.EntityGraph;
+import com.neo4jlabs.nams.entity.EntityHistory;
+import com.neo4jlabs.nams.entity.EntityMergeResult;
+import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.ListEntities;
+import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.Relationship;
+import com.neo4jlabs.nams.query.CypherResult;
+import com.neo4jlabs.nams.reasoning.AgentStep;
+import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
+import com.neo4jlabs.nams.reasoning.ConversationTrace;
+import com.neo4jlabs.nams.reasoning.EntityProvenance;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ToolCall;
+import com.neo4jlabs.nams.testsupport.Gap;
+import com.neo4jlabs.nams.testsupport.OpenApiContract;
+import com.neo4jlabs.nams.user.UserMemoryDeletion;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Stream;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.request;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * One contract test per method that {@code contract/coverage.json} maps for Java: the method is called
+ * through the REST transport against a local stub, the captured request must be the manifest's operation
+ * and match the pinned spec, and the operation's fixture must match the spec and be mapped by the client.
+ * A case with a gap runs through {@link Gap#expect}.
+ */
+class PinnedContractTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private static UUID id(int n) {
+        return UUID.fromString(String.format("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n));
+    }
+
+    private static final UUID CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21),
+            TOOL = id(22), OBS = id(31), REFL = id(32), REFL0 = id(33), REL = id(61);
+    private static final String KEY = id(41).toString(), WS = id(71).toString();
+    private static final Instant T1 = Instant.parse("2026-08-26T09:15:30Z");
+
+    /** User data that the client sends, and that NAMS returns, with its keys as written. */
+    private static final Map<String, String> SENT_METADATA = Map.of("trip_id", "t-1");
+    private static final Map<String, String> RETURNED_METADATA = Map.of("sourceApp", "docs");
+
+    private record Case(
+            Function<MemoryClient, CompletableFuture<?>> call,
+            Consumer<Object> maps,
+            Consumer<JsonNode> sent,
+            String gap) {
+        static Case of(Function<MemoryClient, CompletableFuture<?>> call, Consumer<Object> maps) {
+            return new Case(call, maps, null, null);
+        }
+
+        Case sent(Consumer<JsonNode> check) {
+            return new Case(call, maps, check, gap);
+        }
+
+        Case gap(String item) {
+            return new Case(call, maps, sent, item);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T as(Object value) {
+        return (T) value;
+    }
+
+    /** Reads a record component that the client type may not have yet. */
+    private static Object component(Object record, String name) throws Exception {
+        var accessor = java.util.Arrays.stream(record.getClass().getRecordComponents())
+                .filter(c -> c.getName().equals(name)).findFirst();
+        assertThat(accessor).as("%s has no component %s", record.getClass().getSimpleName(), name).isPresent();
+        return accessor.get().getAccessor().invoke(record);
+    }
+
+    private static Consumer<Object> unchecked(ThrowingConsumer check) {
+        return value -> {
+            try {
+                check.accept(value);
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+    }
+
+    private interface ThrowingConsumer {
+        void accept(Object value) throws Exception;
+    }
+
+    private static final Map<String, Case> CASES = Map.ofEntries(
+            // Short-term memory
+            Map.entry("shortTerm().addMessage", Case.of(
+                    c -> c.shortTerm().addMessage(CONV, new NewMessage(MessageRole.USER, "Find hotels in Zermatt", SENT_METADATA)),
+                    r -> {
+                        Message m = as(r);
+                        assertThat(List.of(m.id(), m.role(), m.content())).containsExactly(MSG1, MessageRole.USER, "Find hotels in Zermatt");
+                        assertThat(m.metadata()).isEqualTo(RETURNED_METADATA);
+                    }).sent(body -> assertThat(JSON.convertValue(body.get("metadata"), Map.class)).isEqualTo(SENT_METADATA))),
+            Map.entry("shortTerm().getConversation", Case.of(
+                    c -> c.shortTerm().getConversation(CONV),
+                    r -> {
+                        ConversationHistory h = as(r);
+                        assertThat(h.messages()).extracting(Message::id).containsExactly(MSG1, MSG2);
+                        assertThat(h.messages().get(0).metadata()).isEqualTo(RETURNED_METADATA);
+                    })),
+            Map.entry("shortTerm().searchMessages (POST /v1/conversations/{id}/search)", Case.of(
+                    c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, null)),
+                    r -> {
+                        List<Message> messages = as(r);
+                        assertThat(messages.get(0).id()).isEqualTo(MSG1);
+                        assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
+                    })),
+            Map.entry("shortTerm().searchMessages (POST /v1/messages/search)", Case.of(
+                    c -> c.shortTerm().searchMessages("hotels"),
+                    r -> {
+                        List<Message> messages = as(r);
+                        assertThat(messages.get(0).id()).isEqualTo(MSG1);
+                        assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
+                    })),
+            Map.entry("shortTerm().createConversation", Case.of(
+                    c -> c.shortTerm().createConversation(new CreateConversation("alice", SENT_METADATA)),
+                    r -> {
+                        Conversation conv = as(r);
+                        assertThat(conv.id()).isEqualTo(CONV);
+                        assertThat(conv.userId()).contains("alice");
+                        assertThat(conv.metadata()).isEqualTo(RETURNED_METADATA);
+                    }).sent(body -> assertThat(JSON.convertValue(body.get("metadata"), Map.class)).isEqualTo(SENT_METADATA))),
+            Map.entry("shortTerm().listConversations", Case.of(
+                    c -> c.shortTerm().listConversations(new ListConversations(25, "alice")),
+                    r -> {
+                        List<Conversation> list = as(r);
+                        var conv = list.get(0);
+                        assertThat(conv.id()).isEqualTo(CONV);
+                        assertThat(conv.title()).contains("Trip to Zermatt");
+                        assertThat(conv.messageCount()).contains(2L);
+                        assertThat(conv.metadata()).isEqualTo(RETURNED_METADATA);
+                    })),
+            Map.entry("shortTerm().getConversationMetadata", Case.of(
+                    c -> c.shortTerm().getConversationMetadata(CONV),
+                    r -> {
+                        Conversation conv = as(r);
+                        assertThat(conv.id()).isEqualTo(CONV);
+                        assertThat(conv.userId()).contains("alice");
+                        assertThat(conv.createdAt()).contains(T1);
+                        assertThat(conv.metadata()).isEqualTo(RETURNED_METADATA);
+                    })),
+            Map.entry("shortTerm().deleteConversation", Case.of(
+                    c -> c.shortTerm().deleteConversation(CONV), r -> { })),
+            Map.entry("shortTerm().getContext", Case.of(
+                    c -> c.shortTerm().getContext(CONV),
+                    unchecked(r -> {
+                        ConversationContext ctx = as(r);
+                        assertThat(ctx.recentMessages().get(0).id()).isEqualTo(MSG2);
+                        assertThat(ctx.reflections().get(0).id()).isEqualTo(REFL);
+                        assertThat(component(ctx.reflections().get(0), "sourceObsIds")).isEqualTo(List.of(OBS));
+                        assertThat(component(ctx.observations().get(0), "sourceMsgIds")).isEqualTo(List.of(MSG1, MSG2));
+                    })).gap("B7")),
+            Map.entry("shortTerm().bulkAddMessages", Case.of(
+                    c -> c.shortTerm().bulkAddMessages(CONV, List.of(
+                            new NewMessage(MessageRole.USER, "Find hotels in Zermatt", SENT_METADATA),
+                            NewMessage.assistant("Here are three hotels."))),
+                    r -> {
+                        List<Message> messages = as(r);
+                        assertThat(messages).extracting(Message::id).containsExactly(MSG1, MSG2);
+                        assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
+                    }).sent(body -> assertThat(JSON.convertValue(body.at("/messages/0/metadata"), Map.class)).isEqualTo(SENT_METADATA))),
+            Map.entry("shortTerm().getObservations", Case.of(
+                    c -> c.shortTerm().getObservations(CONV, 10),
+                    unchecked(r -> {
+                        List<Observation> list = as(r);
+                        assertThat(list.get(0).id()).isEqualTo(OBS);
+                        assertThat(component(list.get(0), "sourceMsgIds")).isEqualTo(List.of(MSG1, MSG2));
+                    })).gap("B7")),
+            Map.entry("shortTerm().getReflections", Case.of(
+                    c -> c.shortTerm().getReflections(CONV),
+                    unchecked(r -> {
+                        List<Reflection> list = as(r);
+                        assertThat(list.get(0).id()).isEqualTo(REFL);
+                        assertThat(component(list.get(0), "sourceObsIds")).isEqualTo(List.of(OBS));
+                        assertThat(component(list.get(0), "supersededById")).isEqualTo(REFL0);
+                    })).gap("B7")),
+            Map.entry("deleteUserMemory", Case.of(
+                    c -> c.deleteUserMemory("alice"),
+                    r -> {
+                        UserMemoryDeletion d = as(r);
+                        assertThat(d.userId()).isEqualTo("alice");
+                        assertThat(d.complete()).isTrue();
+                    })),
+
+            // Long-term memory
+            Map.entry("longTerm().addEntity", Case.of(
+                    c -> c.longTerm().addEntity(new NewEntity("Alice", "PERSON", "A traveller")),
+                    r -> {
+                        Entity e = as(r);
+                        assertThat(List.of(e.id(), e.name(), e.type(), e.description())).containsExactly(ENT1, "Alice", "PERSON", "A traveller");
+                    })),
+            Map.entry("longTerm().searchEntities", Case.of(
+                    c -> c.longTerm().searchEntities(new EntitySearch("Alice", null, 5)),
+                    r -> {
+                        List<Entity> list = as(r);
+                        assertThat(List.of(list.get(0).id(), list.get(0).name(), list.get(0).type())).containsExactly(ENT1, "Alice", "PERSON");
+                    })),
+            Map.entry("longTerm().listEntities", Case.of(
+                    c -> c.longTerm().listEntities(new ListEntities("PERSON", 10)),
+                    r -> {
+                        List<Entity> list = as(r);
+                        assertThat(List.of(list.get(0).id(), list.get(0).name(), list.get(0).createdAt())).containsExactly(ENT1, "Alice", T1);
+                    })),
+            Map.entry("longTerm().getEntityByName", Case.of(
+                    c -> c.longTerm().getEntityByName("Alice"),
+                    r -> {
+                        Optional<Entity> e = as(r);
+                        assertThat(e).hasValueSatisfying(entity -> assertThat(entity.id()).isEqualTo(ENT1));
+                    })),
+            Map.entry("longTerm().getEntity", Case.of(
+                    c -> c.longTerm().getEntity(ENT1),
+                    unchecked(r -> {
+                        Entity e = as(r);
+                        assertThat(e.name()).isEqualTo("Alice");
+                        var rel = e.relationships().get(0);
+                        assertThat(List.of(rel.id(), rel.type(), rel.targetId(), rel.targetName()))
+                                .containsExactly(REL.toString(), "VISITED", ENT2, "Zermatt");
+                        assertThat(component(rel, "direction")).isEqualTo("out");
+                    })).gap("B7")),
+            Map.entry("longTerm().getEntityHistory", Case.of(
+                    c -> c.longTerm().getEntityHistory(ENT1),
+                    r -> {
+                        EntityHistory h = as(r);
+                        assertThat(h.entityId()).isEqualTo(ENT1);
+                        var m = h.mentions().get(0);
+                        assertThat(List.of(m.conversationId(), m.messageId(), m.timestamp())).containsExactly(CONV, MSG1, T1);
+                    })),
+            Map.entry("longTerm().deleteEntity", Case.of(
+                    c -> c.longTerm().deleteEntity(ENT1), r -> { })),
+            Map.entry("longTerm().mergeEntities", Case.of(
+                    c -> c.longTerm().mergeEntities(ENT2, ENT1),
+                    r -> assertThat((EntityMergeResult) r).isEqualTo(new EntityMergeResult(ENT2, ENT1, "merged")))),
+            Map.entry("longTerm().getEntityGraph", Case.of(
+                    c -> c.longTerm().getEntityGraph(),
+                    r -> {
+                        EntityGraph g = as(r);
+                        assertThat(g.nodes().get(0).id()).isEqualTo(ENT1);
+                        var edge = g.edges().get(0);
+                        assertThat(List.of(edge.id(), edge.source(), edge.target(), edge.type()))
+                                .containsExactly(REL.toString(), ENT1, ENT2, "VISITED");
+                    })),
+            Map.entry("longTerm().addRelationship", Case.of(
+                    c -> c.longTerm().addRelationship(ENT1, ENT2, "VISITED", SENT_METADATA),
+                    r -> {
+                        Relationship rel = as(r);
+                        assertThat(List.of(rel.id(), rel.sourceId(), rel.targetId(), rel.relationshipType()))
+                                .containsExactly(REL.toString(), ENT1, ENT2, "VISITED");
+                    }).sent(body -> assertThat(JSON.convertValue(body.get("properties"), Map.class)).isEqualTo(SENT_METADATA))),
+
+            // Reasoning memory
+            Map.entry("reasoning().recordStep", Case.of(
+                    c -> c.reasoning().recordStep(CONV, new NewAgentStep("Look up hotels", "search_hotels", "Found 3 hotels")),
+                    r -> {
+                        AgentStep s = as(r);
+                        assertThat(List.of(s.id(), s.conversationId(), s.reasoning(), s.actionTaken()))
+                                .containsExactly(STEP, CONV, "Look up hotels", "search_hotels");
+                    })),
+            Map.entry("reasoning().recordToolCall", Case.of(
+                    c -> c.reasoning().recordToolCall(STEP, NewToolCall.builder("search_hotels", "{\"city\":\"Zermatt\"}")
+                            .output("{\"count\":3}").duration(Duration.ofMillis(120)).build()),
+                    r -> {
+                        ToolCall t = as(r);
+                        assertThat(List.of(t.id(), t.toolName())).containsExactly(TOOL, "search_hotels");
+                    })),
+            Map.entry("reasoning().listSteps", Case.of(
+                    c -> c.reasoning().listSteps(CONV),
+                    r -> {
+                        List<AgentStep> steps = as(r);
+                        assertThat(List.of(steps.get(0).id(), steps.get(0).reasoning())).containsExactly(STEP, "Look up hotels");
+                    })),
+            Map.entry("reasoning().explainStep", Case.of(
+                    c -> c.reasoning().explainStep(STEP),
+                    r -> {
+                        AgentStepExplanation s = as(r);
+                        assertThat(List.of(s.step().id(), s.step().actionTaken())).containsExactly(STEP, "search_hotels");
+                        assertThat(List.of(s.toolCalls().get(0).id(), s.toolCalls().get(0).toolName())).containsExactly(TOOL, "search_hotels");
+                        assertThat(List.of(s.influencedEntities().get(0).id(), s.influencedEntities().get(0).name())).containsExactly(ENT2, "Zermatt");
+                    })),
+            Map.entry("reasoning().getTraceByConversation", Case.of(
+                    c -> c.reasoning().getTraceByConversation(CONV),
+                    r -> {
+                        ConversationTrace t = as(r);
+                        assertThat(List.of(t.conversationId(), t.steps().get(0).id(), t.toolCalls().get(0).id()))
+                                .containsExactly(CONV, STEP, TOOL);
+                    })),
+            Map.entry("reasoning().getEntityProvenance", Case.of(
+                    c -> c.reasoning().getEntityProvenance(ENT2),
+                    r -> {
+                        EntityProvenance p = as(r);
+                        assertThat(List.of(p.entityId(), p.steps().get(0).id())).containsExactly(ENT2, STEP);
+                    })),
+
+            // Query console
+            Map.entry("query().cypher", Case.of(
+                    c -> c.query().cypher("MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName", Map.of("user_id", "alice")),
+                    r -> {
+                        CypherResult result = as(r);
+                        assertThat(result.columns()).containsExactly("entityName");
+                        assertThat(result.rows().get(0)).isEqualTo(Map.of("entityName", "Alice"));
+                    }).sent(body -> assertThat(JSON.convertValue(body.get("params"), Map.class)).isEqualTo(Map.of("user_id", "alice")))),
+
+            // Auth
+            Map.entry("auth().listApiKeys", Case.of(
+                    c -> c.auth().listApiKeys(WS),
+                    r -> {
+                        List<ApiKey> keys = as(r);
+                        assertThat(List.of(keys.get(0).id(), keys.get(0).label(), keys.get(0).workspaceId())).containsExactly(KEY, "ci", WS);
+                        assertThat(keys.get(0).scopes()).containsExactly("memory:read", "memory:write");
+                    })),
+            Map.entry("auth().createApiKey", Case.of(
+                    c -> c.auth().createApiKey(new NewApiKey("ci", List.of(), WS)),
+                    r -> {
+                        ApiKey k = as(r);
+                        assertThat(List.of(k.id(), k.key(), k.label(), k.workspaceId())).containsExactly(KEY, "nams_contract-created", "ci", WS);
+                    })),
+            Map.entry("auth().revokeApiKey", Case.of(
+                    c -> c.auth().revokeApiKey(KEY), r -> { })),
+            Map.entry("auth().revealApiKey", Case.of(
+                    c -> c.auth().revealApiKey(KEY, WS),
+                    r -> {
+                        ApiKey k = as(r);
+                        assertThat(List.of(k.id(), k.key())).containsExactly(KEY, "nams_contract-revealed");
+                    })),
+            Map.entry("auth().refreshAccessToken", Case.of(
+                    c -> c.auth().refreshAccessToken("contract-refresh"),
+                    r -> {
+                        AccessTokenPair p = as(r);
+                        assertThat(List.of(p.accessToken(), p.refreshToken())).containsExactly("contract-access-token", "contract-refresh-token");
+                    })));
+
+    private static final Map<String, String> MAPPED = OpenApiContract.coverage("java");
+
+    @RegisterExtension
+    static final WireMockExtension WIRE_MOCK = WireMockExtension.newInstance()
+            .options(wireMockConfig().dynamicPort())
+            .configureStaticDsl(true)
+            .build();
+
+    /** Answers each operation that has a fixture with it; a literal path segment wins over a parameter. */
+    @BeforeEach
+    void stubEveryFixture() throws Exception {
+        try (var files = java.nio.file.Files.list(OpenApiContract.contractDirectory().resolve("fixtures"))) {
+            for (var file : files.toList()) {
+                var node = JSON.readTree(file.toFile());
+                var operation = node.get("operation").asText().split(" ", 2);
+                var template = operation[1];
+                var pattern = template.replaceAll("\\{[^/]+}", "[^/]+");
+                var response = aResponse().withStatus(node.get("status").asInt());
+                if (!node.get("body").isNull()) {
+                    response.withHeader("Content-Type", "application/json").withBody(node.get("body").toString());
+                }
+                stubFor(request(operation[0], urlPathMatching(pattern))
+                        .atPriority(1 + (int) template.chars().filter(ch -> ch == '{').count())
+                        .willReturn(response));
+            }
+        }
+    }
+
+    static Stream<String> methods() {
+        return CASES.keySet().stream().sorted();
+    }
+
+    @Test
+    void eachMethodThatCoverageMapsForJavaHasAContractTest() {
+        assertThat(CASES.keySet()).containsExactlyInAnyOrderElementsOf(MAPPED.keySet());
+    }
+
+    @ParameterizedTest
+    @MethodSource("methods")
+    void contract(String method) throws Exception {
+        var c = CASES.get(method);
+        if (c.gap() != null) {
+            Gap.expect(c.gap(), () -> check(method, c));
+        } else {
+            check(method, c);
+        }
+    }
+
+    private static void check(String method, Case c) throws Exception {
+        var operation = MAPPED.get(method);
+        assertThat(operation).as("coverage.json maps no operation to %s", method).isNotNull();
+        var client = MemoryClient.create(MemoryClientConfiguration.builder()
+                .baseUrl(WIRE_MOCK.baseUrl() + "/v1").apiKey("nams_contract-test").build());
+        var result = await(c.call().apply(client));
+
+        var requests = WireMock.getAllServeEvents().stream().map(e -> e.getRequest())
+                .sorted(java.util.Comparator.comparing(r -> r.getLoggedDate())).toList();
+        assertThat(requests).as("%s sent no request", method).isNotEmpty();
+        var first = requests.get(0);
+        assertThat(OpenApiContract.operationOf(first)).isEqualTo(operation);
+        for (var request : requests) {
+            assertThat(OpenApiContract.violations(request)).as("%s %s", request.getMethod(), request.getUrl()).isEmpty();
+        }
+        if (c.sent() != null) {
+            c.sent().accept(JSON.readTree(first.getBodyAsString()));
+        }
+
+        var fixture = OpenApiContract.fixture(operation);
+        assertThat(OpenApiContract.responseViolations(operation, fixture.status(), fixture.body())).isEmpty();
+        c.maps().accept(result);
+    }
+}

@@ -4,6 +4,11 @@ status: accepted
 
 # Validate client traffic against the published OpenAPI contract
 
+> Amended by [ADR 0001 of the repository](../../../../docs/adr/0001-sync-the-sdks-with-nams-through-a-pinned-spec.md):
+> the unit suite validates against the pinned spec, `contract/nams-openapi.json`,
+> which the NAMS sync updates with a bot PR, in place of a vendored copy.
+> `LiveContractIT` still reruns the tests against the published contract.
+
 The Java client's HTTP behavior is verified against the OpenAPI contract the hosted service publishes, in Swagger 2.0 or OpenAPI 3.0, rather than against hand-written expectations. A copy of that contract is vendored into the repository so the unit suite stays offline and deterministic. Every exchange a test records is validated in both directions — path, method, parameters, request body, the declared security header, content types, and response status — before the test completes. On top of the contract, the suite rejects any request property the operation does not declare: the contract never forbids additional properties, so a misspelled property name would otherwise validate cleanly forever. Each operation the client maps has its own stub and its own test, so one operation's contract can be read in one place.
 
 Response bodies are synthesized from each operation's declared success schema, with every documented property populated, rather than hand-written or recorded from the service. Where the contract is silent, conventions fill the gap: it gives identifiers and timestamps no format and leaves the message role and tool-call status of responses unenumerated, so identifiers are UUIDs, timestamps are ISO-8601 instants, and role and status take the values the client binds. These conventions record where the client relies on observed service behavior rather than on the contract.

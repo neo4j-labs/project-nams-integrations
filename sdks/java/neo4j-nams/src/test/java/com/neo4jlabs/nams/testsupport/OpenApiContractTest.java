@@ -1,6 +1,7 @@
 package com.neo4jlabs.nams.testsupport;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
@@ -53,15 +54,90 @@ class OpenApiContractTest {
                  "type": "object", "properties": {"id": {"type": "string"}}}}}}
             """;
 
+    private static final String SWAGGER_2 = """
+            {"swagger": "2.0", "info": {"title": "NAMS Memory API", "version": "2.0.1"},
+             "paths": {"/v1/conversations": {"post": {
+               "parameters": [{"in": "body", "name": "body", "required": true,
+                 "schema": {"$ref": "#/definitions/handlers.createConversationRequest"}}],
+               "responses": {"201": {"description": "Created",
+                 "schema": {"$ref": "#/definitions/handlers.CreateConversationResponse"}}}}}},
+             "definitions": {
+               "handlers.createConversationRequest": {
+                 "type": "object", "properties": {"metadata": {"type": "object"}}},
+               "handlers.CreateConversationResponse": {
+                 "type": "object", "properties": {"id": {"type": "string"}}}}}
+            """;
+    private static final String SEARCH = "/v1/conversations/c-1/search";
+
     static Stream<Arguments> contracts() {
         return Stream.of(
-                arguments(named("Swagger 2.0", OpenApiContract.vendored())),
+                arguments(named("Swagger 2.0", SWAGGER_2)),
                 arguments(named("OpenAPI 3.0", OPENAPI_3)));
     }
 
     @AfterEach
-    void restoreTheVendoredContract() {
-        OpenApiContract.use(OpenApiContract.vendored());
+    void restoreThePinnedContract() {
+        OpenApiContract.use(OpenApiContract.pinned());
+    }
+
+    @Test
+    void thePinnedContractIsTheRepositorysOpenApi3Spec() throws Exception {
+        assertThat(JSON.readTree(OpenApiContract.pinned()).path("openapi").asText()).startsWith("3.0.");
+        assertThat(OpenApiContract.pinned()).isEqualTo(java.nio.file.Files.readString(
+                OpenApiContract.contractDirectory().resolve("nams-openapi.json")));
+    }
+
+    @Test
+    void acceptsARequestThatThePinnedSpecDeclares(WireMockRuntimeInfo server) throws Exception {
+        send(server, "POST", SEARCH, "{\"query\":\"hotels\",\"limit\":5}", true);
+        var request = WireMock.getAllServeEvents().get(0).getRequest();
+
+        assertThat(OpenApiContract.operationOf(request)).isEqualTo("POST /v1/conversations/{id}/search");
+        assertThat(OpenApiContract.violations(request)).isEmpty();
+    }
+
+    static Stream<Arguments> undeclared() {
+        return Stream.of(
+                arguments("POST", SEARCH, "{\"query\":\"hotels\",\"threshold\":0.5}", true, "threshold"),
+                arguments("GET", "/v1/conversations/c-1/messages?limit=many", null, true, "limit"),
+                arguments("GET", "/v1/auth/api-keys?workspace_id=w-1", null, true, "workspace_id"),
+                arguments("GET", "/v1/conversations/c-1/messages", null, false, "Authorization"),
+                arguments("GET", "/v1/nowhere", null, true, "no operation of the pinned spec matches"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("undeclared")
+    void rejectsWhatThePinnedSpecDoesNotDeclare(String method, String url, String body, boolean authorized,
+            String named, WireMockRuntimeInfo server) throws Exception {
+        send(server, method, url, body, authorized);
+        var request = WireMock.getAllServeEvents().get(0).getRequest();
+
+        assertThat(String.join("\n", OpenApiContract.violations(request))).contains(named);
+    }
+
+    @Test
+    void checksAResponseBodyAgainstTheSpec() {
+        var operation = "POST /v1/conversations/{id}/search";
+        var fixture = OpenApiContract.fixture(operation);
+
+        assertThat(OpenApiContract.responseViolations(operation, fixture.status(), fixture.body())).isEmpty();
+        assertThat(String.join("\n", OpenApiContract.responseViolations(operation, 200, "{\"messages\":[{\"id\":1}]}")))
+                .contains("id");
+    }
+
+    private static void send(WireMockRuntimeInfo server, String method, String url, String body, boolean authorized)
+            throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create(server.getHttpBaseUrl() + url))
+                .method(method, body == null
+                        ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(body));
+        if (body != null) {
+            builder.header("Content-Type", "application/json");
+        }
+        if (authorized) {
+            builder.header("Authorization", "Bearer nams_contract-test");
+        }
+        HttpClient.newHttpClient().send(builder.build(), HttpResponse.BodyHandlers.discarding());
     }
 
     @ParameterizedTest
@@ -164,7 +240,7 @@ class OpenApiContractTest {
     @Test
     void followsARedirectToThePublishedContract(WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo("/openapi.json")).willReturn(permanentRedirect("/v2/openapi.json")));
-        stubFor(get(urlEqualTo("/v2/openapi.json")).willReturn(okJson(OpenApiContract.vendored())));
+        stubFor(get(urlEqualTo("/v2/openapi.json")).willReturn(okJson(OpenApiContract.pinned())));
 
         assertThatNoException().isThrownBy(() -> OpenApiContract.use(
                 OpenApiContract.published(URI.create(server.getHttpBaseUrl() + "/openapi.json"))));

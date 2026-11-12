@@ -69,6 +69,44 @@ when its parameters, request body, responses or security differ, with every
 `$ref` inlined; a change to a description, summary, title or example alone does
 not count.
 
+## Contract tests
+
+Each SDK checks its REST transport against the pinned spec with a test-only
+OpenAPI validator: vitest with `openapi-backend` (TypeScript), pytest with
+`openapi-core` (Python), `kin-openapi` (Go), xUnit with `NSwag.Core` (C#),
+testthat with `jsonvalidate` and `webfakes` (R), and JUnit with
+`swagger-request-validator` and WireMock (Java). None of them is a dependency
+of a published package.
+
+For each method that `coverage.json` maps for its language, the SDK has one
+contract test. The test calls the method through the REST transport against a
+local stub, which captures the request and replies with the operation's
+fixture from [`contract/fixtures/`](contract/fixtures), one file per mapped
+operation and shared by the six SDKs. The test then checks that:
+
+- the request is the operation that `coverage.json` names, and matches the
+  pinned spec: path, query parameters (an undeclared one fails), the
+  `Authorization` header, and the body;
+- the fixture matches the spec's schema for its status;
+- the SDK maps the fixture into its result.
+
+An object schema that lists properties and sets no `additionalProperties` is
+read as closed, because NAMS decodes request bodies strictly. Another test in
+each SDK fails when a mapped method has no contract test, so the manifest and
+the tests cannot drift. `node --test 'contract/*.test.js'`, which the Contract
+workflow runs, checks each fixture against the spec, with no dependencies.
+
+A request or response that does not match the spec today is a known gap that
+a later PR fixes. Its test is an expected failure that names the plan item:
+`it.fails` in vitest, `xfail(strict=True)` in pytest, and `expectGap`,
+`Gap.Expect`, `expect_gap` and `Gap.expect` in Go, C#, R and Java. An expected
+failure that passes fails the build, so the PR that fixes the gap removes the
+marker.
+
+Every workflow that runs SDK tests also runs when `contract/` changes, so a
+bot PR that changes only the pinned spec runs the contract tests of all six
+SDKs.
+
 ## Releasing
 
 All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
@@ -128,7 +166,8 @@ The [E2E](.github/workflows/e2e.yml) workflow runs the e2e suite of every SDK
 against the NAMS dev environment, which the NAMS `development` branch deploys
 to. It runs on PRs and pushes to `main`, and each night on `main`, so a NAMS
 change that breaks an SDK shows up without an SDK PR. On a PR, only the suites
-of the SDKs that the PR changes run. Each job logs the NAMS version and commit
+of the SDKs that the PR changes run, and all of them when it changes
+`contract/`. Each job logs the NAMS version and commit
 it ran against.
 
 The suites read `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, and skip when either

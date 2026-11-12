@@ -32,8 +32,7 @@
         <url>https://github.com/neo4j-labs/project-nams-integrations</url>
         <connection>scm:git:https://github.com/neo4j-labs/project-nams-integrations.git</connection>
         <developerConnection>scm:git:git@github.com:neo4j-labs/project-nams-integrations.git</developerConnection>
-      <tag>HEAD</tag>
-  </scm>
+    </scm>
 
     <properties>
         <assertj.version>3.27.7</assertj.version>
@@ -324,11 +323,24 @@
         </plugins>
     </build>
     <profiles>
-        <!-- Activated by maven-release-plugin's release:perform on the tagged checkout. -->
+        <!--
+          release.yml runs `deploy` with this profile to stage the jars and the
+          flattened POM in target/staging-deploy, then, in the release
+          environment, `jreleaser:deploy` to sign them and publish them to
+          Maven Central.
+        -->
         <profile>
             <id>release</id>
             <build>
                 <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-deploy-plugin</artifactId>
+                        <configuration>
+                            <skip>false</skip>
+                            <altDeploymentRepository>local::file://${project.build.directory}/staging-deploy</altDeploymentRepository>
+                        </configuration>
+                    </plugin>
                     <plugin>
                         <groupId>org.jreleaser</groupId>
                         <artifactId>jreleaser-maven-plugin</artifactId>
@@ -346,67 +358,29 @@
                                     <license>Apache-2.0</license>
                                     <copyright>Neo4j</copyright>
                                 </project>
-                                <release>
-                                    <github>
-                                        <owner>neo4j-labs</owner>
-                                        <name>project-nams-integrations</name>
-                                        <tagName>java-v{{projectVersion}}</tagName>
-                                        <releaseName>neo4j-nams {{projectVersion}}</releaseName>
-                                        <skipTag>true</skipTag>
-                                        <changelog>
-                                            <formatted>ALWAYS</formatted>
-                                            <format>- {{commitTitle}} ({{commitShortHash}})</format>
-                                            <content>{{changelogChanges}}</content>
-                                            <skipMergeCommits>true</skipMergeCommits>
-                                            <contributors>
-                                                <enabled>false</enabled>
-                                            </contributors>
-                                            <paths>
-                                                <path>sdks/java</path>
-                                            </paths>
-                                            <labelers>
-                                                <labeler>
-                                                    <label>bump</label>
-                                                    <title>regex:^chore\(java\): (release|prepare) </title>
-                                                </labeler>
-                                            </labelers>
-                                            <excludeLabels>
-                                                <excludeLabel>bump</excludeLabel>
-                                            </excludeLabels>
-                                        </changelog>
-                                    </github>
-                                </release>
-                                <checksum>
-                                    <name>SHA256SUMS</name>
-                                </checksum>
-                                <files>
-                                    <artifacts>
-                                        <artifact>
-                                            <path>${project.build.directory}/neo4j-nams-{{projectVersion}}.jar</path>
-                                        </artifact>
-                                        <artifact>
-                                            <path>${project.build.directory}/neo4j-nams-{{projectVersion}}-sources.jar</path>
-                                        </artifact>
-                                        <artifact>
-                                            <path>${project.build.directory}/neo4j-nams-{{projectVersion}}-javadoc.jar</path>
-                                        </artifact>
-                                        <artifact>
-                                            <path>${project.build.directory}/.flattened-pom.xml</path>
-                                            <transform>neo4j-nams-{{projectVersion}}.pom</transform>
-                                        </artifact>
-                                    </artifacts>
-                                </files>
+                                <signing>
+                                    <active>RELEASE</active>
+                                    <pgp>
+                                        <active>RELEASE</active>
+                                        <armored>true</armored>
+                                        <mode>MEMORY</mode>
+                                    </pgp>
+                                </signing>
+                                <deploy>
+                                    <maven>
+                                        <mavenCentral>
+                                            <sonatype>
+                                                <active>RELEASE</active>
+                                                <url>https://central.sonatype.com/api/v1/publisher</url>
+                                                <stagingRepositories>
+                                                    <stagingRepository>${project.build.directory}/staging-deploy</stagingRepository>
+                                                </stagingRepositories>
+                                            </sonatype>
+                                        </mavenCentral>
+                                    </maven>
+                                </deploy>
                             </jreleaser>
                         </configuration>
-                        <executions>
-                            <execution>
-                                <id>release</id>
-                                <phase>package</phase>
-                                <goals>
-                                    <goal>release</goal>
-                                </goals>
-                            </execution>
-                        </executions>
                     </plugin>
                 </plugins>
             </build>

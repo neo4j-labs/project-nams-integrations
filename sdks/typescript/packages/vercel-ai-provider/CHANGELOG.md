@@ -9,8 +9,10 @@ Releases before 0.3.0 predate this file; see the
 
 - **The core SDK peer dependency is now `@neo4j-labs/nams`.** It is the new
   name of `@neo4j-labs/agent-memory`, which provider 0.5.0 and earlier
-  depend on. Install `@neo4j-labs/nams` next to the provider. The peer range
-  is unchanged.
+  depend on. Install `@neo4j-labs/nams` next to the provider.
+- **The peer range on `@neo4j-labs/nams` is `~0.7.0`.** The provider and the
+  SDK are now released together at one version, and the provider accepts the
+  SDK of its own minor version.
 
 ## 0.5.0 — 2026-10-27
 

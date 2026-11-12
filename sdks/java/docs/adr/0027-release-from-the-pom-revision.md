@@ -1,8 +1,11 @@
 ---
-status: accepted
+status: superseded
 ---
 
 # Release from the POM revision
+
+Superseded: the Java client is released with the other SDKs from a `vX.Y.Z`
+tag by `.github/workflows/release.yml`, and published to Maven Central there.
 
 GitHub Actions releases `org.neo4j:agent-memory-client` as a patch release whenever a merge to `main` changes the client's main sources. One CI-friendly `revision` property in `clients/java/pom.xml` owns the version, and it is always a `-SNAPSHOT` between releases. A release strips the suffix, tags the released commit `java-vX.Y.Z`, and commits the next patch snapshot to `main`. The tag is derived from the POM, never the other way round, so a minor or major release is a pull request that edits `revision`, for example to `0.2.0-SNAPSHOT`, and the next qualifying merge releases `0.2.0`. A tag-triggered release like the TypeScript client's `ts-v*` was rejected because every change would wait for someone to bump and tag it by hand. Deriving the next version from the latest tag was rejected because it leaves no place to ask for a minor or major release.
 

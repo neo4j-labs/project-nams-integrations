@@ -1,0 +1,12 @@
+{
+  "operation": "POST /v1/conversations",
+  "status": 201,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+    "userId": "alice",
+    "workspaceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000071",
+    "metadata": {
+      "sourceApp": "docs"
+    }
+  }
+}

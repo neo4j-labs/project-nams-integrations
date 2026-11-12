@@ -1,0 +1,13 @@
+{
+  "operation": "POST /v1/reasoning/steps",
+  "status": 201,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000021",
+    "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+    "traceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000023",
+    "stepNumber": 1,
+    "reasoning": "Look up hotels",
+    "actionTaken": "search_hotels",
+    "result": "Found 3 hotels"
+  }
+}

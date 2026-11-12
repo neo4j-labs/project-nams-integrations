@@ -1,0 +1,15 @@
+{
+  "operation": "GET /v1/reasoning/provenance/{entityId}",
+  "status": 200,
+  "body": {
+    "entityId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+    "steps": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000021",
+        "reasoning": "Look up hotels",
+        "actionTaken": "search_hotels",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001"
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "operation": "POST /v1/reasoning/tool-calls",
+  "status": 201,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000022",
+    "stepId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000021",
+    "toolName": "search_hotels",
+    "status": "success"
+  }
+}

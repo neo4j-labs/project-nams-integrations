@@ -1,0 +1,43 @@
+{
+  "operation": "POST /v1/graph/expand",
+  "status": 200,
+  "body": {
+    "nodes": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "labels": [
+          "Entity",
+          "PERSON"
+        ],
+        "properties": {
+          "name": "Alice"
+        }
+      },
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "labels": [
+          "Entity",
+          "LOCATION"
+        ],
+        "properties": {
+          "name": "Zermatt"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000061",
+        "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "type": "VISITED",
+        "predicate": "visited",
+        "confidence": 0.8
+      }
+    ],
+    "truncated": {
+      "nodeId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+      "shown": 1,
+      "total": 4
+    }
+  }
+}

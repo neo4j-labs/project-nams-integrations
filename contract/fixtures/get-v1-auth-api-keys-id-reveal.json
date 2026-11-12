@@ -1,0 +1,8 @@
+{
+  "operation": "GET /v1/auth/api-keys/{id}/reveal",
+  "status": 200,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000041",
+    "key": "nams_contract-revealed"
+  }
+}

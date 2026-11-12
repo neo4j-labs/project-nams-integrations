@@ -1,0 +1,17 @@
+{
+  "operation": "GET /v1/ontologies",
+  "status": 200,
+  "body": {
+    "ontologies": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000051",
+        "name": "travel",
+        "display_name": "Travel",
+        "description": "Trips and places",
+        "is_active": true,
+        "is_system": false,
+        "current_revision": 2
+      }
+    ]
+  }
+}

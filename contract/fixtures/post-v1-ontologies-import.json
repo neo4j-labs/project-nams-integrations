@@ -1,0 +1,34 @@
+{
+  "operation": "POST /v1/ontologies/import",
+  "status": 200,
+  "body": {
+    "detected_format": "json",
+    "suggested_name": "travel",
+    "ontology": {
+      "domain": {
+        "id": "travel",
+        "name": "Travel"
+      },
+      "entity_types": [
+        {
+          "label": "Hotel",
+          "description": "A place to stay"
+        }
+      ],
+      "relationships": [
+        {
+          "type": "LOCATED_IN",
+          "source": "Hotel",
+          "target": "City"
+        }
+      ]
+    },
+    "warnings": [
+      {
+        "code": "unknown_field",
+        "message": "Ignored field colour",
+        "path": "entity_types[0].colour"
+      }
+    ]
+  }
+}

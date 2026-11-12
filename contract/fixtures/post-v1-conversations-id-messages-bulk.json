@@ -1,0 +1,26 @@
+{
+  "operation": "POST /v1/conversations/{id}/messages/bulk",
+  "status": 201,
+  "body": {
+    "messages": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000002",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "role": "user",
+        "content": "Find hotels in Zermatt",
+        "metadata": {
+          "sourceApp": "docs"
+        }
+      },
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000003",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "role": "assistant",
+        "content": "Here are three hotels.",
+        "metadata": {
+          "sourceApp": "docs"
+        }
+      }
+    ]
+  }
+}

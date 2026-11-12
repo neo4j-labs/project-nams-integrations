@@ -1,7 +1,8 @@
 # AGENTS.md - project-nams-integrations
 
-Instructions for AI agents when working in this repository. Each template keeps
-its own constraints in its `AGENTS.md`; read it before you change the template.
+Instructions for AI agents when working in this repository. A template with
+constraints of its own keeps them in its `AGENTS.md`; read it before you change
+the template.
 
 ## Source Comments
 

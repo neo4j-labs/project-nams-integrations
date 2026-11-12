@@ -68,6 +68,7 @@ account. The templates need NAMS 2.2.0 or later. Each template's README and
 | Template | Runs NAMS on |
 |---|---|
 | [`terraform/aws`](terraform/aws) | ECS Fargate, ElastiCache for Valkey, Cognito or your OIDC provider, Bedrock |
+| [`terraform/gcp`](terraform/gcp) | Cloud Run, Memorystore for Valkey, your OIDC provider (Google accounts included), Vertex AI or OpenAI |
 
 No template deploys Neo4j: the ops database and the workspace databases are the
 operator's.

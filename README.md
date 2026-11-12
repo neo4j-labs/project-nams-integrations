@@ -1,7 +1,6 @@
 # project-nams-integrations
 
-Templates and integrations that run alongside
-[NAMS](https://github.com/neo4j-labs/project-nams), the Neo4j Agent Memory
+Templates and integrations that run alongside NAMS, the Neo4j Agent Memory
 Service.
 
 ## SDKs
@@ -58,3 +57,17 @@ that a lost runner or a failed `revoke` left behind. It runs each day. It
 revokes only keys with a CI label that are older than any e2e job can run and
 whose run has completed, because the account also has keys that are not from
 CI. Run it by hand with `dry-run` to see what it would revoke.
+
+## Terraform templates
+
+Each directory under `terraform/` is a root module that deploys NAMS in
+self-hosted mode (`NAMS_DEPLOYMENT=self-hosted`) in the operator's own cloud
+account. The templates need NAMS 2.2.0 or later. Each template's README and
+`docs/infrastructure.md` describe what it deploys.
+
+| Template | Runs NAMS on |
+|---|---|
+| [`terraform/aws`](terraform/aws) | ECS Fargate, ElastiCache for Valkey, Cognito or your OIDC provider, Bedrock |
+
+No template deploys Neo4j: the ops database and the workspace databases are the
+operator's.

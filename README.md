@@ -22,6 +22,35 @@ Each SDK kept its git history. The tags `typescript-v0.6.0`,
 `nams-ai-provider-v0.4.0` and `java-v0.1.1` are the last releases made from
 the old repositories.
 
+## Contract
+
+The [`contract/`](contract) directory holds what the SDKs are checked against.
+The terms are in [`CONTEXT.md`](CONTEXT.md), and the design is in
+[ADR-0001](docs/adr/0001-sync-the-sdks-with-nams-through-a-pinned-spec.md).
+
+| File | What it is |
+|---|---|
+| `nams-openapi.json` | The pinned spec: the NAMS OpenAPI 3.0.x spec, from `make generate-openapi` in NAMS, with the production host in place of the host that generated it. [`pin-spec.js`](.github/scripts/pin-spec.js) writes it. |
+| `nams-source.json` | The NAMS commit and PR that the pinned spec came from, its `info.version`, and its SHA-256. |
+| `coverage.json` | The coverage manifest. For each operation of the pinned spec, keyed `METHOD /path`, either `{"excluded": "<reason>"}`, or the SDK method that sends it in each language (`typescript`, `python`, `go`, `csharp`, `r`, `java`), or `"pending"`. |
+
+A method is named as a caller writes it, from the client: `shortTerm.listConversations`
+(TypeScript), `short_term.list_conversations` (Python), `ShortTerm.ListConversations`
+(Go), `ShortTerm.ListConversationsAsync` (C#), `short_term$list_conversations` (R)
+and `shortTerm().listConversations` (Java).
+
+Every PR that changes what an SDK sends updates `coverage.json`. The
+[Contract](.github/workflows/contract.yml) workflow runs
+[`check-coverage.js`](.github/scripts/check-coverage.js) on every PR and push to
+`main`. It fails when an operation of the pinned spec has no entry, an entry
+names an operation that the spec does not have, an entry has a missing or
+unknown language, an `excluded` entry has no reason, the spec is not OpenAPI
+3.0.x, `nams-source.json` does not match the spec, or `coverage.json` is not
+sorted in its canonical form (`JSON.stringify(manifest, null, 2)` with sorted
+operations and the languages in the order above). It does not fail on
+`pending`: it writes the mapped and pending counts of each language and the
+pending operations to the job summary.
+
 ## TCK version
 
 Conformance CI runs the TCK at the commit in [`.github/tck-ref`](.github/tck-ref).

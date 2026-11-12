@@ -1,0 +1,1113 @@
+{
+  "DELETE /v1/auth/api-keys/{id}": {
+    "typescript": "auth.revokeApiKey",
+    "python": "auth.revoke_api_key",
+    "go": "Auth.RevokeAPIKey",
+    "csharp": "Auth.RevokeApiKeyAsync",
+    "r": "auth$revoke_api_key",
+    "java": "auth().revokeApiKey"
+  },
+  "DELETE /v1/auth/oauth-grants/{clientId}": {
+    "excluded": "OAuth grants: the console manages the MCP applications a user approved."
+  },
+  "DELETE /v1/conversations/{id}": {
+    "typescript": "shortTerm.deleteConversation",
+    "python": "short_term.delete_conversation",
+    "go": "ShortTerm.DeleteConversation",
+    "csharp": "ShortTerm.DeleteConversationAsync",
+    "r": "short_term$delete_conversation",
+    "java": "shortTerm().deleteConversation"
+  },
+  "DELETE /v1/entities/{id}": {
+    "typescript": "longTerm.deleteEntity",
+    "python": "long_term.delete_entity",
+    "go": "LongTerm.DeleteEntity",
+    "csharp": "LongTerm.DeleteEntityAsync",
+    "r": "long_term$delete_entity",
+    "java": "longTerm().deleteEntity"
+  },
+  "DELETE /v1/memory": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "deleteUserMemory"
+  },
+  "DELETE /v1/memory/all": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "DELETE /v1/ontologies/{id}": {
+    "typescript": "ontology.delete",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "DELETE /v1/skills/{id}": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "DELETE /v1/users/me/workspaces/{workspaceId}": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "DELETE /v1/workspace": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "DELETE /v1/workspace/invitations/{invitationId}": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "DELETE /v1/workspace/members/{userId}": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /.well-known/jwks.json": {
+    "excluded": "Keys that services use to verify NAMS tokens; SDKs do not verify them."
+  },
+  "GET /.well-known/skill-attest-jwks.json": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/auth/api-keys": {
+    "typescript": "auth.listApiKeys",
+    "python": "auth.list_api_keys",
+    "go": "Auth.ListAPIKeys",
+    "csharp": "Auth.ListApiKeysAsync",
+    "r": "auth$list_api_keys",
+    "java": "auth().listApiKeys"
+  },
+  "GET /v1/auth/api-keys/{id}/reveal": {
+    "typescript": "auth.revealApiKey",
+    "python": "auth.reveal_api_key",
+    "go": "Auth.RevealAPIKey",
+    "csharp": "Auth.RevealApiKeyAsync",
+    "r": "auth$reveal_api_key",
+    "java": "auth().revealApiKey"
+  },
+  "GET /v1/auth/oauth-grants": {
+    "excluded": "OAuth grants: the console manages the MCP applications a user approved."
+  },
+  "GET /v1/changelog": {
+    "excluded": "System endpoint: version, changelog, deployment and status are not part of the SDK surface."
+  },
+  "GET /v1/conversations": {
+    "typescript": "shortTerm.listConversations",
+    "python": "short_term.list_conversations",
+    "go": "ShortTerm.ListConversations",
+    "csharp": "ShortTerm.ListConversationsAsync",
+    "r": "short_term$list_conversations",
+    "java": "shortTerm().listConversations"
+  },
+  "GET /v1/conversations/{id}": {
+    "typescript": "shortTerm.getConversationMetadata",
+    "python": "short_term.get_conversation_metadata",
+    "go": "ShortTerm.GetConversationMetadata",
+    "csharp": "ShortTerm.GetConversationMetadataAsync",
+    "r": "short_term$get_conversation_metadata",
+    "java": "shortTerm().getConversationMetadata"
+  },
+  "GET /v1/conversations/{id}/context": {
+    "typescript": "shortTerm.getContext",
+    "python": "short_term.get_context",
+    "go": "ShortTerm.GetContext",
+    "csharp": "ShortTerm.GetContextAsync",
+    "r": "short_term$get_context",
+    "java": "shortTerm().getContext"
+  },
+  "GET /v1/conversations/{id}/extraction-status": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/conversations/{id}/messages": {
+    "typescript": "shortTerm.getConversation",
+    "python": "short_term.get_conversation",
+    "go": "ShortTerm.GetConversation",
+    "csharp": "ShortTerm.GetConversationAsync",
+    "r": "short_term$get_conversation",
+    "java": "shortTerm().getConversation"
+  },
+  "GET /v1/conversations/{id}/observations": {
+    "typescript": "shortTerm.getObservations",
+    "python": "short_term.get_observations",
+    "go": "ShortTerm.GetObservations",
+    "csharp": "ShortTerm.GetObservationsAsync",
+    "r": "short_term$get_observations",
+    "java": "shortTerm().getObservations"
+  },
+  "GET /v1/conversations/{id}/reflections": {
+    "typescript": "shortTerm.getReflections",
+    "python": "short_term.get_reflections",
+    "go": "ShortTerm.GetReflections",
+    "csharp": "ShortTerm.GetReflectionsAsync",
+    "r": "short_term$get_reflections",
+    "java": "shortTerm().getReflections"
+  },
+  "GET /v1/entities": {
+    "typescript": "longTerm.listEntities",
+    "python": "long_term.list_entities",
+    "go": "LongTerm.ListEntities",
+    "csharp": "LongTerm.ListEntitiesAsync",
+    "r": "long_term$list_entities",
+    "java": "longTerm().listEntities"
+  },
+  "GET /v1/entities/by-name": {
+    "typescript": "longTerm.getEntityByName",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "longTerm().getEntityByName"
+  },
+  "GET /v1/entities/count": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/entities/graph": {
+    "typescript": "longTerm.getEntityGraph",
+    "python": "long_term.get_entity_graph",
+    "go": "LongTerm.GetEntityGraph",
+    "csharp": "LongTerm.GetEntityGraphAsync",
+    "r": "long_term$get_entity_graph",
+    "java": "longTerm().getEntityGraph"
+  },
+  "GET /v1/entities/{id}": {
+    "typescript": "longTerm.getEntity",
+    "python": "long_term.get_entity",
+    "go": "LongTerm.GetEntity",
+    "csharp": "LongTerm.GetEntityAsync",
+    "r": "long_term$get_entity",
+    "java": "longTerm().getEntity"
+  },
+  "GET /v1/entities/{id}/history": {
+    "typescript": "longTerm.getEntityHistory",
+    "python": "long_term.get_entity_history",
+    "go": "LongTerm.GetEntityHistory",
+    "csharp": "LongTerm.GetEntityHistoryAsync",
+    "r": "long_term$get_entity_history",
+    "java": "longTerm().getEntityHistory"
+  },
+  "GET /v1/feedback/config": {
+    "excluded": "In-app feedback of the console."
+  },
+  "GET /v1/ontologies": {
+    "typescript": "ontology.list",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/ontologies/active": {
+    "typescript": "ontology.getActive",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/ontologies/migrations/{job_id}": {
+    "typescript": "ontology.getMigration",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/ontologies/pending-types": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/ontologies/{id}": {
+    "typescript": "ontology.get",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/ontologies/{id}/diff": {
+    "typescript": "ontology.diff",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/ontologies/{id}/pending-types": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/ontologies/{id}/versions/{revision}": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/otel/status": {
+    "excluded": "OpenTelemetry receiver: agents send to it with an OpenTelemetry exporter."
+  },
+  "GET /v1/reasoning/explain/{stepId}": {
+    "typescript": "reasoning.explainStep",
+    "python": "reasoning.explain_step",
+    "go": "Reasoning.ExplainStep",
+    "csharp": "Reasoning.ExplainStepAsync",
+    "r": "reasoning$explain_step",
+    "java": "reasoning().explainStep"
+  },
+  "GET /v1/reasoning/provenance/{entityId}": {
+    "typescript": "reasoning.getEntityProvenance",
+    "python": "reasoning.get_entity_provenance",
+    "go": "Reasoning.GetEntityProvenance",
+    "csharp": "Reasoning.GetEntityProvenanceAsync",
+    "r": "reasoning$get_entity_provenance",
+    "java": "reasoning().getEntityProvenance"
+  },
+  "GET /v1/reasoning/steps": {
+    "typescript": "reasoning.listSteps",
+    "python": "reasoning.list_steps",
+    "go": "Reasoning.ListSteps",
+    "csharp": "Reasoning.ListStepsAsync",
+    "r": "reasoning$list_steps",
+    "java": "reasoning().listSteps"
+  },
+  "GET /v1/reasoning/tools/stats": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/reasoning/trace/{conversationId}": {
+    "typescript": "reasoning.getTraceByConversation",
+    "python": "reasoning.get_trace_by_conversation",
+    "go": "Reasoning.GetTraceByConversation",
+    "csharp": "Reasoning.GetTraceByConversationAsync",
+    "r": "reasoning$get_trace_by_conversation",
+    "java": "reasoning().getTraceByConversation"
+  },
+  "GET /v1/reasoning/traces": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/reasoning/traces/{traceId}": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/reviews": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/reviews/clusters": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/reviews/stats": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/reviews/stats/pending": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/capabilities": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/governance": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/published": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/runs": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/runs/{id}": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/{id}": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/{id}/download": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/{id}/drift": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/{id}/explain-provenance": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/skills/{id}/verify": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/status": {
+    "excluded": "System endpoint: version, changelog, deployment and status are not part of the SDK surface."
+  },
+  "GET /v1/users/me/invitations": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/users/me/workspaces": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/version": {
+    "excluded": "System endpoint: version, changelog, deployment and status are not part of the SDK surface."
+  },
+  "GET /v1/workspace": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/workspace/archives": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/workspace/database": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/workspace/database/copy": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/workspace/database/credentials": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/workspace/invitations": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/workspace/members": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/workspace/relations": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "GET /v1/workspace/resolution": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/auth/api-keys": {
+    "typescript": "auth.createApiKey",
+    "python": "auth.create_api_key",
+    "go": "Auth.CreateAPIKey",
+    "csharp": "Auth.CreateApiKeyAsync",
+    "r": "auth$create_api_key",
+    "java": "auth().createApiKey"
+  },
+  "POST /v1/auth/api-keys/{id}/rotate": {
+    "typescript": "auth.rotateApiKey",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/auth/exchange": {
+    "excluded": "OIDC token exchange: the console signs in with it; SDKs authenticate with an API key."
+  },
+  "POST /v1/auth/oauth/callback": {
+    "excluded": "OAuth2 callback of the console sign-in; NAMS answers 501."
+  },
+  "POST /v1/auth/refresh": {
+    "typescript": "auth.refreshAccessToken",
+    "python": "auth.refresh_access_token",
+    "go": "Auth.RefreshAccessToken",
+    "csharp": "Auth.RefreshAccessTokenAsync",
+    "r": "auth$refresh_access_token",
+    "java": "auth().refreshAccessToken"
+  },
+  "POST /v1/conversations": {
+    "typescript": "shortTerm.createConversation",
+    "python": "short_term.create_conversation",
+    "go": "ShortTerm.CreateConversation",
+    "csharp": "ShortTerm.CreateConversationAsync",
+    "r": "short_term$create_conversation",
+    "java": "shortTerm().createConversation"
+  },
+  "POST /v1/conversations/{id}/messages": {
+    "typescript": "shortTerm.addMessage",
+    "python": "short_term.add_message",
+    "go": "ShortTerm.AddMessage",
+    "csharp": "ShortTerm.AddMessageAsync",
+    "r": "short_term$add_message",
+    "java": "shortTerm().addMessage"
+  },
+  "POST /v1/conversations/{id}/messages/bulk": {
+    "typescript": "shortTerm.bulkAddMessages",
+    "python": "short_term.bulk_add_messages",
+    "go": "ShortTerm.BulkAddMessages",
+    "csharp": "ShortTerm.BulkAddMessagesAsync",
+    "r": "short_term$bulk_add_messages",
+    "java": "shortTerm().bulkAddMessages"
+  },
+  "POST /v1/conversations/{id}/search": {
+    "typescript": "shortTerm.searchMessages",
+    "python": "short_term.search_messages",
+    "go": "ShortTerm.SearchMessages",
+    "csharp": "ShortTerm.SearchMessagesAsync",
+    "r": "short_term$search_messages",
+    "java": "shortTerm().searchMessages"
+  },
+  "POST /v1/entities": {
+    "typescript": "longTerm.addEntity",
+    "python": "long_term.add_entity",
+    "go": "LongTerm.AddEntity",
+    "csharp": "LongTerm.AddEntityAsync",
+    "r": "long_term$add_entity",
+    "java": "longTerm().addEntity"
+  },
+  "POST /v1/entities/bulk": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/entities/search": {
+    "typescript": "longTerm.searchEntities",
+    "python": "long_term.search_entities",
+    "go": "LongTerm.SearchEntities",
+    "csharp": "LongTerm.SearchEntitiesAsync",
+    "r": "long_term$search_entities",
+    "java": "longTerm().searchEntities"
+  },
+  "POST /v1/entities/{id}/merge": {
+    "typescript": "longTerm.mergeEntities",
+    "python": "long_term.merge_entities",
+    "go": "LongTerm.MergeEntities",
+    "csharp": "LongTerm.MergeEntitiesAsync",
+    "r": "long_term$merge_entities",
+    "java": "longTerm().mergeEntities"
+  },
+  "POST /v1/feedback": {
+    "excluded": "In-app feedback of the console."
+  },
+  "POST /v1/graph/expand": {
+    "typescript": "longTerm.expandGraph",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/invitations/accept": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/invitations/lookup": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/logs": {
+    "excluded": "OpenTelemetry receiver: agents send to it with an OpenTelemetry exporter."
+  },
+  "POST /v1/messages/search": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "shortTerm().searchMessages"
+  },
+  "POST /v1/ontologies": {
+    "typescript": "ontology.create",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/ontologies/active": {
+    "typescript": "ontology.activate",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/ontologies/import": {
+    "typescript": "ontology.import",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/ontologies/migrations/{job_id}/pause": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/ontologies/migrations/{job_id}/resume": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/ontologies/preview": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/ontologies/{id}/clone": {
+    "typescript": "ontology.clone",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/ontologies/{id}/migrate": {
+    "typescript": "ontology.migrate",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/ontologies/{id}/pending-types/{ptId}/map": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/query": {
+    "typescript": "query.cypher",
+    "python": "query.cypher",
+    "go": "Query.Cypher",
+    "csharp": "Query.CypherAsync",
+    "r": "query$cypher",
+    "java": "query().cypher"
+  },
+  "POST /v1/reasoning/steps": {
+    "typescript": "reasoning.recordStep",
+    "python": "reasoning.record_step",
+    "go": "Reasoning.RecordStep",
+    "csharp": "Reasoning.RecordStepAsync",
+    "r": "reasoning$record_step",
+    "java": "reasoning().recordStep"
+  },
+  "POST /v1/reasoning/steps/search": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/reasoning/tool-calls": {
+    "typescript": "reasoning.recordToolCall",
+    "python": "reasoning.record_tool_call",
+    "go": "Reasoning.RecordToolCall",
+    "csharp": "Reasoning.RecordToolCallAsync",
+    "r": "reasoning$record_tool_call",
+    "java": "reasoning().recordToolCall"
+  },
+  "POST /v1/reasoning/traces": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/reasoning/traces/similar": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/reasoning/traces/{traceId}/complete": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/relationships": {
+    "typescript": "longTerm.addRelationship",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "longTerm().addRelationship"
+  },
+  "POST /v1/relationships/bulk": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/reviews/batch/{batchId}/reopen": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/reviews/bulk": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/reviews/clusters/resolve": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/reviews/{pairId}/decision": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/reviews/{pairId}/reopen": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/skills/generate": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/skills/review/bulk": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/skills/scan": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/skills/{id}/edit": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/skills/{id}/edit/commit": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/skills/{id}/extract-subprocedure": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/skills/{id}/publish": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/skills/{id}/review": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/skills/{id}/steps/{stepId}/repair": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/traces": {
+    "excluded": "OpenTelemetry receiver: agents send to it with an OpenTelemetry exporter."
+  },
+  "POST /v1/users/me/invitations/{invitationId}/accept": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/users/me/invitations/{invitationId}/decline": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/workspace/database/copy": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/workspace/database/copy/preflight": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/workspace/database/export": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/workspace/database/import": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/workspace/database/test": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/workspace/members": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/workspace/provision": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/workspace/reprovision": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "POST /v1/workspaces": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "PUT /v1/entities/{id}": {
+    "typescript": "longTerm.updateEntity",
+    "python": "long_term.update_entity",
+    "go": "LongTerm.UpdateEntity",
+    "csharp": "LongTerm.UpdateEntityAsync",
+    "r": "long_term$update_entity",
+    "java": "pending"
+  },
+  "PUT /v1/entities/{id}/feedback": {
+    "typescript": "longTerm.setEntityFeedback",
+    "python": "long_term.set_entity_feedback",
+    "go": "LongTerm.SetEntityFeedback",
+    "csharp": "LongTerm.SetEntityFeedbackAsync",
+    "r": "long_term$set_entity_feedback",
+    "java": "pending"
+  },
+  "PUT /v1/ontologies/{id}": {
+    "typescript": "ontology.update",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "PUT /v1/reasoning/traces/{traceId}/message": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "PUT /v1/workspace": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "PUT /v1/workspace/database": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "PUT /v1/workspace/relations": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  },
+  "PUT /v1/workspace/resolution": {
+    "typescript": "pending",
+    "python": "pending",
+    "go": "pending",
+    "csharp": "pending",
+    "r": "pending",
+    "java": "pending"
+  }
+}

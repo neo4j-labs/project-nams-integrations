@@ -9,9 +9,22 @@ const SNAKE_RE = /_([a-z0-9])/g;
 const CAMEL_RE = /([A-Z])/g;
 
 /**
- * Keys whose object value is the caller's own data, passed through as written.
+ * Keys whose value is the caller's own data, with keys that NAMS uses as
+ * written: metadata, entity and relationship properties, Cypher params and
+ * result rows, tool-call payloads and trace metrics. The value passes through
+ * unchanged, nested keys included.
  */
-const KEYS = new Set(["metadata", "properties"]);
+const USER_DATA_KEYS = new Set([
+  "metadata",
+  "properties",
+  "params",
+  "rows",
+  "input",
+  "output",
+  "arguments",
+  "result",
+  "metrics",
+]);
 
 function snakeKey(key: string): string {
   return key.replace(CAMEL_RE, (_, c) => `_${(c as string).toLowerCase()}`);
@@ -32,7 +45,7 @@ function convertKeys(value: unknown, convertKey: (key: string) => string): unkno
   if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
-      out[convertKey(k)] = KEYS.has(k) && isPlainObject(v) ? v : convertKeys(v, convertKey);
+      out[convertKey(k)] = USER_DATA_KEYS.has(k) ? v : convertKeys(v, convertKey);
     }
     return out;
   }

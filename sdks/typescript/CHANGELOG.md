@@ -22,6 +22,16 @@ appear in minor versions with a callout in this file.
   tools. Connect agents to the hosted NAMS MCP server at
   `https://memory.neo4jlabs.com/mcp` instead. `@modelcontextprotocol/sdk` and
   `zod` are no longer peer dependencies, and `examples/mcp` is removed.
+- **REST: Cypher params, query rows and tool-call payloads keep their keys.**
+  The REST transport kept the keys of `metadata` and `properties` as written
+  and changed all others. `query.cypher` sent `params: { user_id }` as
+  `{ userId }`, so a query that used `$user_id` failed, and it returned row
+  keys in snake_case, so `entityName` came back as `entity_name` while
+  `columns` still said `entityName`. Cypher params and result rows, tool-call
+  `input`, `output`, `arguments` and `result`, and trace `metrics` are now sent
+  and returned as written. A query that used the converted name (`$userId` for
+  a `user_id` param), or code that read a row by a converted key, must now use
+  the key as written. _Code:_ `transport/casing.ts`.
 
 ### Added
 

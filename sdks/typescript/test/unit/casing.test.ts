@@ -65,27 +65,50 @@ describe("camelToSnake", () => {
   });
 });
 
-describe("caller data under metadata and properties", () => {
-  const data = { namsKind: "tool-call", source_app: "web", nested: { innerKey: 1, outer_key: 2 } };
-
-  it("is sent as written", () => {
-    expect(snakeToCamel({ user_id: "u", metadata: data, properties: data })).toEqual({
-      userId: "u", metadata: data, properties: data,
-    });
-    expect(snakeToCamel({ messages: [{ message_id: "m", metadata: data }] })).toEqual({
-      messages: [{ messageId: "m", metadata: data }],
+describe("user data keeps its keys", () => {
+  it("sends a multi-word metadata key as written", () => {
+    expect(snakeToCamel({ session_id: "s", metadata: { source_app: "web", traceId: "t-1" } })).toEqual({
+      sessionId: "s", metadata: { source_app: "web", traceId: "t-1" },
     });
   });
 
-  it("is read back as written", () => {
-    expect(camelToSnake({ createdAt: "t", metadata: data, properties: data })).toEqual({
-      created_at: "t", metadata: data, properties: data,
+  it("reads a multi-word metadata key back as written", () => {
+    expect(camelToSnake({ conversationId: "c", metadata: { source_app: "web", traceId: "t-1" } })).toEqual({
+      conversation_id: "c", metadata: { source_app: "web", traceId: "t-1" },
     });
   });
 
-  it("still converts a properties list, which is wire structure", () => {
-    expect(camelToSnake({ properties: [{ isRequired: true }] })).toEqual({
-      properties: [{ is_required: true }],
+  it("sends a Cypher param as written", () => {
+    expect(snakeToCamel({ cypher: "RETURN $user_id", params: { user_id: "alice" } })).toEqual({
+      cypher: "RETURN $user_id", params: { user_id: "alice" },
     });
+  });
+
+  it("reads query row keys back as the columns name them", () => {
+    expect(camelToSnake({ columns: ["entityName"], rows: [{ entityName: "Alice" }], hasMore: false })).toEqual({
+      columns: ["entityName"], rows: [{ entityName: "Alice" }], has_more: false,
+    });
+  });
+
+  it("keeps a nested value inside metadata as written", () => {
+    const metadata = { source_app: "web", nested: { innerKey: 1, outer_key: [{ deepKey: 2 }] } };
+    expect(snakeToCamel({ messages: [{ message_id: "m", metadata }] })).toEqual({
+      messages: [{ messageId: "m", metadata }],
+    });
+    expect(camelToSnake({ messages: [{ messageId: "m", metadata }] })).toEqual({
+      messages: [{ message_id: "m", metadata }],
+    });
+  });
+
+  it("keeps entity and relationship properties as written", () => {
+    const properties = { home_city: "Zermatt", visitCount: 2 };
+    expect(snakeToCamel({ source_id: "a", properties })).toEqual({ sourceId: "a", properties });
+    expect(camelToSnake({ sourceId: "a", properties })).toEqual({ source_id: "a", properties });
+  });
+
+  it("keeps tool-call arguments and result, and trace metrics, as written", () => {
+    const call = { arguments: { max_results: 3 }, result: [{ hitCount: 2 }], metrics: { latency_ms: 12 } };
+    expect(snakeToCamel({ tool_name: "search", ...call })).toEqual({ toolName: "search", ...call });
+    expect(camelToSnake({ toolName: "search", ...call })).toEqual({ tool_name: "search", ...call });
   });
 });

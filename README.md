@@ -51,6 +51,52 @@ operations and the languages in the order above). It does not fail on
 `pending`: it writes the mapped and pending counts of each language and the
 pending operations to the job summary.
 
+## Releasing
+
+All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
+`main`. The first shared version is 0.7.0.
+
+1. Open a PR that sets the version in every package, and merge it:
+
+   ```sh
+   node .github/scripts/release-version.js set X.Y.Z
+   ```
+
+   It writes `package.json`, `package-lock.json` and `src/version.ts` of the
+   TypeScript SDK, `package.json` and `package-lock.json` of the provider,
+   with its peer range `~X.Y.0` on `@neo4j-labs/nams`, `pyproject.toml` and
+   `__init__.py` of the Python SDK, `Neo4j.Nams.csproj`, the R `DESCRIPTION`
+   and the Java `revision`. Go has no version file: its tag is its version.
+2. Tag the merged commit on `main` and push the tag:
+
+   ```sh
+   git tag -a vX.Y.Z -m "NAMS SDKs X.Y.Z" && git push origin vX.Y.Z
+   ```
+
+3. The [Release](.github/workflows/release.yml) workflow checks that the tag
+   is on `main` and that every package carries its version
+   (`release-version.js check`). It then runs the production gate,
+   [`production-gate.js`](.github/scripts/production-gate.js): it reads
+   `https://memory.neo4jlabs.com/openapi.json`, Swagger 2.0 or OpenAPI 3, and
+   fails, naming each one, when `coverage.json` maps an operation in any
+   language that production does not serve. Such an SDK method would fail for
+   every user until a NAMS release serves it. Meanwhile it builds every
+   package without secrets.
+4. Approve the `release` environment. The publish jobs then run together:
+   npm (`@neo4j-labs/nams`, then `@neo4j-labs/nams-ai-provider`, with
+   provenance), PyPI (`neo4j-nams`), NuGet (`Neo4j.Nams`), Maven Central
+   (`com.neo4jlabs:neo4j-nams`, signed by JReleaser), and the Go module tag
+   `sdks/go/vX.Y.Z`. npm, PyPI and NuGet use trusted publishing; the
+   `NPM_TOKEN` secret is only for the first publish of a name.
+5. Approve the `release` environment again for the GitHub Release `vX.Y.Z`.
+   It carries the R source package, the Java jars and POM, and `SHA256SUMS`,
+   and its notes state the NAMS version that production runs (from
+   `/v1/version`) and the NAMS commit of the pinned spec.
+6. Submit `neo4j.nams_X.Y.Z.tar.gz` from the GitHub Release to CRAN.
+
+Each publish step skips a version that its registry already has, so a run
+that failed part-way is re-run with "Re-run failed jobs".
+
 ## TCK version
 
 Conformance CI runs the TCK at the commit in [`.github/tck-ref`](.github/tck-ref).

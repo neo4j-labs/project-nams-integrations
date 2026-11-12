@@ -73,15 +73,14 @@ Requires Node.js 22+ (24+ for the eve entry point). Install the provider with
 the core SDK it calls NAMS through:
 
 ```bash
-npm install @neo4j-labs/nams-ai-provider@0.4.0 @neo4j-labs/nams@0.6.0 ai@^7 zod@^4
+npm install @neo4j-labs/nams-ai-provider @neo4j-labs/nams ai@^7 zod@^4
 ```
 
 The peer dependencies are `ai` `^7.0.0`, `zod` `^3.25.76 || ^4.1.8` and
-`@neo4j-labs/nams` `~0.6.0`. This README describes the source, which
-is ahead of the 0.4.0 release: its eve provider needs eve 0.84.0 or later. SDK
-0.5.x is not supported — 0.5.0 installs but fails against hosted NAMS: it sends
-`threshold` with every message search, which NAMS rejects with 400, and sends
-the conversation user filter as `user_id`, which NAMS ignores.
+`@neo4j-labs/nams` `~X.Y.0`, where X.Y is the provider's own minor version: the
+provider and the SDK are released together at one version, from 0.7.0 on.
+Provider releases up to 0.5.0 need the SDK under its earlier name,
+`@neo4j-labs/agent-memory`.
 Two optional peers are needed only for one feature each:
 `@ai-sdk/mcp` `^2.0.0` for [MCP tool merging](#tools-mode-with-mcp-optional),
 and `eve` `>=0.84.0` for the [eve memory provider](#eve-memory-provider).
@@ -691,7 +690,7 @@ NAMS. This source needs eve 0.84.0 or later and Node.js 24, and is tested on
 eve 0.84.0.
 
 ```bash
-npm install @neo4j-labs/nams-ai-provider@0.4.0 @neo4j-labs/nams@0.6.0
+npm install @neo4j-labs/nams-ai-provider @neo4j-labs/nams
 ```
 
 ```ts
@@ -736,8 +735,7 @@ ingestion, are shared by the whole workspace. They are recalled only with
 delete a single message, so there is no `forget` tool yet. To erase one
 scope's memory, call NAMS `DELETE /v1/memory?userId=<scope key>`.
 
-**Requires `@neo4j-labs/nams` 0.6.0 or newer.** With
-0.5.x the provider loses most of its memory against hosted NAMS: every message
+Provider 0.5.0 with `@neo4j-labs/agent-memory` 0.5.x loses most of its memory against hosted NAMS: every message
 search sends `threshold`, which NAMS rejects with 400, so recall's matching
 messages and `nams__search` come back empty; the conversation listing sends
 `user_id`, which NAMS ignores, so the provider sees only the workspace's newest

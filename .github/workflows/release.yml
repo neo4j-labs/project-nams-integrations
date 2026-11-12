@@ -1,0 +1,472 @@
+name: Release
+
+# Publishes all six SDKs at the version of a vX.Y.Z tag, then makes one GitHub
+# Release for it. The tag must be on main, and every package must already carry
+# its version (`node .github/scripts/release-version.js set X.Y.Z` in a PR).
+# Nothing is published when an SDK maps an operation that production does not
+# serve. The publish jobs run in the `release` environment, which only `v*`
+# tags may deploy to; each publish step skips a version that its registry
+# already has, so a failed run can be re-run.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GO_MODULE: github.com/neo4j-labs/project-nams-integrations/sdks/go
+
+jobs:
+  check:
+    name: Tag and versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME points to $GITHUB_SHA, which is not on main."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Check that every package carries the version of the tag
+        run: node .github/scripts/release-version.js check "$GITHUB_REF_NAME"
+
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  gate:
+    name: Production gate
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Check that production serves every mapped operation
+        run: node .github/scripts/production-gate.js
+
+  # The build jobs have no secrets and no OIDC token; the publish jobs run no
+  # build steps and publish only what the build jobs uploaded.
+  build-npm:
+    name: Build npm packages
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            sdks/typescript/package-lock.json
+            sdks/typescript/packages/vercel-ai-provider/package-lock.json
+
+      # The provider's devDependency on @neo4j-labs/nams is a file:../.. link,
+      # so the SDK is built first.
+      - name: Pack @neo4j-labs/nams
+        working-directory: sdks/typescript
+        run: |
+          npm ci
+          npm run build
+          npm pack --pack-destination "$RUNNER_TEMP/npm"
+
+      - name: Pack @neo4j-labs/nams-ai-provider
+        working-directory: sdks/typescript/packages/vercel-ai-provider
+        run: |
+          npm ci
+          npm run build
+          npm pack --pack-destination "$RUNNER_TEMP/npm"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm
+          path: ${{ runner.temp }}/npm/*.tgz
+          if-no-files-found: error
+
+  build-python:
+    name: Build Python package
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Build the sdist and wheel
+        working-directory: sdks/python
+        run: |
+          python -m pip install build
+          python -m build --outdir "$RUNNER_TEMP/dist"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
+  build-dotnet:
+    name: Build NuGet package
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0'
+
+      - name: Pack Neo4j.Nams
+        run: dotnet pack sdks/csharp/src/Neo4j.Nams/Neo4j.Nams.csproj --configuration Release --output "$RUNNER_TEMP/nuget"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget
+          path: ${{ runner.temp }}/nuget/*.nupkg
+          if-no-files-found: error
+
+  build-java:
+    name: Build Maven artifacts
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: sdks/java/**/pom.xml
+
+      - name: Stage the jars and the flattened POM
+        working-directory: sdks/java
+        run: mvn -B -ntp -Prelease -pl neo4j-nams -DskipTests deploy
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java
+          path: sdks/java/neo4j-nams/target/staging-deploy
+          if-no-files-found: error
+
+  build-r:
+    name: Build R source package
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          use-public-rspm: true
+
+      - name: Build the source tarball
+        run: |
+          mkdir -p "$RUNNER_TEMP/r"
+          cd "$RUNNER_TEMP/r"
+          R CMD build "$GITHUB_WORKSPACE/sdks/rlang/neo4j.nams"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r
+          path: ${{ runner.temp }}/r/*.tar.gz
+          if-no-files-found: error
+
+  # Every publish job needs the same jobs, so that they reach the environment
+  # together and one approval starts all of them.
+  publish-npm:
+    name: Publish to npm
+    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: release
+      url: https://www.npmjs.com/package/@neo4j-labs/nams
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+          path: npm
+
+      # npm trusted publishing needs npm 11.5.1 or later.
+      - name: Check the npm version
+        run: |
+          npm_version=$(npm --version)
+          if [ "$(printf '%s\n' 11.5.1 "$npm_version" | sort -V | head -n 1)" != 11.5.1 ]; then
+            echo "::error::npm $npm_version cannot use trusted publishing; it needs 11.5.1 or later."
+            exit 1
+          fi
+
+      # The provider has a peer dependency on the SDK, so the SDK goes first.
+      # NPM_TOKEN is only for a name that npm has no trusted publisher for yet;
+      # with a trusted publisher, npm uses the OIDC token instead.
+      - name: Publish with provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for package in nams nams-ai-provider; do
+            name="@neo4j-labs/$package"
+            if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+              echo "$name $VERSION is already on npm."
+              continue
+            fi
+            npm publish "npm/neo4j-labs-$package-$VERSION.tgz" --access public --provenance
+          done
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: release
+      url: https://pypi.org/project/neo4j-nams/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: python
+          path: dist
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
+  publish-nuget:
+    name: Publish to NuGet
+    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: release
+      url: https://www.nuget.org/packages/Neo4j.Nams
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check that NUGET_USER is set
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: |
+          if [ -z "$NUGET_USER" ]; then
+            echo "::error::Set the variable NUGET_USER to the nuget.org account of the trusted-publishing policy."
+            exit 1
+          fi
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget
+          path: nuget
+
+      - id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push Neo4j.Nams
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push 'nuget/*.nupkg' --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  publish-maven:
+    name: Publish to Maven Central
+    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: release
+      url: https://central.sonatype.com/artifact/com.neo4jlabs/neo4j-nams
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - id: published
+        name: Check whether Maven Central has the version
+        run: |
+          if curl -sfI "https://repo1.maven.org/maven2/com/neo4jlabs/neo4j-nams/$VERSION/neo4j-nams-$VERSION.pom" >/dev/null; then
+            echo "com.neo4jlabs:neo4j-nams $VERSION is already on Maven Central."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.published.outputs.published != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: steps.published.outputs.published != 'true'
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - if: steps.published.outputs.published != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: java
+          path: sdks/java/neo4j-nams/target/staging-deploy
+
+      - if: steps.published.outputs.published != 'true'
+        name: Sign and publish the staged artifacts
+        working-directory: sdks/java
+        env:
+          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.GPG_PUBLIC_KEY }}
+          JRELEASER_GPG_SECRET_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          JRELEASER_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          JRELEASER_MAVENCENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          JRELEASER_MAVENCENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: mvn -B -ntp -Prelease -pl neo4j-nams jreleaser:deploy
+
+  # Go reads a module in a subdirectory from tags prefixed with its path.
+  publish-go:
+    name: Tag the Go module
+    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: release
+      url: https://pkg.go.dev/${{ env.GO_MODULE }}
+    permissions:
+      contents: write
+    env:
+      GO_TAG: sdks/go/v${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Push the module tag
+        run: |
+          existing=$(git ls-remote origin "refs/tags/$GO_TAG" | cut -f1)
+          if [ -z "$existing" ]; then
+            git tag "$GO_TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$GO_TAG"
+          elif [ "$existing" != "$GITHUB_SHA" ]; then
+            echo "::error::$GO_TAG already points to $existing, not to $GITHUB_SHA."
+            exit 1
+          else
+            echo "$GO_TAG already points to $GITHUB_SHA."
+          fi
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: sdks/go/go.mod
+          cache: false
+
+      - name: Ask the Go module proxy for the version
+        env:
+          GOPROXY: https://proxy.golang.org
+          VERSION: ${{ needs.check.outputs.version }}
+        working-directory: ${{ runner.temp }}
+        run: go list -m "$GO_MODULE@v$VERSION"
+
+  github-release:
+    name: GitHub Release
+    needs: [check, build-java, build-r, publish-npm, publish-pypi, publish-nuget, publish-maven, publish-go]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: release
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: r
+          path: ${{ runner.temp }}/assets
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: java
+          path: ${{ runner.temp }}/java
+
+      - name: Collect the release assets
+        working-directory: ${{ runner.temp }}
+        run: |
+          cp java/com/neo4jlabs/neo4j-nams/"$VERSION"/neo4j-nams-"$VERSION"{.jar,-sources.jar,-javadoc.jar,.pom} assets/
+          cd assets
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Write the release notes
+        run: node .github/scripts/release-notes.js "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+
+      - name: Create the release
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --clobber
+            exit 0
+          fi
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$GITHUB_SHA^" 2>/dev/null || true)
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* \
+            --verify-tag \
+            --latest \
+            --title "NAMS SDKs $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --generate-notes \
+            ${previous:+--notes-start-tag "$previous"}

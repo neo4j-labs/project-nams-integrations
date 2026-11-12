@@ -133,9 +133,9 @@ write.)
 This is a source-checkout example. Its `file:../..` and
 `file:../../packages/vercel-ai-provider` dependencies require the repository
 layout. In an application (not this checkout) these are two separate npm
-installs — `@neo4j-labs/nams-ai-provider@0.4.0` (the provider `lib/handlers.ts`
-wraps the chat model in) and `@neo4j-labs/nams@0.6.0` (the SDK the
-memory rail's routes call directly). This example links both to the packages in
+installs — `@neo4j-labs/nams-ai-provider` (the provider `lib/handlers.ts`
+wraps the chat model in) and `@neo4j-labs/nams` (the SDK the
+memory rail's routes call directly), at the same version. This example links both to the packages in
 this repository instead. The memory rail's routes therefore run against the
 in-tree SDK. The provider link is a symlink, so the provider loads
 `@neo4j-labs/nams` from its own `node_modules`: the npm release it
@@ -143,7 +143,7 @@ installs as a development dependency, not the in-tree SDK. From the repository
 root:
 
 ```bash
-cd typescript
+cd sdks/typescript
 npm ci
 npm run build
 cd packages/vercel-ai-provider
@@ -152,13 +152,13 @@ npm run build
 cd ../../examples/nextjs-memory-chat
 ```
 
-Run the commands below from `typescript/examples/nextjs-memory-chat/`. Build **both
+Run the commands below from `sdks/typescript/examples/nextjs-memory-chat/`. Build **both
 packages before** installing this example; their exports point at
-`typescript/dist/` and `typescript/packages/vercel-ai-provider/dist/`, and npm
+`sdks/typescript/dist/` and `sdks/typescript/packages/vercel-ai-provider/dist/`, and npm
 does not build local `file:` dependencies on installation. For standalone
 copies, follow the [copy checklist](../README.md#copying-an-example), install
-`@neo4j-labs/nams-ai-provider@0.4.0` and `@neo4j-labs/nams@0.6.0` from
-npm instead of the `file:` links, and verify the selected artifacts supply
+`@neo4j-labs/nams-ai-provider` and `@neo4j-labs/nams` (0.7.0 or later, at the
+same version) from npm instead of the `file:` links, and verify the selected artifacts supply
 every API used here.
 
 ## Run it

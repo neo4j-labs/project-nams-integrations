@@ -4,13 +4,12 @@
 ![Status: Beta](https://img.shields.io/badge/Status-Beta-6366F1)
 ![Community Supported](https://img.shields.io/badge/Support-Community-6B7280)
 
-> **Package installation.** Install with `npm install @neo4j-labs/nams@0.6.0`
-> ([package page](https://www.npmjs.com/package/@neo4j-labs/nams)). Releases
-> before the rename were published as
+> **Package installation.** Install with `npm install @neo4j-labs/nams`
+> ([package page](https://www.npmjs.com/package/@neo4j-labs/nams)). The first
+> release under this name is 0.7.0; releases up to 0.6.0 were published as
 > [`@neo4j-labs/agent-memory`](https://www.npmjs.com/package/@neo4j-labs/agent-memory).
-> Source lives alongside the Python SDK at
-> [`neo4j-labs/agent-memory`](https://github.com/neo4j-labs/agent-memory)
-> (relocated from `neo4j-labs/agent-memory-tck`).
+> Source lives with the other NAMS SDKs in
+> [`neo4j-labs/project-nams-integrations`](https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript).
 
 > TypeScript client for the Neo4j Agent Memory Service — short-term,
 > long-term, and reasoning memory for AI agents, backed by Neo4j.
@@ -46,13 +45,13 @@
 ## 📦 Installation
 
 ```bash
-npm install @neo4j-labs/nams@0.6.0
+npm install @neo4j-labs/nams
 ```
 
 Requires Node.js 22+. This README describes the current source; changes made
-since the 0.6.0 release are listed under *Unreleased* in the
-[CHANGELOG](https://github.com/neo4j-labs/agent-memory/blob/main/typescript/CHANGELOG.md).
-The [source examples](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples)
+since the last release are listed under *Unreleased* in the
+[CHANGELOG](CHANGELOG.md).
+The [source examples](examples)
 build the SDK before installing their local `file:` dependency.
 
 ## 🚀 Quick start

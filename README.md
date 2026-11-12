@@ -163,8 +163,8 @@ its open PR.
 ## E2E tests
 
 The [E2E](.github/workflows/e2e.yml) workflow runs the e2e suite of every SDK
-against the NAMS dev environment, which the NAMS `development` branch deploys
-to. It runs on PRs and pushes to `main`, and each night on `main`, so a NAMS
+against the NAMS dev environment, which runs the latest unreleased NAMS build.
+It runs on PRs and pushes to `main`, and each night on `main`, so a NAMS
 change that breaks an SDK shows up without an SDK PR. On a PR, only the suites
 of the SDKs that the PR changes run, and all of them when it changes
 `contract/`. Each job logs the NAMS version and commit
@@ -194,7 +194,7 @@ CI. Run it by hand with `dry-run` to see what it would revoke.
 
 Each directory under `terraform/` is a root module that deploys NAMS in
 self-hosted mode (`NAMS_DEPLOYMENT=self-hosted`) in the operator's own cloud
-account. The templates need NAMS 2.2.0 or later. Each template's README and
+account. The templates need NAMS 2.3.0 or later. Each template's README and
 `docs/infrastructure.md` describe what it deploys.
 
 | Template | Runs NAMS on |

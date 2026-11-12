@@ -1,7 +1,7 @@
 # NAMS on Google Cloud: infrastructure
 
 `terraform/gcp` deploys NAMS in self-hosted mode (`NAMS_DEPLOYMENT=self-hosted`)
-into one Google Cloud project and region. It needs NAMS 2.2.0 or later.
+into one Google Cloud project and region. It needs NAMS 2.3.0 or later.
 
 Diagram: `infrastructure.drawio`.
 

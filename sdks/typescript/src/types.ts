@@ -351,6 +351,26 @@ export interface MemoryClientOptions {
   /** Request timeout in milliseconds. Default: 30000. */
   timeout?: number;
 
+  /**
+   * REST only. How many times a request is sent again after NAMS refuses it
+   * before acting (with Retry-After), or after a GET, PUT or DELETE times out
+   * or loses its connection. Default: 2. `0` turns retry off.
+   */
+  maxRetries?: number;
+
+  /**
+   * REST only. The longest Retry-After, in seconds, to wait for before
+   * sending again. A refusal asking for longer fails at once, with its
+   * `retryAfter` set. Default: 120.
+   */
+  maxRetryWait?: number;
+
+  /**
+   * REST only. Aborting it stops the client's requests in flight and its
+   * waits before a retry, and the call rejects with the signal's reason.
+   */
+  signal?: AbortSignal;
+
   /** Additional headers to include in every request. */
   headers?: Record<string, string>;
 

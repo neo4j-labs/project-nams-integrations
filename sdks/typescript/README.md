@@ -128,6 +128,9 @@ new MemoryClient({
   endpoint: "https://memory.neo4jlabs.com/v1",  // default
   apiKey: "nams_...",                            // falls back to MEMORY_API_KEY env
   timeout: 30_000,                               // ms; default 30s
+  maxRetries: 2,                                 // default 2; 0 turns retry off
+  maxRetryWait: 120,                             // seconds; default 120
+  signal: shutdown.signal,                       // an AbortSignal; aborts requests and retry waits
   headers: { "X-My-Trace": "..." },              // additional request headers
   logger: (event) => console.log(event),         // request/response/error events
 });
@@ -135,6 +138,50 @@ new MemoryClient({
 
 `connect()` is optional — the first request acts as the implicit auth
 check. Call it explicitly if you prefer fail-fast at startup.
+
+### Errors and retries
+
+A failed REST call rejects with a type for its status. Each one has
+`statusCode`, `responseBody` (the parsed body), and, apart from the auth
+errors, `code` (the NAMS error code, such as `database_busy`) and
+`retryAfter` (seconds from a `Retry-After` header given in seconds; an HTTP
+date is ignored).
+
+| Status | Type | Extends |
+| --- | --- | --- |
+| 400 | `BadRequestError` | `TransportError` |
+| 400 `invalid_limit` | `InvalidLimitError`, with the service's `max` | `BadRequestError` |
+| 401 | `AuthenticationError` | `MemoryError` |
+| 403 | `ForbiddenError` | `AuthenticationError` |
+| 409 | `ConflictError` | `TransportError` |
+| 422 | `UnprocessableEntityError` | `TransportError` |
+| 424 | `ExternalDatabaseError` | `TransportError` |
+| 429 | `RateLimitError` | `TransportError` |
+| 503 | `ServiceUnavailableError` | `TransportError` |
+| other | `TransportError` | `MemoryError` |
+
+Its message reads `<method> failed: HTTP <status>: <code>: <text>`, for
+example `list_conversations failed: HTTP 409: database_busy: the workspace
+database is busy`; the code and text are left out when the body has neither.
+`ValidationError` is the SDK's own check before a request is sent.
+
+The REST transport sends a request again, at most `maxRetries` times, in two
+cases:
+
+- NAMS refused it before acting and said when to try again: 409
+  `database_busy`, 429 `rate_limited`, or 503 `writes_paused` or
+  `user_partition_not_ready`, each with `Retry-After`. The client waits that
+  long, unless it is longer than
+  `maxRetryWait`; then the call fails at once with `retryAfter` set. This
+  applies to every method, POST included.
+- A GET, PUT or DELETE timed out or lost its connection. The client waits
+  0.5 s, then 1 s. A POST is not sent again, because NAMS may have acted on
+  it. After the last try, a timeout rejects with the `TimeoutError` from
+  `fetch` and a lost connection with `ConnectionError`.
+
+Nothing else is retried: not a 429 with another code, not a 5xx, and not a
+refusal without `Retry-After`, whatever the method. The bridge transport
+never retries.
 
 ## 🤝 Contributing
 

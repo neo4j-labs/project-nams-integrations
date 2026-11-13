@@ -130,10 +130,18 @@ export {
   MemoryError,
   ConnectionError,
   AuthenticationError,
+  ForbiddenError,
   NotFoundError,
   NotSupportedError,
   ValidationError,
   TransportError,
+  BadRequestError,
+  InvalidLimitError,
+  ConflictError,
+  UnprocessableEntityError,
+  ExternalDatabaseError,
+  RateLimitError,
+  ServiceUnavailableError,
 } from "./errors.js";
 
 // Observability

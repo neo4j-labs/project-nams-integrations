@@ -25,6 +25,8 @@ public class RestTransport : ITransport, IDisposable
     private readonly string? _apiKey;
     private readonly TokenProvider? _tokenProvider;
     private readonly HttpClient _httpClient;
+    private readonly int _maxRetries;
+    private readonly TimeSpan _maxRetryWait;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -32,9 +34,12 @@ public class RestTransport : ITransport, IDisposable
     };
 
     public RestTransport(string endpoint, string? apiKey = null, TimeSpan? timeout = null,
-        TokenProvider? tokenProvider = null, IDictionary<string, string>? headers = null)
+        TokenProvider? tokenProvider = null, IDictionary<string, string>? headers = null,
+        int maxRetries = DefaultMaxRetries, TimeSpan? maxRetryWait = null)
     {
         _endpoint = endpoint.TrimEnd('/');
+        _maxRetries = maxRetries;
+        _maxRetryWait = maxRetryWait ?? DefaultMaxRetryWait;
         _apiKey = apiKey;
         _tokenProvider = tokenProvider;
         _httpClient = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(30) };
@@ -200,10 +205,10 @@ public class RestTransport : ITransport, IDisposable
         try
         {
             using var resp = await _httpClient.SendAsync(req, ct);
-            if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized ||
-                resp.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
             {
-                throw new AuthenticationException($"Authentication failed: {(int)resp.StatusCode}");
+                var status = (int)resp.StatusCode;
+                throw AuthFailure(status, await resp.Content.ReadAsStringAsync(ct), $"Authentication failed: {status}");
             }
         }
         catch (HttpRequestException ex)
@@ -274,19 +279,65 @@ public class RestTransport : ITransport, IDisposable
         }
 
         // Body
-        HttpContent? content = null;
+        string? bodyJson = null;
         if (route.HasBody)
         {
             var body = new Dictionary<string, object?>();
             foreach (var kv in camelParams)
                 if (!consumed.Contains(kv.Key) && kv.Value != null)
                     body[kv.Key] = kv.Value;
-            var bodyJson = JsonSerializer.Serialize(body, JsonOptions);
-            content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
+            bodyJson = JsonSerializer.Serialize(body, JsonOptions);
         }
 
-        var req = new HttpRequestMessage(new HttpMethod(route.HttpMethod), $"{_endpoint}{path}{qs}");
-        if (content != null) req.Content = content;
+        var url = $"{_endpoint}{path}{qs}";
+        for (var retries = 0; ; retries++)
+        {
+            try
+            {
+                return await AttemptAsync(method, route, url, bodyJson, camelParams, ct);
+            }
+            catch (MemoryException ex) when (RetryWait(ex, route.HttpMethod, retries) is { } wait)
+            {
+                await Task.Delay(wait, ct);
+            }
+        }
+    }
+
+    internal const int DefaultMaxRetries = 2;
+    internal static readonly TimeSpan DefaultMaxRetryWait = TimeSpan.FromSeconds(120);
+
+    // Codes NAMS refuses with before it acts, by status, so a request refused
+    // with one and a Retry-After is safe to send again.
+    private static readonly Dictionary<int, string[]> Refusals = new()
+    {
+        [409] = new[] { "database_busy" },
+        [429] = new[] { "rate_limited" },
+        [503] = new[] { "writes_paused", "user_partition_not_ready" },
+    };
+
+    /// <summary>
+    /// How long to wait before sending again after <paramref name="ex"/>, or
+    /// null to give up. A refusal waits its Retry-After. A timeout or a
+    /// dropped connection may have reached NAMS, so only a GET, PUT or DELETE
+    /// is sent again, after 0.5s and then 1s.
+    /// </summary>
+    private TimeSpan? RetryWait(MemoryException ex, string httpMethod, int retries)
+    {
+        if (retries >= _maxRetries) return null;
+        if (ex is ConnectionException)
+            return httpMethod != "POST" ? TimeSpan.FromMilliseconds(500 << retries) : null;
+        if (ex is TransportException { RetryAfter: { } retryAfter, StatusCode: { } status, Code: { } code }
+            && Refusals.TryGetValue(status, out var codes) && codes.Contains(code)
+            && retryAfter <= _maxRetryWait)
+            return retryAfter;
+        return null;
+    }
+
+    private async Task<(bool, object?)> AttemptAsync(string method, Route route, string url, string? bodyJson,
+        Dictionary<string, object?> camelParams, CancellationToken ct)
+    {
+        var req = new HttpRequestMessage(new HttpMethod(route.HttpMethod), url);
+        if (bodyJson != null) req.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
         await ApplyHeadersAsync(req, route.HasBody, ct);
 
         HttpResponseMessage resp;
@@ -303,16 +354,20 @@ public class RestTransport : ITransport, IDisposable
             throw new ConnectionException($"Failed to call {req.RequestUri}", ex);
         }
 
-        if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized || resp.StatusCode == System.Net.HttpStatusCode.Forbidden)
-            throw new AuthenticationException($"Auth failed: {(int)resp.StatusCode}");
+        if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        {
+            var status = (int)resp.StatusCode;
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            throw AuthFailure(status, body, FailedMessage(method, status, ErrorBody.Parse(body)));
+        }
         if (resp.StatusCode == System.Net.HttpStatusCode.NoContent) return (true, null);
 
         var body2 = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)
         {
             var code = (int)resp.StatusCode;
-            if (code == 404) throw new NotFoundException(body2);
-            throw new TransportException($"{method} failed: HTTP {code}", code, body2);
+            if (code == 404) throw new NotFoundException(FailedMessage(method, code, ErrorBody.Parse(body2)));
+            throw RestError(method, code, body2, resp.Headers.RetryAfter?.Delta);
         }
         if (string.IsNullOrEmpty(body2)) return (true, null);
 
@@ -322,6 +377,73 @@ public class RestTransport : ITransport, IDisposable
             raw = route.Shape(raw, camelParams);
         else if (route.Shape != null) raw = route.Shape(raw, camelParams);
         return (true, raw);
+    }
+
+    private static TransportException RestError(string method, int status, string body, TimeSpan? retryAfter)
+    {
+        var error = ErrorBody.Parse(body);
+        var message = FailedMessage(method, status, error);
+        var code = error.Code;
+        return status switch
+        {
+            400 when code == "invalid_limit" => new InvalidLimitException(message, status, body)
+            {
+                Code = code,
+                RetryAfter = retryAfter,
+                Max = error.Max,
+            },
+            400 => new BadRequestException(message, status, body) { Code = code, RetryAfter = retryAfter },
+            409 => new ConflictException(message, status, body) { Code = code, RetryAfter = retryAfter },
+            422 => new UnprocessableEntityException(message, status, body) { Code = code, RetryAfter = retryAfter },
+            424 => new ExternalDatabaseException(message, status, body) { Code = code, RetryAfter = retryAfter },
+            429 => new RateLimitException(message, status, body) { Code = code, RetryAfter = retryAfter },
+            503 => new ServiceUnavailableException(message, status, body) { Code = code, RetryAfter = retryAfter },
+            _ => new TransportException(message, status, body) { Code = code, RetryAfter = retryAfter },
+        };
+    }
+
+    /// <summary>
+    /// The fields of a NAMS error body. A <c>code</c> field is the code when
+    /// there is one, with <c>error</c> as free text; otherwise <c>error</c>
+    /// is the code.
+    /// </summary>
+    private sealed record ErrorBody(string? Code, string? Said, int? Max)
+    {
+        public static ErrorBody Parse(string body)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) return new(null, null, null);
+                string? Text(string name) =>
+                    root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                int? max = root.TryGetProperty("max", out var m) && m.ValueKind == JsonValueKind.Number
+                    && m.TryGetInt32(out var n) ? n : null;
+                return new(Text("code") ?? Text("error"), Text("message") ?? Text("error"), max);
+            }
+            catch (JsonException)
+            {
+                return new(null, null, null);
+            }
+        }
+    }
+
+    private static AuthenticationException AuthFailure(int status, string body, string message) =>
+        status == 403
+            ? new ForbiddenException(message, status, body)
+            : new AuthenticationException(message, status, body);
+
+    /// <summary>
+    /// <c>&lt;method&gt; failed: HTTP &lt;status&gt;</c>, then the code and the text where present, without
+    /// repeating one.
+    /// </summary>
+    private static string FailedMessage(string method, int status, ErrorBody error)
+    {
+        var message = $"{method} failed: HTTP {status}";
+        foreach (var part in new[] { error.Code, error.Said }.Where(p => !string.IsNullOrEmpty(p)).Distinct())
+            message += $": {part}";
+        return message;
     }
 
     private async Task ApplyHeadersAsync(HttpRequestMessage req, bool hasBody, CancellationToken ct)

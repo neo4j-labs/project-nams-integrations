@@ -13,3 +13,41 @@ follows [Semantic Versioning](https://semver.org).
   `McpToolDefinition` gave an application's own LLM a copy of 12 memory tools,
   with inputs that differ from the hosted tools. Connect agents to the hosted
   NAMS MCP server at `https://memory.neo4jlabs.com/mcp` instead.
+
+### Added
+
+- **An exception type per REST failure.** A REST call throws
+  `BadRequestException` (400), `InvalidLimitException` (400 `invalid_limit`, a
+  `BadRequestException` with `Max`), `ConflictException` (409),
+  `UnprocessableEntityException` (422), `ExternalDatabaseException` (424),
+  `RateLimitException` (429) or `ServiceUnavailableException` (503), each a
+  `TransportException`, and `ForbiddenException` (403), an
+  `AuthenticationException`. A 404 still throws `NotFoundException`.
+- **`TransportException.Code` and `RetryAfter`.** `Code` is the NAMS error
+  code, read from a body's `code` field or else its `error` field. `RetryAfter`
+  is a `Retry-After` header given in seconds.
+- **`AuthenticationException.StatusCode` and `ResponseBody`.**
+- **REST retries a request NAMS refused before acting.** A 409
+  `database_busy`, a 429 `rate_limited`, or a 503 `writes_paused` or
+  `user_partition_not_ready`, with `Retry-After` is sent again after that wait,
+  POST included. A wait longer than `MaxRetryWait` (default 120 seconds) fails
+  at once with `RetryAfter` set. A 429 with another code, a 5xx, or a refusal
+  without `Retry-After` is not retried, whatever the method.
+- **REST retries a GET, PUT or DELETE that timed out or lost its
+  connection**, after 0.5s and then 1s. A POST is not, because NAMS may have
+  acted on it.
+- **`MemoryClientOptions.MaxRetries` and `MaxRetryWait`.** `MaxRetries`
+  (default 2) bounds the retries above, and 0 turns them off. Cancelling the
+  call's `CancellationToken` stops the wait before a retry.
+
+### Changed
+
+- **A REST failure's message gives the service's code and text.** It reads
+  `<method> failed: HTTP <status>: <code>: <text>`, where it ended at the
+  status before; a text equal to the code is not repeated. A 401 or 403 from a
+  call reads the same way instead of `Auth failed: <status>`, and a 404's
+  `NotFoundException` instead of the raw response body. `ConnectAsync` and the
+  bridge transport keep their messages.
+- **The `RestTransport` and `AuthenticationException` constructors take more
+  optional parameters.** Source that calls them compiles unchanged; a library
+  built against an earlier version must be rebuilt.

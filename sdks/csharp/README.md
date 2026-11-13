@@ -44,6 +44,58 @@ MemoryClient
 
 All methods are `async Task<T>` with optional `CancellationToken`. The client implements `IAsyncDisposable` for deterministic cleanup.
 
+## Errors and retries
+
+A failed REST call throws a `TransportException` subclass, an
+`AuthenticationException` for a 401 or 403, or a `NotFoundException` for a
+404. `TransportException` and `AuthenticationException` carry `StatusCode` and
+`ResponseBody`. A `TransportException` also carries `Code`, the NAMS error code
+such as `database_busy`, and `RetryAfter`, the `Retry-After` header when given
+in seconds (null when there is none, or when it is an HTTP date). Each
+message, the 404's included, reads `<method> failed: HTTP <status>: <code>:
+<text>`, leaving out the code and text when the body has neither.
+
+| Status | Throws |
+| --- | --- |
+| 400 | `BadRequestException` |
+| 400 `invalid_limit` | `InvalidLimitException`, a `BadRequestException` with `Max`, the largest limit the service accepts |
+| 401 | `AuthenticationException` |
+| 403 | `ForbiddenException`, an `AuthenticationException` |
+| 404 | `NotFoundException` |
+| 409 | `ConflictException` |
+| 422 | `UnprocessableEntityException` |
+| 424 | `ExternalDatabaseException` |
+| 429 | `RateLimitException` |
+| 503 | `ServiceUnavailableException` |
+| other | `TransportException` |
+
+The REST transport sends a request again, at most `MaxRetries` times (default
+2, `MaxRetries = 0` turns it off), in two cases:
+
+- NAMS refused it before acting and said when to try again: 409
+  `database_busy`, 429 `rate_limited`, or 503 `writes_paused` or
+  `user_partition_not_ready`, each with `Retry-After`. The client waits that
+  long, unless it is longer than `MaxRetryWait` (default 120 seconds); then the
+  call throws at once with `RetryAfter` set. This applies to every method,
+  POST included.
+- A GET, PUT or DELETE timed out or lost its connection. The client waits
+  0.5s, then 1s. A POST is not sent again, because NAMS may have acted on it.
+
+Nothing else is retried: not a 429 with another code, not a 5xx, and not a
+refusal without `Retry-After`, whatever the method. Cancelling the call's
+`CancellationToken` stops a request in flight and the wait before a retry. The
+bridge transport never retries.
+
+```csharp
+await using var client = new MemoryClient(new MemoryClientOptions
+{
+    Endpoint = "https://memory.neo4jlabs.com/v1",
+    ApiKey = "nams_...",
+    MaxRetries = 2,
+    MaxRetryWait = TimeSpan.FromSeconds(120),
+});
+```
+
 ## Building
 
 ```bash

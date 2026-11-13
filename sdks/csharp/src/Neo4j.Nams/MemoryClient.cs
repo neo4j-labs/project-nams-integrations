@@ -57,7 +57,8 @@ public class MemoryClient : IAsyncDisposable, IDisposable
 
         return mode switch
         {
-            TransportMode.Rest => new RestTransport(options.Endpoint, options.ApiKey, options.Timeout, options.TokenProvider, options.Headers),
+            TransportMode.Rest => new RestTransport(options.Endpoint, options.ApiKey, options.Timeout, options.TokenProvider, options.Headers,
+                options.MaxRetries, options.MaxRetryWait),
             _ => new BridgeTransport(options.Endpoint, options.ApiKey, options.Timeout, options.Headers),
         };
     }

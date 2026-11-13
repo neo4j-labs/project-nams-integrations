@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 from abc import ABC, abstractmethod
 from typing import Any, Awaitable, Callable
@@ -13,9 +14,17 @@ from .casing import camel_to_snake, snake_to_camel
 from .casing import _camel_key as _snake_to_camel_key  # noqa: F401
 from .errors import (
     AuthenticationError,
+    BadRequestError,
+    ConflictError,
     ConnectionError as MemoryConnectionError,
+    ExternalDatabaseError,
+    ForbiddenError,
+    InvalidLimitError,
     NotSupportedError,
+    RateLimitError,
+    ServiceUnavailableError,
     TransportError,
+    UnprocessableEntityError,
 )
 
 
@@ -289,6 +298,10 @@ _ROUTES: dict[str, _Route] = {
 }
 
 
+_DEFAULT_MAX_RETRIES = 2
+_DEFAULT_MAX_RETRY_WAIT = 120.0
+
+
 class RestTransport(Transport):
     """Hosted REST API at https://memory.neo4jlabs.com/v1."""
 
@@ -299,12 +312,16 @@ class RestTransport(Transport):
         timeout: float = 30.0,
         token_provider: TokenProvider | None = None,
         headers: dict[str, str] | None = None,
+        max_retries: int = _DEFAULT_MAX_RETRIES,
+        max_retry_wait: float = _DEFAULT_MAX_RETRY_WAIT,
     ):
         self._endpoint = endpoint.rstrip("/")
         self._api_key = api_key
         self._token_provider = token_provider
         self._headers = dict(headers or {})
         self._client = httpx.AsyncClient(timeout=timeout)
+        self._max_retries = max_retries
+        self._max_retry_wait = max_retry_wait
 
     async def connect(self) -> None:
         try:
@@ -316,7 +333,10 @@ class RestTransport(Transport):
         except httpx.RequestError as e:
             raise MemoryConnectionError(f"Failed to connect: {e}") from e
         if resp.status_code in (401, 403):
-            raise AuthenticationError(f"Authentication failed: {resp.status_code}")
+            auth_error = ForbiddenError if resp.status_code == 403 else AuthenticationError
+            raise auth_error(
+                f"Authentication failed: {resp.status_code}", resp.status_code, _safe_json(resp)
+            )
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -372,6 +392,27 @@ class RestTransport(Transport):
         if query:
             url = f"{url}?{urlencode(query)}"
 
+        retries = 0
+        while True:
+            try:
+                return await self._attempt(method, route, url, body_obj, camel)
+            except (TransportError, MemoryConnectionError) as error:
+                wait = _retry_wait(
+                    error, route.method, retries, self._max_retries, self._max_retry_wait
+                )
+                if wait is None:
+                    raise
+            await asyncio.sleep(wait)
+            retries += 1
+
+    async def _attempt(
+        self,
+        method: str,
+        route: _Route,
+        url: str,
+        body_obj: dict[str, Any] | None,
+        camel: dict[str, Any],
+    ) -> Any:
         try:
             resp = await self._client.request(
                 route.method,
@@ -383,15 +424,17 @@ class RestTransport(Transport):
             raise MemoryConnectionError(f"Request to {url} failed: {e}") from e
 
         if resp.status_code in (401, 403):
-            raise AuthenticationError(f"Authentication failed: {resp.status_code}")
+            auth_error = ForbiddenError if resp.status_code == 403 else AuthenticationError
+            body = _safe_json(resp)
+            raise auth_error(
+                _failed_message(method, resp.status_code, *_code_and_text(body)),
+                resp.status_code,
+                body,
+            )
         if resp.status_code == 204:
             return None
         if resp.status_code >= 400:
-            raise TransportError(
-                f"{method} failed: HTTP {resp.status_code}",
-                resp.status_code,
-                _safe_json(resp),
-            )
+            raise _rest_error(method, resp)
 
         if not resp.content:
             return None
@@ -414,6 +457,82 @@ class RestTransport(Transport):
             headers["Authorization"] = f"Bearer {token}"
         headers.setdefault("Content-Type", "application/json")
         return headers
+
+
+_STATUS_ERRORS: dict[int, type[TransportError]] = {
+    400: BadRequestError,
+    409: ConflictError,
+    422: UnprocessableEntityError,
+    424: ExternalDatabaseError,
+    429: RateLimitError,
+    503: ServiceUnavailableError,
+}
+
+
+# Codes NAMS refuses with before it acts, by status, so a request refused with
+# one and a Retry-After is safe to send again.
+_REFUSALS: dict[int, tuple[str, ...]] = {
+    409: ("database_busy",),
+    429: ("rate_limited",),
+    503: ("writes_paused", "user_partition_not_ready"),
+}
+
+
+def _retry_wait(
+    error: TransportError | MemoryConnectionError,
+    http_method: str,
+    retries: int,
+    max_retries: int,
+    max_retry_wait: float,
+) -> float | None:
+    """Seconds to wait before sending again after error, or None to give up.
+
+    A refusal waits its Retry-After. A timeout or a dropped connection may
+    have reached NAMS, so only a GET, PUT or DELETE is sent again, after 0.5s
+    and then 1s.
+    """
+    if retries >= max_retries:
+        return None
+    if isinstance(error, MemoryConnectionError):
+        return 0.5 * 2**retries if http_method != "POST" else None
+    if error.retry_after is None or error.code not in _REFUSALS.get(error.status_code or 0, ()):
+        return None
+    if error.retry_after > max_retry_wait:
+        return None
+    return error.retry_after
+
+
+def _code_and_text(body: Any) -> tuple[Any, Any]:
+    """The NAMS code and text of an error body: a code field wins over error, and message over error."""
+    fields = body if isinstance(body, dict) else {}
+    return fields.get("code") or fields.get("error"), fields.get("message") or fields.get("error")
+
+
+def _failed_message(method: str, status: int, code: Any, said: Any) -> str:
+    """``<method> failed: HTTP <status>``, then the code and the text where present, without repeating one."""
+    detail = "".join(f": {part}" for part in dict.fromkeys((code, said)) if part)
+    return f"{method} failed: HTTP {status}{detail}"
+
+
+def _rest_error(method: str, resp: httpx.Response) -> TransportError:
+    body = _safe_json(resp)
+    fields = body if isinstance(body, dict) else {}
+    code, said = _code_and_text(body)
+    message = _failed_message(method, resp.status_code, code, said)
+    retry_after = _retry_after_seconds(resp)
+    if resp.status_code == 400 and code == "invalid_limit":
+        return InvalidLimitError(
+            message, 400, body, code=code, retry_after=retry_after, max=fields.get("max")
+        )
+    return _STATUS_ERRORS.get(resp.status_code, TransportError)(
+        message, resp.status_code, body, code=code, retry_after=retry_after
+    )
+
+
+def _retry_after_seconds(resp: httpx.Response) -> int | None:
+    """Retry-After in seconds; an HTTP date counts as no header."""
+    value = resp.headers.get("Retry-After", "").strip()
+    return int(value) if value.isdigit() else None
 
 
 def _parse_response(resp: httpx.Response, method: str) -> Any:

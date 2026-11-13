@@ -27,7 +27,7 @@ type Client struct {
 
 // New creates a new memory Client with the given options.
 func New(opts ...Option) (*Client, error) {
-	cfg := Config{}
+	cfg := Config{MaxRetries: defaultMaxRetries, MaxRetryWait: defaultMaxRetryWait}
 	for _, o := range opts {
 		o(&cfg)
 	}

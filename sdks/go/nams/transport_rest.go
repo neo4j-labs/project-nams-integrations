@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -33,7 +35,9 @@ type restTransport struct {
 	// invalidErr holds the validation error (if any) from
 	// validateRestEndpoint so we can surface it on the first Call rather
 	// than panicking at construction time.
-	invalidErr error
+	invalidErr   error
+	maxRetries   int
+	maxRetryWait time.Duration
 }
 
 // endpointString returns the configured endpoint for use in error messages.
@@ -89,6 +93,8 @@ func newRestTransport(cfg Config, timeout time.Duration) Transport {
 		tokenProvider: cfg.TokenProvider,
 		headers:       cfg.Headers,
 		httpClient:    &http.Client{Timeout: timeout},
+		maxRetries:    cfg.MaxRetries,
+		maxRetryWait:  cfg.MaxRetryWait,
 	}
 }
 
@@ -112,7 +118,10 @@ func (t *restTransport) Connect(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
-		return &AuthenticationError{MemoryError{Message: fmt.Sprintf("auth failed: %d", resp.StatusCode)}}
+		return &AuthenticationError{
+			MemoryError: MemoryError{Message: fmt.Sprintf("auth failed: %d", resp.StatusCode)},
+			StatusCode:  resp.StatusCode,
+		}
 	}
 	if resp.StatusCode >= 500 {
 		return &ConnectionError{MemoryError{Message: fmt.Sprintf("server error: %d", resp.StatusCode)}}
@@ -367,7 +376,7 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 		}
 	}
 
-	var bodyReader io.Reader
+	var payload []byte
 	if route.hasBody {
 		body := map[string]interface{}{}
 		for k, v := range camel {
@@ -379,7 +388,7 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 		if err != nil {
 			return &MemoryError{Message: "failed to marshal body", Cause: err}
 		}
-		bodyReader = bytes.NewReader(buf)
+		payload = buf
 	}
 
 	// Build the request URL by cloning the validated base URL and only
@@ -392,6 +401,33 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 	reqURL.Path = reqURL.Path + path
 	if len(q) > 0 {
 		reqURL.RawQuery = q.Encode()
+	}
+	for retries := 0; ; retries++ {
+		err := t.attempt(ctx, method, route, reqURL, payload, camel, result)
+		wait, again := retryWait(err, route.method, retries, t.maxRetries, t.maxRetryWait)
+		if !again {
+			return err
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+		// select picks at random when both are ready, as with a zero wait.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+}
+
+// attempt sends the request once and decodes the reply into result, or returns
+// the typed failure.
+func (t *restTransport) attempt(ctx context.Context, method string, route *restRoute, reqURL url.URL, payload []byte, camel map[string]interface{}, result interface{}) error {
+	var bodyReader io.Reader
+	if payload != nil {
+		bodyReader = bytes.NewReader(payload)
 	}
 	req, err := http.NewRequestWithContext(ctx, route.method, reqURL.String(), bodyReader)
 	if err != nil {
@@ -407,9 +443,6 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == 401 || resp.StatusCode == 403 {
-		return &AuthenticationError{MemoryError{Message: fmt.Sprintf("auth failed: %d", resp.StatusCode)}}
-	}
 	if resp.StatusCode == 204 {
 		return nil
 	}
@@ -420,18 +453,22 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 	}
 
 	if resp.StatusCode >= 400 {
-		var errResp struct {
-			Error string `json:"error"`
-		}
-		if json.Unmarshal(respBody, &errResp) == nil && errResp.Error != "" {
-			return &TransportError{
-				MemoryError: MemoryError{Message: fmt.Sprintf("%s failed: %s", method, errResp.Error)},
+		fields := readErrorBody(respBody)
+		message := failedMessage(method, resp.StatusCode, fields.code, fields.said)
+		if resp.StatusCode == 401 || resp.StatusCode == 403 {
+			return &AuthenticationError{
+				MemoryError: MemoryError{Message: message},
 				StatusCode:  resp.StatusCode,
+				Body:        parseBody(respBody),
 			}
 		}
 		return &TransportError{
-			MemoryError: MemoryError{Message: fmt.Sprintf("%s failed: HTTP %d", method, resp.StatusCode)},
+			MemoryError: MemoryError{Message: message},
 			StatusCode:  resp.StatusCode,
+			Code:        fields.code,
+			Max:         wholeNumber(fields.max),
+			RetryAfter:  retryAfterSeconds(resp.Header),
+			Body:        parseBody(respBody),
 		}
 	}
 
@@ -471,7 +508,7 @@ func (t *restTransport) applyHeaders(ctx context.Context, req *http.Request, has
 	if t.tokenProvider != nil {
 		fresh, err := t.tokenProvider(ctx)
 		if err != nil {
-			return &AuthenticationError{MemoryError{Message: "token provider failed", Cause: err}}
+			return &AuthenticationError{MemoryError: MemoryError{Message: "token provider failed", Cause: err}}
 		}
 		token = fresh
 	}
@@ -479,4 +516,118 @@ func (t *restTransport) applyHeaders(ctx context.Context, req *http.Request, has
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	return nil
+}
+
+type errorBody struct {
+	code, said string
+	max        any
+}
+
+// readErrorBody reads the NAMS code and text of an error body: a code field
+// wins over error, and message over error. A body that is not JSON, or names
+// neither a code nor an error, has none.
+func readErrorBody(body []byte) errorBody {
+	var fields struct {
+		Code    string `json:"code"`
+		Error   string `json:"error"`
+		Message string `json:"message"`
+		Max     any    `json:"max"`
+	}
+	if json.Unmarshal(body, &fields) != nil || (fields.Code == "" && fields.Error == "") {
+		return errorBody{}
+	}
+	return errorBody{
+		code: firstNonEmpty(fields.Code, fields.Error),
+		said: firstNonEmpty(fields.Message, fields.Error),
+		max:  fields.Max,
+	}
+}
+
+// failedMessage reads "<method> failed: HTTP <status>", then the code and the
+// text where present, without repeating a text equal to the code.
+func failedMessage(method string, status int, code, said string) string {
+	message := fmt.Sprintf("%s failed: HTTP %d", method, status)
+	if code != "" {
+		message += ": " + code
+	}
+	if said != "" && said != code {
+		message += ": " + said
+	}
+	return message
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// wholeNumber returns v as an int when it is a JSON number, else 0.
+func wholeNumber(v any) int {
+	if f, ok := v.(float64); ok {
+		return int(f)
+	}
+	return 0
+}
+
+// retryAfterSeconds reads a Retry-After header given in seconds. An HTTP date
+// or a malformed value counts as no header.
+func retryAfterSeconds(h http.Header) *time.Duration {
+	value := strings.TrimSpace(h.Get("Retry-After"))
+	if value == "" {
+		return nil
+	}
+	seconds, err := strconv.ParseUint(value, 10, 32)
+	if err != nil {
+		return nil
+	}
+	wait := time.Duration(seconds) * time.Second
+	return &wait
+}
+
+// parseBody returns a failure's body as parsed JSON, or as text when it is not JSON.
+func parseBody(b []byte) any {
+	var parsed any
+	if json.Unmarshal(b, &parsed) == nil {
+		return parsed
+	}
+	return string(b)
+}
+
+const (
+	defaultMaxRetries   = 2
+	defaultMaxRetryWait = 120 * time.Second
+)
+
+// refusals lists the codes NAMS refuses with before it acts, by status, so a
+// request refused with one and a Retry-After is safe to send again.
+var refusals = map[int][]string{
+	409: {"database_busy"},
+	429: {"rate_limited"},
+	503: {"writes_paused", "user_partition_not_ready"},
+}
+
+// retryWait returns how long to wait before sending again after err, and
+// whether to send again at all. A refusal waits its Retry-After. A timeout or
+// a dropped connection may have reached NAMS, so only a GET, PUT or DELETE is
+// sent again, after 0.5s and then 1s.
+func retryWait(err error, httpMethod string, retries, maxRetries int, maxRetryWait time.Duration) (time.Duration, bool) {
+	if retries >= maxRetries {
+		return 0, false
+	}
+	var ce *ConnectionError
+	if errors.As(err, &ce) {
+		return 500 * time.Millisecond << retries, httpMethod != http.MethodPost
+	}
+	var te *TransportError
+	if !errors.As(err, &te) || te.RetryAfter == nil || !slices.Contains(refusals[te.StatusCode], te.Code) {
+		return 0, false
+	}
+	if *te.RetryAfter > maxRetryWait {
+		return 0, false
+	}
+	return *te.RetryAfter, true
 }

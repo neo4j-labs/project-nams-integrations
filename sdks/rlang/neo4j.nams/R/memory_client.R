@@ -25,10 +25,17 @@ MemoryClient <- R6::R6Class("MemoryClient",
     #' @param token_provider Optional function returning a fresh token (REST).
     #' @param headers Named list of additional headers.
     #' @param timeout Request timeout in seconds (default 30).
+    #' @param max_retries How many times the REST transport sends a request
+    #'   again after NAMS refuses it before acting (with Retry-After), or after
+    #'   a GET, PUT or DELETE times out or loses its connection (default 2;
+    #'   0 turns retry off).
+    #' @param max_retry_wait The longest Retry-After, in seconds, the REST
+    #'   transport waits for before sending again (default 120). A refusal
+    #'   asking for longer fails at once, with its `retry_after` set.
     initialize = function(endpoint = NULL, api_key = NULL, transport = NULL,
                           transport_mode = "auto",
                           token_provider = NULL, headers = NULL,
-                          timeout = 30) {
+                          timeout = 30, max_retries = 2L, max_retry_wait = 120) {
       if (!is.null(transport)) {
         private$transport <- transport
       } else if (!is.null(endpoint)) {
@@ -38,7 +45,8 @@ MemoryClient <- R6::R6Class("MemoryClient",
         }
         private$transport <- if (mode == "rest") {
           RestTransport$new(endpoint, api_key = api_key, timeout = timeout,
-            token_provider = token_provider, headers = headers)
+            token_provider = token_provider, headers = headers,
+            max_retries = max_retries, max_retry_wait = max_retry_wait)
         } else {
           BridgeTransport$new(endpoint, api_key = api_key, timeout = timeout,
             headers = headers)

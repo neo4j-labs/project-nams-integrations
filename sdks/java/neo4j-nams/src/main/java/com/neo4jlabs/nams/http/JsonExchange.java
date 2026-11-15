@@ -21,10 +21,25 @@ final class JsonExchange {
 
     private final HttpTransport transport;
     private final JsonCodec jsonCodec;
+    private final ServiceFailure serviceFailure;
 
     JsonExchange(HttpTransport transport, JsonCodec jsonCodec) {
+        this(transport, jsonCodec, ServiceFailure.UNTYPED);
+    }
+
+    JsonExchange(HttpTransport transport, JsonCodec jsonCodec, ServiceFailure serviceFailure) {
         this.transport = transport;
         this.jsonCodec = jsonCodec;
+        this.serviceFailure = serviceFailure;
+    }
+
+    /** Maps a non-success response to the exception its operation fails with. */
+    @FunctionalInterface
+    interface ServiceFailure {
+        ServiceFailure UNTYPED = (operation, result, excerpt) -> new MemoryServiceException(
+                operation, result.status(), result.headers(), result.contentType(), excerpt);
+
+        MemoryServiceException of(String operation, HttpResult result, String excerpt);
     }
 
     /**
@@ -55,8 +70,7 @@ final class JsonExchange {
             ClientLogging.Operation log) {
         return exchange(operation, call, log).thenApply(result -> {
             if (!result.isSuccess()) {
-                throw new MemoryServiceException(operation, result.status(), result.headers(),
-                        result.contentType(), excerpt(result.body()));
+                throw serviceFailure.of(operation, result, excerpt(result.body()));
             }
             if (wireType == null) return transform.apply(null);
             log.phase(ClientLogging.Phase.DECODE);

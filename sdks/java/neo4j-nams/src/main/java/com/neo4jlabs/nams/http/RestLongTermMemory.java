@@ -38,15 +38,16 @@ final class RestLongTermMemory implements LongTermMemory {
     /** A merge returns the canonical Entity's identity without its name or type, so that Entity is read. */
     @Override
     public CompletableFuture<Entity> addEntity(NewEntity entity) {
-        return rest.post("addEntity", "/entities", Map.of(),
+        var calls = new CancelForwarding();
+        return calls.of(calls.track(rest.post("addEntity", "/entities", Map.of(),
                 new AddEntityRequest(entity.name(), entity.type(), entity.description()), CreatedEntity.class,
-                created -> created).thenCompose(created -> {
+                created -> created)).thenCompose(created -> {
                     if (!"merged".equals(created.resolution())) {
                         return CompletableFuture.completedFuture(new RestEntity(created.id(), created.name(),
                                 created.type(), created.description(), created.createdAt(), null).entity());
                     }
                     var merged = created.merged_into() != null ? created.merged_into() : created.id();
-                    return getEntity(merged).exceptionally(failure -> {
+                    return calls.track(getEntity(merged)).exceptionally(failure -> {
                         var cause = failure instanceof CompletionException && failure.getCause() != null
                                 ? failure.getCause() : failure;
                         if (cause instanceof MemoryServiceException service && service.statusCode() == 404) {
@@ -56,7 +57,7 @@ final class RestLongTermMemory implements LongTermMemory {
                         throw failure instanceof CompletionException completion ? completion
                                 : new CompletionException(failure);
                     });
-                });
+                }));
     }
 
     @Override

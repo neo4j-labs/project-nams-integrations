@@ -8,7 +8,7 @@ import java.util.concurrent.*;
 
 final class AwaitSupport {
     private static final String ENV = "NAMS_AWAIT_TIMEOUT_SECONDS";
-    private static final Duration FALLBACK = Duration.ofSeconds(30);
+    private static final Duration FALLBACK = Duration.ofSeconds(300);
     private static final System.Logger LOGGER = System.getLogger(AwaitSupport.class.getName());
 
     private AwaitSupport() {}
@@ -57,7 +57,7 @@ final class AwaitSupport {
     static Duration resolveDefaultTimeout(String raw, System.Logger logger) {
         if (raw == null || raw.isBlank()) {
             logger.log(System.Logger.Level.INFO,
-                    ENV + " is unset or blank; using default await timeout of 30 seconds.");
+                    ENV + " is unset or blank; using default await timeout of 300 seconds.");
             return FALLBACK;
         }
         try {
@@ -67,7 +67,7 @@ final class AwaitSupport {
         } catch (IllegalArgumentException invalid) {
             logger.log(System.Logger.Level.WARNING,
                     ENV + " is invalid; expected positive whole seconds within the supported range; "
-                            + "using default await timeout of 30 seconds.");
+                            + "using default await timeout of 300 seconds.");
             return FALLBACK;
         }
     }

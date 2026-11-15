@@ -4,6 +4,9 @@ status: accepted
 
 # Bound synchronous waits without mutating futures
 
+> The 30-second fallback is raised to 300 seconds by [ADR 0030](0030-type-rest-failures-and-retry-refusals.md), so that the longest
+> default retry waits fit inside it.
+
 Synchronous consumers use the static `MemoryClient.await(future)` and `MemoryClient.await(future, Duration)` helpers, while every remote operation continues to return `CompletableFuture`. A helper can wait on a client operation or application-composed future without constructing a client or duplicating the domain surface in a synchronous facade. Its timeout measures only time spent waiting: timeout and interruption neither cancel nor complete the supplied future, retry the operation, or impose an HTTP deadline, so other consumers can still obtain its eventual result and a timed-out write may already have been applied.
 
 Waiting returns the original value, including null for a successful void operation, and unwraps only `ExecutionException` and `CompletionException` wrappers with causes. Client exceptions, other runtime exceptions, cancellation, and errors retain their original identity; checked failures become causes of `MemoryClientException`. A wait timeout or interruption also becomes a `MemoryClientException` cause, and only interruption of the actual wait restores the current thread's interrupt flag.

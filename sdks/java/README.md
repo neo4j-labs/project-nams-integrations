@@ -206,7 +206,7 @@ REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/
 
 ### Supplying and configuring http transport
 
-The library does not enforce a single HTTP client and allows supplying own's configuration (for example with a desired observability or headers set-up). The supplied client is used as configured, including its executor, proxy,  timeouts, and TLS settings. The last HTTP client setter wins. The memory client never closes injected clients or executors; their lifecycle belongs to the application. The client does not perform any automatic write retries.
+The library does not enforce a single HTTP client and allows supplying own's configuration (for example with a desired observability or headers set-up). The supplied client is used as configured, including its executor, proxy,  timeouts, and TLS settings. The last HTTP client setter wins. The memory client never closes injected clients or executors; their lifecycle belongs to the application. The client's own retries are described under [Failures and retries](#failures-and-retries); a transport adds none.
 
 #### Using a JDK Http Client
 
@@ -314,9 +314,41 @@ A transport must:
 
 Failures need no translation: an exception thrown by `send` or a failed future becomes a `MemoryClientException` that keeps the original exception as its cause. To check a transport, run it against a stub server such as WireMock and confirm that requests carry the memory headers and that non-success responses arrive as `MemoryServiceException`.
 
+## Failures and retries
+
+A non-success response fails the operation with a `MemoryServiceException`, which carries the operation, `statusCode()`, the response headers and content type, and a bounded body excerpt. Over REST, these statuses have their own subclass:
+
+| Status | Exception |
+| --- | --- |
+| 400 | `BadRequestException` |
+| 400 `invalid_limit` | `InvalidLimitException`, a `BadRequestException` whose `max()` is the largest limit the service accepts |
+| 401 | `AuthenticationException` |
+| 403 | `ForbiddenException`, an `AuthenticationException` |
+| 409 | `ConflictException` |
+| 422 | `UnprocessableEntityException` |
+| 424 | `ExternalDatabaseException` |
+| 429 | `RateLimitException` |
+| 503 | `ServiceUnavailableException` |
+
+Any other status, 404 included, stays a `MemoryServiceException`; the bridge transport uses it for every status. `code()` returns the NAMS error code, such as `database_busy`, and `retryAfter()` the `Retry-After` delay when the response gives it in seconds; an HTTP date counts as absent. A REST failure's message reads `<operation> failed: HTTP <status>: <code>: <text>`, for example `listConversations failed: HTTP 409: database_busy: the workspace database is busy`, leaving out the code and text when the body has neither; a bridge failure's reads `<operation> failed with HTTP <status>`.
+
+The REST client sends a request again, at most `maxRetries` times (default 2; `maxRetries(0)` turns it off), in two cases:
+
+- NAMS refused it before acting and said when to try again: a 409 `database_busy`, a 429 `rate_limited`, or a 503 `writes_paused` or `user_partition_not_ready`, each with `Retry-After`. The client waits that long, unless it is longer than `maxRetryWait` (default 120 seconds), in which case the operation fails at once with `retryAfter()` set. This applies to POST too.
+- A GET or DELETE failed in the transport with an I/O error or a timeout. The client waits 0.5 seconds, then 1 second. A POST is not sent again, because NAMS may have applied it.
+
+Nothing else is retried: not a 5xx, not a 429 with another code, and not a refusal without `Retry-After`. Waits hold no thread. Cancelling an operation's future stops any wait and further attempt, but does not abort an exchange already in flight. One `operation.completed` event covers every attempt.
+
+```java
+var client = MemoryClient.create(MemoryClientConfiguration.builder()
+        .maxRetries(2)
+        .maxRetryWait(Duration.ofSeconds(120))
+        .build());
+```
+
 ## Blocking helper
 
-`MemoryClient.await(future)` returns a future's value, including null for a successful void operation. `MemoryClient.await(future, Duration)` supplies a timeout for that call.`NAMS_AWAIT_TIMEOUT_SECONDS` configures the default wait in positive whole seconds. It is read once on first use of `await(future)` and defaults to 30 seconds when absent, blank, malformed, nonpositive, or too large. An explicit positive `Duration` bypasses it and supports subsecond waits.
+`MemoryClient.await(future)` returns a future's value, including null for a successful void operation. `MemoryClient.await(future, Duration)` supplies a timeout for that call.`NAMS_AWAIT_TIMEOUT_SECONDS` configures the default wait in positive whole seconds. It is read once on first use of `await(future)` and defaults to 300 seconds when absent, blank, malformed, nonpositive, or too large, so that the longest retry waits fit inside it. An explicit positive `Duration` bypasses it and supports subsecond waits.
 
 ```java
 import static com.neo4jlabs.nams.MemoryClient.await;
@@ -330,7 +362,7 @@ public final class ReadConversationMessages {
         var client = MemoryClient.create();
         var conversationId = UUID.fromString(args[0]);
 
-        // Uses NAMS_AWAIT_TIMEOUT_SECONDS, falling back to 30 seconds.
+        // Uses NAMS_AWAIT_TIMEOUT_SECONDS, falling back to 300 seconds.
         var conversation = await(client.shortTerm().getConversationMetadata(conversationId));
 
         // Overrides the default for this call and returns List<Message> directly.

@@ -7,6 +7,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
@@ -24,13 +25,17 @@ public final class MemoryClientConfiguration {
     private final String apiKey;
     private final HttpTransport httpTransport;
     private final TransportMode transportMode;
+    private final int maxRetries;
+    private final Duration maxRetryWait;
 
     private MemoryClientConfiguration(URI baseUrl, String apiKey, HttpTransport httpTransport,
-            TransportMode transportMode) {
+            TransportMode transportMode, int maxRetries, Duration maxRetryWait) {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.httpTransport = httpTransport;
         this.transportMode = transportMode;
+        this.maxRetries = maxRetries;
+        this.maxRetryWait = maxRetryWait;
     }
 
     /** Returns the service base URL: the REST root including its version path, or the bridge root. */
@@ -60,6 +65,22 @@ public final class MemoryClientConfiguration {
         return transportMode;
     }
 
+    /**
+     * Returns how many times the REST transport sends a request again after the service refused it before
+     * acting, or after a GET or DELETE failed in the transport: 2 unless configured, and 0 for no retries.
+     */
+    public int maxRetries() {
+        return maxRetries;
+    }
+
+    /**
+     * Returns the longest {@code Retry-After} the REST transport waits for before sending a refused request
+     * again: 120 seconds unless configured. A refusal asking for longer fails the operation at once.
+     */
+    public Duration maxRetryWait() {
+        return maxRetryWait;
+    }
+
     /** Returns a new builder with no explicit overrides. */
     public static Builder builder() {
         return new Builder();
@@ -68,6 +89,8 @@ public final class MemoryClientConfiguration {
     /** Fluent builder for client settings. */
     public static final class Builder {
         private String baseUrl;
+        private int maxRetries = 2;
+        private Duration maxRetryWait = Duration.ofSeconds(120);
         private String apiKey;
         private HttpTransport httpTransport;
         private TransportMode transportMode = TransportMode.AUTO;
@@ -201,6 +224,34 @@ public final class MemoryClientConfiguration {
         }
 
         /**
+         * Sets how many times the REST transport sends a request again; 0 turns retry off.
+         *
+         * @param maxRetries the most retries of one operation, default 2
+         * @return this builder
+         * @throws IllegalArgumentException if maxRetries is negative
+         */
+        public Builder maxRetries(int maxRetries) {
+            if (maxRetries < 0) throw new IllegalArgumentException("maxRetries must not be negative");
+            this.maxRetries = maxRetries;
+            return this;
+        }
+
+        /**
+         * Sets the longest {@code Retry-After} the REST transport waits for before sending again.
+         *
+         * @param maxRetryWait the longest wait, default 120 seconds
+         * @return this builder
+         * @throws NullPointerException if maxRetryWait is null
+         * @throws IllegalArgumentException if maxRetryWait is negative
+         */
+        public Builder maxRetryWait(Duration maxRetryWait) {
+            Objects.requireNonNull(maxRetryWait, "maxRetryWait");
+            if (maxRetryWait.isNegative()) throw new IllegalArgumentException("maxRetryWait must not be negative");
+            this.maxRetryWait = maxRetryWait;
+            return this;
+        }
+
+        /**
          * Resolves omitted settings from MEMORY_API_KEY and MEMORY_ENDPOINT and
          * validates them without creating a client or making a remote request.
          * An absent or blank environment base URL defaults to
@@ -246,7 +297,8 @@ public final class MemoryClientConfiguration {
             }
 
             var resolvedHttpTransport = httpTransport != null? httpTransport : HttpTransports.select(HttpClient.newHttpClient());
-            return new MemoryClientConfiguration(url, resolvedKey, resolvedHttpTransport, resolvedMode);
+            return new MemoryClientConfiguration(url, resolvedKey, resolvedHttpTransport, resolvedMode,
+                    maxRetries, maxRetryWait);
         }
 
         private static TransportMode modeFor(URI url) {

@@ -4,6 +4,7 @@ import com.neo4jlabs.nams.auth.AuthClient;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ShortTermMemory;
 import com.neo4jlabs.nams.entity.LongTermMemory;
+import com.neo4jlabs.nams.exception.ConflictException;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.MissingJsonCodecException;
@@ -47,7 +48,14 @@ import java.util.concurrent.CompletableFuture;
  * invalid success payload, and {@link MemoryClientException} for encoding
  * or transport failures.
  *
- * <p>Writes are not retried automatically. Cancelling a future does not
+ * <p>Over REST, a 400, 401, 403, 409, 422, 424, 429 or 503 fails with its own
+ * {@link MemoryServiceException} subclass, such as {@link ConflictException}.
+ * The REST client sends a request again after the service refused it before
+ * acting, with a {@code Retry-After} it is willing to wait for, and sends a GET
+ * or DELETE again after its exchange failed with an I/O error or timeout; it
+ * never sends a POST again after a failed exchange, since the write may have
+ * been applied. {@link MemoryClientConfiguration#maxRetries()} bounds this.
+ * Cancelling an operation's future stops any further attempt but does not
  * confirm transport cancellation. The {@code await} helpers bound the
  * caller's wait without cancelling or completing the supplied future.
  *
@@ -69,7 +77,7 @@ import java.util.concurrent.CompletableFuture;
  */
 public interface MemoryClient {
     /**
-     * Waits for a supplied future using NAMS_AWAIT_TIMEOUT_SECONDS, or 30 seconds.
+     * Waits for a supplied future using NAMS_AWAIT_TIMEOUT_SECONDS, or 300 seconds.
      * The environment default is resolved once on first use. Missing or invalid
      * configuration logs its fallback through System.Logger.
      *

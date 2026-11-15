@@ -5,6 +5,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
@@ -135,8 +136,14 @@ class MemoryClientLoggingTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {401, 403, 404, 429, 503})
-    void serviceFailuresRetainCallerDiagnosticsAndAwaitIdentity(int status, WireMockRuntimeInfo server) throws Exception {
+    @CsvSource({
+            "401, AuthenticationException",
+            "403, ForbiddenException",
+            "404, MemoryServiceException",
+            "429, RateLimitException",
+            "503, ServiceUnavailableException"})
+    void serviceFailuresRetainCallerDiagnosticsAndAwaitIdentity(int status, String errorType,
+            WireMockRuntimeInfo server) throws Exception {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20"))
                 .willReturn(aResponse().withStatus(status).withHeader("Content-Type", "application/json")
                         .withHeader("x-secret", "header-secret").withHeader("x-request-id", "req-http")
@@ -151,7 +158,7 @@ class MemoryClientLoggingTest {
         assertThat(service.responseBodyExcerpt()).isEqualTo("body-secret");
         assertThatThrownBy(() -> MemoryClient.await(future, Duration.ofSeconds(5))).isSameAs(failure);
         terminal(sink, "listConversations", "outcome=failure", "phase=http", "status=" + status,
-                "requestId=req-http", "errorType=MemoryServiceException");
+                "requestId=req-http", "errorType=" + errorType);
         assertThat(sink.entries()).hasSize(3);
     }
 

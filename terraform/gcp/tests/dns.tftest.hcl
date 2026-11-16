@@ -52,7 +52,7 @@ run "a_dns_zone_points_the_hostname_at_the_load_balancer" {
   }
 
   assert {
-    condition     = google_compute_managed_ssl_certificate.lb.managed[0].domains == tolist(["memory.example.com"])
+    condition     = google_compute_managed_ssl_certificate.lb[0].managed[0].domains == tolist(["memory.example.com"])
     error_message = "The certificate must be for hostname."
   }
 }

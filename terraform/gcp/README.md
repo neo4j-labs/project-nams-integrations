@@ -62,6 +62,29 @@ The other outputs are `url` (the console), `mcp_url`, and `egress_ip`, the
 source address of every outbound connection, for a Neo4j or API that filters
 by address.
 
+### Internal load balancer
+
+`load_balancer = "internal"` serves NAMS on a regional internal Application
+Load Balancer, reachable only from the VPC and networks connected to it.
+
+```hcl
+load_balancer    = "internal"
+dns_zone         = "example-com"         # public: the certificate's authorization record
+private_dns_zone = "example-com-private" # private, visible to the VPC: hostname's A record
+```
+
+A regional certificate supports only DNS authorization, so the module issues it
+through Certificate Manager and publishes the authorization CNAME in
+`dns_zone`. Without `dns_zone`, publish the `certificate_dns_record` output in
+public DNS yourself; HTTPS fails until it resolves. Without
+`private_dns_zone`, point `hostname` at `load_balancer_ip` in your own private
+DNS.
+
+The load balancer needs a proxy-only subnet in `region`, and a network allows
+one active proxy-only subnet per region. The module creates it at
+`proxy_subnet_cidr` (`10.10.2.0/23`); with an existing network that already
+has one, set `proxy_subnet_cidr = ""`.
+
 ## Identity
 
 NAMS signs users in with your OpenID Connect provider (Auth0, Okta, Entra ID,

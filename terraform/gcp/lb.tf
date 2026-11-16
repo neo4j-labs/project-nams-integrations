@@ -1,11 +1,19 @@
-resource "google_compute_global_address" "lb" {
-  name = "${var.name_prefix}-lb"
-
-  depends_on = [google_project_service.apis]
-}
-
 locals {
+  internal        = var.load_balancer == "internal"
   public_services = toset(["frontend", "auth", "api", "mcp"])
+
+  # Path rules take the longest match, so /v1/auth/* wins over /v1/*.
+  lb_routes = [
+    { service = "auth", paths = ["/v1/auth/*", "/.well-known/jwks.json"] },
+    { service = "mcp", paths = [
+      "/mcp", "/mcp/*",
+      "/.well-known/oauth-authorization-server",
+      "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/*",
+    ] },
+    { service = "api", paths = ["/v1/*", "/.well-known/skill-attest-jwks.json"] },
+  ]
+
+  lb_address = one(concat(google_compute_global_address.lb[*].address, google_compute_address.internal_lb[*].address))
 }
 
 resource "google_compute_region_network_endpoint_group" "run" {
@@ -20,8 +28,16 @@ resource "google_compute_region_network_endpoint_group" "run" {
   }
 }
 
+resource "google_compute_global_address" "lb" {
+  count = local.internal ? 0 : 1
+
+  name = "${var.name_prefix}-lb"
+
+  depends_on = [google_project_service.apis]
+}
+
 resource "google_compute_security_policy" "armor" {
-  count = var.enable_cloud_armor ? 1 : 0
+  count = var.enable_cloud_armor && !local.internal ? 1 : 0
 
   name = "${var.name_prefix}-armor"
   type = "CLOUD_ARMOR"
@@ -40,7 +56,7 @@ resource "google_compute_security_policy" "armor" {
 }
 
 resource "google_compute_backend_service" "run" {
-  for_each = local.public_services
+  for_each = local.internal ? toset([]) : local.public_services
 
   name                  = "${var.name_prefix}-${each.key}"
   load_balancing_scheme = "EXTERNAL_MANAGED"
@@ -57,6 +73,8 @@ resource "google_compute_backend_service" "run" {
 }
 
 resource "google_compute_url_map" "https" {
+  count = local.internal ? 0 : 1
+
   name            = "${var.name_prefix}-https"
   default_service = google_compute_backend_service.run["frontend"].id
 
@@ -65,31 +83,23 @@ resource "google_compute_url_map" "https" {
     path_matcher = "nams"
   }
 
-  # Path rules take the longest match, so /v1/auth/* wins over /v1/*.
   path_matcher {
     name            = "nams"
     default_service = google_compute_backend_service.run["frontend"].id
 
-    path_rule {
-      paths   = ["/v1/auth/*", "/.well-known/jwks.json"]
-      service = google_compute_backend_service.run["auth"].id
-    }
-    path_rule {
-      paths = [
-        "/mcp", "/mcp/*",
-        "/.well-known/oauth-authorization-server",
-        "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/*",
-      ]
-      service = google_compute_backend_service.run["mcp"].id
-    }
-    path_rule {
-      paths   = ["/v1/*", "/.well-known/skill-attest-jwks.json"]
-      service = google_compute_backend_service.run["api"].id
+    dynamic "path_rule" {
+      for_each = local.lb_routes
+      content {
+        paths   = path_rule.value.paths
+        service = google_compute_backend_service.run[path_rule.value.service].id
+      }
     }
   }
 }
 
 resource "google_compute_managed_ssl_certificate" "lb" {
+  count = local.internal ? 0 : 1
+
   name = "${var.name_prefix}-${substr(sha1(var.hostname), 0, 8)}"
 
   managed {
@@ -102,20 +112,26 @@ resource "google_compute_managed_ssl_certificate" "lb" {
 }
 
 resource "google_compute_target_https_proxy" "lb" {
+  count = local.internal ? 0 : 1
+
   name             = "${var.name_prefix}-https"
-  url_map          = google_compute_url_map.https.id
-  ssl_certificates = [google_compute_managed_ssl_certificate.lb.id]
+  url_map          = google_compute_url_map.https[0].id
+  ssl_certificates = [google_compute_managed_ssl_certificate.lb[0].id]
 }
 
 resource "google_compute_global_forwarding_rule" "https" {
+  count = local.internal ? 0 : 1
+
   name                  = "${var.name_prefix}-https"
   load_balancing_scheme = "EXTERNAL_MANAGED"
-  ip_address            = google_compute_global_address.lb.id
+  ip_address            = google_compute_global_address.lb[0].id
   port_range            = "443"
-  target                = google_compute_target_https_proxy.lb.id
+  target                = google_compute_target_https_proxy.lb[0].id
 }
 
 resource "google_compute_url_map" "http_redirect" {
+  count = local.internal ? 0 : 1
+
   name = "${var.name_prefix}-http-redirect"
 
   default_url_redirect {
@@ -126,14 +142,58 @@ resource "google_compute_url_map" "http_redirect" {
 }
 
 resource "google_compute_target_http_proxy" "redirect" {
+  count = local.internal ? 0 : 1
+
   name    = "${var.name_prefix}-http"
-  url_map = google_compute_url_map.http_redirect.id
+  url_map = google_compute_url_map.http_redirect[0].id
 }
 
 resource "google_compute_global_forwarding_rule" "http" {
+  count = local.internal ? 0 : 1
+
   name                  = "${var.name_prefix}-http"
   load_balancing_scheme = "EXTERNAL_MANAGED"
-  ip_address            = google_compute_global_address.lb.id
+  ip_address            = google_compute_global_address.lb[0].id
   port_range            = "80"
-  target                = google_compute_target_http_proxy.redirect.id
+  target                = google_compute_target_http_proxy.redirect[0].id
+}
+
+moved {
+  from = google_compute_global_address.lb
+  to   = google_compute_global_address.lb[0]
+}
+
+moved {
+  from = google_compute_url_map.https
+  to   = google_compute_url_map.https[0]
+}
+
+moved {
+  from = google_compute_managed_ssl_certificate.lb
+  to   = google_compute_managed_ssl_certificate.lb[0]
+}
+
+moved {
+  from = google_compute_target_https_proxy.lb
+  to   = google_compute_target_https_proxy.lb[0]
+}
+
+moved {
+  from = google_compute_global_forwarding_rule.https
+  to   = google_compute_global_forwarding_rule.https[0]
+}
+
+moved {
+  from = google_compute_url_map.http_redirect
+  to   = google_compute_url_map.http_redirect[0]
+}
+
+moved {
+  from = google_compute_target_http_proxy.redirect
+  to   = google_compute_target_http_proxy.redirect[0]
+}
+
+moved {
+  from = google_compute_global_forwarding_rule.http
+  to   = google_compute_global_forwarding_rule.http[0]
 }

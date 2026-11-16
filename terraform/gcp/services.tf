@@ -156,7 +156,7 @@ resource "google_cloud_run_v2_service" "svc" {
 
   name     = "${var.name_prefix}-${each.key}"
   location = var.region
-  ingress  = each.value.public ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  ingress  = each.value.public && !local.internal ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : "INGRESS_TRAFFIC_INTERNAL_ONLY"
   # Browsers, MCP clients and NAMS services carry no Google ID token; ingress
   # decides who can reach a service.
   invoker_iam_disabled = true

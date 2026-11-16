@@ -9,8 +9,13 @@ output "mcp_url" {
 }
 
 output "load_balancer_ip" {
-  description = "Load balancer address. Without dns_zone, point hostname's A record here."
-  value       = google_compute_global_address.lb.address
+  description = "Load balancer address, internal when load_balancer is internal. Without a zone for the A record, point hostname here."
+  value       = local.lb_address
+}
+
+output "certificate_dns_record" {
+  description = "With the internal load balancer and no dns_zone, publish this CNAME in public DNS so the certificate can be issued."
+  value       = try(google_certificate_manager_dns_authorization.internal_lb[0].dns_resource_record[0], null)
 }
 
 output "egress_ip" {

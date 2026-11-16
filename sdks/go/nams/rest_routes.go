@@ -1,0 +1,417 @@
+package nams
+
+import (
+	"net/http"
+	"slices"
+)
+
+// The REST route of each bridge method: how its params become the NAMS
+// request, and how the NAMS reply becomes the value the SDK type decodes.
+//
+// Field names are written as the pinned spec spells them, and NAMS mixes
+// camelCase and snake_case (next_cursor, refresh_token). Values are copied as
+// they are, so user data (metadata, Cypher params and rows, tool-call
+// arguments) keeps its keys.
+
+// fieldMap pairs an SDK name with a NAMS name. A request sends each SDK param
+// under its NAMS name, and a result reads each NAMS field into its SDK name,
+// the json name of the SDK type. A nest value maps an object, or each object
+// of a list, by its own fieldMap.
+type fieldMap map[string]any
+
+type nest struct {
+	name   string
+	fields fieldMap
+}
+
+func (fm fieldMap) entry(sdk string) (string, fieldMap) {
+	switch to := fm[sdk].(type) {
+	case nest:
+		return to.name, to.fields
+	default:
+		return to.(string), nil
+	}
+}
+
+func eachObject(value any, mapOne func(map[string]any) map[string]any) any {
+	switch v := value.(type) {
+	case map[string]any:
+		return mapOne(v)
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			if m, ok := item.(map[string]any); ok {
+				out[i] = mapOne(m)
+			} else {
+				out[i] = item
+			}
+		}
+		return out
+	default:
+		return value
+	}
+}
+
+// send returns the NAMS fields for params; an absent or nil param is left out.
+func send(params map[string]any, fields fieldMap) map[string]any {
+	out := map[string]any{}
+	for sdk := range fields {
+		v, ok := params[sdk]
+		if !ok || v == nil {
+			continue
+		}
+		name, nested := fields.entry(sdk)
+		if nested != nil {
+			v = eachObject(v, func(m map[string]any) map[string]any { return send(m, nested) })
+		}
+		out[name] = v
+	}
+	return out
+}
+
+// read returns the SDK fields of a NAMS object; a field NAMS left out is left
+// out.
+func read(raw map[string]any, fields fieldMap) map[string]any {
+	out := map[string]any{}
+	for sdk := range fields {
+		name, nested := fields.entry(sdk)
+		v, ok := raw[name]
+		if !ok {
+			continue
+		}
+		if nested != nil {
+			v = eachObject(v, func(m map[string]any) map[string]any { return read(m, nested) })
+		}
+		out[sdk] = v
+	}
+	return out
+}
+
+// object reads a NAMS object by fields.
+func object(fields fieldMap) func(any, map[string]any) any {
+	return func(raw any, _ map[string]any) any {
+		if m, ok := raw.(map[string]any); ok {
+			return read(m, fields)
+		}
+		return raw
+	}
+}
+
+// listOf reads the list under key of a NAMS envelope, each item by fields.
+func listOf(key string, fields fieldMap) func(any, map[string]any) any {
+	return func(raw any, _ map[string]any) any {
+		m, _ := raw.(map[string]any)
+		items, _ := m[key].([]any)
+		return eachObject(items, func(item map[string]any) map[string]any { return read(item, fields) })
+	}
+}
+
+// merge returns a fieldMap with the entries of all maps.
+func merge(maps ...fieldMap) fieldMap {
+	out := fieldMap{}
+	for _, m := range maps {
+		for k, v := range m {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+type restRoute struct {
+	method string
+	// path below /v1, with the placeholders the spec names.
+	path string
+	// pathParams names the SDK param that fills each placeholder.
+	pathParams fieldMap
+	query      fieldMap
+	// body is nil for a route that sends no body.
+	body fieldMap
+	// result builds the value the SDK type decodes; nil keeps the NAMS body
+	// as it is.
+	result func(raw any, params map[string]any) any
+}
+
+var (
+	noopRoute        = &restRoute{}
+	unsupportedRoute = &restRoute{method: "UNSUPPORTED"}
+)
+
+// Results.
+var (
+	// NAMS names the message time createdAt.
+	messageFields = fieldMap{
+		"id":              "id",
+		"conversation_id": "conversationId",
+		"role":            "role",
+		"content":         "content",
+		"metadata":        "metadata",
+		"timestamp":       "timestamp",
+	}
+	conversationFields = fieldMap{
+		"id":           "id",
+		"user_id":      "userId",
+		"workspace_id": "workspaceId",
+		"title":        "title",
+		"metadata":     "metadata",
+		"created_at":   "createdAt",
+		"updated_at":   "updatedAt",
+	}
+	sessionFields = fieldMap{
+		"session_id":    "id",
+		"message_count": "messageCount",
+		"created_at":    "createdAt",
+		"updated_at":    "updatedAt",
+	}
+	// NAMS sends no window; it names the source messages in sourceMsgIds.
+	observationFields = fieldMap{
+		"id":              "id",
+		"conversation_id": "conversationId",
+		"content":         "content",
+		"window_start":    "windowStart",
+		"window_end":      "windowEnd",
+		"created_at":      "createdAt",
+	}
+	reflectionFields = fieldMap{
+		"id":              "id",
+		"conversation_id": "conversationId",
+		"content":         "content",
+		"created_at":      "createdAt",
+	}
+	// NAMS names the relationship type relationshipType.
+	relationshipRefFields = fieldMap{
+		"id":          "id",
+		"type":        "type",
+		"target_id":   "targetId",
+		"target_name": "targetName",
+	}
+	entityFields = fieldMap{
+		"id":            "id",
+		"name":          "name",
+		"type":          "type",
+		"description":   "description",
+		"confidence":    "confidence",
+		"source_stage":  "sourceStage",
+		"created_at":    "createdAt",
+		"updated_at":    "updatedAt",
+		"relationships": nest{"relationships", relationshipRefFields},
+	}
+	// NAMS names the mention time createdAt.
+	mentionFields = fieldMap{
+		"conversation_id": "conversationId",
+		"message_id":      "messageId",
+		"content":         "content",
+		"timestamp":       "timestamp",
+	}
+	// NAMS names the endpoints sourceId and targetId.
+	graphEdgeFields = fieldMap{"id": "id", "source": "source", "target": "target", "type": "type"}
+	stepFields      = fieldMap{
+		"id":              "id",
+		"conversation_id": "conversationId",
+		"reasoning":       "reasoning",
+		"action_taken":    "actionTaken",
+		"result":          "result",
+		"created_at":      "createdAt",
+	}
+	toolCallFields = fieldMap{
+		"id":          "id",
+		"tool_name":   "toolName",
+		"status":      "status",
+		"duration_ms": "durationMs",
+		"error":       "error",
+	}
+	apiKeyFields = fieldMap{
+		"id":           "id",
+		"label":        "label",
+		"scopes":       "scopes",
+		"workspace_id": "workspaceId",
+		"created_at":   "createdAt",
+		"expires_at":   "expiresAt",
+		"key":          "key",
+	}
+	namedEntityFields = fieldMap{"id": "id", "name": "name", "type": "type"}
+)
+
+// conversationMessages reads a page of messages into a conversation. The
+// service lists newest first; the bridge contract is insertion order.
+func conversationMessages(raw any, p map[string]any) any {
+	messages, _ := listOf("messages", messageFields)(raw, p).([]any)
+	slices.Reverse(messages)
+	return map[string]any{"id": p["session_id"], "session_id": p["session_id"], "messages": messages}
+}
+
+var restRoutes = map[string]*restRoute{
+	"setup":    noopRoute,
+	"teardown": noopRoute,
+	// NAMS has no workspace-wide delete.
+	"clear_all_data": noopRoute,
+
+	// Short-term: the bridge's session id is the conversation id.
+	"add_message": {method: http.MethodPost, path: "/conversations/{id}/messages",
+		pathParams: fieldMap{"session_id": "id"},
+		body:       fieldMap{"role": "role", "content": "content", "metadata": "metadata"},
+		result:     object(messageFields)},
+	"get_conversation": {method: http.MethodGet, path: "/conversations/{id}/messages",
+		pathParams: fieldMap{"session_id": "id"},
+		query:      fieldMap{"limit": "limit"},
+		result:     conversationMessages},
+	"list_sessions": {method: http.MethodGet, path: "/conversations",
+		query:  fieldMap{"limit": "limit"},
+		result: listOf("conversations", sessionFields)},
+	"search_messages": {method: http.MethodPost, path: "/conversations/{id}/search",
+		pathParams: fieldMap{"session_id": "id"},
+		// NAMS declares no threshold.
+		body:   fieldMap{"query": "query", "limit": "limit", "threshold": "threshold"},
+		result: listOf("messages", messageFields)},
+	"clear_session": {method: http.MethodDelete, path: "/conversations/{id}",
+		pathParams: fieldMap{"session_id": "id"}},
+	"delete_message": unsupportedRoute,
+
+	// Long-term
+	"add_entity": {method: http.MethodPost, path: "/entities",
+		// NAMS declares no entityType.
+		body:   fieldMap{"name": "name", "entity_type": "entityType", "type": "type", "description": "description"},
+		result: object(entityFields)},
+	"search_entities": {method: http.MethodPost, path: "/entities/search",
+		body:   fieldMap{"query": "query", "limit": "limit"},
+		result: listOf("entities", entityFields)},
+	"add_preference":           unsupportedRoute,
+	"add_fact":                 unsupportedRoute,
+	"search_preferences":       unsupportedRoute,
+	"get_entity_by_name":       unsupportedRoute,
+	"get_related_entities":     unsupportedRoute,
+	"add_relationship":         unsupportedRoute,
+	"merge_duplicate_entities": unsupportedRoute,
+
+	// Reasoning
+	"start_trace": unsupportedRoute,
+	"add_step":    unsupportedRoute,
+	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
+		// NAMS declares no arguments or result; it requires input.
+		body: fieldMap{
+			"step_id":     "stepId",
+			"tool_name":   "toolName",
+			"arguments":   "arguments",
+			"result":      "result",
+			"status":      "status",
+			"duration_ms": "durationMs",
+			"error":       "error",
+		},
+		result: object(toolCallFields)},
+	"complete_trace":       unsupportedRoute,
+	"get_trace_with_steps": unsupportedRoute,
+	"list_traces":          unsupportedRoute,
+	"get_tool_stats":       unsupportedRoute,
+	"get_similar_traces":   unsupportedRoute,
+
+	// ---- Hosted-native routes -------------------------------------------
+	"create_conversation": {method: http.MethodPost, path: "/conversations",
+		body:   fieldMap{"user_id": "userId", "metadata": "metadata"},
+		result: object(conversationFields)},
+	"list_conversations": {method: http.MethodGet, path: "/conversations",
+		query:  fieldMap{"limit": "limit"},
+		result: listOf("conversations", conversationFields)},
+	"get_conversation_metadata": {method: http.MethodGet, path: "/conversations/{id}",
+		pathParams: fieldMap{"conversation_id": "id"},
+		result:     object(conversationFields)},
+	"delete_conversation": {method: http.MethodDelete, path: "/conversations/{id}",
+		pathParams: fieldMap{"conversation_id": "id"}},
+	"get_context": {method: http.MethodGet, path: "/conversations/{id}/context",
+		pathParams: fieldMap{"conversation_id": "id"},
+		result: object(fieldMap{
+			"reflections":     nest{"reflections", reflectionFields},
+			"observations":    nest{"observations", observationFields},
+			"recent_messages": nest{"recentMessages", messageFields},
+		})},
+	"bulk_add_messages": {method: http.MethodPost, path: "/conversations/{id}/messages/bulk",
+		pathParams: fieldMap{"conversation_id": "id"},
+		// Each BulkMessageInput names its NAMS fields in its json tags.
+		body:   fieldMap{"messages": "messages"},
+		result: listOf("messages", messageFields)},
+	"get_observations": {method: http.MethodGet, path: "/conversations/{id}/observations",
+		pathParams: fieldMap{"conversation_id": "id"},
+		query:      fieldMap{"limit": "limit"},
+		result:     listOf("observations", observationFields)},
+	"get_reflections": {method: http.MethodGet, path: "/conversations/{id}/reflections",
+		pathParams: fieldMap{"conversation_id": "id"},
+		result:     listOf("reflections", reflectionFields)},
+	"list_entities": {method: http.MethodGet, path: "/entities",
+		query:  fieldMap{"type": "type", "limit": "limit"},
+		result: listOf("entities", entityFields)},
+	"get_entity": {method: http.MethodGet, path: "/entities/{id}",
+		pathParams: fieldMap{"entity_id": "id"},
+		result:     object(entityFields)},
+	// NAMS answers {status}, so UpdateEntity reads the entity back.
+	"update_entity": {method: http.MethodPut, path: "/entities/{id}",
+		pathParams: fieldMap{"entity_id": "id"},
+		body:       fieldMap{"name": "name", "description": "description"}},
+	"delete_entity": {method: http.MethodDelete, path: "/entities/{id}",
+		pathParams: fieldMap{"entity_id": "id"}},
+	"set_entity_feedback": {method: http.MethodPut, path: "/entities/{id}/feedback",
+		pathParams: fieldMap{"entity_id": "id"},
+		body:       fieldMap{"user_score": "userScore", "confirmed": "confirmed"},
+		result:     object(fieldMap{"id": "id", "updated": "updated"})},
+	"get_entity_history": {method: http.MethodGet, path: "/entities/{id}/history",
+		pathParams: fieldMap{"entity_id": "id"},
+		result:     object(fieldMap{"entity_id": "entityId", "mentions": nest{"mentions", mentionFields}})},
+	"merge_entities": {method: http.MethodPost, path: "/entities/{id}/merge",
+		pathParams: fieldMap{"source_id": "id"},
+		body:       fieldMap{"target_id": "targetId"},
+		result:     object(fieldMap{"source_id": "sourceId", "target_id": "targetId", "status": "status"})},
+	"get_entity_graph": {method: http.MethodGet, path: "/entities/graph",
+		result: object(fieldMap{
+			"nodes": nest{"nodes", namedEntityFields},
+			"edges": nest{"edges", graphEdgeFields},
+		})},
+	"explain_step": {method: http.MethodGet, path: "/reasoning/explain/{stepId}",
+		pathParams: fieldMap{"step_id": "stepId"},
+		result: object(merge(stepFields, fieldMap{
+			"tool_calls":          nest{"toolCalls", toolCallFields},
+			"influenced_entities": nest{"influencedEntities", namedEntityFields},
+		}))},
+	"get_trace_by_conversation": {method: http.MethodGet, path: "/reasoning/trace/{conversationId}",
+		pathParams: fieldMap{"conversation_id": "conversationId"},
+		result: object(fieldMap{
+			"conversation_id": "conversationId",
+			"steps":           nest{"steps", stepFields},
+			"tool_calls":      nest{"toolCalls", toolCallFields},
+		})},
+	"get_entity_provenance": {method: http.MethodGet, path: "/reasoning/provenance/{entityId}",
+		pathParams: fieldMap{"entity_id": "entityId"},
+		result:     object(fieldMap{"entity_id": "entityId", "steps": nest{"steps", stepFields}})},
+	"record_step": {method: http.MethodPost, path: "/reasoning/steps",
+		body: fieldMap{
+			"conversation_id": "conversationId",
+			"reasoning":       "reasoning",
+			"action_taken":    "actionTaken",
+			"result":          "result",
+		},
+		result: object(stepFields)},
+	"list_steps": {method: http.MethodGet, path: "/reasoning/steps",
+		query:  fieldMap{"conversation_id": "conversation_id"},
+		result: listOf("steps", stepFields)},
+	"cypher_query": {method: http.MethodPost, path: "/query",
+		body:   fieldMap{"cypher": "cypher", "params": "params"},
+		result: object(fieldMap{"columns": "columns", "rows": "rows", "stats": "stats"})},
+
+	// Auth
+	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys",
+		query:  fieldMap{"workspace_id": "workspace_id"},
+		result: listOf("keys", apiKeyFields)},
+	"create_api_key": {method: http.MethodPost, path: "/auth/api-keys",
+		body:   fieldMap{"label": "label", "scopes": "scopes", "workspace_id": "workspaceId"},
+		result: object(apiKeyFields)},
+	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}",
+		pathParams: fieldMap{"key_id": "id"}},
+	"reveal_api_key": {method: http.MethodGet, path: "/auth/api-keys/{id}/reveal",
+		pathParams: fieldMap{"key_id": "id"},
+		query:      fieldMap{"workspace_id": "workspace_id"},
+		result:     object(apiKeyFields)},
+	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh",
+		// NAMS reads refresh_token and answers with token.
+		body: fieldMap{"refresh_token": "refreshToken"},
+		result: object(fieldMap{
+			"access_token":  "accessToken",
+			"refresh_token": "refresh_token",
+			"expires_in":    "expiresIn",
+		})},
+}

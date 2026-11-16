@@ -77,7 +77,6 @@ var contractCases = map[string]contractCase{
 			expectEqual(t, "message", []interface{}{m.ID, m.Role, m.ConversationID}, []interface{}{cMsg1, RoleUser, cConv})
 			expectEqual(t, "metadata", m.Metadata, returnedMetadata)
 		},
-		gap: "F7",
 	},
 	"ShortTerm.GetConversation": {
 		call: func(ctx context.Context, c *Client) (interface{}, error) {
@@ -92,7 +91,7 @@ var contractCases = map[string]contractCase{
 			expectEqual(t, "timestamp", at(conv.Messages[0].Timestamp), cT1)
 			expectEqual(t, "metadata", conv.Messages[0].Metadata, returnedMetadata)
 		},
-		gap: "B7, F7",
+		gap: "B7",
 	},
 	"ShortTerm.SearchMessages": {
 		call: func(ctx context.Context, c *Client) (interface{}, error) {
@@ -103,7 +102,6 @@ var contractCases = map[string]contractCase{
 			expectEqual(t, "id", m.ID, cMsg1)
 			expectEqual(t, "metadata", m.Metadata, returnedMetadata)
 		},
-		gap: "F7",
 	},
 	"ShortTerm.CreateConversation": {
 		call: func(ctx context.Context, c *Client) (interface{}, error) {
@@ -117,7 +115,6 @@ var contractCases = map[string]contractCase{
 			expectEqual(t, "conversation", []string{conv.ID, conv.UserID, conv.WorkspaceID}, []string{cConv, "alice", cWS})
 			expectEqual(t, "metadata", conv.Metadata, returnedMetadata)
 		},
-		gap: "F7",
 	},
 	"ShortTerm.ListConversations": {
 		call: func(ctx context.Context, c *Client) (interface{}, error) {
@@ -128,7 +125,6 @@ var contractCases = map[string]contractCase{
 			expectEqual(t, "conversation", []string{conv.ID, conv.UserID, conv.Title}, []string{cConv, "alice", "Trip to Zermatt"})
 			expectEqual(t, "metadata", conv.Metadata, returnedMetadata)
 		},
-		gap: "F7",
 	},
 	"ShortTerm.GetConversationMetadata": {
 		call: func(ctx context.Context, c *Client) (interface{}, error) {
@@ -139,7 +135,6 @@ var contractCases = map[string]contractCase{
 			expectEqual(t, "conversation", []string{conv.ID, conv.UserID, conv.WorkspaceID, at(conv.CreatedAt)}, []string{cConv, "alice", cWS, cT1})
 			expectEqual(t, "metadata", conv.Metadata, returnedMetadata)
 		},
-		gap: "F7",
 	},
 	"ShortTerm.DeleteConversation": {
 		call: func(ctx context.Context, c *Client) (interface{}, error) {
@@ -174,7 +169,6 @@ var contractCases = map[string]contractCase{
 			expectEqual(t, "ids", []string{messages[0].ID, messages[1].ID}, []string{cMsg1, cMsg2})
 			expectEqual(t, "metadata", messages[0].Metadata, returnedMetadata)
 		},
-		gap: "F7",
 	},
 	"ShortTerm.GetObservations": {
 		call: func(ctx context.Context, c *Client) (interface{}, error) {
@@ -365,7 +359,6 @@ var contractCases = map[string]contractCase{
 			expectEqual(t, "columns", res.Columns, []string{"entityName"})
 			expectEqual(t, "row", res.Rows[0], map[string]interface{}{"entityName": "Alice"})
 		},
-		gap: "F7",
 	},
 
 	// Auth

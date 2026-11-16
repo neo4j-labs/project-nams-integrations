@@ -19,6 +19,16 @@ follows [Semantic Versioning](https://semver.org).
   literal that builds it without field names, such as
   `AuthenticationError{MemoryError{...}}`, no longer compiles; name the field:
   `AuthenticationError{MemoryError: MemoryError{...}}`.
+- **REST: user data keeps its keys in both directions.** The REST transport
+  maps the fields of each operation by the names in the pinned spec, and no
+  longer converts every key between snake_case and camelCase. Conversation
+  and message metadata, Cypher `Params`, and tool-call arguments and result
+  are sent as written, so a metadata key `source_app` is stored as
+  `source_app` and a query that uses `$user_id` gets its parameter. Metadata
+  and Cypher `Rows` come back as stored, so a key `traceId` reads back as
+  `traceId`, not `trace_id`. Metadata that an earlier version stored with a
+  multi-word key was stored in camelCase (`sourceApp`), and now reads back
+  that way. Cypher `Stats` come back as NAMS sends them.
 
 ### Added
 

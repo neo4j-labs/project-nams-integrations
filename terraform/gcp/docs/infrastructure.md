@@ -57,8 +57,10 @@ Every service:
 
 - has the invoker IAM check off, so callers need no Google ID token and the
   ingress setting decides who reaches it. A project that enforces the
-  organization policy `constraints/run.managed.requireInvokerIam` refuses the
-  apply;
+  organization policy `constraints/run.managed.requireInvokerIam` refuses that
+  setting, so the plan reads the project's effective policy and fails when it
+  is enforced or cannot be read. The access token used for the read is stored
+  in state. `check_invoker_iam_policy = false` skips it;
 - has CPU always allocated and startup CPU boost on;
 - reaches the other services at their `run.app` URLs, which the template writes
   into `NAMS_AUTH_URL`, `NAMS_TENANTS_URL`, `NAMS_API_URL`,
@@ -296,6 +298,7 @@ with `TELEMETRY_REGION` set to `region`.
 | `telemetry_enabled` | daily heartbeat |
 | `alert_email` | alert notification address; empty creates no alerting |
 | `deletion_protection` | destroy protection for Cloud Run and Memorystore; default `true` |
+| `check_invoker_iam_policy` | read the effective `run.managed.requireInvokerIam` policy at plan time; default `true` |
 | `secret_version` | raise to write new secret versions |
 
 `ops_db_password`, `oidc_client_secret` and `openai_api_key` are ephemeral

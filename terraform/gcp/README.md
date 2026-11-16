@@ -18,6 +18,11 @@ containers. It needs NAMS 2.3.0 or later.
   [Identity](#identity)).
 - A DNS name for NAMS. With a Cloud DNS zone for it in the project, the module
   creates the record.
+- The Org Policy API (`orgpolicy.googleapis.com`) enabled, and
+  `orgpolicy.policies.get` on the project. The plan reads the project's
+  effective `constraints/run.managed.requireInvokerIam` policy and stops if the
+  project enforces it, because every NAMS service turns the invoker check off.
+  `check_invoker_iam_policy = false` skips the read.
 
 ## Apply
 

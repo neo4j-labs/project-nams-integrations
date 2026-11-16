@@ -236,6 +236,7 @@ resource "google_cloud_run_v2_service" "svc" {
     google_secret_manager_secret_version.wo,
     google_secret_manager_secret_version.redis_url,
     google_compute_router_nat.nat,
+    data.http.invoker_iam_policy,
   ]
 }
 

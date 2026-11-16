@@ -250,6 +250,12 @@ variable "deletion_protection" {
   default     = true
 }
 
+variable "check_invoker_iam_policy" {
+  description = "Fail the plan when the project enforces constraints/run.managed.requireInvokerIam, or when the policy cannot be read. Reading it needs the Org Policy API (orgpolicy.googleapis.com) and orgpolicy.policies.get."
+  type        = bool
+  default     = true
+}
+
 variable "secret_version" {
   description = "Increase to rewrite the generated keys and supplied secrets in Secret Manager. The credential encryption key is written once."
   type        = number

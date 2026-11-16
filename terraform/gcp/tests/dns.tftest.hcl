@@ -31,6 +31,8 @@ variables {
   oidc_issuer        = "https://accounts.google.com"
   oidc_client_id     = "client"
   oidc_client_secret = "unused"
+
+  check_invoker_iam_policy = false
 }
 
 run "a_dns_zone_points_the_hostname_at_the_load_balancer" {

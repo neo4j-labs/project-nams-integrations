@@ -11,7 +11,7 @@ namespace Neo4j.Nams.Tests.Integration;
 
 /// <summary>
 /// Integration tests — RestTransport against a stub HttpMessageHandler.
-/// Validates URL assembly, headers, body camelCasing, and response parsing.
+/// Validates URL assembly, headers, the NAMS field names of a body, and response parsing.
 /// </summary>
 [Trait("Category", "Integration")]
 public class RestTransportTests

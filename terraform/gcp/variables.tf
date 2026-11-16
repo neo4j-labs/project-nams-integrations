@@ -30,9 +30,42 @@ variable "hostname" {
 }
 
 variable "dns_zone" {
-  description = "Cloud DNS managed zone in project_id that holds hostname. Set: the module creates the A record. Empty: point hostname at the load_balancer_ip output."
+  description = "Public Cloud DNS managed zone in project_id that holds hostname. With the external load balancer the module creates the A record there; with the internal one, the certificate's DNS authorization record. Empty: create those records yourself from the load_balancer_ip and certificate_dns_record outputs."
   type        = string
   default     = ""
+}
+
+variable "load_balancer" {
+  description = "external: a global internet-facing load balancer. internal: a regional load balancer reachable only from the VPC and networks connected to it."
+  type        = string
+  default     = "external"
+
+  validation {
+    condition     = contains(["external", "internal"], var.load_balancer)
+    error_message = "load_balancer must be external or internal."
+  }
+}
+
+variable "private_dns_zone" {
+  description = "Private Cloud DNS managed zone in project_id in which to create the A record for hostname, pointing at the internal load balancer."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.private_dns_zone == "" || var.load_balancer == "internal"
+    error_message = "private_dns_zone needs load_balancer = \"internal\"."
+  }
+}
+
+variable "proxy_subnet_cidr" {
+  description = "Range of the proxy-only subnet the internal load balancer needs. A network allows one active proxy-only subnet per region: set \"\" when the network already has one in region."
+  type        = string
+  default     = "10.10.2.0/23"
+
+  validation {
+    condition     = var.proxy_subnet_cidr == "" || can(cidrhost(var.proxy_subnet_cidr, 0))
+    error_message = "proxy_subnet_cidr must be an IPv4 CIDR range or empty."
+  }
 }
 
 variable "image_repository" {
@@ -246,6 +279,12 @@ variable "alert_email" {
 
 variable "deletion_protection" {
   description = "Protect Cloud Run services and Memorystore from terraform destroy."
+  type        = bool
+  default     = true
+}
+
+variable "check_invoker_iam_policy" {
+  description = "Fail the plan when the project enforces constraints/run.managed.requireInvokerIam, or when the policy cannot be read. Reading it needs the Org Policy API (orgpolicy.googleapis.com) and orgpolicy.policies.get."
   type        = bool
   default     = true
 }

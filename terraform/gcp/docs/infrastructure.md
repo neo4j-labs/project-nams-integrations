@@ -9,11 +9,11 @@ Diagram: `infrastructure.drawio`.
 
 | Layer | Resources |
 |---|---|
-| APIs | Vertex AI, Compute Engine, Cloud Logging, Memorystore, Cloud Monitoring, Network Connectivity, Cloud Run, Secret Manager, Service Consumer Management. They stay enabled after `terraform destroy`. |
-| Network | A VPC with one regional subnet (`create_vpc`), or an existing VPC and subnet. A Cloud Router and Cloud NAT with a reserved static IP. |
+| APIs | Vertex AI, Compute Engine, Cloud Logging, Memorystore, Cloud Monitoring, Network Connectivity, Cloud Run, Secret Manager, Service Consumer Management, and Certificate Manager with the internal load balancer. They stay enabled after `terraform destroy`. |
+| Network | A VPC with one regional subnet (`create_vpc`), or an existing VPC and subnet. A Cloud Router and Cloud NAT with a reserved static IP. A proxy-only subnet with the internal load balancer. |
 | Compute | Six Cloud Run services and one Cloud Run worker pool, each with its own service account. |
-| Ingress | A global external Application Load Balancer with serverless NEGs, a Google-managed certificate and an HTTP-to-HTTPS redirect. An optional Cloud Armor policy. |
-| DNS | An A record for `hostname` in an existing Cloud DNS zone (`dns_zone`), or none. |
+| Ingress | A global external Application Load Balancer with serverless NEGs, a Google-managed certificate and an HTTP-to-HTTPS redirect, or (`load_balancer = "internal"`) a regional internal Application Load Balancer with a Certificate Manager certificate. An optional Cloud Armor policy. |
+| DNS | An A record for `hostname` in an existing Cloud DNS zone (`dns_zone`, or `private_dns_zone` with the internal load balancer). With the internal load balancer, the certificate's DNS authorization record in `dns_zone`. Either or both can be left to the operator. |
 | Cache and queue | Memorystore for Valkey over Private Service Connect (`create_redis`), or an existing Redis 7. |
 | Secrets | Secret Manager. |
 | Alerting | A Cloud Monitoring email channel and alert policies, when `alert_email` is set. |
@@ -38,6 +38,12 @@ Traffic to a network attached by Cloud VPN or Interconnect follows Cloud Router
 routes and does not pass through NAT. The operator attaches the VPN or
 Interconnect.
 
+With `load_balancer = "internal"`, the template reserves the load balancer's
+address in the service subnet and creates the proxy-only subnet
+(`REGIONAL_MANAGED_PROXY`) that every regional Envoy load balancer in a region
+and network shares, at `proxy_subnet_cidr` (`10.10.2.0/23` by default). With
+`proxy_subnet_cidr = ""` it uses the one the network already has in `region`.
+
 The template creates no firewall rules. Cloud Run receives traffic only through
 the load balancer and its `run.app` URLs.
 
@@ -53,12 +59,17 @@ the load balancer and its `run.app` URLs.
 | `entity-extraction` | service | 8085 | internal | 600s | 4 | `GET /health`, 300s |
 | `nams-memory-worker` | worker pool | none | none | none | none | none |
 
+With `load_balancer = "internal"`, the four services behind the load balancer
+take internal traffic only.
+
 Every service:
 
 - has the invoker IAM check off, so callers need no Google ID token and the
   ingress setting decides who reaches it. A project that enforces the
-  organization policy `constraints/run.managed.requireInvokerIam` refuses the
-  apply;
+  organization policy `constraints/run.managed.requireInvokerIam` refuses that
+  setting, so the plan reads the project's effective policy and fails when it
+  is enforced or cannot be read. The access token used for the read is stored
+  in state. `check_invoker_iam_policy = false` skips it;
 - has CPU always allocated and startup CPU boost on;
 - reaches the other services at their `run.app` URLs, which the template writes
   into `NAMS_AUTH_URL`, `NAMS_TENANTS_URL`, `NAMS_API_URL`,
@@ -91,15 +102,28 @@ delete the services, the worker pool and Memorystore.
 
 ## Load balancer
 
-The load balancer is global and external (`EXTERNAL_MANAGED`), on one reserved
-global address (`load_balancer_ip` output). Port 443 terminates TLS with a
-Google-managed certificate for `hostname`. Port 80 answers with a 301 redirect
-to HTTPS.
-
-With `dns_zone`, the template creates an A record for `hostname` in that Cloud
-DNS zone, which must be in `project_id` and contain `hostname`. Without it, the
-operator points `hostname` at `load_balancer_ip`. The certificate becomes
+With `load_balancer = "external"`, the default, the load balancer is global and
+external (`EXTERNAL_MANAGED`), on one reserved global address. Port 443
+terminates TLS with a Google-managed certificate for `hostname`, which becomes
 active up to an hour after `hostname` resolves to the address.
+
+With `load_balancer = "internal"`, it is a regional internal Application Load
+Balancer (`INTERNAL_MANAGED`) in `region`, on one reserved internal address in
+the service subnet, reachable from the VPC and networks connected to it. Port
+443 terminates TLS with a regional Certificate Manager certificate for
+`hostname`. A regional certificate supports only DNS authorization, so the
+certificate is issued once its `PER_PROJECT_RECORD` CNAME is published in
+public DNS.
+
+Port 80 answers with a 301 redirect to HTTPS, and `load_balancer_ip` is the
+address, in both cases.
+
+With the external load balancer, `dns_zone` holds the A record for `hostname`.
+With the internal one, `private_dns_zone` holds the A record, and `dns_zone`, a
+public zone, holds the certificate's authorization CNAME. Each zone must be in
+`project_id` and contain `hostname`. Without a zone, the operator creates the
+record: `hostname` pointing at `load_balancer_ip`, or the
+`certificate_dns_record` output in public DNS.
 
 The URL map routes by path rules, and the longest matching path wins:
 
@@ -110,10 +134,10 @@ The URL map routes by path rules, and the longest matching path wins:
 | `/v1/*`, `/.well-known/skill-attest-jwks.json` | `nams-api` |
 | everything else | `nams-frontend` |
 
-Each routed service has one serverless NEG and one backend service, with
-request logging on. With `enable_cloud_armor`, a Cloud Armor policy with a
-single allow-all rule is attached to the four backend services; the operator
-adds rules to it.
+Each routed service has one serverless NEG and one backend service, global or
+regional, with request logging on. With `enable_cloud_armor`, a Cloud Armor
+policy with a single allow-all rule, regional for the internal load balancer,
+is attached to the four backend services; the operator adds rules to it.
 
 ## Memorystore
 
@@ -282,7 +306,10 @@ with `TELEMETRY_REGION` set to `region`.
 | `project_id`, `region` | target project and region |
 | `name_prefix` | prefix of every resource name, 2 to 15 characters; default `nams` |
 | `hostname` | DNS name the console, REST API and MCP server are served on |
-| `dns_zone` | Cloud DNS zone in which to create the A record for `hostname`; empty creates none |
+| `dns_zone` | public Cloud DNS zone for `hostname`'s A record (external load balancer) or the certificate's authorization record (internal); empty creates none |
+| `load_balancer` | `external` (default) or `internal` |
+| `private_dns_zone` | private Cloud DNS zone for `hostname`'s A record with the internal load balancer; empty creates none |
+| `proxy_subnet_cidr` | range of the internal load balancer's proxy-only subnet; `""` uses the network's existing one |
 | `image_repository`, `image_version` | Artifact Registry path of the NAMS images, and the tag to deploy |
 | `deployment_size` | `small`, `medium` or `large` |
 | `create_vpc`, `network`, `subnetwork`, `subnet_cidr` | a new VPC and subnet, or an existing one |
@@ -296,6 +323,7 @@ with `TELEMETRY_REGION` set to `region`.
 | `telemetry_enabled` | daily heartbeat |
 | `alert_email` | alert notification address; empty creates no alerting |
 | `deletion_protection` | destroy protection for Cloud Run and Memorystore; default `true` |
+| `check_invoker_iam_policy` | read the effective `run.managed.requireInvokerIam` policy at plan time; default `true` |
 | `secret_version` | raise to write new secret versions |
 
 `ops_db_password`, `oidc_client_secret` and `openai_api_key` are ephemeral
@@ -307,5 +335,6 @@ variables.
 |---|---|
 | `url` | console URL |
 | `mcp_url` | MCP server URL (`<url>/mcp`) |
-| `load_balancer_ip` | load balancer address, for `hostname`'s A record without `dns_zone` |
+| `load_balancer_ip` | load balancer address, internal with the internal load balancer, for `hostname`'s A record without a zone |
+| `certificate_dns_record` | with the internal load balancer, the certificate's DNS authorization record, to publish in public DNS without `dns_zone` |
 | `egress_ip` | NAT address, for allowlists |

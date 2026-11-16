@@ -17,7 +17,9 @@ variables {
   oidc_issuer        = "https://accounts.google.com"
   oidc_client_id     = "client"
   oidc_client_secret = "unused"
-  secret_version     = 2
+
+  check_invoker_iam_policy = false
+  secret_version           = 2
 }
 
 run "rotation_keeps_the_credential_encryption_key" {

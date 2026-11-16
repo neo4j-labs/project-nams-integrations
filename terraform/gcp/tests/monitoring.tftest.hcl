@@ -17,7 +17,9 @@ variables {
   oidc_issuer        = "https://accounts.google.com"
   oidc_client_id     = "client"
   oidc_client_secret = "unused"
-  alert_email        = "ops@example.com"
+
+  check_invoker_iam_policy = false
+  alert_email              = "ops@example.com"
 }
 
 run "every_workload_alerts_when_it_has_no_instance" {

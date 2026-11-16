@@ -39,6 +39,56 @@ mem$reasoning$record_tool_call(step$id, "lm", list(formula = "y ~ x"))
 mem$reasoning$complete_trace(trace$id, outcome = "Analysis complete", success = TRUE)
 ```
 
+## Errors and retries
+
+A failed REST call raises a condition of class `nams_error`. A 401 is a
+`nams_authentication_error`, and a 403 is a `nams_forbidden_error` that is
+also a `nams_authentication_error`. Any other failure is a
+`nams_transport_error`, with a more specific class first for these statuses:
+
+| Status | Class |
+| --- | --- |
+| 400 | `nams_bad_request_error` |
+| 400 `invalid_limit` | `nams_invalid_limit_error`, also a `nams_bad_request_error`, with `max`, the largest limit the service accepts |
+| 409 | `nams_conflict_error` |
+| 422 | `nams_unprocessable_entity_error` |
+| 424 | `nams_external_database_error` |
+| 429 | `nams_rate_limit_error` |
+| 503 | `nams_service_unavailable_error` |
+
+Each condition carries `status` and `body`, the parsed response. A
+`nams_transport_error` also carries `code`, the NAMS error code such as
+`database_busy`, and `retry_after`, the `Retry-After` header in seconds
+(`NULL` when there is none, or when it is an HTTP date). Its message reads
+`<method> failed: HTTP <status>: <code>: <text>`, leaving out the code and
+text when the body has neither.
+
+```r
+tryCatch(
+  mem$short_term$list_conversations(),
+  nams_conflict_error = function(e) message("conflict: ", e$code),
+  nams_error = function(e) stop(e)
+)
+```
+
+The REST transport sends a request again, at most `max_retries` times
+(default 2, `MemoryClient$new(..., max_retries = 0)` turns it off), in two
+cases:
+
+- NAMS refused it before acting and said when to try again: 409
+  `database_busy`, 429 `rate_limited`, or 503 `writes_paused` or
+  `user_partition_not_ready`, each with `Retry-After`. The client waits that
+  long, unless it is longer than `max_retry_wait` seconds (default 120); then
+  the call fails at once with `retry_after` set. This applies to every
+  method, POST included.
+- A GET, PUT or DELETE timed out or lost its connection. The client waits
+  0.5s, then 1s. A POST is not sent again, because NAMS may have acted on it.
+
+Nothing else is retried: not a 429 with another code, not a 5xx, and not a
+refusal without `Retry-After`, whatever the method. An interrupt (Ctrl-C)
+stops a request in flight and the wait before a retry. The bridge transport
+never retries.
+
 ## Running the Conformance Server
 
 The conformance server bridges the Python TCK test suite to the R client via HTTP:

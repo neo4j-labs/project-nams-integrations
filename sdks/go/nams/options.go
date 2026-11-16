@@ -22,6 +22,17 @@ type Config struct {
 	// Timeout for HTTP requests. Default: 30s.
 	Timeout time.Duration
 
+	// MaxRetries bounds how many times the REST transport sends a request
+	// again after NAMS refuses it before acting (with Retry-After), or after a
+	// GET, PUT or DELETE times out or loses its connection. Default: 2. Zero
+	// turns retry off.
+	MaxRetries int
+
+	// MaxRetryWait is the longest Retry-After the REST transport waits for
+	// before sending again. A refusal asking for longer fails at once, with
+	// its RetryAfter set. Default: 120s.
+	MaxRetryWait time.Duration
+
 	// Namespace for multi-agent shared entity namespacing.
 	Namespace string
 
@@ -51,6 +62,16 @@ func WithTokenProvider(p TokenProvider) Option {
 // WithTimeout sets the HTTP request timeout.
 func WithTimeout(d time.Duration) Option {
 	return func(c *Config) { c.Timeout = d }
+}
+
+// WithMaxRetries sets Config.MaxRetries; 0 turns retry off.
+func WithMaxRetries(n int) Option {
+	return func(c *Config) { c.MaxRetries = n }
+}
+
+// WithMaxRetryWait sets Config.MaxRetryWait.
+func WithMaxRetryWait(d time.Duration) Option {
+	return func(c *Config) { c.MaxRetryWait = d }
 }
 
 // WithNamespace sets the shared entity namespace.

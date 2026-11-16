@@ -154,6 +154,9 @@ function createTransport(options: MemoryClientOptions): Transport {
       apiKey,
       tokenProvider: options.tokenProvider,
       timeout: options.timeout,
+      maxRetries: options.maxRetries,
+      maxRetryWait: options.maxRetryWait,
+      signal: options.signal,
       headers,
       logger: options.logger,
     });

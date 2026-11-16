@@ -15,3 +15,44 @@ follows [Semantic Versioning](https://semver.org).
   of 12 memory tools, with inputs that differ from the hosted tools. Connect
   agents to the hosted NAMS MCP server at `https://memory.neo4jlabs.com/mcp`
   instead.
+- **`AuthenticationError` has `StatusCode` and `Body` fields.** A composite
+  literal that builds it without field names, such as
+  `AuthenticationError{MemoryError{...}}`, no longer compiles; name the field:
+  `AuthenticationError{MemoryError: MemoryError{...}}`.
+
+### Added
+
+- **Failure kinds for `errors.Is`.** A REST failure matches `ErrBadRequest`
+  (400), `ErrInvalidLimit` (400 `invalid_limit`, also `ErrBadRequest`),
+  `ErrForbidden` (403, on an `*AuthenticationError`), `ErrConflict` (409),
+  `ErrUnprocessableEntity` (422), `ErrExternalDatabase` (424),
+  `ErrRateLimited` (429) or `ErrServiceUnavailable` (503). `errors.As` with
+  `*TransportError` and `*AuthenticationError` matches as before.
+- **`TransportError` fields `Code`, `RetryAfter`, `Body` and `Max`.** `Code`
+  is the NAMS error code, read from a body's `code` field or else its `error`
+  field. `RetryAfter` is a `*time.Duration` from a `Retry-After` header given
+  in seconds, nil otherwise. `Body` is the parsed response. `Max` is the
+  largest limit the service accepts, for `invalid_limit`.
+- **REST retries a request NAMS refused before acting.** A 409
+  `database_busy`, a 429 `rate_limited`, or a 503 `writes_paused` or
+  `user_partition_not_ready`, with `Retry-After` is sent again after that
+  wait, POST included. A wait longer than `MaxRetryWait` (default 120s) fails
+  at once with `RetryAfter` set. A 429 with another code, a 5xx, or a refusal
+  without `Retry-After` is not retried, whatever the method.
+- **REST retries a GET, PUT or DELETE that timed out or lost its
+  connection**, after 0.5s and then 1s. A POST is not, because NAMS may have
+  acted on it.
+- **`WithMaxRetries` and `WithMaxRetryWait`.** `MaxRetries` (default 2) bounds
+  the retries above, and 0 turns them off. Cancelling the call's context stops
+  the wait before a retry.
+
+### Changed
+
+- **A REST failure's message gives the status and the service's code and
+  text.** It reads `<method> failed: HTTP <status>: <code>: <text>`, for
+  example `list_conversations failed: HTTP 409: database_unavailable: workspace
+  database is unavailable`, where it was `<method> failed: <error>` before. A
+  text equal to the code is not repeated, and a body with neither reads
+  `<method> failed: HTTP <status>`. A 401 or 403 from a call reads the same way
+  instead of `auth failed: <status>`; `Connect` and the bridge transport keep
+  their messages.

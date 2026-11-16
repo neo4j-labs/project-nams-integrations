@@ -37,17 +37,20 @@ final class RestShortTermMemory implements ShortTermMemory {
 
     @Override
     public CompletableFuture<List<Conversation>> listConversations(ListConversations request) {
-        return listPage("listConversations", request.limit(), request.userId()).thenApply(conversations ->
-                conversations.stream().map(this::conversation).toList());
+        var calls = new CancelForwarding();
+        return calls.of(calls.track(listPage("listConversations", request.limit(), request.userId()))
+                .thenApply(conversations -> conversations.stream().map(this::conversation).toList()));
     }
 
     @Override
     public CompletableFuture<List<SessionInfo>> listSessions(int limit) {
-        return listPage("listSessions", limit, null).thenApply(conversations -> conversations.stream()
+        var calls = new CancelForwarding();
+        return calls.of(calls.track(listPage("listSessions", limit, null)).thenApply(conversations -> conversations
+                .stream()
                 .map(conversation -> new SessionInfo(conversation.id(),
                         conversation.messageCount() == null ? 0 : conversation.messageCount(),
                         instant(conversation.createdAt()), instant(conversation.updatedAt())))
-                .toList());
+                .toList()));
     }
 
     private CompletableFuture<List<ConversationResponse>> listPage(String operation, int limit, String userId) {

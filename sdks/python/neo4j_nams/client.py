@@ -564,6 +564,8 @@ class MemoryClient:
         token_provider: TokenProvider | None = None,
         timeout: float = 30.0,
         headers: dict[str, str] | None = None,
+        max_retries: int = 2,
+        max_retry_wait: float = 120.0,
     ):
         if transport is not None:
             self._transport: Transport = transport
@@ -578,6 +580,8 @@ class MemoryClient:
                     timeout=timeout,
                     token_provider=token_provider,
                     headers=headers,
+                    max_retries=max_retries,
+                    max_retry_wait=max_retry_wait,
                 )
             else:
                 self._transport = BridgeTransport(

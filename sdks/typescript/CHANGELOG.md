@@ -30,6 +30,61 @@ appear in minor versions with a callout in this file.
   C#, Python and R clients. On the REST transport it sends nothing and deletes
   nothing, because hosted NAMS has no workspace-wide delete. The TCK
   conformance server calls it before each scenario. _Code:_ `client.ts`.
+- **`TransportError.code`** is the NAMS error code, such as `database_busy`.
+  It is read from a body's `code` field, or from `error` when there is no
+  `code`. _Code:_ `errors.ts`, `transport/rest.ts`.
+- **`TransportError.retryAfter`** is the seconds from a `Retry-After` header
+  given in seconds. An HTTP date is ignored. _Code:_ `errors.ts`,
+  `transport/rest.ts`.
+- **`AuthenticationError.responseBody`** is the parsed body of a REST 401 or
+  403, such as `{ error: "not a member of workspace" }`. _Code:_ `errors.ts`,
+  `transport/rest.ts`.
+- **REST retries a request NAMS refused before acting.** A 409
+  `database_busy`, a 429 `rate_limited`, or a 503 `writes_paused` or
+  `user_partition_not_ready`, with `Retry-After` is sent again after that
+  wait, POST included. A wait longer than `maxRetryWait` (default 120 s)
+  fails at once with `retryAfter` set. A 429 with another code, a 5xx, or a
+  refusal without `Retry-After` is not retried, whatever the method.
+  _Code:_ `transport/rest.ts`.
+- **REST retries a GET, PUT or DELETE that timed out or lost its
+  connection**, after 0.5 s and then 1 s. A POST is not, because NAMS may
+  have acted on it. _Code:_ `transport/rest.ts`.
+- **`MemoryClient` options `maxRetries`, `maxRetryWait` and `signal`.**
+  `maxRetries` (default 2) bounds the retries above, and `0` turns them off.
+  `maxRetryWait` is in seconds. Aborting `signal` stops requests in flight and
+  retry waits, and the call rejects with the signal's reason. They apply to
+  the REST transport only. _Code:_ `types.ts`, `client.ts`,
+  `transport/rest.ts`.
+
+### Changed
+
+- **REST: failures reject with a type for each status.** Existing
+  `instanceof` and `statusCode` checks still match, since each type extends
+  the class that status was thrown as before, but `error.name` changes:
+
+  | Status | Type | Extends |
+  | --- | --- | --- |
+  | 400 | `BadRequestError` | `TransportError` |
+  | 400 `invalid_limit` | `InvalidLimitError`, with the service's `max` | `BadRequestError` |
+  | 403 | `ForbiddenError` | `AuthenticationError` |
+  | 409 | `ConflictError` | `TransportError` |
+  | 422 | `UnprocessableEntityError` | `TransportError` |
+  | 424 | `ExternalDatabaseError` | `TransportError` |
+  | 429 | `RateLimitError` | `TransportError` |
+  | 503 | `ServiceUnavailableError` | `TransportError` |
+
+  A 403 means the key is valid and may not do this, so asking for a new key
+  does not help; `instanceof AuthenticationError` still matches it.
+  `ValidationError` stays the SDK's own check before a request is sent, and a
+  404 stays a `TransportError`. _Code:_ `errors.ts`, `transport/rest.ts`.
+- **REST: a failure's message gives the status and the service's code and
+  text.** It reads `<method> failed: HTTP <status>: <code>: <text>`, for
+  example `list_conversations failed: HTTP 409: database_unavailable: workspace
+  database is unavailable`, where it was `<method> failed: <code>` before. A
+  text equal to the code is not repeated, and a body with neither reads
+  `<method> failed: HTTP <status>`. A 401 or 403 from a call reads the same
+  way instead of `Authentication failed: <status> <statusText>`; `connect()`
+  and the bridge transport keep their messages. _Code:_ `transport/rest.ts`.
 
 ## 0.6.0 — 2026-10-22
 

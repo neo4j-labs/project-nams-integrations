@@ -77,6 +77,53 @@ func main() {
 Agents that speak MCP connect to the hosted NAMS MCP server at
 `https://memory.neo4jlabs.com/mcp`.
 
+## Errors and retries
+
+A failed REST call returns a `*nams.TransportError`, or a
+`*nams.AuthenticationError` for a 401 or 403. Both carry `StatusCode` and
+`Body`, the parsed response. A `TransportError` also carries `Code`, the NAMS
+error code such as `database_busy`; `RetryAfter`, a `*time.Duration` from a
+`Retry-After` header given in seconds (nil when there is none, or when it is
+an HTTP date); and `Max`, the largest limit the service accepts, for
+`invalid_limit`. The message reads `<method> failed: HTTP <status>: <code>:
+<text>`, leaving out the code and text when the body has neither. Tell the
+kinds apart with `errors.Is`:
+
+| Status | Matches |
+| --- | --- |
+| 400 | `ErrBadRequest` |
+| 400 `invalid_limit` | `ErrInvalidLimit` and `ErrBadRequest` |
+| 403 | `ErrForbidden`, on an `*AuthenticationError` |
+| 409 | `ErrConflict` |
+| 422 | `ErrUnprocessableEntity` |
+| 424 | `ErrExternalDatabase` |
+| 429 | `ErrRateLimited` |
+| 503 | `ErrServiceUnavailable` |
+
+```go
+var te *nams.TransportError
+if errors.Is(err, nams.ErrConflict) && errors.As(err, &te) && te.Code == "database_unavailable" {
+    // the workspace database is down; retrying soon will not help
+}
+```
+
+The REST transport sends a request again, at most `MaxRetries` times
+(default 2, `nams.WithMaxRetries(0)` turns it off), in two cases:
+
+- NAMS refused it before acting and said when to try again: 409
+  `database_busy`, 429 `rate_limited`, or 503 `writes_paused` or
+  `user_partition_not_ready`, each with `Retry-After`. The client waits that
+  long, unless it is longer than `MaxRetryWait` (default 120s, set with
+  `nams.WithMaxRetryWait`); then the call fails at once with `RetryAfter`
+  set. This applies to every method, POST included.
+- A GET, PUT or DELETE timed out or lost its connection. The client waits
+  0.5s, then 1s. A POST is not sent again, because NAMS may have acted on it.
+
+Nothing else is retried: not a 429 with another code, not a 5xx, and not a
+refusal without `Retry-After`, whatever the method. Cancelling the call's
+context stops a request in flight and the wait before a retry. The bridge
+transport never retries.
+
 ## API Reference
 
 ### Client

@@ -72,7 +72,8 @@ public interface ShortTermMemory {
 
     /**
      * Deletes the identified Conversation.
-     * The client does not retry the write automatically.
+     * Over REST, the client sends the delete again after a refusal the service
+     * made before acting, or after its exchange failed.
      *
      * @param conversationId the Conversation to delete
      * @return a future that completes with null when deletion succeeds
@@ -120,7 +121,8 @@ public interface ShortTermMemory {
 
     /**
      * Persists one Message in the identified Conversation.
-     * The client does not retry the write automatically.
+     * Over REST, the client sends the write again only after a refusal the
+     * service made before acting, never after a failed exchange.
      *
      * @param sessionId the Conversation that receives the Message
      * @param message the role and content to persist
@@ -132,7 +134,8 @@ public interface ShortTermMemory {
      * Submits an ordered batch of Messages to the identified Conversation.
      * Copies the input list before asynchronous work so later caller changes
      * to the list do not change the submitted batch. Preserves service result
-     * order and does not retry the write automatically.
+     * order. Over REST, the client sends the write again only after a refusal
+     * the service made before acting, never after a failed exchange.
      *
      * @param conversationId the Conversation that receives the Messages
      * @param messages the ordered Message inputs, at most 100

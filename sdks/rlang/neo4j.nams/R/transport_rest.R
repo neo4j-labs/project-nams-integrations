@@ -10,12 +10,16 @@
 RestTransport <- R6::R6Class("RestTransport",
   public = list(
     initialize = function(endpoint, api_key = NULL, timeout = 30,
-                          token_provider = NULL, headers = NULL) {
+                          token_provider = NULL, headers = NULL,
+                          max_retries = nams_default_max_retries,
+                          max_retry_wait = nams_default_max_retry_wait) {
       private$endpoint <- sub("/+$", "", endpoint)
       private$api_key <- api_key
       private$timeout <- timeout
       private$token_provider <- token_provider
       private$headers <- if (is.null(headers)) list() else headers
+      private$max_retries <- max_retries
+      private$max_retry_wait <- max_retry_wait
     },
 
     connect = function() {
@@ -31,9 +35,7 @@ RestTransport <- R6::R6Class("RestTransport",
       )
       if (is.null(resp)) return(invisible(self))
       status <- httr2::resp_status(resp)
-      if (status == 401L || status == 403L) {
-        stop(sprintf("Authentication failed: %d", status), call. = FALSE)
-      }
+      if (status == 401L || status == 403L) stop(nams_auth_error(resp))
       invisible(self)
     },
 
@@ -99,27 +101,19 @@ RestTransport <- R6::R6Class("RestTransport",
           httr2::req_body_json(body, auto_unbox = TRUE)
       }
 
-      req <- private$apply_auth(req, has_body = isTRUE(route$has_body))
-
-      resp <- req |>
-        httr2::req_error(is_error = function(r) FALSE) |>
-        httr2::req_perform()
-
-      status <- httr2::resp_status(resp)
-      if (status == 401L || status == 403L) {
-        stop(sprintf("Authentication failed: %d", status), call. = FALSE)
+      retries <- 0L
+      repeat {
+        result <- tryCatch(withVisible(private$attempt(method, req, route, camel)),
+          error = identity)
+        if (!inherits(result, "error")) {
+          return(if (result$visible) result$value else invisible(result$value))
+        }
+        wait <- nams_retry_wait(result, route$method, retries, private$max_retries,
+          private$max_retry_wait)
+        if (is.null(wait)) stop(result)
+        Sys.sleep(wait)
+        retries <- retries + 1L
       }
-      if (status == 204L) return(invisible(NULL))
-
-      body_str <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
-      if (status >= 400L) {
-        stop(sprintf("HTTP %d: %s", status, body_str), call. = FALSE)
-      }
-      if (nchar(body_str) == 0) return(NULL)
-
-      raw <- httr2::resp_body_json(resp, simplifyVector = FALSE)
-      if (!is.null(route$shape)) raw <- route$shape(raw, camel)
-      camel_to_snake(raw)
     }
   ),
 
@@ -129,6 +123,28 @@ RestTransport <- R6::R6Class("RestTransport",
     token_provider = NULL,
     timeout = 30,
     headers = list(),
+    max_retries = NULL,
+    max_retry_wait = NULL,
+
+    # Sends the request once and returns the parsed reply, or raises the
+    # typed failure.
+    attempt = function(method, req, route, camel) {
+      resp <- private$apply_auth(req, has_body = isTRUE(route$has_body)) |>
+        httr2::req_error(is_error = function(r) FALSE) |>
+        httr2::req_perform()
+
+      status <- httr2::resp_status(resp)
+      if (status == 401L || status == 403L) stop(nams_auth_error(resp, method))
+      if (status == 204L) return(invisible(NULL))
+
+      body_str <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
+      if (status >= 400L) stop(nams_rest_error(method, resp))
+      if (nchar(body_str) == 0) return(NULL)
+
+      raw <- httr2::resp_body_json(resp, simplifyVector = FALSE)
+      if (!is.null(route$shape)) raw <- route$shape(raw, camel)
+      camel_to_snake(raw)
+    },
 
     apply_auth = function(req, has_body) {
       for (name in names(private$headers)) {

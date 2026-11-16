@@ -1,17 +1,24 @@
 package com.neo4jlabs.nams.http;
 
+import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 
+import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 
 /** Sends REST calls for the hosted service, with its authentication, logging, and failure mapping. */
 final class RestCalls {
@@ -19,30 +26,39 @@ final class RestCalls {
     private final String apiKey;
     private final JsonExchange exchange;
     private final ClientLogging logging;
+    private final int maxRetries;
+    private final Duration maxRetryWait;
 
     RestCalls(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
+        this(endpoint, apiKey, transport, jsonCodec, logging, DEFAULT_MAX_RETRIES, DEFAULT_MAX_RETRY_WAIT);
+    }
+
+    RestCalls(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging,
+            int maxRetries, Duration maxRetryWait) {
         this.endpoint = endpoint;
         this.apiKey = apiKey;
-        this.exchange = new JsonExchange(transport, jsonCodec);
+        this.exchange = new JsonExchange(transport, jsonCodec, new RestFailures(jsonCodec)::of);
         this.logging = logging;
+        this.maxRetries = maxRetries;
+        this.maxRetryWait = maxRetryWait;
     }
 
     <W, T> CompletableFuture<T> get(String operation, String path, Map<String, Object> variables,
             Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> exchange.send(
-                operation, HttpCall.get(uriTemplate(path), variables, headers()), wireType, transform, log));
+        return logging.call(operation, log -> retrying("GET", () -> exchange.send(
+                operation, HttpCall.get(uriTemplate(path), variables, headers()), wireType, transform, log)));
     }
 
     <W, T> CompletableFuture<T> post(String operation, String path, Map<String, Object> variables,
             Object wireRequest, Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> exchange.post(
-                operation, uriTemplate(path), variables, headers(), () -> wireRequest, wireType, transform, log));
+        return logging.call(operation, log -> retrying("POST", () -> exchange.post(
+                operation, uriTemplate(path), variables, headers(), () -> wireRequest, wireType, transform, log)));
     }
 
     <W, T> CompletableFuture<T> delete(String operation, String path, Map<String, Object> variables,
             Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> exchange.send(
-                operation, HttpCall.delete(uriTemplate(path), variables, headers()), wireType, transform, log));
+        return logging.call(operation, log -> retrying("DELETE", () -> exchange.send(
+                operation, HttpCall.delete(uriTemplate(path), variables, headers()), wireType, transform, log)));
     }
 
     /**
@@ -62,6 +78,72 @@ final class RestCalls {
             return null;
         }
         throw failure instanceof CompletionException completion ? completion : new CompletionException(failure);
+    }
+
+    static final int DEFAULT_MAX_RETRIES = 2;
+    static final Duration DEFAULT_MAX_RETRY_WAIT = Duration.ofSeconds(120);
+
+    // Codes NAMS refuses with before it acts, by status, so a request refused with one and a Retry-After is
+    // safe to send again.
+    private static final Map<Integer, Set<String>> REFUSALS = Map.of(
+            409, Set.of("database_busy"),
+            429, Set.of("rate_limited"),
+            503, Set.of("writes_paused", "user_partition_not_ready"));
+
+    /**
+     * Sends with {@code send}, and again while {@link #retryWait} says to, completing one future. Once that
+     * future is done, which a caller's cancel makes it, nothing more is sent.
+     */
+    private <T> CompletableFuture<T> retrying(String httpMethod, Supplier<CompletableFuture<T>> send) {
+        var result = new CompletableFuture<T>();
+        attempt(result, httpMethod, send, 0);
+        return result;
+    }
+
+    private <T> void attempt(CompletableFuture<T> result, String httpMethod, Supplier<CompletableFuture<T>> send,
+            int retries) {
+        if (result.isDone()) return;
+        send.get().whenComplete((value, failure) -> {
+            if (failure == null) {
+                result.complete(value);
+                return;
+            }
+            var wait = retryWait(failure, httpMethod, retries);
+            if (wait == null) {
+                result.completeExceptionally(failure);
+                return;
+            }
+            CompletableFuture.delayedExecutor(wait.toNanos(), TimeUnit.NANOSECONDS)
+                    .execute(() -> attempt(result, httpMethod, send, retries + 1));
+        });
+    }
+
+    /**
+     * How long to wait before sending again after {@code failure}, or null to give up. A refusal waits its
+     * Retry-After. A GET or DELETE whose exchange failed may have reached NAMS, so it is sent again after 0.5s
+     * and then 1s; a POST is not.
+     */
+    private Duration retryWait(Throwable failure, String httpMethod, int retries) {
+        if (retries >= maxRetries) return null;
+        var cause = failure instanceof CompletionException && failure.getCause() != null
+                ? failure.getCause() : failure;
+        if (cause.getClass() == MemoryClientException.class && unknownOutcome(cause)) {
+            return "POST".equals(httpMethod) ? null : Duration.ofMillis(500L << retries);
+        }
+        if (cause instanceof MemoryServiceException service && service.retryAfter().isPresent()
+                && service.code().filter(REFUSALS.getOrDefault(service.statusCode(), Set.of())::contains).isPresent()) {
+            var wait = service.retryAfter().get();
+            return wait.compareTo(maxRetryWait) <= 0 ? wait : null;
+        }
+        return null;
+    }
+
+    /** Whether a transport failure is an I/O error or a timeout, after which the outcome is unknown. */
+    private static boolean unknownOutcome(Throwable failure) {
+        for (var cause = failure.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof IOException || cause instanceof TimeoutException) return true;
+        }
+        return false;
     }
 
     /** Completes at once without a request, as an operation that the transport carries as a no-op. */

@@ -17,9 +17,11 @@ describe("documented ordinary REST failure contract", () => {
     expect((failure as AuthenticationError | TransportError).statusCode).toBe(status);
     if (failure instanceof TransportError) {
       expect(failure.responseBody).toEqual({ error: "fixture" });
+      expect(failure.retryAfter).toBe(1);
+    } else {
+      expect(failure).not.toHaveProperty("retryAfter");
     }
     expect((failure as MemoryError).requestId).toBe("docs-check");
-    expect(failure).not.toHaveProperty("retryAfter");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

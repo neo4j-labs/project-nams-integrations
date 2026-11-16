@@ -62,7 +62,7 @@ func (t *bridgeTransport) Call(ctx context.Context, method string, params map[st
 	defer resp.Body.Close()
 
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
-		return &AuthenticationError{MemoryError{Message: fmt.Sprintf("authentication failed: %d", resp.StatusCode)}}
+		return &AuthenticationError{MemoryError: MemoryError{Message: fmt.Sprintf("authentication failed: %d", resp.StatusCode)}}
 	}
 
 	if resp.StatusCode == 204 {

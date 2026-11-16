@@ -12,9 +12,17 @@
 
 import {
   AuthenticationError,
+  BadRequestError,
+  ConflictError,
   ConnectionError,
+  ForbiddenError,
+  InvalidLimitError,
   NotSupportedError,
   TransportError,
+  UnprocessableEntityError,
+  ExternalDatabaseError,
+  RateLimitError,
+  ServiceUnavailableError,
 } from "../errors.js";
 import {
   defaultUserAgent,
@@ -59,6 +67,15 @@ export interface RestTransportOptions {
 
   /** Request timeout in milliseconds. Default: 30000. */
   timeout?: number;
+
+  /** Retries after a refusal, or after a GET, PUT or DELETE fails without a reply. Default: 2. */
+  maxRetries?: number;
+
+  /** The longest Retry-After, in seconds, to wait for; a longer one fails at once. Default: 120. */
+  maxRetryWait?: number;
+
+  /** Aborting it stops a request in flight and the waits before a retry. */
+  signal?: AbortSignal;
 
   /** Additional headers to include in every request. */
   headers?: Record<string, string>;
@@ -446,11 +463,105 @@ const ROUTES: Record<string, RestCall | "noop" | "unsupported"> = {
   },
 };
 
+const STATUS_ERRORS: Record<number, typeof TransportError> = {
+  400: BadRequestError,
+  409: ConflictError,
+  422: UnprocessableEntityError,
+  424: ExternalDatabaseError,
+  429: RateLimitError,
+  503: ServiceUnavailableError,
+};
+
+function retryAfterSeconds(headers: Headers): number | undefined {
+  const value = headers.get("retry-after")?.trim();
+  return value && /^\d+$/.test(value) ? Number(value) : undefined;
+}
+
+/** `<method> failed: HTTP <status>`, then the code and the text where present, without repeating one. */
+function failedMessage(method: string, status: number, code?: string, said?: string): string {
+  const parts = [...new Set([code, said].filter((part): part is string => Boolean(part)))];
+  return [`${method} failed: HTTP ${status}`, ...parts].join(": ");
+}
+
+/** The NAMS code and text of an error body: a `code` field wins over `error`, and `message` over `error`. */
+function codeAndText(body: unknown): { code?: string; said?: string } {
+  const fields = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  const field = (name: string) => (typeof fields[name] === "string" ? (fields[name] as string) : undefined);
+  return { code: field("code") ?? field("error"), said: field("message") ?? field("error") };
+}
+
+const DEFAULT_MAX_RETRIES = 2;
+const DEFAULT_MAX_RETRY_WAIT = 120;
+
+/** NAMS refuses these before it acts, so a request refused with one is safe to send again. */
+const REFUSALS: Record<number, readonly string[]> = {
+  409: ["database_busy"],
+  429: ["rate_limited"],
+  503: ["writes_paused", "user_partition_not_ready"],
+};
+
+/**
+ * Seconds to wait before sending again after `error`, or undefined when it is
+ * final. A refusal waits its Retry-After. A dropped connection or a timeout
+ * may have reached NAMS, so only a GET, PUT or DELETE is sent again, after
+ * 0.5 s and then 1 s.
+ */
+function retryWait(
+  error: unknown,
+  httpMethod: HttpMethod,
+  retries: number,
+  maxRetryWait: number,
+): number | undefined {
+  const refused = refusalWait(error, maxRetryWait);
+  if (refused !== undefined) return refused;
+  const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+  const unknownOutcome = error instanceof ConnectionError || timedOut;
+  return httpMethod !== "POST" && unknownOutcome ? 0.5 * 2 ** retries : undefined;
+}
+
+function refusalWait(error: unknown, maxRetryWait: number): number | undefined {
+  if (!(error instanceof TransportError) || error.retryAfter === undefined) return undefined;
+  const codes = REFUSALS[error.statusCode ?? 0] ?? [];
+  if (error.code === undefined || !codes.includes(error.code)) return undefined;
+  return error.retryAfter <= maxRetryWait ? error.retryAfter : undefined;
+}
+
+/** Resolves after `seconds`, or rejects with the signal's reason when it aborts first. */
+function sleep(seconds: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, seconds * 1000);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** A failure's body: parsed JSON, or the text when it is not JSON. */
+function parseBody(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
 export class RestTransport implements Transport {
   private readonly endpoint: string;
   private readonly apiKey?: string;
   private readonly tokenProvider?: TokenProvider;
   private readonly timeout: number;
+  private readonly maxRetries: number;
+  private readonly maxRetryWait: number;
+  private readonly signal?: AbortSignal;
   private readonly headers: Record<string, string>;
   private readonly logger?: Logger;
 
@@ -459,6 +570,9 @@ export class RestTransport implements Transport {
     this.apiKey = options.apiKey;
     this.tokenProvider = options.tokenProvider;
     this.timeout = options.timeout ?? 30_000;
+    this.maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
+    this.maxRetryWait = options.maxRetryWait ?? DEFAULT_MAX_RETRY_WAIT;
+    this.signal = options.signal;
     this.headers = options.headers ?? {};
     this.logger = options.logger;
   }
@@ -497,7 +611,8 @@ export class RestTransport implements Transport {
     const durationMs = nowMs() - start;
     const requestId = extractRequestId(response.headers);
     if (response.status === 401 || response.status === 403) {
-      const err = new AuthenticationError(
+      const Type = response.status === 403 ? ForbiddenError : AuthenticationError;
+      const err = new Type(
         `Authentication failed against ${this.endpoint}: ${response.status} ${response.statusText}`,
         { requestId, statusCode: response.status },
       );
@@ -674,6 +789,26 @@ export class RestTransport implements Transport {
     }
 
     const url = `${this.endpoint}${path}${query}`;
+    for (let retries = 0; ; retries++) {
+      try {
+        return await this.attempt<T>(method, route, url, body, camelParams, options);
+      } catch (error) {
+        const wait = retries < this.maxRetries ? retryWait(error, route.method, retries, this.maxRetryWait) : undefined;
+        if (wait === undefined) throw error;
+        await sleep(wait, this.signal);
+      }
+    }
+  }
+
+  /** One HTTP attempt: the parsed body, or the typed failure. */
+  private async attempt<T>(
+    method: string,
+    route: RestCall,
+    url: string,
+    body: string | undefined,
+    camelParams: Record<string, unknown>,
+    options: { raw?: boolean },
+  ): Promise<T> {
     const start = nowMs();
     this.emit({ kind: "request", method, url, httpMethod: route.method });
     let response: Response;
@@ -682,7 +817,9 @@ export class RestTransport implements Transport {
         method: route.method,
         headers: await this.buildHeaders(route.hasBody),
         body,
-        signal: AbortSignal.timeout(this.timeout),
+        signal: this.signal
+          ? AbortSignal.any([this.signal, AbortSignal.timeout(this.timeout)])
+          : AbortSignal.timeout(this.timeout),
       });
     } catch (error) {
       const durationMs = nowMs() - start;
@@ -701,10 +838,14 @@ export class RestTransport implements Transport {
     const durationMs = nowMs() - start;
 
     if (response.status === 401 || response.status === 403) {
-      const err = new AuthenticationError(
-        `Authentication failed: ${response.status} ${response.statusText}`,
-        { requestId, statusCode: response.status },
-      );
+      const Type = response.status === 403 ? ForbiddenError : AuthenticationError;
+      const responseBody = parseBody(await response.text());
+      const { code, said } = codeAndText(responseBody);
+      const err = new Type(failedMessage(method, response.status, code, said), {
+        requestId,
+        statusCode: response.status,
+        responseBody,
+      });
       this.emit({
         kind: "error",
         method,
@@ -725,22 +866,23 @@ export class RestTransport implements Transport {
     const text = await response.text();
 
     if (!response.ok) {
-      let errorBody: unknown;
-      try {
-        errorBody = JSON.parse(text);
-      } catch {
-        errorBody = text;
+      const errorBody = parseBody(text);
+      const { code, said } = codeAndText(errorBody);
+      const message = failedMessage(method, response.status, code, said);
+      const retryAfter = retryAfterSeconds(response.headers);
+      let err: TransportError;
+      if (response.status === 400 && code === "invalid_limit") {
+        const max = (errorBody as { max?: unknown }).max;
+        err = new InvalidLimitError(message, response.status, errorBody, {
+          requestId,
+          code,
+          retryAfter,
+          max: typeof max === "number" ? max : undefined,
+        });
+      } else {
+        const Type = STATUS_ERRORS[response.status] ?? TransportError;
+        err = new Type(message, response.status, errorBody, { requestId, code, retryAfter });
       }
-      const errMsg =
-        typeof errorBody === "object" && errorBody !== null && "error" in errorBody
-          ? String((errorBody as Record<string, unknown>)["error"])
-          : `HTTP ${response.status}`;
-      const err = new TransportError(
-        `${method} failed: ${errMsg}`,
-        response.status,
-        errorBody,
-        { requestId },
-      );
       this.emit({
         kind: "error",
         method,

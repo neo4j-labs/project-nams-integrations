@@ -601,7 +601,7 @@ describe("RestTransport — merged entity creation", () => {
     const client = newClient();
     try {
       await expect(client.longTerm.addEntity("Alice Smith", "person")).rejects.toMatchObject({
-        name: status === 401 || status === 403 ? "AuthenticationError" : "TransportError",
+        name: ({ 401: "AuthenticationError", 403: "ForbiddenError", 429: "RateLimitError", 503: "ServiceUnavailableError" } as Record<number, string>)[status] ?? "TransportError",
         requestId: "canonical-request",
         statusCode: status,
       });

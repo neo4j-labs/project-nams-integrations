@@ -114,22 +114,22 @@ class MemoryClientAwaitTest {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {" ", "\t"})
-    void absentSettingLogsInfoAndUsesThirtySeconds(String raw) {
+    void absentSettingLogsInfoAndUsesThreeHundredSeconds(String raw) {
         var logger = new RecordingLogger();
-        assertThat(AwaitSupport.resolveDefaultTimeout(raw, logger)).isEqualTo(Duration.ofSeconds(30));
+        assertThat(AwaitSupport.resolveDefaultTimeout(raw, logger)).isEqualTo(Duration.ofSeconds(300));
         assertThat(logger.events).hasSize(1);
         assertThat(logger.events.get(0)).startsWith("INFO:")
-                .contains("NAMS_AWAIT_TIMEOUT_SECONDS", "30 seconds");
+                .contains("NAMS_AWAIT_TIMEOUT_SECONDS", "300 seconds");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"invalid", "0", "-1", "1.5", "9223372037", "999999999999999999999"})
-    void invalidSettingLogsWarningAndUsesThirtySeconds(String raw) {
+    void invalidSettingLogsWarningAndUsesThreeHundredSeconds(String raw) {
         var logger = new RecordingLogger();
-        assertThat(AwaitSupport.resolveDefaultTimeout(raw, logger)).isEqualTo(Duration.ofSeconds(30));
+        assertThat(AwaitSupport.resolveDefaultTimeout(raw, logger)).isEqualTo(Duration.ofSeconds(300));
         assertThat(logger.events).hasSize(1);
         assertThat(logger.events.get(0)).startsWith("WARNING:")
-                .contains("NAMS_AWAIT_TIMEOUT_SECONDS", "30 seconds");
+                .contains("NAMS_AWAIT_TIMEOUT_SECONDS", "300 seconds");
     }
 
     @Test
@@ -147,11 +147,11 @@ class MemoryClientAwaitTest {
         assertThat(missing.lines().filter(line -> line.contains("using default await timeout")))
                 .hasSize(1);
         assertThat(missing).contains(" INFO ", "com.neo4jlabs.nams.AwaitSupport",
-                "NAMS_AWAIT_TIMEOUT_SECONDS", "30 seconds");
+                "NAMS_AWAIT_TIMEOUT_SECONDS", "300 seconds");
         var invalid = probe("invalid", "default");
         assertThat(invalid.lines().filter(line -> line.contains("using default await timeout")))
                 .hasSize(1);
-        assertThat(invalid).contains(" WARN ", "com.neo4jlabs.nams.AwaitSupport", "30 seconds");
+        assertThat(invalid).contains(" WARN ", "com.neo4jlabs.nams.AwaitSupport", "300 seconds");
     }
 
     @Test

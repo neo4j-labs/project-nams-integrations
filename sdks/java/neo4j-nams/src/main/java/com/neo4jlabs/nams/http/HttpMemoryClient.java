@@ -10,6 +10,7 @@ import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -27,7 +28,13 @@ public final class HttpMemoryClient implements MemoryClient {
     private final AuthClient auth;
 
     HttpMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
-        this.rest = new RestCalls(endpoint, apiKey, transport, jsonCodec, logging);
+        this(endpoint, apiKey, transport, jsonCodec, logging, RestCalls.DEFAULT_MAX_RETRIES,
+                RestCalls.DEFAULT_MAX_RETRY_WAIT);
+    }
+
+    HttpMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging,
+            int maxRetries, Duration maxRetryWait) {
+        this.rest = new RestCalls(endpoint, apiKey, transport, jsonCodec, logging, maxRetries, maxRetryWait);
         this.shortTerm = new RestShortTermMemory(this, rest);
         this.longTerm = new RestLongTermMemory(this, rest);
         this.reasoning = new RestReasoningMemory(this, rest);
@@ -39,7 +46,8 @@ public final class HttpMemoryClient implements MemoryClient {
     public static MemoryClient create(MemoryClientConfiguration configuration) {
         var jsonCodec = JsonCodecs.select();
         return new HttpMemoryClient(configuration.baseUrl(), configuration.apiKey(),
-                configuration.httpTransport(), jsonCodec, new ClientLogging());
+                configuration.httpTransport(), jsonCodec, new ClientLogging(), configuration.maxRetries(),
+                configuration.maxRetryWait());
     }
 
     @Override

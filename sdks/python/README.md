@@ -30,6 +30,49 @@ async def main():
 asyncio.run(main())
 ```
 
+## Errors and retries
+
+A failed REST call raises a `TransportError` subclass, or an
+`AuthenticationError` for a 401 or 403. Each carries `status_code` and `body`,
+the parsed response. A `TransportError` also carries `code`, the NAMS error
+code such as `database_busy`, and `retry_after`, the `Retry-After` header in
+whole seconds (`None` when there is none, or when it is an HTTP date). The
+message reads `<method> failed: HTTP <status>: <code>: <text>`, leaving out
+the code and text when the body has neither; `connect()` and the bridge
+transport keep their own messages.
+
+| Status | Raises |
+| --- | --- |
+| 400 | `BadRequestError` |
+| 400 `invalid_limit` | `InvalidLimitError`, a `BadRequestError` with `max`, the largest limit the service accepts |
+| 401 | `AuthenticationError` |
+| 403 | `ForbiddenError`, an `AuthenticationError` |
+| 409 | `ConflictError` |
+| 422 | `UnprocessableEntityError` |
+| 424 | `ExternalDatabaseError` |
+| 429 | `RateLimitError` |
+| 503 | `ServiceUnavailableError` |
+| other | `TransportError` |
+
+`ValidationError` is raised by the client itself, before anything is sent.
+
+The REST transport sends a request again, at most `max_retries` times
+(default 2, `MemoryClient(..., max_retries=0)` turns it off), in two cases:
+
+- NAMS refused it before acting and said when to try again: 409
+  `database_busy`, 429 `rate_limited`, or 503 `writes_paused` or
+  `user_partition_not_ready`, each with `Retry-After`. The client waits that
+  long, unless it is longer than `max_retry_wait` seconds (default 120); then
+  the call raises at once with `retry_after` set. This applies to every
+  method, POST included.
+- A GET, PUT or DELETE timed out or lost its connection. The client waits
+  0.5s, then 1s. A POST is not sent again, because NAMS may have acted on it.
+
+Nothing else is retried: not a 429 with another code, not a 5xx, and not a
+refusal without `Retry-After`, whatever the method. Cancelling the task stops
+a request in flight and the wait before a retry. The bridge transport never
+retries.
+
 ## Conformance testing
 
 `conformance/server.py` serves the TCK bridge protocol and answers each request

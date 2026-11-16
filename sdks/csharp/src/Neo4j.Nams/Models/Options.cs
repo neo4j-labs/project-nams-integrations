@@ -33,4 +33,18 @@ public class MemoryClientOptions
 
     /// <summary>Request timeout. Default: 30 seconds.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How many times the REST transport sends a request again after NAMS
+    /// refuses it before acting (with Retry-After), or after a GET, PUT or
+    /// DELETE times out or loses its connection. Default: 2. Zero turns retry off.
+    /// </summary>
+    public int MaxRetries { get; set; } = RestTransport.DefaultMaxRetries;
+
+    /// <summary>
+    /// The longest Retry-After the REST transport waits for before sending
+    /// again. A refusal asking for longer fails at once, with its RetryAfter
+    /// set. Default: 120 seconds.
+    /// </summary>
+    public TimeSpan MaxRetryWait { get; set; } = RestTransport.DefaultMaxRetryWait;
 }

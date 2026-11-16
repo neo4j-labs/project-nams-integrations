@@ -68,20 +68,20 @@ async def test_path_params_substituted(client: MemoryClient):
                 "reflections": [
                     {
                         "id": "r1",
-                        "conversation_id": "conv-42",
+                        "conversationId": "conv-42",
                         "content": "user values clarity",
-                        "created_at": "x",
+                        "createdAt": "x",
                     }
                 ],
                 "observations": [
                     {
                         "id": "o1",
-                        "conversation_id": "conv-42",
+                        "conversationId": "conv-42",
                         "content": "long-form messages",
-                        "created_at": "x",
+                        "createdAt": "x",
                     }
                 ],
-                "recent_messages": [{"id": "m1", "role": "user", "content": "hello"}],
+                "recentMessages": [{"id": "m1", "role": "user", "content": "hello"}],
             },
         )
     )

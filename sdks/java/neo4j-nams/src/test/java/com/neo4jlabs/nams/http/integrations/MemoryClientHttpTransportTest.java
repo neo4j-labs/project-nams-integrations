@@ -214,14 +214,9 @@ class MemoryClientHttpTransportTest {
         var serviceFailure = (MemoryServiceException) failure;
         assertThat(serviceFailure.statusCode()).isEqualTo(503);
         assertThat(serviceFailure.responseBodyExcerpt()).contains("busy");
-        if (httpClient.keepsFailureHeaders()) {
-            assertThat(serviceFailure.contentType()).isEqualTo("application/problem+json");
-            assertThat(serviceFailure.responseHeaders().keySet())
-                    .anyMatch(key -> key.equalsIgnoreCase("x-request-id"));
-        } else {
-            assertThat(serviceFailure.contentType()).isEmpty();
-            assertThat(serviceFailure.responseHeaders()).isEmpty();
-        }
+        assertThat(serviceFailure.contentType()).isEqualTo("application/problem+json");
+        assertThat(serviceFailure.responseHeaders().keySet())
+                .anyMatch(key -> key.equalsIgnoreCase("x-request-id"));
     }
 
     @Test

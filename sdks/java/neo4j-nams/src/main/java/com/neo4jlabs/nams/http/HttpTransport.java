@@ -27,8 +27,7 @@ public interface HttpTransport {
     /**
      * Returns a short, nonblank, kebab-case name reported as {@code transport=}
      * when a client is initialized. Built-in names are {@code jdk-http},
-     * {@code spring-rest-client}, {@code spring-web-client}, and
-     * {@code langchain4j-http}.
+     * {@code spring-rest-client}, and {@code spring-web-client}.
      */
     String name();
 

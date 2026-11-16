@@ -24,28 +24,15 @@ class MemoryClientConfigurationTest {
     final LogCapturer logs = LogCapturer.create().captureForType(MemoryClientConfiguration.class);
 
     @Test
-    void rejectsNullLangChain4jArguments() {
-        assertThatThrownBy(() -> MemoryClientConfiguration.builder()
-                .langChain4jHttpClient(null, HttpClientUnderTest.TEST_EXECUTOR))
-                .isInstanceOf(NullPointerException.class).hasMessage("httpClient");
-        assertThatThrownBy(() -> MemoryClientConfiguration.builder()
-                .langChain4jHttpClient(dev.langchain4j.http.client.jdk.JdkHttpClient.builder().build(), null))
-                .isInstanceOf(NullPointerException.class).hasMessage("executor");
-    }
-
-    @Test
     void lastHttpClientSetterWins() {
         var restClient = org.springframework.web.client.RestClient.create();
-        var httpClient = dev.langchain4j.http.client.jdk.JdkHttpClient.builder().build();
         var executor = HttpClientUnderTest.TEST_EXECUTOR;
         var webClient = org.springframework.web.reactive.function.client.WebClient.create();
         var transport = com.neo4jlabs.nams.http.internal.HttpTransports.select(HttpClient.newHttpClient());
         var builder = MemoryClientConfiguration.builder().baseUrl("https://memory.test/v1").apiKey("key");
-        assertThat(builder.restClient(restClient, executor).langChain4jHttpClient(httpClient, executor)
-                .build().httpTransport().name()).isEqualTo("langchain4j-http");
-        assertThat(builder.langChain4jHttpClient(httpClient, executor).restClient(restClient, executor)
+        assertThat(builder.jdkHttpClient(HttpClient.newHttpClient()).restClient(restClient, executor)
                 .build().httpTransport().name()).isEqualTo("spring-rest-client");
-        assertThat(builder.langChain4jHttpClient(httpClient, executor).jdkHttpClient(HttpClient.newHttpClient())
+        assertThat(builder.restClient(restClient, executor).jdkHttpClient(HttpClient.newHttpClient())
                 .build().httpTransport().name()).isEqualTo("jdk-http");
         assertThat(builder.restClient(restClient, executor).webClient(webClient)
                 .build().httpTransport().name()).isEqualTo("spring-web-client");

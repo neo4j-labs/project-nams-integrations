@@ -1,6 +1,6 @@
 # Neo4j Agent Memory Java client
 
-A non-opinionated Java client for the hosted Neo4j Agent Memory Service. The core artifact is `com.neo4jlabs:neo4j-nams:<version>`. Releases up to `java-v0.1.1` were released as `org.neo4j:agent-memory-client`. It uses the JDK HTTP client by default and can reuse an application's Spring `RestClient` or `WebClient`, its LangChain4j `HttpClient`, or any other client wrapped in a custom transport. The framework dependencies are optional. The client uses whichever Jackson major the application provides at runtime, preferring Jackson 3 when both are usable.
+A non-opinionated Java client for the hosted Neo4j Agent Memory Service. The core artifact is `com.neo4jlabs:neo4j-nams:<version>`. Releases up to `java-v0.1.1` were released as `org.neo4j:agent-memory-client`. It uses the JDK HTTP client by default and can reuse an application's Spring `RestClient` or `WebClient`, or any other client wrapped in a custom transport. The framework dependencies are optional. The client uses whichever Jackson major the application provides at runtime, preferring Jackson 3 when both are usable.
 
 The minimum version of Java is Java 17 (to align with the minimal requirement for Langchain4j or Spring Framework).
 
@@ -265,26 +265,9 @@ The client is used as configured, as a RestClient is. Its filters, observation r
 
 Response bodies are buffered through the client's codecs, so its in-memory buffer limit bounds memory responses: 256 KB by default, or `spring.codec.max-in-memory-size` in Spring Boot. A larger response, such as a long message history, fails with `MemoryClientException` caused by `DataBufferLimitException`. Raise the limit if you read large histories.
 
-#### Using a LangChain4j HttpClient
+#### In a LangChain4j application
 
-Supply an application-built LangChain4j HTTP client and an executor for its blocking exchanges:
-
-```java
-import dev.langchain4j.http.client.HttpClientBuilderLoader;
-import java.time.Duration;
-
-var httpClient = HttpClientBuilderLoader.loadHttpClientBuilder()
-        .connectTimeout(Duration.ofSeconds(5))
-        .readTimeout(Duration.ofSeconds(30))
-        .build();
-var client = MemoryClient.create(MemoryClientConfiguration.builder()
-        .langChain4jHttpClient(httpClient, executor)
-        .build());
-```
-
-The client is used as configured, including its logging and network settings.  LangChain4j 1.0 or later is required; the application supplies `dev.langchain4j:langchain4j-http-client` and an implementation such as `dev.langchain4j:langchain4j-http-client-jdk`.
-
-LangChain4j discards headers on non-2xx responses. Service exceptions retain the status and body excerpt but have no response headers or content type, and operation events omit `requestId`. Use a Spring client when those diagnostics matter.
+There is no setter for a LangChain4j `HttpClient`. Its `HttpMethod` has no PUT, which NAMS uses, and it drops the headers of a non-2xx response, including `Retry-After`. Supply a JDK `HttpClient` through `jdkHttpClient(...)`, or a Spring client, instead.
 
 #### Bringing your own HTTP transport
 
@@ -392,7 +375,7 @@ The client uses JDK `System.Logger`. To capture these events with Logback, add t
 ```
 
 The log entries are structured and follow the example below: `event=client.initialized transport=jdk-http json=jackson3 baseUrl=https://memory.neo4jlabs.com/v1`.
-The `transport` is `jdk-http`, `spring-rest-client`, `spring-web-client`, `langchain4j-http`, or a custom transport's name, depending on the configured HTTP client. The `json` field is `jackson3` or `jackson2`, depending on the usable codecs on the classpath. 
+The `transport` is `jdk-http`, `spring-rest-client`, `spring-web-client`, or a custom transport's name, depending on the configured HTTP client. The `json` field is `jackson3` or `jackson2`, depending on the usable codecs on the classpath. 
 
 Additionally, at DEBUG the client can emit these diagnostic summaries (values are illustrative):
 

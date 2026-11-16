@@ -193,22 +193,6 @@ public final class MemoryClientConfiguration {
         }
 
         /**
-         * Uses the supplied LangChain4j client as configured. Non-success responses
-         * lose their headers and content type. Blocking exchanges run on executor;
-         * neither the client nor the executor is closed. Requires LangChain4j 1.0
-         * or later. Replaces any HTTP client set earlier.
-         *
-         * @param httpClient the application LangChain4j HTTP client
-         * @param executor the application executor for blocking exchanges
-         * @return this builder
-         * @throws NullPointerException if httpClient or executor is null
-         */
-        public Builder langChain4jHttpClient(dev.langchain4j.http.client.HttpClient httpClient, Executor executor) {
-            this.httpTransport = HttpTransports.select(httpClient, executor);
-            return this;
-        }
-
-        /**
          * Selects the wire protocol. {@link TransportMode#AUTO}, the default, selects
          * REST when the base URL path has a segment such as {@code v1}, and the bridge
          * otherwise. The bridge transport needs an explicit or environment base URL;

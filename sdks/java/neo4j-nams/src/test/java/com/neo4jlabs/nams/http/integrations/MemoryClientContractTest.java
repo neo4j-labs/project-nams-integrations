@@ -19,6 +19,7 @@ import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
@@ -309,6 +310,29 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("delete", "/v1/entities/{id}")));
 
         assertThatNoException().isThrownBy(() -> await(client.longTerm().deleteEntity(entityId)));
+    }
+
+    @Test
+    void updateEntity() {
+        var entityId = UUID.randomUUID();
+        stubFor(put(urlEqualTo("/v1/entities/" + entityId))
+                .withRequestBody(equalToJson("{\"name\":\"Acme\"}"))
+                .willReturn(OpenApiContract.response("put", "/v1/entities/{id}")));
+        stubFor(get(urlEqualTo("/v1/entities/" + entityId))
+                .willReturn(OpenApiContract.response("get", "/v1/entities/{id}")));
+
+        assertThat(await(client.longTerm().updateEntity(entityId, new EntityUpdate("Acme", null))).id())
+                .isNotNull();
+        verify(1, putRequestedFor(urlEqualTo("/v1/entities/" + entityId)));
+    }
+
+    @Test
+    void setEntityFeedback() {
+        var entityId = UUID.randomUUID();
+        stubFor(put(urlEqualTo("/v1/entities/" + entityId + "/feedback"))
+                .willReturn(OpenApiContract.response("put", "/v1/entities/{id}/feedback")));
+
+        assertThat(await(client.longTerm().setEntityFeedback(entityId, 0.75, true)).updated()).isTrue();
     }
 
     @Test

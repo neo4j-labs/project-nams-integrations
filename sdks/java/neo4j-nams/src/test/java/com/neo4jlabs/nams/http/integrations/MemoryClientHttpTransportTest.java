@@ -113,6 +113,24 @@ class MemoryClientHttpTransportTest {
     }
 
     @Test
+    void sendsAPutWithTheMemoryHeadersAndItsJsonBody(WireMockRuntimeInfo wireMock) {
+        var entityId = UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
+        stubFor(any(anyUrl()).willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"id\":\"a2f55d70-838f-4c41-ae7d-dad30fd25720\",\"updated\":true}")));
+
+        await(client(wireMock).longTerm().setEntityFeedback(entityId, 0.75, true));
+
+        verify(1, putRequestedFor(urlEqualTo("/v1/entities/" + entityId + "/feedback"))
+                .withHeader("Authorization", equalTo("Bearer test-api-key"))
+                .withHeader("Accept", equalTo("application/json"))
+                .withHeader("Content-Type", equalTo("application/json"))
+                .withRequestBody(equalToJson("""
+                        {"userScore":0.75,"confirmed":true}
+                        """)));
+    }
+
+    @Test
     void omitsAbsentRecordValuesFromRequests(WireMockRuntimeInfo wireMock) {
         var conversationId = UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
         var stepId = UUID.fromString("673139d8-dd48-48eb-a5a9-cc84e6e938e3");
@@ -214,14 +232,9 @@ class MemoryClientHttpTransportTest {
         var serviceFailure = (MemoryServiceException) failure;
         assertThat(serviceFailure.statusCode()).isEqualTo(503);
         assertThat(serviceFailure.responseBodyExcerpt()).contains("busy");
-        if (httpClient.keepsFailureHeaders()) {
-            assertThat(serviceFailure.contentType()).isEqualTo("application/problem+json");
-            assertThat(serviceFailure.responseHeaders().keySet())
-                    .anyMatch(key -> key.equalsIgnoreCase("x-request-id"));
-        } else {
-            assertThat(serviceFailure.contentType()).isEmpty();
-            assertThat(serviceFailure.responseHeaders()).isEmpty();
-        }
+        assertThat(serviceFailure.contentType()).isEqualTo("application/problem+json");
+        assertThat(serviceFailure.responseHeaders().keySet())
+                .anyMatch(key -> key.equalsIgnoreCase("x-request-id"));
     }
 
     @Test

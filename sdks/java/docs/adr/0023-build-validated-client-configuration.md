@@ -14,6 +14,9 @@ status: accepted
 > Amended by [ADR 0028](0028-speak-the-tck-bridge-protocol-as-a-second-transport.md):
 > `transportMode` selects REST or the TCK bridge protocol. The key is optional
 > on the bridge, and an explicit bridge mode needs a base URL.
+>
+> Amended by [ADR 0031](0031-send-put-through-the-transport-seam.md): the
+> `langChain4jHttpClient` setter is removed.
 
 MemoryClient exposes only create() and create(MemoryClientConfiguration); applications supply immutable settings built with MemoryClientConfiguration.builder() rather than key-only or URL/key factory arguments. The no-argument factory builds an empty configuration builder, keeping environment resolution and validation in build() so callers can validate settings before selecting the default HTTP adapter. Omitted settings read MEMORY_API_KEY and MEMORY_ENDPOINT at build time; the key is required, and an absent or blank environment URL uses https://memory.neo4jlabs.com/v1. Explicit settings override the environment. Setters reject null immediately using Objects.requireNonNull, so a null field unambiguously means no override and needs no separate set flag. Explicit blank values fail validation in build() rather than silently changing their source. Each successful build that selects the default URL emits a WARNING identifying MEMORY_ENDPOINT and the default URL through org.neo4j.agentmemory.MemoryClientConfiguration.
 

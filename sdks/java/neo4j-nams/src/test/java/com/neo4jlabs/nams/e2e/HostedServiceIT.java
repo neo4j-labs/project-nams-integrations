@@ -12,6 +12,7 @@ import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.e2e.assertions.ConversationAssert;
 import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
@@ -253,6 +254,13 @@ class HostedServiceIT {
                         assertThat(await(longTerm.listEntities(new ListEntities("organization", 200)))).isNotNull();
 
                         assertThat(await(longTerm.getEntityHistory(acme.id())).entityId()).isEqualTo(acme.id());
+
+                        var renamed = await(longTerm.updateEntity(acme.id(),
+                                        new EntityUpdate("Acme Corp " + marker, null)));
+                        assertThat(renamed.id()).isEqualTo(acme.id());
+                        assertThat(renamed.name()).isEqualTo("Acme Corp " + marker);
+                        var feedback = await(longTerm.setEntityFeedback(acme.id(), 0.9, true));
+                        assertThat(feedback.updated()).isTrue();
 
                         var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT"));
                         assertThat(relationship.sourceId()).isEqualTo(alice.id());

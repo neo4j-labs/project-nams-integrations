@@ -3,7 +3,6 @@ package com.neo4jlabs.nams.http;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.NewPreference;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
@@ -50,8 +49,6 @@ class RestNotSupportedTest {
                 operation("searchPreferences", client -> client.longTerm().searchPreferences("pizza")),
                 operation("getRelatedEntities", client -> client.longTerm().getRelatedEntities(ID)),
                 operation("mergeDuplicateEntities", client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
-                operation("updateEntity", client -> client.longTerm().updateEntity(ID, new EntityUpdate("Acme", null))),
-                operation("setEntityFeedback", client -> client.longTerm().setEntityFeedback(ID, 0.5, true)),
                 operation("startTrace", client -> client.reasoning().startTrace(ID, "task")),
                 operation("addStep", client -> client.reasoning().addStep(ID, new NewReasoningStep("think", null, null))),
                 operation("completeTrace", client -> client.reasoning().completeTrace(ID)),

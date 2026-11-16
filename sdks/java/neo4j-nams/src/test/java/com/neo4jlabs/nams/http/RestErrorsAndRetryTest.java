@@ -36,6 +36,7 @@ import java.io.IOException;
 import com.neo4jlabs.nams.http.internal.HttpTransports;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.EntityUpdate;
 import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
@@ -181,6 +182,17 @@ class RestErrorsAndRetryTest {
         return client.shortTerm().addMessage(CONVERSATION, NewMessage.user("Find hotels in Zermatt"));
     }
 
+    private static final UUID ENTITY = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    private static final String FEEDBACK = "/v1/entities/" + ENTITY + "/feedback";
+
+    private static ResponseDefinitionBuilder feedbackStored() {
+        return OpenApiContract.response("put", "/v1/entities/{id}/feedback");
+    }
+
+    private static java.util.concurrent.CompletableFuture<?> setEntityFeedback(MemoryClient client) {
+        return client.longTerm().setEntityFeedback(ENTITY, 0.75, true);
+    }
+
     private static int requests(String method, String url) {
         return findAll(RequestPatternBuilder.newRequestPattern(RequestMethod.fromString(method), urlEqualTo(url)))
                 .size();
@@ -193,6 +205,15 @@ class RestErrorsAndRetryTest {
         assertThat(await(addMessage(client(server)))).isNotNull();
 
         assertThat(requests("POST", MESSAGES)).isEqualTo(2);
+    }
+
+    @Test
+    void aPutIsSentAgainAfterARefusalMadeBeforeActing(WireMockRuntimeInfo server) {
+        replies("PUT", FEEDBACK, refusal(409, "database_busy", "0"), feedbackStored());
+
+        assertThat(await(setEntityFeedback(client(server)))).isNotNull();
+
+        assertThat(requests("PUT", FEEDBACK)).isEqualTo(2);
     }
 
     @Test
@@ -232,6 +253,7 @@ class RestErrorsAndRetryTest {
         return switch (verb) {
             case "GET" -> listConversations(client);
             case "DELETE" -> client.shortTerm().deleteConversation(CONVERSATION);
+            case "PUT" -> setEntityFeedback(client);
             default -> addMessage(client);
         };
     }
@@ -240,6 +262,7 @@ class RestErrorsAndRetryTest {
         return switch (verb) {
             case "GET" -> CONVERSATIONS;
             case "DELETE" -> CONVERSATION_URL;
+            case "PUT" -> FEEDBACK;
             default -> MESSAGES;
         };
     }
@@ -253,6 +276,8 @@ class RestErrorsAndRetryTest {
             "Retry-After as an HTTP date | 503 | writes_paused | Wed, 21 Oct 2026 07:28:00 GMT | POST",
             "a 502 on a GET | 502 | bad_gateway | - | GET",
             "a 503 with an unlisted code and Retry-After on a DELETE | 503 | db_unreachable | 0 | DELETE",
+            "a listed code without Retry-After on a PUT | 409 | database_busy | - | PUT",
+            "a 502 on a PUT | 502 | bad_gateway | - | PUT",
             "a 502 on a POST | 502 | bad_gateway | - | POST"})
     void aRequestIsNotSentAgainOutsideTheRule(String because, int status, String code, String retryAfter, String verb,
             WireMockRuntimeInfo server) {
@@ -275,14 +300,15 @@ class RestErrorsAndRetryTest {
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(450));
     }
 
-    @Test
-    void aDeleteIsSentAgainAfterItsConnectionIsReset(WireMockRuntimeInfo server) {
-        replies("DELETE", CONVERSATION_URL, aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER),
-                aResponse().withStatus(204));
+    @ParameterizedTest
+    @ValueSource(strings = {"DELETE", "PUT"})
+    void aDeleteOrPutIsSentAgainAfterItsConnectionIsReset(String verb, WireMockRuntimeInfo server) {
+        replies(verb, url(verb), aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER),
+                verb.equals("PUT") ? feedbackStored() : aResponse().withStatus(204));
 
-        await(client(server).shortTerm().deleteConversation(CONVERSATION));
+        await(call(client(server), verb));
 
-        assertThat(requests("DELETE", CONVERSATION_URL)).isGreaterThanOrEqualTo(2);
+        assertThat(requests(verb, url(verb))).isGreaterThanOrEqualTo(2);
     }
 
     @Test
@@ -427,6 +453,22 @@ class RestErrorsAndRetryTest {
         Thread.sleep(1500);
 
         assertThat(requests("GET", "/v1/entities/" + merged)).isEqualTo(1);
+    }
+
+    @Test
+    void cancellingUpdateEntityStopsTheWaitBeforeReadingTheEntityAgain(WireMockRuntimeInfo server)
+            throws Exception {
+        var entityUrl = "/v1/entities/" + ENTITY;
+        stubFor(put(urlEqualTo(entityUrl)).willReturn(OpenApiContract.response("put", "/v1/entities/{id}")));
+        replies("GET", entityUrl, refusal(503, "writes_paused", "1"),
+                OpenApiContract.response("get", "/v1/entities/{id}"));
+        var future = client(server).longTerm().updateEntity(ENTITY, new EntityUpdate("Alice", null));
+        awaitRequests("GET", entityUrl, 1);
+
+        future.cancel(true);
+        Thread.sleep(1500);
+
+        assertThat(requests("GET", entityUrl)).isEqualTo(1);
     }
 
     @Test

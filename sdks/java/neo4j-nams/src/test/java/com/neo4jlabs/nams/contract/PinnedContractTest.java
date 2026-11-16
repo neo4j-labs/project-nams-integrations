@@ -21,10 +21,12 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.entity.Entity;
+import com.neo4jlabs.nams.entity.EntityFeedbackResult;
 import com.neo4jlabs.nams.entity.EntityGraph;
 import com.neo4jlabs.nams.entity.EntityHistory;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.Relationship;
@@ -278,6 +280,21 @@ class PinnedContractTest {
                     })),
             Map.entry("longTerm().deleteEntity", Case.of(
                     c -> c.longTerm().deleteEntity(ENT1), r -> { })),
+            Map.entry("longTerm().updateEntity", Case.of(
+                    c -> c.longTerm().updateEntity(ENT1, new EntityUpdate("Alice", "A traveller")),
+                    r -> {
+                        Entity e = as(r);
+                        assertThat(List.of(e.id(), e.name(), e.description())).containsExactly(ENT1, "Alice", "A traveller");
+                        assertThat(e.createdAt()).isEqualTo(T1);
+                    }).sent(body -> assertThat(body).isEqualTo(JSON.createObjectNode()
+                            .put("name", "Alice").put("description", "A traveller")))),
+            Map.entry("longTerm().setEntityFeedback", Case.of(
+                    c -> c.longTerm().setEntityFeedback(ENT1, 0.9, true),
+                    r -> assertThat((EntityFeedbackResult) r).isEqualTo(new EntityFeedbackResult(ENT1, true)))
+                    .sent(body -> {
+                        assertThat(body.get("userScore").asDouble()).isEqualTo(0.9);
+                        assertThat(body.get("confirmed").asBoolean()).isTrue();
+                    })),
             Map.entry("longTerm().mergeEntities", Case.of(
                     c -> c.longTerm().mergeEntities(ENT2, ENT1),
                     r -> assertThat((EntityMergeResult) r).isEqualTo(new EntityMergeResult(ENT2, ENT1, "merged")))),

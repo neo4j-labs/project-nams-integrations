@@ -55,6 +55,12 @@ final class RestCalls {
                 operation, uriTemplate(path), variables, headers(), () -> wireRequest, wireType, transform, log)));
     }
 
+    <W, T> CompletableFuture<T> put(String operation, String path, Map<String, Object> variables,
+            Object wireRequest, Class<W> wireType, Function<W, T> transform) {
+        return logging.call(operation, log -> retrying("PUT", () -> exchange.put(
+                operation, uriTemplate(path), variables, headers(), () -> wireRequest, wireType, transform, log)));
+    }
+
     <W, T> CompletableFuture<T> delete(String operation, String path, Map<String, Object> variables,
             Class<W> wireType, Function<W, T> transform) {
         return logging.call(operation, log -> retrying("DELETE", () -> exchange.send(
@@ -120,8 +126,8 @@ final class RestCalls {
 
     /**
      * How long to wait before sending again after {@code failure}, or null to give up. A refusal waits its
-     * Retry-After. A GET or DELETE whose exchange failed may have reached NAMS, so it is sent again after 0.5s
-     * and then 1s; a POST is not.
+     * Retry-After. A GET, PUT or DELETE whose exchange failed may have reached NAMS, so it is sent again after
+     * 0.5s and then 1s; a POST is not.
      */
     private Duration retryWait(Throwable failure, String httpMethod, int retries) {
         if (retries >= maxRetries) return null;

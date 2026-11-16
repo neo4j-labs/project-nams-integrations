@@ -95,17 +95,22 @@ final class RestLongTermMemory implements LongTermMemory {
                 ignored -> null);
     }
 
-    /** The hosted route is a PUT, which the HTTP transport seam does not send. */
+    /** NAMS answers the PUT with only a status, so the Entity is read afterwards. */
     @Override
     public CompletableFuture<Entity> updateEntity(UUID entityId, EntityUpdate update) {
-        return rest.notSupported("updateEntity");
+        var calls = new CancelForwarding();
+        return calls.of(calls.track(rest.put("updateEntity", "/entities/{entityId}", Map.of("entityId", entityId),
+                new UpdateEntityRequest(update.name(), update.description()), null, ignored -> null))
+                .thenCompose(ignored -> calls.track(getEntity(entityId))));
     }
 
-    /** The hosted route is a PUT, which the HTTP transport seam does not send. */
     @Override
     public CompletableFuture<EntityFeedbackResult> setEntityFeedback(UUID entityId, double userScore,
             boolean confirmed) {
-        return rest.notSupported("setEntityFeedback");
+        return rest.put("setEntityFeedback", "/entities/{entityId}/feedback", Map.of("entityId", entityId),
+                new FeedbackRequest(userScore, confirmed), FeedbackResponse.class,
+                response -> new EntityFeedbackResult(response.id(),
+                        Objects.requireNonNull(response.updated(), "updated is required")));
     }
 
     /** The service sends each mention's time as {@code createdAt}. */
@@ -182,8 +187,11 @@ final class RestLongTermMemory implements LongTermMemory {
 
     private record AddEntityRequest(String name, String type, String description) {}
 
+    private record UpdateEntityRequest(String name, String description) {}
 
+    private record FeedbackRequest(double userScore, boolean confirmed) {}
 
+    private record FeedbackResponse(UUID id, Boolean updated) {}
 
     private record MentionResponse(UUID conversationId, UUID messageId, String content, String createdAt,
             String timestamp) {}

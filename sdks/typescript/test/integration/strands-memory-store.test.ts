@@ -93,8 +93,8 @@ describe("Neo4jMemoryStore over REST", () => {
     });
 
     expect(created).toHaveLength(1);
-    // Metadata keys cross the wire as written (casing.ts leaves `metadata`
-    // alone), and the second batch reusing the sink shows the key read back.
+    // Metadata keys cross the wire as written, and the second batch reusing
+    // the sink shows the key read back.
     expect(created[0]).toMatchObject({
       userId: "alice",
       metadata: { strands_memory_store: "strands-memory-store/alice/graph" },

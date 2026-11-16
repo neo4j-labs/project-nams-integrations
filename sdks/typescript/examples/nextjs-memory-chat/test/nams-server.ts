@@ -118,6 +118,20 @@ export class NamsState {
   }
 }
 
+/** Each reply below uses the field names of the NAMS OpenAPI spec. */
+const wireMessage = (m: StoredMessage) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.created_at });
+
+const wireEntity = (e: StoredEntity) => ({ id: e.id, name: e.name, type: e.type, userId: e.user_id });
+
+const wireStep = (step: StoredStep) => ({
+  id: step.id,
+  conversationId: step.conversation_id,
+  reasoning: step.reasoning,
+  actionTaken: step.action_taken,
+  result: step.result,
+  createdAt: step.created_at,
+});
+
 export function createNamsServer(state: NamsState) {
   const url = (path: string) => `${ENDPOINT}${path}`;
 
@@ -139,7 +153,7 @@ export function createNamsServer(state: NamsState) {
       const body = (await record(request, "/conversations")) as { userId?: string } | undefined;
       const id = state.nextId("conv");
       state.conversations.set(id, { id, user_id: body?.userId ?? "anonymous", messages: [] });
-      return HttpResponse.json({ id, user_id: body?.userId ?? "anonymous", created_at: new Date().toISOString() });
+      return HttpResponse.json({ id, userId: body?.userId ?? "anonymous", createdAt: new Date().toISOString() });
     }),
 
     // The NAMS provider's cross-session search lists the user's other
@@ -152,10 +166,10 @@ export function createNamsServer(state: NamsState) {
         .filter((conv) => !userId || conv.user_id === userId)
         .map((conv) => ({
           id: conv.id,
-          user_id: conv.user_id,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          message_count: conv.messages.length,
+          userId: conv.user_id,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          messageCount: conv.messages.length,
         }));
       return HttpResponse.json({ conversations });
     }),
@@ -172,7 +186,7 @@ export function createNamsServer(state: NamsState) {
         created_at: new Date().toISOString(),
       }));
       conv.messages.push(...written);
-      return HttpResponse.json({ messages: written });
+      return HttpResponse.json({ messages: written.map(wireMessage) });
     }),
 
     http.post(url("/conversations/:id/messages"), async ({ request, params }) => {
@@ -188,12 +202,12 @@ export function createNamsServer(state: NamsState) {
         created_at: new Date().toISOString(),
       };
       conv.messages.push(message);
-      return HttpResponse.json(message);
+      return HttpResponse.json(wireMessage(message));
     }),
 
     http.get(url("/conversations/:id/messages"), async ({ request, params }) => {
       await record(request, "/conversations/:id/messages");
-      return HttpResponse.json({ messages: state.conversation(String(params.id)).messages });
+      return HttpResponse.json({ messages: state.conversation(String(params.id)).messages.map(wireMessage) });
     }),
 
     // The NAMS provider searches the current conversation (and, per past
@@ -204,7 +218,7 @@ export function createNamsServer(state: NamsState) {
     http.post(url("/conversations/:id/search"), async ({ request, params }) => {
       const body = (await record(request, "/conversations/:id/search")) as { limit?: number };
       const conv = state.conversation(String(params.id));
-      return HttpResponse.json({ messages: conv.messages.slice(-(body.limit ?? 10)) });
+      return HttpResponse.json({ messages: conv.messages.slice(-(body.limit ?? 10)).map(wireMessage) });
     }),
 
     http.get(url("/conversations/:id/context"), async ({ request, params }) => {
@@ -219,13 +233,13 @@ export function createNamsServer(state: NamsState) {
             ? [
                 {
                   id: "obs-1",
-                  conversation_id: conv.id,
+                  conversationId: conv.id,
                   content: "Traveller is vegetarian, on a £3,000 budget, and avoids buses.",
-                  created_at: new Date().toISOString(),
+                  createdAt: new Date().toISOString(),
                 },
               ]
             : [],
-        recent_messages: conv.messages,
+        recentMessages: conv.messages.map(wireMessage),
       });
     }),
 
@@ -238,7 +252,7 @@ export function createNamsServer(state: NamsState) {
           state.entities = [...state.entities, pending.entity];
         }
       }
-      return HttpResponse.json({ entities: state.entities });
+      return HttpResponse.json({ entities: state.entities.map(wireEntity) });
     }),
 
     http.post(url("/entities"), async ({ request }) => {
@@ -249,7 +263,7 @@ export function createNamsServer(state: NamsState) {
         type: body.type ?? "OBJECT",
       };
       state.entities = [...state.entities, entity];
-      return HttpResponse.json({ ...entity, created_at: new Date().toISOString() });
+      return HttpResponse.json({ ...wireEntity(entity), createdAt: new Date().toISOString() });
     }),
 
     http.get(url("/entities/graph"), async ({ request }) => {
@@ -267,11 +281,11 @@ export function createNamsServer(state: NamsState) {
       if (!entity) return HttpResponse.json({ error: "not found" }, { status: 404 });
       const relationships = (state.relationships.get(entity.id) ?? []).map((rel, index) => ({
         id: `rel-${index}`,
-        type: rel.type,
-        target_id: `${entity.id}-target-${index}`,
-        target_name: rel.targetName,
+        relationshipType: rel.type,
+        targetId: `${entity.id}-target-${index}`,
+        targetName: rel.targetName,
       }));
-      return HttpResponse.json({ ...entity, relationships, created_at: new Date().toISOString() });
+      return HttpResponse.json({ ...wireEntity(entity), relationships, createdAt: new Date().toISOString() });
     }),
 
     http.post(url("/graph/expand"), async ({ request }) => {
@@ -311,7 +325,7 @@ export function createNamsServer(state: NamsState) {
         created_at: new Date().toISOString(),
       };
       state.steps.push(step);
-      return HttpResponse.json(step);
+      return HttpResponse.json(wireStep(step));
     }),
 
     // The NAMS provider reads a conversation's reasoning steps as another
@@ -324,16 +338,16 @@ export function createNamsServer(state: NamsState) {
       const steps = state.steps.filter(
         (step) => !conversationId || step.conversation_id === conversationId,
       );
-      return HttpResponse.json({ steps });
+      return HttpResponse.json({ steps: steps.map(wireStep) });
     }),
 
     http.get(url("/reasoning/trace/:id"), async ({ request, params }) => {
       await record(request, "/reasoning/trace/:id");
       const id = String(params.id);
       return HttpResponse.json({
-        conversation_id: id,
-        steps: state.steps.filter((step) => step.conversation_id === id),
-        tool_calls: [],
+        conversationId: id,
+        steps: state.steps.filter((step) => step.conversation_id === id).map(wireStep),
+        toolCalls: [],
       });
     }),
 

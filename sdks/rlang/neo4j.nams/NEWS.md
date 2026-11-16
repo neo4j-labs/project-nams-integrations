@@ -6,6 +6,18 @@
   They gave an application's own LLM a copy of 12 memory tools, with inputs
   that differ from the hosted tools. Connect agents to the hosted NAMS MCP
   server at `https://memory.neo4jlabs.com/mcp` instead.
+* User data keeps its keys in both directions on the REST transport. It maps
+  the fields of each operation by the names in the pinned spec, and no longer
+  converts every key between snake_case and camelCase. Conversation and
+  message metadata, Cypher `params`, and tool-call `arguments` and `result`
+  are sent as written, so a metadata key `source_app` is stored as
+  `source_app` and a query that uses `$user_id` gets its parameter. Metadata
+  and Cypher `rows` come back as stored, so a key `traceId` reads back as
+  `traceId`, not `trace_id`. Metadata that an earlier version stored with a
+  multi-word key was stored in camelCase (`sourceApp`), and now reads back
+  that way. Cypher `stats` come back as NAMS sends them.
+* `snake_to_camel()` and `camel_to_snake()` are removed. The REST transport
+  no longer uses them.
 
 ## New features
 

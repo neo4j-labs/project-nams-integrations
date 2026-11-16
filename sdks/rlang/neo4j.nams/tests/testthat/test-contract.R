@@ -28,46 +28,40 @@ cases <- list(
       expect_equal(m[c("id", "role", "conversation_id")], list(id = MSG1, role = "user", conversation_id = CONV))
       expect_equal(m$metadata, RETURNED_METADATA)
     },
-    sent = function(body) expect_equal(body$metadata, SENT_METADATA),
-    gap = "F7"),
+    sent = function(body) expect_equal(body$metadata, SENT_METADATA)),
   "short_term$get_conversation" = contract_case(
     function(c) c$short_term$get_conversation(CONV),
     maps = function(conv) {
       expect_equal(vapply(conv$messages, `[[`, "", "id"), c(MSG1, MSG2))
       expect_equal(conv$messages[[1]]$timestamp, T1)
       expect_equal(conv$messages[[1]]$metadata, RETURNED_METADATA)
-    },
-    gap = "F7"),
+    }),
   "short_term$search_messages" = contract_case(
     function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L),
     maps = function(messages) {
       expect_equal(messages[[1]]$id, MSG1)
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
-    },
-    gap = "F7"),
+    }),
   "short_term$create_conversation" = contract_case(
     function(c) c$short_term$create_conversation("alice", metadata = SENT_METADATA),
     maps = function(conv) {
       expect_equal(conv[c("id", "user_id", "workspace_id")], list(id = CONV, user_id = "alice", workspace_id = WS))
       expect_equal(conv$metadata, RETURNED_METADATA)
     },
-    sent = function(body) expect_equal(body$metadata, SENT_METADATA),
-    gap = "F7"),
+    sent = function(body) expect_equal(body$metadata, SENT_METADATA)),
   "short_term$list_conversations" = contract_case(
     function(c) c$short_term$list_conversations(limit = 25L),
     maps = function(convs) {
       expect_equal(convs[[1]][c("id", "user_id", "title")], list(id = CONV, user_id = "alice", title = "Trip to Zermatt"))
       expect_equal(convs[[1]]$metadata, RETURNED_METADATA)
-    },
-    gap = "F7"),
+    }),
   "short_term$get_conversation_metadata" = contract_case(
     function(c) c$short_term$get_conversation_metadata(CONV),
     maps = function(conv) {
       expect_equal(conv[c("id", "user_id", "workspace_id", "created_at")],
                    list(id = CONV, user_id = "alice", workspace_id = WS, created_at = T1))
       expect_equal(conv$metadata, RETURNED_METADATA)
-    },
-    gap = "F7"),
+    }),
   "short_term$delete_conversation" = contract_case(
     function(c) c$short_term$delete_conversation(CONV)),
   "short_term$get_context" = contract_case(
@@ -87,8 +81,7 @@ cases <- list(
       expect_equal(vapply(messages, `[[`, "", "id"), c(MSG1, MSG2))
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
     },
-    sent = function(body) expect_equal(body$messages[[1]]$metadata, SENT_METADATA),
-    gap = "F7"),
+    sent = function(body) expect_equal(body$messages[[1]]$metadata, SENT_METADATA)),
   "short_term$get_observations" = contract_case(
     function(c) c$short_term$get_observations(CONV, limit = 10L),
     maps = function(obs) {
@@ -208,8 +201,7 @@ cases <- list(
       expect_equal(r$columns, list("entityName"))
       expect_equal(r$rows[[1]], list(entityName = "Alice"))
     },
-    sent = function(body) expect_equal(body$params, list(user_id = "alice")),
-    gap = "F7"),
+    sent = function(body) expect_equal(body$params, list(user_id = "alice"))),
 
   # Auth
   "auth$list_api_keys" = contract_case(

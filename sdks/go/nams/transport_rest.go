@@ -18,9 +18,9 @@ import (
 // restTransport speaks the hosted Neo4j Agent Memory REST API at
 // https://memory.neo4jlabs.com/v1.
 //
-// It maps the bridge-style Call(method, params) calls to REST endpoints with
-// snake_case ↔ camelCase translation on the wire. Methods that have no REST
-// equivalent return *NotSupportedError.
+// It maps the bridge-style Call(method, params) calls to REST endpoints
+// through the request and result mapping of each route (rest_routes.go).
+// Methods that have no REST equivalent return *NotSupportedError.
 type restTransport struct {
 	// baseURL is the validated endpoint, parsed once at construction. Every
 	// request URL is built by cloning this and only setting Path / RawQuery
@@ -131,191 +131,6 @@ func (t *restTransport) Connect(ctx context.Context) error {
 
 func (t *restTransport) Close(_ context.Context) error { return nil }
 
-type restRoute struct {
-	method      string
-	path        string
-	pathParams  []string
-	queryParams []string
-	hasBody     bool
-	shape       func(raw interface{}, camelParams map[string]interface{}) interface{}
-}
-
-var (
-	noopRoute        = &restRoute{}
-	unsupportedRoute = &restRoute{method: "UNSUPPORTED"}
-)
-
-var restRoutes = map[string]*restRoute{
-	"setup":          noopRoute,
-	"teardown":       noopRoute,
-	"clear_all_data": noopRoute,
-
-	"add_message": {method: http.MethodPost, path: "/conversations/{sessionId}/messages", pathParams: []string{"sessionId"}, hasBody: true},
-	"get_conversation": {method: http.MethodGet, path: "/conversations/{sessionId}/messages", pathParams: []string{"sessionId"}, queryParams: []string{"limit"},
-		shape: func(raw interface{}, p map[string]interface{}) interface{} {
-			messages := raw
-			if m, ok := raw.(map[string]interface{}); ok {
-				if msgs, ok := m["messages"]; ok {
-					messages = msgs
-				}
-			}
-			// The service lists newest first; the bridge contract is insertion order.
-			if list, ok := messages.([]interface{}); ok {
-				slices.Reverse(list)
-			}
-			return map[string]interface{}{
-				"id":         p["sessionId"],
-				"session_id": p["sessionId"],
-				"messages":   messages,
-			}
-		}},
-	"list_sessions": {method: http.MethodGet, path: "/conversations", queryParams: []string{"limit"},
-		shape: func(raw interface{}, _ map[string]interface{}) interface{} {
-			m, ok := raw.(map[string]interface{})
-			if !ok {
-				return []interface{}{}
-			}
-			conv, _ := m["conversations"].([]interface{})
-			out := make([]interface{}, 0, len(conv))
-			for _, c := range conv {
-				cm, _ := c.(map[string]interface{})
-				if cm == nil {
-					continue
-				}
-				out = append(out, map[string]interface{}{
-					"session_id":    cm["id"],
-					"message_count": cm["messageCount"],
-					"created_at":    cm["createdAt"],
-					"updated_at":    cm["updatedAt"],
-				})
-			}
-			return out
-		}},
-	"search_messages": {method: http.MethodPost, path: "/conversations/{sessionId}/search", pathParams: []string{"sessionId"}, hasBody: true,
-		shape: func(raw interface{}, _ map[string]interface{}) interface{} {
-			if m, ok := raw.(map[string]interface{}); ok {
-				if msgs, ok := m["messages"]; ok {
-					return msgs
-				}
-			}
-			return raw
-		}},
-	"clear_session":            {method: http.MethodDelete, path: "/conversations/{sessionId}", pathParams: []string{"sessionId"}},
-	"delete_message":           unsupportedRoute,
-	"add_entity":               {method: http.MethodPost, path: "/entities", hasBody: true},
-	"search_entities":          {method: http.MethodPost, path: "/entities/search", hasBody: true, shape: extractEntities},
-	"add_preference":           unsupportedRoute,
-	"add_fact":                 unsupportedRoute,
-	"search_preferences":       unsupportedRoute,
-	"get_entity_by_name":       unsupportedRoute,
-	"get_related_entities":     unsupportedRoute,
-	"add_relationship":         unsupportedRoute,
-	"merge_duplicate_entities": unsupportedRoute,
-	"start_trace":              unsupportedRoute,
-	"add_step":                 unsupportedRoute,
-	"record_tool_call":         {method: http.MethodPost, path: "/reasoning/tool-calls", hasBody: true},
-	"complete_trace":           unsupportedRoute,
-	"get_trace_with_steps":     unsupportedRoute,
-	"list_traces":              unsupportedRoute,
-	"get_tool_stats":           unsupportedRoute,
-	"get_similar_traces":       unsupportedRoute,
-
-	// ---- Volume 5 / hosted-native routes -------------------------------
-	"create_conversation":       {method: http.MethodPost, path: "/conversations", hasBody: true},
-	"list_conversations":        {method: http.MethodGet, path: "/conversations", queryParams: []string{"limit"}, shape: extractConversations},
-	"get_conversation_metadata": {method: http.MethodGet, path: "/conversations/{conversationId}", pathParams: []string{"conversationId"}},
-	"delete_conversation":       {method: http.MethodDelete, path: "/conversations/{conversationId}", pathParams: []string{"conversationId"}},
-	"get_context":               {method: http.MethodGet, path: "/conversations/{conversationId}/context", pathParams: []string{"conversationId"}},
-	"bulk_add_messages":         {method: http.MethodPost, path: "/conversations/{conversationId}/messages/bulk", pathParams: []string{"conversationId"}, hasBody: true, shape: extractMessages},
-	"get_observations":          {method: http.MethodGet, path: "/conversations/{conversationId}/observations", pathParams: []string{"conversationId"}, queryParams: []string{"limit"}, shape: extractObservations},
-	"get_reflections":           {method: http.MethodGet, path: "/conversations/{conversationId}/reflections", pathParams: []string{"conversationId"}, shape: extractReflections},
-	"list_entities":             {method: http.MethodGet, path: "/entities", queryParams: []string{"type", "limit"}, shape: extractEntities},
-	"get_entity":                {method: http.MethodGet, path: "/entities/{entityId}", pathParams: []string{"entityId"}},
-	"update_entity":             {method: http.MethodPut, path: "/entities/{entityId}", pathParams: []string{"entityId"}, hasBody: true},
-	"delete_entity":             {method: http.MethodDelete, path: "/entities/{entityId}", pathParams: []string{"entityId"}},
-	"set_entity_feedback":       {method: http.MethodPut, path: "/entities/{entityId}/feedback", pathParams: []string{"entityId"}, hasBody: true},
-	"get_entity_history":        {method: http.MethodGet, path: "/entities/{entityId}/history", pathParams: []string{"entityId"}},
-	"merge_entities":            {method: http.MethodPost, path: "/entities/{sourceId}/merge", pathParams: []string{"sourceId"}, hasBody: true},
-	"get_entity_graph":          {method: http.MethodGet, path: "/entities/graph"},
-	"explain_step":              {method: http.MethodGet, path: "/reasoning/explain/{stepId}", pathParams: []string{"stepId"}},
-	"get_trace_by_conversation": {method: http.MethodGet, path: "/reasoning/trace/{conversationId}", pathParams: []string{"conversationId"}},
-	"get_entity_provenance":     {method: http.MethodGet, path: "/reasoning/provenance/{entityId}", pathParams: []string{"entityId"}},
-	"record_step":               {method: http.MethodPost, path: "/reasoning/steps", hasBody: true},
-	"list_steps":                {method: http.MethodGet, path: "/reasoning/steps", queryParams: []string{"conversation_id"}, shape: extractSteps},
-	"cypher_query":              {method: http.MethodPost, path: "/query", hasBody: true},
-	"list_api_keys":             {method: http.MethodGet, path: "/auth/api-keys", queryParams: []string{"workspace_id"}, shape: extractAPIKeys},
-	"create_api_key":            {method: http.MethodPost, path: "/auth/api-keys", hasBody: true},
-	"revoke_api_key":            {method: http.MethodDelete, path: "/auth/api-keys/{keyId}", pathParams: []string{"keyId"}},
-	"reveal_api_key":            {method: http.MethodGet, path: "/auth/api-keys/{keyId}/reveal", pathParams: []string{"keyId"}, queryParams: []string{"workspace_id"}},
-	"refresh_access_token":      {method: http.MethodPost, path: "/auth/refresh", hasBody: true},
-}
-
-func extractEntities(raw interface{}, _ map[string]interface{}) interface{} {
-	if m, ok := raw.(map[string]interface{}); ok {
-		if e, ok := m["entities"]; ok {
-			return e
-		}
-	}
-	return raw
-}
-
-func extractConversations(raw interface{}, _ map[string]interface{}) interface{} {
-	if m, ok := raw.(map[string]interface{}); ok {
-		if c, ok := m["conversations"]; ok {
-			return c
-		}
-	}
-	return raw
-}
-
-func extractMessages(raw interface{}, _ map[string]interface{}) interface{} {
-	if m, ok := raw.(map[string]interface{}); ok {
-		if x, ok := m["messages"]; ok {
-			return x
-		}
-	}
-	return raw
-}
-
-func extractObservations(raw interface{}, _ map[string]interface{}) interface{} {
-	if m, ok := raw.(map[string]interface{}); ok {
-		if x, ok := m["observations"]; ok {
-			return x
-		}
-	}
-	return raw
-}
-
-func extractReflections(raw interface{}, _ map[string]interface{}) interface{} {
-	if m, ok := raw.(map[string]interface{}); ok {
-		if x, ok := m["reflections"]; ok {
-			return x
-		}
-	}
-	return raw
-}
-
-func extractSteps(raw interface{}, _ map[string]interface{}) interface{} {
-	if m, ok := raw.(map[string]interface{}); ok {
-		if x, ok := m["steps"]; ok {
-			return x
-		}
-	}
-	return raw
-}
-
-func extractAPIKeys(raw interface{}, _ map[string]interface{}) interface{} {
-	if m, ok := raw.(map[string]interface{}); ok {
-		if x, ok := m["keys"]; ok {
-			return x
-		}
-		if x, ok := m["api_keys"]; ok {
-			return x
-		}
-	}
-	return raw
-}
-
 func (t *restTransport) Call(ctx context.Context, method string, params map[string]interface{}, result interface{}) error {
 	if t.invalidErr != nil {
 		return &ConnectionError{MemoryError{Message: t.invalidErr.Error(), Cause: t.invalidErr}}
@@ -332,59 +147,27 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q has no equivalent in the hosted REST API", method)}}
 	}
 
-	camel, _ := snakeToCamel(params).(map[string]interface{})
-	if camel == nil {
-		camel = map[string]interface{}{}
-	}
-
-	consumed := map[string]bool{}
-
 	path := route.path
-	for _, name := range route.pathParams {
-		v, ok := camel[name]
+	for param := range route.pathParams {
+		v, ok := params[param]
 		if !ok || v == nil || v == "" {
 			return &TransportError{
-				MemoryError: MemoryError{Message: fmt.Sprintf("missing path param %q for method %q", name, method)},
+				MemoryError: MemoryError{Message: fmt.Sprintf("missing path param %q for method %q", param, method)},
 				StatusCode:  400,
 			}
 		}
-		path = strings.ReplaceAll(path, "{"+name+"}", url.PathEscape(fmt.Sprintf("%v", v)))
-		consumed[name] = true
+		placeholder, _ := route.pathParams.entry(param)
+		path = strings.ReplaceAll(path, "{"+placeholder+"}", url.PathEscape(fmt.Sprintf("%v", v)))
 	}
 
-	// The hosted REST API uses snake_case for query params
-	// (conversation_id, workspace_id, etc.) — NOT camelCase. Look up the
-	// value from the original snake-cased params dict and emit the
-	// snake_case key on the wire. We mark both the snake form (consumed in
-	// the original params) and the camel form (consumed in the camel dict
-	// for body construction) so neither leaks into the body.
 	q := url.Values{}
-	for _, name := range route.queryParams {
-		var v interface{}
-		if got, ok := params[name]; ok && got != nil {
-			v = got
-		} else {
-			camelName := camelKey(name)
-			if got, ok := camel[camelName]; ok && got != nil {
-				v = got
-			}
-		}
-		if v != nil {
-			q.Set(name, fmt.Sprintf("%v", v))
-			consumed[name] = true
-			consumed[camelKey(name)] = true
-		}
+	for name, v := range send(params, route.query) {
+		q.Set(name, fmt.Sprintf("%v", v))
 	}
 
 	var payload []byte
-	if route.hasBody {
-		body := map[string]interface{}{}
-		for k, v := range camel {
-			if !consumed[k] && v != nil {
-				body[k] = v
-			}
-		}
-		buf, err := json.Marshal(body)
+	if route.body != nil {
+		buf, err := json.Marshal(send(params, route.body))
 		if err != nil {
 			return &MemoryError{Message: "failed to marshal body", Cause: err}
 		}
@@ -403,7 +186,7 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 		reqURL.RawQuery = q.Encode()
 	}
 	for retries := 0; ; retries++ {
-		err := t.attempt(ctx, method, route, reqURL, payload, camel, result)
+		err := t.attempt(ctx, method, route, reqURL, payload, params, result)
 		wait, again := retryWait(err, route.method, retries, t.maxRetries, t.maxRetryWait)
 		if !again {
 			return err
@@ -424,7 +207,7 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 
 // attempt sends the request once and decodes the reply into result, or returns
 // the typed failure.
-func (t *restTransport) attempt(ctx context.Context, method string, route *restRoute, reqURL url.URL, payload []byte, camel map[string]interface{}, result interface{}) error {
+func (t *restTransport) attempt(ctx context.Context, method string, route *restRoute, reqURL url.URL, payload []byte, params map[string]interface{}, result interface{}) error {
 	var bodyReader io.Reader
 	if payload != nil {
 		bodyReader = bytes.NewReader(payload)
@@ -433,7 +216,7 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 	if err != nil {
 		return &ConnectionError{MemoryError{Message: "failed to create request", Cause: err}}
 	}
-	if err := t.applyHeaders(ctx, req, route.hasBody); err != nil {
+	if err := t.applyHeaders(ctx, req, route.body != nil); err != nil {
 		return err
 	}
 
@@ -481,13 +264,12 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 		return &MemoryError{Message: "failed to decode response", Cause: err}
 	}
 
-	if route.shape != nil {
-		raw = route.shape(raw, camel)
+	if route.result != nil {
+		raw = route.result(raw, params)
 	}
-	snake := camelToSnake(raw)
 
 	// Re-marshal/unmarshal to convert into the typed struct the caller passed.
-	buf, err := json.Marshal(snake)
+	buf, err := json.Marshal(raw)
 	if err != nil {
 		return &MemoryError{Message: "failed to re-marshal response", Cause: err}
 	}

@@ -13,6 +13,16 @@ follows [Semantic Versioning](https://semver.org).
   `McpToolDefinition` gave an application's own LLM a copy of 12 memory tools,
   with inputs that differ from the hosted tools. Connect agents to the hosted
   NAMS MCP server at `https://memory.neo4jlabs.com/mcp` instead.
+- **REST: user data keeps its keys in both directions.** The REST transport
+  maps the fields of each operation by the names in the pinned spec, and no
+  longer converts every key between snake_case and camelCase. Conversation
+  and message metadata, Cypher parameters, and tool-call arguments and result
+  are sent as written, so a metadata key `source_app` is stored as
+  `source_app` and a query that uses `$user_id` gets its parameter. Metadata
+  and Cypher `Rows` come back as stored, so a key `traceId` reads back as
+  `traceId`, not `trace_id`. Metadata that an earlier version stored with a
+  multi-word key was stored in camelCase (`sourceApp`), and now reads back
+  that way. Cypher `Stats` come back as NAMS sends them.
 
 ### Added
 

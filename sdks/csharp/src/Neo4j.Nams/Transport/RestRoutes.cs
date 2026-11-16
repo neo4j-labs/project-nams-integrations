@@ -1,0 +1,441 @@
+using System.Text.Json;
+
+namespace Neo4j.Nams.Transport;
+
+/// <summary>
+/// Pairs of an SDK name and a NAMS name. A request sends each SDK param under
+/// its NAMS name, and a result reads each NAMS field into its SDK name, the
+/// JSON name of the SDK model. A <see cref="Nest"/> value maps an object, or
+/// each object of a list, by its own fields.
+/// </summary>
+internal sealed class FieldMap : Dictionary<string, object>
+{
+    public FieldMap() { }
+
+    public FieldMap(params FieldMap[] maps)
+    {
+        foreach (var map in maps)
+            foreach (var kv in map)
+                this[kv.Key] = kv.Value;
+    }
+}
+
+internal sealed record Nest(string Name, FieldMap Fields);
+
+/// <summary>
+/// The REST route of each bridge method: how its params become the NAMS
+/// request, and how the NAMS reply becomes the value the SDK model reads.
+/// Field names are written as the pinned spec spells them, and NAMS mixes
+/// camelCase and snake_case (<c>next_cursor</c>, <c>refresh_token</c>). Values
+/// are copied as they are, so user data (metadata, Cypher params and rows,
+/// tool-call arguments) keeps its keys.
+/// </summary>
+internal static class RestRoutes
+{
+    /// <param name="Path">Path below <c>/v1</c>, with the placeholders the spec names.</param>
+    /// <param name="PathParams">The SDK param that fills each placeholder.</param>
+    /// <param name="Body">Null for a route that sends no body.</param>
+    /// <param name="Result">Builds the value the SDK model reads; null keeps the NAMS body as it is.</param>
+    internal sealed record Route(string HttpMethod, string Path,
+        FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
+        Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null);
+
+    internal static readonly Route Noop = new("NOOP", "");
+    internal static readonly Route Unsupported = new("UNSUPPORTED", "");
+
+    private static (string Name, FieldMap? Nested) Entry(object to) =>
+        to is Nest nest ? (nest.Name, nest.Fields) : ((string)to, null);
+
+    private static object? EachObject(object? value, Func<IReadOnlyDictionary<string, object?>, object?> mapOne) =>
+        value switch
+        {
+            IReadOnlyDictionary<string, object?> one => mapOne(one),
+            List<object?> list => list.Select(item => item is IReadOnlyDictionary<string, object?> m ? mapOne(m) : item).ToList(),
+            _ => value,
+        };
+
+    /// <summary>The NAMS fields for <paramref name="parameters"/>; an absent or null param is left out.</summary>
+    internal static Dictionary<string, object?> Send(IReadOnlyDictionary<string, object?> parameters, FieldMap fields)
+    {
+        var body = new Dictionary<string, object?>();
+        foreach (var (sdk, to) in fields)
+        {
+            if (!parameters.TryGetValue(sdk, out var value) || value == null) continue;
+            var (name, nested) = Entry(to);
+            body[name] = nested == null ? value : EachObject(value, item => Send(item, nested));
+        }
+        return body;
+    }
+
+    /// <summary>The SDK fields read from a NAMS object; a field NAMS left out is left out.</summary>
+    internal static Dictionary<string, object?> Read(IReadOnlyDictionary<string, object?> raw, FieldMap fields)
+    {
+        var result = new Dictionary<string, object?>();
+        foreach (var (sdk, to) in fields)
+        {
+            var (name, nested) = Entry(to);
+            if (!raw.TryGetValue(name, out var value)) continue;
+            result[sdk] = nested == null ? value : EachObject(value, item => Read(item, nested));
+        }
+        return result;
+    }
+
+    /// <summary>Reads a NAMS object by <paramref name="fields"/>.</summary>
+    private static Func<object?, IReadOnlyDictionary<string, object?>, object?> ReadObject(FieldMap fields) =>
+        (raw, _) => raw is IReadOnlyDictionary<string, object?> m ? Read(m, fields) : raw;
+
+    /// <summary>Reads the list under <paramref name="key"/> of a NAMS envelope, each item by <paramref name="fields"/>.</summary>
+    private static Func<object?, IReadOnlyDictionary<string, object?>, object?> ListOf(string key, FieldMap fields) =>
+        (raw, _) => raw is IReadOnlyDictionary<string, object?> m && m.TryGetValue(key, out var items) && items is List<object?> list
+            ? EachObject(list, item => Read(item, fields))
+            : new List<object?>();
+
+    /// <summary>A parsed JSON value as dictionaries, lists and primitives.</summary>
+    internal static object? FromJson(JsonElement el)
+    {
+        switch (el.ValueKind)
+        {
+            case JsonValueKind.Object:
+            {
+                var dict = new Dictionary<string, object?>();
+                foreach (var p in el.EnumerateObject())
+                    dict[p.Name] = FromJson(p.Value);
+                return dict;
+            }
+            case JsonValueKind.Array:
+                return el.EnumerateArray().Select(FromJson).ToList();
+            case JsonValueKind.String: return el.GetString();
+            case JsonValueKind.Number:
+                if (el.TryGetInt64(out var l)) return l;
+                if (el.TryGetDouble(out var d)) return d;
+                return el.GetRawText();
+            case JsonValueKind.True: return true;
+            case JsonValueKind.False: return false;
+            default: return null;
+        }
+    }
+
+    // ---- Results ------------------------------------------------------------
+
+    // NAMS names the message time createdAt.
+    private static readonly FieldMap Message = new()
+    {
+        ["id"] = "id",
+        ["conversation_id"] = "conversationId",
+        ["role"] = "role",
+        ["content"] = "content",
+        ["metadata"] = "metadata",
+        ["timestamp"] = "timestamp",
+    };
+
+    private static readonly FieldMap Conversation = new()
+    {
+        ["id"] = "id",
+        ["user_id"] = "userId",
+        ["workspace_id"] = "workspaceId",
+        ["title"] = "title",
+        ["metadata"] = "metadata",
+        ["created_at"] = "createdAt",
+        ["updated_at"] = "updatedAt",
+    };
+
+    private static readonly FieldMap Session = new()
+    {
+        ["session_id"] = "id",
+        ["message_count"] = "messageCount",
+        ["created_at"] = "createdAt",
+        ["updated_at"] = "updatedAt",
+    };
+
+    // NAMS sends no window; it names the source messages in sourceMsgIds.
+    private static readonly FieldMap Observation = new()
+    {
+        ["id"] = "id",
+        ["conversation_id"] = "conversationId",
+        ["content"] = "content",
+        ["window_start"] = "windowStart",
+        ["window_end"] = "windowEnd",
+        ["created_at"] = "createdAt",
+    };
+
+    private static readonly FieldMap Reflection = new()
+    {
+        ["id"] = "id",
+        ["conversation_id"] = "conversationId",
+        ["content"] = "content",
+        ["created_at"] = "createdAt",
+    };
+
+    // NAMS names the relationship type relationshipType.
+    private static readonly FieldMap RelationshipRef = new()
+    {
+        ["id"] = "id",
+        ["type"] = "type",
+        ["target_id"] = "targetId",
+        ["target_name"] = "targetName",
+    };
+
+    private static readonly FieldMap Entity = new()
+    {
+        ["id"] = "id",
+        ["name"] = "name",
+        ["type"] = "type",
+        ["description"] = "description",
+        ["confidence"] = "confidence",
+        ["source_stage"] = "sourceStage",
+        ["created_at"] = "createdAt",
+        ["updated_at"] = "updatedAt",
+        ["relationships"] = new Nest("relationships", RelationshipRef),
+    };
+
+    // NAMS names the mention time createdAt.
+    private static readonly FieldMap Mention = new()
+    {
+        ["conversation_id"] = "conversationId",
+        ["message_id"] = "messageId",
+        ["content"] = "content",
+        ["timestamp"] = "timestamp",
+    };
+
+    private static readonly FieldMap NamedEntity = new() { ["id"] = "id", ["name"] = "name", ["type"] = "type" };
+
+    // NAMS names the endpoints sourceId and targetId.
+    private static readonly FieldMap GraphEdge = new()
+    {
+        ["id"] = "id",
+        ["source"] = "source",
+        ["target"] = "target",
+        ["type"] = "type",
+    };
+
+    private static readonly FieldMap Step = new()
+    {
+        ["id"] = "id",
+        ["conversation_id"] = "conversationId",
+        ["reasoning"] = "reasoning",
+        ["action_taken"] = "actionTaken",
+        ["result"] = "result",
+        ["created_at"] = "createdAt",
+    };
+
+    private static readonly FieldMap ToolCall = new()
+    {
+        ["id"] = "id",
+        ["tool_name"] = "toolName",
+        ["status"] = "status",
+        ["duration_ms"] = "durationMs",
+        ["error"] = "error",
+    };
+
+    private static readonly FieldMap ApiKey = new()
+    {
+        ["id"] = "id",
+        ["label"] = "label",
+        ["scopes"] = "scopes",
+        ["workspace_id"] = "workspaceId",
+        ["created_at"] = "createdAt",
+        ["expires_at"] = "expiresAt",
+        ["key"] = "key",
+    };
+
+    /// <summary>
+    /// A page of messages as a conversation. The service lists newest first;
+    /// the bridge contract is insertion order.
+    /// </summary>
+    private static object? ConversationMessages(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        var messages = (List<object?>)ListOf("messages", Message)(raw, p)!;
+        messages.Reverse();
+        return new Dictionary<string, object?>
+        {
+            ["id"] = p.GetValueOrDefault("session_id"),
+            ["session_id"] = p.GetValueOrDefault("session_id"),
+            ["messages"] = messages,
+        };
+    }
+
+    internal static readonly Dictionary<string, Route> Routes = new()
+    {
+        ["setup"] = Noop,
+        ["teardown"] = Noop,
+        // NAMS has no workspace-wide delete.
+        ["clear_all_data"] = Noop,
+
+        // Short-term: the bridge's session id is the conversation id.
+        ["add_message"] = new("POST", "/conversations/{id}/messages",
+            PathParams: new() { ["session_id"] = "id" },
+            Body: new() { ["role"] = "role", ["content"] = "content", ["metadata"] = "metadata" },
+            Result: ReadObject(Message)),
+        ["get_conversation"] = new("GET", "/conversations/{id}/messages",
+            PathParams: new() { ["session_id"] = "id" },
+            Query: new() { ["limit"] = "limit" },
+            Result: ConversationMessages),
+        ["list_sessions"] = new("GET", "/conversations",
+            Query: new() { ["limit"] = "limit" },
+            Result: ListOf("conversations", Session)),
+        ["search_messages"] = new("POST", "/conversations/{id}/search",
+            PathParams: new() { ["session_id"] = "id" },
+            // NAMS declares no threshold.
+            Body: new() { ["query"] = "query", ["limit"] = "limit", ["threshold"] = "threshold" },
+            Result: ListOf("messages", Message)),
+        ["clear_session"] = new("DELETE", "/conversations/{id}",
+            PathParams: new() { ["session_id"] = "id" }),
+        ["delete_message"] = Unsupported,
+
+        // Long-term
+        ["add_entity"] = new("POST", "/entities",
+            // NAMS declares no entityType.
+            Body: new() { ["name"] = "name", ["entity_type"] = "entityType", ["type"] = "type", ["description"] = "description" },
+            Result: ReadObject(Entity)),
+        ["search_entities"] = new("POST", "/entities/search",
+            Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type" },
+            Result: ListOf("entities", Entity)),
+        ["add_preference"] = Unsupported,
+        ["add_fact"] = Unsupported,
+        ["search_preferences"] = Unsupported,
+        ["get_entity_by_name"] = Unsupported,
+        ["get_related_entities"] = Unsupported,
+        ["add_relationship"] = Unsupported,
+        ["merge_duplicate_entities"] = Unsupported,
+
+        // Reasoning
+        ["start_trace"] = Unsupported,
+        ["add_step"] = Unsupported,
+        ["record_tool_call"] = new("POST", "/reasoning/tool-calls",
+            // NAMS declares no arguments or result; it requires input.
+            Body: new()
+            {
+                ["step_id"] = "stepId",
+                ["tool_name"] = "toolName",
+                ["arguments"] = "arguments",
+                ["result"] = "result",
+                ["status"] = "status",
+                ["duration_ms"] = "durationMs",
+                ["error"] = "error",
+            },
+            Result: ReadObject(ToolCall)),
+        ["complete_trace"] = Unsupported,
+        ["get_trace_with_steps"] = Unsupported,
+        ["list_traces"] = Unsupported,
+        ["get_tool_stats"] = Unsupported,
+        ["get_similar_traces"] = Unsupported,
+
+        // ---- Hosted-native ------------------------------------------------
+        ["create_conversation"] = new("POST", "/conversations",
+            Body: new() { ["user_id"] = "userId", ["metadata"] = "metadata" },
+            Result: ReadObject(Conversation)),
+        ["list_conversations"] = new("GET", "/conversations",
+            Query: new() { ["limit"] = "limit" },
+            Result: ListOf("conversations", Conversation)),
+        ["get_conversation_metadata"] = new("GET", "/conversations/{id}",
+            PathParams: new() { ["conversation_id"] = "id" },
+            Result: ReadObject(Conversation)),
+        ["delete_conversation"] = new("DELETE", "/conversations/{id}",
+            PathParams: new() { ["conversation_id"] = "id" }),
+        ["get_context"] = new("GET", "/conversations/{id}/context",
+            PathParams: new() { ["conversation_id"] = "id" },
+            Result: ReadObject(new()
+            {
+                ["reflections"] = new Nest("reflections", Reflection),
+                ["observations"] = new Nest("observations", Observation),
+                ["recent_messages"] = new Nest("recentMessages", Message),
+            })),
+        ["bulk_add_messages"] = new("POST", "/conversations/{id}/messages/bulk",
+            PathParams: new() { ["conversation_id"] = "id" },
+            // Each BulkMessageInput names its NAMS fields in its JSON names.
+            Body: new() { ["messages"] = "messages" },
+            Result: ListOf("messages", Message)),
+        ["get_observations"] = new("GET", "/conversations/{id}/observations",
+            PathParams: new() { ["conversation_id"] = "id" },
+            Query: new() { ["limit"] = "limit" },
+            Result: ListOf("observations", Observation)),
+        ["get_reflections"] = new("GET", "/conversations/{id}/reflections",
+            PathParams: new() { ["conversation_id"] = "id" },
+            Result: ListOf("reflections", Reflection)),
+        ["list_entities"] = new("GET", "/entities",
+            Query: new() { ["type"] = "type", ["limit"] = "limit" },
+            Result: ListOf("entities", Entity)),
+        ["get_entity"] = new("GET", "/entities/{id}",
+            PathParams: new() { ["entity_id"] = "id" },
+            Result: ReadObject(Entity)),
+        // NAMS answers {status}, so UpdateEntityAsync reads the entity back.
+        ["update_entity"] = new("PUT", "/entities/{id}",
+            PathParams: new() { ["entity_id"] = "id" },
+            Body: new() { ["name"] = "name", ["description"] = "description" }),
+        ["delete_entity"] = new("DELETE", "/entities/{id}",
+            PathParams: new() { ["entity_id"] = "id" }),
+        ["set_entity_feedback"] = new("PUT", "/entities/{id}/feedback",
+            PathParams: new() { ["entity_id"] = "id" },
+            Body: new() { ["user_score"] = "userScore", ["confirmed"] = "confirmed" },
+            Result: ReadObject(new() { ["id"] = "id", ["updated"] = "updated" })),
+        ["get_entity_history"] = new("GET", "/entities/{id}/history",
+            PathParams: new() { ["entity_id"] = "id" },
+            Result: ReadObject(new() { ["entity_id"] = "entityId", ["mentions"] = new Nest("mentions", Mention) })),
+        ["merge_entities"] = new("POST", "/entities/{id}/merge",
+            PathParams: new() { ["source_id"] = "id" },
+            Body: new() { ["target_id"] = "targetId" },
+            Result: ReadObject(new() { ["source_id"] = "sourceId", ["target_id"] = "targetId", ["status"] = "status" })),
+        ["get_entity_graph"] = new("GET", "/entities/graph",
+            Result: ReadObject(new()
+            {
+                ["nodes"] = new Nest("nodes", NamedEntity),
+                ["edges"] = new Nest("edges", GraphEdge),
+            })),
+        ["explain_step"] = new("GET", "/reasoning/explain/{stepId}",
+            PathParams: new() { ["step_id"] = "stepId" },
+            Result: ReadObject(new FieldMap(Step, new()
+            {
+                ["tool_calls"] = new Nest("toolCalls", ToolCall),
+                ["influenced_entities"] = new Nest("influencedEntities", NamedEntity),
+            }))),
+        ["get_trace_by_conversation"] = new("GET", "/reasoning/trace/{conversationId}",
+            PathParams: new() { ["conversation_id"] = "conversationId" },
+            Result: ReadObject(new()
+            {
+                ["conversation_id"] = "conversationId",
+                ["steps"] = new Nest("steps", Step),
+                ["tool_calls"] = new Nest("toolCalls", ToolCall),
+            })),
+        ["get_entity_provenance"] = new("GET", "/reasoning/provenance/{entityId}",
+            PathParams: new() { ["entity_id"] = "entityId" },
+            Result: ReadObject(new() { ["entity_id"] = "entityId", ["steps"] = new Nest("steps", Step) })),
+        ["record_step"] = new("POST", "/reasoning/steps",
+            Body: new()
+            {
+                ["conversation_id"] = "conversationId",
+                ["reasoning"] = "reasoning",
+                ["action_taken"] = "actionTaken",
+                ["result"] = "result",
+            },
+            Result: ReadObject(Step)),
+        ["list_steps"] = new("GET", "/reasoning/steps",
+            Query: new() { ["conversation_id"] = "conversation_id" },
+            Result: ListOf("steps", Step)),
+        ["cypher_query"] = new("POST", "/query",
+            Body: new() { ["cypher"] = "cypher", ["params"] = "params" },
+            Result: ReadObject(new() { ["columns"] = "columns", ["rows"] = "rows", ["stats"] = "stats" })),
+
+        // Auth
+        ["list_api_keys"] = new("GET", "/auth/api-keys",
+            Query: new() { ["workspace_id"] = "workspace_id" },
+            Result: ListOf("keys", ApiKey)),
+        ["create_api_key"] = new("POST", "/auth/api-keys",
+            Body: new() { ["label"] = "label", ["scopes"] = "scopes", ["workspace_id"] = "workspaceId" },
+            Result: ReadObject(ApiKey)),
+        ["revoke_api_key"] = new("DELETE", "/auth/api-keys/{id}",
+            PathParams: new() { ["key_id"] = "id" }),
+        ["reveal_api_key"] = new("GET", "/auth/api-keys/{id}/reveal",
+            PathParams: new() { ["key_id"] = "id" },
+            Query: new() { ["workspace_id"] = "workspace_id" },
+            Result: ReadObject(ApiKey)),
+        ["refresh_access_token"] = new("POST", "/auth/refresh",
+            // NAMS reads refresh_token and answers with token.
+            Body: new() { ["refresh_token"] = "refreshToken" },
+            Result: ReadObject(new()
+            {
+                ["access_token"] = "accessToken",
+                ["refresh_token"] = "refresh_token",
+                ["expires_in"] = "expiresIn",
+            })),
+    };
+}

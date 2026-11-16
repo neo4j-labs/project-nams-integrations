@@ -79,8 +79,7 @@ public class ContractTests
                 Assert.Equal((Msg1, "user", Conv), (m.Id, m.Role, m.ConversationId));
                 Assert.Equal(ReturnedMetadata, Strings(m.Metadata));
             },
-            body => Assert.Equal(SentStrings, Strings(body!["metadata"])),
-            "F7"),
+            body => Assert.Equal(SentStrings, Strings(body!["metadata"]))),
         ["ShortTerm.GetConversationAsync"] = new(
             async c => await c.ShortTerm.GetConversationAsync(Conv),
             r =>
@@ -90,7 +89,7 @@ public class ContractTests
                 Assert.Equal(T1, conv.Messages[0].Timestamp);
                 Assert.Equal(ReturnedMetadata, Strings(conv.Messages[0].Metadata));
             },
-            Gap: "B7, F7"),
+            Gap: "B7"),
         ["ShortTerm.SearchMessagesAsync"] = new(
             async c => await c.ShortTerm.SearchMessagesAsync("hotels", Conv, 5),
             r =>
@@ -98,8 +97,7 @@ public class ContractTests
                 var m = ((List<Message>)r!)[0];
                 Assert.Equal(Msg1, m.Id);
                 Assert.Equal(ReturnedMetadata, Strings(m.Metadata));
-            },
-            Gap: "F7"),
+            }),
         ["ShortTerm.CreateConversationAsync"] = new(
             async c => await c.ShortTerm.CreateConversationAsync("alice", SentMetadata()),
             r =>
@@ -108,8 +106,7 @@ public class ContractTests
                 Assert.Equal((Conv, "alice", Ws), (conv.Id, conv.UserId, conv.WorkspaceId));
                 Assert.Equal(ReturnedMetadata, Strings(conv.Metadata));
             },
-            body => Assert.Equal(SentStrings, Strings(body!["metadata"])),
-            "F7"),
+            body => Assert.Equal(SentStrings, Strings(body!["metadata"]))),
         ["ShortTerm.ListConversationsAsync"] = new(
             async c => await c.ShortTerm.ListConversationsAsync(25),
             r =>
@@ -117,8 +114,7 @@ public class ContractTests
                 var conv = ((List<Conversation>)r!)[0];
                 Assert.Equal((Conv, "alice", "Trip to Zermatt"), (conv.Id, conv.UserId, conv.Title));
                 Assert.Equal(ReturnedMetadata, Strings(conv.Metadata));
-            },
-            Gap: "F7"),
+            }),
         ["ShortTerm.GetConversationMetadataAsync"] = new(
             async c => await c.ShortTerm.GetConversationMetadataAsync(Conv),
             r =>
@@ -126,8 +122,7 @@ public class ContractTests
                 var conv = (Conversation)r!;
                 Assert.Equal((Conv, "alice", Ws, T1), (conv.Id, conv.UserId, conv.WorkspaceId, conv.CreatedAt));
                 Assert.Equal(ReturnedMetadata, Strings(conv.Metadata));
-            },
-            Gap: "F7"),
+            }),
         ["ShortTerm.DeleteConversationAsync"] = new(
             async c => { await c.ShortTerm.DeleteConversationAsync(Conv); return null; }),
         ["ShortTerm.GetContextAsync"] = new(
@@ -153,8 +148,7 @@ public class ContractTests
                 Assert.Equal(new[] { Msg1, Msg2 }, messages.Select(m => m.Id));
                 Assert.Equal(ReturnedMetadata, Strings(messages[0].Metadata));
             },
-            body => Assert.Equal(SentStrings, Strings(body!["messages"]![0]!["metadata"])),
-            "F7"),
+            body => Assert.Equal(SentStrings, Strings(body!["messages"]![0]!["metadata"]))),
         ["ShortTerm.GetObservationsAsync"] = new(
             async c => await c.ShortTerm.GetObservationsAsync(Conv, 10),
             r =>
@@ -307,8 +301,7 @@ public class ContractTests
                 Assert.Equal(new[] { "entityName" }, result.Columns);
                 Assert.Equal(new Dictionary<string, string?> { ["entityName"] = "Alice" }, Strings(result.Rows[0]));
             },
-            body => Assert.Equal(new Dictionary<string, string?> { ["user_id"] = "alice" }, Strings(body!["params"])),
-            "F7"),
+            body => Assert.Equal(new Dictionary<string, string?> { ["user_id"] = "alice" }, Strings(body!["params"]))),
 
         // Auth
         ["Auth.ListApiKeysAsync"] = new(

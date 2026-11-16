@@ -13,8 +13,8 @@ import (
 )
 
 // Integration tests — run RestTransport against a local httptest.Server stub.
-// No external network calls; verify request/response wiring + camel↔snake
-// translation + path / query / body assembly.
+// No external network calls; verify request/response wiring, field mapping,
+// and path / query / body assembly.
 
 type recordingHandler struct {
 	t        *testing.T

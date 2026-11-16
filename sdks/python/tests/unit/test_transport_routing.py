@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import pytest
 
+from neo4j_nams._routes import NOOP as _NOOP
+from neo4j_nams._routes import ROUTES as _ROUTES
+from neo4j_nams._routes import UNSUPPORTED as _UNSUPPORTED
 from neo4j_nams.errors import NotSupportedError
-from neo4j_nams.transport import _ROUTES, _NOOP, _UNSUPPORTED, RestTransport
+from neo4j_nams.transport import RestTransport
 
 
 @pytest.mark.unit
@@ -61,14 +64,14 @@ class TestRouteTable:
         r = _ROUTES["create_conversation"]
         assert r.method == "POST"
         assert r.path == "/conversations"
-        assert r.has_body is True
-        assert r.path_params == ()
+        assert r.body is not None
+        assert r.path_params == {}
 
     def test_get_entity_route_shape(self):
         r = _ROUTES["get_entity"]
         assert r.method == "GET"
-        assert r.path_params == ("entityId",)
-        assert r.has_body is False
+        assert r.path_params == {"entity_id": "id"}
+        assert r.body is None
 
 
 @pytest.mark.unit

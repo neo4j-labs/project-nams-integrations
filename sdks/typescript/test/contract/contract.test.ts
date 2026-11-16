@@ -226,7 +226,6 @@ const cases: Record<string, Case> = {
       expect(r.columns).toEqual(["entityName"]);
       expect(r.rows[0]).toEqual({ entityName: "Alice" });
     },
-    gap: "F7",
   },
 
   // Auth

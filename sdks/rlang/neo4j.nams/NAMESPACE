@@ -8,9 +8,6 @@ export(ReasoningMemory)
 export(QueryConsole)
 export(AuthClient)
 
-export(snake_to_camel)
-export(camel_to_snake)
-
 export(parse_message)
 export(parse_conversation)
 export(parse_session_info)

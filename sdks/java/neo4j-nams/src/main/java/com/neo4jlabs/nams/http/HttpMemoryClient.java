@@ -86,11 +86,20 @@ public final class HttpMemoryClient implements MemoryClient {
         return rest.noOp("close");
     }
 
-    /** The hosted service has no workspace-wide delete. */
     @Override
     public CompletableFuture<Void> clearAllData() {
-        return rest.noOp("clearAllData");
+        var calls = new CancelForwarding();
+        return calls.of(clearAllData(calls));
     }
+
+    /** NAMS answers incomplete when it ran out of time, and a repeated call continues the deletion. */
+    private CompletableFuture<Void> clearAllData(CancelForwarding calls) {
+        return calls.track(rest.delete("clearAllData", "/memory/all", Map.of(), WorkspaceMemoryDeletionResponse.class,
+                        response -> "incomplete".equals(response.status())))
+                .thenCompose(incomplete -> incomplete ? clearAllData(calls) : CompletableFuture.completedFuture(null));
+    }
+
+    private record WorkspaceMemoryDeletionResponse(String status) {}
 
     @Override
     public CompletableFuture<UserMemoryDeletion> deleteUserMemory(String userId) {

@@ -161,6 +161,16 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void clearAllData() {
+        stubFor(delete(urlEqualTo("/v1/memory/all"))
+                .willReturn(OpenApiContract.response("delete", "/v1/memory/all", "status", "deleted")));
+
+        assertThat(await(client.clearAllData())).isNull();
+
+        verify(1, deleteRequestedFor(urlEqualTo("/v1/memory/all")));
+    }
+
+    @Test
     void deleteConversation() {
         var conversation = conversation();
         stubFor(delete(urlEqualTo("/v1/conversations/" + conversation.id()))

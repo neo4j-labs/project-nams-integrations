@@ -183,11 +183,14 @@ public interface MemoryClient {
     CompletableFuture<Void> close();
 
     /**
-     * Deletes all memory data, to isolate tests against a bridge backend such as the TCK
-     * reference bridge. The hosted service has no workspace-wide delete, so on REST this
-     * sends nothing and deletes nothing.
+     * Deletes all memory of the whole workspace, for every user: Conversations and their
+     * messages, reasoning traces, steps and tool calls, entities with their aliases,
+     * relationships and feedback, and skills. The ontology, settings, members and API keys
+     * stay. The service requires the {@code memory:write} and {@code entities:write} scopes.
+     * The service deletes in batches and answers incomplete when it runs out of time, so on
+     * REST the call is sent again until the service answers deleted.
      *
-     * @return a future that completes with null when the data is cleared
+     * @return a future that completes with null when the memory is deleted
      */
     CompletableFuture<Void> clearAllData();
 

@@ -456,6 +456,19 @@ class RestErrorsAndRetryTest {
     }
 
     @Test
+    void cancellingClearAllDataStopsTheWaitBeforeTheNextCall(WireMockRuntimeInfo server) throws Exception {
+        replies("DELETE", "/v1/memory/all", okJson("{\"status\":\"incomplete\"}"),
+                refusal(503, "writes_paused", "1"), okJson("{\"status\":\"deleted\"}"));
+        var future = client(server).clearAllData();
+        awaitRequests("DELETE", "/v1/memory/all", 2);
+
+        future.cancel(true);
+        Thread.sleep(1500);
+
+        assertThat(requests("DELETE", "/v1/memory/all")).isEqualTo(2);
+    }
+
+    @Test
     void cancellingUpdateEntityStopsTheWaitBeforeReadingTheEntityAgain(WireMockRuntimeInfo server)
             throws Exception {
         var entityUrl = "/v1/entities/" + ENTITY;

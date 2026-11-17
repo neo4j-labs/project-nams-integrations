@@ -377,6 +377,7 @@ export class RestTransport implements Transport {
   private async attempt(method: string, route: RestRoute, url: string, body: string | undefined): Promise<unknown> {
     const start = nowMs();
     this.emit({ kind: "request", method, url, httpMethod: route.method });
+    const timeout = Math.max(this.timeout, route.minTimeout ?? 0);
     let response: Response;
     try {
       response = await fetch(url, {
@@ -384,8 +385,8 @@ export class RestTransport implements Transport {
         headers: await this.buildHeaders(body !== undefined),
         body,
         signal: this.signal
-          ? AbortSignal.any([this.signal, AbortSignal.timeout(this.timeout)])
-          : AbortSignal.timeout(this.timeout),
+          ? AbortSignal.any([this.signal, AbortSignal.timeout(timeout)])
+          : AbortSignal.timeout(timeout),
       });
     } catch (error) {
       const durationMs = nowMs() - start;

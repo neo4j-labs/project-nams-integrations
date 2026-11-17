@@ -98,7 +98,8 @@ calls, entities with their aliases, relationships and feedback, and skills. It
 asks for no confirmation. The ontology, settings, members and API keys stay.
 The key needs the `memory:write` and `entities:write` scopes. NAMS deletes in
 batches, and the client sends `DELETE /v1/memory/all` again until NAMS answers
-`deleted`.
+`deleted`. Each round can take up to about a minute, so its request times out
+after 60 seconds, or after the client's `timeout` when that is longer.
 
 ## 🧩 Integrations
 

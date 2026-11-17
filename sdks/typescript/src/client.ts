@@ -85,7 +85,9 @@ export class MemoryClient {
    * `entities:write` scopes.
    *
    * NAMS deletes in batches and answers `incomplete` when it runs out of time,
-   * so the call is sent again until NAMS answers `deleted`.
+   * so the call is sent again until NAMS answers `deleted`. Each round can
+   * take up to about a minute, so on REST its request times out after 60
+   * seconds, or after the client's `timeout` when that is longer.
    */
   async clearAllData(): Promise<void> {
     let reply: { status?: string } | undefined;

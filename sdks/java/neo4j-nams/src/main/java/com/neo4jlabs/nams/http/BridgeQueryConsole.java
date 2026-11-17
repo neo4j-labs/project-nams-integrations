@@ -15,8 +15,9 @@ final class BridgeQueryConsole implements QueryConsole {
         this.bridge = bridge;
     }
 
+    /** The bridge protocol's cypher_query takes no offset. */
     @Override
-    public CompletableFuture<CypherResult> cypher(String cypher, Map<String, Object> params) {
+    public CompletableFuture<CypherResult> cypher(String cypher, Map<String, Object> params, int offset) {
         return bridge.call("cypher", "cypher_query", () -> new QueryRequest(cypher, params == null ? Map.of() : params),
                 QueryResponse.class, response -> new CypherResult(response.columns(),
                         RestCalls.nullToEmpty(response.rows()).stream()

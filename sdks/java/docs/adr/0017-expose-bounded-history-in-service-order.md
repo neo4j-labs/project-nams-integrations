@@ -6,6 +6,8 @@ status: accepted
 
 > Amended by [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md): `shortTerm().getConversation` returns the same Messages oldest first; the handle's `messages()` reads through it and stays newest first. The limits and the single list request below are unchanged, and `listSessions` follows them too.
 
+> Amended by [ADR 0032](0032-page-conversations-and-cypher-rows-and-flag-cut-off-reads.md): `listConversations` returns one page with the cursor of the next, and a history read reports `truncated` when it is as long as its limit.
+
 > Amended by [ADR 0028](0028-speak-the-tck-bridge-protocol-as-a-second-transport.md): on the bridge transport, both reads reverse the bridge's insertion order into newest first, `messages()` lets the bridge choose its default limit, and the bridge chooses which messages a limit keeps. The TCK reference bridge keeps the oldest.
 
 The consumer needs recent messages for restoration and previews, so `Conversation.messages(int limit)` sends one request for 1–200 messages and rejects out-of-range values synchronously with `IllegalArgumentException`; the existing `messages()` sends no limit and retains the documented service default of 50. Both return immutable snapshots in the service's documented newest-first order, preserving UUIDs, roles, content, and repeated messages without sorting, reversing, or deduplicating. `listConversations` likewise returns one service-selected result set using the supplied limit; automatic pagination and public cursor or offset types remain deferred until the hosted contract supports them.

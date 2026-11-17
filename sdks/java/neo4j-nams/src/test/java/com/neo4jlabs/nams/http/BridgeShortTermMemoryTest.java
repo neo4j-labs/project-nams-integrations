@@ -97,7 +97,8 @@ class BridgeShortTermMemoryTest {
                   "updated_at":null,"user_id":"alice","metadata":{"source":"tck"},"message_count":2}]
                 """.formatted(UUID.randomUUID(), SESSION))));
 
-        var conversations = await(bridge(server).shortTerm().listConversations(new ListConversations(25, "alice")));
+        var conversations = await(bridge(server).shortTerm().listConversations(new ListConversations(25, "alice")))
+                .conversations();
 
         assertThat(conversations).singleElement().satisfies(conversation -> {
             assertThat(conversation.id()).isEqualTo(SESSION);

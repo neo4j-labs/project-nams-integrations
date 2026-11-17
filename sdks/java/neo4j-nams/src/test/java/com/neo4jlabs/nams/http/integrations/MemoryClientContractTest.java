@@ -106,9 +106,22 @@ class MemoryClientContractTest {
                 .withQueryParam("userId", absent())
                 .willReturn(OpenApiContract.response("get", "/v1/conversations", "next_cursor", "")));
 
-        var conversations = await(client.shortTerm().listConversations(new ListConversations(25)));
+        var page = await(client.shortTerm().listConversations(new ListConversations(25)));
 
-        assertThat(conversations).isNotEmpty();
+        assertThat(page.conversations()).isNotEmpty();
+        assertThat(page.nextCursor()).isNull();
+    }
+
+    @Test
+    void listConversationsAfterACursor() {
+        stubFor(get(urlPathEqualTo("/v1/conversations"))
+                .withQueryParam("cursor", equalTo("page-1"))
+                .willReturn(OpenApiContract.response("get", "/v1/conversations", "next_cursor", "page-2")));
+
+        var page = await(client.shortTerm().listConversations(new ListConversations(25, null, "page-1")));
+
+        assertThat(page.conversations()).isNotEmpty();
+        assertThat(page.getNextCursor()).contains("page-2");
     }
 
     @Test
@@ -126,9 +139,9 @@ class MemoryClientContractTest {
                 .withQueryParam("limit", equalTo("25"))
                 .willReturn(OpenApiContract.response("get", "/v1/conversations", "next_cursor", "")));
 
-        var conversations = await(client.shortTerm().listConversations(new ListConversations(25, "alice")));
+        var page = await(client.shortTerm().listConversations(new ListConversations(25, "alice")));
 
-        assertThat(conversations).isNotEmpty();
+        assertThat(page.conversations()).isNotEmpty();
     }
 
     @Test
@@ -300,7 +313,7 @@ class MemoryClientContractTest {
         stubFor(get(urlPathEqualTo("/v1/entities"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities")));
 
-        assertThat(await(client.longTerm().listEntities(new ListEntities("organization", 5)))).isNotEmpty();
+        assertThat(await(client.longTerm().listEntities(new ListEntities("organization", 5))).entities()).isNotEmpty();
     }
 
     @Test
@@ -359,6 +372,14 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("get", "/v1/entities/graph")));
 
         assertThat(await(client.longTerm().getEntityGraph()).edges()).isNotEmpty();
+    }
+
+    @Test
+    void getEntityGraphWithALimit() {
+        stubFor(get(urlEqualTo("/v1/entities/graph?limit=1"))
+                .willReturn(OpenApiContract.response("get", "/v1/entities/graph")));
+
+        assertThat(await(client.longTerm().getEntityGraph(1)).nodes()).isNotEmpty();
     }
 
     @Test

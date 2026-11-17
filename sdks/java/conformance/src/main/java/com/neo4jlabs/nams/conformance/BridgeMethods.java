@@ -116,8 +116,8 @@ final class BridgeMethods {
                 new CreateConversation(json.optional(body, "user_id").orElse(null), json.metadata(body)))),
                 sessions));
         methods.put("list_conversations", body -> json.array(await(shortTerm.listConversations(
-                new ListConversations(json.limit(body, 100)))), conversation -> json.conversation(conversation,
-                sessions)));
+                new ListConversations(json.limit(body, 100)))).conversations(), conversation -> json.conversation(
+                conversation, sessions)));
         methods.put("get_conversation_metadata", body -> json.conversation(await(shortTerm.getConversationMetadata(
                 json.uuid(body, "conversation_id"))), sessions));
         methods.put("delete_conversation", body -> {
@@ -144,7 +144,7 @@ final class BridgeMethods {
         methods.put("list_entities", body -> {
             var limit = json.limit(body);
             return json.array(await(longTerm.listEntities(new ListEntities(json.optional(body, "type").orElse(null),
-                    limit.isPresent() ? limit.getAsInt() : null))), json::entity);
+                    limit.isPresent() ? limit.getAsInt() : null))).entities(), json::entity);
         });
         methods.put("get_entity", body -> json.entity(await(longTerm.getEntity(json.uuid(body, "entity_id")))));
         methods.put("update_entity", body -> json.entity(await(longTerm.updateEntity(json.uuid(body, "entity_id"),

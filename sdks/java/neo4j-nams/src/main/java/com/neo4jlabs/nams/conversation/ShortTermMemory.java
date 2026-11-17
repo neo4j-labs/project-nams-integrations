@@ -24,8 +24,10 @@ public interface ShortTermMemory {
     CompletableFuture<Conversation> createConversation(CreateConversation request);
 
     /**
-     * Reads one service-selected set of Conversations using the supplied limit.
-     * Preserves service order and performs no local sorting or pagination.
+     * Reads one page of Conversations using the supplied limit, from 1 through 200,
+     * after the supplied cursor. Preserves service order and performs no local sorting;
+     * pass the page's {@link ConversationPage#nextCursor()} as the next request's cursor
+     * to read the next page. The bridge transport sends no cursor and returns no next one.
      * Each returned handle retains its available response details and is bound to the client.
      *
      * <p>An explicit empty result succeeds. A missing or null required
@@ -36,10 +38,10 @@ public interface ShortTermMemory {
      * user; matching is exact and case-sensitive. An absent user ID lists
      * Conversations without a user filter.
      *
-     * @param request the requested list limit and optional user ID
-     * @return a future containing an immutable list of live Conversations
+     * @param request the requested list limit, optional user ID and optional cursor
+     * @return a future containing one page of live Conversations
      */
-    CompletableFuture<List<Conversation>> listConversations(ListConversations request);
+    CompletableFuture<ConversationPage> listConversations(ListConversations request);
 
     /**
      * Lists up to 100 Sessions. Delegates to {@link #listSessions(int)}.
@@ -175,7 +177,8 @@ public interface ShortTermMemory {
     /**
      * Reads a Conversation with its Messages, oldest first. Neither transport
      * sends a limit, so the service or the bridge chooses how many of the newest
-     * Messages to return.
+     * Messages to return: the service returns 50, and
+     * {@link ConversationHistory#truncated()} tells that older ones may exist.
      *
      * <p>An explicit empty result succeeds; a missing or null required messages
      * array fails the future with {@link ResponseDecodingException}. Preserves
@@ -188,8 +191,9 @@ public interface ShortTermMemory {
 
     /**
      * Reads a Conversation with up to {@code limit} of its Messages, oldest first.
-     * The service keeps the newest Messages; the bridge chooses which Messages the
-     * limit keeps, and the TCK reference bridge keeps the oldest.
+     * The service keeps the newest Messages, and has no cursor to read older ones;
+     * {@link ConversationHistory#truncated()} tells that they may exist. The bridge
+     * chooses which Messages the limit keeps, and the TCK reference bridge keeps the oldest.
      *
      * @param sessionId the Conversation to read
      * @param limit the requested maximum number of Messages, from 1 through 200

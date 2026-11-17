@@ -109,8 +109,8 @@ class RestLongTermMemoryTest {
         stubFor(get(urlEqualTo("/v1/entities?type=organization&limit=5")).willReturn(okJson("{\"entities\":[" + ACME + "]}")));
         stubFor(get(urlEqualTo("/v1/entities")).willReturn(okJson("{\"entities\":[]}")));
 
-        assertThat(await(rest(server).longTerm().listEntities(new ListEntities("organization", 5)))).hasSize(1);
-        assertThat(await(rest(server).longTerm().listEntities())).isEmpty();
+        assertThat(await(rest(server).longTerm().listEntities(new ListEntities("organization", 5))).entities()).hasSize(1);
+        assertThat(await(rest(server).longTerm().listEntities()).entities()).isEmpty();
     }
 
     @Test

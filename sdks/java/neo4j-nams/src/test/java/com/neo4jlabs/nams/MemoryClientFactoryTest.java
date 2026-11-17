@@ -198,7 +198,7 @@ class MemoryClientFactoryTest {
     }
 
     private void assertConversationList(MemoryClient client, String apiKey) {
-        assertThat(await(client.shortTerm().listConversations(new ListConversations(10)))).isNotEmpty();
+        assertThat(await(client.shortTerm().listConversations(new ListConversations(10))).conversations()).isNotEmpty();
         verify(getRequestedFor(urlEqualTo("/v1/conversations?limit=10"))
                 .withHeader("Authorization", equalTo("Bearer " + apiKey)));
         assertNoCredentialsLogged();

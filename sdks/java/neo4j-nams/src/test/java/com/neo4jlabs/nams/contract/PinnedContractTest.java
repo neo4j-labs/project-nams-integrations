@@ -12,6 +12,7 @@ import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.ConversationHistory;
+import com.neo4jlabs.nams.conversation.ConversationPage;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
@@ -24,6 +25,7 @@ import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityFeedbackResult;
 import com.neo4jlabs.nams.entity.EntityGraph;
 import com.neo4jlabs.nams.entity.EntityHistory;
+import com.neo4jlabs.nams.entity.EntityList;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
@@ -83,6 +85,8 @@ class PinnedContractTest {
             TOOL = id(22), OBS = id(31), REFL = id(32), REFL0 = id(33), REL = id(61);
     private static final String KEY = id(41).toString(), WS = id(71).toString();
     private static final Instant T1 = Instant.parse("2026-08-26T09:15:30Z");
+    private static final String CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
+    private static final String NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 
     /** User data that the client sends, and that NAMS returns, with its keys as written. */
     private static final Map<String, String> SENT_METADATA = Map.of("trip_id", "t-1");
@@ -92,17 +96,23 @@ class PinnedContractTest {
             Function<MemoryClient, CompletableFuture<?>> call,
             Consumer<Object> maps,
             Consumer<JsonNode> sent,
-            String gap) {
+            String gap,
+            Map<String, String> query) {
         static Case of(Function<MemoryClient, CompletableFuture<?>> call, Consumer<Object> maps) {
-            return new Case(call, maps, null, null);
+            return new Case(call, maps, null, null, null);
         }
 
         Case sent(Consumer<JsonNode> check) {
-            return new Case(call, maps, check, gap);
+            return new Case(call, maps, check, gap, query);
         }
 
         Case gap(String item) {
-            return new Case(call, maps, sent, item);
+            return new Case(call, maps, sent, item, query);
+        }
+
+        /** The query that the first request must carry, beyond the spec. */
+        Case query(Map<String, String> expected) {
+            return new Case(call, maps, sent, gap, expected);
         }
     }
 
@@ -145,12 +155,13 @@ class PinnedContractTest {
                         assertThat(m.metadata()).isEqualTo(RETURNED_METADATA);
                     }).sent(body -> assertThat(JSON.convertValue(body.get("metadata"), Map.class)).isEqualTo(SENT_METADATA))),
             Map.entry("shortTerm().getConversation", Case.of(
-                    c -> c.shortTerm().getConversation(CONV),
+                    c -> c.shortTerm().getConversation(CONV, 2),
                     r -> {
                         ConversationHistory h = as(r);
                         assertThat(h.messages()).extracting(Message::id).containsExactly(MSG1, MSG2);
                         assertThat(h.messages().get(0).metadata()).isEqualTo(RETURNED_METADATA);
-                    })),
+                        assertThat(h.truncated()).isTrue();
+                    }).query(Map.of("limit", "2"))),
             Map.entry("shortTerm().searchMessages (POST /v1/conversations/{id}/search)", Case.of(
                     c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, null)),
                     r -> {
@@ -174,15 +185,16 @@ class PinnedContractTest {
                         assertThat(conv.metadata()).isEqualTo(RETURNED_METADATA);
                     }).sent(body -> assertThat(JSON.convertValue(body.get("metadata"), Map.class)).isEqualTo(SENT_METADATA))),
             Map.entry("shortTerm().listConversations", Case.of(
-                    c -> c.shortTerm().listConversations(new ListConversations(25, "alice")),
+                    c -> c.shortTerm().listConversations(new ListConversations(1, "alice", CURSOR)),
                     r -> {
-                        List<Conversation> list = as(r);
-                        var conv = list.get(0);
+                        ConversationPage page = as(r);
+                        var conv = page.conversations().get(0);
                         assertThat(conv.id()).isEqualTo(CONV);
                         assertThat(conv.title()).contains("Trip to Zermatt");
                         assertThat(conv.messageCount()).contains(2L);
                         assertThat(conv.metadata()).isEqualTo(RETURNED_METADATA);
-                    })),
+                        assertThat(page.getNextCursor()).contains(NEXT_CURSOR);
+                    }).query(Map.of("limit", "1", "userId", "alice", "cursor", CURSOR))),
             Map.entry("shortTerm().getConversationMetadata", Case.of(
                     c -> c.shortTerm().getConversationMetadata(CONV),
                     r -> {
@@ -249,11 +261,13 @@ class PinnedContractTest {
                         assertThat(List.of(list.get(0).id(), list.get(0).name(), list.get(0).type())).containsExactly(ENT1, "Alice", "PERSON");
                     })),
             Map.entry("longTerm().listEntities", Case.of(
-                    c -> c.longTerm().listEntities(new ListEntities("PERSON", 10)),
+                    c -> c.longTerm().listEntities(new ListEntities("PERSON", 1)),
                     r -> {
-                        List<Entity> list = as(r);
-                        assertThat(List.of(list.get(0).id(), list.get(0).name(), list.get(0).createdAt())).containsExactly(ENT1, "Alice", T1);
-                    })),
+                        EntityList list = as(r);
+                        var e = list.entities().get(0);
+                        assertThat(List.of(e.id(), e.name(), e.createdAt())).containsExactly(ENT1, "Alice", T1);
+                        assertThat(list.truncated()).isTrue();
+                    }).query(Map.of("type", "PERSON", "limit", "1"))),
             Map.entry("longTerm().getEntityByName", Case.of(
                     c -> c.longTerm().getEntityByName("Alice"),
                     r -> {
@@ -299,14 +313,15 @@ class PinnedContractTest {
                     c -> c.longTerm().mergeEntities(ENT2, ENT1),
                     r -> assertThat((EntityMergeResult) r).isEqualTo(new EntityMergeResult(ENT2, ENT1, "merged")))),
             Map.entry("longTerm().getEntityGraph", Case.of(
-                    c -> c.longTerm().getEntityGraph(),
+                    c -> c.longTerm().getEntityGraph(2),
                     r -> {
                         EntityGraph g = as(r);
                         assertThat(g.nodes().get(0).id()).isEqualTo(ENT1);
                         var edge = g.edges().get(0);
                         assertThat(List.of(edge.id(), edge.source(), edge.target(), edge.type()))
                                 .containsExactly(REL.toString(), ENT1, ENT2, "VISITED");
-                    })),
+                        assertThat(g.truncated()).isTrue();
+                    }).query(Map.of("limit", "2"))),
             Map.entry("longTerm().addRelationship", Case.of(
                     c -> c.longTerm().addRelationship(ENT1, ENT2, "VISITED", SENT_METADATA),
                     r -> {
@@ -360,12 +375,18 @@ class PinnedContractTest {
 
             // Query console
             Map.entry("query().cypher", Case.of(
-                    c -> c.query().cypher("MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName", Map.of("user_id", "alice")),
+                    c -> c.query().cypher("MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName ORDER BY entityName",
+                            Map.of("user_id", "alice"), 1000),
                     r -> {
                         CypherResult result = as(r);
                         assertThat(result.columns()).containsExactly("entityName");
                         assertThat(result.rows().get(0)).isEqualTo(Map.of("entityName", "Alice"));
-                    }).sent(body -> assertThat(JSON.convertValue(body.get("params"), Map.class)).isEqualTo(Map.of("user_id", "alice")))),
+                        assertThat(List.of(result.offset(), result.hasMore())).containsExactly(1000, true);
+                        assertThat(result.getNextOffset()).contains(1001);
+                    }).sent(body -> {
+                        assertThat(JSON.convertValue(body.get("params"), Map.class)).isEqualTo(Map.of("user_id", "alice"));
+                        assertThat(body.get("offset").asInt()).isEqualTo(1000);
+                    })),
 
             // Auth
             Map.entry("auth().listApiKeys", Case.of(
@@ -462,9 +483,39 @@ class PinnedContractTest {
         if (c.sent() != null) {
             c.sent().accept(JSON.readTree(first.getBodyAsString()));
         }
+        if (c.query() != null) {
+            var query = new java.util.HashMap<String, String>();
+            first.getQueryParams().forEach((name, values) -> query.put(name, values.firstValue()));
+            assertThat(query).isEqualTo(c.query());
+        }
 
         var fixture = OpenApiContract.fixture(operation);
         assertThat(OpenApiContract.responseViolations(operation, fixture.status(), fixture.body())).isEmpty();
         c.maps().accept(result);
+    }
+
+    private static MemoryClient restClient() {
+        return MemoryClient.create(MemoryClientConfiguration.builder()
+                .baseUrl(WIRE_MOCK.baseUrl() + "/v1").apiKey("nams_contract-test").build());
+    }
+
+    private static List<com.github.tomakehurst.wiremock.verification.LoggedRequest> requests() {
+        return WireMock.getAllServeEvents().stream().map(e -> e.getRequest()).toList();
+    }
+
+    @Test
+    void getConversationWithoutALimitIsNotTruncatedBelowTheDefaultOf50() throws Exception {
+        var history = await(restClient().shortTerm().getConversation(CONV));
+
+        assertThat(requests()).singleElement().satisfies(r -> assertThat(r.getQueryParams()).isEmpty());
+        assertThat(history.truncated()).isFalse();
+    }
+
+    @Test
+    void getEntityGraphWithoutALimitIsNotTruncatedBelowTheDefaultOf250() throws Exception {
+        var graph = await(restClient().longTerm().getEntityGraph());
+
+        assertThat(requests()).singleElement().satisfies(r -> assertThat(r.getQueryParams()).isEmpty());
+        assertThat(graph.truncated()).isFalse();
     }
 }

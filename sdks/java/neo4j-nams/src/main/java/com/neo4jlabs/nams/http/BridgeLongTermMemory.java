@@ -43,9 +43,9 @@ final class BridgeLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<List<Entity>> listEntities(ListEntities request) {
+    public CompletableFuture<EntityList> listEntities(ListEntities request) {
         return bridge.call("listEntities", "list_entities", () -> new ListEntitiesRequest(request.type(),
-                request.limit()), BridgeEntity[].class, EntityWire::entities);
+                request.limit()), BridgeEntity[].class, entities -> new EntityList(EntityWire.entities(entities), false));
     }
 
     @Override
@@ -97,7 +97,14 @@ final class BridgeLongTermMemory implements LongTermMemory {
 
     @Override
     public CompletableFuture<EntityGraph> getEntityGraph() {
-        return bridge.call("getEntityGraph", "get_entity_graph", Empty::new, EntityGraph.class, graph -> graph);
+        return bridge.call("getEntityGraph", "get_entity_graph", Empty::new, GraphResponse.class,
+                graph -> new EntityGraph(graph.nodes(), graph.edges()));
+    }
+
+    /** The bridge protocol's get_entity_graph takes no limit. */
+    @Override
+    public CompletableFuture<EntityGraph> getEntityGraph(int limit) {
+        return getEntityGraph();
     }
 
     @Override
@@ -170,6 +177,8 @@ final class BridgeLongTermMemory implements LongTermMemory {
     private record MergeResponse(UUID source_id, UUID target_id, String status) {}
 
     private record Empty() {}
+
+    private record GraphResponse(List<EntityGraphNode> nodes, List<EntityGraphEdge> edges) {}
 
     private record AddRelationship(UUID source_id, UUID target_id, String relationship_type,
             Map<String, ?> properties) {}

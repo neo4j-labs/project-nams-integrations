@@ -27,9 +27,28 @@ follows [Semantic Versioning](https://semver.org).
   JDK `HttpClient` through `jdkHttpClient(...)` or a Spring client.
 - **A custom `HttpTransport` receives PUT**, with a `ByteArrayBody`, as well
   as GET, POST and DELETE.
+- **`shortTerm().listConversations` returns a `ConversationPage`**, with
+  `conversations()` and `nextCursor()`. `ListConversations` takes the cursor
+  as its third component; the one- and two-argument constructors stay.
+- **`longTerm().listEntities` returns an `EntityList`**, with `entities()` and
+  `truncated()`.
+- **`ConversationHistory`, `EntityGraph` and `CypherResult` have more record
+  components** (`truncated`; `offset`, `hasMore` and `nextOffset`). Their
+  earlier constructors stay. `QueryConsole.cypher(String, Map)` is a default
+  method that delegates to the new `cypher(String, Map, int)`, so a custom
+  implementation of the interface implements that one instead.
 
 ### Added
 
+- **REST: reads that NAMS cuts off say so.** `ConversationHistory.truncated()`,
+  `EntityList.truncated()` and `EntityGraph.truncated()` are true when NAMS
+  returned as many items as the limit, or its default when none is sent (50
+  Messages, 50 Entities, 250 nodes), so there may be more. NAMS returns only
+  the newest 200 Messages of a Conversation. `getEntityGraph(int limit)` sends
+  a limit. The bridge transport reports false.
+- **`query().cypher(cypher, params, offset)` pages the rows.** The result
+  carries `offset()`, `hasMore()` and `nextOffset()`: NAMS returns at most
+  1000 rows per call, and none past row 10,000.
 - **A bridge transport.** `MemoryClient.create` picks the protocol from the
   base URL, as the other SDKs do: REST when a path segment is `v` followed by
   digits, the TCK bridge protocol otherwise. `transportMode(AUTO, REST,

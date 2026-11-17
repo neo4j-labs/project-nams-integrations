@@ -77,7 +77,7 @@ class MemoryClientLoggingTest {
     void emptyListCountsAndRespectsThreshold(String threshold, WireMockRuntimeInfo server) throws Exception {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20")).willReturn(okJson("{\"conversations\":[]}")));
         var sink = new RecordingClientLogger(System.Logger.Level.valueOf(threshold));
-        assertThat(await(client(server, sink).shortTerm().listConversations(new ListConversations(20)))).isEmpty();
+        assertThat(await(client(server, sink).shortTerm().listConversations(new ListConversations(20))).conversations()).isEmpty();
         if (threshold.equals("DEBUG")) terminal(sink, "listConversations", "resultCount=0", "status=200");
         else assertThat(sink.entries()).hasSize(1);
         assertContract();

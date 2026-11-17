@@ -30,10 +30,10 @@ final class BridgeShortTermMemory implements ShortTermMemory {
     }
 
     @Override
-    public CompletableFuture<List<Conversation>> listConversations(ListConversations request) {
+    public CompletableFuture<ConversationPage> listConversations(ListConversations request) {
         return bridge.call("listConversations", "list_conversations",
                 () -> new ListConversationsRequest(request.limit(), request.userId()), ConversationResponse[].class,
-                response -> Arrays.stream(response).map(this::conversation).toList());
+                response -> new ConversationPage(Arrays.stream(response).map(this::conversation).toList(), null));
     }
 
     @Override

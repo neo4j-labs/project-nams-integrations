@@ -20,6 +20,11 @@ import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 
 /** Long-term memory over the hosted REST API. */
 final class RestLongTermMemory implements LongTermMemory {
+    /** The service's list of Entities when no limit is sent. */
+    private static final int DEFAULT_ENTITY_LIMIT = 50;
+    /** The service's graph nodes when no limit is sent. */
+    private static final int DEFAULT_GRAPH_LIMIT = 250;
+
     private final MemoryClient client;
     private final RestCalls rest;
 
@@ -67,7 +72,7 @@ final class RestLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<List<Entity>> listEntities(ListEntities request) {
+    public CompletableFuture<EntityList> listEntities(ListEntities request) {
         var query = new StringBuilder();
         var variables = new HashMap<String, Object>();
         if (request.type() != null) {
@@ -79,8 +84,11 @@ final class RestLongTermMemory implements LongTermMemory {
             variables.put("limit", request.limit());
         }
         var path = "/entities" + (query.isEmpty() ? "" : "?" + query.substring(1));
-        return rest.get("listEntities", path, variables, EntitiesResponse.class,
-                response -> EntityWire.entities(response.entities()));
+        int limit = request.limit() == null ? DEFAULT_ENTITY_LIMIT : request.limit();
+        return rest.get("listEntities", path, variables, EntitiesResponse.class, response -> {
+            var entities = EntityWire.entities(response.entities());
+            return new EntityList(entities, entities.size() >= limit);
+        });
     }
 
     @Override
@@ -131,18 +139,31 @@ final class RestLongTermMemory implements LongTermMemory {
                 response -> new EntityMergeResult(response.sourceId(), response.targetId(), response.status()));
     }
 
-    /** The service names an edge's endpoints {@code sourceId} and {@code targetId}. */
     @Override
     public CompletableFuture<EntityGraph> getEntityGraph() {
-        return rest.get("getEntityGraph", "/entities/graph", Map.of(), GraphResponse.class,
-                response -> new EntityGraph(
-                        nullToEmpty(response.nodes()).stream()
-                                .map(node -> new EntityGraphNode(node.id(), node.name(), node.type())).toList(),
-                        nullToEmpty(response.edges()).stream()
-                                .map(edge -> new EntityGraphEdge(edge.id(),
-                                        edge.sourceId() != null ? edge.sourceId() : edge.source(),
-                                        edge.targetId() != null ? edge.targetId() : edge.target(), edge.type()))
-                                .toList()));
+        return readGraph("/entities/graph", Map.of(), DEFAULT_GRAPH_LIMIT);
+    }
+
+    @Override
+    public CompletableFuture<EntityGraph> getEntityGraph(int limit) {
+        return readGraph("/entities/graph?limit={limit}", Map.of("limit", limit), limit);
+    }
+
+    /**
+     * The service names an edge's endpoints {@code sourceId} and {@code targetId}. A graph
+     * with as many nodes as the limit may have more.
+     */
+    private CompletableFuture<EntityGraph> readGraph(String path, Map<String, Object> variables, int limit) {
+        return rest.get("getEntityGraph", path, variables, GraphResponse.class, response -> {
+            var nodes = nullToEmpty(response.nodes()).stream()
+                    .map(node -> new EntityGraphNode(node.id(), node.name(), node.type())).toList();
+            var edges = nullToEmpty(response.edges()).stream()
+                    .map(edge -> new EntityGraphEdge(edge.id(),
+                            edge.sourceId() != null ? edge.sourceId() : edge.source(),
+                            edge.targetId() != null ? edge.targetId() : edge.target(), edge.type()))
+                    .toList();
+            return new EntityGraph(nodes, edges, nodes.size() >= limit);
+        });
     }
 
     @Override

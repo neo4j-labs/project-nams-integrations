@@ -295,7 +295,7 @@ class RestErrorsAndRetryTest {
                 okJson("{\"conversations\":[]}"));
         var started = System.nanoTime();
 
-        assertThat(await(listConversations(client(server)))).asList().isEmpty();
+        assertThat(await(listConversations(client(server))).conversations()).isEmpty();
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(450));
     }
@@ -341,7 +341,7 @@ class RestErrorsAndRetryTest {
             var calls = new AtomicInteger();
             var client = client(server, builder -> builder.httpTransport(failingOnce(failure, calls)));
 
-            assertThat(await(listConversations(client))).as(failure.toString()).asList().isEmpty();
+            assertThat(await(listConversations(client)).conversations()).as(failure.toString()).isEmpty();
             assertThat(calls).as(failure.toString()).hasValue(2);
         }
     }
@@ -502,7 +502,8 @@ class RestErrorsAndRetryTest {
         return aResponse().withStatus(status).withHeader("Content-Type", "application/json").withBody(body);
     }
 
-    private static java.util.concurrent.CompletableFuture<?> listConversations(MemoryClient client) {
+    private static java.util.concurrent.CompletableFuture<com.neo4jlabs.nams.conversation.ConversationPage>
+            listConversations(MemoryClient client) {
         return client.shortTerm().listConversations(new ListConversations(20));
     }
 

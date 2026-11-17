@@ -80,7 +80,7 @@ class ReadEnvelopeTest {
                 ]}
                 """)));
 
-        assertThat(await(client(server).shortTerm().listConversations(new ListConversations(20))))
+        assertThat(await(client(server).shortTerm().listConversations(new ListConversations(20))).conversations())
                 .extracting(Conversation::id)
                 .containsExactly(
                         UUID.fromString("00000000-0000-0000-0000-000000000003"),
@@ -89,7 +89,8 @@ class ReadEnvelopeTest {
 
     private static CompletableFuture<? extends List<?>> read(String read, WireMockRuntimeInfo server) {
         if (read.equals("conversations")) {
-            return client(server).shortTerm().listConversations(new ListConversations(20));
+            return client(server).shortTerm().listConversations(new ListConversations(20))
+                    .thenApply(ConversationPage::conversations);
         }
         var conversation = conversation(server);
         return read.equals("limitedMessages") ? conversation.messages(20) : conversation.messages();

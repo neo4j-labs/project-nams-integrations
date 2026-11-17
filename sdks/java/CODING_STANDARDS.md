@@ -16,7 +16,7 @@ Use [GLOSSARY.md](GLOSSARY.md) for shared domain language. Read the ADRs for eve
 ### Models
 
 - **State and identity:** [nullable storage and optional views (0012)](docs/adr/0012-store-nullable-domain-state-directly.md), refining 0009–0010; [open entity types (0008)](docs/adr/0008-keep-entity-types-open.md), [opaque tool payloads (0010)](docs/adr/0010-keep-tool-call-payloads-opaque.md), [UUID equality (0011)](docs/adr/0011-use-domain-identity-equality.md).
-- **Collections and history:** [required read arrays and optional collections (0015)](docs/adr/0015-distinguish-missing-read-results-from-empty-memory.md), [metadata and display snapshots (0016)](docs/adr/0016-preserve-conversation-metadata-on-live-handles.md), [bounded reads in service order (0017)](docs/adr/0017-expose-bounded-history-in-service-order.md).
+- **Collections and history:** [required read arrays and optional collections (0015)](docs/adr/0015-distinguish-missing-read-results-from-empty-memory.md), [metadata and display snapshots (0016)](docs/adr/0016-preserve-conversation-metadata-on-live-handles.md), [bounded reads in service order (0017)](docs/adr/0017-expose-bounded-history-in-service-order.md), amended by [pages and cut-off reads (0032)](docs/adr/0032-page-conversations-and-cypher-rows-and-flag-cut-off-reads.md).
 
 Expose collections directly as immutable maps or lists, using empty values for optional absence.
 

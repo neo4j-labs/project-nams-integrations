@@ -5,6 +5,7 @@ import com.neo4jlabs.nams.conversation.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,6 +19,8 @@ import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 final class RestShortTermMemory implements ShortTermMemory {
     /** The largest page that the conversation and message routes accept. */
     private static final int MAX_LIMIT = 200;
+    /** The service's page of Messages when no limit is sent. */
+    private static final int DEFAULT_MESSAGE_LIMIT = 50;
 
     private final MemoryClient client;
     private final RestCalls rest;
@@ -36,16 +39,17 @@ final class RestShortTermMemory implements ShortTermMemory {
     }
 
     @Override
-    public CompletableFuture<List<Conversation>> listConversations(ListConversations request) {
+    public CompletableFuture<ConversationPage> listConversations(ListConversations request) {
         var calls = new CancelForwarding();
-        return calls.of(calls.track(listPage("listConversations", request.limit(), request.userId()))
-                .thenApply(conversations -> conversations.stream().map(this::conversation).toList()));
+        return calls.of(calls.track(listPage("listConversations", request.limit(), request.userId(), request.cursor()))
+                .thenApply(page -> new ConversationPage(
+                        page.conversations().stream().map(this::conversation).toList(), page.next_cursor())));
     }
 
     @Override
     public CompletableFuture<List<SessionInfo>> listSessions(int limit) {
         var calls = new CancelForwarding();
-        return calls.of(calls.track(listPage("listSessions", limit, null)).thenApply(conversations -> conversations
+        return calls.of(calls.track(listPage("listSessions", limit, null, null)).thenApply(page -> page.conversations()
                 .stream()
                 .map(conversation -> new SessionInfo(conversation.id(),
                         conversation.messageCount() == null ? 0 : conversation.messageCount(),
@@ -53,12 +57,23 @@ final class RestShortTermMemory implements ShortTermMemory {
                 .toList()));
     }
 
-    private CompletableFuture<List<ConversationResponse>> listPage(String operation, int limit, String userId) {
-        var path = userId == null ? "/conversations?limit={limit}" : "/conversations?limit={limit}&userId={userId}";
-        Map<String, Object> variables = userId == null
-                ? Map.of("limit", limit) : Map.of("limit", limit, "userId", userId);
-        return rest.get(operation, path, variables, ConversationsResponse.class,
-                response -> Objects.requireNonNull(response.conversations(), "conversations array is required"));
+    private CompletableFuture<ConversationsResponse> listPage(String operation, int limit, String userId,
+            String cursor) {
+        var path = new StringBuilder("/conversations?limit={limit}");
+        var variables = new HashMap<String, Object>();
+        variables.put("limit", limit);
+        if (userId != null) {
+            path.append("&userId={userId}");
+            variables.put("userId", userId);
+        }
+        if (cursor != null) {
+            path.append("&cursor={cursor}");
+            variables.put("cursor", cursor);
+        }
+        return rest.get(operation, path.toString(), variables, ConversationsResponse.class, response -> {
+            Objects.requireNonNull(response.conversations(), "conversations array is required");
+            return response;
+        });
     }
 
     @Override
@@ -111,7 +126,8 @@ final class RestShortTermMemory implements ShortTermMemory {
 
     @Override
     public CompletableFuture<ConversationHistory> getConversation(UUID sessionId) {
-        return readHistory(sessionId, "/conversations/{conversationId}/messages", Map.of("conversationId", sessionId));
+        return readHistory(sessionId, "/conversations/{conversationId}/messages", Map.of("conversationId", sessionId),
+                DEFAULT_MESSAGE_LIMIT);
     }
 
     @Override
@@ -120,17 +136,21 @@ final class RestShortTermMemory implements ShortTermMemory {
             throw new IllegalArgumentException("limit must be between 1 and 200");
         }
         return readHistory(sessionId, "/conversations/{conversationId}/messages?limit={limit}",
-                Map.of("conversationId", sessionId, "limit", limit));
+                Map.of("conversationId", sessionId, "limit", limit), limit);
     }
 
-    /** The service lists the newest Messages first; the history is oldest first. */
+    /**
+     * The service lists the newest Messages first; the history is oldest first. A page
+     * as long as the limit may have older Messages behind it.
+     */
     private CompletableFuture<ConversationHistory> readHistory(UUID sessionId, String path,
-            Map<String, Object> variables) {
+            Map<String, Object> variables, int limit) {
         return rest.get("getConversation", path, variables, MessagesResponse.class, response -> {
                     var messages = new ArrayList<>(Objects.requireNonNull(
                             response.messages(), "messages array is required"));
                     Collections.reverse(messages);
-                    return new ConversationHistory(new Conversation(client, sessionId, null), messages);
+                    return new ConversationHistory(new Conversation(client, sessionId, null), messages,
+                            messages.size() >= limit);
                 });
     }
 
@@ -183,7 +203,8 @@ final class RestShortTermMemory implements ShortTermMemory {
             String createdAt, String updatedAt, String title,
             String firstMessageSnippet, Long messageCount) {}
 
-    private record ConversationsResponse(List<ConversationResponse> conversations) {}
+    /** A page of Conversations as the service sends it; operation logging counts its Conversations. */
+    record ConversationsResponse(List<ConversationResponse> conversations, String next_cursor) {}
 
     private record MessagesResponse(List<Message> messages) {}
 

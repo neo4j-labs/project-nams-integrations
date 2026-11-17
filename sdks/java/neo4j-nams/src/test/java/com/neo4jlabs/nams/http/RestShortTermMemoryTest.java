@@ -88,9 +88,10 @@ class RestShortTermMemoryTest {
                 {"conversations":[{"id":"%s","userId":"alice"}],"next_cursor":"page-2"}
                 """.formatted(FIRST))));
 
-        var conversations = await(rest(server).shortTerm().listConversations(new ListConversations(3, "alice")));
+        var page = await(rest(server).shortTerm().listConversations(new ListConversations(3, "alice")));
 
-        assertThat(conversations).extracting(Conversation::id).containsExactly(FIRST);
+        assertThat(page.conversations()).extracting(Conversation::id).containsExactly(FIRST);
+        assertThat(page.getNextCursor()).contains("page-2");
         verify(1, getRequestedFor(urlPathEqualTo("/v1/conversations")));
     }
 

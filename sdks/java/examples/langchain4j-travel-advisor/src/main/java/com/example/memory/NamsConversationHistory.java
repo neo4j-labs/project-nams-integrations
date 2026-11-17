@@ -43,7 +43,7 @@ public class NamsConversationHistory {
 
     public List<ConversationSummary> listConversations() {
         Comparator<Instant> descendingTime = Comparator.nullsLast(Comparator.reverseOrder());
-        return await(client.shortTerm().listConversations(new ListConversations(50)), waitTimeout).stream().map(conversation -> new ConversationSummary(
+        return await(client.shortTerm().listConversations(new ListConversations(50)), waitTimeout).conversations().stream().map(conversation -> new ConversationSummary(
             conversation.id().toString(), title(conversation), preview(conversation),
             conversation.createdAt().orElse(null), conversation.updatedAt().orElse(null)))
             .sorted(Comparator.comparing(ConversationSummary::updatedAt, descendingTime)

@@ -58,19 +58,21 @@ public interface LongTermMemory {
      * Lists Entities of every type with the service's default limit.
      * Delegates to {@link #listEntities(ListEntities)}.
      *
-     * @return a future containing an immutable list of Entities in service order
+     * @return a future containing the Entities in service order
      */
-    default CompletableFuture<List<Entity>> listEntities() {
+    default CompletableFuture<EntityList> listEntities() {
         return listEntities(new ListEntities());
     }
 
     /**
-     * Lists Entities, optionally of one type.
+     * Lists Entities, optionally of one type. The service returns at most the limit
+     * (50 by default, 200 at most) and has no cursor; {@link EntityList#truncated()}
+     * tells that there may be more.
      *
      * @param request the optional type and limit
-     * @return a future containing an immutable list of Entities in service order
+     * @return a future containing the Entities in service order
      */
-    CompletableFuture<List<Entity>> listEntities(ListEntities request);
+    CompletableFuture<EntityList> listEntities(ListEntities request);
 
     /**
      * Fetches one Entity with its relationships.
@@ -127,11 +129,21 @@ public interface LongTermMemory {
     CompletableFuture<EntityMergeResult> mergeEntities(UUID sourceId, UUID targetId);
 
     /**
-     * Reads Entities and the relationships among them.
+     * Reads Entities and the relationships among them, with the service's default
+     * limit of 250 nodes; {@link EntityGraph#truncated()} tells that the graph may have more.
      *
      * @return a future containing the graph
      */
     CompletableFuture<EntityGraph> getEntityGraph();
+
+    /**
+     * Reads Entities and the relationships among them, up to {@code limit} nodes.
+     * The bridge transport sends no limit.
+     *
+     * @param limit the maximum number of nodes, from 1 through 1000
+     * @return a future containing the graph
+     */
+    CompletableFuture<EntityGraph> getEntityGraph(int limit);
 
     /**
      * Relates two Entities with a type and no properties.

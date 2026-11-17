@@ -23,6 +23,7 @@ from .errors import (
     ServiceUnavailableError,
     TransportError,
     UnprocessableEntityError,
+    ValidationError,
 )
 from .types import (
     AccessTokenPair,
@@ -71,6 +72,7 @@ __all__ = [
     "ForbiddenError",
     "MemoryConnectionError",
     "NotSupportedError",
+    "ValidationError",
     "AccessTokenPair",
     "AgentStep",
     "AgentStepExplanation",

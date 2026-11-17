@@ -37,7 +37,7 @@ public class RestTransportTests
             "{\"id\":\"conv-1\",\"userId\":\"alice\",\"workspaceId\":\"ws\",\"createdAt\":\"2026-05-07T00:00:00Z\"}"));
 
         var conv = await client.ShortTerm.CreateConversationAsync("alice",
-            metadata: new Dictionary<string, object?> { ["source"] = "test" });
+            metadata: new Dictionary<string, string> { ["source"] = "test" });
 
         Assert.Equal(HttpMethod.Post, handler.LastRequest!.Method);
         Assert.EndsWith("/conversations", handler.LastRequest.RequestUri!.AbsolutePath);

@@ -25,6 +25,12 @@ follows [Semantic Versioning](https://semver.org).
 - **`AccessTokenPair.ExpiresIn` is an `int?`.** NAMS sends no lifetime with a
   refreshed token, so `RefreshAccessTokenAsync` leaves it `null` on REST,
   where it was `0`. The bridge transport still fills it.
+- **Conversation and message metadata is `Dictionary<string, string>`**, as
+  NAMS stores it; NAMS answered 400 to any other value. The `metadata` of
+  `AddMessageAsync` and `CreateConversationAsync`, and `Metadata` of
+  `BulkMessageInput`, `Message` and `Conversation`, take it. A value that is
+  not a string read back, which only the TCK reference bridge sends, is its
+  JSON text (`0.87` as `"0.87"`).
 
 ### Added
 

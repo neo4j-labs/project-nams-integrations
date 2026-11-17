@@ -15,11 +15,10 @@ import (
 // directions: metadata, Cypher params and rows, and tool-call arguments and
 // result, which REST sends as their JSON text.
 
-var userMetadata = map[string]any{
-	"source_app": "web",
-	"traceId":    "t-1",
-	"nested":     map[string]any{"inner_key": map[string]any{"deepKey": "v"}},
-}
+var (
+	userMetadata     = nams.Metadata{"source_app": "web", "traceId": "t-1"}
+	userMetadataBody = map[string]any{"source_app": "web", "traceId": "t-1"}
+)
 
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
@@ -48,7 +47,7 @@ func TestUserDataKeepsItsKeys(t *testing.T) {
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
 				return c.ShortTerm.AddMessage(ctx, "c1", nams.RoleUser, "x", nams.WithMetadata(userMetadata))
 			},
-			sent: map[string]any{"metadata": userMetadata},
+			sent: map[string]any{"metadata": userMetadataBody},
 			read: func(t *testing.T, r any) any { return as[*nams.Message](t, r).Metadata },
 			want: userMetadata,
 		},
@@ -59,7 +58,7 @@ func TestUserDataKeepsItsKeys(t *testing.T) {
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
 				return c.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{UserID: "alice", Metadata: userMetadata})
 			},
-			sent: map[string]any{"metadata": userMetadata},
+			sent: map[string]any{"metadata": userMetadataBody},
 			read: func(t *testing.T, r any) any { return as[*nams.Conversation](t, r).Metadata },
 			want: userMetadata,
 		},

@@ -45,6 +45,40 @@ test_that("add_message omits metadata when NULL", {
   expect_false("metadata" %in% names(call$params))
 })
 
+# NAMS stores conversation and message metadata as strings only.
+test_that("metadata that is not a string is refused before any request", {
+  not_a_string <- list(source = "app", count = 42)
+  calls <- list(
+    add_message = function(st) st$add_message("c1", "user", "hi", metadata = not_a_string),
+    create_conversation = function(st) st$create_conversation("u", metadata = not_a_string),
+    bulk_add_messages = function(st) {
+      st$bulk_add_messages("c1", list(list(role = "user", content = "hi", metadata = not_a_string)))
+    }
+  )
+  for (method in names(calls)) {
+    mock <- MockTransport$new()
+
+    expect_error(
+      calls[[method]](ShortTermMemory$new(mock)),
+      sprintf('^%s: metadata "count" must be a string$', method),
+      class = "nams_validation_error"
+    )
+    expect_equal(mock$call_count(), 0)
+  }
+})
+
+test_that("metadata that is not a string is read back as its JSON text", {
+  typed <- list(text = "x", similarity = 0.87, active = TRUE, nested = list(a = 1L))
+  as_text <- list(text = "x", similarity = "0.87", active = "true", nested = '{"a":1}')
+  mock <- MockTransport$new()
+  mock$set_response("search_messages", list(list(id = "m1", role = "user", content = "hi", metadata = typed)))
+  mock$set_response("get_conversation_metadata", list(id = "c1", metadata = typed))
+  st <- ShortTermMemory$new(mock)
+
+  expect_identical(st$search_messages("hi")[[1]]$metadata, as_text)
+  expect_identical(st$get_conversation_metadata("c1")$metadata, as_text)
+})
+
 test_that("get_conversation returns parsed conversation", {
   mock <- MockTransport$new()
   mock$set_response("get_conversation", list(

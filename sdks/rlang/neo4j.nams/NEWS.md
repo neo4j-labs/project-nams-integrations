@@ -20,6 +20,12 @@
 * On the REST transport, `auth$refresh_access_token()` returns the access
   token as `access_token`, where it returned `token`, as the bridge transport
   does. NAMS sends no lifetime, so `expires_in` is `NULL` on REST.
+* Conversation and message metadata holds strings only, as NAMS stores it;
+  NAMS answered 400 to any other value. A metadata value of `add_message()`,
+  `create_conversation()` or `bulk_add_messages()` that is not a single
+  string stops with a `nams_validation_error` before any request, on both
+  transports. A value that is not a string read back, which only the TCK
+  reference bridge sends, is its JSON text (`0.87` as `"0.87"`).
 
 ## New features
 

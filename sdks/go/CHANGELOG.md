@@ -65,6 +65,12 @@ follows [Semantic Versioning](https://semver.org).
 - **`AccessTokenPair.ExpiresIn` is an `*int`.** NAMS sends no lifetime with a
   refreshed token, so `RefreshAccessToken` leaves it nil on REST, where it was
   `0`. The bridge transport still fills it.
+- **Conversation and message metadata is `Metadata`, a `map[string]string`**,
+  as NAMS stores it; NAMS answered 400 to any other value. `WithMetadata`,
+  `CreateConversationParams.Metadata`, `BulkMessageInput.Metadata`,
+  `Message.Metadata` and `Conversation.Metadata` take it, and a map literal
+  of strings converts to it. A value that is not a string read back, which
+  only the TCK reference bridge sends, is its JSON text (`0.87` as `"0.87"`).
 
 ### Added
 

@@ -840,7 +840,8 @@ class TestLangGraphSaver:
 
             assert await saver.aget(config) == {"id": "cp2"}
         finally:
-            for c in await client.short_term.list_conversations(limit=100):
+            page = await client.short_term.list_conversations(limit=100)
+            for c in page.conversations:
                 if c.user_id == thread_id:
                     with contextlib.suppress(Exception):
                         await client.short_term.delete_conversation(c.id)

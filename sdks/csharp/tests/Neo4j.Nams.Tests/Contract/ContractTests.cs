@@ -91,8 +91,7 @@ public class ContractTests
                 Assert.Equal(new[] { Msg1, Msg2 }, conv.Messages.Select(m => m.Id));
                 Assert.Equal(T1, conv.Messages[0].Timestamp);
                 Assert.Equal(ReturnedMetadata, conv.Messages[0].Metadata);
-            },
-            Gap: "B7"),
+            }),
         ["ShortTerm.SearchMessagesAsync"] = new(
             async c => await c.ShortTerm.SearchMessagesAsync("hotels", Conv, 5, threshold: 0.5),
             r =>
@@ -137,8 +136,7 @@ public class ContractTests
                 Assert.Equal(Refl, ctx.Reflections[0].Id);
                 Assert.Equal(new List<string> { Obs }, Property(ctx.Reflections[0], "SourceObsIds"));
                 Assert.Equal(new List<string> { Msg1, Msg2 }, Property(ctx.Observations[0], "SourceMsgIds"));
-            },
-            Gap: "B7"),
+            }),
         ["ShortTerm.BulkAddMessagesAsync"] = new(
             async c => await c.ShortTerm.BulkAddMessagesAsync(Conv, new[]
             {
@@ -159,8 +157,7 @@ public class ContractTests
                 var o = ((List<Observation>)r!)[0];
                 Assert.Equal((Obs, Conv), (o.Id, o.ConversationId));
                 Assert.Equal(new List<string> { Msg1, Msg2 }, Property(o, "SourceMsgIds"));
-            },
-            Gap: "B7"),
+            }),
         ["ShortTerm.GetReflectionsAsync"] = new(
             async c => await c.ShortTerm.GetReflectionsAsync(Conv),
             r =>
@@ -169,8 +166,7 @@ public class ContractTests
                 Assert.Equal((Refl, Conv), (refl.Id, refl.ConversationId));
                 Assert.Equal(new List<string> { Obs }, Property(refl, "SourceObsIds"));
                 Assert.Equal(Refl0, Property(refl, "SupersededById"));
-            },
-            Gap: "B7"),
+            }),
 
         // Long-term memory
         ["LongTerm.AddEntityAsync"] = new(
@@ -204,8 +200,7 @@ public class ContractTests
                 var rel = e.Relationships![0];
                 Assert.Equal((Rel, "VISITED", Ent2, "Zermatt"), (rel.Id, rel.Type, rel.TargetId, rel.TargetName));
                 Assert.Equal("out", Property(rel, "Direction"));
-            },
-            Gap: "B7"),
+            }),
         ["LongTerm.UpdateEntityAsync"] = new(
             async c => await c.LongTerm.UpdateEntityAsync(Ent1, "Alice Smith", "A frequent traveller"),
             r => Assert.Equal(Ent1, ((Entity)r!).Id),
@@ -227,8 +222,7 @@ public class ContractTests
                 Assert.Equal(Ent1, h.EntityId);
                 var m = h.Mentions[0];
                 Assert.Equal((Conv, Msg1, T1), (m.ConversationId, m.MessageId, m.Timestamp));
-            },
-            Gap: "B7"),
+            }),
         ["LongTerm.MergeEntitiesAsync"] = new(
             async c => await c.LongTerm.MergeEntitiesAsync(Ent2, Ent1),
             r =>
@@ -243,8 +237,7 @@ public class ContractTests
                 var g = (EntityGraph)r!;
                 Assert.Equal((Ent1, "Alice"), (g.Nodes[0].Id, g.Nodes[0].Name));
                 Assert.Equal((Rel, Ent1, Ent2, "VISITED"), (g.Edges[0].Id, g.Edges[0].Source, g.Edges[0].Target, g.Edges[0].Type));
-            },
-            Gap: "B7"),
+            }),
 
         // Reasoning memory
         ["Reasoning.RecordStepAsync"] = new(

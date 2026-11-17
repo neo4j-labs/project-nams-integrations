@@ -73,8 +73,7 @@ cases <- list(
       expect_equal(ctx$reflections[[1]][c("id", "source_obs_ids", "superseded_by_id")],
                    list(id = REFL, source_obs_ids = list(OBS), superseded_by_id = REFL0))
       expect_equal(ctx$observations[[1]][c("id", "source_msg_ids")], list(id = OBS, source_msg_ids = list(MSG1, MSG2)))
-    },
-    gap = "B7"),
+    }),
   "short_term$bulk_add_messages" = contract_case(
     function(c) c$short_term$bulk_add_messages(CONV, list(
       list(role = "user", content = "Find hotels in Zermatt", metadata = SENT_METADATA),
@@ -89,15 +88,13 @@ cases <- list(
     maps = function(obs) {
       expect_equal(obs[[1]][c("id", "conversation_id", "source_msg_ids")],
                    list(id = OBS, conversation_id = CONV, source_msg_ids = list(MSG1, MSG2)))
-    },
-    gap = "B7"),
+    }),
   "short_term$get_reflections" = contract_case(
     function(c) c$short_term$get_reflections(CONV),
     maps = function(refl) {
       expect_equal(refl[[1]][c("id", "conversation_id", "source_obs_ids", "superseded_by_id")],
                    list(id = REFL, conversation_id = CONV, source_obs_ids = list(OBS), superseded_by_id = REFL0))
-    },
-    gap = "B7"),
+    }),
 
   # Long-term memory
   "long_term$add_entity" = contract_case(
@@ -123,8 +120,8 @@ cases <- list(
     function(c) c$long_term$get_entity(ENT1),
     maps = function(e) {
       expect_equal(e[c("id", "name")], list(id = ENT1, name = "Alice"))
-      expect_equal(e$relationships[[1]][c("id", "relationship_type", "direction", "target_id", "target_name")],
-                   list(id = REL, relationship_type = "VISITED", direction = "out", target_id = ENT2, target_name = "Zermatt"))
+      expect_equal(e$relationships[[1]][c("id", "type", "direction", "target_id", "target_name")],
+                   list(id = REL, type = "VISITED", direction = "out", target_id = ENT2, target_name = "Zermatt"))
     }),
   "long_term$update_entity" = contract_case(
     function(c) c$long_term$update_entity(ENT1, name = "Alice Smith", description = "A frequent traveller"),
@@ -139,8 +136,8 @@ cases <- list(
     function(c) c$long_term$get_entity_history(ENT1),
     maps = function(h) {
       expect_equal(h$entity_id, ENT1)
-      expect_equal(h$mentions[[1]][c("conversation_id", "message_id", "created_at")],
-                   list(conversation_id = CONV, message_id = MSG1, created_at = T1))
+      expect_equal(h$mentions[[1]][c("conversation_id", "message_id", "timestamp")],
+                   list(conversation_id = CONV, message_id = MSG1, timestamp = T1))
     }),
   "long_term$merge_entities" = contract_case(
     function(c) c$long_term$merge_entities(ENT2, ENT1),
@@ -149,8 +146,8 @@ cases <- list(
     function(c) c$long_term$get_entity_graph(),
     maps = function(g) {
       expect_equal(g$nodes[[1]][c("id", "name")], list(id = ENT1, name = "Alice"))
-      expect_equal(g$edges[[1]][c("id", "source_id", "target_id", "type")],
-                   list(id = REL, source_id = ENT1, target_id = ENT2, type = "VISITED"))
+      expect_equal(g$edges[[1]][c("id", "source", "target", "type")],
+                   list(id = REL, source = ENT1, target = ENT2, type = "VISITED"))
     }),
 
   # Reasoning memory

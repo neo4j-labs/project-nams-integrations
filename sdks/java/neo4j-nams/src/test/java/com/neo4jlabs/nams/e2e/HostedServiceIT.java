@@ -21,6 +21,7 @@ import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.e2e.assertions.ConversationAssert;
 import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
+import com.neo4jlabs.nams.entity.EntityRelationship;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
@@ -263,7 +264,12 @@ class HostedServiceIT {
             var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT"));
             assertThat(relationship.sourceId()).isEqualTo(alice.id());
             assertThat(relationship.targetId()).isEqualTo(acme.id());
-            assertThat(await(longTerm.getEntityGraph())).isNotNull();
+            assertThat(await(longTerm.getEntity(alice.id())).relationships())
+                    .filteredOn(r -> acme.id().equals(r.targetId()))
+                    .extracting(EntityRelationship::direction)
+                    .containsExactly("out");
+            assertThat(await(longTerm.getEntityGraph()).edges())
+                    .anyMatch(e -> e.source().equals(alice.id()) && e.target().equals(acme.id()));
             assertThat(await(client.reasoning().getEntityProvenance(acme.id())).entityId())
                     .isEqualTo(acme.id());
         } finally {

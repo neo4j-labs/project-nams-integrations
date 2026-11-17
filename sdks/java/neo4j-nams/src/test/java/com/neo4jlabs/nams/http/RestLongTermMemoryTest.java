@@ -154,7 +154,7 @@ class RestLongTermMemoryTest {
 
         assertThat(entity.relationships())
                 .containsExactly(
-                        new EntityRelationship("rel-1", "EMPLOYS", OTHER, "Alice"),
+                        new EntityRelationship("rel-1", "EMPLOYS", OTHER, "Alice", "out"),
                         new EntityRelationship("rel-2", "LOCATED_IN", OTHER, null));
     }
 

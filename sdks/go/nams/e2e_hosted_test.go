@@ -13,13 +13,16 @@
 package nams_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -149,6 +152,26 @@ func e2eNewEntity(t *testing.T, c *nams.Client, name, entityType, description st
 
 // e2eWaitUntil asks predicate once a second until it holds, it fails, or
 // timeout passes.
+// e2eAddRelationship links two entities over HTTP, because the Go SDK does
+// not map POST /v1/relationships.
+func e2eAddRelationship(t *testing.T, sourceID, targetID, relationshipType string) {
+	t.Helper()
+	settings := e2eSettingsOrSkip(t)
+	body, err := json.Marshal(map[string]string{
+		"sourceId": sourceID, "targetId": targetID, "relationshipType": relationshipType,
+	})
+	require.NoError(t, err)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
+		strings.TrimRight(settings.Endpoint, "/")+"/relationships", bytes.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+settings.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, resp.Body.Close()) }()
+	require.Less(t, resp.StatusCode, 300, "POST /relationships answered %s", resp.Status)
+}
+
 func e2eWaitUntil(timeout time.Duration, predicate func() (bool, error)) error {
 	deadline := time.After(timeout)
 	tick := time.NewTicker(time.Second)
@@ -306,6 +329,7 @@ func TestE2EGetConversationReturnsAddedMessages(t *testing.T) {
 	seen := make([]string, 0, len(got.Messages))
 	for _, m := range got.Messages {
 		seen = append(seen, m.Content)
+		assert.False(t, m.Timestamp.IsZero(), "message %s has no time", m.ID)
 	}
 	assert.Subset(t, seen, contents)
 }
@@ -674,6 +698,26 @@ func TestE2EEntityGraph(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, graph.Nodes)
 	assert.NotNil(t, graph.Edges)
+}
+
+func TestE2EARelationshipReadsBackWithItsDirectionAndEndpoints(t *testing.T) {
+	c := e2eClient(t)
+	alice := e2eNewEntity(t, c, "TCK Alice "+e2eRandomHex(6), "person", "")
+	acme := e2eNewEntity(t, c, "TCK Acme "+e2eRandomHex(6), "organization", "")
+	e2eAddRelationship(t, alice.ID, acme.ID, "WORKS_AT")
+
+	full, err := c.LongTerm.GetEntity(context.Background(), alice.ID)
+	require.NoError(t, err)
+	graph, err := c.LongTerm.GetEntityGraph(context.Background())
+	require.NoError(t, err)
+
+	idx := slices.IndexFunc(full.Relationships, func(r nams.EntityRelationshipRef) bool { return r.TargetID == acme.ID })
+	require.NotEqual(t, -1, idx, "no relationship to %s", acme.ID)
+	assert.Equal(t, "out", full.Relationships[idx].Direction)
+	assert.NotEmpty(t, full.Relationships[idx].Type)
+	assert.True(t, slices.ContainsFunc(graph.Edges, func(e nams.EntityGraphEdge) bool {
+		return e.Source == alice.ID && e.Target == acme.ID
+	}), "no graph edge from %s to %s", alice.ID, acme.ID)
 }
 
 func TestE2EMergeEntities(t *testing.T) {

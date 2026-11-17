@@ -80,6 +80,14 @@ follows [Semantic Versioning](https://semver.org).
   of the key `keyId`, revokes that key, and returns the new key with its
   plaintext.
 
+- **Where an observation or a reflection comes from, and a relationship's
+  direction, on REST.** `Observation.SourceMsgIds` names the messages an
+  observation was made from, `Reflection.SourceObsIds` the observations a
+  reflection was made from, and `Reflection.SupersededById` the reflection
+  that replaced it. `EntityRelationshipRef.Direction` is `"out"` or `"in"`.
+  The hosted service sends no window, so `Observation.WindowStart` and
+  `WindowEnd` stay null on REST.
+
 ### Changed
 
 - **REST: `ClearAllDataAsync` deletes all memory of the workspace.** It sends
@@ -117,3 +125,10 @@ follows [Semantic Versioning](https://semver.org).
   `AuthenticationException`.
 - **REST `AddEntityAsync` sends only the fields that NAMS declares.** It sent
   the type a second time, as `entityType`.
+- **REST: response fields are read under the names that NAMS sends.** A
+  message's `Timestamp` was empty in every method that returns messages, and
+  is now read from `createdAt`. `GetEntityAsync` relationships had an empty
+  `Type`, now read from `relationshipType`. `GetEntityHistoryAsync` mentions
+  had an empty `Timestamp`, now read from `createdAt`. `GetEntityGraphAsync`
+  edges had an empty `Source` and `Target`, now read from `sourceId` and
+  `targetId`.

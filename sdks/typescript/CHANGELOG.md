@@ -104,6 +104,14 @@ appear in minor versions with a callout in this file.
   the REST transport only. _Code:_ `types.ts`, `client.ts`,
   `transport/rest.ts`.
 
+- **REST: where an observation or a reflection comes from.**
+  `Observation.sourceMsgIds` names the messages an observation was made from,
+  `Reflection.sourceObsIds` the observations a reflection was made from, and
+  `Reflection.supersededById` the reflection that replaced it. The hosted
+  service sends no window, so `Observation.windowStart` and `windowEnd` stay
+  unset on REST. _Code:_ `types.ts`, `short-term/index.ts`,
+  `transport/rest-routes.ts`.
+
 ### Changed
 
 - **REST: failures reject with a type for each status.** Existing
@@ -147,6 +155,13 @@ appear in minor versions with a callout in this file.
   from `access_token`, where NAMS sends `token`. A refresh token that NAMS
   refuses, such as one from an MCP OAuth grant, rejects with an
   `AuthenticationError`. _Code:_ `transport/rest-routes.ts`.
+- **REST: `getEntityGraph` edges name their endpoints.** `source` and
+  `target` were always unset, because the transport read names that NAMS does
+  not send; it now reads `sourceId` and `targetId`. _Code:_
+  `transport/rest-routes.ts`.
+- **REST: `getEntityHistory` mentions have their time.** `timestamp` was
+  always unset; the transport now reads the mention's `createdAt`. _Code:_
+  `transport/rest-routes.ts`.
 
 ## 0.6.0 — 2026-10-22
 

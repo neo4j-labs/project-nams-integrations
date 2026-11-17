@@ -224,6 +224,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         var got = await Client.ShortTerm.GetConversationAsync(conv.Id);
         var seen = got.Messages.Select(m => m.Content).ToHashSet();
         foreach (var c in contents) Assert.Contains(c, seen);
+        Assert.All(got.Messages, m => Assert.False(string.IsNullOrEmpty(m.Timestamp), $"message {m.Id} has no time"));
     }
 
     [SkippableFact]
@@ -534,6 +535,22 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task Relationship_ReadsBackWithItsDirectionAndEndpoints()
+    {
+        var alice = await NewEntityAsync(name: $"TCK Alice {RandomHex(6)}", entityType: "person");
+        var acme = await NewEntityAsync(name: $"TCK Acme {RandomHex(6)}", entityType: "organization");
+        await _fx.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT");
+
+        var full = await Client.LongTerm.GetEntityAsync(alice.Id);
+        var graph = await Client.LongTerm.GetEntityGraphAsync();
+
+        var rel = Assert.Single(full.Relationships ?? new(), r => r.TargetId == acme.Id);
+        Assert.Equal("out", rel.Direction);
+        Assert.False(string.IsNullOrEmpty(rel.Type));
+        Assert.Contains(graph.Edges, e => e.Source == alice.Id && e.Target == acme.Id);
+    }
+
+    [SkippableFact]
     public async Task MergeEntities_ReturnsStatus()
     {
         var a = await NewEntityAsync(name: $"MergeA-{RandomHex(6)}");
@@ -780,6 +797,7 @@ public class HostedServiceFixture : IAsyncLifetime
 {
     private static readonly object _envLock = new();
     public string Endpoint { get; private set; } = "";
+    private string _apiKey = "";
     public MemoryClient? Client { get; private set; }
     public string SkipReason { get; private set; } = "";
 
@@ -796,6 +814,7 @@ public class HostedServiceFixture : IAsyncLifetime
             return Task.CompletedTask;
         }
         Endpoint = settings.Endpoint;
+        _apiKey = settings.ApiKey;
 
         Client = new MemoryClient(new MemoryClientOptions
         {
@@ -808,6 +827,27 @@ public class HostedServiceFixture : IAsyncLifetime
     public async Task DisposeAsync()
     {
         if (Client != null) await Client.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Links two entities over HTTP, because the C# SDK does not map
+    /// <c>POST /v1/relationships</c>.
+    /// </summary>
+    public async Task AddRelationshipAsync(string sourceId, string targetId, string relationshipType)
+    {
+        using var http = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint.TrimEnd('/') + "/relationships")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(new Dictionary<string, string>
+            {
+                ["sourceId"] = sourceId,
+                ["targetId"] = targetId,
+                ["relationshipType"] = relationshipType,
+            }),
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _apiKey);
+        using var response = await http.SendAsync(request);
+        Assert.True(response.IsSuccessStatusCode, $"POST /relationships answered {(int)response.StatusCode}");
     }
 
     public string UserId(string suffix = "")

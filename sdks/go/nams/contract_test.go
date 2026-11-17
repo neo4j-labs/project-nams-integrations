@@ -379,34 +379,49 @@ var contractCases = map[string]contractCase{
 
 	// Auth
 	"Auth.ListAPIKeys": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.ListAPIKeys(ctx, cWS) },
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.ListAPIKeys(ctx) },
 		maps: func(t testing.TB, r any) {
 			k := first[APIKey](t, r)
 			require.Equal(t, []string{cKey, "ci", cWS}, []string{k.ID, k.Label, k.WorkspaceID})
 			require.Equal(t, []string{"memory:read", "memory:write"}, k.Scopes)
+			require.Equal(t, cT1, at(k.CreatedAt))
+			require.NotNil(t, k.ExpiresAt)
+			require.Equal(t, "2026-11-24T09:15:30Z", at(*k.ExpiresAt))
 		},
-		gap: "B6",
 	},
 	"Auth.CreateAPIKey": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Auth.CreateAPIKey(ctx, CreateAPIKeyInput{Label: "ci", Scopes: []string{"memory:read"}, WorkspaceID: cWS})
+			return c.Auth.CreateAPIKey(ctx, CreateAPIKeyInput{
+				Label: "ci", Category: APIKeyCategoryWorkspace, WorkspaceID: cWS, AllowProvision: true,
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"label": "ci", "category": "workspace", "workspaceId": cWS, "allowProvision": true,
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			k := as[*APIKey](t, r)
 			require.Equal(t, []string{cKey, "nams_contract-created", "ci", cWS}, []string{k.ID, k.Key, k.Label, k.WorkspaceID})
+			require.Equal(t, APIKeyCategoryWorkspace, k.Category)
 		},
-		gap: "B6",
 	},
 	"Auth.RevokeAPIKey": {
 		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Auth.RevokeAPIKey(ctx, cKey) },
 	},
+	"Auth.RotateAPIKey": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.RotateAPIKey(ctx, cKey) },
+		maps: func(t testing.TB, r any) {
+			k := as[*APIKey](t, r)
+			require.Equal(t, []string{cKey, "nams_contract-rotated", "ci"}, []string{k.ID, k.Key, k.Label})
+		},
+	},
 	"Auth.RevealAPIKey": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.RevealAPIKey(ctx, cKey, cWS) },
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.RevealAPIKey(ctx, cKey) },
 		maps: func(t testing.TB, r any) {
 			k := as[*APIKey](t, r)
 			require.Equal(t, []string{cKey, "nams_contract-revealed"}, []string{k.ID, k.Key})
 		},
-		gap: "B6",
 	},
 	"Auth.RefreshAccessToken": {
 		call: func(ctx context.Context, c *Client) (any, error) {

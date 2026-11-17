@@ -161,6 +161,11 @@ func TestATokenProviderIsAskedForEachRequest(t *testing.T) {
 
 func TestTimestampsAreTimes(t *testing.T) {
 	updated := time.Date(2026, 8, 26, 9, 16, 0, 0, time.UTC)
+	onlyKey := func(t *testing.T, r any) nams.APIKey {
+		keys := as[[]nams.APIKey](t, r)
+		require.Len(t, keys, 1)
+		return keys[0]
+	}
 	when := func(ft *nams.FlexTime) time.Time {
 		if ft == nil {
 			return time.Time{}
@@ -199,18 +204,18 @@ func TestTimestampsAreTimes(t *testing.T) {
 			read: func(t *testing.T, r any) time.Time { return when(as[*nams.BaseEntity](t, r).UpdatedAt) },
 		},
 		"the creation time of an API key": {
-			reply: `{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:16:00Z"}`,
+			reply: `{"keys":[{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:16:00Z"}]}`,
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
-				return c.Auth.RevealAPIKey(ctx, "k1", "ws")
+				return c.Auth.ListAPIKeys(ctx)
 			},
-			read: func(t *testing.T, r any) time.Time { return as[*nams.APIKey](t, r).CreatedAt.Time },
+			read: func(t *testing.T, r any) time.Time { return onlyKey(t, r).CreatedAt.Time },
 		},
 		"the expiry of an API key": {
-			reply: `{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:15:30Z","expiresAt":"2026-08-26T09:16:00Z"}`,
+			reply: `{"keys":[{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:15:30Z","expiresAt":"2026-08-26T09:16:00Z"}]}`,
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
-				return c.Auth.RevealAPIKey(ctx, "k1", "ws")
+				return c.Auth.ListAPIKeys(ctx)
 			},
-			read: func(t *testing.T, r any) time.Time { return when(as[*nams.APIKey](t, r).ExpiresAt) },
+			read: func(t *testing.T, r any) time.Time { return when(onlyKey(t, r).ExpiresAt) },
 		},
 		"the window of an observation, on the bridge": {
 			mode:  nams.TransportBridge,
@@ -321,6 +326,41 @@ func TestEachRequestSendsTheHeadersGivenToNew(t *testing.T) {
 			sent := stub.last(t).header
 			assert.Equal(t, "given", sent.Get("X-Trace"))
 			assert.Empty(t, sent.Get("X-Added"))
+		})
+	}
+}
+
+func TestAPIKeyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
+	calls := map[string]func(context.Context, *nams.Client) error{
+		"ListAPIKeys": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Auth.ListAPIKeys(ctx)
+			return err
+		},
+		"CreateAPIKey": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Auth.CreateAPIKey(ctx, nams.CreateAPIKeyInput{Label: "ci", Category: nams.APIKeyCategoryAdmin})
+			return err
+		},
+		"RevokeAPIKey": func(ctx context.Context, c *nams.Client) error {
+			return c.Auth.RevokeAPIKey(ctx, "k1")
+		},
+		"RotateAPIKey": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Auth.RotateAPIKey(ctx, "k1")
+			return err
+		},
+		"RevealAPIKey": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Auth.RevealAPIKey(ctx, "k1")
+			return err
+		},
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			c, stub := newRESTClient(t, []nams.Option{nams.WithTransportMode(nams.TransportBridge)}, reply{status: 200, body: "{}"})
+
+			err := call(context.Background(), c)
+
+			var notSupported *nams.NotSupportedError
+			require.ErrorAs(t, err, &notSupported)
+			assert.Zero(t, stub.count())
 		})
 	}
 }

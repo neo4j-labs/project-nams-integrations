@@ -63,6 +63,17 @@ follows [Semantic Versioning](https://semver.org).
   `Observation.WindowStart`, `Observation.WindowEnd` and `APIKey.ExpiresAt`
   are `*FlexTime`, nil when the service sends none. Read the time with
   `.Time`, such as `conv.UpdatedAt.Time.Format(time.RFC3339)`.
+- **API keys follow the NAMS key model.** `CreateAPIKeyInput` has a
+  `Category`, `APIKeyCategoryWorkspace` or `APIKeyCategoryAdmin`, and an
+  `AllowProvision` field, and no `Scopes`: NAMS sets a key's scopes from its
+  category. A workspace key needs `WorkspaceID`; NAMS refuses `WorkspaceID`
+  and `AllowProvision` for an admin key. `ListAPIKeys(ctx)` and
+  `RevealAPIKey(ctx, keyID)` no longer take a workspace ID, which NAMS has no
+  parameter for: the list holds the caller's keys of every workspace. On
+  REST, `Scopes` is read from the comma-separated string that NAMS sends.
+  `APIKey` gains `Category` and `RevokedAt`. The key methods return a
+  `*NotSupportedError` on the bridge transport, before any request: the TCK
+  bridge protocol has no API-key methods.
 
 ### Added
 
@@ -89,6 +100,9 @@ follows [Semantic Versioning](https://semver.org).
 - **`WithMaxRetries` and `WithMaxRetryWait`.** `MaxRetries` (default 2) bounds
   the retries above, and 0 turns them off. Cancelling the call's context stops
   the wait before a retry.
+- **`Auth.RotateAPIKey(ctx, keyID)`** mints a key with the label and scopes
+  of the key `keyID`, revokes that key, and returns the new key with its
+  plaintext.
 
 ### Changed
 

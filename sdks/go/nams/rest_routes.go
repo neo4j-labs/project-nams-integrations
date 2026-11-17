@@ -4,6 +4,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 )
 
 // The REST route of each bridge method: how its params become the NAMS
@@ -225,14 +226,47 @@ var (
 	apiKeyFields = fieldMap{
 		"id":           "id",
 		"label":        "label",
+		"category":     "category",
 		"scopes":       "scopes",
 		"workspace_id": "workspaceId",
 		"created_at":   "createdAt",
 		"expires_at":   "expiresAt",
+		"revoked_at":   "revokedAt",
 		"key":          "key",
 	}
 	namedEntityFields = fieldMap{"id": "id", "name": "name", "type": "type"}
 )
+
+// apiKey reads a NAMS API key, whose scopes NAMS sends as one comma-separated
+// string.
+func apiKey(raw any, _ map[string]any) any {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return raw
+	}
+	key := read(m, apiKeyFields)
+	if scopes, ok := key["scopes"].(string); ok {
+		list := []any{}
+		for _, scope := range strings.Split(scopes, ",") {
+			if scope = strings.TrimSpace(scope); scope != "" {
+				list = append(list, scope)
+			}
+		}
+		key["scopes"] = list
+	}
+	return key
+}
+
+// apiKeyList reads the keys of a NAMS key list.
+func apiKeyList(raw any, params map[string]any) any {
+	m, _ := raw.(map[string]any)
+	items, _ := m["keys"].([]any)
+	keys := make([]any, 0, len(items))
+	for _, item := range items {
+		keys = append(keys, apiKey(item, params))
+	}
+	return keys
+}
 
 // conversationMessages reads a page of messages into a conversation. The
 // service lists newest first; the bridge contract is insertion order.
@@ -399,17 +433,21 @@ var restRoutes = map[string]*restRoute{
 
 	// Auth
 	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys",
-		query:  fieldMap{"workspace_id": "workspace_id"},
-		result: listOf("keys", apiKeyFields)},
+		result: apiKeyList},
 	"create_api_key": {method: http.MethodPost, path: "/auth/api-keys",
-		body:   fieldMap{"label": "label", "scopes": "scopes", "workspace_id": "workspaceId"},
-		result: object(apiKeyFields)},
+		body: fieldMap{
+			"label": "label", "category": "category",
+			"workspace_id": "workspaceId", "allow_provision": "allowProvision",
+		},
+		result: apiKey},
 	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}",
 		pathParams: fieldMap{"key_id": "id"}},
+	"rotate_api_key": {method: http.MethodPost, path: "/auth/api-keys/{id}/rotate",
+		pathParams: fieldMap{"key_id": "id"},
+		result:     apiKey},
 	"reveal_api_key": {method: http.MethodGet, path: "/auth/api-keys/{id}/reveal",
 		pathParams: fieldMap{"key_id": "id"},
-		query:      fieldMap{"workspace_id": "workspace_id"},
-		result:     object(apiKeyFields)},
+		result:     apiKey},
 	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh",
 		// NAMS reads refresh_token and answers with token.
 		body: fieldMap{"refresh_token": "refreshToken"},

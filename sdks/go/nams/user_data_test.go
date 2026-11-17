@@ -12,7 +12,8 @@ import (
 )
 
 // User data crosses the REST transport with its keys as written, in both
-// directions: metadata, Cypher params and rows, and tool-call arguments.
+// directions: metadata, Cypher params and rows, and tool-call arguments and
+// result, which REST sends as their JSON text.
 
 var userMetadata = map[string]any{
 	"source_app": "web",
@@ -29,7 +30,7 @@ func mustJSON(t *testing.T, v any) string {
 
 func TestUserDataKeepsItsKeys(t *testing.T) {
 	cypherParams := map[string]any{"user_id": "alice", "nested": map[string]any{"inner_key": float64(1)}}
-	toolArguments := map[string]any{"city_name": "Zermatt", "maxResults": float64(3)}
+	toolArguments := map[string]any{"city_name": "Zermatt", "maxResults": float64(3), "filter": "stars>=4"}
 	toolResult := map[string]any{"hotel_count": float64(3)}
 	cases := map[string]struct {
 		reply reply
@@ -99,7 +100,7 @@ func TestUserDataKeepsItsKeys(t *testing.T) {
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
 				return c.Reasoning.RecordToolCall(ctx, "s1", "search", toolArguments, nams.WithResult(toolResult))
 			},
-			sent: map[string]any{"arguments": toolArguments, "result": toolResult},
+			sent: map[string]any{"input": `{"city_name":"Zermatt","filter":"stars>=4","maxResults":3}`, "output": `{"hotel_count":3}`},
 		},
 	}
 	for name, tc := range cases {

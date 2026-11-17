@@ -1,5 +1,26 @@
 package com.neo4jlabs.nams.http;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.delete;
+import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.noContent;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
+import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
+import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
@@ -7,14 +28,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
-import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
-import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** connect, close, and clearAllData, which act on the client rather than on one kind of memory. */
 @WireMockTest
@@ -32,13 +45,19 @@ class ClientLifecycleTest {
 
     @Test
     void clearAllDataOverRestDeletesAgainWhileTheServiceAnswersIncomplete(WireMockRuntimeInfo server) {
-        stubFor(delete(urlEqualTo("/v1/memory/all")).inScenario("clear").whenScenarioStateIs(STARTED)
+        stubFor(delete(urlEqualTo("/v1/memory/all"))
+                .inScenario("clear")
+                .whenScenarioStateIs(STARTED)
                 .willReturn(okJson("{\"status\":\"incomplete\",\"deleted\":{\"conversations\":1}}"))
                 .willSetStateTo("second"));
-        stubFor(delete(urlEqualTo("/v1/memory/all")).inScenario("clear").whenScenarioStateIs("second")
+        stubFor(delete(urlEqualTo("/v1/memory/all"))
+                .inScenario("clear")
+                .whenScenarioStateIs("second")
                 .willReturn(okJson("{\"status\":\"incomplete\",\"deleted\":{\"conversations\":1}}"))
                 .willSetStateTo("third"));
-        stubFor(delete(urlEqualTo("/v1/memory/all")).inScenario("clear").whenScenarioStateIs("third")
+        stubFor(delete(urlEqualTo("/v1/memory/all"))
+                .inScenario("clear")
+                .whenScenarioStateIs("third")
                 .willReturn(okJson("{\"status\":\"deleted\",\"deleted\":{\"conversations\":0}}")));
 
         assertThat(await(rest(server).clearAllData())).isNull();
@@ -50,8 +69,11 @@ class ClientLifecycleTest {
     @ParameterizedTest
     @ValueSource(ints = {200, 400, 404})
     void connectOverRestPassesUnlessTheServiceRefusesTheKeyOrFails(int status, WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/conversations?limit=1")).willReturn(aResponse().withStatus(status)
-                .withHeader("Content-Type", "application/json").withBody("{\"conversations\":[]}")));
+        stubFor(get(urlEqualTo("/v1/conversations?limit=1"))
+                .willReturn(aResponse()
+                        .withStatus(status)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"conversations\":[]}")));
 
         assertThat(await(rest(server).connect())).isNull();
 
@@ -61,10 +83,11 @@ class ClientLifecycleTest {
     @ParameterizedTest
     @ValueSource(ints = {401, 403, 500, 503})
     void connectOverRestFailsWhenTheServiceRefusesTheKeyOrFails(int status, WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/conversations?limit=1")).willReturn(aResponse().withStatus(status)));
+        stubFor(get(urlEqualTo("/v1/conversations?limit=1"))
+                .willReturn(aResponse().withStatus(status)));
 
-        assertThatThrownBy(() -> await(rest(server).connect())).isInstanceOfSatisfying(MemoryServiceException.class,
-                failure -> {
+        assertThatThrownBy(() -> await(rest(server).connect()))
+                .isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
                     assertThat(failure.operation()).isEqualTo("connect");
                     assertThat(failure.statusCode()).isEqualTo(status);
                 });
@@ -73,8 +96,11 @@ class ClientLifecycleTest {
     @ParameterizedTest
     @ValueSource(ints = {200, 404, 500})
     void connectOverTheBridgePostsSetupAndFailsOnlyWhenTheKeyIsRefused(int status, WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/setup")).willReturn(aResponse().withStatus(status)
-                .withHeader("Content-Type", "application/json").withBody("{\"ok\":true}")));
+        stubFor(post(urlEqualTo("/setup"))
+                .willReturn(aResponse()
+                        .withStatus(status)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"ok\":true}")));
 
         assertThat(await(bridge(server).connect())).isNull();
 

@@ -4,6 +4,7 @@
 .env
 .env.local
 .env.*.local
+.envrc
 .dev.vars
 .dev.vars.*
 .tutorial-state/

@@ -16,7 +16,6 @@ import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
-
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -183,13 +182,12 @@ public interface MemoryClient {
     CompletableFuture<Void> close();
 
     /**
-     * Deletes all memory of the whole workspace, for every user: Conversations and their
-     * messages, reasoning traces, steps and tool calls, entities with their aliases,
-     * relationships and feedback, and skills. The ontology, settings, members and API keys
-     * stay. The service requires the {@code memory:write} and {@code entities:write} scopes.
-     * The service deletes in batches and answers incomplete when it runs out of time, so on
-     * REST the call is sent again until the service answers deleted. Each round can take up
-     * to about a minute, so an HTTP client whose request timeout is below 60 seconds can fail it.
+     * Deletes all memory of the whole workspace, for every user: Conversations and their Messages, traces, Agent
+     * Steps and Tool Calls, Entities with their aliases, relationships and feedback, and skills. The ontology,
+     * settings, members and API keys stay. The service requires the {@code memory:write} and {@code entities:write}
+     * scopes. The service deletes in batches and answers incomplete when it runs out of time, so on REST the call is
+     * sent again until the service answers deleted. Each round can take up to about a minute, so an HTTP client whose
+     * request timeout is below 60 seconds can fail it.
      *
      * @return a future that completes with null when the memory is deleted
      */
@@ -208,5 +206,4 @@ public interface MemoryClient {
      *         {@code userId must not be blank}; thrown before this method returns a future
      */
     CompletableFuture<UserMemoryDeletion> deleteUserMemory(String userId);
-
 }

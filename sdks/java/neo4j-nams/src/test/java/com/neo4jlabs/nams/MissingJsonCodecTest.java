@@ -1,16 +1,15 @@
 package com.neo4jlabs.nams;
 
-import io.github.netmikey.logunit.api.LogCapturer;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import com.neo4jlabs.nams.exception.MissingJsonCodecException;
-
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+
+import com.neo4jlabs.nams.exception.MissingJsonCodecException;
+import io.github.netmikey.logunit.api.LogCapturer;
+import java.util.List;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 @Tag("without-json-codecs")
 class MissingJsonCodecTest {
@@ -22,18 +21,21 @@ class MissingJsonCodecTest {
         for (var className : List.of(
                 "tools.jackson.databind.json.JsonMapper", "tools.jackson.core.JsonFactory",
                 "com.fasterxml.jackson.databind.json.JsonMapper", "com.fasterxml.jackson.core.JsonFactory")) {
-            assertThatThrownBy(() -> Class.forName(className))
-                    .isInstanceOf(ClassNotFoundException.class);
+            assertThatThrownBy(() -> Class.forName(className)).isInstanceOf(ClassNotFoundException.class);
         }
         var configuration = MemoryClientConfiguration.builder()
-                .apiKey("workspace-key").baseUrl("https://memory.test/v1").build();
+                .apiKey("workspace-key")
+                .baseUrl("https://memory.test/v1")
+                .build();
 
         var failure = catchThrowable(() -> MemoryClient.create(configuration));
 
-        assertThat(failure).isInstanceOf(MissingJsonCodecException.class)
+        assertThat(failure)
+                .isInstanceOf(MissingJsonCodecException.class)
                 .hasMessage("No supported JSON codec is available; add tools.jackson.core:jackson-databind 3.1.4+ "
                         + "or com.fasterxml.jackson.core:jackson-databind 2.19.0+");
-        assertThat(failure.getSuppressed()).hasSize(2)
+        assertThat(failure.getSuppressed())
+                .hasSize(2)
                 .allSatisfy(cause -> assertThat(cause).isInstanceOf(ClassNotFoundException.class));
         assertThat(logs.getEvents()).isEmpty();
     }

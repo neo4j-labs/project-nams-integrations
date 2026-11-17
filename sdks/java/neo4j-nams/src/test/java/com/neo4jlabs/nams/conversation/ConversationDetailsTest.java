@@ -1,22 +1,24 @@
 package com.neo4jlabs.nams.conversation;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
-
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 @WireMockTest
 class ConversationDetailsTest {
@@ -44,7 +46,8 @@ class ConversationDetailsTest {
              "createdAt":"2026-09-24T08:00:00Z","updatedAt":"2026-09-24T08:30:00Z"}
             """)));
         var client = client(server);
-        var listed = await(client.shortTerm().listConversations(new ListConversations(50))).get(0);
+        var listed = await(client.shortTerm().listConversations(new ListConversations(50)))
+                .get(0);
         var detail = await(client.shortTerm().getConversationMetadata(ID));
 
         assertThat(listed.id()).isEqualTo(ID);
@@ -52,8 +55,8 @@ class ConversationDetailsTest {
         assertThat(listed.userId()).contains("alice");
         assertThat(detail.title()).contains("Find hotels in Zermatt");
         assertThat(listed.title()).isEqualTo(detail.title());
-        assertThat(listed.metadata()).containsExactlyInAnyOrderEntriesOf(
-                Map.of("title", "Find hotels in Zermatt", "origin", "java"));
+        assertThat(listed.metadata())
+                .containsExactlyInAnyOrderEntriesOf(Map.of("title", "Find hotels in Zermatt", "origin", "java"));
         assertThat(detail.metadata()).isEqualTo(listed.metadata());
         assertThat(listed.createdAt()).contains(Instant.parse("2026-09-24T08:00:00Z"));
         assertThat(listed.updatedAt()).contains(Instant.parse("2026-09-24T08:30:00Z"));
@@ -63,14 +66,12 @@ class ConversationDetailsTest {
         assertThat(listed.messageCount()).contains(2L);
         assertThat(detail.firstMessageSnippet()).isEmpty();
         assertThat(detail.messageCount()).isEmpty();
-        assertThatThrownBy(() -> detail.metadata().put("x", "y"))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> detail.metadata().put("x", "y")).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
     void preservesMissingFieldsAndExplicitZeroAndEmptyValues(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/conversations/" + ID))
-                .willReturn(okJson("{\"id\":\"" + ID + "\"}")));
+        stubFor(get(urlEqualTo("/v1/conversations/" + ID)).willReturn(okJson("{\"id\":\"" + ID + "\"}")));
         stubFor(get(urlEqualTo("/v1/conversations?limit=1")).willReturn(okJson("""
             {"conversations":[{"id":"a2f55d70-838f-4c41-ae7d-dad30fd25720",
               "title":"","firstMessageSnippet":"","messageCount":0,"metadata":{}}]}
@@ -83,7 +84,8 @@ class ConversationDetailsTest {
         assertThat(absent.updatedAt()).isEmpty();
         assertThat(absent.firstMessageSnippet()).isEmpty();
         assertThat(absent.messageCount()).isEmpty();
-        var empty = await(client.shortTerm().listConversations(new ListConversations(1))).get(0);
+        var empty = await(client.shortTerm().listConversations(new ListConversations(1)))
+                .get(0);
         assertThat(empty.metadata()).isEmpty();
         assertThat(empty.title()).contains("");
         assertThat(empty.firstMessageSnippet()).contains("");
@@ -106,6 +108,8 @@ class ConversationDetailsTest {
 
     private static MemoryClient client(WireMockRuntimeInfo server) {
         return MemoryClient.create(MemoryClientConfiguration.builder()
-                .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("key").build());
+                .baseUrl(server.getHttpBaseUrl() + "/v1")
+                .apiKey("key")
+                .build());
     }
 }

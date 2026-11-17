@@ -1,21 +1,26 @@
 package com.neo4jlabs.nams.conversation;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.testsupport.OpenApiContract;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.MemoryClientConfiguration;
-import com.neo4jlabs.nams.testsupport.OpenApiContract;
-
-import java.util.UUID;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 
 @WireMockTest
 class ConversationMessageLimitTest {
@@ -65,7 +70,8 @@ class ConversationMessageLimitTest {
             """)));
         var messages = await(conversation(server).messages(20));
         assertThat(messages).extracting(Message::id).containsExactly(newest, middle, oldest);
-        assertThat(messages).extracting(Message::role)
+        assertThat(messages)
+                .extracting(Message::role)
                 .containsExactly(MessageRole.ASSISTANT, MessageRole.USER, MessageRole.ASSISTANT);
         assertThat(messages).extracting(Message::content).containsExactly("same", "next", "same");
         assertThatThrownBy(messages::clear).isInstanceOf(UnsupportedOperationException.class);
@@ -73,7 +79,9 @@ class ConversationMessageLimitTest {
 
     private static Conversation conversation(WireMockRuntimeInfo server) {
         var client = MemoryClient.create(MemoryClientConfiguration.builder()
-                .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("key").build());
+                .baseUrl(server.getHttpBaseUrl() + "/v1")
+                .apiKey("key")
+                .build());
         return new Conversation(client, ID, null);
     }
 }

@@ -135,7 +135,9 @@ CASES: dict[str, Case] = {
         maps=_maps_get_conversation,
     ),
     "short_term.search_messages": Case(
-        call=lambda c: c.short_term.search_messages("hotels", session_id=CONV, limit=5),
+        call=lambda c: c.short_term.search_messages(
+            "hotels", session_id=CONV, limit=5, threshold=0.5
+        ),
         maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
     ),
     "short_term.create_conversation": Case(
@@ -284,9 +286,10 @@ CASES: dict[str, Case] = {
             result='{"count":3}',
             duration_ms=120,
         ),
-        sent=lambda body: _has_key(body, "input", '{"city": "Zermatt"}'),
+        sent=lambda body: _has_keys(
+            body, input='{"city":"Zermatt"}', output='{"count":3}'
+        ),
         maps=lambda t: _has(t, id=TOOL, tool_name="search_hotels", status="success"),
-        gap="B1",
     ),
     "reasoning.list_steps": Case(
         call=lambda c: c.reasoning.list_steps(CONV),
@@ -345,14 +348,19 @@ CASES: dict[str, Case] = {
             t,
             access_token="contract-access-token",
             refresh_token="contract-refresh-token",
+            expires_in=None,
         ),
-        gap="B5",
+        sent=lambda body: _equals(body, {"refresh_token": "contract-refresh"}),
     ),
 }
 
 
 def _has_key(body: Any, key: str, expected: Any) -> None:
     assert body[key] == expected
+
+
+def _has_keys(body: Any, **expected: Any) -> None:
+    assert {key: body.get(key) for key in expected} == expected
 
 
 def _equals(body: Any, expected: Any) -> None:

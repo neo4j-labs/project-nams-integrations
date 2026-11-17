@@ -94,7 +94,7 @@ public class ContractTests
             },
             Gap: "B7"),
         ["ShortTerm.SearchMessagesAsync"] = new(
-            async c => await c.ShortTerm.SearchMessagesAsync("hotels", Conv, 5),
+            async c => await c.ShortTerm.SearchMessagesAsync("hotels", Conv, 5, threshold: 0.5),
             r =>
             {
                 var m = ((List<Message>)r!)[0];
@@ -262,7 +262,8 @@ public class ContractTests
                 var t = (ToolCall)r!;
                 Assert.Equal((Tool, "search_hotels", ToolCallStatus.Success), (t.Id, t.ToolName, t.Status));
             },
-            Gap: "B1"),
+            Sent: body => Assert.Equal(("{\"city\":\"Zermatt\"}", "{\"count\":3}"),
+                (body!["input"]!.GetValue<string>(), body["output"]!.GetValue<string>()))),
         ["Reasoning.ListStepsAsync"] = new(
             async c => await c.Reasoning.ListStepsAsync(Conv),
             r =>
@@ -340,8 +341,9 @@ public class ContractTests
             {
                 var p = (AccessTokenPair)r!;
                 Assert.Equal(("contract-access-token", "contract-refresh-token"), (p.AccessToken, p.RefreshToken));
+                Assert.Null(Property(p, "ExpiresIn"));
             },
-            Gap: "B5"),
+            body => Assert.Equal("""{"refresh_token":"contract-refresh"}""", body!.ToJsonString())),
     };
 
     private static readonly Dictionary<string, string> Mapped = PinnedSpec.Coverage("csharp");

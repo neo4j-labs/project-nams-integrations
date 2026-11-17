@@ -3,13 +3,12 @@ package com.neo4jlabs.nams.http.internal;
 import com.neo4jlabs.nams.http.HttpCall;
 import com.neo4jlabs.nams.http.HttpResult;
 import com.neo4jlabs.nams.http.HttpTransport;
-import org.springframework.http.HttpMethod;
-import org.springframework.web.reactive.function.client.WebClient;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * Sends non-blocking exchanges through an application-owned Spring client.
@@ -36,14 +35,15 @@ final class WebClientHttpTransport implements HttpTransport {
                 : uriSpec.uri(call.uriTemplate(), call.uriVariables());
         request.headers(headers -> call.headers().forEach(headers::set));
         WebClient.RequestHeadersSpec<?> exchange = call.body() instanceof HttpCall.NoBody
-                ? request : request.bodyValue(call.body().body());
+                ? request
+                : request.bodyValue(call.body().body());
         return exchange.exchangeToMono(response -> response.bodyToMono(byte[].class)
-                .defaultIfEmpty(new byte[0])
-                .map(body -> {
-                    var headers = new LinkedHashMap<String, List<String>>();
-                    response.headers().asHttpHeaders().forEach(headers::put);
-                    return new HttpResult(response.statusCode().value(), headers, body);
-                }))
+                        .defaultIfEmpty(new byte[0])
+                        .map(body -> {
+                            var headers = new LinkedHashMap<String, List<String>>();
+                            response.headers().asHttpHeaders().forEach(headers::put);
+                            return new HttpResult(response.statusCode().value(), headers, body);
+                        }))
                 .toFuture();
     }
 }

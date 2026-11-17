@@ -1,22 +1,24 @@
 package com.neo4jlabs.nams.conversation;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
-
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @WireMockTest
 class ReadEnvelopeTest {
@@ -46,9 +48,7 @@ class ReadEnvelopeTest {
     @ValueSource(strings = {"conversations", "messages", "limitedMessages"})
     void explicitEmptyArraysReturnEmptyLists(String read, WireMockRuntimeInfo server) {
         var path = path(read);
-        var body = read.equals("conversations")
-                ? "{\"conversations\":[]}"
-                : "{\"messages\":[]}";
+        var body = read.equals("conversations") ? "{\"conversations\":[]}" : "{\"messages\":[]}";
         stubFor(get(urlEqualTo(path)).willReturn(okJson(body)));
 
         assertThat(await(read(read, server))).isEmpty();
@@ -65,7 +65,8 @@ class ReadEnvelopeTest {
                 ]}
                 """)));
 
-        assertThat(await(read(read, server))).extracting(record -> ((Message) record).id())
+        assertThat(await(read(read, server)))
+                .extracting(record -> ((Message) record).id())
                 .containsExactly(
                         UUID.fromString("00000000-0000-0000-0000-000000000003"),
                         UUID.fromString("00000000-0000-0000-0000-000000000001"));
@@ -104,8 +105,7 @@ class ReadEnvelopeTest {
     }
 
     private static void assertDecodingFailure(CompletableFuture<?> future) {
-        assertThatThrownBy(() -> await(future))
-                .isInstanceOf(ResponseDecodingException.class);
+        assertThatThrownBy(() -> await(future)).isInstanceOf(ResponseDecodingException.class);
     }
 
     private static Conversation conversation(WireMockRuntimeInfo server) {
@@ -114,6 +114,8 @@ class ReadEnvelopeTest {
 
     private static MemoryClient client(WireMockRuntimeInfo server) {
         return MemoryClient.create(MemoryClientConfiguration.builder()
-                .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("key").build());
+                .baseUrl(server.getHttpBaseUrl() + "/v1")
+                .apiKey("key")
+                .build());
     }
 }

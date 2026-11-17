@@ -13,10 +13,12 @@ follows [Semantic Versioning](https://semver.org).
   `neo4j-agent-memory-client`, imported as `neo4j_agent_memory_client`.
 - **REST: user data keeps its keys in both directions.** The REST transport
   maps the fields of each operation by the names in the pinned spec, and no
-  longer converts every key between snake_case and camelCase. Conversation
-  and message metadata, Cypher parameters, and tool-call arguments and result
-  are sent as written, and metadata and Cypher rows come back as stored.
-  Cypher stats come back as NAMS sends them.
+  longer converts every key between snake_case and camelCase. Conversation and
+  message metadata and Cypher parameters are sent as written, and metadata and
+  Cypher rows come back as stored. Cypher stats come back as NAMS sends them.
+- **`AccessTokenPair.expires_in` is `int | None`.** NAMS sends no lifetime
+  with a refreshed token, so `refresh_access_token` returns `None` for it on
+  REST, where it returned `0`. The bridge transport still fills it.
 
 ### Added
 
@@ -56,3 +58,21 @@ follows [Semantic Versioning](https://semver.org).
   `<method> failed: HTTP <status>: <code>: <text>`, leaving out the code and
   text when the body has neither, a 401 or 403 included. `connect()` and the
   bridge transport keep their messages.
+
+### Fixed
+
+- **REST: `search_messages(threshold=...)` works against NAMS.** NAMS takes no
+  threshold and answers a search that sends one with 400 `unknown field:
+  threshold`. The REST transport no longer sends it, and drops each result
+  scored below the threshold instead; a result without a score, such as a text
+  match, is kept. The bridge transport still sends the threshold.
+- **REST: `record_tool_call` works.** It sent `arguments` and `result`, which
+  NAMS does not read, and no `input`, so NAMS refused every call with a 400.
+  It now sends the arguments as their JSON text in `input`, and `result` in
+  `output`: a string as it is, and any other value as its JSON text. The
+  bridge transport sends what it sent before.
+- **REST: `auth.refresh_access_token` works.** It sent the refresh token as
+  `refreshToken`, which NAMS refuses with a 400, and read the access token
+  from `access_token`, where NAMS sends `token`. A refresh token that NAMS
+  refuses, such as one from an MCP OAuth grant, raises
+  `AuthenticationError`.

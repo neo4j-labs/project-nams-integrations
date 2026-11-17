@@ -92,6 +92,23 @@ test_that("search_messages omits threshold when unset", {
   expect_equal(sent, list(query = "nobel", limit = 10L))
 })
 
+test_that("search_messages keeps results at or above the threshold, and those without a score", {
+  rt <- RestTransport$new("https://memory.test/v1", api_key = "k")
+  sent <- NULL
+  httr2::local_mocked_responses(function(req) {
+    sent <<- req$body$data
+    httr2::response_json(body = list(messages = list(
+      list(id = "m1", role = "user", content = "a", score = 0.9),
+      list(id = "m2", role = "user", content = "b", score = 0.2),
+      list(id = "m3", role = "user", content = "c", score = 0.5),
+      list(id = "m4", role = "user", content = "d")
+    )))
+  })
+  found <- ShortTermMemory$new(rt)$search_messages("nobel", session_id = "conv-1", threshold = 0.5)
+  expect_equal(vapply(found, `[[`, "", "id"), c("m1", "m3", "m4"))
+  expect_equal(sent, list(query = "nobel", limit = 10L))
+})
+
 test_that("QueryConsole omits empty params, which would serialise as an array", {
   rt <- RestTransport$new("https://memory.test/v1", api_key = "k")
   sent <- NULL

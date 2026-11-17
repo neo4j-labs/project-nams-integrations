@@ -42,6 +42,6 @@ For logging configuration, severity, or events: [application-owned JDK logging (
 
 For client changes, run `mvn -f sdks/java/pom.xml -pl neo4j-nams -am test` from the repository root.
 
-Format with `mvn -f sdks/java/pom.xml -pl neo4j-nams spotless:apply`; local builds also format, while builds with `CI=true` only check, and fail on formatting. The client test command fails on compiler and Error Prone warnings (on JDK 17), Checkstyle violations, and the architecture rules in `com.neo4jlabs.nams.architecture`; fix the code rather than suppressing a rule.
+Format with `mvn -f sdks/java/pom.xml -pl neo4j-nams spotless:apply`; local builds also format, while builds with `CI=true` only check, and fail on formatting. The client test command fails on compiler and Error Prone warnings, Checkstyle violations, and the architecture rules in `com.neo4jlabs.nams.architecture`; fix the code rather than suppressing a rule.
 
 For hosted verification or source delivery, follow [README.md](README.md#dependency-and-source-delivery); report skipped hosted checks separately from passing tests.

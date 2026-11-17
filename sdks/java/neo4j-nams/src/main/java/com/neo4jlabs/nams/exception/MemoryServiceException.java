@@ -25,7 +25,7 @@ public sealed class MemoryServiceException extends MemoryClientException
     private static final long serialVersionUID = 1L;
 
     private final ResponseDiagnostics diagnostics;
-    private final Map<String, List<String>> responseHeaders;
+    private final LinkedHashMap<String, List<String>> responseHeaders;
     private final String code;
     private final Duration retryAfter;
 
@@ -61,7 +61,9 @@ public sealed class MemoryServiceException extends MemoryClientException
             Duration retryAfter) {
         super(message);
         this.diagnostics = new ResponseDiagnostics(operation, statusCode, contentType, responseBodyExcerpt);
-        this.responseHeaders = immutableHeaders(responseHeaders);
+        var copy = new LinkedHashMap<String, List<String>>();
+        responseHeaders.forEach((name, values) -> copy.put(name, List.copyOf(values)));
+        this.responseHeaders = copy;
         this.code = code;
         this.retryAfter = retryAfter;
     }
@@ -78,7 +80,7 @@ public sealed class MemoryServiceException extends MemoryClientException
 
     /** The response headers, as an immutable map. */
     public Map<String, List<String>> responseHeaders() {
-        return responseHeaders;
+        return Collections.unmodifiableMap(responseHeaders);
     }
 
     /** The Content-Type header of the response; empty when the response has none. */
@@ -102,11 +104,5 @@ public sealed class MemoryServiceException extends MemoryClientException
      */
     public Optional<Duration> retryAfter() {
         return Optional.ofNullable(retryAfter);
-    }
-
-    private static Map<String, List<String>> immutableHeaders(Map<String, List<String>> headers) {
-        var copy = new LinkedHashMap<String, List<String>>();
-        headers.forEach((name, values) -> copy.put(name, List.copyOf(values)));
-        return Collections.unmodifiableMap(copy);
     }
 }

@@ -47,6 +47,19 @@ class RestQueryAndAuthTest {
     }
 
     @Test
+    void cypherKeepsNullValuesAndColumnOrderInObjectRows(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/query")).willReturn(okJson("""
+                {"columns":["z","a","m"],"rows":[{"z":1,"a":null,"m":"x"}],"stats":{},"offset":0,"hasMore":false}
+                """)));
+
+        var result = await(rest(server).query().cypher("RETURN 1", Map.of()));
+
+        assertThat(result.rows()).hasSize(1);
+        assertThat(result.rows().get(0).keySet()).containsExactly("z", "a", "m");
+        assertThat(result.rows().get(0)).containsEntry("a", null);
+    }
+
+    @Test
     void listApiKeysReadsTheKeysAndSplitsTheirScopes(WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo("/v1/auth/api-keys")).willReturn(okJson("""
                 {"keys":[{"id":"key-1","label":"ci","scopes":"memory:read, memory:write","workspaceId":"ws-1",

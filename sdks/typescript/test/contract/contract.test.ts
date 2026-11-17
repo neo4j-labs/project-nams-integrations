@@ -55,7 +55,7 @@ const cases: Record<string, Case> = {
     },
   },
   "shortTerm.searchMessages": {
-    call: (c) => c.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5 }),
+    call: (c) => c.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5, threshold: 0.5 }),
     maps: (messages) => expect(messages[0]).toMatchObject({ id: MSG1, score: 0.92, metadata: RETURNED_METADATA }),
   },
   "shortTerm.createConversation": {

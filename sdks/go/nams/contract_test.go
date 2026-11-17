@@ -104,7 +104,7 @@ var contractCases = map[string]contractCase{
 	},
 	"ShortTerm.SearchMessages": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSessionID(cConv), WithSearchLimit(5))
+			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSessionID(cConv), WithSearchLimit(5), WithThreshold(0.5))
 		},
 		maps: func(t testing.TB, r any) {
 			m := first[Message](t, r)

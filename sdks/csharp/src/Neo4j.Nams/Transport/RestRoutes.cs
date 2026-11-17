@@ -254,6 +254,24 @@ internal static class RestRoutes
         };
     }
 
+    /// <summary>
+    /// Reads the search results and keeps those scored at or above the threshold param. NAMS takes no
+    /// threshold, and a result without a score, such as a text match, is kept.
+    /// </summary>
+    private static object? MessagesAtOrAboveThreshold(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        if (p.GetValueOrDefault("threshold") is double threshold
+            && raw is IReadOnlyDictionary<string, object?> m
+            && m.TryGetValue("messages", out var items) && items is List<object?> list)
+            raw = new Dictionary<string, object?> { ["messages"] = list.Where(item => !ScoredBelow(item, threshold)).ToList() };
+        return ListOf("messages", Message)(raw, p);
+    }
+
+    private static bool ScoredBelow(object? message, double threshold) =>
+        message is IReadOnlyDictionary<string, object?> m
+        && m.GetValueOrDefault("score") is long or double
+        && Convert.ToDouble(m["score"]) < threshold;
+
     internal static readonly Dictionary<string, Route> Routes = new()
     {
         ["setup"] = Noop,
@@ -275,9 +293,8 @@ internal static class RestRoutes
             Result: ListOf("conversations", Session)),
         ["search_messages"] = new("POST", "/conversations/{id}/search",
             PathParams: new() { ["session_id"] = "id" },
-            // NAMS declares no threshold.
-            Body: new() { ["query"] = "query", ["limit"] = "limit", ["threshold"] = "threshold" },
-            Result: ListOf("messages", Message)),
+            Body: new() { ["query"] = "query", ["limit"] = "limit" },
+            Result: MessagesAtOrAboveThreshold),
         ["clear_session"] = new("DELETE", "/conversations/{id}",
             PathParams: new() { ["session_id"] = "id" }),
         ["delete_message"] = Unsupported,

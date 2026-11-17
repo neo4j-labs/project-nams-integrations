@@ -243,6 +243,24 @@ func conversationMessages(raw any, p map[string]any) any {
 	return map[string]any{"id": p["session_id"], "session_id": p["session_id"], "messages": messages}
 }
 
+// messagesAtOrAboveThreshold reads the search results and keeps those scored
+// at or above the threshold param. NAMS takes no threshold, and a result
+// without a score, such as a text match, is kept.
+func messagesAtOrAboveThreshold(raw any, p map[string]any) any {
+	// A reply that is not an object has no messages, and an item that is not
+	// an object has no score.
+	m, _ := raw.(map[string]any)
+	items, _ := m["messages"].([]any)
+	if threshold, ok := p["threshold"].(float64); ok {
+		items = slices.DeleteFunc(items, func(item any) bool {
+			msg, _ := item.(map[string]any)
+			score, scored := msg["score"].(float64)
+			return scored && score < threshold
+		})
+	}
+	return listOf("messages", messageFields)(map[string]any{"messages": items}, p)
+}
+
 var restRoutes = map[string]*restRoute{
 	"setup":    noopRoute,
 	"teardown": noopRoute,
@@ -263,9 +281,8 @@ var restRoutes = map[string]*restRoute{
 		result: listOf("conversations", sessionFields)},
 	"search_messages": {method: http.MethodPost, path: "/conversations/{id}/search",
 		pathParams: fieldMap{"session_id": "id"},
-		// NAMS declares no threshold.
-		body:   fieldMap{"query": "query", "limit": "limit", "threshold": "threshold"},
-		result: listOf("messages", messageFields)},
+		body:       fieldMap{"query": "query", "limit": "limit"},
+		result:     messagesAtOrAboveThreshold},
 	"clear_session": {method: http.MethodDelete, path: "/conversations/{id}",
 		pathParams: fieldMap{"session_id": "id"}},
 	"delete_message": unsupportedRoute,

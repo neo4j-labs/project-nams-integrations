@@ -801,6 +801,16 @@ func TestE2EListApiKeys(t *testing.T) {
 	assert.NotNil(t, keys)
 }
 
+func TestE2ERefreshAccessTokenRefusesAnUnknownToken(t *testing.T) {
+	c := e2eClient(t)
+
+	_, err := c.Auth.RefreshAccessToken(context.Background(), "nams_obviously_not_a_refresh_token")
+
+	var ae *nams.AuthenticationError
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, 401, ae.StatusCode)
+}
+
 // ===========================================================================
 // 11. Cross-feature workflows
 // ===========================================================================

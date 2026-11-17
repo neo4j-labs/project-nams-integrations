@@ -61,6 +61,17 @@ e2e_user_id_with <- function(suffix = "") {
   if (nzchar(suffix)) paste0(rid, "-", suffix) else rid
 }
 
+# Links two entities over HTTP: the R SDK does not map POST /v1/relationships.
+add_relationship <- function(source_id, target_id, relationship_type) {
+  settings <- e2e_settings_or_skip()
+  httr2::request(paste0(sub("/+$", "", settings$endpoint), "/relationships")) |>
+    httr2::req_headers(Authorization = paste("Bearer", settings$api_key)) |>
+    httr2::req_body_json(list(sourceId = source_id, targetId = target_id,
+                              relationshipType = relationship_type)) |>
+    httr2::req_perform()
+  invisible(NULL)
+}
+
 wait_until <- function(predicate, timeout = 12) {
   deadline <- Sys.time() + timeout
   while (Sys.time() < deadline) {
@@ -405,6 +416,25 @@ test_that("e2e: getEntityGraph returns nodes and edges", {
   graph <- client$long_term$get_entity_graph()
   expect_true(!is.null(graph$nodes))
   expect_true(!is.null(graph$edges))
+})
+
+test_that("e2e: a relationship reads back with its direction and endpoints", {
+  client <- new_e2e_client()
+  alice <- new_entity(client, name = paste0("TCK Alice ", random_hex(6)), entity_type = "person")
+  on.exit(cleanup(alice))
+  acme <- new_entity(client, name = paste0("TCK Acme ", random_hex(6)), entity_type = "organization")
+  on.exit(cleanup(acme), add = TRUE)
+  add_relationship(alice$id, acme$id, "WORKS_AT")
+
+  full <- client$long_term$get_entity(alice$id)
+  graph <- client$long_term$get_entity_graph()
+
+  rels <- Filter(function(r) identical(r$target_id, acme$id), full$relationships)
+  expect_equal(vapply(rels, `[[`, "", "direction"), "out")
+  expect_true(nzchar(rels[[1]]$type))
+  expect_true(any(vapply(graph$edges, function(e) {
+    identical(e$source, alice$id) && identical(e$target, acme$id)
+  }, logical(1))))
 })
 
 test_that("e2e: mergeEntities returns status (or skips)", {

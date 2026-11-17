@@ -19,6 +19,13 @@
 * `snake_to_camel()` and `camel_to_snake()` are removed. The REST transport
   no longer uses them.
 
+* On the REST transport, `long_term$get_entity_graph()` edges name their
+  endpoints `source` and `target` (were `source_id` and `target_id`),
+  `long_term$get_entity_history()` mentions name their time `timestamp` (was
+  `created_at`), and `long_term$get_entity()` relationships name their type
+  `type` (was `relationship_type`). These are the names that the other SDKs
+  use, and that the bridge transport returns for the graph and the history.
+
 ## New features
 
 * REST failures raise typed conditions, all of class `nams_error`. A 401 is a
@@ -39,6 +46,12 @@
   may have acted on it.
 * `MemoryClient$new()` and `RestTransport$new()` take `max_retries` (default
   2; 0 turns retry off) and `max_retry_wait`.
+
+* On the REST transport, observations have `source_msg_ids`, the messages
+  they were made from, and reflections `source_obs_ids` and
+  `superseded_by_id`, the observations they were made from and the reflection
+  that replaced them. The hosted service sends no window, so an observation's
+  `window_start` and `window_end` are `NULL` on REST.
 
 ## Minor improvements
 

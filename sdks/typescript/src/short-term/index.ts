@@ -86,6 +86,7 @@ interface WireObservation {
   content: string;
   window_start?: string;
   window_end?: string;
+  source_msg_ids?: string[];
   created_at: string;
 }
 
@@ -93,6 +94,8 @@ interface WireReflection {
   id: string;
   conversation_id: string;
   content: string;
+  source_obs_ids?: string[];
+  superseded_by_id?: string;
   created_at: string;
 }
 
@@ -146,6 +149,7 @@ function toObservation(w: WireObservation): Observation {
     content: w.content,
     windowStart: w.window_start,
     windowEnd: w.window_end,
+    sourceMsgIds: w.source_msg_ids,
     createdAt: w.created_at,
   };
 }
@@ -155,6 +159,8 @@ function toReflection(w: WireReflection): Reflection {
     id: w.id,
     conversationId: w.conversation_id,
     content: w.content,
+    sourceObsIds: w.source_obs_ids,
+    supersededById: w.superseded_by_id,
     createdAt: w.created_at,
   };
 }

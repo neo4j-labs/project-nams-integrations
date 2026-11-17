@@ -83,7 +83,6 @@ const cases: Record<string, Case> = {
       expect(ctx.observations[0]).toMatchObject({ id: OBS, sourceMsgIds: [MSG1, MSG2] });
       expect(ctx.recentMessages[0]).toMatchObject({ id: MSG2, role: "assistant" });
     },
-    gap: "B7",
   },
   "shortTerm.bulkAddMessages": {
     call: (c) =>
@@ -101,12 +100,10 @@ const cases: Record<string, Case> = {
     call: (c) => c.shortTerm.getObservations(CONV, { limit: 10 }),
     maps: (list) =>
       expect(list[0]).toMatchObject({ id: OBS, conversationId: CONV, content: "Alice is planning a trip to Zermatt.", sourceMsgIds: [MSG1, MSG2] }),
-    gap: "B7",
   },
   "shortTerm.getReflections": {
     call: (c) => c.shortTerm.getReflections(CONV),
     maps: (list) => expect(list[0]).toMatchObject({ id: REFL, conversationId: CONV, sourceObsIds: [OBS], supersededById: REFL0 }),
-    gap: "B7",
   },
 
   // Long-term memory
@@ -151,7 +148,6 @@ const cases: Record<string, Case> = {
       expect(h.entityId).toBe(ENT1);
       expect(h.mentions[0]).toMatchObject({ conversationId: CONV, messageId: MSG1, timestamp: T1 });
     },
-    gap: "B7",
   },
   "longTerm.mergeEntities": {
     call: (c) => c.longTerm.mergeEntities(ENT2, ENT1),
@@ -163,7 +159,6 @@ const cases: Record<string, Case> = {
       expect(g.nodes[0]).toMatchObject({ id: ENT1, name: "Alice" });
       expect(g.edges[0]).toMatchObject({ id: REL, source: ENT1, target: ENT2, type: "VISITED" });
     },
-    gap: "B7",
   },
   "longTerm.addRelationship": {
     call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA }),

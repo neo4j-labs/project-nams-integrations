@@ -536,6 +536,20 @@ describeOrSkip("hosted service e2e", () => {
         expect(graph.nodes[0]!.id).toBeTruthy();
       }
     });
+
+    it("a relationship reads back with its direction and its endpoints", async () => {
+      const alice = await newEntity({ name: `TCK Alice ${randomHex(6)}`, entityType: "person" });
+      const acme = await newEntity({ name: `TCK Acme ${randomHex(6)}`, entityType: "organization" });
+      const added = await client.longTerm.addRelationship(alice.id, acme.id, "WORKS_AT");
+      expect(added).toMatchObject({ sourceId: alice.id, targetId: acme.id });
+
+      const full = await client.longTerm.getEntity(alice.id);
+      const rel = full.relationships?.find((r) => r.targetId === acme.id);
+      expect(rel).toMatchObject({ direction: "out" });
+      expect(rel?.type).toBeTruthy();
+      const graph = await client.longTerm.getEntityGraph();
+      expect(graph.edges).toContainEqual(expect.objectContaining({ source: alice.id, target: acme.id }));
+    });
   });
 
   describe("Entity merge", () => {

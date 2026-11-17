@@ -72,8 +72,12 @@ export interface Observation {
   id: string;
   conversationId: string;
   content: string;
+  /** Bridge protocol only: the hosted service sends no window. */
   windowStart?: string;
+  /** Bridge protocol only: the hosted service sends no window. */
   windowEnd?: string;
+  /** Hosted service: the messages the observation was made from. */
+  sourceMsgIds?: string[];
   createdAt: string;
 }
 
@@ -81,6 +85,10 @@ export interface Reflection {
   id: string;
   conversationId: string;
   content: string;
+  /** Hosted service: the observations the reflection was made from. */
+  sourceObsIds?: string[];
+  /** Hosted service: the reflection that replaced this one, when one has. */
+  supersededById?: string;
   createdAt: string;
 }
 

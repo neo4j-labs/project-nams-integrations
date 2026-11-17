@@ -1,7 +1,6 @@
 package com.neo4jlabs.nams.auth;
 
 import com.neo4jlabs.nams.MemoryClient;
-
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 

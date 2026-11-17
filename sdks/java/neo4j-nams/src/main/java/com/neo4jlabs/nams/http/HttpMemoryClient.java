@@ -8,7 +8,6 @@ import com.neo4jlabs.nams.entity.LongTermMemory;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
-
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
@@ -28,25 +27,43 @@ public final class HttpMemoryClient implements MemoryClient {
     private final AuthClient auth;
 
     HttpMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
-        this(endpoint, apiKey, transport, jsonCodec, logging, RestCalls.DEFAULT_MAX_RETRIES,
+        this(
+                endpoint,
+                apiKey,
+                transport,
+                jsonCodec,
+                logging,
+                RestCalls.DEFAULT_MAX_RETRIES,
                 RestCalls.DEFAULT_MAX_RETRY_WAIT);
     }
 
-    HttpMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging,
-            int maxRetries, Duration maxRetryWait) {
+    HttpMemoryClient(
+            URI endpoint,
+            String apiKey,
+            HttpTransport transport,
+            JsonCodec jsonCodec,
+            ClientLogging logging,
+            int maxRetries,
+            Duration maxRetryWait) {
         this.rest = new RestCalls(endpoint, apiKey, transport, jsonCodec, logging, maxRetries, maxRetryWait);
         this.shortTerm = new RestShortTermMemory(this, rest);
-        this.longTerm = new RestLongTermMemory(this, rest);
+        this.longTerm = new RestLongTermMemory(rest);
         this.reasoning = new RestReasoningMemory(this, rest);
         this.query = new RestQueryConsole(rest);
         this.auth = new RestAuthClient(rest);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
 
+    /** Creates a REST client from the configuration. Performs no I/O: the endpoint is only logged. */
     public static MemoryClient create(MemoryClientConfiguration configuration) {
         var jsonCodec = JsonCodecs.select();
-        return new HttpMemoryClient(configuration.baseUrl(), configuration.apiKey(),
-                configuration.httpTransport(), jsonCodec, new ClientLogging(), configuration.maxRetries(),
+        return new HttpMemoryClient(
+                configuration.baseUrl(),
+                configuration.apiKey(),
+                configuration.httpTransport(),
+                jsonCodec,
+                new ClientLogging(),
+                configuration.maxRetries(),
                 configuration.maxRetryWait());
     }
 
@@ -77,7 +94,10 @@ public final class HttpMemoryClient implements MemoryClient {
 
     @Override
     public CompletableFuture<Void> connect() {
-        return rest.probe("connect", "/conversations?limit={limit}", Map.of("limit", 1),
+        return rest.probe(
+                "connect",
+                "/conversations?limit={limit}",
+                Map.of("limit", 1),
                 status -> status == 401 || status == 403 || status >= 500);
     }
 
@@ -98,8 +118,12 @@ public final class HttpMemoryClient implements MemoryClient {
         if (userId.isBlank()) {
             throw new IllegalArgumentException("userId must not be blank");
         }
-        return rest.delete("deleteUserMemory", "/memory?userId={userId}", Map.of("userId", userId),
-                UserMemoryDeletionResponse.class, response -> {
+        return rest.delete(
+                "deleteUserMemory",
+                "/memory?userId={userId}",
+                Map.of("userId", userId),
+                UserMemoryDeletionResponse.class,
+                response -> {
                     var complete = switch (Objects.requireNonNull(response.status(), "status is required")) {
                         case "deleted" -> true;
                         case "incomplete" -> false;

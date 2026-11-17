@@ -19,8 +19,16 @@ import java.util.Optional;
  * @param revokedAt its revocation time, or null
  * @param key its plaintext, or null
  */
-public record ApiKey(String id, String label, ApiKeyCategory category, List<String> scopes, String workspaceId,
-        Instant createdAt, Instant expiresAt, Instant revokedAt, String key) {
+public record ApiKey(
+        String id,
+        String label,
+        ApiKeyCategory category,
+        List<String> scopes,
+        String workspaceId,
+        Instant createdAt,
+        Instant expiresAt,
+        Instant revokedAt,
+        String key) {
     public ApiKey {
         scopes = scopes == null ? List.of() : List.copyOf(scopes);
     }

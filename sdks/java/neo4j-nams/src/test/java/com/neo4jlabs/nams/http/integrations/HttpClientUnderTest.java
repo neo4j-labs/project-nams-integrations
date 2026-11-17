@@ -1,13 +1,12 @@
 package com.neo4jlabs.nams.http.integrations;
 
 import com.neo4jlabs.nams.MemoryClientConfiguration;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.reactive.function.client.WebClient;
-
 import java.net.http.HttpClient;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.WebClient;
 
 /** Configures the clients exercised by the shared HTTP suites. */
 enum HttpClientUnderTest {
@@ -26,13 +25,16 @@ enum HttpClientUnderTest {
         return configure(builder, TEST_EXECUTOR);
     }
 
-    public MemoryClientConfiguration.Builder configure(
-            MemoryClientConfiguration.Builder builder, Executor executor) {
+    public MemoryClientConfiguration.Builder configure(MemoryClientConfiguration.Builder builder, Executor executor) {
         return switch (this) {
             case JDK_DEFAULT -> builder;
             case JDK_CONFIGURED -> builder.jdkHttpClient(HttpClient.newHttpClient());
-            case REST_CLIENT -> builder.restClient(RestClient.builder()
-                    .requestFactory(new JdkClientHttpRequestFactory()).build(), executor);
+            case REST_CLIENT ->
+                builder.restClient(
+                        RestClient.builder()
+                                .requestFactory(new JdkClientHttpRequestFactory())
+                                .build(),
+                        executor);
             case WEB_CLIENT -> builder.webClient(WebClient.create());
         };
     }

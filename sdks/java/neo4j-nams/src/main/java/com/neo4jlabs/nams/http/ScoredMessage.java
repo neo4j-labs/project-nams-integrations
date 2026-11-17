@@ -2,7 +2,6 @@ package com.neo4jlabs.nams.http;
 
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageRole;
-
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

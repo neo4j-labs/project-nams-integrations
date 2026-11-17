@@ -45,7 +45,7 @@ public record ReasoningTrace(
 
     @Override
     public boolean equals(Object other) {
-        return this == other || other instanceof ReasoningTrace that && java.util.Objects.equals(id, that.id);
+        return this == other || (other instanceof ReasoningTrace that && java.util.Objects.equals(id, that.id));
     }
 
     @Override

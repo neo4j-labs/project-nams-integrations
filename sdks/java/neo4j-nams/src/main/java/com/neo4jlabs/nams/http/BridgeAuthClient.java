@@ -1,10 +1,10 @@
 package com.neo4jlabs.nams.http;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.auth.AccessTokenPair;
 import com.neo4jlabs.nams.auth.ApiKey;
 import com.neo4jlabs.nams.auth.AuthClient;
 import com.neo4jlabs.nams.auth.NewApiKey;
-
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -43,12 +43,19 @@ final class BridgeAuthClient implements AuthClient {
 
     @Override
     public CompletableFuture<AccessTokenPair> refreshAccessToken(String refreshToken) {
-        return bridge.call("refreshAccessToken", "refresh_access_token", () -> new RefreshRequest(refreshToken),
-                TokenResponse.class, response -> new AccessTokenPair(response.access_token(),
-                        response.refresh_token(), response.expires_in()));
+        return bridge.call(
+                "refreshAccessToken",
+                "refresh_access_token",
+                () -> new RefreshRequest(refreshToken),
+                TokenResponse.class,
+                response -> new AccessTokenPair(response.accessToken(), response.refreshToken(), response.expiresIn()));
     }
 
-    private record RefreshRequest(String refresh_token) {}
+    private record RefreshRequest(
+            @JsonProperty("refresh_token") String refreshToken) {}
 
-    private record TokenResponse(String access_token, String refresh_token, Long expires_in) {}
+    private record TokenResponse(
+            @JsonProperty("access_token") String accessToken,
+            @JsonProperty("refresh_token") String refreshToken,
+            @JsonProperty("expires_in") Long expiresIn) {}
 }

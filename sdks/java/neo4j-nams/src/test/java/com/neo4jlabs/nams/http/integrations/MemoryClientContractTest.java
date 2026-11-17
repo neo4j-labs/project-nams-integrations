@@ -1,15 +1,28 @@
 package com.neo4jlabs.nams.http.integrations;
 
-import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
+import static com.github.tomakehurst.wiremock.client.WireMock.delete;
+import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.put;
+import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.auth.ApiKeyCategory;
@@ -28,20 +41,19 @@ import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
-
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatNoException;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @ParameterizedClass
 @MethodSource("clients")
@@ -70,8 +82,11 @@ class MemoryClientContractTest {
 
     @BeforeEach
     void startFromACleanContract() {
-        var configuration = httpClient.configure(MemoryClientConfiguration.builder()
-                .baseUrl(WIRE_MOCK.baseUrl() + "/v1").apiKey("nams_contract-test-key")).build();
+        var configuration = httpClient
+                .configure(MemoryClientConfiguration.builder()
+                        .baseUrl(WIRE_MOCK.baseUrl() + "/v1")
+                        .apiKey("nams_contract-test-key"))
+                .build();
         client = codec == JsonCodecUnderTest.JACKSON_3
                 ? MemoryClient.create(configuration)
                 : codec.client(configuration);
@@ -147,7 +162,8 @@ class MemoryClientContractTest {
     void deleteUserMemory() throws Exception {
         var response = OpenApiContract.response("delete", "/v1/memory");
         // The published schema has no status enum; the generic fixture supplies "success".
-        var body = (ObjectNode) JsonMapper.builder().build().readTree(response.build().getBody());
+        var body = (ObjectNode)
+                JsonMapper.builder().build().readTree(response.build().getBody());
         body.put("status", "deleted");
         stubFor(delete(urlPathEqualTo("/v1/memory"))
                 .withQueryParam("userId", equalTo("alice"))
@@ -157,8 +173,7 @@ class MemoryClientContractTest {
 
         assertThat(result.userId()).isEqualTo(body.get("userId").asText());
         assertThat(result.complete()).isTrue();
-        verify(1, deleteRequestedFor(urlPathEqualTo("/v1/memory"))
-                .withQueryParam("userId", equalTo("alice")));
+        verify(1, deleteRequestedFor(urlPathEqualTo("/v1/memory")).withQueryParam("userId", equalTo("alice")));
     }
 
     @Test
@@ -176,7 +191,8 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/conversations/" + conversationId + "/search"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations/{id}/search")));
 
-        assertThat(await(client.shortTerm().searchMessages(new MessageSearch("trip", conversationId)))).isNotEmpty();
+        assertThat(await(client.shortTerm().searchMessages(new MessageSearch("trip", conversationId))))
+                .isNotEmpty();
     }
 
     @Test
@@ -201,8 +217,7 @@ class MemoryClientContractTest {
     void addMessage() {
         var conversation = conversation();
         stubFor(post(urlEqualTo("/v1/conversations/" + conversation.id() + "/messages"))
-                .willReturn(OpenApiContract.response(
-                        "post", "/v1/conversations/{id}/messages")));
+                .willReturn(OpenApiContract.response("post", "/v1/conversations/{id}/messages")));
 
         var message = await(conversation.addMessage(NewMessage.user("hello")));
 
@@ -213,11 +228,9 @@ class MemoryClientContractTest {
     void bulkAddMessages() {
         var conversation = conversation();
         stubFor(post(urlEqualTo("/v1/conversations/" + conversation.id() + "/messages/bulk"))
-                .willReturn(OpenApiContract.response(
-                        "post", "/v1/conversations/{id}/messages/bulk")));
+                .willReturn(OpenApiContract.response("post", "/v1/conversations/{id}/messages/bulk")));
 
-        var messages = await(conversation
-                .addMessages(List.of(NewMessage.user("hello"), NewMessage.assistant("hi"))));
+        var messages = await(conversation.addMessages(List.of(NewMessage.user("hello"), NewMessage.assistant("hi"))));
 
         assertThat(messages).isNotEmpty();
     }
@@ -228,7 +241,8 @@ class MemoryClientContractTest {
         stubFor(get(urlPathEqualTo("/v1/conversations/" + conversationId + "/messages"))
                 .willReturn(OpenApiContract.response("get", "/v1/conversations/{id}/messages")));
 
-        assertThat(await(client.shortTerm().getConversation(conversationId, 20)).messages()).isNotEmpty();
+        assertThat(await(client.shortTerm().getConversation(conversationId, 20)).messages())
+                .isNotEmpty();
     }
 
     @Test
@@ -271,10 +285,10 @@ class MemoryClientContractTest {
 
     @Test
     void addEntity() {
-        stubFor(post(urlEqualTo("/v1/entities"))
-                .willReturn(OpenApiContract.response("post", "/v1/entities", 201)));
+        stubFor(post(urlEqualTo("/v1/entities")).willReturn(OpenApiContract.response("post", "/v1/entities", 201)));
 
-        assertThat(await(client.longTerm().addEntity(new NewEntity("Acme", "organization", "A company"))).id())
+        assertThat(await(client.longTerm().addEntity(new NewEntity("Acme", "organization", "A company")))
+                        .id())
                 .isNotNull();
     }
 
@@ -298,10 +312,10 @@ class MemoryClientContractTest {
 
     @Test
     void listEntities() {
-        stubFor(get(urlPathEqualTo("/v1/entities"))
-                .willReturn(OpenApiContract.response("get", "/v1/entities")));
+        stubFor(get(urlPathEqualTo("/v1/entities")).willReturn(OpenApiContract.response("get", "/v1/entities")));
 
-        assertThat(await(client.longTerm().listEntities(new ListEntities("organization", 5)))).isNotEmpty();
+        assertThat(await(client.longTerm().listEntities(new ListEntities("organization", 5))))
+                .isNotEmpty();
     }
 
     @Test
@@ -322,7 +336,8 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/" + entityId))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/{id}")));
 
-        assertThat(await(client.longTerm().updateEntity(entityId, new EntityUpdate("Acme", null))).id())
+        assertThat(await(client.longTerm().updateEntity(entityId, new EntityUpdate("Acme", null)))
+                        .id())
                 .isNotNull();
         verify(1, putRequestedFor(urlEqualTo("/v1/entities/" + entityId)));
     }
@@ -333,7 +348,9 @@ class MemoryClientContractTest {
         stubFor(put(urlEqualTo("/v1/entities/" + entityId + "/feedback"))
                 .willReturn(OpenApiContract.response("put", "/v1/entities/{id}/feedback")));
 
-        assertThat(await(client.longTerm().setEntityFeedback(entityId, 0.75, true)).updated()).isTrue();
+        assertThat(await(client.longTerm().setEntityFeedback(entityId, 0.75, true))
+                        .updated())
+                .isTrue();
     }
 
     @Test
@@ -342,7 +359,8 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/" + entityId + "/history"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/{id}/history")));
 
-        assertThat(await(client.longTerm().getEntityHistory(entityId)).entityId()).isNotNull();
+        assertThat(await(client.longTerm().getEntityHistory(entityId)).entityId())
+                .isNotNull();
     }
 
     @Test
@@ -351,7 +369,9 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/entities/" + sourceId + "/merge"))
                 .willReturn(OpenApiContract.response("post", "/v1/entities/{id}/merge")));
 
-        assertThat(await(client.longTerm().mergeEntities(sourceId, UUID.randomUUID())).status()).isNotNull();
+        assertThat(await(client.longTerm().mergeEntities(sourceId, UUID.randomUUID()))
+                        .status())
+                .isNotNull();
     }
 
     @Test
@@ -367,7 +387,8 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/relationships"))
                 .willReturn(OpenApiContract.response("post", "/v1/relationships")));
 
-        assertThat(await(client.longTerm().addRelationship(UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS")).id())
+        assertThat(await(client.longTerm().addRelationship(UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS"))
+                        .id())
                 .isNotNull();
     }
 
@@ -377,8 +398,11 @@ class MemoryClientContractTest {
                 .withRequestBody(matchingJsonPath("$.properties.since", equalTo("2020")))
                 .willReturn(OpenApiContract.response("post", "/v1/relationships")));
 
-        assertThat(await(client.longTerm().addRelationship(UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS",
-                Map.of("since", 2020))).id()).isNotNull();
+        assertThat(await(client.longTerm()
+                                .addRelationship(
+                                        UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of("since", 2020)))
+                        .id())
+                .isNotNull();
     }
 
     @Test
@@ -400,11 +424,10 @@ class MemoryClientContractTest {
 
         var step = await(conversation().recordStep(new NewAgentStep("why", "what")));
         var call = await(step.recordToolCall(NewToolCall.builder("search", "{}")
-                        .output("{}")
-                        .duration(Duration.ofMillis(150))
-                        .status(ToolCallStatus.SUCCESS)
-                        .build())
-                );
+                .output("{}")
+                .duration(Duration.ofMillis(150))
+                .status(ToolCallStatus.SUCCESS)
+                .build()));
 
         assertThat(call.id()).isNotNull();
     }
@@ -414,8 +437,13 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/reasoning/tool-calls"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/tool-calls")));
 
-        var call = await(client.reasoning().recordToolCall(UUID.randomUUID(), NewToolCall.builder("search", "{}")
-                .status(ToolCallStatus.ERROR).error("timeout").build()));
+        var call = await(client.reasoning()
+                .recordToolCall(
+                        UUID.randomUUID(),
+                        NewToolCall.builder("search", "{}")
+                                .status(ToolCallStatus.ERROR)
+                                .error("timeout")
+                                .build()));
 
         assertThat(call.error()).isEqualTo("timeout");
     }
@@ -436,15 +464,15 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/reasoning/provenance/" + entityId))
                 .willReturn(OpenApiContract.response("get", "/v1/reasoning/provenance/{entityId}")));
 
-        assertThat(await(client.reasoning().getEntityProvenance(entityId)).entityId()).isNotNull();
+        assertThat(await(client.reasoning().getEntityProvenance(entityId)).entityId())
+                .isNotNull();
     }
 
     @Test
     void getTraceByConversation() {
         var conversation = conversation();
         stubFor(get(urlEqualTo("/v1/reasoning/trace/" + conversation.id()))
-                .willReturn(OpenApiContract.response(
-                        "get", "/v1/reasoning/trace/{conversationId}")));
+                .willReturn(OpenApiContract.response("get", "/v1/reasoning/trace/{conversationId}")));
 
         assertThat(await(conversation.trace()).steps()).isNotEmpty();
     }
@@ -462,16 +490,16 @@ class MemoryClientContractTest {
 
     @Test
     void cypher() {
-        stubFor(post(urlEqualTo("/v1/query"))
-                .willReturn(OpenApiContract.response("post", "/v1/query")));
+        stubFor(post(urlEqualTo("/v1/query")).willReturn(OpenApiContract.response("post", "/v1/query")));
 
-        assertThat(await(client.query().cypher("RETURN 1 AS n", Map.of("user_id", "alice"))).columns()).isNotEmpty();
+        assertThat(await(client.query().cypher("RETURN 1 AS n", Map.of("user_id", "alice")))
+                        .columns())
+                .isNotEmpty();
     }
 
     @Test
     void listApiKeys() {
-        stubFor(get(urlEqualTo("/v1/auth/api-keys"))
-                .willReturn(OpenApiContract.response("get", "/v1/auth/api-keys")));
+        stubFor(get(urlEqualTo("/v1/auth/api-keys")).willReturn(OpenApiContract.response("get", "/v1/auth/api-keys")));
 
         assertThat(await(client.auth().listApiKeys())).isNotEmpty();
     }
@@ -481,7 +509,8 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/auth/api-keys"))
                 .willReturn(OpenApiContract.response("post", "/v1/auth/api-keys")));
 
-        assertThat(await(client.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.WORKSPACE, "ws-1"))).id())
+        assertThat(await(client.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.WORKSPACE, "ws-1")))
+                        .id())
                 .isNotNull();
     }
 
@@ -511,10 +540,10 @@ class MemoryClientContractTest {
 
     @Test
     void refreshAccessToken() {
-        stubFor(post(urlEqualTo("/v1/auth/refresh"))
-                .willReturn(OpenApiContract.response("post", "/v1/auth/refresh")));
+        stubFor(post(urlEqualTo("/v1/auth/refresh")).willReturn(OpenApiContract.response("post", "/v1/auth/refresh")));
 
-        assertThat(await(client.auth().refreshAccessToken("refresh-fixture")).accessToken()).isNotNull();
+        assertThat(await(client.auth().refreshAccessToken("refresh-fixture")).accessToken())
+                .isNotNull();
     }
 
     private Conversation conversation() {
@@ -522,5 +551,4 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("post", "/v1/conversations")));
         return await(client.shortTerm().createConversation(new CreateConversation()));
     }
-
 }

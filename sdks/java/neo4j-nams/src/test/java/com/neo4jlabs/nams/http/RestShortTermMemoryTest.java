@@ -1,5 +1,22 @@
 package com.neo4jlabs.nams.http;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.delete;
+import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.MemoryClient;
@@ -12,17 +29,11 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.conversation.SessionInfo;
-import org.junit.jupiter.api.Test;
-import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
 import java.time.Instant;
 import java.util.Collections;
 import java.util.UUID;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** Short-term memory over REST: the route, query, and body of each operation, and its response mapping. */
 @WireMockTest
@@ -35,7 +46,8 @@ class RestShortTermMemoryTest {
 
     @Test
     void getConversationReadsTheNewestMessagesOldestFirst(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/conversations/" + CONVERSATION + "/messages?limit=2")).willReturn(okJson("""
+        stubFor(get(urlEqualTo("/v1/conversations/" + CONVERSATION + "/messages?limit=2"))
+                .willReturn(okJson("""
                 {"messages":[
                   {"id":"%s","role":"assistant","content":"second","createdAt":"2026-11-09T10:00:01Z"},
                   {"id":"%s","role":"user","content":"first","createdAt":"2026-11-09T10:00:00Z"}]}
@@ -53,7 +65,8 @@ class RestShortTermMemoryTest {
         stubFor(get(urlEqualTo("/v1/conversations/" + CONVERSATION + "/messages"))
                 .willReturn(okJson("{\"messages\":[]}")));
 
-        assertThat(await(rest(server).shortTerm().getConversation(CONVERSATION)).messages()).isEmpty();
+        assertThat(await(rest(server).shortTerm().getConversation(CONVERSATION)).messages())
+                .isEmpty();
     }
 
     @Test
@@ -65,9 +78,10 @@ class RestShortTermMemoryTest {
 
         var sessions = await(rest(server).shortTerm().listSessions());
 
-        assertThat(sessions).containsExactly(
-                new SessionInfo(FIRST, 3, Instant.parse("2026-11-09T10:00:00Z"), null),
-                new SessionInfo(SECOND, 0, null, null));
+        assertThat(sessions)
+                .containsExactly(
+                        new SessionInfo(FIRST, 3, Instant.parse("2026-11-09T10:00:00Z"), null),
+                        new SessionInfo(SECOND, 0, null, null));
     }
 
     @Test
@@ -96,7 +110,8 @@ class RestShortTermMemoryTest {
 
     @Test
     void searchMessagesSearchesTheConversationAndKeepsScoresAtTheThreshold(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/v1/conversations/" + CONVERSATION + "/search")).willReturn(okJson("""
+        stubFor(post(urlEqualTo("/v1/conversations/" + CONVERSATION + "/search"))
+                .willReturn(okJson("""
                 {"messages":[{"id":"%s","role":"user","content":"kept","score":0.5},
                              {"id":"%s","role":"user","content":"dropped","score":0.49}],"searchType":"vector"}
                 """.formatted(FIRST, SECOND))));
@@ -134,7 +149,8 @@ class RestShortTermMemoryTest {
 
     @Test
     void getObservationsReadsTheConversationsObservations(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/conversations/" + CONVERSATION + "/observations?limit=5")).willReturn(okJson("""
+        stubFor(get(urlEqualTo("/v1/conversations/" + CONVERSATION + "/observations?limit=5"))
+                .willReturn(okJson("""
                 {"observations":[{"id":"%s","conversationId":"%s","content":"observed","sourceMsgIds":[]}]}
                 """.formatted(FIRST, CONVERSATION))));
         stubFor(get(urlEqualTo("/v1/conversations/" + CONVERSATION + "/observations"))
@@ -142,12 +158,14 @@ class RestShortTermMemoryTest {
 
         assertThat(await(rest(server).shortTerm().getObservations(CONVERSATION, 5)))
                 .containsExactly(new Observation(FIRST, "observed"));
-        assertThat(await(rest(server).shortTerm().getObservations(CONVERSATION))).isEmpty();
+        assertThat(await(rest(server).shortTerm().getObservations(CONVERSATION)))
+                .isEmpty();
     }
 
     @Test
     void getReflectionsReadsTheConversationsReflections(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/conversations/" + CONVERSATION + "/reflections")).willReturn(okJson("""
+        stubFor(get(urlEqualTo("/v1/conversations/" + CONVERSATION + "/reflections"))
+                .willReturn(okJson("""
                 {"reflections":[{"id":"%s","conversationId":"%s","content":"reflected"}]}
                 """.formatted(FIRST, CONVERSATION))));
 
@@ -162,13 +180,16 @@ class RestShortTermMemoryTest {
         assertThatThrownBy(() -> rest(server).shortTerm().bulkAddMessages(CONVERSATION, messages))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("bulkAddMessages accepts at most 100 messages");
-        assertThatThrownBy(() -> BridgeShortTermMemoryTest.bridge(server).shortTerm()
-                .bulkAddMessages(CONVERSATION, messages)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() ->
+                        BridgeShortTermMemoryTest.bridge(server).shortTerm().bulkAddMessages(CONVERSATION, messages))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(getAllServeEvents()).isEmpty();
     }
 
     static MemoryClient rest(WireMockRuntimeInfo server) {
         return MemoryClient.create(MemoryClientConfiguration.builder()
-                .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("nams_unit-test-key").build());
+                .baseUrl(server.getHttpBaseUrl() + "/v1")
+                .apiKey("nams_unit-test-key")
+                .build());
     }
 }

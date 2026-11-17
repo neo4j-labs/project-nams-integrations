@@ -1,8 +1,26 @@
 package com.neo4jlabs.nams;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.conversation.ListConversations;
+import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import io.github.netmikey.logunit.api.LogCapturer;
+import java.net.http.HttpClient;
+import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -11,20 +29,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 import org.junitpioneer.jupiter.SetEnvironmentVariable;
-import com.neo4jlabs.nams.conversation.ListConversations;
-import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import org.slf4j.event.LoggingEvent;
-
-import java.net.http.HttpClient;
-import java.util.UUID;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 
 @WireMockTest
 @ClearEnvironmentVariable(key = "MEMORY_API_KEY")
@@ -44,7 +49,9 @@ class MemoryClientFactoryTest {
         stubFor(get(urlEqualTo("/v1/conversations/" + id))
                 .willReturn(OpenApiContract.response("get", "/v1/conversations/{id}")));
         var client = MemoryClient.create(MemoryClientConfiguration.builder()
-                .apiKey("workspace-key").baseUrl(server.getHttpBaseUrl() + "/v1").build());
+                .apiKey("workspace-key")
+                .baseUrl(server.getHttpBaseUrl() + "/v1")
+                .build());
 
         assertThat(await(client.shortTerm().getConversationMetadata(id)).id()).isNotNull();
         logs.assertContains("event=client.initialized transport=jdk-http");
@@ -66,10 +73,13 @@ class MemoryClientFactoryTest {
             stubFor(get(urlEqualTo("/v1/conversations/" + id))
                     .willReturn(OpenApiContract.response("get", "/v1/conversations/{id}")));
             var client = MemoryClient.create(MemoryClientConfiguration.builder()
-                    .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("workspace-key")
-                    .jdkHttpClient(HttpClient.newBuilder().executor(counting).build()).build());
+                    .baseUrl(server.getHttpBaseUrl() + "/v1")
+                    .apiKey("workspace-key")
+                    .jdkHttpClient(HttpClient.newBuilder().executor(counting).build())
+                    .build());
 
-            assertThat(await(client.shortTerm().getConversationMetadata(id)).id()).isNotNull();
+            assertThat(await(client.shortTerm().getConversationMetadata(id)).id())
+                    .isNotNull();
             assertThat(executions.get()).isGreaterThan(0);
             OpenApiContract.assertEveryExchangeMatchesTheContract();
             OpenApiContract.assertOnlyDeclaredRequestProperties();
@@ -85,7 +95,8 @@ class MemoryClientFactoryTest {
     void factoriesUseConfiguredEnvironmentUrl(Factory factory) {
         assertThat(factory.create()).isNotNull();
 
-        logs.assertContains("event=client.initialized transport=jdk-http json=jackson3 baseUrl=https://environment.test/v1");
+        logs.assertContains(
+                "event=client.initialized transport=jdk-http json=jackson3 baseUrl=https://environment.test/v1");
         assertNoCredentialsLogged();
         assertThat(getAllServeEvents()).isEmpty();
     }
@@ -96,20 +107,25 @@ class MemoryClientFactoryTest {
     void configurationUsesEnvironmentKeyWithExplicitUrl(WireMockRuntimeInfo server) {
         stubConversationList();
         var client = MemoryClient.create(MemoryClientConfiguration.builder()
-                .baseUrl(server.getHttpBaseUrl() + "/v1").build());
+                .baseUrl(server.getHttpBaseUrl() + "/v1")
+                .build());
 
         assertConversationList(client, "workspace-key");
     }
 
     @ParameterizedTest
-    @EnumSource(value = Factory.class, names = {"NO_ARGUMENT", "EMPTY_CONFIGURATION"})
+    @EnumSource(
+            value = Factory.class,
+            names = {"NO_ARGUMENT", "EMPTY_CONFIGURATION"})
     void factoriesRejectAbsentEnvironmentKey(Factory factory) {
         assertThat(System.getenv("MEMORY_API_KEY")).isNull();
         assertMissingEnvironmentKey(factory);
     }
 
     @ParameterizedTest
-    @EnumSource(value = Factory.class, names = {"NO_ARGUMENT", "EMPTY_CONFIGURATION"})
+    @EnumSource(
+            value = Factory.class,
+            names = {"NO_ARGUMENT", "EMPTY_CONFIGURATION"})
     @SetEnvironmentVariable(key = "MEMORY_API_KEY", value = " \t")
     void factoriesRejectBlankEnvironmentKey(Factory factory) {
         assertThat(System.getenv("MEMORY_API_KEY")).isBlank();
@@ -137,7 +153,8 @@ class MemoryClientFactoryTest {
     @SetEnvironmentVariable(key = "MEMORY_API_KEY", value = "unused-key")
     @SetEnvironmentVariable(key = "MEMORY_ENDPOINT", value = "  https://environment.test/v1  ")
     void configurationKeyOverridesEnvironmentAndRetainsEnvironmentUrl() {
-        var configuration = MemoryClientConfiguration.builder().apiKey("explicit-key").build();
+        var configuration =
+                MemoryClientConfiguration.builder().apiKey("explicit-key").build();
         assertThat(configuration.apiKey()).isEqualTo("explicit-key");
         assertThat(configuration.baseUrl().toString()).isEqualTo("https://environment.test/v1");
 
@@ -156,18 +173,23 @@ class MemoryClientFactoryTest {
         stubConversationList();
         var baseUrl = server.getHttpBaseUrl() + "/v1" + suffix;
         var client = MemoryClient.create(MemoryClientConfiguration.builder()
-                .apiKey("explicit-key").baseUrl(baseUrl).build());
+                .apiKey("explicit-key")
+                .baseUrl(baseUrl)
+                .build());
 
         assertConversationList(client, "explicit-key");
         logs.assertContains("baseUrl=" + baseUrl);
-        assertThat(logs.getEvents()).extracting(LoggingEvent::getMessage)
+        assertThat(logs.getEvents())
+                .extracting(LoggingEvent::getMessage)
                 .allSatisfy(message -> assertThat(message).doesNotContain("invalid environment URL"));
     }
 
     @Test
     void createsClientFromBuiltConfiguration() {
         assertThat(MemoryClient.create(MemoryClientConfiguration.builder()
-                .baseUrl("https://memory.test/v1").apiKey("key").build()))
+                        .baseUrl("https://memory.test/v1")
+                        .apiKey("key")
+                        .build()))
                 .isNotNull();
     }
 
@@ -187,7 +209,8 @@ class MemoryClientFactoryTest {
 
     private void assertDefaultUrl(Factory factory) {
         assertThat(factory.create()).isNotNull();
-        logs.assertContains("event=client.initialized transport=jdk-http json=jackson3 baseUrl=https://memory.neo4jlabs.com/v1");
+        logs.assertContains(
+                "event=client.initialized transport=jdk-http json=jackson3 baseUrl=https://memory.neo4jlabs.com/v1");
         assertNoCredentialsLogged();
         assertThat(getAllServeEvents()).isEmpty();
     }
@@ -198,7 +221,8 @@ class MemoryClientFactoryTest {
     }
 
     private void assertConversationList(MemoryClient client, String apiKey) {
-        assertThat(await(client.shortTerm().listConversations(new ListConversations(10)))).isNotEmpty();
+        assertThat(await(client.shortTerm().listConversations(new ListConversations(10))))
+                .isNotEmpty();
         verify(getRequestedFor(urlEqualTo("/v1/conversations?limit=10"))
                 .withHeader("Authorization", equalTo("Bearer " + apiKey)));
         assertNoCredentialsLogged();
@@ -206,9 +230,10 @@ class MemoryClientFactoryTest {
     }
 
     private void assertNoCredentialsLogged() {
-        assertThat(logs.getEvents()).extracting(LoggingEvent::getMessage)
-                .allSatisfy(message -> assertThat(message)
-                        .doesNotContain("workspace-key", "explicit-key", "unused-key"));
+        assertThat(logs.getEvents())
+                .extracting(LoggingEvent::getMessage)
+                .allSatisfy(
+                        message -> assertThat(message).doesNotContain("workspace-key", "explicit-key", "unused-key"));
     }
 
     private static void assertContract() {
@@ -218,18 +243,23 @@ class MemoryClientFactoryTest {
 
     enum Factory {
         NO_ARGUMENT {
-            @Override MemoryClient create() {
+            @Override
+            MemoryClient create() {
                 return MemoryClient.create();
             }
         },
         EMPTY_CONFIGURATION {
-            @Override MemoryClient create() {
+            @Override
+            MemoryClient create() {
                 return MemoryClient.create(MemoryClientConfiguration.builder().build());
             }
         },
         EXPLICIT_KEY {
-            @Override MemoryClient create() {
-                return MemoryClient.create(MemoryClientConfiguration.builder().apiKey("explicit-key").build());
+            @Override
+            MemoryClient create() {
+                return MemoryClient.create(MemoryClientConfiguration.builder()
+                        .apiKey("explicit-key")
+                        .build());
             }
         };
 

@@ -9,6 +9,8 @@ status: accepted
 > [ADR 0005](0005-use-jdk-http-without-a-transport-extension.md) made and
 > [ADR 0024](0024-reuse-application-http-clients.md) kept. The bridge transport keeps both earlier decisions.
 
+> Refined by [ADR 0033](0033-make-client-exceptions-serializable.md): the client exceptions are serializable.
+
 > Amended by [ADR 0031](0031-send-put-through-the-transport-seam.md): the REST transport sends PUT, which rule 2
 > retries as it does GET and DELETE.
 

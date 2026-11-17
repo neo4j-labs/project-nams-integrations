@@ -3,6 +3,12 @@ import { MemoryClient } from "../../src/client.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
+const reply = (status: "deleted" | "incomplete") =>
+  new Response(JSON.stringify({ status, deleted: { conversations: 1 } }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+
 describe("MemoryClient.clearAllData", () => {
   it("asks the bridge to delete all data", async () => {
     const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 204 }));
@@ -16,12 +22,20 @@ describe("MemoryClient.clearAllData", () => {
     expect(init?.method).toBe("POST");
   });
 
-  it("sends nothing to hosted NAMS, which has no workspace-wide delete", async () => {
-    const fetch = vi.fn();
+  it("deletes the workspace's memory on NAMS, again while NAMS answers incomplete", async () => {
+    const fetch = vi
+      .fn(async (_url: string, _init?: RequestInit) => reply("deleted"))
+      .mockResolvedValueOnce(reply("incomplete"))
+      .mockResolvedValueOnce(reply("incomplete"));
     vi.stubGlobal("fetch", fetch);
 
-    await new MemoryClient({ endpoint: "https://memory.test/v1", apiKey: "nams_test" }).clearAllData();
+    const result = await new MemoryClient({ endpoint: "https://memory.test/v1", apiKey: "nams_test" }).clearAllData();
 
-    expect(fetch).not.toHaveBeenCalled();
+    expect(result).toBeUndefined();
+    expect(fetch.mock.calls.map(([url, init]) => `${init?.method} ${url}`)).toEqual([
+      "DELETE https://memory.test/v1/memory/all",
+      "DELETE https://memory.test/v1/memory/all",
+      "DELETE https://memory.test/v1/memory/all",
+    ]);
   });
 });

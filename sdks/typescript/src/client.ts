@@ -78,12 +78,20 @@ export class MemoryClient {
   }
 
   /**
-   * Delete all memory data. For test isolation against a bridge backend, such
-   * as the TCK reference bridge. Hosted NAMS has no workspace-wide delete, so
-   * on the REST transport this sends nothing and deletes nothing.
+   * Delete all memory of the whole workspace, for every user: conversations
+   * and their messages, reasoning traces, steps and tool calls, entities with
+   * their aliases, relationships and feedback, and skills. The ontology,
+   * settings, members and API keys stay. NAMS requires the `memory:write` and
+   * `entities:write` scopes.
+   *
+   * NAMS deletes in batches and answers `incomplete` when it runs out of time,
+   * so the call is sent again until NAMS answers `deleted`.
    */
   async clearAllData(): Promise<void> {
-    await this.transport.request("clear_all_data", {});
+    let reply: { status?: string } | undefined;
+    do {
+      reply = await this.transport.request<{ status?: string } | undefined>("clear_all_data", {});
+    } while (reply?.status === "incomplete");
   }
 }
 

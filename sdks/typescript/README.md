@@ -90,6 +90,16 @@ export default {
 };
 ```
 
+### Deleting all memory
+
+`await client.clearAllData()` deletes the memory of the whole workspace, for
+every user: conversations and their messages, reasoning traces, steps and tool
+calls, entities with their aliases, relationships and feedback, and skills. It
+asks for no confirmation. The ontology, settings, members and API keys stay.
+The key needs the `memory:write` and `entities:write` scopes. NAMS deletes in
+batches, and the client sends `DELETE /v1/memory/all` again until NAMS answers
+`deleted`.
+
 ## 🧩 Integrations
 
 All four ship as subpath exports. See each integration's

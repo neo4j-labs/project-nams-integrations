@@ -240,8 +240,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   // Lifecycle ----------------------------------------------------------------
   setup: "noop",
   teardown: "noop",
-  // NAMS has no workspace-wide delete.
-  clear_all_data: "noop",
+  clear_all_data: { method: "DELETE", path: "/memory/all", result: { status: "status" } },
 
   // Short-term: the bridge's session id is the conversation id.
   add_message: {

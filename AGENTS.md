@@ -4,18 +4,6 @@ Instructions for AI agents when working in this repository. A template or an
 SDK with constraints of its own keeps them in its `AGENTS.md`; read it before
 you change that template or SDK.
 
-## Public repository
-
-- **Nothing here links to or names the private NAMS repository**: none of its
-  documents, file paths, function names, issues or pull requests, in files,
-  commit messages or PR descriptions. This repository is meant to be public and
-  that one never will be. Name a NAMS release, a setting, an operation or a
-  behaviour instead. The one exception is the record of the NAMS commit and PR
-  that the pinned spec came from: `contract/nams-source.json`, and the sync
-  scripts and bot PR that write it.
-- **No internal hostname**, such as the host of the NAMS dev environment. CI
-  reads the dev endpoint from the `MEMORY_ENDPOINT` repository variable.
-
 ## Source Comments
 
 - Skip obvious comments. Write one only where the WHY is non-obvious: a hidden constraint, a subtle invariant, a workaround for a specific bug. Never restate what well-named code already says.
@@ -33,6 +21,10 @@ you change that template or SDK.
   self-hosted NAMS deployment requires must be written by every template here,
   or a deployment does not start. A NAMS release that adds one needs a change
   to each template, which then names that release as its minimum.
+- **Nothing here links to or names the private NAMS repository**: none of its
+  documents, file paths, function names, issues or pull requests, in files,
+  commit messages or PR descriptions. This repository is meant to be public and
+  that one never will be. Name a NAMS release, a setting or a behaviour instead.
 - **The templates read the same variables where the concept is the same**
   (`name_prefix`, `deployment_size`, `secret_version`, `image_repository`,
   `image_version`, `allowed_database_cidrs`, `oidc_*`).

@@ -1,14 +1,17 @@
 package com.neo4jlabs.nams;
 
 import com.neo4jlabs.nams.exception.MemoryClientException;
-
 import java.time.Duration;
 import java.util.Objects;
-import java.util.concurrent.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 final class AwaitSupport {
     private static final String ENV = "NAMS_AWAIT_TIMEOUT_SECONDS";
-    private static final Duration FALLBACK = Duration.ofSeconds(300);
+    private static final Duration FALLBACK = Duration.ofMinutes(5);
     private static final System.Logger LOGGER = System.getLogger(AwaitSupport.class.getName());
 
     private AwaitSupport() {}
@@ -38,8 +41,12 @@ final class AwaitSupport {
                 && failure.getCause() != null) {
             failure = failure.getCause();
         }
-        if (failure instanceof RuntimeException runtime) return runtime;
-        if (failure instanceof Error error) throw error;
+        if (failure instanceof RuntimeException runtime) {
+            return runtime;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
         return new MemoryClientException("Asynchronous operation failed", failure);
     }
 
@@ -56,8 +63,8 @@ final class AwaitSupport {
 
     static Duration resolveDefaultTimeout(String raw, System.Logger logger) {
         if (raw == null || raw.isBlank()) {
-            logger.log(System.Logger.Level.INFO,
-                    ENV + " is unset or blank; using default await timeout of 300 seconds.");
+            logger.log(
+                    System.Logger.Level.INFO, ENV + " is unset or blank; using default await timeout of 300 seconds.");
             return FALLBACK;
         }
         try {
@@ -65,7 +72,8 @@ final class AwaitSupport {
             positiveNanos(timeout);
             return timeout;
         } catch (IllegalArgumentException invalid) {
-            logger.log(System.Logger.Level.WARNING,
+            logger.log(
+                    System.Logger.Level.WARNING,
                     ENV + " is invalid; expected positive whole seconds within the supported range; "
                             + "using default await timeout of 300 seconds.");
             return FALLBACK;

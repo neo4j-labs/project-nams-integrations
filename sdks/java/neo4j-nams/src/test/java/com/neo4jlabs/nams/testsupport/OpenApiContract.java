@@ -1,18 +1,21 @@
 package com.neo4jlabs.nams.testsupport;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.abort;
+
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.atlassian.oai.validator.wiremock.junit5.WireMockRequestResponseUtil;
-import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
-import com.github.tomakehurst.wiremock.client.WireMock;
-import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -31,14 +34,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.abort;
-
 public final class OpenApiContract {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final String PINNED = readPinned();
-    private static final String TIMESTAMP = Instant.parse("2026-08-26T09:15:30Z").toString();
+    private static final String TIMESTAMP =
+            Instant.parse("2026-08-26T09:15:30Z").toString();
     private static final int MAX_DEPTH = 8;
     private static JsonNode spec;
     private static Format format;
@@ -71,13 +71,16 @@ public final class OpenApiContract {
 
     public static String fixtureName(String operation) {
         var parts = operation.split(" ", 2);
-        return parts[0].toLowerCase(Locale.ROOT) + parts[1].replace("{", "").replace("}", "").replace('/', '-') + ".json";
+        return parts[0].toLowerCase(Locale.ROOT)
+                + parts[1].replace("{", "").replace("}", "").replace('/', '-') + ".json";
     }
 
     public static Fixture fixture(String operation) {
         var node = readJson(readFile(contractDirectory().resolve("fixtures").resolve(fixtureName(operation))));
         var body = node.get("body");
-        return new Fixture(node.get("operation").asText(), node.get("status").asInt(),
+        return new Fixture(
+                node.get("operation").asText(),
+                node.get("status").asInt(),
                 body == null || body.isNull() ? null : body.toString());
     }
 
@@ -95,8 +98,8 @@ public final class OpenApiContract {
             }
         }
         var tests = new LinkedHashMap<String, String>();
-        byMethod.forEach((method, operations) -> operations.forEach(operation ->
-                tests.put(operations.size() == 1 ? method : method + " (" + operation + ")", operation)));
+        byMethod.forEach((method, operations) -> operations.forEach(
+                operation -> tests.put(operations.size() == 1 ? method : method + " (" + operation + ")", operation)));
         return tests;
     }
 
@@ -145,8 +148,8 @@ public final class OpenApiContract {
         if (body != null) {
             response.withContentType("application/json").withBody(body);
         }
-        var report = validator.validateResponse(parts[1], Request.Method.valueOf(parts[0].toUpperCase(Locale.ROOT)),
-                response.build());
+        var report = validator.validateResponse(
+                parts[1], Request.Method.valueOf(parts[0].toUpperCase(Locale.ROOT)), response.build());
         var errors = new ArrayList<String>();
         report.getMessages().stream()
                 .filter(m -> m.getLevel() == ValidationReport.Level.ERROR)
@@ -180,7 +183,8 @@ public final class OpenApiContract {
         if (detected == null || !parsed.path("paths").isObject()) {
             fail("the document is not a Swagger 2.0 or OpenAPI 3.0 contract: %.80s", document);
         }
-        var built = OpenApiInteractionValidator.createForInlineApiSpecification(document).build();
+        var built = OpenApiInteractionValidator.createForInlineApiSpecification(document)
+                .build();
         spec = parsed;
         format = detected;
         validator = built;
@@ -192,7 +196,9 @@ public final class OpenApiContract {
                 .timeout(Duration.ofSeconds(20))
                 .GET()
                 .build();
-        var http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
+        var http = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
         HttpResponse<String> response;
         try {
             response = http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -215,11 +221,10 @@ public final class OpenApiContract {
     public static ResponseDefinitionBuilder response(String method, String path, int status) {
         var responses = operation(method, path).get("responses");
         assertThat(responses.has(String.valueOf(status)))
-                .as("%s %s declares no %d response", method, path, status).isTrue();
+                .as("%s %s declares no %d response", method, path, status)
+                .isTrue();
         var schema = format.responseSchema(responses.get(String.valueOf(status)));
-        var response = WireMock.aResponse()
-                .withStatus(status)
-                .withHeader("Content-Type", "application/json");
+        var response = WireMock.aResponse().withStatus(status).withHeader("Content-Type", "application/json");
         return schema == null
                 ? response
                 : response.withBody(synthesize(schema, "", 0).toString());
@@ -266,8 +271,7 @@ public final class OpenApiContract {
                     WireMockRequestResponseUtil.toRequest(request),
                     WireMockRequestResponseUtil.toResponse(event.getResponse()));
             assertThat(report.hasErrors())
-                    .as("%s %s violated the contract: %s",
-                            request.getMethod(), request.getUrl(), report.getMessages())
+                    .as("%s %s violated the contract: %s", request.getMethod(), request.getUrl(), report.getMessages())
                     .isFalse();
         }
     }
@@ -363,13 +367,17 @@ public final class OpenApiContract {
             return schema;
         }
         var target = spec.at(reference.asText().substring(1));
-        assertThat(target.isMissingNode()).as("unresolved reference '%s'", reference.asText()).isFalse();
+        assertThat(target.isMissingNode())
+                .as("unresolved reference '%s'", reference.asText())
+                .isFalse();
         return target;
     }
 
     private static JsonNode operation(String method, String path) {
         var operation = spec.get("paths").path(path).get(method.toLowerCase(Locale.ROOT));
-        assertThat(operation).as("%s %s is not declared in the contract", method, path).isNotNull();
+        assertThat(operation)
+                .as("%s %s is not declared in the contract", method, path)
+                .isNotNull();
         return operation;
     }
 
@@ -415,7 +423,9 @@ public final class OpenApiContract {
                     break;
                 }
             }
-            var parameters = java.util.Arrays.stream(template).filter(segment -> segment.startsWith("{")).count();
+            var parameters = java.util.Arrays.stream(template)
+                    .filter(segment -> segment.startsWith("{"))
+                    .count();
             if (matches && parameters < bestParameters) {
                 best = candidate;
                 bestParameters = parameters;

@@ -1,11 +1,7 @@
 package com.neo4jlabs.nams.http;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.regex.Pattern;
 
 /**
  * One memory request: a method ({@code GET}, {@code POST}, {@code PUT}, or
@@ -14,11 +10,27 @@ import java.util.regex.Pattern;
  * percent-encoded, leaving only RFC 3986 unreserved characters literal.
  */
 public sealed interface HttpCall permits HttpCallRecord {
+    /** The HTTP method: {@code GET}, {@code POST}, {@code PUT}, or {@code DELETE}. */
     String method();
+
+    /** The absolute URI template, with {@code {name}} variables. */
     String uriTemplate();
+
+    /** The values of the template variables, keyed by name; each is a UUID, Integer, or String. */
     Map<String, Object> uriVariables();
+
+    /** The memory headers sent with the request. */
     Map<String, String> headers();
+
+    /** The request body; {@link NoBody} for {@code GET} and {@code DELETE}. */
     Body body();
+
+    /**
+     * Expands the template with the variables, UTF-8 percent-encoding String values.
+     *
+     * @return the absolute URI to request
+     * @throws IllegalArgumentException if a template variable has no value
+     */
     URI uri();
 
     /**
@@ -31,75 +43,73 @@ public sealed interface HttpCall permits HttpCallRecord {
             return new byte[] {};
         }
     }
-    record NoBody() implements Body {}
-    record ByteArrayBody(byte[] body) implements Body  {}
 
-    static HttpCall get(String uriTemplate, Map<String, Object> uriVariables,
-                               Map<String, String> headers) {
+    /** A request body with no content. */
+    record NoBody() implements Body {}
+
+    /**
+     * A request body of raw bytes.
+     *
+     * <p>The record takes ownership of the array: it neither copies the array nor compares its contents, so callers must not modify it after passing it in or reading it (Effective Java, Item 50).
+     */
+    @SuppressWarnings("ArrayRecordComponent")
+    record ByteArrayBody(byte[] body) implements Body {}
+
+    /**
+     * Creates a {@code GET} request with no body. Performs no I/O; nothing is sent until a transport
+     * sends it.
+     *
+     * @param uriTemplate the absolute URI template
+     * @param uriVariables the template variable values; each must be a UUID, Integer, or String
+     * @param headers the memory headers
+     * @return the request
+     * @throws IllegalArgumentException if a variable value is not a UUID, Integer, or String
+     */
+    static HttpCall get(String uriTemplate, Map<String, Object> uriVariables, Map<String, String> headers) {
         return new HttpCallRecord("GET", uriTemplate, uriVariables, headers, new NoBody());
     }
 
-    static HttpCall post(String uriTemplate, Map<String, Object> uriVariables,
-                                Map<String, String> headers, Body body) {
+    /**
+     * Creates a {@code POST} request with the given body. Performs no I/O; nothing is sent until a
+     * transport sends it.
+     *
+     * @param uriTemplate the absolute URI template
+     * @param uriVariables the template variable values; each must be a UUID, Integer, or String
+     * @param headers the memory headers
+     * @param body the request body
+     * @return the request
+     * @throws IllegalArgumentException if a variable value is not a UUID, Integer, or String
+     */
+    static HttpCall post(String uriTemplate, Map<String, Object> uriVariables, Map<String, String> headers, Body body) {
         return new HttpCallRecord("POST", uriTemplate, uriVariables, headers, body);
     }
 
-    static HttpCall put(String uriTemplate, Map<String, Object> uriVariables,
-                               Map<String, String> headers, Body body) {
+    /**
+     * Creates a {@code PUT} request with the given body. Performs no I/O; nothing is sent until a
+     * transport sends it.
+     *
+     * @param uriTemplate the absolute URI template
+     * @param uriVariables the template variable values; each must be a UUID, Integer, or String
+     * @param headers the memory headers
+     * @param body the request body
+     * @return the request
+     * @throws IllegalArgumentException if a variable value is not a UUID, Integer, or String
+     */
+    static HttpCall put(String uriTemplate, Map<String, Object> uriVariables, Map<String, String> headers, Body body) {
         return new HttpCallRecord("PUT", uriTemplate, uriVariables, headers, body);
     }
 
-    static HttpCall delete(String uriTemplate, Map<String, Object> uriVariables,
-                                  Map<String, String> headers) {
+    /**
+     * Creates a {@code DELETE} request with no body. Performs no I/O; nothing is sent until a transport
+     * sends it.
+     *
+     * @param uriTemplate the absolute URI template
+     * @param uriVariables the template variable values; each must be a UUID, Integer, or String
+     * @param headers the memory headers
+     * @return the request
+     * @throws IllegalArgumentException if a variable value is not a UUID, Integer, or String
+     */
+    static HttpCall delete(String uriTemplate, Map<String, Object> uriVariables, Map<String, String> headers) {
         return new HttpCallRecord("DELETE", uriTemplate, uriVariables, headers, new NoBody());
-    }
-}
-
-/** An HTTP request with an absolute URI template. */
-record HttpCallRecord(String method, String uriTemplate, Map<String, Object> uriVariables,
-        Map<String, String> headers, Body body) implements HttpCall{
-    private static final Pattern VARIABLE = Pattern.compile("\\{([^{}]+)\\}");
-    private static final Set<String> METHODS = Set.of("GET", "POST", "PUT", "DELETE");
-
-    HttpCallRecord {
-        if (!METHODS.contains(method)) {
-            throw new IllegalArgumentException("unsupported HTTP method: " + method);
-        }
-        uriVariables.forEach((name, value) -> {
-            if (!(value instanceof UUID) && !(value instanceof Integer) && !(value instanceof String)) {
-                throw new IllegalArgumentException("uri variable " + name + " must be a UUID, Integer, or String");
-            }
-        });
-        uriVariables = Map.copyOf(uriVariables);
-        headers = Map.copyOf(headers);
-    }
-
-    public URI uri() {
-        var matcher = VARIABLE.matcher(uriTemplate);
-        var expanded = matcher.replaceAll(match -> {
-            var name = match.group(1);
-            if (!uriVariables.containsKey(name)) {
-                throw new IllegalArgumentException("unbound uri variable: " + name);
-            }
-            var value = uriVariables.get(name);
-            return value instanceof String string ? encode(string) : String.valueOf(value);
-        });
-        return URI.create(expanded);
-    }
-
-    private static String encode(String value) {
-        var encoded = new StringBuilder();
-        var hex = "0123456789ABCDEF";
-        for (byte octet : value.getBytes(StandardCharsets.UTF_8)) {
-            int character = octet & 0xff;
-            if (character >= 'A' && character <= 'Z' || character >= 'a' && character <= 'z'
-                    || character >= '0' && character <= '9' || character == '-'
-                    || character == '.' || character == '_' || character == '~') {
-                encoded.append((char) character);
-            } else {
-                encoded.append('%').append(hex.charAt(character >>> 4)).append(hex.charAt(character & 15));
-            }
-        }
-        return encoded.toString();
     }
 }

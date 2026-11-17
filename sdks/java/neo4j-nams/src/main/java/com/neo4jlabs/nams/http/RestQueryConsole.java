@@ -2,7 +2,6 @@ package com.neo4jlabs.nams.http;
 
 import com.neo4jlabs.nams.query.CypherResult;
 import com.neo4jlabs.nams.query.QueryConsole;
-
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -17,10 +16,17 @@ final class RestQueryConsole implements QueryConsole {
 
     @Override
     public CompletableFuture<CypherResult> cypher(String cypher, Map<String, Object> params) {
-        return rest.post("cypher", "/query", Map.of(), new QueryRequest(cypher, params == null ? Map.of() : params),
-                QueryResponse.class, response -> new CypherResult(response.columns(),
+        return rest.post(
+                "cypher",
+                "/query",
+                Map.of(),
+                new QueryRequest(cypher, params == null ? Map.of() : params),
+                QueryResponse.class,
+                response -> new CypherResult(
+                        response.columns(),
                         RestCalls.nullToEmpty(response.rows()).stream()
-                                .map(row -> QueryRows.row(row, response.columns())).toList(),
+                                .map(row -> QueryRows.row(row, response.columns()))
+                                .toList(),
                         response.stats()));
     }
 

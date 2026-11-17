@@ -8,10 +8,11 @@ import java.util.Map;
 final class QueryRows {
     private QueryRows() {}
 
-    @SuppressWarnings("unchecked")
     static Map<String, Object> row(Object row, List<String> columns) {
         if (row instanceof Map<?, ?> map) {
-            return (Map<String, Object>) map;
+            var result = new LinkedHashMap<String, Object>();
+            map.forEach((key, value) -> result.put((String) key, value));
+            return result;
         }
         if (row instanceof List<?> values && columns != null && values.size() == columns.size()) {
             var result = new LinkedHashMap<String, Object>();

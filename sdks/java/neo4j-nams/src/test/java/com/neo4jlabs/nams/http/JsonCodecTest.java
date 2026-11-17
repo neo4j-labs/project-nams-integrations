@@ -1,30 +1,28 @@
 package com.neo4jlabs.nams.http;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.EnumSource;
+import static com.neo4jlabs.nams.conversation.MessageRole.USER;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static com.neo4jlabs.nams.conversation.MessageRole.USER;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
 
 @ParameterizedClass
 @EnumSource(JsonCodecUnderTest.class)
 class JsonCodecTest {
-    private static final UUID CONVERSATION_ID =
-            UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
-    private static final UUID MESSAGE_ID =
-            UUID.fromString("3b3af5b6-2bff-41fc-bdb2-c72e63822d47");
+    private static final UUID CONVERSATION_ID = UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
+    private static final UUID MESSAGE_ID = UUID.fromString("3b3af5b6-2bff-41fc-bdb2-c72e63822d47");
 
     private final JsonCodecUnderTest codecUnderTest;
     private final JsonCodec codec;
@@ -38,18 +36,29 @@ class JsonCodecTest {
     void encodesHostedMessageRequestAndLowercaseRole() {
         var messageJson = new String(codec.encode(new NewMessage(USER, "hello", Map.of("source", "test"))), UTF_8);
 
-        assertThat(messageJson).isEqualTo("{\"role\":\"user\",\"content\":\"hello\",\"metadata\":{\"source\":\"test\"}}");
+        assertThat(messageJson)
+                .isEqualTo("{\"role\":\"user\",\"content\":\"hello\",\"metadata\":{\"source\":\"test\"}}");
     }
 
     @Test
     void omitsNullPropertiesButPreservesEmptyAndZeroValues() {
         var json = codec.encode(new OptionalRequestFixture(null, "", 0L));
 
-        assertThat(codec.decode(json, Map.class))
-                .containsEntry("output", "")
-                .containsEntry("durationMs", 0)
-                .doesNotContainKey("result");
+        assertThat((Object) codec.decode(json, Map.class)).isEqualTo(Map.of("output", "", "durationMs", 0));
     }
+
+    @Test
+    void snakeCaseWireNamesRoundTripExactly() {
+        var json = codec.encode(new SnakeCaseFixture("s1", "person"));
+        Object fields = codec.decode(json, Map.class);
+
+        assertThat(fields).isEqualTo(Map.of("session_id", "s1", "entity_type", "person"));
+        assertThat(codec.decode(json, SnakeCaseFixture.class)).isEqualTo(new SnakeCaseFixture("s1", "person"));
+    }
+
+    private record SnakeCaseFixture(
+            @JsonProperty("session_id") String sessionId,
+            @JsonProperty("entity_type") String entityType) {}
 
     private record OptionalRequestFixture(String result, String output, Long durationMs) {}
 
@@ -93,9 +102,11 @@ class JsonCodecTest {
 
         var context = codec.decode(json.getBytes(UTF_8), ConversationContext.class);
 
-        assertThat(context.reflections()).singleElement()
+        assertThat(context.reflections())
+                .singleElement()
                 .satisfies(reflection -> assertThat(reflection.content()).isEqualTo("user values clarity"));
-        assertThat(context.observations()).singleElement()
+        assertThat(context.observations())
+                .singleElement()
                 .satisfies(observation -> assertThat(observation.content()).isEqualTo("long-form messages"));
         assertThat(context.recentMessages()).singleElement().satisfies(message -> {
             assertThat(message.id()).isEqualTo(MESSAGE_ID);
@@ -113,7 +124,8 @@ class JsonCodecTest {
                 }
                 """;
         assertThatThrownBy(() -> codec.decode(json.getBytes(UTF_8), ConversationFixture.class))
-                .isInstanceOf(JsonCodecException.class).hasMessage("Could not decode JSON");
+                .isInstanceOf(JsonCodecException.class)
+                .hasMessage("Could not decode JSON");
     }
 
     @Test
@@ -126,19 +138,17 @@ class JsonCodecTest {
                 }
                 """;
         assertThatThrownBy(() -> codec.decode(json.getBytes(UTF_8), Message.class))
-                .isInstanceOf(JsonCodecException.class).hasMessage("Could not decode JSON");
+                .isInstanceOf(JsonCodecException.class)
+                .hasMessage("Could not decode JSON");
     }
 
     @Test
     void encodesAndDecodesHostedToolCallStatuses() {
-        var encoded = new String(
-                codec.encode(new ToolStatusFixture(ToolCallStatus.SUCCESS)), UTF_8);
+        var encoded = new String(codec.encode(new ToolStatusFixture(ToolCallStatus.SUCCESS)), UTF_8);
 
         assertThat(encoded).isEqualTo("{\"status\":\"success\"}");
 
-        var decoded = codec.decode(
-                "{\"status\":\"timeout\"}".getBytes(UTF_8),
-                ToolStatusFixture.class);
+        var decoded = codec.decode("{\"status\":\"timeout\"}".getBytes(UTF_8), ToolStatusFixture.class);
 
         assertThat(decoded.status()).isEqualTo(ToolCallStatus.TIMEOUT);
     }
@@ -161,8 +171,9 @@ class JsonCodecTest {
         body.put("toolName", "search");
         body.put("status", ToolCallStatus.TIMEOUT);
         body.put("durationMs", 12L);
-        assertThat(new String(codec.encode(body), UTF_8)).isEqualTo(
-                "{\"stepId\":\"" + MESSAGE_ID + "\",\"toolName\":\"search\",\"status\":\"timeout\",\"durationMs\":12}");
+        assertThat(new String(codec.encode(body), UTF_8))
+                .isEqualTo("{\"stepId\":\"" + MESSAGE_ID
+                        + "\",\"toolName\":\"search\",\"status\":\"timeout\",\"durationMs\":12}");
     }
 
     @Test
@@ -181,14 +192,16 @@ class JsonCodecTest {
         assertThat(decoded.id()).isEqualTo(CONVERSATION_ID);
         assertThat(decoded.metadata()).containsExactly(Map.entry("k", "v"));
         assertThat(decoded.messageCount()).isEqualTo(5L);
-        assertThat(codec.decode("{}".getBytes(UTF_8), MetadataFixture.class).messageCount()).isNull();
+        assertThat(codec.decode("{}".getBytes(UTF_8), MetadataFixture.class).messageCount())
+                .isNull();
     }
 
     @Test
     void readsEnumsCaseInsensitively() {
         for (var status : new String[] {"TIMEOUT", "Timeout"}) {
             var json = "{\"status\":\"" + status + "\"}";
-            assertThat(codec.decode(json.getBytes(UTF_8), ToolStatusFixture.class).status())
+            assertThat(codec.decode(json.getBytes(UTF_8), ToolStatusFixture.class)
+                            .status())
                     .isEqualTo(ToolCallStatus.TIMEOUT);
         }
     }
@@ -253,14 +266,16 @@ class JsonCodecTest {
     @Test
     void wrapsEncodingFailures() {
         assertThatThrownBy(() -> codec.encode(new FailingGetterFixture()))
-                .isInstanceOf(JsonCodecException.class).hasMessage("Could not encode JSON")
+                .isInstanceOf(JsonCodecException.class)
+                .hasMessage("Could not encode JSON")
                 .hasRootCauseInstanceOf(IllegalStateException.class)
                 .hasRootCauseMessage("cannot encode");
     }
 
     private void assertDecodeFailure(String json, Class<?> type) {
         assertThatThrownBy(() -> codec.decode(json.getBytes(UTF_8), type))
-                .isInstanceOf(JsonCodecException.class).hasMessage("Could not decode JSON");
+                .isInstanceOf(JsonCodecException.class)
+                .hasMessage("Could not decode JSON");
     }
 
     private record MetadataFixture(UUID id, Map<String, String> metadata, Long messageCount) {}
@@ -268,12 +283,19 @@ class JsonCodecTest {
     private record PrimitiveFixture(int count) {}
 
     static class GetterFixture {
-        public int getZeta() { return 2; }
-        public int getAlpha() { return 1; }
+        public int getZeta() {
+            return 2;
+        }
+
+        public int getAlpha() {
+            return 1;
+        }
     }
 
     static class FailingGetterFixture {
-        public String getValue() { throw new IllegalStateException("cannot encode"); }
+        public String getValue() {
+            throw new IllegalStateException("cannot encode");
+        }
     }
 
     private record ConversationFixture(UUID id, String userId) {}

@@ -1,18 +1,31 @@
 package com.neo4jlabs.nams.http;
 
+import static com.neo4jlabs.nams.http.RestCalls.instant;
+import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
+
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.entity.Entity;
-import com.neo4jlabs.nams.reasoning.*;
-
+import com.neo4jlabs.nams.reasoning.AgentStep;
+import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
+import com.neo4jlabs.nams.reasoning.ConversationTrace;
+import com.neo4jlabs.nams.reasoning.EntityProvenance;
+import com.neo4jlabs.nams.reasoning.ListTraces;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ReasoningMemory;
+import com.neo4jlabs.nams.reasoning.ReasoningStep;
+import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.ToolCall;
+import com.neo4jlabs.nams.reasoning.ToolCallStatus;
+import com.neo4jlabs.nams.reasoning.ToolStats;
+import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-
-import static com.neo4jlabs.nams.http.RestCalls.instant;
-import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 
 /** Reasoning memory over the hosted REST API. */
 final class RestReasoningMemory implements ReasoningMemory {
@@ -62,11 +75,20 @@ final class RestReasoningMemory implements ReasoningMemory {
     /** The service lists steps without their Conversation, so each step takes the requested one. */
     @Override
     public CompletableFuture<List<AgentStep>> listSteps(UUID conversationId) {
-        return rest.get("listSteps", "/reasoning/steps?conversation_id={conversationId}",
-                Map.of("conversationId", conversationId), StepsResponse.class,
+        return rest.get(
+                "listSteps",
+                "/reasoning/steps?conversation_id={conversationId}",
+                Map.of("conversationId", conversationId),
+                StepsResponse.class,
                 response -> nullToEmpty(response.steps()).stream()
-                        .map(step -> new AgentStep(client, step.id(), conversationId, step.reasoning(),
-                                step.actionTaken(), step.result(), instant(step.createdAt())))
+                        .map(step -> new AgentStep(
+                                client,
+                                step.id(),
+                                conversationId,
+                                step.reasoning(),
+                                step.actionTaken(),
+                                step.result(),
+                                instant(step.createdAt())))
                         .toList());
     }
 
@@ -76,12 +98,21 @@ final class RestReasoningMemory implements ReasoningMemory {
      */
     @Override
     public CompletableFuture<EntityProvenance> getEntityProvenance(UUID entityId) {
-        return rest.get("getEntityProvenance", "/reasoning/provenance/{entityId}", Map.of("entityId", entityId),
-                ProvenanceResponse.class, response -> new EntityProvenance(
+        return rest.get(
+                "getEntityProvenance",
+                "/reasoning/provenance/{entityId}",
+                Map.of("entityId", entityId),
+                ProvenanceResponse.class,
+                response -> new EntityProvenance(
                         response.entityId() == null ? entityId : response.entityId(),
                         nullToEmpty(response.steps() != null ? response.steps() : response.provenance()).stream()
-                                .map(step -> new AgentStep(client, step.id() != null ? step.id() : step.stepId(),
-                                        step.conversationId(), step.reasoning(), step.actionTaken(), step.result(),
+                                .map(step -> new AgentStep(
+                                        client,
+                                        step.id() != null ? step.id() : step.stepId(),
+                                        step.conversationId(),
+                                        step.reasoning(),
+                                        step.actionTaken(),
+                                        step.result(),
                                         instant(step.createdAt())))
                                 .toList()));
     }
@@ -89,49 +120,100 @@ final class RestReasoningMemory implements ReasoningMemory {
     @Override
     public CompletableFuture<AgentStep> recordStep(UUID conversationId, NewAgentStep step) {
         var body = new RecordStepRequest(conversationId, step.reasoning(), step.actionTaken(), step.result());
-        return rest.post("recordStep", "/reasoning/steps", Map.of(), body, RecordAgentStepResponse.class,
-                response -> new AgentStep(client, response.id(), response.conversationId(), response.reasoning(),
-                        response.actionTaken(), response.result(), null));
+        return rest.post(
+                "recordStep",
+                "/reasoning/steps",
+                Map.of(),
+                body,
+                RecordAgentStepResponse.class,
+                response -> new AgentStep(
+                        client,
+                        response.id(),
+                        response.conversationId(),
+                        response.reasoning(),
+                        response.actionTaken(),
+                        response.result(),
+                        null));
     }
 
     @Override
     public CompletableFuture<ToolCall> recordToolCall(UUID stepId, NewToolCall call) {
-        var body = new RecordToolCallRequest(stepId, call.toolName(), call.input(), call.status(), call.output(),
-                call.duration() == null ? null : call.duration().toMillis(), call.error());
-        return rest.post("recordToolCall", "/reasoning/tool-calls", Map.of(), body, RecordToolCallResponse.class,
-                response -> new ToolCall(response.id(), response.stepId(), response.toolName(), call.input(),
-                        call.output(), response.status(), call.duration(), null, call.error()));
+        var body = new RecordToolCallRequest(
+                stepId,
+                call.toolName(),
+                call.input(),
+                call.status(),
+                call.output(),
+                call.duration() == null ? null : call.duration().toMillis(),
+                call.error());
+        return rest.post(
+                "recordToolCall",
+                "/reasoning/tool-calls",
+                Map.of(),
+                body,
+                RecordToolCallResponse.class,
+                response -> new ToolCall(
+                        response.id(),
+                        response.stepId(),
+                        response.toolName(),
+                        call.input(),
+                        call.output(),
+                        response.status(),
+                        call.duration(),
+                        null,
+                        call.error()));
     }
 
     @Override
     public CompletableFuture<ConversationTrace> getTraceByConversation(UUID conversationId) {
-        return rest.get("getTraceByConversation", "/reasoning/trace/{conversationId}",
-                Map.of("conversationId", conversationId), ConversationTraceResponse.class,
+        return rest.get(
+                "getTraceByConversation",
+                "/reasoning/trace/{conversationId}",
+                Map.of("conversationId", conversationId),
+                ConversationTraceResponse.class,
                 response -> conversationTrace(conversationId, response));
     }
 
     @Override
     public CompletableFuture<AgentStepExplanation> explainStep(UUID stepId) {
-        return rest.get("explainStep", "/reasoning/explain/{stepId}", Map.of("stepId", stepId),
-                AgentStepExplanationResponse.class, this::explanation);
+        return rest.get(
+                "explainStep",
+                "/reasoning/explain/{stepId}",
+                Map.of("stepId", stepId),
+                AgentStepExplanationResponse.class,
+                this::explanation);
     }
 
     private ConversationTrace conversationTrace(UUID requestedConversationId, ConversationTraceResponse response) {
-        var conversationId = response.conversationId() == null
-                ? requestedConversationId
-                : response.conversationId();
+        var conversationId = response.conversationId() == null ? requestedConversationId : response.conversationId();
         var steps = nullToEmpty(response.steps()).stream()
-                .map(step -> new AgentStep(client, step.id(), conversationId, step.reasoning(),
-                        step.actionTaken(), step.result(), instant(step.createdAt())))
+                .map(step -> new AgentStep(
+                        client,
+                        step.id(),
+                        conversationId,
+                        step.reasoning(),
+                        step.actionTaken(),
+                        step.result(),
+                        instant(step.createdAt())))
                 .toList();
-        var toolCalls = nullToEmpty(response.toolCalls()).stream().map(RestReasoningMemory::toolCall).toList();
+        var toolCalls = nullToEmpty(response.toolCalls()).stream()
+                .map(RestReasoningMemory::toolCall)
+                .toList();
         return new ConversationTrace(conversationId, steps, toolCalls);
     }
 
     private AgentStepExplanation explanation(AgentStepExplanationResponse response) {
-        var step = new AgentStep(client, response.id(), response.conversationId(), response.reasoning(),
-                response.actionTaken(), response.result(), instant(response.createdAt()));
-        var calls = nullToEmpty(response.toolCalls()).stream().map(RestReasoningMemory::toolCall).toList();
+        var step = new AgentStep(
+                client,
+                response.id(),
+                response.conversationId(),
+                response.reasoning(),
+                response.actionTaken(),
+                response.result(),
+                instant(response.createdAt()));
+        var calls = nullToEmpty(response.toolCalls()).stream()
+                .map(RestReasoningMemory::toolCall)
+                .toList();
         var entities = nullToEmpty(response.influencedEntities()).stream()
                 .map(entity -> new Entity(entity.id(), entity.name(), entity.type(), (String) null))
                 .toList();
@@ -139,42 +221,71 @@ final class RestReasoningMemory implements ReasoningMemory {
     }
 
     private static ToolCall toolCall(ToolCallResponse response) {
-        return new ToolCall(response.id(), response.stepId(), response.toolName(), response.input(),
-                response.output(), response.status(),
+        return new ToolCall(
+                response.id(),
+                response.stepId(),
+                response.toolName(),
+                response.input(),
+                response.output(),
+                response.status(),
                 response.durationMs() == null ? null : Duration.ofMillis(response.durationMs()),
                 instant(response.createdAt()));
     }
 
     private record RecordStepRequest(UUID conversationId, String reasoning, String actionTaken, String result) {}
 
-    private record RecordToolCallRequest(UUID stepId, String toolName, String input, ToolCallStatus status,
-            String output, Long durationMs, String error) {}
+    private record RecordToolCallRequest(
+            UUID stepId,
+            String toolName,
+            String input,
+            ToolCallStatus status,
+            String output,
+            Long durationMs,
+            String error) {}
 
     private record StepsResponse(List<AgentStepResponse> steps) {}
 
-    private record ProvenanceStepResponse(UUID id, UUID stepId, UUID conversationId, String reasoning,
-            String actionTaken, String result, String createdAt) {}
-
-    private record ProvenanceResponse(UUID entityId, List<ProvenanceStepResponse> steps,
-            List<ProvenanceStepResponse> provenance) {}
-
-    private record RecordAgentStepResponse(UUID id, UUID conversationId, String reasoning, String actionTaken,
-            String result) {}
-
-    private record AgentStepResponse(UUID id, String reasoning, String actionTaken, String result,
+    private record ProvenanceStepResponse(
+            UUID id,
+            UUID stepId,
+            UUID conversationId,
+            String reasoning,
+            String actionTaken,
+            String result,
             String createdAt) {}
+
+    private record ProvenanceResponse(
+            UUID entityId, List<ProvenanceStepResponse> steps, List<ProvenanceStepResponse> provenance) {}
+
+    private record RecordAgentStepResponse(
+            UUID id, UUID conversationId, String reasoning, String actionTaken, String result) {}
+
+    private record AgentStepResponse(UUID id, String reasoning, String actionTaken, String result, String createdAt) {}
 
     private record RecordToolCallResponse(UUID id, UUID stepId, String toolName, ToolCallStatus status) {}
 
-    private record ToolCallResponse(UUID id, UUID stepId, String toolName, String input, String output,
-            ToolCallStatus status, Long durationMs, String createdAt) {}
+    private record ToolCallResponse(
+            UUID id,
+            UUID stepId,
+            String toolName,
+            String input,
+            String output,
+            ToolCallStatus status,
+            Long durationMs,
+            String createdAt) {}
 
-    private record ConversationTraceResponse(UUID conversationId, List<AgentStepResponse> steps,
-            List<ToolCallResponse> toolCalls) {}
+    private record ConversationTraceResponse(
+            UUID conversationId, List<AgentStepResponse> steps, List<ToolCallResponse> toolCalls) {}
 
     private record InfluencedEntityResponse(UUID id, String name, String type) {}
 
-    private record AgentStepExplanationResponse(UUID id, UUID conversationId, String reasoning,
-            String actionTaken, String result, String createdAt, List<ToolCallResponse> toolCalls,
+    private record AgentStepExplanationResponse(
+            UUID id,
+            UUID conversationId,
+            String reasoning,
+            String actionTaken,
+            String result,
+            String createdAt,
+            List<ToolCallResponse> toolCalls,
             List<InfluencedEntityResponse> influencedEntities) {}
 }

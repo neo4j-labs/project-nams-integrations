@@ -16,7 +16,6 @@ import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
-
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -204,5 +203,4 @@ public interface MemoryClient {
      *         {@code userId must not be blank}; thrown before this method returns a future
      */
     CompletableFuture<UserMemoryDeletion> deleteUserMemory(String userId);
-
 }

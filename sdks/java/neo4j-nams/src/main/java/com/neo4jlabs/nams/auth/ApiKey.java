@@ -16,8 +16,14 @@ import java.util.Optional;
  * @param expiresAt its expiry, or null
  * @param key its plaintext, or null
  */
-public record ApiKey(String id, String label, List<String> scopes, String workspaceId, Instant createdAt,
-        Instant expiresAt, String key) {
+public record ApiKey(
+        String id,
+        String label,
+        List<String> scopes,
+        String workspaceId,
+        Instant createdAt,
+        Instant expiresAt,
+        String key) {
     public ApiKey {
         scopes = scopes == null ? List.of() : List.copyOf(scopes);
     }

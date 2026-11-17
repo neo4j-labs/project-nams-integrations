@@ -49,7 +49,7 @@ public class ShortTermTests
     [Fact]
     public async Task AddMessage_WithMetadata_IncludesMetadata()
     {
-        var meta = new Dictionary<string, object?> { ["key"] = "value" };
+        var meta = new Dictionary<string, string> { ["key"] = "value" };
         _transport.RequestAsync<Message>("add_message", Arg.Any<Dictionary<string, object?>?>(), Arg.Any<CancellationToken>())
             .Returns(new Message { Id = "msg-2", Role = "user", Content = "Hi" });
 

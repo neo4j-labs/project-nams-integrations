@@ -23,6 +23,12 @@ follows [Semantic Versioning](https://semver.org).
   `traceId`, not `trace_id`. Metadata that an earlier version stored with a
   multi-word key was stored in camelCase (`sourceApp`), and now reads back
   that way. Cypher `Stats` come back as NAMS sends them.
+- **Conversation and message metadata is `Dictionary<string, string>`**, as
+  NAMS stores it; NAMS answered 400 to any other value. The `metadata` of
+  `AddMessageAsync` and `CreateConversationAsync`, and `Metadata` of
+  `BulkMessageInput`, `Message` and `Conversation`, take it. A value that is
+  not a string read back, which only the TCK reference bridge sends, is its
+  JSON text (`0.87` as `"0.87"`).
 
 ### Added
 

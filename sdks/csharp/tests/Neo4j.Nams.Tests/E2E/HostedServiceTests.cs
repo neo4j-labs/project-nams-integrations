@@ -62,7 +62,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     {
         var conv = await Client.ShortTerm.CreateConversationAsync(
             _fx.UserId(suffix),
-            metadata: TckProvenance.MetadataFor(callerTest, new Dictionary<string, object?>
+            metadata: TckProvenance.MetadataFor(callerTest, new Dictionary<string, string>
             {
                 ["tck_phase"] = "fixture",
             }));
@@ -71,9 +71,9 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         return conv;
     }
 
-    private async Task<Conversation> NewConvAsync(string userId, Dictionary<string, object?>? metadata, [System.Runtime.CompilerServices.CallerMemberName] string callerTest = "")
+    private async Task<Conversation> NewConvAsync(string userId, Dictionary<string, string>? metadata, [System.Runtime.CompilerServices.CallerMemberName] string callerTest = "")
     {
-        var merged = TckProvenance.MetadataFor(callerTest, new Dictionary<string, object?>
+        var merged = TckProvenance.MetadataFor(callerTest, new Dictionary<string, string>
         {
             ["tck_phase"] = "fixture",
         });
@@ -166,7 +166,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     public async Task Create_ReturnsIdAndUserAndWorkspace()
     {
         var uid = _fx.UserId("create");
-        var conv = await NewConvAsync(uid, new Dictionary<string, object?> { ["source"] = "e2e", ["seq"] = "1" });
+        var conv = await NewConvAsync(uid, new Dictionary<string, string> { ["source"] = "e2e", ["seq"] = "1" });
         Assert.True(conv.Id.Length >= 8);
         Assert.Equal(uid, conv.UserId);
         Assert.False(string.IsNullOrEmpty(conv.WorkspaceId));
@@ -276,18 +276,19 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
-    public async Task Metadata_RoundTripsWithoutError()
+    public async Task Metadata_RoundTrips()
     {
         var conv = await NewConvAsync();
-        var meta = new Dictionary<string, object?>
+        var meta = new Dictionary<string, string>
         {
             ["source"] = "tck-e2e",
             ["priority"] = "high",
             ["count"] = "42",
             ["active"] = "true"
         };
-        var msg = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "with-meta", meta);
-        Assert.Equal("with-meta", msg.Content);
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "with-meta", meta);
+        var read = await Client.ShortTerm.GetConversationAsync(conv.Id);
+        Assert.Equal(meta, Assert.Single(read.Messages).Metadata);
     }
 
     // ====================================================================

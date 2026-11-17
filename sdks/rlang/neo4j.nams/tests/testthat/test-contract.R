@@ -161,10 +161,12 @@ cases <- list(
   "reasoning$record_tool_call" = contract_case(
     function(c) c$reasoning$record_tool_call(STEP, "search_hotels", list(city = "Zermatt"),
                                              result = '{"count":3}', duration_ms = 120L),
+    sent = function(body) {
+      expect_equal(body[c("input", "output")], list(input = '{"city":"Zermatt"}', output = '{"count":3}'))
+    },
     maps = function(t) {
       expect_equal(t[c("id", "tool_name", "status")], list(id = TOOL, tool_name = "search_hotels", status = "success"))
-    },
-    gap = "B1"),
+    }),
   "reasoning$list_steps" = contract_case(
     function(c) c$reasoning$list_steps(CONV),
     maps = function(steps) {

@@ -143,13 +143,12 @@ rest_session <- list(
   updated_at = "updatedAt"
 )
 
-# NAMS sends no window; it names the source messages in sourceMsgIds.
+# NAMS sends no window; it names the source messages instead.
 rest_observation <- list(
   id = "id",
   conversation_id = "conversationId",
   content = "content",
-  window_start = "windowStart",
-  window_end = "windowEnd",
+  source_msg_ids = "sourceMsgIds",
   created_at = "createdAt"
 )
 
@@ -157,13 +156,14 @@ rest_reflection <- list(
   id = "id",
   conversation_id = "conversationId",
   content = "content",
+  source_obs_ids = "sourceObsIds",
+  superseded_by_id = "supersededById",
   created_at = "createdAt"
 )
 
-# get_entity returns each relationship as NAMS sends it.
 rest_relationship_ref <- list(
   id = "id",
-  relationship_type = "relationshipType",
+  type = "relationshipType",
   rel_type = "relType",
   direction = "direction",
   target_id = "targetId",
@@ -187,11 +187,10 @@ rest_entity <- list(
 
 rest_named_entity <- list(id = "id", name = "name", type = "type")
 
-# get_entity_graph returns each edge as NAMS sends it.
 rest_graph_edge <- list(
   id = "id",
-  source_id = "sourceId",
-  target_id = "targetId",
+  source = "sourceId",
+  target = "targetId",
   type = "type",
   predicate = "predicate",
   confidence = "confidence",
@@ -352,14 +351,13 @@ rest_routes <- list(
     result = rest_object(list(id = "id", updated = "updated"))),
   get_entity_history = rest_route("GET", "/entities/{id}/history",
     path_params = list(entity_id = "id"),
-    # get_entity_history returns each mention as NAMS sends it.
     result = rest_object(list(
       entity_id = "entityId",
       mentions = rest_nest("mentions", list(
         conversation_id = "conversationId",
         message_id = "messageId",
         content = "content",
-        created_at = "createdAt"
+        timestamp = "createdAt"
       ))
     ))),
   merge_entities = rest_route("POST", "/entities/{id}/merge",

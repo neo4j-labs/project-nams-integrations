@@ -170,14 +170,13 @@ var (
 
 // Results.
 var (
-	// NAMS names the message time createdAt.
 	messageFields = fieldMap{
 		"id":              "id",
 		"conversation_id": "conversationId",
 		"role":            "role",
 		"content":         "content",
 		"metadata":        "metadata",
-		"timestamp":       "timestamp",
+		"timestamp":       "createdAt",
 	}
 	conversationFields = fieldMap{
 		"id":           "id",
@@ -194,25 +193,26 @@ var (
 		"created_at":    "createdAt",
 		"updated_at":    "updatedAt",
 	}
-	// NAMS sends no window; it names the source messages in sourceMsgIds.
+	// NAMS sends no window; it names the source messages instead.
 	observationFields = fieldMap{
 		"id":              "id",
 		"conversation_id": "conversationId",
 		"content":         "content",
-		"window_start":    "windowStart",
-		"window_end":      "windowEnd",
+		"source_msg_ids":  "sourceMsgIds",
 		"created_at":      "createdAt",
 	}
 	reflectionFields = fieldMap{
-		"id":              "id",
-		"conversation_id": "conversationId",
-		"content":         "content",
-		"created_at":      "createdAt",
+		"id":               "id",
+		"conversation_id":  "conversationId",
+		"content":          "content",
+		"source_obs_ids":   "sourceObsIds",
+		"superseded_by_id": "supersededById",
+		"created_at":       "createdAt",
 	}
-	// NAMS names the relationship type relationshipType.
 	relationshipRefFields = fieldMap{
 		"id":          "id",
-		"type":        "type",
+		"type":        "relationshipType",
+		"direction":   "direction",
 		"target_id":   "targetId",
 		"target_name": "targetName",
 	}
@@ -227,15 +227,13 @@ var (
 		"updated_at":    "updatedAt",
 		"relationships": nest{"relationships", relationshipRefFields},
 	}
-	// NAMS names the mention time createdAt.
 	mentionFields = fieldMap{
 		"conversation_id": "conversationId",
 		"message_id":      "messageId",
 		"content":         "content",
-		"timestamp":       "timestamp",
+		"timestamp":       "createdAt",
 	}
-	// NAMS names the endpoints sourceId and targetId.
-	graphEdgeFields = fieldMap{"id": "id", "source": "source", "target": "target", "type": "type"}
+	graphEdgeFields = fieldMap{"id": "id", "source": "sourceId", "target": "targetId", "type": "type"}
 	stepFields      = fieldMap{
 		"id":              "id",
 		"conversation_id": "conversationId",

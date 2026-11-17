@@ -13,9 +13,10 @@ final class EntityWire {
 
     /** The hosted service names a relationship's type {@code relationshipType}, with the older {@code relType}. */
     record RestRelationship(
-            String id, String relationshipType, String relType, String type, UUID targetId, String targetName) {
+            String id, String relationshipType, String relType, String direction, UUID targetId, String targetName) {
         EntityRelationship relationship() {
-            return new EntityRelationship(id, firstNonBlank(relationshipType, relType, type), targetId, targetName);
+            return new EntityRelationship(
+                    id, firstNonBlank(relationshipType, relType), targetId, targetName, direction);
         }
     }
 

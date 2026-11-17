@@ -98,6 +98,7 @@ def parse_observation(d: dict[str, Any]) -> Observation:
         content=d.get("content", ""),
         window_start=d.get("window_start"),
         window_end=d.get("window_end"),
+        source_msg_ids=d.get("source_msg_ids"),
         created_at=d.get("created_at", ""),
     )
 
@@ -107,6 +108,8 @@ def parse_reflection(d: dict[str, Any]) -> Reflection:
         id=d["id"],
         conversation_id=d["conversation_id"],
         content=d.get("content", ""),
+        source_obs_ids=d.get("source_obs_ids"),
+        superseded_by_id=d.get("superseded_by_id"),
         created_at=d.get("created_at", ""),
     )
 
@@ -129,6 +132,7 @@ def parse_relrefs(items: list[dict[str, Any]] | None) -> list[EntityRelationship
             target_id=x.get("target_id", ""),
             target_name=x.get("target_name"),
             properties=x.get("properties"),
+            direction=x.get("direction"),
         )
         for x in items or []
     ]
@@ -180,12 +184,14 @@ def parse_graph(d: dict[str, Any]) -> EntityGraph:
         )
     edges: list[EntityGraphEdge] = []
     for e in d.get("edges") or []:
-        # Hosted edges expose source_id/target_id and no top-level id.
-        source = str(e.get("source") or e.get("source_id") or "")
-        target = str(e.get("target") or e.get("target_id") or "")
-        edge_type = e.get("type") or e.get("predicate") or ""
-        edge_id = str(e.get("id") or f"{source}-{edge_type}-{target}")
-        edges.append(EntityGraphEdge(id=edge_id, source=source, target=target, type=edge_type))
+        edges.append(
+            EntityGraphEdge(
+                id=str(e.get("id") or ""),
+                source=str(e.get("source") or ""),
+                target=str(e.get("target") or ""),
+                type=e.get("type", ""),
+            )
+        )
     return EntityGraph(nodes=nodes, edges=edges)
 
 

@@ -122,13 +122,12 @@ const SESSION: FieldMap = {
   updated_at: "updatedAt",
 };
 
-// NAMS sends no window; it names the source messages in `sourceMsgIds`.
+// NAMS sends no window; it names the source messages instead.
 const OBSERVATION: FieldMap = {
   id: "id",
   conversation_id: "conversationId",
   content: "content",
-  window_start: "windowStart",
-  window_end: "windowEnd",
+  source_msg_ids: "sourceMsgIds",
   created_at: "createdAt",
 };
 
@@ -136,6 +135,8 @@ const REFLECTION: FieldMap = {
   id: "id",
   conversation_id: "conversationId",
   content: "content",
+  source_obs_ids: "sourceObsIds",
+  superseded_by_id: "supersededById",
   created_at: "createdAt",
 };
 
@@ -172,16 +173,14 @@ const RELATIONSHIP: FieldMap = {
   predicate: "predicate",
 };
 
-// NAMS names the mention time `createdAt`.
 const MENTION: FieldMap = {
   conversation_id: "conversationId",
   message_id: "messageId",
   content: "content",
-  timestamp: "timestamp",
+  timestamp: "createdAt",
 };
 
-// NAMS names the endpoints `sourceId` and `targetId`.
-const GRAPH_EDGE: FieldMap = { id: "id", source: "source", target: "target", type: "type" };
+const GRAPH_EDGE: FieldMap = { id: "id", source: "sourceId", target: "targetId", type: "type" };
 
 const EXPANDED_EDGE: FieldMap = {
   id: "id",

@@ -14,6 +14,9 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
 - **Optional arguments are named, with a `NULL` default.** An absent value is
   `NULL`.
 - **A read keeps the order in which NAMS sent the fields.**
+- **A result names its fields as the other SDKs do, in snake_case**, on both
+  transports: a graph edge's `source` and `target`, not NAMS's `sourceId` and
+  `targetId`.
 - **A failure is a condition of class `nams_error`**, matched by class. A 401
   is a `nams_authentication_error`, and a 403 a `nams_forbidden_error`, which
   is also a `nams_authentication_error`; both carry `status` and `body`. Any

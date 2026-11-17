@@ -101,7 +101,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, cT1, at(conv.Messages[0].Timestamp))
 			require.Equal(t, returnedMetadata, conv.Messages[0].Metadata)
 		},
-		gap: "B7",
 	},
 	"ShortTerm.SearchMessages": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -163,7 +162,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []string{cObs}, field(t, refl, "SourceObsIDs"))
 			require.Equal(t, []string{cMsg1, cMsg2}, field(t, obs, "SourceMsgIDs"))
 		},
-		gap: "B7",
 	},
 	"ShortTerm.BulkAddMessages": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -192,7 +190,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []string{cObs, cConv}, []string{o.ID, o.ConversationID})
 			require.Equal(t, []string{cMsg1, cMsg2}, field(t, o, "SourceMsgIDs"))
 		},
-		gap: "B7",
 	},
 	"ShortTerm.GetReflections": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -204,7 +201,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []string{cObs}, field(t, refl, "SourceObsIDs"))
 			require.Equal(t, cRefl0, field(t, refl, "SupersededByID"))
 		},
-		gap: "B7",
 	},
 
 	// Long-term memory
@@ -245,7 +241,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []string{cRel, "VISITED", cEnt2, "Zermatt"}, []string{rel.ID, rel.Type, rel.TargetID, rel.TargetName})
 			require.Equal(t, "out", field(t, rel, "Direction"))
 		},
-		gap: "B7",
 	},
 	"LongTerm.UpdateEntity": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -279,7 +274,6 @@ var contractCases = map[string]contractCase{
 			m := first[EntityMention](t, h.Mentions)
 			require.Equal(t, []string{cConv, cMsg1, cT1}, []string{m.ConversationID, m.MessageID, at(m.Timestamp)})
 		},
-		gap: "B7",
 	},
 	"LongTerm.MergeEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -296,7 +290,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, EntityGraphNode{ID: cEnt1, Name: "Alice", Type: "PERSON"}, first[EntityGraphNode](t, g.Nodes))
 			require.Equal(t, EntityGraphEdge{ID: cRel, Source: cEnt1, Target: cEnt2, Type: "VISITED"}, first[EntityGraphEdge](t, g.Edges))
 		},
-		gap: "B7",
 	},
 
 	// Reasoning memory

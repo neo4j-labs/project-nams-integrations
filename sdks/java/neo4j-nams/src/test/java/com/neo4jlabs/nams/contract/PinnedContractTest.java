@@ -47,7 +47,6 @@ import com.neo4jlabs.nams.reasoning.EntityProvenance;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCall;
-import com.neo4jlabs.nams.testsupport.Gap;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.time.Duration;
@@ -71,7 +70,6 @@ import org.junit.jupiter.params.provider.MethodSource;
  * One contract test per method that {@code contract/coverage.json} maps for Java: the method is called
  * through the REST transport against a local stub, the captured request must be the manifest's operation
  * and match the pinned spec, and the operation's fixture must match the spec and be mapped by the client.
- * A case with a gap runs through {@link Gap#expect}.
  */
 class PinnedContractTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -101,20 +99,13 @@ class PinnedContractTest {
     private static final Map<String, String> RETURNED_METADATA = Map.of("sourceApp", "docs");
 
     private record Case(
-            Function<MemoryClient, CompletableFuture<?>> call,
-            Consumer<Object> maps,
-            Consumer<JsonNode> sent,
-            String gap) {
+            Function<MemoryClient, CompletableFuture<?>> call, Consumer<Object> maps, Consumer<JsonNode> sent) {
         static Case of(Function<MemoryClient, CompletableFuture<?>> call, ThrowingConsumer<Object> maps) {
-            return new Case(call, maps, null, null);
+            return new Case(call, maps, null);
         }
 
         Case sent(Consumer<JsonNode> check) {
-            return new Case(call, maps, check, gap);
-        }
-
-        Case gap(String item) {
-            return new Case(call, maps, sent, item);
+            return new Case(call, maps, check);
         }
     }
 
@@ -212,18 +203,13 @@ class PinnedContractTest {
                     })),
             Map.entry(
                     "shortTerm().deleteConversation", Case.of(c -> c.shortTerm().deleteConversation(CONV), r -> {})),
-            Map.entry(
-                    "shortTerm().getContext",
-                    Case.of(c -> c.shortTerm().getContext(CONV), r -> {
-                                ConversationContext ctx = as(r, ConversationContext.class);
-                                assertThat(ctx.recentMessages().get(0).id()).isEqualTo(MSG2);
-                                assertThat(ctx.reflections().get(0).id()).isEqualTo(REFL);
-                                assertThat(component(ctx.reflections().get(0), "sourceObsIds"))
-                                        .isEqualTo(List.of(OBS));
-                                assertThat(component(ctx.observations().get(0), "sourceMsgIds"))
-                                        .isEqualTo(List.of(MSG1, MSG2));
-                            })
-                            .gap("B7")),
+            Map.entry("shortTerm().getContext", Case.of(c -> c.shortTerm().getContext(CONV), r -> {
+                ConversationContext ctx = as(r, ConversationContext.class);
+                assertThat(ctx.recentMessages().get(0).id()).isEqualTo(MSG2);
+                assertThat(ctx.reflections().get(0).id()).isEqualTo(REFL);
+                assertThat(component(ctx.reflections().get(0), "sourceObsIds")).isEqualTo(List.of(OBS));
+                assertThat(component(ctx.observations().get(0), "sourceMsgIds")).isEqualTo(List.of(MSG1, MSG2));
+            })),
             Map.entry(
                     "shortTerm().bulkAddMessages",
                     Case.of(
@@ -246,26 +232,17 @@ class PinnedContractTest {
                             .sent(body -> assertThat(
                                             (Object) JSON.convertValue(body.at("/messages/0/metadata"), Map.class))
                                     .isEqualTo(SENT_METADATA))),
-            Map.entry(
-                    "shortTerm().getObservations",
-                    Case.of(c -> c.shortTerm().getObservations(CONV, 10), r -> {
-                                List<Observation> list = listOf(r, Observation.class);
-                                assertThat(list.get(0).id()).isEqualTo(OBS);
-                                assertThat(component(list.get(0), "sourceMsgIds"))
-                                        .isEqualTo(List.of(MSG1, MSG2));
-                            })
-                            .gap("B7")),
-            Map.entry(
-                    "shortTerm().getReflections",
-                    Case.of(c -> c.shortTerm().getReflections(CONV), r -> {
-                                List<Reflection> list = listOf(r, Reflection.class);
-                                assertThat(list.get(0).id()).isEqualTo(REFL);
-                                assertThat(component(list.get(0), "sourceObsIds"))
-                                        .isEqualTo(List.of(OBS));
-                                assertThat(component(list.get(0), "supersededById"))
-                                        .isEqualTo(REFL0);
-                            })
-                            .gap("B7")),
+            Map.entry("shortTerm().getObservations", Case.of(c -> c.shortTerm().getObservations(CONV, 10), r -> {
+                List<Observation> list = listOf(r, Observation.class);
+                assertThat(list.get(0).id()).isEqualTo(OBS);
+                assertThat(component(list.get(0), "sourceMsgIds")).isEqualTo(List.of(MSG1, MSG2));
+            })),
+            Map.entry("shortTerm().getReflections", Case.of(c -> c.shortTerm().getReflections(CONV), r -> {
+                List<Reflection> list = listOf(r, Reflection.class);
+                assertThat(list.get(0).id()).isEqualTo(REFL);
+                assertThat(component(list.get(0), "sourceObsIds")).isEqualTo(List.of(OBS));
+                assertThat(component(list.get(0), "supersededById")).isEqualTo(REFL0);
+            })),
             Map.entry("deleteUserMemory", Case.of(c -> c.deleteUserMemory("alice"), r -> {
                 UserMemoryDeletion d = as(r, UserMemoryDeletion.class);
                 assertThat(d.userId()).isEqualTo("alice");
@@ -306,17 +283,14 @@ class PinnedContractTest {
                 assertThat(e)
                         .hasValueSatisfying(entity -> assertThat(entity.id()).isEqualTo(ENT1));
             })),
-            Map.entry(
-                    "longTerm().getEntity",
-                    Case.of(c -> c.longTerm().getEntity(ENT1), r -> {
-                                Entity e = as(r, Entity.class);
-                                assertThat(e.name()).isEqualTo("Alice");
-                                var rel = e.relationships().get(0);
-                                assertThat(List.of(rel.id(), rel.type(), rel.targetId(), rel.targetName()))
-                                        .containsExactly(REL.toString(), "VISITED", ENT2, "Zermatt");
-                                assertThat(component(rel, "direction")).isEqualTo("out");
-                            })
-                            .gap("B7")),
+            Map.entry("longTerm().getEntity", Case.of(c -> c.longTerm().getEntity(ENT1), r -> {
+                Entity e = as(r, Entity.class);
+                assertThat(e.name()).isEqualTo("Alice");
+                var rel = e.relationships().get(0);
+                assertThat(List.of(rel.id(), rel.type(), rel.targetId(), rel.targetName()))
+                        .containsExactly(REL.toString(), "VISITED", ENT2, "Zermatt");
+                assertThat(component(rel, "direction")).isEqualTo("out");
+            })),
             Map.entry("longTerm().getEntityHistory", Case.of(c -> c.longTerm().getEntityHistory(ENT1), r -> {
                 EntityHistory h = as(r, EntityHistory.class);
                 assertThat(h.entityId()).isEqualTo(ENT1);
@@ -539,12 +513,7 @@ class PinnedContractTest {
     @ParameterizedTest
     @MethodSource("methods")
     void contract(String method) throws Exception {
-        var c = CASES.get(method);
-        if (c.gap() != null) {
-            Gap.expect(c.gap(), () -> check(method, c));
-        } else {
-            check(method, c);
-        }
+        check(method, CASES.get(method));
     }
 
     private static void check(String method, Case c) throws Exception {

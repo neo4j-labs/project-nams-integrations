@@ -63,6 +63,7 @@ parse_observation <- function(data) {
     content = data$content,
     window_start = data$window_start,
     window_end = data$window_end,
+    source_msg_ids = data$source_msg_ids,
     created_at = data$created_at
   )
 }
@@ -74,6 +75,8 @@ parse_reflection <- function(data) {
     id = data$id,
     conversation_id = data$conversation_id,
     content = data$content,
+    source_obs_ids = data$source_obs_ids,
+    superseded_by_id = data$superseded_by_id,
     created_at = data$created_at
   )
 }

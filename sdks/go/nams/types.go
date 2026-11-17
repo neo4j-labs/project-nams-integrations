@@ -140,21 +140,28 @@ type SessionInfo struct {
 	UpdatedAt    *FlexTime `json:"updated_at,omitempty"`
 }
 
-// Observation is an auto-generated message-window summary.
+// Observation is an auto-generated message-window summary. The hosted
+// service sends no window: WindowStart and WindowEnd come only from the
+// bridge, and SourceMsgIDs only from the hosted service.
 type Observation struct {
 	ID             string    `json:"id"`
 	ConversationID string    `json:"conversation_id"`
 	Content        string    `json:"content"`
 	WindowStart    *FlexTime `json:"window_start,omitempty"`
 	WindowEnd      *FlexTime `json:"window_end,omitempty"`
+	SourceMsgIDs   []string  `json:"source_msg_ids,omitempty"`
 	CreatedAt      FlexTime  `json:"created_at"`
 }
 
 // Reflection is a higher-level insight derived from observations.
+// SourceObsIDs and SupersededByID come only from the hosted service;
+// SupersededByID is empty until another reflection replaces this one.
 type Reflection struct {
 	ID             string   `json:"id"`
 	ConversationID string   `json:"conversation_id"`
 	Content        string   `json:"content"`
+	SourceObsIDs   []string `json:"source_obs_ids,omitempty"`
+	SupersededByID string   `json:"superseded_by_id,omitempty"`
 	CreatedAt      FlexTime `json:"created_at"`
 }
 
@@ -168,8 +175,11 @@ type ConversationContext struct {
 
 // EntityRelationshipRef is a relationship returned alongside an entity.
 type EntityRelationshipRef struct {
-	ID         string         `json:"id"`
-	Type       string         `json:"type"`
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	// Direction is "out" for (entity)-[Type]->(target) and "in" for
+	// (target)-[Type]->(entity); Target* always name the other entity.
+	Direction  string         `json:"direction,omitempty"`
 	TargetID   string         `json:"target_id"`
 	TargetName string         `json:"target_name,omitempty"`
 	Properties map[string]any `json:"properties,omitempty"`

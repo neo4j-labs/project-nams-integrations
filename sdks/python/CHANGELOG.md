@@ -74,6 +74,14 @@ follows [Semantic Versioning](https://semver.org).
   the key `key_id`, revokes that key, and returns the new key with its
   plaintext.
 
+- **Where an observation or a reflection comes from, and a relationship's
+  direction, on REST.** `Observation.source_msg_ids` names the messages an
+  observation was made from, `Reflection.source_obs_ids` the observations a
+  reflection was made from, and `Reflection.superseded_by_id` the reflection
+  that replaced it. `EntityRelationshipRef.direction` is `"out"` or `"in"`.
+  The hosted service sends no window, so `Observation.window_start` and
+  `window_end` stay `None` on REST.
+
 ### Changed
 
 - **A REST failure's message gives the service's code and text.** It reads
@@ -104,3 +112,7 @@ follows [Semantic Versioning](https://semver.org).
   metadata value that is not a string as its JSON text (`step: 3` as `"3"`).
 - **REST `add_entity` sends only the fields that NAMS declares.** It sent the
   type a second time, as `entityType`.
+- **REST: response fields are read under the names that NAMS sends.**
+  `get_entity` relationships had an empty `type`, now read from
+  `relationshipType`, and `get_entity_history` mentions an empty `timestamp`,
+  now read from `createdAt`.

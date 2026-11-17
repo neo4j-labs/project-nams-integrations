@@ -50,6 +50,7 @@ class Observation:
     content: str
     window_start: str | None = None
     window_end: str | None = None
+    source_msg_ids: list[str] | None = None
     created_at: str = ""
 
 
@@ -58,6 +59,8 @@ class Reflection:
     id: str
     conversation_id: str
     content: str
+    source_obs_ids: list[str] | None = None
+    superseded_by_id: str | None = None
     created_at: str = ""
 
 
@@ -82,6 +85,7 @@ class EntityRelationshipRef:
     target_id: str
     target_name: str | None = None
     properties: dict[str, Any] | None = None
+    direction: str | None = None
 
 
 @dataclass

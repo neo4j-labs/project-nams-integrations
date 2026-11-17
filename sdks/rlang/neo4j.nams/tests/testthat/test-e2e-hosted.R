@@ -123,8 +123,20 @@ test_that("e2e: list includes freshly created", {
   conv <- new_conv(client, "list-probe")
   on.exit(cleanup(conv))
   listed <- client$short_term$list_conversations(limit = 200L)
-  ids <- vapply(listed, function(c) c$id, character(1))
+  ids <- vapply(listed$conversations, function(c) c$id, character(1))
   expect_true(conv$id %in% ids)
+})
+
+test_that("e2e: list_conversations pages with the cursor that NAMS returns", {
+  client <- new_e2e_client()
+  a <- new_conv(client, "page"); on.exit(cleanup(a))
+  b <- new_conv(client, "page"); on.exit(cleanup(b), add = TRUE)
+  first <- client$short_term$list_conversations(limit = 1L)
+  expect_length(first$conversations, 1)
+  expect_false(is.null(first$next_cursor))
+  second <- client$short_term$list_conversations(limit = 1L, cursor = first$next_cursor)
+  expect_length(second$conversations, 1)
+  expect_false(identical(first$conversations[[1]]$id, second$conversations[[1]]$id))
 })
 
 test_that("e2e: delete is idempotent", {
@@ -157,6 +169,17 @@ test_that("e2e: getConversation returns added messages", {
   got <- client$short_term$get_conversation(conv$id)
   seen <- vapply(got$messages, function(m) m$content, character(1))
   for (c in contents) expect_true(c %in% seen)
+  expect_false(got$truncated)
+})
+
+test_that("e2e: get_conversation reports a history cut off at its limit", {
+  client <- new_e2e_client()
+  conv <- new_conv(client)
+  on.exit(cleanup(conv))
+  for (c in c("one", "two", "three")) client$short_term$add_message(conv$id, "user", c)
+  got <- client$short_term$get_conversation(conv$id, limit = 2L)
+  expect_equal(vapply(got$messages, function(m) m$content, character(1)), c("two", "three"))
+  expect_true(got$truncated)
 })
 
 test_that("e2e: searchMessages returns array", {
@@ -302,12 +325,20 @@ test_that("e2e: addEntity returns id + fields", {
 test_that("e2e: listEntities returns list", {
   client <- new_e2e_client()
   ents <- client$long_term$list_entities(limit = 5L)
-  expect_true(is.list(ents))
+  expect_true(is.list(ents$entities))
+})
+
+test_that("e2e: list_entities reports a list cut off at its limit", {
+  client <- new_e2e_client()
+  e <- new_entity(client); on.exit(cleanup(e))
+  ents <- client$long_term$list_entities(limit = 1L)
+  expect_length(ents$entities, 1)
+  expect_true(ents$truncated)
 })
 
 test_that("e2e: listEntities with type filter", {
   client <- new_e2e_client()
-  ents <- client$long_term$list_entities(type = "person", limit = 5L)
+  ents <- client$long_term$list_entities(type = "person", limit = 5L)$entities
   expect_true(is.list(ents))
   # The filter is case-insensitive and extracted entities come back as "Person".
   for (e in ents) expect_equal(tolower(e$type), "person")
@@ -407,6 +438,14 @@ test_that("e2e: getEntityGraph returns nodes and edges", {
   expect_true(!is.null(graph$edges))
 })
 
+test_that("e2e: get_entity_graph reports a graph cut off at its limit", {
+  client <- new_e2e_client()
+  e <- new_entity(client); on.exit(cleanup(e))
+  graph <- client$long_term$get_entity_graph(limit = 1L)
+  expect_length(graph$nodes, 1)
+  expect_true(graph$truncated)
+})
+
 test_that("e2e: mergeEntities returns status (or skips)", {
   client <- new_e2e_client()
   a <- new_entity(client, name = paste0("MergeA-", random_hex(6))); on.exit(cleanup(a))
@@ -498,6 +537,29 @@ test_that("e2e: cypher count query", {
     }
   )
   expect_true("total" %in% result$columns)
+})
+
+test_that("e2e: cypher pages rows with offset, has_more and next_offset", {
+  client <- new_e2e_client()
+  cypher <- "UNWIND range(1, 1500) AS i RETURN i ORDER BY i"
+  first <- tryCatch(
+    client$query$cypher(cypher),
+    error = function(e) {
+      if (grepl("[Aa]uthentication|403", conditionMessage(e))) {
+        skip(paste("API key lacks Cypher scope:", conditionMessage(e)))
+      }
+      stop(e)
+    }
+  )
+  expect_length(first$rows, 1000)
+  expect_true(first$has_more)
+  expect_equal(first$next_offset, 1000L)
+  second <- client$query$cypher(cypher, offset = first$next_offset)
+  expect_length(second$rows, 500)
+  expect_equal(second$rows[[1]]$i, 1001L)
+  expect_equal(second$offset, 1000L)
+  expect_false(second$has_more)
+  expect_null(second$next_offset)
 })
 
 test_that("e2e: cypher parameterised query", {

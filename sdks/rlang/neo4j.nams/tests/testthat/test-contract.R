@@ -11,13 +11,16 @@ CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
 STEP <- cid(21); TOOL <- cid(22); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71)
 T1 <- "2026-08-26T09:15:30Z"
+CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
+NEXT_CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 
 # User data that the SDK sends, and that NAMS returns, with its keys as written.
 SENT_METADATA <- list(trip_id = "t-1")
 RETURNED_METADATA <- list(sourceApp = "docs")
 
-contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL) {
-  list(call = call, maps = maps, sent = sent, gap = gap)
+# `query` is the query that the first request must carry, beyond the spec.
+contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NULL) {
+  list(call = call, maps = maps, sent = sent, gap = gap, query = query)
 }
 
 cases <- list(
@@ -30,12 +33,14 @@ cases <- list(
     },
     sent = function(body) expect_equal(body$metadata, SENT_METADATA)),
   "short_term$get_conversation" = contract_case(
-    function(c) c$short_term$get_conversation(CONV),
+    function(c) c$short_term$get_conversation(CONV, limit = 2L),
     maps = function(conv) {
       expect_equal(vapply(conv$messages, `[[`, "", "id"), c(MSG1, MSG2))
       expect_equal(conv$messages[[1]]$timestamp, T1)
       expect_equal(conv$messages[[1]]$metadata, RETURNED_METADATA)
-    }),
+      expect_true(conv$truncated)
+    },
+    query = list(limit = "2")),
   "short_term$search_messages" = contract_case(
     function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L),
     maps = function(messages) {
@@ -50,11 +55,14 @@ cases <- list(
     },
     sent = function(body) expect_equal(body$metadata, SENT_METADATA)),
   "short_term$list_conversations" = contract_case(
-    function(c) c$short_term$list_conversations(limit = 25L),
-    maps = function(convs) {
+    function(c) c$short_term$list_conversations(limit = 1L, cursor = CURSOR),
+    maps = function(page) {
+      convs <- page$conversations
       expect_equal(convs[[1]][c("id", "user_id", "title")], list(id = CONV, user_id = "alice", title = "Trip to Zermatt"))
       expect_equal(convs[[1]]$metadata, RETURNED_METADATA)
-    }),
+      expect_equal(page$next_cursor, NEXT_CURSOR)
+    },
+    query = list(limit = "1", cursor = CURSOR)),
   "short_term$get_conversation_metadata" = contract_case(
     function(c) c$short_term$get_conversation_metadata(CONV),
     maps = function(conv) {
@@ -112,11 +120,13 @@ cases <- list(
                    list(id = ENT1, name = "Alice", type = "PERSON", confidence = 0.9))
     }),
   "long_term$list_entities" = contract_case(
-    function(c) c$long_term$list_entities(type = "PERSON", limit = 10L),
-    maps = function(es) {
-      expect_equal(es[[1]][c("id", "name", "created_at", "source_stage")],
+    function(c) c$long_term$list_entities(type = "PERSON", limit = 1L),
+    maps = function(list) {
+      expect_equal(list$entities[[1]][c("id", "name", "created_at", "source_stage")],
                    list(id = ENT1, name = "Alice", created_at = T1, source_stage = "extraction"))
-    }),
+      expect_true(list$truncated)
+    },
+    query = list(type = "PERSON", limit = "1")),
   "long_term$get_entity" = contract_case(
     function(c) c$long_term$get_entity(ENT1),
     maps = function(e) {
@@ -144,12 +154,14 @@ cases <- list(
     function(c) c$long_term$merge_entities(ENT2, ENT1),
     maps = function(r) expect_equal(r, list(source_id = ENT2, target_id = ENT1, status = "merged"))),
   "long_term$get_entity_graph" = contract_case(
-    function(c) c$long_term$get_entity_graph(),
+    function(c) c$long_term$get_entity_graph(limit = 2L),
     maps = function(g) {
       expect_equal(g$nodes[[1]][c("id", "name")], list(id = ENT1, name = "Alice"))
       expect_equal(g$edges[[1]][c("id", "source_id", "target_id", "type")],
                    list(id = REL, source_id = ENT1, target_id = ENT2, type = "VISITED"))
-    }),
+      expect_true(g$truncated)
+    },
+    query = list(limit = "2")),
 
   # Reasoning memory
   "reasoning$record_step" = contract_case(
@@ -195,13 +207,17 @@ cases <- list(
 
   # Query console
   "query$cypher" = contract_case(
-    function(c) c$query$cypher("MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName",
-                               params = list(user_id = "alice")),
+    function(c) c$query$cypher("MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName ORDER BY entityName",
+                               params = list(user_id = "alice"), offset = 1000L),
     maps = function(r) {
       expect_equal(r$columns, list("entityName"))
       expect_equal(r$rows[[1]], list(entityName = "Alice"))
+      expect_equal(r[c("offset", "has_more", "next_offset")], list(offset = 1000L, has_more = TRUE, next_offset = 1001L))
     },
-    sent = function(body) expect_equal(body$params, list(user_id = "alice"))),
+    sent = function(body) {
+      expect_equal(body$params, list(user_id = "alice"))
+      expect_equal(body$offset, 1000L)
+    }),
 
   # Auth
   "auth$list_api_keys" = contract_case(
@@ -257,6 +273,7 @@ check_contract <- function(method, case) {
     expect_equal(contract_validate_request(req), character(0), info = paste(req$method, req$path))
   }
   if (!is.null(case$sent)) case$sent(jsonlite::fromJSON(first$body, simplifyVector = FALSE))
+  if (!is.null(case$query)) expect_equal(first$query, case$query)
 
   fixture <- contract_fixture(operation)
   expect_equal(contract_validate_response(operation, fixture$status, fixture$body), character(0))
@@ -276,3 +293,28 @@ for (method in sort(names(cases))) {
     }
   })
 }
+
+rest_client <- function() {
+  contract_reset(stub)
+  MemoryClient$new(endpoint = stub$url("/v1"), api_key = "nams_contract-test", transport_mode = "rest")
+}
+
+test_that("get_conversation without a limit is not truncated below NAMS's default of 50", {
+  conv <- rest_client()$short_term$get_conversation(CONV)
+  expect_equal(contract_captured(stub)[[1]]$query, list())
+  expect_false(conv$truncated)
+})
+
+test_that("get_entity_graph without a limit is not truncated below NAMS's default of 250", {
+  graph <- rest_client()$long_term$get_entity_graph()
+  expect_equal(contract_captured(stub)[[1]]$query, list())
+  expect_false(graph$truncated)
+})
+
+test_that("list_conversations without a limit reads one page", {
+  page <- rest_client()$short_term$list_conversations()
+  requests <- contract_captured(stub)
+  expect_length(requests, 1)
+  expect_equal(requests[[1]]$query, list())
+  expect_length(page$conversations, 1)
+})

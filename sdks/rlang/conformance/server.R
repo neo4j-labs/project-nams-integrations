@@ -305,7 +305,7 @@ pr$handle("POST", "/create_conversation", function(req, res) {
 
 pr$handle("POST", "/list_conversations", function(req, res) {
   body <- req$body
-  client$short_term$list_conversations(limit = i(body, "limit"))
+  client$short_term$list_conversations(limit = i(body, "limit"))$conversations
 })
 
 pr$handle("POST", "/get_conversation_metadata", function(req, res) {
@@ -348,7 +348,7 @@ pr$handle("POST", "/list_entities", function(req, res) {
   client$long_term$list_entities(
     type = opt_str(body, "type"),
     limit = i(body, "limit")
-  )
+  )$entities
 })
 
 pr$handle("POST", "/get_entity", function(req, res) {

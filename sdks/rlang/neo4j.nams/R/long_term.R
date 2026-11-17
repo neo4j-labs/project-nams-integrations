@@ -93,13 +93,15 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
 
     # ---- Volume 5 / hosted-native ----------------------------------------
 
+    # Entities, most recently updated first. NAMS returns at most limit of them
+    # (50 by default, 200 at most) and has no cursor; truncated tells that there
+    # may be more.
     list_entities = function(type = NULL, limit = NULL) {
       result <- private$transport$request("list_entities", list(
         type = type,
         limit = if (!is.null(limit)) as.integer(limit) else NULL
       ))
-      if (is.null(result)) return(list())
-      lapply(result, parse_entity)
+      parse_entity_list(result)
     },
 
     get_entity = function(entity_id) {
@@ -162,11 +164,15 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       )
     },
 
-    get_entity_graph = function() {
-      result <- private$transport$request("get_entity_graph")
+    # NAMS returns at most limit nodes (250 by default, 1000 at most);
+    # truncated tells that the graph may have more.
+    get_entity_graph = function(limit = NULL) {
+      params <- if (is.null(limit)) NULL else list(limit = as.integer(limit))
+      result <- private$transport$request("get_entity_graph", params)
       list(
         nodes = if (is.null(result$nodes)) list() else result$nodes,
-        edges = if (is.null(result$edges)) list() else result$edges
+        edges = if (is.null(result$edges)) list() else result$edges,
+        truncated = result$truncated
       )
     }
   ),

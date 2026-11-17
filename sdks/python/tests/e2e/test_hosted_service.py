@@ -637,6 +637,11 @@ class TestAuthApiKeys:
             pytest.skip(f"API key lacks auth scope: {e}")
         assert isinstance(keys, list)
 
+    async def test_refresh_access_token_refuses_an_unknown_token(self, client: MemoryClient):
+        with pytest.raises(AuthenticationError) as refused:
+            await client.auth.refresh_access_token("nams_obviously_not_a_refresh_token")
+        assert refused.value.status_code == 401
+
 
 # ===========================================================================
 # 10. Cross-feature workflows

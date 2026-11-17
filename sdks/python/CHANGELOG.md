@@ -17,6 +17,9 @@ follows [Semantic Versioning](https://semver.org).
   and message metadata, Cypher parameters, and tool-call arguments and result
   are sent as written, and metadata and Cypher rows come back as stored.
   Cypher stats come back as NAMS sends them.
+- **`AccessTokenPair.expires_in` is `int | None`.** NAMS sends no lifetime
+  with a refreshed token, so `refresh_access_token` returns `None` for it on
+  REST, where it returned `0`. The bridge transport still fills it.
 
 ### Added
 
@@ -49,3 +52,11 @@ follows [Semantic Versioning](https://semver.org).
   `<method> failed: HTTP <status>: <code>: <text>`, leaving out the code and
   text when the body has neither, a 401 or 403 included. `connect()` and the
   bridge transport keep their messages.
+
+### Fixed
+
+- **REST: `auth.refresh_access_token` works.** It sent the refresh token as
+  `refreshToken`, which NAMS refuses with a 400, and read the access token
+  from `access_token`, where NAMS sends `token`. A refresh token that NAMS
+  refuses, such as one from an MCP OAuth grant, raises
+  `AuthenticationError`.

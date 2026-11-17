@@ -344,8 +344,9 @@ CASES: dict[str, Case] = {
             t,
             access_token="contract-access-token",
             refresh_token="contract-refresh-token",
+            expires_in=None,
         ),
-        gap="B5",
+        sent=lambda body: _equals(body, {"refresh_token": "contract-refresh"}),
     ),
 }
 

@@ -212,7 +212,7 @@ final class RestCalls {
                 && service.code()
                         .filter(REFUSALS.getOrDefault(service.statusCode(), Set.of())::contains)
                         .isPresent()) {
-            var wait = service.retryAfter().get();
+            var wait = service.retryAfter().orElseThrow();
             return wait.compareTo(maxRetryWait) <= 0 ? wait : null;
         }
         return null;

@@ -8,6 +8,7 @@ import java.nio.file.Path;
 
 public final class ArchitectureClasses {
     public static final JavaClasses MAIN = importCodeSource(MemoryClient.class);
+    public static final JavaClasses TESTS = importCodeSource(ArchitectureClasses.class);
 
     private ArchitectureClasses() {}
 

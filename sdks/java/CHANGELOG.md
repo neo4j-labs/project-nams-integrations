@@ -29,6 +29,15 @@ follows [Semantic Versioning](https://semver.org).
   as GET, POST and DELETE.
 - **`Entity` has a `resolution` component**, so its canonical constructor
   takes seven arguments. The six- and four-argument constructors remain.
+- **API keys follow the NAMS key model.** `NewApiKey` is a label, an
+  `ApiKeyCategory`, `WORKSPACE` or `ADMIN`, a workspace ID and
+  `allowProvision`, and no scopes: NAMS sets a key's scopes from its
+  category. A workspace key needs a workspace ID; NAMS refuses a workspace ID
+  and `allowProvision` for an admin key. `listApiKeys()` and
+  `revealApiKey(keyId)` no longer take a workspace ID. `ApiKey` gains
+  `category` and `revokedAt`. The key operations fail with
+  `NotSupportedException` on the bridge transport, before any request: the
+  TCK bridge protocol has no API-key methods.
 
 ### Added
 
@@ -68,6 +77,9 @@ follows [Semantic Versioning](https://semver.org).
   `addEntity` returns, read with `getEntity`, carries an `EntityResolution`
   (`outcome` `merged`, `mergedInto`, `confidence`). It is empty after any
   other answer, and on the bridge transport.
+- **`auth().rotateApiKey(keyId)`** mints a key with the label and scopes of
+  the key `keyId`, revokes that key, and returns the new key with its
+  plaintext.
 
 ### Changed
 

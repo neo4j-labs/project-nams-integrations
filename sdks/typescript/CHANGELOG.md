@@ -54,6 +54,17 @@ appear in minor versions with a callout in this file.
   was lowercased. A merge confidence that is not a number from 0 to 1 rejects
   with `ValidationError`. `resolution` is absent after any other answer, and
   on the bridge transport. _Code:_ `long-term/index.ts`, `types.ts`.
+- **API keys follow the NAMS key model.** `createApiKey` takes a required
+  `category`, `"workspace"` or `"admin"`, an optional `workspaceId`, which a
+  workspace key needs and an admin key must not have, and an optional
+  `allowProvision`. It no longer takes `scopes`: NAMS sets a key's scopes
+  from its category. `listApiKeys()` and `revealApiKey(keyId)` no longer take
+  a workspace ID, which NAMS has no parameter for: the list holds the
+  caller's keys of every workspace. On REST, `scopes` is read from the
+  comma-separated string that NAMS sends. `ApiKey` gains `category` and
+  `revokedAt`, and its `workspaceId` and `createdAt` are optional. The key
+  methods fail with `NotSupportedError` on the bridge transport, before any
+  request: the TCK bridge protocol has no API-key methods.
 
 ### Added
 

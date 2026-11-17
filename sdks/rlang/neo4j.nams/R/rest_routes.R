@@ -87,6 +87,36 @@ rest_list_of <- function(key, fields) {
 
 # ---- Results -------------------------------------------------------------------
 
+rest_api_key_fields <- list(
+  id = "id",
+  label = "label",
+  category = "category",
+  scopes = "scopes",
+  workspace_id = "workspaceId",
+  created_at = "createdAt",
+  expires_at = "expiresAt",
+  revoked_at = "revokedAt",
+  key = "key"
+)
+
+# Reads a NAMS API key, whose scopes NAMS sends as one comma-separated string.
+rest_api_key <- function(raw, params) {
+  if (!rest_is_object(raw)) return(raw)
+  key <- rest_read(raw, rest_api_key_fields)
+  if (is.character(key$scopes)) {
+    scopes <- trimws(strsplit(key$scopes, ",", fixed = TRUE)[[1]])
+    key$scopes <- as.list(scopes[nzchar(scopes)])
+  }
+  key
+}
+
+# Reads the keys of a NAMS key list.
+rest_api_key_list <- function(raw, params) {
+  items <- if (rest_is_object(raw)) raw[["keys"]] else NULL
+  if (!is.list(items)) return(list())
+  lapply(items, rest_api_key, params = params)
+}
+
 rest_message <- list(
   id = "id",
   conversation_id = "conversationId",
@@ -373,32 +403,19 @@ rest_routes <- list(
     result = rest_object(list(columns = "columns", rows = "rows", stats = "stats"))),
 
   # Auth: each key is returned as NAMS sends it.
-  list_api_keys = rest_route("GET", "/auth/api-keys",
-    query = list(workspace_id = "workspace_id"),
-    result = rest_list_of("keys", list(
-      id = "id",
-      label = "label",
-      scopes = "scopes",
-      workspace_id = "workspaceId",
-      created_at = "createdAt",
-      expires_at = "expiresAt",
-      revoked_at = "revokedAt"
-    ))),
+  list_api_keys = rest_route("GET", "/auth/api-keys", result = rest_api_key_list),
   create_api_key = rest_route("POST", "/auth/api-keys",
-    body = list(label = "label", scopes = "scopes", workspace_id = "workspaceId"),
-    result = rest_object(list(
-      id = "id",
-      key = "key",
-      label = "label",
-      category = "category",
-      workspace_id = "workspaceId"
-    ))),
+    body = list(label = "label", category = "category", workspace_id = "workspaceId",
+      allow_provision = "allowProvision"),
+    result = rest_api_key),
   revoke_api_key = rest_route("DELETE", "/auth/api-keys/{id}",
     path_params = list(key_id = "id")),
+  rotate_api_key = rest_route("POST", "/auth/api-keys/{id}/rotate",
+    path_params = list(key_id = "id"),
+    result = rest_api_key),
   reveal_api_key = rest_route("GET", "/auth/api-keys/{id}/reveal",
     path_params = list(key_id = "id"),
-    query = list(workspace_id = "workspace_id"),
-    result = rest_object(list(id = "id", key = "key"))),
+    result = rest_api_key),
   refresh_access_token = rest_route("POST", "/auth/refresh",
     body = list(refresh_token = "refresh_token"),
     result = rest_object(list(access_token = "token", refresh_token = "refresh_token")))

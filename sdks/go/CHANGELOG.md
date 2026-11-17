@@ -71,6 +71,17 @@ follows [Semantic Versioning](https://semver.org).
   `Message.Metadata` and `Conversation.Metadata` take it, and a map literal
   of strings converts to it. A value that is not a string read back, which
   only the TCK reference bridge sends, is its JSON text (`0.87` as `"0.87"`).
+- **API keys follow the NAMS key model.** `CreateAPIKeyInput` has a
+  `Category`, `APIKeyCategoryWorkspace` or `APIKeyCategoryAdmin`, and an
+  `AllowProvision` field, and no `Scopes`: NAMS sets a key's scopes from its
+  category. A workspace key needs `WorkspaceID`; NAMS refuses `WorkspaceID`
+  and `AllowProvision` for an admin key. `ListAPIKeys(ctx)` and
+  `RevealAPIKey(ctx, keyID)` no longer take a workspace ID, which NAMS has no
+  parameter for: the list holds the caller's keys of every workspace. On
+  REST, `Scopes` is read from the comma-separated string that NAMS sends.
+  `APIKey` gains `Category` and `RevokedAt`. The key methods return a
+  `*NotSupportedError` on the bridge transport, before any request: the TCK
+  bridge protocol has no API-key methods.
 
 ### Added
 
@@ -103,6 +114,9 @@ follows [Semantic Versioning](https://semver.org).
   `Confidence`) set; when that entity is gone, the name and type sent under its
   id. It returned an entity with only an id before. `Resolution` is nil after
   any other answer, and on the bridge transport.
+- **`Auth.RotateAPIKey(ctx, keyID)`** mints a key with the label and scopes
+  of the key `keyID`, revokes that key, and returns the new key with its
+  plaintext.
 
 ### Changed
 

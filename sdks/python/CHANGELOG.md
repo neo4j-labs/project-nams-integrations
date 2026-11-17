@@ -27,6 +27,18 @@ follows [Semantic Versioning](https://semver.org).
   does one in a message dict passed to `bulk_add_messages`. A value that is
   not a string read back, which only the TCK reference bridge sends, is its
   JSON text (`0.87` as `"0.87"`).
+- **API keys follow the NAMS key model.** `auth.create_api_key(label,
+  category, *, workspace_id=None, allow_provision=None)` takes a required
+  `category`, `"workspace"` or `"admin"` (`ApiKeyCategory`); a workspace key
+  needs `workspace_id`, and NAMS refuses `workspace_id` and `allow_provision`
+  for an admin key. It no longer takes `scopes`: NAMS sets a key's scopes
+  from its category. `list_api_keys()` and `reveal_api_key(key_id)` no longer
+  take a workspace ID, which NAMS has no parameter for: the list holds the
+  caller's keys of every workspace. On REST, `scopes` is read from the
+  comma-separated string that NAMS sends. `ApiKey` gains `category` and
+  `revoked_at`, and its `workspace_id` and `created_at` default to `None`.
+  The key methods raise `NotSupportedError` on the bridge transport, before
+  any request: the TCK bridge protocol has no API-key methods.
 
 ### Added
 
@@ -58,6 +70,9 @@ follows [Semantic Versioning](https://semver.org).
   `merged_into`, `confidence`) set; when that entity is gone, the name and type
   sent under its id. It returned an entity with only an id before.
   `resolution` is `None` after any other answer, and on the bridge transport.
+- **`auth.rotate_api_key(key_id)`** mints a key with the label and scopes of
+  the key `key_id`, revokes that key, and returns the new key with its
+  plaintext.
 
 ### Changed
 

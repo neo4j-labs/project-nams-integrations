@@ -653,24 +653,14 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     // ====================================================================
-    // 9. Auth API (skipped on 403)
+    // 9. Auth API
     // ====================================================================
 
     [SkippableFact]
-    public async Task ListApiKeys_ReturnsArrayOrSkips()
+    public async Task ApiKeyMethods_RefuseAWorkspaceKey()
     {
-        var conv = await NewConvAsync();
-        var meta = await Client.ShortTerm.GetConversationMetadataAsync(conv.Id);
-        Skip.If(string.IsNullOrEmpty(meta.WorkspaceId), "workspace_id not exposed by service");
-        try
-        {
-            var keys = await Client.Auth.ListApiKeysAsync(meta.WorkspaceId!);
-            Assert.NotNull(keys);
-        }
-        catch (AuthenticationException e)
-        {
-            throw new SkipException($"API key lacks auth scope: {e.Message}");
-        }
+        await Assert.ThrowsAsync<ForbiddenException>(() => Client.Auth.ListApiKeysAsync());
+        await Assert.ThrowsAsync<ForbiddenException>(() => Client.Auth.RotateApiKeyAsync(Guid.NewGuid().ToString()));
     }
 
     [SkippableFact]

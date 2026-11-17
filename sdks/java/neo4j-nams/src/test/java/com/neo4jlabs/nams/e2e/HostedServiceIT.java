@@ -25,6 +25,7 @@ import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.exception.AuthenticationException;
+import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
@@ -279,6 +280,16 @@ class HostedServiceIT {
                 .containsExactly("n");
 
         await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void refusesTheKeyOperationsToAWorkspaceKey() {
+        var client = client();
+
+        assertThatThrownBy(() -> await(client.auth().listApiKeys())).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(
+                        () -> await(client.auth().rotateApiKey(UUID.randomUUID().toString())))
+                .isInstanceOf(ForbiddenException.class);
     }
 
     @Test

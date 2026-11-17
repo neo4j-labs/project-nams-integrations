@@ -6,6 +6,7 @@ import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.auth.AccessTokenPair;
 import com.neo4jlabs.nams.auth.ApiKey;
+import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.AuthClient;
 import com.neo4jlabs.nams.auth.NewApiKey;
 import java.util.Arrays;
@@ -23,7 +24,7 @@ final class RestAuthClient implements AuthClient {
     }
 
     @Override
-    public CompletableFuture<List<ApiKey>> listApiKeys(String workspaceId) {
+    public CompletableFuture<List<ApiKey>> listApiKeys() {
         return rest.get(
                 "listApiKeys",
                 "/auth/api-keys",
@@ -40,7 +41,11 @@ final class RestAuthClient implements AuthClient {
                 "createApiKey",
                 "/auth/api-keys",
                 Map.of(),
-                new CreateKeyRequest(key.label(), key.workspaceId()),
+                new CreateKeyRequest(
+                        key.label(),
+                        key.category().wireValue(),
+                        key.workspaceId(),
+                        key.allowProvision() ? Boolean.TRUE : null),
                 KeyResponse.class,
                 KeyResponse::apiKey);
     }
@@ -51,7 +56,17 @@ final class RestAuthClient implements AuthClient {
     }
 
     @Override
-    public CompletableFuture<ApiKey> revealApiKey(String keyId, String workspaceId) {
+    public CompletableFuture<ApiKey> rotateApiKey(String keyId) {
+        return rest.postWithoutBody(
+                "rotateApiKey",
+                "/auth/api-keys/{keyId}/rotate",
+                Map.of("keyId", keyId),
+                KeyResponse.class,
+                KeyResponse::apiKey);
+    }
+
+    @Override
+    public CompletableFuture<ApiKey> revealApiKey(String keyId) {
         return rest.get(
                 "revealApiKey",
                 "/auth/api-keys/{keyId}/reveal",
@@ -72,7 +87,7 @@ final class RestAuthClient implements AuthClient {
                 response -> new AccessTokenPair(response.token(), response.refreshToken(), null));
     }
 
-    private record CreateKeyRequest(String label, String workspaceId) {}
+    private record CreateKeyRequest(String label, String category, String workspaceId, Boolean allowProvision) {}
 
     private record RefreshRequest(
             @JsonProperty("refresh_token") String refreshToken) {}
@@ -86,10 +101,12 @@ final class RestAuthClient implements AuthClient {
     private record KeyResponse(
             String id,
             String label,
+            String category,
             String scopes,
             String workspaceId,
             String createdAt,
             String expiresAt,
+            String revokedAt,
             String key) {
         ApiKey apiKey() {
             var scopeList = scopes == null
@@ -98,7 +115,16 @@ final class RestAuthClient implements AuthClient {
                             .map(String::trim)
                             .filter(scope -> !scope.isEmpty())
                             .toList();
-            return new ApiKey(id, label, scopeList, workspaceId, instant(createdAt), instant(expiresAt), key);
+            return new ApiKey(
+                    id,
+                    label,
+                    ApiKeyCategory.fromWireValue(category),
+                    scopeList,
+                    workspaceId,
+                    instant(createdAt),
+                    instant(expiresAt),
+                    instant(revokedAt),
+                    key);
         }
     }
 }

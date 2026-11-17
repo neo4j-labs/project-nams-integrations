@@ -835,23 +835,18 @@ func TestE2ECypher(t *testing.T) {
 }
 
 // ===========================================================================
-// 10. Auth API (skipped on 403)
+// 10. Auth API
 // ===========================================================================
 
-func TestE2EListApiKeys(t *testing.T) {
+func TestE2EAPIKeyMethodsRefuseAWorkspaceKey(t *testing.T) {
 	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	meta, err := c.ShortTerm.GetConversationMetadata(context.Background(), conv.ID)
-	require.NoError(t, err)
-	if meta.WorkspaceID == "" {
-		t.Skip("workspace_id not exposed by service")
-	}
+	ctx := context.Background()
 
-	keys, err := c.Auth.ListAPIKeys(context.Background(), meta.WorkspaceID)
+	_, err := c.Auth.ListAPIKeys(ctx)
+	require.ErrorIs(t, err, nams.ErrForbidden)
 
-	skipIfRefused(t, err, "auth")
-	require.NoError(t, err)
-	assert.NotNil(t, keys)
+	_, err = c.Auth.RotateAPIKey(ctx, "00000000-0000-4000-8000-000000000000")
+	require.ErrorIs(t, err, nams.ErrForbidden)
 }
 
 func TestE2ERefreshAccessTokenRefusesAnUnknownToken(t *testing.T) {

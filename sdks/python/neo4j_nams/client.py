@@ -13,6 +13,7 @@ from .types import (
     AgentStep,
     AgentStepExplanation,
     ApiKey,
+    ApiKeyCategory,
     BulkMessageInput,
     Conversation,
     ConversationContext,
@@ -545,17 +546,33 @@ class _Auth:
     def __init__(self, transport: Transport):
         self._t = transport
 
-    async def list_api_keys(self, workspace_id: str) -> list[ApiKey]:
-        d = await self._t.request("list_api_keys", {"workspace_id": workspace_id})
+    async def list_api_keys(self) -> list[ApiKey]:
+        """The caller's API keys, of every workspace, without their plaintext."""
+        d = await self._t.request("list_api_keys", {})
         return [P.parse_api_key(x) for x in d or []]
 
-    async def create_api_key(self, *, label: str, scopes: list[str], workspace_id: str) -> ApiKey:
+    async def create_api_key(
+        self,
+        label: str,
+        category: ApiKeyCategory,
+        *,
+        workspace_id: str | None = None,
+        allow_provision: bool | None = None,
+    ) -> ApiKey:
+        """Create an API key; NAMS sets its scopes from ``category``.
+
+        A workspace key needs ``workspace_id``; NAMS refuses ``workspace_id``
+        and ``allow_provision`` for an admin key. ``allow_provision`` lets a
+        workspace key provision its workspace's managed database. The
+        plaintext is returned only here.
+        """
         d = await self._t.request(
             "create_api_key",
             {
                 "label": label,
-                "scopes": scopes,
+                "category": category,
                 "workspace_id": workspace_id,
+                "allow_provision": allow_provision,
             },
         )
         return P.parse_api_key(d or {})
@@ -563,14 +580,13 @@ class _Auth:
     async def revoke_api_key(self, key_id: str) -> None:
         await self._t.request("revoke_api_key", {"key_id": key_id})
 
-    async def reveal_api_key(self, key_id: str, *, workspace_id: str) -> ApiKey:
-        d = await self._t.request(
-            "reveal_api_key",
-            {
-                "key_id": key_id,
-                "workspace_id": workspace_id,
-            },
-        )
+    async def rotate_api_key(self, key_id: str) -> ApiKey:
+        """Mint a replacement with the key's label and scopes, and revoke the key."""
+        d = await self._t.request("rotate_api_key", {"key_id": key_id})
+        return P.parse_api_key(d or {})
+
+    async def reveal_api_key(self, key_id: str) -> ApiKey:
+        d = await self._t.request("reveal_api_key", {"key_id": key_id})
         return P.parse_api_key(d or {})
 
     async def refresh_access_token(self, refresh_token: str) -> AccessTokenPair:

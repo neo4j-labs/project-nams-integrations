@@ -325,10 +325,12 @@ def parse_api_key(d: dict[str, Any]) -> ApiKey:
     return ApiKey(
         id=d["id"],
         label=d.get("label", ""),
-        workspace_id=d.get("workspace_id", ""),
-        created_at=d.get("created_at", ""),
+        workspace_id=d.get("workspace_id"),
+        created_at=d.get("created_at"),
         scopes=list(d.get("scopes") or []),
         expires_at=d.get("expires_at"),
+        category=d.get("category"),
+        revoked_at=d.get("revoked_at"),
         key=d.get("key"),
     )
 

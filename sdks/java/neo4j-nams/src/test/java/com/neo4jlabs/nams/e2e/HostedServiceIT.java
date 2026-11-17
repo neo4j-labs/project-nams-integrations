@@ -13,6 +13,7 @@ import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.e2e.assertions.ConversationAssert;
 import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
@@ -285,6 +286,15 @@ class HostedServiceIT {
                                 .containsExactly("n");
 
                 await(client.shortTerm().deleteConversation(conversation.id()));
+        }
+
+        @Test
+        void refusesTheKeyOperationsToAWorkspaceKey() {
+                var client = client();
+
+                assertThatThrownBy(() -> await(client.auth().listApiKeys())).isInstanceOf(ForbiddenException.class);
+                assertThatThrownBy(() -> await(client.auth().rotateApiKey(UUID.randomUUID().toString())))
+                                .isInstanceOf(ForbiddenException.class);
         }
 
         private static MemoryClient client() {

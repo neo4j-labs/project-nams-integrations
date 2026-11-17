@@ -27,6 +27,15 @@ follows [Semantic Versioning](https://semver.org).
   JDK `HttpClient` through `jdkHttpClient(...)` or a Spring client.
 - **A custom `HttpTransport` receives PUT**, with a `ByteArrayBody`, as well
   as GET, POST and DELETE.
+- **API keys follow the NAMS key model.** `NewApiKey` is a label, an
+  `ApiKeyCategory`, `WORKSPACE` or `ADMIN`, a workspace ID and
+  `allowProvision`, and no scopes: NAMS sets a key's scopes from its
+  category. A workspace key needs a workspace ID; NAMS refuses a workspace ID
+  and `allowProvision` for an admin key. `listApiKeys()` and
+  `revealApiKey(keyId)` no longer take a workspace ID. `ApiKey` gains
+  `category` and `revokedAt`. The key operations fail with
+  `NotSupportedException` on the bridge transport, before any request: the
+  TCK bridge protocol has no API-key methods.
 
 ### Added
 
@@ -61,6 +70,9 @@ follows [Semantic Versioning](https://semver.org).
 - **The `maxRetries` and `maxRetryWait` configuration options.** `maxRetries`
   (default 2) bounds the retries above. Cancelling an operation's future stops
   further attempts.
+- **`auth().rotateApiKey(keyId)`** mints a key with the label and scopes of
+  the key `keyId`, revokes that key, and returns the new key with its
+  plaintext.
 
 ### Changed
 

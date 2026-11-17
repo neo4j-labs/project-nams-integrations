@@ -8,6 +8,7 @@ import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.auth.AccessTokenPair;
 import com.neo4jlabs.nams.auth.ApiKey;
+import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
@@ -369,22 +370,32 @@ class PinnedContractTest {
 
             // Auth
             Map.entry("auth().listApiKeys", Case.of(
-                    c -> c.auth().listApiKeys(WS),
+                    c -> c.auth().listApiKeys(),
                     r -> {
                         List<ApiKey> keys = as(r);
                         assertThat(List.of(keys.get(0).id(), keys.get(0).label(), keys.get(0).workspaceId())).containsExactly(KEY, "ci", WS);
                         assertThat(keys.get(0).scopes()).containsExactly("memory:read", "memory:write");
+                        assertThat(keys.get(0).createdAt()).isEqualTo(T1);
+                        assertThat(keys.get(0).expiresAt()).isEqualTo(Instant.parse("2026-11-24T09:15:30Z"));
                     })),
             Map.entry("auth().createApiKey", Case.of(
-                    c -> c.auth().createApiKey(new NewApiKey("ci", List.of(), WS)),
+                    c -> c.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.WORKSPACE, WS, true)),
                     r -> {
                         ApiKey k = as(r);
                         assertThat(List.of(k.id(), k.key(), k.label(), k.workspaceId())).containsExactly(KEY, "nams_contract-created", "ci", WS);
-                    })),
+                        assertThat(k.category()).isEqualTo(ApiKeyCategory.WORKSPACE);
+                    }).sent(body -> assertThat(JSON.convertValue(body, Map.class)).isEqualTo(
+                            Map.of("label", "ci", "category", "workspace", "workspaceId", WS, "allowProvision", true)))),
             Map.entry("auth().revokeApiKey", Case.of(
                     c -> c.auth().revokeApiKey(KEY), r -> { })),
+            Map.entry("auth().rotateApiKey", Case.of(
+                    c -> c.auth().rotateApiKey(KEY),
+                    r -> {
+                        ApiKey k = as(r);
+                        assertThat(List.of(k.id(), k.key(), k.label())).containsExactly(KEY, "nams_contract-rotated", "ci");
+                    })),
             Map.entry("auth().revealApiKey", Case.of(
-                    c -> c.auth().revealApiKey(KEY, WS),
+                    c -> c.auth().revealApiKey(KEY),
                     r -> {
                         ApiKey k = as(r);
                         assertThat(List.of(k.id(), k.key())).containsExactly(KEY, "nams_contract-revealed");

@@ -55,6 +55,13 @@ final class RestCalls {
                 operation, uriTemplate(path), variables, headers(), () -> wireRequest, wireType, transform, log)));
     }
 
+    <W, T> CompletableFuture<T> postWithoutBody(String operation, String path, Map<String, Object> variables,
+            Class<W> wireType, Function<W, T> transform) {
+        return logging.call(operation, log -> retrying("POST", () -> exchange.send(operation,
+                HttpCall.post(uriTemplate(path), variables, headers(), new HttpCall.NoBody()), wireType, transform,
+                log)));
+    }
+
     <W, T> CompletableFuture<T> put(String operation, String path, Map<String, Object> variables,
             Object wireRequest, Class<W> wireType, Function<W, T> transform) {
         return logging.call(operation, log -> retrying("PUT", () -> exchange.put(

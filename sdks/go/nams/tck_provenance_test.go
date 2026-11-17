@@ -24,49 +24,47 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"sync"
+	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
 )
 
 const tckClientName = "go"
 
-var (
-	runInfoOnce sync.Once
-	runInfoVal  map[string]any
-)
-
-func tckRunInfo() map[string]any {
-	runInfoOnce.Do(func() {
-		sha := os.Getenv("GITHUB_SHA")
-		if sha == "" {
-			sha = "local"
-		}
-		if len(sha) > 7 {
-			sha = sha[:7]
-		}
-		host, _ := os.Hostname()
-		if v := os.Getenv("RUNNER_NAME"); v != "" {
-			host = v
-		}
-		runInfoVal = map[string]any{
-			"tck_client":      tckClientName,
-			"tck_run_id":      defaultEnv("GITHUB_RUN_ID", "local"),
-			"tck_run_attempt": defaultEnv("GITHUB_RUN_ATTEMPT", "1"),
-			"tck_workflow":    defaultEnv("GITHUB_WORKFLOW", "local"),
-			"tck_sha":         sha,
-			"tck_branch":      defaultEnv("GITHUB_REF_NAME", "local"),
-			"tck_started_at":  time.Now().UTC().Format(time.RFC3339),
-			"tck_host":        host,
-		}
-	})
-	out := make(map[string]any, len(runInfoVal))
-	for k, v := range runInfoVal {
-		out[k] = v
+var runInfo = sync.OnceValue(func() map[string]any {
+	sha := os.Getenv("GITHUB_SHA")
+	if sha == "" {
+		sha = "local"
 	}
-	return out
+	if len(sha) > 7 {
+		sha = sha[:7]
+	}
+	host := os.Getenv("RUNNER_NAME")
+	if host == "" {
+		// The tag only describes the run, so it may be empty.
+		host, _ = os.Hostname()
+	}
+	return map[string]any{
+		"tck_client":      tckClientName,
+		"tck_run_id":      defaultEnv("GITHUB_RUN_ID", "local"),
+		"tck_run_attempt": defaultEnv("GITHUB_RUN_ATTEMPT", "1"),
+		"tck_workflow":    defaultEnv("GITHUB_WORKFLOW", "local"),
+		"tck_sha":         sha,
+		"tck_branch":      defaultEnv("GITHUB_REF_NAME", "local"),
+		"tck_started_at":  time.Now().UTC().Format(time.RFC3339),
+		"tck_host":        host,
+	}
+})
+
+// tckRunInfo returns a copy of the run's provenance, for the caller to add to.
+func tckRunInfo() map[string]any {
+	return maps.Clone(runInfo())
 }
 
 func defaultEnv(name, fallback string) string {
@@ -101,19 +99,26 @@ func tckProvenanceReasoning(testName, phase string) string {
 		info["tck_client"], info["tck_run_id"], info["tck_sha"], info["tck_branch"])
 }
 
-func tckProvenanceResult(testName string, extra map[string]any) string {
-	buf, _ := json.Marshal(tckMetadataFor(testName, extra))
+func tckProvenanceResult(t *testing.T, testName string, extra map[string]any) string {
+	t.Helper()
+	buf, err := json.Marshal(tckMetadataFor(testName, extra))
+	require.NoError(t, err)
 	return string(buf)
 }
 
 // tckRecordProvenanceStep is the best-effort hook called after a test
 // fixture creates a conversation. It records a reasoning step on the
-// conversation tying it back to the test/run/sha. Never fails the test.
-func tckRecordProvenanceStep(c *nams.Client, conversationID, testName, phase, action string) {
-	_, _ = c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
+// conversation tying it back to the test/run/sha. A failure is logged, and
+// does not fail the test.
+func tckRecordProvenanceStep(t *testing.T, c *nams.Client, conversationID, testName, phase, action string) {
+	t.Helper()
+	_, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
 		ConversationID: conversationID,
 		Reasoning:      tckProvenanceReasoning(testName, phase),
 		ActionTaken:    action,
-		Result:         tckProvenanceResult(testName, map[string]any{"conversation_id": conversationID}),
+		Result:         tckProvenanceResult(t, testName, map[string]any{"conversation_id": conversationID}),
 	})
+	if err != nil {
+		t.Logf("record the provenance step of %s: %v", conversationID, err)
+	}
 }

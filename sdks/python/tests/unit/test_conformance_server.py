@@ -406,3 +406,25 @@ async def test_each_protocol_method_calls_the_client_with_every_argument(
     sent = _sent(upstream)
     assert {k: sent.get(k) for k in request_body} == request_body
     assert reply.status == status, reply.body
+
+
+@respx.mock
+async def test_list_conversations_returns_the_bare_list_of_the_bridge_protocol(client):
+    respx.post(f"{UPSTREAM}/list_conversations").mock(
+        return_value=httpx.Response(200, json=[CONVERSATION])
+    )
+
+    reply = await handle(client, "list_conversations", _body({"limit": 5}))
+
+    assert reply.status == 200
+    assert json.loads(reply.body) == [CONVERSATION]
+
+
+@respx.mock
+async def test_list_entities_returns_the_bare_list_of_the_bridge_protocol(client):
+    respx.post(f"{UPSTREAM}/list_entities").mock(return_value=httpx.Response(200, json=[ENTITY]))
+
+    reply = await handle(client, "list_entities", _body({"limit": 5}))
+
+    assert reply.status == 200
+    assert [e["id"] for e in json.loads(reply.body)] == [ENTITY["id"]]

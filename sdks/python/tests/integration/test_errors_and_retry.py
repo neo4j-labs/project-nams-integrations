@@ -324,9 +324,9 @@ async def test_sends_a_get_again_after_a_dropped_connection(client: MemoryClient
     loop = asyncio.get_running_loop()
     started = loop.time()
 
-    conversations = await list_conversations(client)
+    page = await list_conversations(client)
 
-    assert conversations == []
+    assert page.conversations == []
     assert loop.time() - started >= 0.45
 
 
@@ -379,7 +379,7 @@ async def test_sends_a_get_again_after_it_times_out(client: MemoryClient):
         side_effect=[httpx.ReadTimeout("timed out"), httpx.Response(200, json={"conversations": []})]
     )
 
-    assert await list_conversations(client) == []
+    assert (await list_conversations(client)).conversations == []
 
 
 @pytest.mark.integration

@@ -199,13 +199,42 @@ API_KEY: FieldMap = {
 MESSAGE_INPUT: FieldMap = {"role": "role", "content": "content", "metadata": "metadata"}
 
 
+def _filled(items: list[Any], params: Mapping[str, Any], nams_default: int) -> bool:
+    """Whether NAMS may have cut a list off: it returns at most ``limit`` items,
+    or ``nams_default`` when no ``limit`` is sent, so a full list may have more."""
+    limit = params.get("limit")
+    return len(items) >= (limit if isinstance(limit, int) else nams_default)
+
+
 def _conversation_messages(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
-    # The service lists newest first; the bridge contract is insertion order.
-    messages = list_of("messages", MESSAGE)(raw, params)[::-1]
+    messages = list_of("messages", MESSAGE)(raw, params)
     return {
         "id": params.get("session_id"),
         "session_id": params.get("session_id"),
-        "messages": messages,
+        # The service lists newest first; the bridge contract is insertion order.
+        "messages": messages[::-1],
+        "truncated": _filled(messages, params, 50),
+    }
+
+
+def _conversation_page(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "conversations": list_of("conversations", CONVERSATION)(raw, params),
+        "next_cursor": raw.get("next_cursor") if isinstance(raw, dict) else None,
+    }
+
+
+def _entity_list(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
+    entities = list_of("entities", ENTITY)(raw, params)
+    return {"entities": entities, "truncated": _filled(entities, params, 50)}
+
+
+def _entity_graph(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
+    nodes = list_of("nodes", {"id": "id", "name": "name", "type": "type"})(raw, params)
+    return {
+        "nodes": nodes,
+        "edges": list_of("edges", GRAPH_EDGE)(raw, params),
+        "truncated": _filled(nodes, params, 250),
     }
 
 
@@ -306,8 +335,8 @@ ROUTES: dict[str, Route] = {
     "list_conversations": Route(
         "GET",
         "/conversations",
-        query={"limit": "limit"},
-        result=list_of("conversations", CONVERSATION),
+        query={"limit": "limit", "cursor": "cursor"},
+        result=_conversation_page,
     ),
     "get_conversation_metadata": Route(
         "GET",
@@ -352,7 +381,7 @@ ROUTES: dict[str, Route] = {
         "GET",
         "/entities",
         query={"type": "type", "limit": "limit"},
-        result=list_of("entities", ENTITY),
+        result=_entity_list,
     ),
     "get_entity": Route(
         "GET", "/entities/{id}", path_params={"entity_id": "id"}, result=ENTITY
@@ -388,10 +417,8 @@ ROUTES: dict[str, Route] = {
     "get_entity_graph": Route(
         "GET",
         "/entities/graph",
-        result={
-            "nodes": ("nodes", {"id": "id", "name": "name", "type": "type"}),
-            "edges": ("edges", GRAPH_EDGE),
-        },
+        query={"limit": "limit"},
+        result=_entity_graph,
     ),
     "explain_step": Route(
         "GET",
@@ -442,8 +469,15 @@ ROUTES: dict[str, Route] = {
     "cypher_query": Route(
         "POST",
         "/query",
-        body={"cypher": "cypher", "params": "params"},
-        result={"columns": "columns", "rows": "rows", "stats": "stats"},
+        body={"cypher": "cypher", "params": "params", "offset": "offset"},
+        result={
+            "columns": "columns",
+            "rows": "rows",
+            "stats": "stats",
+            "offset": "offset",
+            "has_more": "hasMore",
+            "next_offset": "nextOffset",
+        },
     ),
     # Auth
     "list_api_keys": Route(

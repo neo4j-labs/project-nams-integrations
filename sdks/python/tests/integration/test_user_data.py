@@ -85,7 +85,7 @@ async def test_conversation_metadata_is_sent_and_read_back_as_written(
 
     assert sent(created)["metadata"] == METADATA
     assert conversation.metadata == METADATA
-    assert listed[0].metadata == METADATA
+    assert listed.conversations[0].metadata == METADATA
 
 
 @pytest.mark.integration

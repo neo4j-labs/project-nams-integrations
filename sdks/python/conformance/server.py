@@ -143,11 +143,19 @@ _GOLD: dict[str, Method] = {
     ),
 }
 
+async def _conversations(c: MemoryClient, a: Args) -> Any:
+    return (await c.short_term.list_conversations(**_opt(a, "limit"))).conversations
+
+
+async def _entities(c: MemoryClient, a: Args) -> Any:
+    return (await c.long_term.list_entities(**_opt(a, "type", "limit"))).entities
+
+
 _PLATINUM: dict[str, Method] = {
     "create_conversation": lambda c, a: c.short_term.create_conversation(
         user_id=a["user_id"], **_opt(a, "metadata")
     ),
-    "list_conversations": lambda c, a: c.short_term.list_conversations(**_opt(a, "limit")),
+    "list_conversations": lambda c, a: _conversations(c, a),
     "get_conversation_metadata": lambda c, a: c.short_term.get_conversation_metadata(
         a["conversation_id"]
     ),
@@ -162,7 +170,7 @@ _PLATINUM: dict[str, Method] = {
         a["conversation_id"], **_opt(a, "limit")
     ),
     "get_reflections": lambda c, a: c.short_term.get_reflections(a["conversation_id"]),
-    "list_entities": lambda c, a: c.long_term.list_entities(**_opt(a, "type", "limit")),
+    "list_entities": lambda c, a: _entities(c, a),
     "get_entity": lambda c, a: c.long_term.get_entity(a["entity_id"]),
     "update_entity": lambda c, a: c.long_term.update_entity(
         a["entity_id"], **_opt(a, "name", "description")

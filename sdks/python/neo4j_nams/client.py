@@ -16,12 +16,14 @@ from .types import (
     BulkMessageInput,
     Conversation,
     ConversationContext,
+    ConversationPage,
     ConversationTrace,
     CypherResult,
     Entity,
     EntityFeedbackResult,
     EntityGraph,
     EntityHistory,
+    EntityList,
     EntityMergeResult,
     EntityProvenance,
     Fact,
@@ -60,6 +62,9 @@ class _ShortTerm:
         return P.parse_message(d)  # type: ignore[return-value]
 
     async def get_conversation(self, session_id: str, *, limit: int | None = None) -> Conversation:
+        """The conversation's messages, oldest first. NAMS returns only the newest
+        ``limit`` messages (50 by default, 200 at most); over REST, ``truncated``
+        tells that older ones may exist."""
         d = await self._t.request(
             "get_conversation",
             {
@@ -113,9 +118,13 @@ class _ShortTerm:
         )
         return P.parse_conversation(d)  # type: ignore[return-value]
 
-    async def list_conversations(self, *, limit: int | None = None) -> list[Conversation]:
-        d = await self._t.request("list_conversations", {"limit": limit})
-        return [c for c in (P.parse_conversation(x) for x in d or []) if c]
+    async def list_conversations(
+        self, *, limit: int | None = None, cursor: str | None = None
+    ) -> ConversationPage:
+        """One page of conversations, newest first: 50 by default, 200 at most.
+        Pass the page's ``next_cursor`` as ``cursor`` to read the next one."""
+        d = await self._t.request("list_conversations", {"limit": limit, "cursor": cursor})
+        return P.parse_conversation_page(d)
 
     async def get_conversation_metadata(self, conversation_id: str) -> Conversation:
         d = await self._t.request("get_conversation_metadata", {"conversation_id": conversation_id})
@@ -292,9 +301,12 @@ class _LongTerm:
 
     async def list_entities(
         self, *, type: str | None = None, limit: int | None = None
-    ) -> list[Entity]:
+    ) -> EntityList:
+        """Entities, most recently updated first. NAMS returns at most ``limit``
+        of them (50 by default, 200 at most) and has no cursor; ``truncated``
+        tells that there may be more."""
         d = await self._t.request("list_entities", {"type": type, "limit": limit})
-        return [e for e in (P.parse_entity(x) for x in d or []) if e]
+        return P.parse_entity_list(d)
 
     async def get_entity(self, entity_id: str) -> Entity:
         d = await self._t.request("get_entity", {"entity_id": entity_id})
@@ -353,8 +365,11 @@ class _LongTerm:
         )
         return P.parse_merge(d)
 
-    async def get_entity_graph(self) -> EntityGraph:
-        d = await self._t.request("get_entity_graph") or {}
+    async def get_entity_graph(self, *, limit: int | None = None) -> EntityGraph:
+        """The entities and their edges. NAMS returns at most ``limit`` nodes (250
+        by default, 1000 at most); ``truncated`` tells that there may be more."""
+        params = {} if limit is None else {"limit": limit}
+        d = await self._t.request("get_entity_graph", params) or {}
         return P.parse_graph(d)
 
 
@@ -500,17 +515,16 @@ class _Query:
     def __init__(self, transport: Transport):
         self._t = transport
 
-    async def cypher(self, cypher: str, params: dict[str, Any] | None = None) -> CypherResult:
-        d = (
-            await self._t.request(
-                "cypher_query",
-                {
-                    "cypher": cypher,
-                    "params": params or {},
-                },
-            )
-            or {}
-        )
+    async def cypher(
+        self, cypher: str, params: dict[str, Any] | None = None, *, offset: int | None = None
+    ) -> CypherResult:
+        """One page of up to 1000 rows from ``offset`` (default 0). NAMS re-runs
+        the statement for each page, so add ORDER BY for a stable order; read
+        the next page from ``next_offset`` while ``has_more`` is true."""
+        request: dict[str, Any] = {"cypher": cypher, "params": params or {}}
+        if offset is not None:
+            request["offset"] = offset
+        d = await self._t.request("cypher_query", request) or {}
         return P.parse_cypher(d)
 
 

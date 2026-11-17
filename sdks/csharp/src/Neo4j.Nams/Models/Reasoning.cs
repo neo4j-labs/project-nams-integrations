@@ -219,5 +219,6 @@ public class AccessTokenPair
 {
     [JsonPropertyName("access_token")] public string AccessToken { get; set; } = "";
     [JsonPropertyName("refresh_token")] public string RefreshToken { get; set; } = "";
-    [JsonPropertyName("expires_in")] public int ExpiresIn { get; set; }
+    /// <summary>The access token's lifetime in seconds. NAMS does not send it.</summary>
+    [JsonPropertyName("expires_in")] public int? ExpiresIn { get; set; }
 }

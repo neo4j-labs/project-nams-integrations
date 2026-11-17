@@ -337,8 +337,9 @@ public class ContractTests
             {
                 var p = (AccessTokenPair)r!;
                 Assert.Equal(("contract-access-token", "contract-refresh-token"), (p.AccessToken, p.RefreshToken));
+                Assert.Null(Property(p, "ExpiresIn"));
             },
-            Gap: "B5"),
+            body => Assert.Equal("""{"refresh_token":"contract-refresh"}""", body!.ToJsonString())),
     };
 
     private static readonly Dictionary<string, string> Mapped = PinnedSpec.Coverage("csharp");

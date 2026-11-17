@@ -634,6 +634,14 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         }
     }
 
+    [SkippableFact]
+    public async Task RefreshAccessToken_RefusesAnUnknownToken()
+    {
+        var refused = await Assert.ThrowsAsync<AuthenticationException>(
+            () => Client.Auth.RefreshAccessTokenAsync("nams_obviously_not_a_refresh_token"));
+        Assert.Equal(401, refused.StatusCode);
+    }
+
     // ====================================================================
     // 10. Cross-feature workflows
     // ====================================================================

@@ -17,6 +17,12 @@ Releases before 0.3.0 predate this file; see the
   message metadata now is. A tool-call audit turn leaves out `toolName` and
   `toolCallId` when the part has none.
 
+### Fixed
+
+- **Cross-session recall and the eve provider read past one page of
+  conversations.** `@neo4j-labs/nams` 0.7.0 lists one page per call, so the
+  provider follows the cursor itself, 200 conversations per page.
+
 ## 0.5.0 — 2026-10-27
 
 ### Breaking

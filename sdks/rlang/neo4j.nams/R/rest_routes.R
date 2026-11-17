@@ -220,9 +220,32 @@ rest_message_input <- list(role = "role", content = "content", metadata = "metad
 
 # A page of messages as a conversation. The service lists newest first; the
 # bridge contract is insertion order.
+# Whether NAMS may have cut a list off: it returns at most `limit` items, or
+# `nams_default` when no limit is sent, so a full list may have more.
+rest_filled <- function(items, params, nams_default) {
+  length(items) >= (params$limit %||% nams_default)
+}
+
 rest_conversation_messages <- function(raw, params) {
   messages <- rest_list_of("messages", rest_message)(raw, params)
-  list(id = params$session_id, session_id = params$session_id, messages = rev(messages))
+  list(id = params$session_id, session_id = params$session_id, messages = rev(messages),
+       truncated = rest_filled(messages, params, 50L))
+}
+
+rest_conversation_page <- function(raw, params) {
+  list(conversations = rest_list_of("conversations", rest_conversation)(raw, params),
+       next_cursor = if (rest_is_object(raw)) raw$next_cursor else NULL)
+}
+
+rest_entity_list <- function(raw, params) {
+  entities <- rest_list_of("entities", rest_entity)(raw, params)
+  list(entities = entities, truncated = rest_filled(entities, params, 50L))
+}
+
+rest_entity_graph <- function(raw, params) {
+  nodes <- rest_list_of("nodes", rest_named_entity)(raw, params)
+  list(nodes = nodes, edges = rest_list_of("edges", rest_graph_edge)(raw, params),
+       truncated = rest_filled(nodes, params, 250L))
 }
 
 # Reads the search results and keeps those scored at or above the threshold
@@ -313,8 +336,8 @@ rest_routes <- list(
     body = list(user_id = "userId", metadata = "metadata"),
     result = rest_object(rest_conversation)),
   list_conversations = rest_route("GET", "/conversations",
-    query = list(limit = "limit"),
-    result = rest_list_of("conversations", rest_conversation)),
+    query = list(limit = "limit", cursor = "cursor"),
+    result = rest_conversation_page),
   get_conversation_metadata = rest_route("GET", "/conversations/{id}",
     path_params = list(conversation_id = "id"),
     result = rest_object(rest_conversation)),
@@ -340,7 +363,7 @@ rest_routes <- list(
     result = rest_list_of("reflections", rest_reflection)),
   list_entities = rest_route("GET", "/entities",
     query = list(type = "type", limit = "limit"),
-    result = rest_list_of("entities", rest_entity)),
+    result = rest_entity_list),
   get_entity = rest_route("GET", "/entities/{id}",
     path_params = list(entity_id = "id"),
     result = rest_object(rest_entity)),
@@ -370,10 +393,8 @@ rest_routes <- list(
     body = list(target_id = "targetId"),
     result = rest_object(list(source_id = "sourceId", target_id = "targetId", status = "status"))),
   get_entity_graph = rest_route("GET", "/entities/graph",
-    result = rest_object(list(
-      nodes = rest_nest("nodes", rest_named_entity),
-      edges = rest_nest("edges", rest_graph_edge)
-    ))),
+    query = list(limit = "limit"),
+    result = rest_entity_graph),
   explain_step = rest_route("GET", "/reasoning/explain/{stepId}",
     path_params = list(step_id = "stepId"),
     result = rest_object(c(rest_step, list(
@@ -402,8 +423,9 @@ rest_routes <- list(
     query = list(conversation_id = "conversation_id"),
     result = rest_list_of("steps", rest_step)),
   cypher_query = rest_route("POST", "/query",
-    body = list(cypher = "cypher", params = "params"),
-    result = rest_object(list(columns = "columns", rows = "rows", stats = "stats"))),
+    body = list(cypher = "cypher", params = "params", offset = "offset"),
+    result = rest_object(list(columns = "columns", rows = "rows", stats = "stats", offset = "offset",
+                              has_more = "hasMore", next_offset = "nextOffset"))),
 
   # Auth: each key is returned as NAMS sends it.
   list_api_keys = rest_route("GET", "/auth/api-keys", result = rest_api_key_list),

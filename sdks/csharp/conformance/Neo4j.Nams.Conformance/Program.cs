@@ -401,8 +401,8 @@ app.MapPost("/list_conversations", async (HttpRequest req) =>
 {
     var body = await ReadBody(req);
     int? limit = body.ContainsKey("limit") ? I(body, "limit", 0) : null;
-    var convs = await client.ShortTerm.ListConversationsAsync(limit);
-    return Results.Ok(convs);
+    var page = await client.ShortTerm.ListConversationsAsync(limit);
+    return Results.Ok(page.Conversations);
 });
 
 app.MapPost("/get_conversation_metadata", async (HttpRequest req) =>
@@ -467,8 +467,8 @@ app.MapPost("/list_entities", async (HttpRequest req) =>
     var body = await ReadBody(req);
     var t = S(body, "type");
     int? limit = body.ContainsKey("limit") ? I(body, "limit", 0) : null;
-    var ents = await client.LongTerm.ListEntitiesAsync(string.IsNullOrEmpty(t) ? null : t, limit);
-    return Results.Ok(ents);
+    var list = await client.LongTerm.ListEntitiesAsync(string.IsNullOrEmpty(t) ? null : t, limit);
+    return Results.Ok(list.Entities);
 });
 
 app.MapPost("/get_entity", async (HttpRequest req) =>

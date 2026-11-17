@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
@@ -143,14 +144,25 @@ public class LongTermMemory
 
     // ---- Volume 5 / hosted-native ---------------------------------------
 
-    public async Task<List<Entity>> ListEntitiesAsync(string? type = null, int? limit = null, CancellationToken ct = default)
+    /// <summary>
+    /// Entities, most recently updated first. NAMS returns at most
+    /// <paramref name="limit"/> of them (50 by default, 200 at most) and has no
+    /// cursor; <see cref="EntityList.Truncated"/> tells that there may be more.
+    /// </summary>
+    public async Task<EntityList> ListEntitiesAsync(string? type = null, int? limit = null, CancellationToken ct = default)
     {
-        var result = await _transport.RequestAsync<List<Entity>>("list_entities", new()
+        var result = await _transport.RequestAsync<JsonElement>("list_entities", new()
         {
             ["type"] = type,
             ["limit"] = limit
         }, ct);
-        return result ?? new List<Entity>();
+        // REST answers with the list and whether it is full; the bridge with the entities alone.
+        return result.ValueKind switch
+        {
+            JsonValueKind.Array => new EntityList { Entities = result.Deserialize<List<Entity>>()! },
+            JsonValueKind.Object => result.Deserialize<EntityList>()!,
+            _ => new EntityList(),
+        };
     }
 
     public async Task<Entity> GetEntityAsync(string entityId, CancellationToken ct = default)
@@ -214,9 +226,15 @@ public class LongTermMemory
         return result!;
     }
 
-    public async Task<EntityGraph> GetEntityGraphAsync(CancellationToken ct = default)
+    /// <summary>
+    /// The entities and their edges. NAMS returns at most <paramref name="limit"/>
+    /// nodes (250 by default, 1000 at most); <see cref="EntityGraph.Truncated"/>
+    /// tells that there may be more.
+    /// </summary>
+    public async Task<EntityGraph> GetEntityGraphAsync(int? limit = null, CancellationToken ct = default)
     {
-        var result = await _transport.RequestAsync<EntityGraph>("get_entity_graph", null, ct);
+        var parameters = limit == null ? null : new Dictionary<string, object?> { ["limit"] = limit };
+        var result = await _transport.RequestAsync<EntityGraph>("get_entity_graph", parameters, ct);
         return result ?? new EntityGraph();
     }
 }

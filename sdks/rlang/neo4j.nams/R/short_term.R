@@ -78,12 +78,14 @@ ShortTermMemory <- R6::R6Class("ShortTermMemory",
       parse_conversation(result)
     },
 
-    list_conversations = function(limit = NULL) {
+    # One page of conversations, newest first: 50 by default, 200 at most.
+    # Pass the page's next_cursor as cursor to read the next one.
+    list_conversations = function(limit = NULL, cursor = NULL) {
       result <- private$transport$request("list_conversations", list(
-        limit = if (!is.null(limit)) as.integer(limit) else NULL
+        limit = if (!is.null(limit)) as.integer(limit) else NULL,
+        cursor = cursor
       ))
-      if (is.null(result)) return(list())
-      lapply(result, parse_conversation)
+      parse_conversation_page(result)
     },
 
     get_conversation_metadata = function(conversation_id) {

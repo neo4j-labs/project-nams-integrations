@@ -70,7 +70,7 @@ func TestUserDataKeepsItsKeys(t *testing.T) {
 				return c.ShortTerm.ListConversations(ctx, 10)
 			},
 			read: func(t *testing.T, r any) any {
-				listed := as[[]nams.Conversation](t, r)
+				listed := as[*nams.ConversationPage](t, r).Conversations
 				require.Len(t, listed, 1)
 				return listed[0].Metadata
 			},

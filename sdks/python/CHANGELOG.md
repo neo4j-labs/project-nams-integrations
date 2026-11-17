@@ -39,8 +39,25 @@ follows [Semantic Versioning](https://semver.org).
   `revoked_at`, and its `workspace_id` and `created_at` default to `None`.
   The key methods raise `NotSupportedError` on the bridge transport, before
   any request: the TCK bridge protocol has no API-key methods.
+- **`short_term.list_conversations` returns one page**, a `ConversationPage`
+  with `conversations` and `next_cursor`. Pass `next_cursor` as the new
+  `cursor` argument to read the next page; it is None on the last one.
+- **`long_term.list_entities` returns an `EntityList`**, with `entities` and
+  `truncated`. NAMS returns at most `limit` entities (50 by default, 200 at
+  most) and has no cursor for them; `truncated` is true when the list is full,
+  so there may be more.
 
 ### Added
+
+- **REST: reads that NAMS cuts off say so.** `Conversation.truncated` (from
+  `get_conversation`) and `EntityGraph.truncated` are true when NAMS returned
+  as many items as the limit, so there may be more; they are None on the
+  bridge transport. NAMS returns only the newest 200 messages of a
+  conversation. `get_entity_graph` takes a `limit` (1 to 1000; NAMS's default
+  is 250).
+- **`query.cypher` pages its rows.** It takes an `offset`, and its result
+  carries `offset`, `has_more` and `next_offset`: NAMS returns at most 1000
+  rows per call, and none past row 10,000.
 
 - **An error type per REST failure.** A REST call raises `BadRequestError`
   (400), `InvalidLimitError` (400 `invalid_limit`, a `BadRequestError` with

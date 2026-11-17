@@ -69,7 +69,7 @@ public class RestTransportTests
             HttpStatusCode.OK,
             "{\"conversations\":[{\"id\":\"c1\",\"userId\":\"a\",\"createdAt\":\"2026-05-07T00:00:00Z\"},{\"id\":\"c2\",\"userId\":\"b\",\"createdAt\":\"2026-05-07T00:00:00Z\"}]}"));
 
-        var convs = await client.ShortTerm.ListConversationsAsync(limit: 10);
+        var convs = (await client.ShortTerm.ListConversationsAsync(limit: 10)).Conversations;
 
         Assert.Equal(2, convs.Count);
         Assert.Equal("c1", convs[0].Id);

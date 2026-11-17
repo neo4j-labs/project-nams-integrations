@@ -48,7 +48,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
-import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -323,9 +322,7 @@ class RestErrorsAndRetryTest {
                 okJson("{\"conversations\":[]}"));
         var started = System.nanoTime();
 
-        assertThat(await(listConversations(client(server))))
-                .asInstanceOf(InstanceOfAssertFactories.LIST)
-                .isEmpty();
+        assertThat(await(listConversations(client(server))).conversations()).isEmpty();
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(450));
     }
@@ -383,9 +380,8 @@ class RestErrorsAndRetryTest {
             var calls = new AtomicInteger();
             var client = client(server, builder -> builder.httpTransport(failingOnce(failure, calls)));
 
-            assertThat(await(listConversations(client)))
+            assertThat(await(listConversations(client)).conversations())
                     .as(failure.toString())
-                    .asInstanceOf(InstanceOfAssertFactories.LIST)
                     .isEmpty();
             assertThat(calls).as(failure.toString()).hasValue(2);
         }
@@ -613,7 +609,8 @@ class RestErrorsAndRetryTest {
                 .withBody(body);
     }
 
-    private static java.util.concurrent.CompletableFuture<?> listConversations(MemoryClient client) {
+    private static java.util.concurrent.CompletableFuture<com.neo4jlabs.nams.conversation.ConversationPage>
+            listConversations(MemoryClient client) {
         return client.shortTerm().listConversations(new ListConversations(20));
     }
 

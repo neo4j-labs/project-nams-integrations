@@ -1,6 +1,10 @@
 package nams
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+)
 
 // ShortTermMemory provides conversational memory operations.
 type ShortTermMemory struct {
@@ -207,20 +211,46 @@ func (s *ShortTermMemory) CreateConversation(ctx context.Context, p CreateConver
 	return &result, nil
 }
 
-// ListConversations lists conversations the API key has access to.
-func (s *ShortTermMemory) ListConversations(ctx context.Context, limit int) ([]Conversation, error) {
+// ListConversations lists one page of the conversations the API key has
+// access to, newest first. A limit of 0 leaves NAMS's page size of 50; it
+// takes at most 200. Pass the page's NextCursor to WithCursor to read the
+// next page.
+func (s *ShortTermMemory) ListConversations(ctx context.Context, limit int, opts ...ListConversationsOption) (*ConversationPage, error) {
+	p := listConversationsParams{}
+	for _, o := range opts {
+		o(&p)
+	}
 	params := map[string]any{}
 	if limit > 0 {
 		params["limit"] = limit
 	}
-	var result []Conversation
-	if err := s.transport.Call(ctx, "list_conversations", params, &result); err != nil {
+	if p.cursor != "" {
+		params["cursor"] = p.cursor
+	}
+	var raw json.RawMessage
+	if err := s.transport.Call(ctx, "list_conversations", params, &raw); err != nil {
 		return nil, err
 	}
-	if result == nil {
-		return []Conversation{}, nil
+	page := ConversationPage{}
+	if err := decodePage(raw, &page.Conversations, &page); err != nil {
+		return nil, fmt.Errorf("decoding list_conversations: %w", err)
 	}
-	return result, nil
+	if page.Conversations == nil {
+		page.Conversations = []Conversation{}
+	}
+	return &page, nil
+}
+
+// ListConversationsOption sets an optional field of ListConversations.
+type ListConversationsOption func(*listConversationsParams)
+
+type listConversationsParams struct {
+	cursor string
+}
+
+// WithCursor reads the page after the one whose NextCursor is cursor.
+func WithCursor(cursor string) ListConversationsOption {
+	return func(p *listConversationsParams) { p.cursor = cursor }
 }
 
 // GetConversationMetadata fetches conversation metadata (no messages).

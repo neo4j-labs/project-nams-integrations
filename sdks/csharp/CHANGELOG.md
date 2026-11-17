@@ -9,6 +9,18 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`ShortTerm.ListConversationsAsync` returns one page**, a
+  `ConversationPage` with `Conversations` and `NextCursor`. Pass `NextCursor`
+  as the new `cursor` parameter to read the next page; it is null on the last
+  one. `cursor` comes before `ct`, so a call that passes the token by position
+  names it now: `ct: token`.
+- **`LongTerm.ListEntitiesAsync` returns an `EntityList`**, with `Entities`
+  and `Truncated`. NAMS returns at most `limit` entities (50 by default, 200 at
+  most) and has no cursor for them; `Truncated` is true when the list is full,
+  so there may be more.
+- **`LongTerm.GetEntityGraphAsync` and `Query.CypherAsync` take a new
+  parameter before `ct`** (`limit` and `offset`), so a call that passes the
+  token by position names it now: `ct: token`.
 - **The `Neo4j.Nams.Mcp` namespace is removed.** `McpHandler` and
   `McpToolDefinition` gave an application's own LLM a copy of 12 memory tools,
   with inputs that differ from the hosted tools. Connect agents to the hosted
@@ -46,6 +58,15 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
+  `GetConversationAsync`) and `EntityGraph.Truncated` are true when NAMS
+  returned as many items as the limit, so there may be more; they are null on
+  the bridge transport. NAMS returns only the newest 200 messages of a
+  conversation. `GetEntityGraphAsync` takes a `limit` (1 to 1000; NAMS's
+  default is 250).
+- **`Query.CypherAsync` pages its rows.** It takes an `offset`, and its
+  result carries `Offset`, `HasMore` and `NextOffset`: NAMS returns at most
+  1000 rows per call, and none past row 10,000.
 - **An exception type per REST failure.** A REST call throws
   `BadRequestException` (400), `InvalidLimitException` (400 `invalid_limit`, a
   `BadRequestException` with `Max`), `ConflictException` (409),

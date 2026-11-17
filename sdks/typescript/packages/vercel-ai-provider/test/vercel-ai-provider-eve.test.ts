@@ -76,13 +76,19 @@ function makeFakeNams() {
   const client = {
     shortTerm: {
       // Worst case: ignores userId and returns everyone's chats. Like real NAMS,
-      // newest first by updatedAt, up to the limit.
-      listConversations: vi.fn(async (options?: { userId?: string; limit?: number }) =>
-        [...conversations]
+      // newest first by updatedAt, 50 by default and 200 at most per page, with
+      // a cursor whenever the page is full.
+      listConversations: vi.fn(async (options?: { userId?: string; limit?: number; cursor?: string }) => {
+        const limit = options?.limit ?? 50;
+        if (limit > 200) throw new Error('HTTP 400: invalid_limit');
+        const start = options?.cursor ? Number(options.cursor) : 0;
+        const page = [...conversations]
           .reverse()
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-          .slice(0, options?.limit ?? 100)
-          .map(c => ({ ...c, sessionId: c.id, messages: [] }))),
+          .slice(start, start + limit)
+          .map(c => ({ ...c, sessionId: c.id, messages: [] }));
+        return { conversations: page, nextCursor: page.length === limit ? String(start + limit) : undefined };
+      }),
       createConversation: vi.fn(async (options: { userId: string; metadata: Record<string, string> }) => {
         const conversation = store(options.userId, options.metadata);
         return { ...conversation, sessionId: conversation.id, messages: [] };
@@ -376,7 +382,7 @@ describe('recall', () => {
     expect(await recallText(provider, started(ALICE, 's1', 'op-1', 'hello'))).toContain('Prefers aisle seats');
     expect(await recallText(provider, started(ALICE, 's1', 'op-2', 'hello'))).toContain('Prefers aisle seats');
 
-    const deep = nams.client.shortTerm.listConversations.mock.calls.filter(([options]) => options!.limit! > 200);
+    const deep = nams.client.shortTerm.listConversations.mock.calls.filter(([options]) => options!.cursor !== undefined);
     expect(deep).toHaveLength(1);
   });
 

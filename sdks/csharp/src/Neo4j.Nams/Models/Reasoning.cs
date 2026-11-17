@@ -193,6 +193,24 @@ public class CypherResult
     [JsonPropertyName("stats")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, object?>? Stats { get; set; }
+
+    /// <summary>The offset of this page's first row (hosted service).</summary>
+    [JsonPropertyName("offset")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Offset { get; set; }
+
+    /// <summary>Rows exist past this page (hosted service).</summary>
+    [JsonPropertyName("has_more")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasMore { get; set; }
+
+    /// <summary>
+    /// The offset of the next page; null when there is none, or when it is past
+    /// the deepest row that NAMS serves (10,000).
+    /// </summary>
+    [JsonPropertyName("next_offset")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? NextOffset { get; set; }
 }
 
 /// <summary>An API key descriptor.</summary>

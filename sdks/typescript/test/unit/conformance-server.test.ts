@@ -87,6 +87,22 @@ describe("conformance server results", () => {
   });
 });
 
+describe("conformance server lists", () => {
+  it("answers list_conversations and list_entities with the bare list that the bridge protocol names", async () => {
+    const { client } = upstream({
+      list_conversations: [{ id: "c-1", session_id: "c-1", messages: [] }],
+      list_entities: [{ id: "e-1", name: "Alice", type: "PERSON" }],
+    });
+    const base = await serve(client);
+
+    const conversations = await (await call(base, "list_conversations", { limit: 5 })).json();
+    const entities = await (await call(base, "list_entities", { limit: 5 })).json();
+
+    expect(conversations).toMatchObject([{ id: "c-1" }]);
+    expect(entities).toMatchObject([{ id: "e-1", name: "Alice" }]);
+  });
+});
+
 describe("conformance server arguments", () => {
   it("search_messages passes threshold through as the TCK sent it", async () => {
     const { calls, client } = upstream({ search_messages: [] });

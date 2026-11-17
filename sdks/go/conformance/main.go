@@ -419,7 +419,11 @@ func handleCreateConversation(ctx context.Context, body map[string]any) (any, er
 }
 
 func handleListConversations(ctx context.Context, body map[string]any) (any, error) {
-	return client.ShortTerm.ListConversations(ctx, i(body, "limit", 0))
+	page, err := client.ShortTerm.ListConversations(ctx, i(body, "limit", 0))
+	if err != nil {
+		return nil, err
+	}
+	return page.Conversations, nil
 }
 
 func handleGetConversationMetadata(ctx context.Context, body map[string]any) (any, error) {
@@ -464,7 +468,11 @@ func handleGetReflections(ctx context.Context, body map[string]any) (any, error)
 }
 
 func handleListEntities(ctx context.Context, body map[string]any) (any, error) {
-	return client.LongTerm.ListEntities(ctx, s(body, "type"), i(body, "limit", 0))
+	list, err := client.LongTerm.ListEntities(ctx, s(body, "type"), i(body, "limit", 0))
+	if err != nil {
+		return nil, err
+	}
+	return list.Entities, nil
 }
 
 func handleGetEntity(ctx context.Context, body map[string]any) (any, error) {

@@ -42,6 +42,8 @@ public class ContractTests
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
         Tool = Id(22), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71);
     private const string T1 = "2026-08-26T09:15:30Z";
+    private const string Cursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
+    private const string NextCursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 
     /// <summary>User data that the SDK sends, and that NAMS returns, with its keys as written.</summary>
     private static Dictionary<string, string> SentMetadata() => new() { ["trip_id"] = "t-1" };
@@ -52,7 +54,8 @@ public class ContractTests
         Func<MemoryClient, Task<object?>> Call,
         Action<object?>? Maps = null,
         Action<JsonNode?>? Sent = null,
-        string? Gap = null);
+        string? Gap = null,
+        Dictionary<string, string>? Query = null);
 
     private static Dictionary<string, string?>? Strings(Dictionary<string, object?>? map) =>
         map?.ToDictionary(kv => kv.Key, kv => kv.Value?.ToString());
@@ -110,13 +113,16 @@ public class ContractTests
             },
             body => Assert.Equal(SentStrings, Strings(body!["metadata"]))),
         ["ShortTerm.ListConversationsAsync"] = new(
-            async c => await c.ShortTerm.ListConversationsAsync(25),
+            async c => await c.ShortTerm.ListConversationsAsync(1, Cursor),
             r =>
             {
-                var conv = ((List<Conversation>)r!)[0];
+                var page = (ConversationPage)r!;
+                var conv = page.Conversations[0];
                 Assert.Equal((Conv, "alice", "Trip to Zermatt"), (conv.Id, conv.UserId, conv.Title));
                 Assert.Equal(ReturnedMetadata, conv.Metadata);
-            }),
+                Assert.Equal(NextCursor, page.NextCursor);
+            },
+            Query: new() { ["limit"] = "1", ["cursor"] = Cursor }),
         ["ShortTerm.GetConversationMetadataAsync"] = new(
             async c => await c.ShortTerm.GetConversationMetadataAsync(Conv),
             r =>
@@ -185,12 +191,15 @@ public class ContractTests
                 Assert.Equal((Ent1, "Alice", "PERSON", 0.9), (e.Id, e.Name, e.Type, e.Confidence));
             }),
         ["LongTerm.ListEntitiesAsync"] = new(
-            async c => await c.LongTerm.ListEntitiesAsync("PERSON", 10),
+            async c => await c.LongTerm.ListEntitiesAsync("PERSON", 1),
             r =>
             {
-                var e = ((List<Entity>)r!)[0];
+                var list = (EntityList)r!;
+                var e = list.Entities[0];
                 Assert.Equal((Ent1, "Alice", T1, "extraction"), (e.Id, e.Name, e.CreatedAt, e.SourceStage));
-            }),
+                Assert.True(list.Truncated);
+            },
+            Query: new() { ["type"] = "PERSON", ["limit"] = "1" }),
         ["LongTerm.GetEntityAsync"] = new(
             async c => await c.LongTerm.GetEntityAsync(Ent1),
             r =>
@@ -290,15 +299,21 @@ public class ContractTests
 
         // Query console
         ["Query.CypherAsync"] = new(
-            async c => await c.Query.CypherAsync("MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName",
-                new Dictionary<string, object?> { ["user_id"] = "alice" }),
+            async c => await c.Query.CypherAsync(
+                "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName ORDER BY entityName",
+                new Dictionary<string, object?> { ["user_id"] = "alice" }, offset: 1000),
             r =>
             {
                 var result = (CypherResult)r!;
                 Assert.Equal(new[] { "entityName" }, result.Columns);
                 Assert.Equal(new Dictionary<string, string?> { ["entityName"] = "Alice" }, Strings(result.Rows[0]));
+                Assert.Equal((1000, true, 1001), (result.Offset, result.HasMore, result.NextOffset));
             },
-            body => Assert.Equal(new Dictionary<string, string?> { ["user_id"] = "alice" }, Strings(body!["params"]))),
+            body =>
+            {
+                Assert.Equal(new Dictionary<string, string?> { ["user_id"] = "alice" }, Strings(body!["params"]));
+                Assert.Equal(1000, body["offset"]!.GetValue<int>());
+            }),
 
         // Auth
         ["Auth.ListApiKeysAsync"] = new(
@@ -386,9 +401,64 @@ public class ContractTests
         foreach (var request in requests)
             Assert.Equal(new List<string>(), spec.ValidateRequest(request));
         c.Sent?.Invoke(requests[0].Body == null ? null : JsonNode.Parse(requests[0].Body!));
+        if (c.Query != null) Assert.Equal(c.Query, requests[0].QueryValues);
 
         var fixture = Fixture.For(operation!);
         Assert.Equal(new List<string>(), spec.ValidateResponse(operation!, fixture.Status, fixture.Body));
         c.Maps?.Invoke(result);
+    }
+
+    /// <summary>
+    /// The reads that NAMS cuts off at a limit, or at its default when none is
+    /// sent, report that they may have been cut off.
+    /// </summary>
+    public static IEnumerable<object?[]> TruncatedReads() => new[]
+    {
+        new object?[] { "GetConversationAsync at its limit", 2, true },
+        new object?[] { "GetConversationAsync below NAMS's default of 50", null, false },
+        new object?[] { "GetEntityGraphAsync at its limit", 2, true },
+        new object?[] { "GetEntityGraphAsync below NAMS's default of 250", null, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(TruncatedReads))]
+    public async Task ReadsCutOffAtTheirLimitSaySo(string read, int? limit, bool truncated)
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        object result = read.StartsWith("GetConversationAsync")
+            ? await client.ShortTerm.GetConversationAsync(Conv, limit)
+            : await client.LongTerm.GetEntityGraphAsync(limit);
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        var expectedQuery = limit == null ? new Dictionary<string, string>() : new() { ["limit"] = limit.ToString()! };
+        Assert.Equal(expectedQuery, request.QueryValues);
+        Assert.Equal(truncated, Property(result, "Truncated"));
+    }
+
+    [Fact]
+    public async Task ListConversationsAsyncReadsOnePage()
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var page = await client.ShortTerm.ListConversationsAsync();
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Empty(request.QueryValues);
+        Assert.Single(page.Conversations);
     }
 }

@@ -149,7 +149,7 @@ export async function main(options: RunOptions = {}): Promise<RunResult> {
     const requested = options.conversationId ?? process.env.CONVERSATION_ID;
     const existingId =
       requested ??
-      (await memory.shortTerm.listConversations({ userId, limit: 25 })).find(
+      (await memory.shortTerm.listConversations({ userId, limit: 25 })).conversations.find(
         (candidate) => candidate.metadata?.source === CONVERSATION_SOURCE,
       )?.id;
     const conv = existingId

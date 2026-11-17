@@ -37,6 +37,8 @@ CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL = (
 )
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
 T1 = "2026-08-26T09:15:30Z"
+CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
+NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 ENDPOINT = "http://nams.stub/v1"
 
 # User data that the SDK sends, and that NAMS returns, with its keys as written.
@@ -49,6 +51,8 @@ class Case:
     call: Callable[[MemoryClient], Awaitable[Any]]
     maps: Callable[[Any], None] | None = None
     sent: Callable[[Any], None] | None = None
+    # Asserts on the query of the first request, beyond the spec.
+    query: Callable[[dict[str, str]], None] | None = None
     gap: str | None = None
 
 
@@ -61,6 +65,7 @@ def _has(obj: Any, **expected: Any) -> None:
 def _maps_get_conversation(conv: Any) -> None:
     assert [m.id for m in conv.messages] == [MSG1, MSG2]
     _has(conv.messages[0], role="user", timestamp=T1, metadata=RETURNED_METADATA)
+    assert conv.truncated is True
 
 
 def _maps_context(ctx: Any) -> None:
@@ -89,6 +94,7 @@ def _maps_history(history: Any) -> None:
 def _maps_graph(graph: Any) -> None:
     _has(graph.nodes[0], id=ENT1, name="Alice")
     _has(graph.edges[0], id=REL, source=ENT1, target=ENT2, type="VISITED")
+    assert graph.truncated is True
 
 
 def _maps_explanation(step: Any) -> None:
@@ -111,6 +117,25 @@ def _maps_provenance(provenance: Any) -> None:
 def _maps_cypher(result: Any) -> None:
     assert result.columns == ["entityName"]
     assert result.rows[0] == {"entityName": "Alice"}
+    _has(result, offset=1000, has_more=True, next_offset=1001)
+
+
+def _maps_conversation_page(page: Any) -> None:
+    _has(
+        page.conversations[0],
+        id=CONV,
+        user_id="alice",
+        title="Trip to Zermatt",
+        metadata=RETURNED_METADATA,
+    )
+    assert page.next_cursor == NEXT_CURSOR
+
+
+def _maps_entity_list(result: Any) -> None:
+    _has(
+        result.entities[0], id=ENT1, name="Alice", created_at=T1, source_stage="extraction"
+    )
+    assert result.truncated is True
 
 
 CASES: dict[str, Case] = {
@@ -131,7 +156,8 @@ CASES: dict[str, Case] = {
         ),
     ),
     "short_term.get_conversation": Case(
-        call=lambda c: c.short_term.get_conversation(CONV),
+        call=lambda c: c.short_term.get_conversation(CONV, limit=2),
+        query=lambda q: _equals(q, {"limit": "2"}),
         maps=_maps_get_conversation,
     ),
     "short_term.search_messages": Case(
@@ -150,14 +176,9 @@ CASES: dict[str, Case] = {
         ),
     ),
     "short_term.list_conversations": Case(
-        call=lambda c: c.short_term.list_conversations(limit=25),
-        maps=lambda convs: _has(
-            convs[0],
-            id=CONV,
-            user_id="alice",
-            title="Trip to Zermatt",
-            metadata=RETURNED_METADATA,
-        ),
+        call=lambda c: c.short_term.list_conversations(limit=1, cursor=CURSOR),
+        query=lambda q: _equals(q, {"limit": "1", "cursor": CURSOR}),
+        maps=_maps_conversation_page,
     ),
     "short_term.get_conversation_metadata": Case(
         call=lambda c: c.short_term.get_conversation_metadata(CONV),
@@ -228,10 +249,8 @@ CASES: dict[str, Case] = {
         ),
     ),
     "long_term.list_entities": Case(
-        call=lambda c: c.long_term.list_entities(type="PERSON", limit=10),
-        maps=lambda es: _has(
-            es[0], id=ENT1, name="Alice", created_at=T1, source_stage="extraction"
-        ),
+        call=lambda c: c.long_term.list_entities(type="PERSON", limit=1),
+        maps=_maps_entity_list,
     ),
     "long_term.get_entity": Case(
         call=lambda c: c.long_term.get_entity(ENT1), maps=_maps_entity
@@ -261,7 +280,9 @@ CASES: dict[str, Case] = {
         maps=lambda r: _has(r, source_id=ENT2, target_id=ENT1, status="merged"),
     ),
     "long_term.get_entity_graph": Case(
-        call=lambda c: c.long_term.get_entity_graph(), maps=_maps_graph
+        call=lambda c: c.long_term.get_entity_graph(limit=2),
+        query=lambda q: _equals(q, {"limit": "2"}),
+        maps=_maps_graph,
     ),
     # Reasoning memory
     "reasoning.record_step": Case(
@@ -310,10 +331,15 @@ CASES: dict[str, Case] = {
     # Query console
     "query.cypher": Case(
         call=lambda c: c.query.cypher(
-            "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName",
+            "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName"
+            " ORDER BY entityName",
             {"user_id": "alice"},
+            offset=1000,
         ),
-        sent=lambda body: _has_key(body, "params", {"user_id": "alice"}),
+        sent=lambda body: (
+            _has_key(body, "params", {"user_id": "alice"}),
+            _has_key(body, "offset", 1000),
+        ),
         maps=_maps_cypher,
     ),
     # Auth
@@ -435,8 +461,43 @@ async def test_contract(method: str, contract: Contract) -> None:
         )
     if case.sent:
         case.sent(first.body)
+    if case.query:
+        case.query(first.query)
 
     reply = fixture(operation)
     assert contract.validate_response(operation, reply["status"], reply["body"]) == []
     if case.maps:
         case.maps(result)
+
+
+async def _called(call: Callable[[MemoryClient], Awaitable[Any]]) -> tuple[Any, Any]:
+    stub = Stub(Contract.load())
+    client = MemoryClient(
+        endpoint=ENDPOINT, api_key="nams_contract-test", transport_mode="rest"
+    )
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            router.route().mock(side_effect=stub)
+            result = await call(client)
+    finally:
+        await client.close()
+    return result, stub.requests
+
+
+async def test_get_conversation_without_a_limit_is_not_truncated_below_the_default() -> None:
+    conv, requests = await _called(lambda c: c.short_term.get_conversation(CONV))
+    assert requests[0].query == {}
+    assert conv.truncated is False
+
+
+async def test_get_entity_graph_without_a_limit_is_not_truncated_below_the_default() -> None:
+    graph, requests = await _called(lambda c: c.long_term.get_entity_graph())
+    assert requests[0].query == {}
+    assert graph.truncated is False
+
+
+async def test_list_conversations_without_a_limit_reads_one_page() -> None:
+    page, requests = await _called(lambda c: c.short_term.list_conversations())
+    assert len(requests) == 1
+    assert requests[0].query == {}
+    assert len(page.conversations) == 1

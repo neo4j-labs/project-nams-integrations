@@ -21,12 +21,28 @@ public interface QueryConsole {
     }
 
     /**
-     * Runs a read-only Cypher query. Parameter names are sent as given. The hosted
-     * service returns at most 1000 rows; the client reads only that first page.
+     * Runs a read-only Cypher query and reads its first page.
+     * Delegates to {@link #cypher(String, Map, int)}.
      *
      * @param cypher the query
      * @param params the query parameters
      * @return a future containing the first page of the result
      */
-    CompletableFuture<CypherResult> cypher(String cypher, Map<String, Object> params);
+    default CompletableFuture<CypherResult> cypher(String cypher, Map<String, Object> params) {
+        return cypher(cypher, params, 0);
+    }
+
+    /**
+     * Runs a read-only Cypher query. Parameter names are sent as given. The hosted
+     * service returns one page of at most 1000 rows from {@code offset}, and runs the
+     * statement again for each page, so add {@code ORDER BY} for a stable order. Read
+     * the next page from {@link CypherResult#nextOffset()} while
+     * {@link CypherResult#hasMore()} is true. The bridge transport sends no offset.
+     *
+     * @param cypher the query
+     * @param params the query parameters
+     * @param offset the offset of the first row, 0 for the first page
+     * @return a future containing the page of the result
+     */
+    CompletableFuture<CypherResult> cypher(String cypher, Map<String, Object> params, int offset);
 }

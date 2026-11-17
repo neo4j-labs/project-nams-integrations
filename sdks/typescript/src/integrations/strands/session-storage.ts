@@ -27,6 +27,9 @@ import {
 } from "./synthetic.js";
 import { strandsMessageToText, toStrandsMessage } from "./messages.js";
 
+/** A session is read with NAMS's largest message page: it returns only the newest messages. */
+const SESSION_READ = { limit: 200 };
+
 interface StrandsStateBlob {
   /** snapshotId associated with this synthetic message. */
   snapshotId: string;
@@ -82,7 +85,7 @@ export class Neo4jSessionStorage implements SnapshotStorage {
   }): Promise<void> {
     const { location, snapshotId, isLatest, snapshot } = params;
     const conversationId = location.sessionId;
-    const existingConversation = await this.memory.shortTerm.getConversation(conversationId);
+    const existingConversation = await this.memory.shortTerm.getConversation(conversationId, SESSION_READ);
 
     // 1. Extract conversation messages out of snapshot.data.messages and
     //    persist any new ones as real Message nodes. Dedupe by role+content
@@ -115,7 +118,7 @@ export class Neo4jSessionStorage implements SnapshotStorage {
     snapshotId?: string;
   }): Promise<Snapshot | null> {
     const conversationId = params.location.sessionId;
-    const conv = await this.memory.shortTerm.getConversation(conversationId);
+    const conv = await this.memory.shortTerm.getConversation(conversationId, SESSION_READ);
 
     const stateBlobs = this.readStateBlobs(conv.messages);
     if (stateBlobs.length === 0) return null;
@@ -146,7 +149,7 @@ export class Neo4jSessionStorage implements SnapshotStorage {
     limit?: number;
     startAfter?: string;
   }): Promise<string[]> {
-    const conv = await this.memory.shortTerm.getConversation(params.location.sessionId);
+    const conv = await this.memory.shortTerm.getConversation(params.location.sessionId, SESSION_READ);
     const stateBlobs = this.readStateBlobs(conv.messages);
     // Preserve save order. Dedupe per snapshotId in case a snapshotId is
     // saved more than once (Strands' contract permits re-saves).
@@ -170,7 +173,7 @@ export class Neo4jSessionStorage implements SnapshotStorage {
   }
 
   async loadManifest(params: { location: SnapshotLocation }): Promise<SnapshotManifest> {
-    const conv = await this.memory.shortTerm.getConversation(params.location.sessionId);
+    const conv = await this.memory.shortTerm.getConversation(params.location.sessionId, SESSION_READ);
     const blobs = this.readManifestBlobs(conv.messages);
     // Last write wins per scopeId — Strands writes manifests rarely so the
     // O(n) scan is fine.
@@ -240,7 +243,7 @@ export class Neo4jSessionStorage implements SnapshotStorage {
 
     const seen = new Set(
       (existingMessages ??
-        (await this.memory.shortTerm.getConversation(conversationId)).messages)
+        (await this.memory.shortTerm.getConversation(conversationId, SESSION_READ)).messages)
         .filter((m) => !isSyntheticStrandsMessage(m))
         .map((m) => `${m.role}::${m.content}`),
     );

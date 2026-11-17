@@ -11,13 +11,19 @@ interface WireCypherResult {
   columns?: string[];
   rows?: unknown[][];
   stats?: Record<string, unknown>;
+  offset?: number;
+  has_more?: boolean;
+  next_offset?: number;
 }
 
 export class QueryConsole {
   constructor(private readonly transport: Transport) {}
 
   /**
-   * Execute a read-only Cypher query.
+   * Execute a read-only Cypher query. NAMS returns one page of up to 1000
+   * rows from `offset` (default 0), and re-runs the statement for each page,
+   * so add `ORDER BY` for a stable order. Read the next page from
+   * `nextOffset` while `hasMore` is true.
    *
    * @example
    * const r = await client.query.cypher({
@@ -25,15 +31,23 @@ export class QueryConsole {
    *   params: { n: 10 },
    * });
    */
-  async cypher(input: { cypher: string; params?: Record<string, unknown> }): Promise<CypherResult> {
+  async cypher(input: {
+    cypher: string;
+    params?: Record<string, unknown>;
+    offset?: number;
+  }): Promise<CypherResult> {
     const wire = await this.transport.request<WireCypherResult>("cypher_query", {
       cypher: input.cypher,
       params: input.params ?? {},
+      offset: input.offset,
     });
     return {
       columns: wire.columns ?? [],
       rows: wire.rows ?? [],
       stats: wire.stats,
+      offset: wire.offset,
+      hasMore: wire.has_more,
+      nextOffset: wire.next_offset,
     };
   }
 }

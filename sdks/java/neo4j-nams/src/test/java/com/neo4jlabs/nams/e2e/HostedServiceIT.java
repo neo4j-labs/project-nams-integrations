@@ -75,8 +75,42 @@ class HostedServiceIT {
 
         var conversations = await(client.shortTerm().listConversations(new ListConversations(200)));
 
-        assertThat(conversations).extracting(Conversation::id).contains(created.id());
+        assertThat(conversations.conversations()).extracting(Conversation::id).contains(created.id());
 
+        await(client.deleteUserMemory(userId));
+    }
+
+    @Test
+    void pagesConversationsWithTheCursorThatTheServiceReturns() {
+        var userId = uniqueUserId();
+        var client = client();
+        var first = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        var second = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+
+        var page = await(client.shortTerm().listConversations(new ListConversations(1, userId)));
+        assertThat(page.getNextCursor()).isPresent();
+        var next = await(client.shortTerm().listConversations(new ListConversations(1, userId, page.nextCursor())));
+
+        assertThat(List.of(page.conversations(), next.conversations()))
+                .flatExtracting(conversations ->
+                        conversations.stream().map(Conversation::id).toList())
+                .containsExactlyInAnyOrder(first.id(), second.id());
+        await(client.deleteUserMemory(userId));
+    }
+
+    @Test
+    void reportsAHistoryCutOffAtItsLimit() {
+        var userId = uniqueUserId();
+        var client = client();
+        var created = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        for (var content : List.of("one", "two", "three")) {
+            await(client.shortTerm().addMessage(created.id(), user(content)));
+        }
+
+        var history = await(client.shortTerm().getConversation(created.id(), 2));
+
+        assertThat(history.messages()).extracting(Message::content).containsExactly("two", "three");
+        assertThat(history.truncated()).isTrue();
         await(client.deleteUserMemory(userId));
     }
 
@@ -252,6 +286,9 @@ class HostedServiceIT {
             assertThat(await(longTerm.getEntityByName(acme.name()))).isPresent();
             assertThat(await(longTerm.listEntities(new ListEntities("organization", 200))))
                     .isNotNull();
+            var one = await(longTerm.listEntities(new ListEntities(1)));
+            assertThat(one.entities()).hasSize(1);
+            assertThat(one.truncated()).isTrue();
 
             assertThat(await(longTerm.getEntityHistory(acme.id())).entityId()).isEqualTo(acme.id());
 
@@ -270,6 +307,9 @@ class HostedServiceIT {
                     .containsExactly("out");
             assertThat(await(longTerm.getEntityGraph()).edges())
                     .anyMatch(e -> e.source().equals(alice.id()) && e.target().equals(acme.id()));
+            var graph = await(longTerm.getEntityGraph(1));
+            assertThat(graph.nodes()).hasSize(1);
+            assertThat(graph.truncated()).isTrue();
             assertThat(await(client.reasoning().getEntityProvenance(acme.id())).entityId())
                     .isEqualTo(acme.id());
         } finally {
@@ -305,6 +345,17 @@ class HostedServiceIT {
         assertThat(await(client.query().cypher("RETURN $n AS n", Map.of("n", 1)))
                         .columns())
                 .containsExactly("n");
+
+        var cypher = "UNWIND range(1, 1500) AS i RETURN i ORDER BY i";
+        var first = await(client.query().cypher(cypher, Map.of()));
+        assertThat(first.rows()).hasSize(1000);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(first.getNextOffset()).contains(1000);
+        var second = await(client.query().cypher(cypher, Map.of(), first.nextOffset()));
+        assertThat(second.rows()).hasSize(500);
+        assertThat(((Number) second.rows().get(0).get("i")).intValue()).isEqualTo(1001);
+        assertThat(List.of(second.offset(), second.hasMore())).containsExactly(1000, false);
+        assertThat(second.getNextOffset()).isEmpty();
 
         await(client.shortTerm().deleteConversation(conversation.id()));
     }

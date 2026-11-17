@@ -62,7 +62,7 @@ describe("metadata", () => {
 
     expect(sent.metadata).toEqual(METADATA);
     expect(created.metadata).toEqual(METADATA);
-    expect(listed[0]!.metadata).toEqual(METADATA);
+    expect(listed.conversations[0]!.metadata).toEqual(METADATA);
   });
 
   it("is sent as written in a bulk add", async () => {

@@ -33,7 +33,7 @@ public final class NamsConversationHistory {
         return MemoryClient.await(client.shortTerm().getConversationMetadata(id), timeout);
     }
     public List<ConversationSummary> list() {
-        return MemoryClient.await(client.shortTerm().listConversations(new ListConversations(50)), timeout).stream()
+        return MemoryClient.await(client.shortTerm().listConversations(new ListConversations(50)), timeout).conversations().stream()
                 .map(conversation -> new ConversationSummary(conversation.id().toString(), title(conversation),
                         conversation.firstMessageSnippet().filter(text -> !text.isBlank())
                                 .map(text -> truncate(text.replaceAll("\\s+", " ").trim(), 96)).orElse("No messages yet"),

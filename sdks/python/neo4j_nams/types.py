@@ -33,6 +33,19 @@ class Conversation:
     workspace_id: str | None = None
     user_id: str | None = None
     metadata: dict[str, str] | None = None
+    # get_conversation over REST: NAMS returned as many messages as the limit
+    # (50 when none is given), so older messages may exist. NAMS returns only
+    # the newest 200 messages of a conversation. None on the bridge transport.
+    truncated: bool | None = None
+
+
+@dataclass
+class ConversationPage:
+    """One page of ``short_term.list_conversations``."""
+
+    conversations: list[Conversation] = field(default_factory=list)
+    # Pass as ``cursor`` to read the next page; None when there are no more.
+    next_cursor: str | None = None
 
 
 @dataclass
@@ -148,6 +161,20 @@ class EntityGraphEdge:
 class EntityGraph:
     nodes: list[EntityGraphNode] = field(default_factory=list)
     edges: list[EntityGraphEdge] = field(default_factory=list)
+    # NAMS returned as many nodes as the limit (250 when none is given), so the
+    # graph may have more. None on the bridge transport.
+    truncated: bool | None = None
+
+
+@dataclass
+class EntityList:
+    """The result of ``long_term.list_entities``."""
+
+    entities: list[Entity] = field(default_factory=list)
+    # NAMS returned as many entities as the limit (50 when none is given), so
+    # there may be more. NAMS has no cursor for this list. None on the bridge
+    # transport.
+    truncated: bool | None = None
 
 
 @dataclass
@@ -274,6 +301,13 @@ class CypherResult:
     columns: list[str] = field(default_factory=list)
     rows: list[list[Any]] = field(default_factory=list)
     stats: dict[str, Any] | None = None
+    # The offset of this page's first row (hosted service).
+    offset: int | None = None
+    # Rows exist past this page (hosted service).
+    has_more: bool | None = None
+    # The offset of the next page; None when there is none, or when it is past
+    # the deepest row that NAMS serves (10,000).
+    next_offset: int | None = None
 
 
 @dataclass

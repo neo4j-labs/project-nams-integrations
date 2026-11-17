@@ -186,7 +186,22 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     {
         var conv = await NewConvAsync("list-probe");
         var listed = await Client.ShortTerm.ListConversationsAsync(limit: 200);
-        Assert.Contains(listed, x => x.Id == conv.Id);
+        Assert.Contains(listed.Conversations, x => x.Id == conv.Id);
+    }
+
+    [SkippableFact]
+    public async Task List_PagesWithTheCursorThatNamsReturns()
+    {
+        await NewConvAsync("page");
+        await NewConvAsync("page");
+
+        var first = await Client.ShortTerm.ListConversationsAsync(limit: 1);
+        Assert.Single(first.Conversations);
+        Assert.False(string.IsNullOrEmpty(first.NextCursor));
+        var second = await Client.ShortTerm.ListConversationsAsync(limit: 1, cursor: first.NextCursor);
+
+        Assert.Single(second.Conversations);
+        Assert.NotEqual(first.Conversations[0].Id, second.Conversations[0].Id);
     }
 
     [SkippableFact]
@@ -225,6 +240,20 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         var seen = got.Messages.Select(m => m.Content).ToHashSet();
         foreach (var c in contents) Assert.Contains(c, seen);
         Assert.All(got.Messages, m => Assert.False(string.IsNullOrEmpty(m.Timestamp), $"message {m.Id} has no time"));
+        Assert.False(got.Truncated);
+    }
+
+    [SkippableFact]
+    public async Task GetConversation_ReportsAHistoryCutOffAtItsLimit()
+    {
+        var conv = await NewConvAsync();
+        foreach (var c in new[] { "one", "two", "three" })
+            await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, c);
+
+        var got = await Client.ShortTerm.GetConversationAsync(conv.Id, limit: 2);
+
+        Assert.Equal(new[] { "two", "three" }, got.Messages.Select(m => m.Content));
+        Assert.True(got.Truncated);
     }
 
     [SkippableFact]
@@ -411,13 +440,24 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     public async Task ListEntities_ReturnsArray()
     {
         var ents = await Client.LongTerm.ListEntitiesAsync(limit: 5);
-        Assert.NotNull(ents);
+        Assert.NotNull(ents.Entities);
+    }
+
+    [SkippableFact]
+    public async Task ListEntities_ReportsAListCutOffAtItsLimit()
+    {
+        await NewEntityAsync();
+
+        var ents = await Client.LongTerm.ListEntitiesAsync(limit: 1);
+
+        Assert.Single(ents.Entities);
+        Assert.True(ents.Truncated);
     }
 
     [SkippableFact]
     public async Task ListEntities_TypeFilter()
     {
-        var ents = await Client.LongTerm.ListEntitiesAsync(type: "person", limit: 5);
+        var ents = (await Client.LongTerm.ListEntitiesAsync(type: "person", limit: 5)).Entities;
         Assert.NotNull(ents);
         // The filter is case-insensitive and extracted entities come back as "Person".
         foreach (var e in ents) Assert.Equal("person", e.Type, ignoreCase: true);
@@ -551,6 +591,17 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task GetEntityGraph_ReportsAGraphCutOffAtItsLimit()
+    {
+        await NewEntityAsync();
+
+        var graph = await Client.LongTerm.GetEntityGraphAsync(limit: 1);
+
+        Assert.Single(graph.Nodes);
+        Assert.True(graph.Truncated);
+    }
+
+    [SkippableFact]
     public async Task MergeEntities_ReturnsStatus()
     {
         var a = await NewEntityAsync(name: $"MergeA-{RandomHex(6)}");
@@ -664,6 +715,32 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         {
             throw new SkipException($"API key lacks Cypher scope: {e.Message}");
         }
+    }
+
+    [SkippableFact]
+    public async Task Cypher_PagesRowsWithOffsetHasMoreAndNextOffset()
+    {
+        const string cypher = "UNWIND range(1, 1500) AS i RETURN i ORDER BY i";
+        CypherResult first;
+        try
+        {
+            first = await Client.Query.CypherAsync(cypher);
+        }
+        catch (AuthenticationException e)
+        {
+            throw new SkipException($"API key lacks Cypher scope: {e.Message}");
+        }
+        Assert.Equal(1000, first.Rows.Count);
+        Assert.True(first.HasMore);
+        Assert.Equal(1000, first.NextOffset);
+
+        var second = await Client.Query.CypherAsync(cypher, offset: first.NextOffset);
+
+        Assert.Equal(500, second.Rows.Count);
+        Assert.Equal("1001", second.Rows[0]["i"]?.ToString());
+        Assert.Equal(1000, second.Offset);
+        Assert.False(second.HasMore);
+        Assert.Null(second.NextOffset);
     }
 
     [SkippableFact]

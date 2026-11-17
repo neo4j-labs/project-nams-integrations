@@ -108,7 +108,7 @@ async def test_list_conversations_unwraps_envelope(client: MemoryClient):
         )
     )
 
-    convs = await client.short_term.list_conversations(limit=10)
+    convs = (await client.short_term.list_conversations(limit=10)).conversations
     assert len(convs) == 2
     assert convs[0].id == "c1"
     assert convs[1].user_id == "bob"

@@ -1,7 +1,9 @@
 package nams
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -66,4 +68,18 @@ var versionSegment = regexp.MustCompile(`^v[0-9]+$`)
 
 func isRestEndpoint(endpoint string) bool {
 	return slices.ContainsFunc(strings.Split(endpoint, "/"), versionSegment.MatchString)
+}
+
+// decodePage decodes the result of a list method: the REST route answers with
+// the page object, the bridge transport with the list alone, which is decoded
+// into items.
+func decodePage(raw json.RawMessage, items, page any) error {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil
+	}
+	if trimmed[0] == '[' {
+		return json.Unmarshal(trimmed, items)
+	}
+	return json.Unmarshal(trimmed, page)
 }

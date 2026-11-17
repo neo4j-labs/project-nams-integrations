@@ -225,9 +225,9 @@ test_that("a GET is sent again after it times out, after 0.5 seconds", {
   client <- stub_client(stub, timeout = 0.3)
 
   started <- Sys.time()
-  conversations <- client$short_term$list_conversations()
+  page <- client$short_term$list_conversations()
 
-  expect_length(conversations, 0)
+  expect_length(page$conversations, 0)
   expect_gte(as.numeric(Sys.time() - started, units = "secs"), 0.75)
 })
 

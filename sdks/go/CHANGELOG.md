@@ -10,6 +10,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`ShortTerm.ListConversations` returns one page**, a `*ConversationPage`
+  with `Conversations` and `NextCursor`. Pass `NextCursor` to the new
+  `WithCursor` option to read the next page; it is empty on the last one.
+- **`LongTerm.ListEntities` returns an `*EntityList`**, with `Entities` and
+  `Truncated`. NAMS returns at most `limit` entities (50 by default, 200 at
+  most) and has no cursor for them; `Truncated` is true when the list is
+  full, so there may be more.
 - **The MCP handler is removed.** `Client.MCPHandler`, `MCPTools`,
   `MCPDispatch` and `MCPToolDefinition` gave an application's own LLM a copy
   of 12 memory tools, with inputs that differ from the hosted tools. Connect
@@ -85,6 +92,14 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
+  `GetConversation`) and `EntityGraph.Truncated` are true when NAMS returned
+  as many items as the limit, so there may be more. NAMS returns only the
+  newest 200 messages of a conversation. `GetEntityGraph` takes a
+  `WithGraphLimit` option (1 to 1000; NAMS's default is 250).
+- **`Query.Cypher` pages its rows.** `CypherInput.Offset` sets the first row,
+  and `CypherResult` carries `Offset`, `HasMore` and `NextOffset`: NAMS
+  returns at most 1000 rows per call, and none past row 10,000.
 - **Failure kinds for `errors.Is`.** A REST failure matches `ErrBadRequest`
   (400), `ErrInvalidLimit` (400 `invalid_limit`, also `ErrBadRequest`),
   `ErrForbidden` (403, on an `*AuthenticationError`), `ErrConflict` (409),

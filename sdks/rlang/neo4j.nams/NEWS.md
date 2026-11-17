@@ -44,9 +44,25 @@
   `created_at`), and `long_term$get_entity()` relationships name their type
   `type` (was `relationship_type`). These are the names that the other SDKs
   use, and that the bridge transport returns for the graph and the history.
+* `short_term$list_conversations()` returns one page, a list with
+  `conversations` and `next_cursor`. Pass `next_cursor` as the new `cursor`
+  argument to read the next page; it is `NULL` on the last one.
+* `long_term$list_entities()` returns a list with `entities` and `truncated`.
+  NAMS returns at most `limit` entities (50 by default, 200 at most) and has
+  no cursor for them; `truncated` is `TRUE` when the list is full, so there
+  may be more.
 
 ## New features
 
+* REST: reads that NAMS cuts off say so. A conversation from
+  `get_conversation()` and the graph from `get_entity_graph()` carry
+  `truncated`, `TRUE` when NAMS returned as many items as the limit, so there
+  may be more; it is `NULL` on the bridge transport. NAMS returns only the
+  newest 200 messages of a conversation. `get_entity_graph()` takes a `limit`
+  (1 to 1000; NAMS's default is 250).
+* `query$cypher()` pages its rows. It takes an `offset`, and its result
+  carries `offset`, `has_more` and `next_offset`: NAMS returns at most 1000
+  rows per call, and none past row 10,000.
 * REST failures raise typed conditions, all of class `nams_error`. A 401 is a
   `nams_authentication_error` and a 403 a `nams_forbidden_error`, which is
   also a `nams_authentication_error`. Any other failure is a

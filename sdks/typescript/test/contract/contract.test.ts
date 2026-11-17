@@ -19,6 +19,8 @@ const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), ST
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
 const REL = id(61), WS = id(71);
 const T1 = "2026-08-26T09:15:30Z";
+const CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
+const NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 
 /** User data that the SDK sends, and that NAMS returns, with its keys as written. */
 const SENT_METADATA = { trip_id: "t-1" };
@@ -36,6 +38,8 @@ interface Case {
   maps?: (result: any) => void;
   /** Asserts on the body of the first request, beyond the spec. */
   sent?: (body: any) => void;
+  /** Asserts on the query of the first request, beyond the spec. */
+  query?: (query: Record<string, string>) => void;
   gap?: string;
 }
 
@@ -52,10 +56,12 @@ const cases: Record<string, Case> = {
       expect(m).toMatchObject({ id: MSG1, role: "user", content: "Find hotels in Zermatt", conversationId: CONV, metadata: RETURNED_METADATA }),
   },
   "shortTerm.getConversation": {
-    call: (c) => c.shortTerm.getConversation(CONV),
+    call: (c) => c.shortTerm.getConversation(CONV, { limit: 2 }),
+    query: (q) => expect(q.limit).toBe("2"),
     maps: (conv) => {
       expect(conv.messages.map((m: { id: string }) => m.id)).toEqual([MSG1, MSG2]);
       expect(conv.messages[0]).toMatchObject({ role: "user", timestamp: T1, metadata: RETURNED_METADATA });
+      expect(conv.truncated).toBe(true);
     },
   },
   "shortTerm.searchMessages": {
@@ -68,9 +74,14 @@ const cases: Record<string, Case> = {
     maps: (conv) => expect(conv).toMatchObject({ id: CONV, userId: "alice", workspaceId: WS, metadata: RETURNED_METADATA }),
   },
   "shortTerm.listConversations": {
-    call: (c) => c.shortTerm.listConversations({ limit: 25, userId: "alice" }),
-    maps: (list) =>
-      expect(list[0]).toMatchObject({ id: CONV, userId: "alice", messageCount: 2, title: "Trip to Zermatt", metadata: RETURNED_METADATA }),
+    call: (c) => c.shortTerm.listConversations({ limit: 1, userId: "alice", cursor: CURSOR }),
+    query: (q) => expect(q).toEqual({ limit: "1", userId: "alice", cursor: CURSOR }),
+    maps: (page) => {
+      expect(page.conversations[0]).toMatchObject({
+        id: CONV, userId: "alice", messageCount: 2, title: "Trip to Zermatt", metadata: RETURNED_METADATA,
+      });
+      expect(page.nextCursor).toBe(NEXT_CURSOR);
+    },
   },
   "shortTerm.getConversationMetadata": {
     call: (c) => c.shortTerm.getConversationMetadata(CONV),
@@ -123,8 +134,11 @@ const cases: Record<string, Case> = {
     maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", confidence: 0.9 }),
   },
   "longTerm.listEntities": {
-    call: (c) => c.longTerm.listEntities({ type: "PERSON", limit: 10 }),
-    maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", createdAt: T1, sourceStage: "extraction" }),
+    call: (c) => c.longTerm.listEntities({ type: "PERSON", limit: 1 }),
+    maps: (list) => {
+      expect(list.entities[0]).toMatchObject({ id: ENT1, name: "Alice", createdAt: T1, sourceStage: "extraction" });
+      expect(list.truncated).toBe(true);
+    },
   },
   "longTerm.getEntityByName": {
     call: (c) => c.longTerm.getEntityByName("Alice", { type: "PERSON" }),
@@ -221,11 +235,20 @@ const cases: Record<string, Case> = {
 
   // Query console
   "query.cypher": {
-    call: (c) => c.query.cypher({ cypher: "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName", params: { user_id: "alice" } }),
-    sent: (body) => expect(body.params).toEqual({ user_id: "alice" }),
+    call: (c) =>
+      c.query.cypher({
+        cypher: "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName ORDER BY entityName",
+        params: { user_id: "alice" },
+        offset: 1000,
+      }),
+    sent: (body) => {
+      expect(body.params).toEqual({ user_id: "alice" });
+      expect(body.offset).toBe(1000);
+    },
     maps: (r) => {
       expect(r.columns).toEqual(["entityName"]);
       expect(r.rows[0]).toEqual({ entityName: "Alice" });
+      expect(r).toMatchObject({ offset: 1000, hasMore: true, nextOffset: 1001 });
     },
   },
 
@@ -353,6 +376,7 @@ async function check(method: string, c: Case): Promise<void> {
     expect(contract.validateRequest(request), `${request.method} ${request.path}`).toEqual([]);
   }
   c.sent?.(first.body);
+  c.query?.(first.query);
 
   const reply = fixture(operation!);
   expect(contract.validateResponse(operation!, reply.status, reply.body)).toEqual([]);
@@ -371,4 +395,39 @@ describe("REST contract", () => {
       it(method, () => check(method, c));
     }
   }
+});
+
+describe("Reads that NAMS cuts off", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it("getConversation without a limit leaves NAMS's default of 50, which two messages do not reach", async () => {
+    stub.reset();
+    const conv = await client().shortTerm.getConversation(CONV);
+    expect(stub.requests[0]!.query).toEqual({});
+    expect(conv.truncated).toBe(false);
+  });
+
+  it("getEntityGraph sends its limit, and is truncated when NAMS returns that many nodes", async () => {
+    stub.reset();
+    const graph = await client().longTerm.getEntityGraph({ limit: 2 });
+    expect(stub.requests[0]!.query).toEqual({ limit: "2" });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+    expect(graph.nodes).toHaveLength(2);
+    expect(graph.truncated).toBe(true);
+  });
+
+  it("getEntityGraph without a limit leaves NAMS's default of 250, which two nodes do not reach", async () => {
+    stub.reset();
+    const graph = await client().longTerm.getEntityGraph();
+    expect(stub.requests[0]!.query).toEqual({});
+    expect(graph.truncated).toBe(false);
+  });
+
+  it("listConversations without a limit reads one page of NAMS's default size", async () => {
+    stub.reset();
+    const page = await client().shortTerm.listConversations();
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]!.query).toEqual({});
+    expect(page.conversations).toHaveLength(1);
+  });
 });

@@ -22,6 +22,18 @@ appear in minor versions with a callout in this file.
   tools. Connect agents to the hosted NAMS MCP server at
   `https://memory.neo4jlabs.com/mcp` instead. `@modelcontextprotocol/sdk` and
   `zod` are no longer peer dependencies, and `examples/mcp` is removed.
+- **`shortTerm.listConversations` returns one page**, as
+  `{ conversations, nextCursor }`. Pass `nextCursor` as the `cursor` option to
+  read the next page; it is absent on the last one. Without a `limit` the page
+  holds NAMS's default of 50, and a `limit` above 200 fails with
+  `InvalidLimitError`. On REST the call no longer follows the cursor itself.
+- **`longTerm.listEntities` returns `{ entities, truncated }`.** NAMS returns
+  at most `limit` entities (50 by default, 200 at most) and has no cursor for
+  them; `truncated` is true when the list is full, so there may be more.
+- **REST: `getConversation` without a `limit` returns NAMS's default of 50
+  messages.** It asked for 200. `Conversation.truncated` tells when older
+  messages may exist. The LangChain chat history and the Strands session
+  storage still ask for 200.
 - **REST: user data keeps its keys in both directions.** The REST transport
   maps the fields of each operation by the names in the pinned spec, and no
   longer converts every key between snake_case and camelCase. Values pass as
@@ -111,6 +123,15 @@ appear in minor versions with a callout in this file.
   service sends no window, so `Observation.windowStart` and `windowEnd` stay
   unset on REST. _Code:_ `types.ts`, `short-term/index.ts`,
   `transport/rest-routes.ts`.
+- **REST: reads that NAMS cuts off say so.** `Conversation.truncated` (from
+  `getConversation`) and `EntityGraph.truncated` are true when NAMS returned
+  as many items as the limit, so there may be more. `getEntityGraph` takes a
+  `limit` option (1 to 1000; NAMS's default is 250).
+- **`query.cypher` pages its rows.** It takes an `offset`, and its result
+  carries `offset`, `hasMore` and `nextOffset`: NAMS returns at most 1000 rows
+  per call, and none past row 10,000.
+- **`ConversationPage`, `EntityList` and `GetEntityGraphOptions`** are
+  exported.
 
 ### Changed
 
@@ -173,13 +194,13 @@ tests are in `test/integration/rest-transport.test.ts` and
 
 - **REST: `getConversation` returns messages oldest first again.** The hosted
   service now lists a conversation's messages newest first, returning at most
-  the newest 200 (50 by default). The REST transport asks for 200 when no
-  `limit` is given, clamps a larger one to 200, and reverses the page.
-- **REST: `listConversations` and `listSessions` page past 200.** The service
-  caps a page at 200 conversations and answers a larger `limit` with 400
-  `invalid_limit`, which broke the Strands memory store's 1000-conversation
-  sink scan. The transport now follows `next_cursor` until `limit` are
-  collected. `listConversations` defaults to 100, as `listSessions` already did.
+  the newest 200 (50 by default). The REST transport clamps a `limit` above
+  200 to 200, and reverses the page.
+- **REST: `listSessions` pages past 200.** The service caps a page at 200
+  conversations and answers a larger `limit` with 400 `invalid_limit`. The
+  transport now follows `next_cursor` until `limit` are collected.
+- **Strands memory store: the sink scan reads past 200 conversations.** It
+  reads pages of 200, following the cursor, up to 1000 conversations.
 - **REST: `listConversations({ userId })` filters by user.** The transport sent
   the filter as `user_id`, a query param the service ignores, so every listing
   covered the whole workspace. It now sends `userId`.

@@ -47,6 +47,7 @@ class ConversationDetailsTest {
             """)));
         var client = client(server);
         var listed = await(client.shortTerm().listConversations(new ListConversations(50)))
+                .conversations()
                 .get(0);
         var detail = await(client.shortTerm().getConversationMetadata(ID));
 
@@ -85,6 +86,7 @@ class ConversationDetailsTest {
         assertThat(absent.firstMessageSnippet()).isEmpty();
         assertThat(absent.messageCount()).isEmpty();
         var empty = await(client.shortTerm().listConversations(new ListConversations(1)))
+                .conversations()
                 .get(0);
         assertThat(empty.metadata()).isEmpty();
         assertThat(empty.title()).contains("");

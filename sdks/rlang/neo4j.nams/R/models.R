@@ -39,8 +39,28 @@ parse_conversation <- function(data) {
     updated_at = data$updated_at,
     workspace_id = data$workspace_id,
     user_id = data$user_id,
-    metadata = parse_metadata(data$metadata)
+    metadata = parse_metadata(data$metadata),
+    truncated = data$truncated
   )
+}
+
+# REST answers with a page; the bridge with the conversations alone.
+#' @export
+parse_conversation_page <- function(data) {
+  if (is.null(data)) return(list(conversations = list(), next_cursor = NULL))
+  if (!rest_is_object(data)) return(list(conversations = lapply(data, parse_conversation), next_cursor = NULL))
+  cursor <- data$next_cursor
+  list(conversations = lapply(data$conversations %||% list(), parse_conversation),
+       next_cursor = if (is.null(cursor) || !nzchar(cursor)) NULL else cursor)
+}
+
+# REST answers with the list and whether it is full; the bridge with the
+# entities alone.
+#' @export
+parse_entity_list <- function(data) {
+  if (is.null(data)) return(list(entities = list(), truncated = NULL))
+  if (!rest_is_object(data)) return(list(entities = lapply(data, parse_entity), truncated = NULL))
+  list(entities = lapply(data$entities %||% list(), parse_entity), truncated = data$truncated)
 }
 
 #' @export

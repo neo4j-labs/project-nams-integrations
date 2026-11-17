@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.ConversationPage;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
@@ -138,7 +139,8 @@ class NamsConversationHistoryTest {
             conversation(second, Map.of(), Instant.EPOCH, Instant.EPOCH),
             conversation(third, Map.of(), Instant.EPOCH.plusSeconds(1), Instant.EPOCH),
             conversation(fourth, Map.of(), null, Instant.EPOCH.plusSeconds(1)));
-        when(client.shortTerm().listConversations(any())).thenReturn(CompletableFuture.completedFuture(conversations));
+        when(client.shortTerm().listConversations(any()))
+            .thenReturn(CompletableFuture.completedFuture(new ConversationPage(conversations, null)));
         for (var conversation : conversations) {
             when(conversation.messages(1)).thenReturn(CompletableFuture.completedFuture(List.of(
                 message(MessageRole.ASSISTANT, "x".repeat(97)))));
@@ -169,7 +171,7 @@ class NamsConversationHistoryTest {
         var earlier = conversation(earlierId, Map.of(), Instant.EPOCH, Instant.EPOCH);
         var later = conversation(laterId, Map.of(), Instant.EPOCH, Instant.EPOCH);
         when(client.shortTerm().listConversations(new ListConversations(50))).thenReturn(
-            CompletableFuture.completedFuture(List.of(earlier, later)));
+            CompletableFuture.completedFuture(new ConversationPage(List.of(earlier, later), null)));
         when(earlier.messages(1)).thenReturn(CompletableFuture.completedFuture(List.of()));
         when(later.messages(1)).thenReturn(CompletableFuture.completedFuture(List.of()));
         var summaries = new NamsConversationHistory(client, new NamsMemoryConfiguration()).listConversations();

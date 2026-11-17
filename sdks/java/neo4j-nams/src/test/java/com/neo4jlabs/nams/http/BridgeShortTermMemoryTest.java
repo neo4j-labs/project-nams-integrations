@@ -105,7 +105,8 @@ class BridgeShortTermMemoryTest {
                   "updated_at":null,"user_id":"alice","metadata":{"source":"tck"},"message_count":2}]
                 """.formatted(UUID.randomUUID(), SESSION))));
 
-        var conversations = await(bridge(server).shortTerm().listConversations(new ListConversations(25, "alice")));
+        var conversations = await(bridge(server).shortTerm().listConversations(new ListConversations(25, "alice")))
+                .conversations();
 
         assertThat(conversations).singleElement().satisfies(conversation -> {
             assertThat(conversation.id()).isEqualTo(SESSION);
@@ -315,7 +316,8 @@ class BridgeShortTermMemoryTest {
                 {"messages":[{"id":"%s","role":"user","content":"hi","metadata":{"num":99}}]}
                 """.formatted(FIRST))));
 
-        assertThat(await(bridge(server).shortTerm().listConversations(new ListConversations(25))))
+        assertThat(await(bridge(server).shortTerm().listConversations(new ListConversations(25)))
+                        .conversations())
                 .singleElement()
                 .extracting(Conversation::metadata)
                 .isEqualTo(Map.of("source", "tck", "count", "42"));

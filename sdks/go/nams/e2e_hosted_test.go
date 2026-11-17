@@ -279,14 +279,30 @@ func TestE2EListIncludesCreated(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "list-probe")
 
-	convs, err := c.ShortTerm.ListConversations(context.Background(), 200)
+	page, err := c.ShortTerm.ListConversations(context.Background(), 200)
 
 	require.NoError(t, err)
-	ids := make([]string, 0, len(convs))
-	for _, x := range convs {
+	ids := make([]string, 0, len(page.Conversations))
+	for _, x := range page.Conversations {
 		ids = append(ids, x.ID)
 	}
 	assert.Contains(t, ids, conv.ID, "newly created conversation should appear in ListConversations")
+}
+
+func TestE2EListConversationsPagesWithTheCursor(t *testing.T) {
+	c := e2eClient(t)
+	e2eNewConv(t, c, "page")
+	e2eNewConv(t, c, "page")
+
+	first, err := c.ShortTerm.ListConversations(context.Background(), 1)
+	require.NoError(t, err)
+	require.Len(t, first.Conversations, 1)
+	require.NotEmpty(t, first.NextCursor)
+	second, err := c.ShortTerm.ListConversations(context.Background(), 1, nams.WithCursor(first.NextCursor))
+
+	require.NoError(t, err)
+	require.Len(t, second.Conversations, 1)
+	assert.NotEqual(t, first.Conversations[0].ID, second.Conversations[0].ID)
 }
 
 func TestE2EDeleteIsIdempotent(t *testing.T) {
@@ -332,6 +348,26 @@ func TestE2EGetConversationReturnsAddedMessages(t *testing.T) {
 		assert.False(t, m.Timestamp.IsZero(), "message %s has no time", m.ID)
 	}
 	assert.Subset(t, seen, contents)
+	assert.False(t, got.Truncated)
+}
+
+func TestE2EGetConversationReportsAHistoryCutOffAtItsLimit(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	for _, txt := range []string{"one", "two", "three"} {
+		_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, txt)
+		require.NoError(t, err, "AddMessage(%q)", txt)
+	}
+
+	got, err := c.ShortTerm.GetConversation(context.Background(), conv.ID, nams.WithLimit(2))
+
+	require.NoError(t, err)
+	seen := make([]string, 0, len(got.Messages))
+	for _, m := range got.Messages {
+		seen = append(seen, m.Content)
+	}
+	assert.Equal(t, []string{"two", "three"}, seen)
+	assert.True(t, got.Truncated)
 }
 
 func TestE2ESearchMessagesReturnsArray(t *testing.T) {
@@ -541,14 +577,14 @@ func TestE2EListEntities(t *testing.T) {
 	}
 	for name, entityType := range filters {
 		t.Run(name, func(t *testing.T) {
-			ents, err := c.LongTerm.ListEntities(context.Background(), entityType, 5)
+			list, err := c.LongTerm.ListEntities(context.Background(), entityType, 5)
 
 			require.NoError(t, err)
 			if entityType == "" {
 				return
 			}
 			// The filter is case-insensitive and extracted entities come back as "Person".
-			for _, e := range ents {
+			for _, e := range list.Entities {
 				assert.True(t, strings.EqualFold(e.Type, entityType), "an entity of type %q came back", e.Type)
 			}
 		})
@@ -720,6 +756,36 @@ func TestE2EARelationshipReadsBackWithItsDirectionAndEndpoints(t *testing.T) {
 	}), "no graph edge from %s to %s", alice.ID, acme.ID)
 }
 
+func TestE2EReadsCutOffAtTheirLimitSaySo(t *testing.T) {
+	c := e2eClient(t)
+	e2eNewEntity(t, c, "", "", "")
+	tests := map[string]func(ctx context.Context) (int, bool, error){
+		"ListEntities": func(ctx context.Context) (int, bool, error) {
+			list, err := c.LongTerm.ListEntities(ctx, "", 1)
+			if err != nil {
+				return 0, false, err
+			}
+			return len(list.Entities), list.Truncated, nil
+		},
+		"GetEntityGraph": func(ctx context.Context) (int, bool, error) {
+			graph, err := c.LongTerm.GetEntityGraph(ctx, nams.WithGraphLimit(1))
+			if err != nil {
+				return 0, false, err
+			}
+			return len(graph.Nodes), graph.Truncated, nil
+		},
+	}
+	for name, read := range tests {
+		t.Run(name, func(t *testing.T) {
+			n, truncated, err := read(context.Background())
+
+			require.NoError(t, err)
+			assert.Equal(t, 1, n)
+			assert.True(t, truncated)
+		})
+	}
+}
+
 func TestE2EMergeEntities(t *testing.T) {
 	c := e2eClient(t)
 	a := e2eNewEntity(t, c, "MergeA-"+e2eRandomHex(6), "", "")
@@ -856,6 +922,24 @@ func TestE2ECypher(t *testing.T) {
 			check: func(t *testing.T, res *nams.CypherResult) {
 				require.NotEmpty(t, res.Columns)
 				assert.Equal(t, "total", res.Columns[0])
+			},
+		},
+		"a first page of rows": {
+			in: nams.CypherInput{Cypher: "UNWIND range(1, 1500) AS i RETURN i ORDER BY i"},
+			check: func(t *testing.T, res *nams.CypherResult) {
+				assert.Len(t, res.Rows, 1000)
+				assert.True(t, res.HasMore)
+				assert.Equal(t, 1000, res.NextOffset)
+			},
+		},
+		"the next page of rows": {
+			in: nams.CypherInput{Cypher: "UNWIND range(1, 1500) AS i RETURN i ORDER BY i", Offset: 1000},
+			check: func(t *testing.T, res *nams.CypherResult) {
+				require.Len(t, res.Rows, 500)
+				assert.InDelta(t, 1001, res.Rows[0]["i"], 0)
+				assert.Equal(t, 1000, res.Offset)
+				assert.False(t, res.HasMore)
+				assert.Zero(t, res.NextOffset)
 			},
 		},
 		"a parameterised query": {

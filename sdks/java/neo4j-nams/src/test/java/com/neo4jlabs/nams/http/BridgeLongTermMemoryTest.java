@@ -112,9 +112,10 @@ class BridgeLongTermMemoryTest {
     void listEntitiesPostsTheTypeAndLimitWhenGiven(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_entities")).willReturn(okJson("[" + ACME + "]")));
 
-        assertThat(await(bridge(server).longTerm().listEntities(new ListEntities("ORGANIZATION", 5))))
+        assertThat(await(bridge(server).longTerm().listEntities(new ListEntities("ORGANIZATION", 5)))
+                        .entities())
                 .hasSize(1);
-        assertThat(await(bridge(server).longTerm().listEntities())).hasSize(1);
+        assertThat(await(bridge(server).longTerm().listEntities()).entities()).hasSize(1);
 
         verify(postRequestedFor(urlEqualTo("/list_entities"))
                 .withRequestBody(equalToJson("{\"type\":\"ORGANIZATION\",\"limit\":5}")));

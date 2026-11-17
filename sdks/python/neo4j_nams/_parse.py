@@ -12,6 +12,7 @@ from .types import (
     ApiKey,
     Conversation,
     ConversationContext,
+    ConversationPage,
     ConversationTrace,
     CypherResult,
     Entity,
@@ -20,6 +21,7 @@ from .types import (
     EntityGraphEdge,
     EntityGraphNode,
     EntityHistory,
+    EntityList,
     EntityMention,
     EntityMergeResult,
     EntityProvenance,
@@ -79,7 +81,23 @@ def parse_conversation(d: dict[str, Any] | None) -> Conversation | None:
         workspace_id=d.get("workspace_id"),
         user_id=d.get("user_id"),
         metadata=None if d.get("metadata") is None else _metadata(d["metadata"]),
+        truncated=d.get("truncated"),
     )
+
+
+def parse_conversation_page(d: Any) -> ConversationPage:
+    # REST answers with a page; the bridge with the conversations alone.
+    if isinstance(d, list):
+        return ConversationPage(conversations=_conversations(d))
+    d = d or {}
+    return ConversationPage(
+        conversations=_conversations(d.get("conversations") or []),
+        next_cursor=d.get("next_cursor") or None,
+    )
+
+
+def _conversations(items: list[Any]) -> list[Conversation]:
+    return [c for c in (parse_conversation(x) for x in items) if c]
 
 
 def parse_session_info(d: dict[str, Any]) -> SessionInfo:
@@ -157,6 +175,21 @@ def parse_entity(d: dict[str, Any] | None) -> Entity | None:
     )
 
 
+def parse_entity_list(d: Any) -> EntityList:
+    # REST answers with the list and whether it is full; the bridge with the
+    # entities alone.
+    if isinstance(d, list):
+        return EntityList(entities=_entities(d))
+    d = d or {}
+    return EntityList(
+        entities=_entities(d.get("entities") or []), truncated=d.get("truncated")
+    )
+
+
+def _entities(items: list[Any]) -> list[Entity]:
+    return [e for e in (parse_entity(x) for x in items) if e]
+
+
 def parse_entity_history(d: dict[str, Any]) -> EntityHistory:
     return EntityHistory(
         entity_id=d.get("entity_id", ""),
@@ -192,7 +225,7 @@ def parse_graph(d: dict[str, Any]) -> EntityGraph:
                 type=e.get("type", ""),
             )
         )
-    return EntityGraph(nodes=nodes, edges=edges)
+    return EntityGraph(nodes=nodes, edges=edges, truncated=d.get("truncated"))
 
 
 def parse_preference(d: dict[str, Any]) -> Preference:
@@ -324,6 +357,9 @@ def parse_cypher(d: dict[str, Any]) -> CypherResult:
         columns=list(d.get("columns") or []),
         rows=list(d.get("rows") or []),
         stats=d.get("stats"),
+        offset=d.get("offset"),
+        has_more=d.get("has_more"),
+        next_offset=d.get("next_offset"),
     )
 
 

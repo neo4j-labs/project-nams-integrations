@@ -283,9 +283,9 @@ public class ErrorsAndRetryTests
         using var client = server.Client();
         var started = DateTime.UtcNow;
 
-        var conversations = await client.ShortTerm.ListConversationsAsync();
+        var page = await client.ShortTerm.ListConversationsAsync();
 
-        Assert.Empty(conversations);
+        Assert.Empty(page.Conversations);
         Assert.True(DateTime.UtcNow - started >= TimeSpan.FromMilliseconds(450), "want a wait of 0.5s first");
     }
 
@@ -321,7 +321,7 @@ public class ErrorsAndRetryTests
             new Reply(200, """{"conversations":[]}"""));
         using var client = server.Client(o => o.Timeout = TimeSpan.FromMilliseconds(100));
 
-        Assert.Empty(await client.ShortTerm.ListConversationsAsync());
+        Assert.Empty((await client.ShortTerm.ListConversationsAsync()).Conversations);
     }
 
     [Fact]

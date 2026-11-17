@@ -4,7 +4,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityFeedbackResult;
 import com.neo4jlabs.nams.entity.EntityGraph;
+import com.neo4jlabs.nams.entity.EntityGraphEdge;
+import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityHistory;
+import com.neo4jlabs.nams.entity.EntityList;
 import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntitySearch;
@@ -65,13 +68,13 @@ final class BridgeLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<List<Entity>> listEntities(ListEntities request) {
+    public CompletableFuture<EntityList> listEntities(ListEntities request) {
         return bridge.call(
                 "listEntities",
                 "list_entities",
                 () -> new ListEntitiesRequest(request.type(), request.limit()),
                 BridgeEntity[].class,
-                EntityWire::entities);
+                entities -> new EntityList(EntityWire.entities(entities), false));
     }
 
     @Override
@@ -143,7 +146,18 @@ final class BridgeLongTermMemory implements LongTermMemory {
 
     @Override
     public CompletableFuture<EntityGraph> getEntityGraph() {
-        return bridge.call("getEntityGraph", "get_entity_graph", Empty::new, EntityGraph.class, graph -> graph);
+        return bridge.call(
+                "getEntityGraph",
+                "get_entity_graph",
+                Empty::new,
+                GraphResponse.class,
+                graph -> new EntityGraph(graph.nodes(), graph.edges()));
+    }
+
+    /** The bridge protocol's get_entity_graph takes no limit. */
+    @Override
+    public CompletableFuture<EntityGraph> getEntityGraph(int limit) {
+        return getEntityGraph();
     }
 
     @Override
@@ -249,6 +263,8 @@ final class BridgeLongTermMemory implements LongTermMemory {
             String status) {}
 
     private record Empty() {}
+
+    private record GraphResponse(List<EntityGraphNode> nodes, List<EntityGraphEdge> edges) {}
 
     private record AddRelationship(
             @JsonProperty("source_id") UUID sourceId,

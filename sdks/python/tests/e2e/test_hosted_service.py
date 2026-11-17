@@ -282,9 +282,21 @@ class TestConversationLifecycle:
     async def test_list_includes_freshly_created(self, client: MemoryClient, conv_factory):
         c = await conv_factory(user_id=_user_id("list-probe"))
         listed = await client.short_term.list_conversations(limit=200)
-        assert any(x.id == c.id for x in listed), (
+        assert any(x.id == c.id for x in listed.conversations), (
             "newly created conversation should appear in list_conversations"
         )
+
+    async def test_list_pages_with_the_cursor_that_nams_returns(
+        self, client: MemoryClient, conv_factory
+    ):
+        await conv_factory()
+        await conv_factory()
+        first = await client.short_term.list_conversations(limit=1)
+        assert len(first.conversations) == 1
+        assert first.next_cursor
+        second = await client.short_term.list_conversations(limit=1, cursor=first.next_cursor)
+        assert len(second.conversations) == 1
+        assert second.conversations[0].id != first.conversations[0].id
 
     async def test_delete_is_idempotent(self, client: MemoryClient, conv_factory):
         c = await conv_factory()
@@ -316,6 +328,16 @@ class TestMessageBasics:
         seen = [m.content for m in got.messages]
         for c in contents:
             assert c in seen
+        assert got.truncated is False
+
+    async def test_get_conversation_reports_a_history_cut_off_at_its_limit(
+        self, client: MemoryClient, conv
+    ):
+        for c in ["one", "two", "three"]:
+            await client.short_term.add_message(conv.id, "user", c)
+        got = await client.short_term.get_conversation(conv.id, limit=2)
+        assert [m.content for m in got.messages] == ["two", "three"]
+        assert got.truncated is True
 
     async def test_search_messages_finds_relevant_term(self, client: MemoryClient, conv):
         await client.short_term.add_message(
@@ -453,10 +475,18 @@ class TestEntityCRUD:
 
     async def test_list_entities_returns_array(self, client: MemoryClient):
         ents = await client.long_term.list_entities(limit=5)
-        assert isinstance(ents, list)
+        assert isinstance(ents.entities, list)
+
+    async def test_list_entities_reports_a_list_cut_off_at_its_limit(
+        self, client: MemoryClient, entity_factory
+    ):
+        await entity_factory()
+        ents = await client.long_term.list_entities(limit=1)
+        assert len(ents.entities) == 1
+        assert ents.truncated is True
 
     async def test_list_entities_with_type_filter(self, client: MemoryClient):
-        ents = await client.long_term.list_entities(type="person", limit=5)
+        ents = (await client.long_term.list_entities(type="person", limit=5)).entities
         assert isinstance(ents, list)
         # The filter is case-insensitive and extracted entities come back as "Person".
         for e in ents:
@@ -575,6 +605,14 @@ class TestEntityGraph:
         assert rels[0].type
         assert any(e.source == alice.id and e.target == acme.id for e in graph.edges)
 
+    async def test_get_graph_reports_a_graph_cut_off_at_its_limit(
+        self, client: MemoryClient, entity_factory
+    ):
+        await entity_factory()
+        graph = await client.long_term.get_entity_graph(limit=1)
+        assert len(graph.nodes) == 1
+        assert graph.truncated is True
+
 
 class TestEntityMerge:
     async def test_merge_two_entities(self, client: MemoryClient, entity_factory):
@@ -682,6 +720,23 @@ class TestCypherConsole:
         assert "total" in result.columns
         assert len(result.rows) >= 1
 
+    async def test_pages_rows_with_offset_has_more_and_next_offset(self, client: MemoryClient):
+        cypher = "UNWIND range(1, 1500) AS i RETURN i ORDER BY i"
+        try:
+            first = await client.query.cypher(cypher)
+        except AuthenticationError as e:
+            pytest.skip(f"API key lacks Cypher scope: {e}")
+        assert len(first.rows) == 1000
+        assert first.has_more is True
+        assert first.next_offset == 1000
+
+        second = await client.query.cypher(cypher, offset=first.next_offset)
+        assert len(second.rows) == 500
+        assert second.rows[0] == {"i": 1001}
+        assert second.offset == 1000
+        assert second.has_more is False
+        assert second.next_offset is None
+
     async def test_parameterised_query(self, client: MemoryClient):
         try:
             result = await client.query.cypher(
@@ -785,7 +840,8 @@ class TestLangGraphSaver:
 
             assert await saver.aget(config) == {"id": "cp2"}
         finally:
-            for c in await client.short_term.list_conversations(limit=100):
+            page = await client.short_term.list_conversations(limit=100)
+            for c in page.conversations:
                 if c.user_id == thread_id:
                     with contextlib.suppress(Exception):
                         await client.short_term.delete_conversation(c.id)

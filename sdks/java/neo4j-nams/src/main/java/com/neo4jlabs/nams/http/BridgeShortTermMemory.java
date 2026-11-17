@@ -7,6 +7,7 @@ import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.ConversationHistory;
+import com.neo4jlabs.nams.conversation.ConversationPage;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
@@ -47,13 +48,14 @@ final class BridgeShortTermMemory implements ShortTermMemory {
     }
 
     @Override
-    public CompletableFuture<List<Conversation>> listConversations(ListConversations request) {
+    public CompletableFuture<ConversationPage> listConversations(ListConversations request) {
         return bridge.call(
                 "listConversations",
                 "list_conversations",
                 () -> new ListConversationsRequest(request.limit(), request.userId()),
                 ConversationResponse[].class,
-                response -> Arrays.stream(response).map(this::conversation).toList());
+                response -> new ConversationPage(
+                        Arrays.stream(response).map(this::conversation).toList(), null));
     }
 
     @Override

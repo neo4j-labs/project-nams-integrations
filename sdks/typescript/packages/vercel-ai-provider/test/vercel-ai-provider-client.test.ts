@@ -185,11 +185,11 @@ describe('retrieveMemories — cross-session search', () => {
     Array.from({ length: n }, (_, i) => ({ id: `past-${i}` }));
 
   it('searches the 5 most recent other conversations by default', async () => {
-    fake.shortTerm.listConversations.mockResolvedValue([{ id: 'conv-1' }, ...pastConversations(5)]);
+    fake.shortTerm.listConversations.mockResolvedValue({ conversations: [{ id: 'conv-1' }, ...pastConversations(5)] });
 
     await retrieveMemories(fake as any, scope, 'conv-1', 'Neovim', 5);
 
-    expect(fake.shortTerm.listConversations).toHaveBeenCalledWith({ userId: 'u1', limit: 6 });
+    expect(fake.shortTerm.listConversations).toHaveBeenCalledWith({ userId: 'u1', limit: 6, cursor: undefined });
     const searched = fake.shortTerm.searchMessages.mock.calls.map(c => c[1].sessionId);
     expect(searched.filter(id => id.startsWith('past-'))).toHaveLength(5);
     expect(fake.reasoning.listSteps.mock.calls.map(c => c[0]))
@@ -197,11 +197,11 @@ describe('retrieveMemories — cross-session search', () => {
   });
 
   it('honours crossSessionLimit', async () => {
-    fake.shortTerm.listConversations.mockResolvedValue(pastConversations(3));
+    fake.shortTerm.listConversations.mockResolvedValue({ conversations: pastConversations(3) });
 
     await retrieveMemories(fake as any, scope, 'conv-1', 'Neovim', 5, { crossSessionLimit: 2 });
 
-    expect(fake.shortTerm.listConversations).toHaveBeenCalledWith({ userId: 'u1', limit: 3 });
+    expect(fake.shortTerm.listConversations).toHaveBeenCalledWith({ userId: 'u1', limit: 3, cursor: undefined });
     const searched = fake.shortTerm.searchMessages.mock.calls.map(c => c[1].sessionId);
     expect(searched.filter(id => id.startsWith('past-'))).toEqual(['past-0', 'past-1']);
   });

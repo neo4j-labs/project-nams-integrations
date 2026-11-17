@@ -195,7 +195,7 @@ function createHandlers(client: MemoryClient): Record<string, Handler> {
         metadata: body["metadata"] as Record<string, string> | undefined,
       }),
     list_conversations: async (body) =>
-      client.shortTerm.listConversations({ limit: body["limit"] as number | undefined }),
+      (await client.shortTerm.listConversations({ limit: body["limit"] as number | undefined })).conversations,
     get_conversation_metadata: async (body) =>
       client.shortTerm.getConversationMetadata(body["conversation_id"] as string),
     delete_conversation: async (body) => {
@@ -216,10 +216,12 @@ function createHandlers(client: MemoryClient): Record<string, Handler> {
       client.shortTerm.getReflections(body["conversation_id"] as string),
 
     list_entities: async (body) =>
-      client.longTerm.listEntities({
-        type: body["type"] as string | undefined,
-        limit: body["limit"] as number | undefined,
-      }),
+      (
+        await client.longTerm.listEntities({
+          type: body["type"] as string | undefined,
+          limit: body["limit"] as number | undefined,
+        })
+      ).entities,
     get_entity: async (body) => client.longTerm.getEntity(body["entity_id"] as string),
     update_entity: async (body) =>
       client.longTerm.updateEntity(body["entity_id"] as string, {

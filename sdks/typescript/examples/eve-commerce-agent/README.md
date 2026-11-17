@@ -271,7 +271,7 @@ import { MemoryClient } from "@neo4j-labs/nams";
 const client = new MemoryClient();
 
 // The shopper's conversations, newest first.
-const visits = await client.shortTerm.listConversations({ userId: "ada" });
+const { conversations: visits } = await client.shortTerm.listConversations({ userId: "ada" });
 
 // What will be recalled next time.
 const prefs = await client.longTerm.searchPreferences("size brand budget");

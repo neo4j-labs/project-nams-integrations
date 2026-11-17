@@ -63,7 +63,10 @@ entities with their aliases, relationships and feedback, and skills. It asks for
 no confirmation. The ontology, settings, members and API keys stay. The key
 needs the `memory:write` and `entities:write` scopes. The service deletes in
 batches, and on REST the client sends `DELETE /memory/all` again until the
-service answers `deleted`.
+service answers `deleted`. Each round can take up to about a minute. The client
+sets no request timeout of its own, so an HTTP client that you supply needs a
+request timeout of at least 60 seconds for this call, and a wait on its future
+needs room for every round.
 
 `MemoryClient.create()` uses the default configuration, that resolves environment settings: for the hosted REST API, `MEMORY_API_KEY` must contain a nonblank Workspace API key. `MEMORY_ENDPOINT` is optional: when absent or blank, the client uses `https://memory.neo4jlabs.com/v1` and emits a WARN identifying the default URL on each successful build. Explicit builder settings take precedence over environment settings. The default JDK http transport is used.
 

@@ -188,7 +188,8 @@ public interface MemoryClient {
      * relationships and feedback, and skills. The ontology, settings, members and API keys
      * stay. The service requires the {@code memory:write} and {@code entities:write} scopes.
      * The service deletes in batches and answers incomplete when it runs out of time, so on
-     * REST the call is sent again until the service answers deleted.
+     * REST the call is sent again until the service answers deleted. Each round can take up
+     * to about a minute, so an HTTP client whose request timeout is below 60 seconds can fail it.
      *
      * @return a future that completes with null when the memory is deleted
      */

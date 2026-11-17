@@ -67,26 +67,26 @@ const (
 
 // Message represents a single message in a conversation.
 type Message struct {
-	ID             string                 `json:"id"`
-	Role           MessageRole            `json:"role"`
-	Content        string                 `json:"content"`
-	Timestamp      FlexTime               `json:"timestamp"`
-	Embedding      []float64              `json:"embedding,omitempty"`
-	Metadata       map[string]interface{} `json:"metadata,omitempty"`
-	ConversationID string                 `json:"conversation_id,omitempty"`
+	ID             string         `json:"id"`
+	Role           MessageRole    `json:"role"`
+	Content        string         `json:"content"`
+	Timestamp      FlexTime       `json:"timestamp"`
+	Embedding      []float64      `json:"embedding,omitempty"`
+	Metadata       map[string]any `json:"metadata,omitempty"`
+	ConversationID string         `json:"conversation_id,omitempty"`
 }
 
 // Conversation represents a conversation session containing messages.
 type Conversation struct {
-	ID          string                 `json:"id"`
-	SessionID   string                 `json:"session_id"`
-	Messages    []Message              `json:"messages"`
-	Title       string                 `json:"title,omitempty"`
-	CreatedAt   FlexTime               `json:"created_at"`
-	UpdatedAt   string                 `json:"updated_at,omitempty"`
-	WorkspaceID string                 `json:"workspace_id,omitempty"`
-	UserID      string                 `json:"user_id,omitempty"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	ID          string         `json:"id"`
+	SessionID   string         `json:"session_id"`
+	Messages    []Message      `json:"messages"`
+	Title       string         `json:"title,omitempty"`
+	CreatedAt   FlexTime       `json:"created_at"`
+	UpdatedAt   string         `json:"updated_at,omitempty"`
+	WorkspaceID string         `json:"workspace_id,omitempty"`
+	UserID      string         `json:"user_id,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
 // SessionInfo provides summary information about a session.
@@ -125,11 +125,11 @@ type ConversationContext struct {
 
 // EntityRelationshipRef is a relationship returned alongside an entity.
 type EntityRelationshipRef struct {
-	ID         string                 `json:"id"`
-	Type       string                 `json:"type"`
-	TargetID   string                 `json:"target_id"`
-	TargetName string                 `json:"target_name,omitempty"`
-	Properties map[string]interface{} `json:"properties,omitempty"`
+	ID         string         `json:"id"`
+	Type       string         `json:"type"`
+	TargetID   string         `json:"target_id"`
+	TargetName string         `json:"target_name,omitempty"`
+	Properties map[string]any `json:"properties,omitempty"`
 }
 
 // Entity represents a named entity in the knowledge graph.
@@ -218,11 +218,11 @@ type Fact struct {
 
 // Relationship represents a typed relationship between entities.
 type Relationship struct {
-	ID               string                 `json:"id"`
-	SourceID         string                 `json:"source_id"`
-	TargetID         string                 `json:"target_id"`
-	RelationshipType string                 `json:"relationship_type"`
-	Properties       map[string]interface{} `json:"properties,omitempty"`
+	ID               string         `json:"id"`
+	SourceID         string         `json:"source_id"`
+	TargetID         string         `json:"target_id"`
+	RelationshipType string         `json:"relationship_type"`
+	Properties       map[string]any `json:"properties,omitempty"`
 }
 
 // ReasoningTrace represents a complete reasoning trace for a task.
@@ -250,13 +250,13 @@ type ReasoningStep struct {
 
 // ToolCall represents a single tool invocation within a reasoning step.
 type ToolCall struct {
-	ID         string                 `json:"id"`
-	ToolName   string                 `json:"tool_name"`
-	Arguments  map[string]interface{} `json:"arguments,omitempty"`
-	Result     interface{}            `json:"result,omitempty"`
-	Status     ToolCallStatus         `json:"status"`
-	DurationMs *int                   `json:"duration_ms,omitempty"`
-	Error      string                 `json:"error,omitempty"`
+	ID         string         `json:"id"`
+	ToolName   string         `json:"tool_name"`
+	Arguments  map[string]any `json:"arguments,omitempty"`
+	Result     any            `json:"result,omitempty"`
+	Status     ToolCallStatus `json:"status"`
+	DurationMs *int           `json:"duration_ms,omitempty"`
+	Error      string         `json:"error,omitempty"`
 }
 
 // ToolStats provides aggregated statistics for a tool.
@@ -302,9 +302,9 @@ type EntityProvenance struct {
 
 // CypherResult is the response from POST /v1/query.
 type CypherResult struct {
-	Columns []string                 `json:"columns"`
-	Rows    []map[string]interface{} `json:"rows"`
-	Stats   map[string]interface{}   `json:"stats,omitempty"`
+	Columns []string         `json:"columns"`
+	Rows    []map[string]any `json:"rows"`
+	Stats   map[string]any   `json:"stats,omitempty"`
 }
 
 // APIKey represents an API key (with optional plaintext at creation time).

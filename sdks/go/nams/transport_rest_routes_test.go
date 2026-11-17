@@ -72,7 +72,7 @@ func TestRestTransportUnknownMethod(t *testing.T) {
 func TestRestTransportUnsupportedMethod(t *testing.T) {
 	rt := newRestTransport(Config{Endpoint: "https://example.com/v1", APIKey: "k"}, 0).(*restTransport)
 	err := rt.Call(context.Background(), "add_preference",
-		map[string]interface{}{"category": "x", "preference": "y"}, nil)
+		map[string]any{"category": "x", "preference": "y"}, nil)
 	if err == nil {
 		t.Fatal("expected error")
 	}

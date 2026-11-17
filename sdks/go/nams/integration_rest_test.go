@@ -69,7 +69,7 @@ func TestRestCreateConversation(t *testing.T) {
 
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   "alice",
-		Metadata: map[string]interface{}{"source": "test"},
+		Metadata: map[string]any{"source": "test"},
 	})
 	if err != nil {
 		t.Fatalf("CreateConversation: %v", err)
@@ -179,7 +179,7 @@ func TestRestCypherQuery(t *testing.T) {
 
 	res, err := c.Query.Cypher(context.Background(), nams.CypherInput{
 		Cypher: "MATCH (n) RETURN count(n) AS name",
-		Params: map[string]interface{}{"n": 1},
+		Params: map[string]any{"n": 1},
 	})
 	if err != nil {
 		t.Fatalf("Cypher: %v", err)

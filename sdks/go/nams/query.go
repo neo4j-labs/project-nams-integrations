@@ -10,18 +10,18 @@ type QueryConsole struct {
 
 // CypherInput is the input to QueryConsole.Cypher.
 type CypherInput struct {
-	Cypher string                 `json:"cypher"`
-	Params map[string]interface{} `json:"params,omitempty"`
+	Cypher string         `json:"cypher"`
+	Params map[string]any `json:"params,omitempty"`
 }
 
 // Cypher executes a read-only Cypher query against the hosted service.
 func (q *QueryConsole) Cypher(ctx context.Context, in CypherInput) (*CypherResult, error) {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"cypher": in.Cypher,
 		"params": in.Params,
 	}
 	if in.Params == nil {
-		params["params"] = map[string]interface{}{}
+		params["params"] = map[string]any{}
 	}
 	var result CypherResult
 	if err := q.transport.Call(ctx, "cypher_query", params, &result); err != nil {

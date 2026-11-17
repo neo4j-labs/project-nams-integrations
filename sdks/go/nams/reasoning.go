@@ -10,7 +10,7 @@ type ReasoningMemory struct {
 // StartTrace begins a new reasoning trace for a task.
 func (r *ReasoningMemory) StartTrace(ctx context.Context, sessionID, task string) (*ReasoningTrace, error) {
 	var result ReasoningTrace
-	if err := r.transport.Call(ctx, "start_trace", map[string]interface{}{
+	if err := r.transport.Call(ctx, "start_trace", map[string]any{
 		"session_id": sessionID,
 		"task":       task,
 	}, &result); err != nil {
@@ -25,7 +25,7 @@ func (r *ReasoningMemory) AddStep(ctx context.Context, traceID string, opts ...f
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"trace_id": traceID,
 	}
 	if p.thought != "" {
@@ -66,12 +66,12 @@ func WithObservation(o string) func(*AddStepParams) {
 }
 
 // RecordToolCall records a tool call within a reasoning step.
-func (r *ReasoningMemory) RecordToolCall(ctx context.Context, stepID, toolName string, arguments map[string]interface{}, opts ...func(*RecordToolCallParams)) (*ToolCall, error) {
+func (r *ReasoningMemory) RecordToolCall(ctx context.Context, stepID, toolName string, arguments map[string]any, opts ...func(*RecordToolCallParams)) (*ToolCall, error) {
 	p := RecordToolCallParams{status: StatusSuccess}
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"step_id":   stepID,
 		"tool_name": toolName,
 		"arguments": arguments,
@@ -94,14 +94,14 @@ func (r *ReasoningMemory) RecordToolCall(ctx context.Context, stepID, toolName s
 }
 
 type RecordToolCallParams struct {
-	result     interface{}
+	result     any
 	status     ToolCallStatus
 	durationMs *int
 	errMsg     string
 }
 
 // WithResult sets the tool call result.
-func WithResult(r interface{}) func(*RecordToolCallParams) {
+func WithResult(r any) func(*RecordToolCallParams) {
 	return func(p *RecordToolCallParams) { p.result = r }
 }
 
@@ -126,7 +126,7 @@ func (r *ReasoningMemory) CompleteTrace(ctx context.Context, traceID string, opt
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"trace_id": traceID,
 	}
 	if p.outcome != "" {
@@ -160,7 +160,7 @@ func WithSuccess(s bool) func(*CompleteTraceParams) {
 // GetTraceWithSteps retrieves a full trace including steps and tool calls.
 func (r *ReasoningMemory) GetTraceWithSteps(ctx context.Context, traceID string) (*ReasoningTrace, error) {
 	var result *ReasoningTrace
-	if err := r.transport.Call(ctx, "get_trace_with_steps", map[string]interface{}{
+	if err := r.transport.Call(ctx, "get_trace_with_steps", map[string]any{
 		"trace_id": traceID,
 	}, &result); err != nil {
 		return nil, err
@@ -174,7 +174,7 @@ func (r *ReasoningMemory) ListTraces(ctx context.Context, opts ...func(*ListTrac
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"limit": p.limit,
 	}
 	if p.sessionID != "" {
@@ -207,7 +207,7 @@ func WithTracesLimit(n int) func(*ListTracesParams) {
 
 // GetToolStats returns aggregated tool usage statistics.
 func (r *ReasoningMemory) GetToolStats(ctx context.Context, toolName string) ([]ToolStats, error) {
-	params := map[string]interface{}{}
+	params := map[string]any{}
 	if toolName != "" {
 		params["tool_name"] = toolName
 	}
@@ -227,7 +227,7 @@ func (r *ReasoningMemory) GetSimilarTraces(ctx context.Context, task string, lim
 		limit = 5
 	}
 	var result []ReasoningTrace
-	if err := r.transport.Call(ctx, "get_similar_traces", map[string]interface{}{
+	if err := r.transport.Call(ctx, "get_similar_traces", map[string]any{
 		"task":         task,
 		"limit":        limit,
 		"success_only": successOnly,
@@ -251,7 +251,7 @@ type RecordStepInput struct {
 
 // RecordStep records one reasoning step under a conversation (hosted REACT model).
 func (r *ReasoningMemory) RecordStep(ctx context.Context, in RecordStepInput) (*AgentStep, error) {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"conversation_id": in.ConversationID,
 		"reasoning":       in.Reasoning,
 		"action_taken":    in.ActionTaken,
@@ -269,7 +269,7 @@ func (r *ReasoningMemory) RecordStep(ctx context.Context, in RecordStepInput) (*
 // ListSteps lists all reasoning steps for one conversation.
 func (r *ReasoningMemory) ListSteps(ctx context.Context, conversationID string) ([]AgentStep, error) {
 	var result []AgentStep
-	if err := r.transport.Call(ctx, "list_steps", map[string]interface{}{
+	if err := r.transport.Call(ctx, "list_steps", map[string]any{
 		"conversation_id": conversationID,
 	}, &result); err != nil {
 		return nil, err
@@ -280,7 +280,7 @@ func (r *ReasoningMemory) ListSteps(ctx context.Context, conversationID string) 
 // ExplainStep returns a detailed explanation of one reasoning step.
 func (r *ReasoningMemory) ExplainStep(ctx context.Context, stepID string) (*AgentStepExplanation, error) {
 	var result AgentStepExplanation
-	if err := r.transport.Call(ctx, "explain_step", map[string]interface{}{
+	if err := r.transport.Call(ctx, "explain_step", map[string]any{
 		"step_id": stepID,
 	}, &result); err != nil {
 		return nil, err
@@ -291,7 +291,7 @@ func (r *ReasoningMemory) ExplainStep(ctx context.Context, stepID string) (*Agen
 // GetTraceByConversation returns the full reasoning trace for a conversation.
 func (r *ReasoningMemory) GetTraceByConversation(ctx context.Context, conversationID string) (*ConversationTrace, error) {
 	var result ConversationTrace
-	if err := r.transport.Call(ctx, "get_trace_by_conversation", map[string]interface{}{
+	if err := r.transport.Call(ctx, "get_trace_by_conversation", map[string]any{
 		"conversation_id": conversationID,
 	}, &result); err != nil {
 		return nil, err
@@ -310,7 +310,7 @@ func (r *ReasoningMemory) GetEntityProvenance(ctx context.Context, entityID stri
 		Steps      []AgentStep `json:"steps"`
 		Provenance []AgentStep `json:"provenance"`
 	}
-	if err := r.transport.Call(ctx, "get_entity_provenance", map[string]interface{}{
+	if err := r.transport.Call(ctx, "get_entity_provenance", map[string]any{
 		"entity_id": entityID,
 	}, &raw); err != nil {
 		return nil, err

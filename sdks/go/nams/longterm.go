@@ -13,7 +13,7 @@ func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string,
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"name":        name,
 		"entity_type": entityType,
 		"type":        entityType,
@@ -41,7 +41,7 @@ func (l *LongTermMemory) AddPreference(ctx context.Context, category, preference
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":   category,
 		"preference": preference,
 	}
@@ -65,7 +65,7 @@ func WithContext(c string) func(*AddPreferenceParams) {
 // AddFact stores a subject-predicate-object fact triple.
 func (l *LongTermMemory) AddFact(ctx context.Context, subject, predicate, obj string) (*Fact, error) {
 	var result Fact
-	if err := l.transport.Call(ctx, "add_fact", map[string]interface{}{
+	if err := l.transport.Call(ctx, "add_fact", map[string]any{
 		"subject":   subject,
 		"predicate": predicate,
 		"obj":       obj,
@@ -78,7 +78,7 @@ func (l *LongTermMemory) AddFact(ctx context.Context, subject, predicate, obj st
 // SearchEntities searches entities by semantic similarity.
 func (l *LongTermMemory) SearchEntities(ctx context.Context, query string, limit int) ([]BaseEntity, error) {
 	var result []BaseEntity
-	if err := l.transport.Call(ctx, "search_entities", map[string]interface{}{
+	if err := l.transport.Call(ctx, "search_entities", map[string]any{
 		"query": query,
 		"limit": limit,
 	}, &result); err != nil {
@@ -96,7 +96,7 @@ func (l *LongTermMemory) SearchPreferences(ctx context.Context, query string, op
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"query": query,
 		"limit": p.limit,
 	}
@@ -131,7 +131,7 @@ func WithPrefsLimit(n int) func(*SearchPrefsParams) {
 // GetEntityByName looks up an entity by exact name.
 func (l *LongTermMemory) GetEntityByName(ctx context.Context, name string) (*BaseEntity, error) {
 	var result *BaseEntity
-	if err := l.transport.Call(ctx, "get_entity_by_name", map[string]interface{}{
+	if err := l.transport.Call(ctx, "get_entity_by_name", map[string]any{
 		"name": name,
 	}, &result); err != nil {
 		return nil, err
@@ -145,7 +145,7 @@ func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"entity_id": entityID,
 		"depth":     p.depth,
 	}
@@ -180,7 +180,7 @@ func WithDepth(d int) func(*RelatedParams) {
 // AddRelationship creates a typed relationship between two entities.
 func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID, relType string) (*Relationship, error) {
 	var result Relationship
-	if err := l.transport.Call(ctx, "add_relationship", map[string]interface{}{
+	if err := l.transport.Call(ctx, "add_relationship", map[string]any{
 		"source_id":         sourceID,
 		"target_id":         targetID,
 		"relationship_type": relType,
@@ -193,7 +193,7 @@ func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID
 // MergeDuplicateEntities merges two duplicate entities.
 func (l *LongTermMemory) MergeDuplicateEntities(ctx context.Context, sourceID, targetID string) (*BaseEntity, error) {
 	var result BaseEntity
-	if err := l.transport.Call(ctx, "merge_duplicate_entities", map[string]interface{}{
+	if err := l.transport.Call(ctx, "merge_duplicate_entities", map[string]any{
 		"source_id": sourceID,
 		"target_id": targetID,
 	}, &result); err != nil {
@@ -208,7 +208,7 @@ func (l *LongTermMemory) MergeDuplicateEntities(ctx context.Context, sourceID, t
 
 // ListEntities lists entities, optionally filtered by type.
 func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, limit int) ([]BaseEntity, error) {
-	params := map[string]interface{}{}
+	params := map[string]any{}
 	if entityType != "" {
 		params["type"] = entityType
 	}
@@ -225,7 +225,7 @@ func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, li
 // GetEntity fetches one entity (with relationships) by id.
 func (l *LongTermMemory) GetEntity(ctx context.Context, entityID string) (*BaseEntity, error) {
 	var result BaseEntity
-	if err := l.transport.Call(ctx, "get_entity", map[string]interface{}{
+	if err := l.transport.Call(ctx, "get_entity", map[string]any{
 		"entity_id": entityID,
 	}, &result); err != nil {
 		return nil, err
@@ -247,7 +247,7 @@ type UpdateEntityParams struct {
 // updated entity". Bridge transports return the entity directly, so the
 // raw-decode path also works.
 func (l *LongTermMemory) UpdateEntity(ctx context.Context, entityID string, p UpdateEntityParams) (*BaseEntity, error) {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"entity_id": entityID,
 	}
 	if p.Name != "" {
@@ -268,7 +268,7 @@ func (l *LongTermMemory) UpdateEntity(ctx context.Context, entityID string, p Up
 
 // DeleteEntity deletes an entity by id.
 func (l *LongTermMemory) DeleteEntity(ctx context.Context, entityID string) error {
-	return l.transport.Call(ctx, "delete_entity", map[string]interface{}{
+	return l.transport.Call(ctx, "delete_entity", map[string]any{
 		"entity_id": entityID,
 	}, nil)
 }
@@ -276,7 +276,7 @@ func (l *LongTermMemory) DeleteEntity(ctx context.Context, entityID string) erro
 // SetEntityFeedback scores an entity 0-1 and optionally marks it confirmed.
 func (l *LongTermMemory) SetEntityFeedback(ctx context.Context, entityID string, userScore float64, confirmed bool) (*EntityFeedbackResult, error) {
 	var result EntityFeedbackResult
-	if err := l.transport.Call(ctx, "set_entity_feedback", map[string]interface{}{
+	if err := l.transport.Call(ctx, "set_entity_feedback", map[string]any{
 		"entity_id":  entityID,
 		"user_score": userScore,
 		"confirmed":  confirmed,
@@ -289,7 +289,7 @@ func (l *LongTermMemory) SetEntityFeedback(ctx context.Context, entityID string,
 // GetEntityHistory returns all cross-conversation mentions of this entity.
 func (l *LongTermMemory) GetEntityHistory(ctx context.Context, entityID string) (*EntityHistory, error) {
 	var result EntityHistory
-	if err := l.transport.Call(ctx, "get_entity_history", map[string]interface{}{
+	if err := l.transport.Call(ctx, "get_entity_history", map[string]any{
 		"entity_id": entityID,
 	}, &result); err != nil {
 		return nil, err
@@ -300,7 +300,7 @@ func (l *LongTermMemory) GetEntityHistory(ctx context.Context, entityID string) 
 // MergeEntities merges sourceID into targetID via the hosted REST endpoint.
 func (l *LongTermMemory) MergeEntities(ctx context.Context, sourceID, targetID string) (*EntityMergeResult, error) {
 	var result EntityMergeResult
-	if err := l.transport.Call(ctx, "merge_entities", map[string]interface{}{
+	if err := l.transport.Call(ctx, "merge_entities", map[string]any{
 		"source_id": sourceID,
 		"target_id": targetID,
 	}, &result); err != nil {

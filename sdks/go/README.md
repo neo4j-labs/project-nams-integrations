@@ -62,7 +62,7 @@ func main() {
         nams.WithAction("search_entities"),
     )
     client.Reasoning.RecordToolCall(ctx, step.ID, "search_entities",
-        map[string]interface{}{"query": "Alice"},
+        map[string]any{"query": "Alice"},
         nams.WithDurationMs(150),
     )
     client.Reasoning.CompleteTrace(ctx, trace.ID,

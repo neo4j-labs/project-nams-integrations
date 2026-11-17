@@ -29,13 +29,13 @@ func newBridgeTransport(cfg Config, timeout time.Duration) Transport {
 }
 
 func (t *bridgeTransport) Connect(ctx context.Context) error {
-	var result map[string]interface{}
+	var result map[string]any
 	return t.Call(ctx, "setup", nil, &result)
 }
 
 func (t *bridgeTransport) Close(_ context.Context) error { return nil }
 
-func (t *bridgeTransport) Call(ctx context.Context, method string, params map[string]interface{}, result interface{}) error {
+func (t *bridgeTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
 	body, err := json.Marshal(params)
 	if err != nil {
 		return &MemoryError{Message: "failed to marshal request", Cause: err}

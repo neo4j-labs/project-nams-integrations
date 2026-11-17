@@ -14,7 +14,7 @@ func (s *ShortTermMemory) AddMessage(ctx context.Context, sessionID string, role
 		o(&p)
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"session_id": sessionID,
 		"role":       string(role),
 		"content":    content,
@@ -31,11 +31,11 @@ func (s *ShortTermMemory) AddMessage(ctx context.Context, sessionID string, role
 }
 
 type AddMessageParams struct {
-	metadata map[string]interface{}
+	metadata map[string]any
 }
 
 // WithMetadata attaches metadata to a message.
-func WithMetadata(m map[string]interface{}) func(*AddMessageParams) {
+func WithMetadata(m map[string]any) func(*AddMessageParams) {
 	return func(p *AddMessageParams) { p.metadata = m }
 }
 
@@ -46,7 +46,7 @@ func (s *ShortTermMemory) GetConversation(ctx context.Context, sessionID string,
 		o(&p)
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"session_id": sessionID,
 	}
 	if p.limit != nil {
@@ -76,7 +76,7 @@ func (s *ShortTermMemory) SearchMessages(ctx context.Context, query string, opts
 		o(&p)
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"query": query,
 		"limit": p.limit,
 	}
@@ -126,7 +126,7 @@ func (s *ShortTermMemory) ListSessions(ctx context.Context, opts ...func(*ListSe
 		o(&p)
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"limit": p.limit,
 	}
 
@@ -154,7 +154,7 @@ func (s *ShortTermMemory) DeleteMessage(ctx context.Context, messageID string) (
 	var result struct {
 		Deleted bool `json:"deleted"`
 	}
-	if err := s.transport.Call(ctx, "delete_message", map[string]interface{}{
+	if err := s.transport.Call(ctx, "delete_message", map[string]any{
 		"message_id": messageID,
 	}, &result); err != nil {
 		return false, err
@@ -164,7 +164,7 @@ func (s *ShortTermMemory) DeleteMessage(ctx context.Context, messageID string) (
 
 // ClearSession removes all messages for a session.
 func (s *ShortTermMemory) ClearSession(ctx context.Context, sessionID string) error {
-	return s.transport.Call(ctx, "clear_session", map[string]interface{}{
+	return s.transport.Call(ctx, "clear_session", map[string]any{
 		"session_id": sessionID,
 	}, nil)
 }
@@ -176,12 +176,12 @@ func (s *ShortTermMemory) ClearSession(ctx context.Context, sessionID string) er
 // CreateConversationParams configures CreateConversation.
 type CreateConversationParams struct {
 	UserID   string
-	Metadata map[string]interface{}
+	Metadata map[string]any
 }
 
 // CreateConversation creates a new conversation (hosted service).
 func (s *ShortTermMemory) CreateConversation(ctx context.Context, p CreateConversationParams) (*Conversation, error) {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"user_id": p.UserID,
 	}
 	if p.Metadata != nil {
@@ -196,7 +196,7 @@ func (s *ShortTermMemory) CreateConversation(ctx context.Context, p CreateConver
 
 // ListConversations lists conversations the API key has access to.
 func (s *ShortTermMemory) ListConversations(ctx context.Context, limit int) ([]Conversation, error) {
-	params := map[string]interface{}{}
+	params := map[string]any{}
 	if limit > 0 {
 		params["limit"] = limit
 	}
@@ -213,7 +213,7 @@ func (s *ShortTermMemory) ListConversations(ctx context.Context, limit int) ([]C
 // GetConversationMetadata fetches conversation metadata (no messages).
 func (s *ShortTermMemory) GetConversationMetadata(ctx context.Context, conversationID string) (*Conversation, error) {
 	var result Conversation
-	if err := s.transport.Call(ctx, "get_conversation_metadata", map[string]interface{}{
+	if err := s.transport.Call(ctx, "get_conversation_metadata", map[string]any{
 		"conversation_id": conversationID,
 	}, &result); err != nil {
 		return nil, err
@@ -223,7 +223,7 @@ func (s *ShortTermMemory) GetConversationMetadata(ctx context.Context, conversat
 
 // DeleteConversation deletes a conversation and all its messages.
 func (s *ShortTermMemory) DeleteConversation(ctx context.Context, conversationID string) error {
-	return s.transport.Call(ctx, "delete_conversation", map[string]interface{}{
+	return s.transport.Call(ctx, "delete_conversation", map[string]any{
 		"conversation_id": conversationID,
 	}, nil)
 }
@@ -232,7 +232,7 @@ func (s *ShortTermMemory) DeleteConversation(ctx context.Context, conversationID
 // recent messages) for a conversation.
 func (s *ShortTermMemory) GetContext(ctx context.Context, conversationID string) (*ConversationContext, error) {
 	var result ConversationContext
-	if err := s.transport.Call(ctx, "get_context", map[string]interface{}{
+	if err := s.transport.Call(ctx, "get_context", map[string]any{
 		"conversation_id": conversationID,
 	}, &result); err != nil {
 		return nil, err
@@ -242,9 +242,9 @@ func (s *ShortTermMemory) GetContext(ctx context.Context, conversationID string)
 
 // BulkMessageInput is one message inside a bulk add.
 type BulkMessageInput struct {
-	Role     MessageRole            `json:"role"`
-	Content  string                 `json:"content"`
-	Metadata map[string]interface{} `json:"metadata,omitempty"`
+	Role     MessageRole    `json:"role"`
+	Content  string         `json:"content"`
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 // BulkAddMessages bulk-adds up to 100 messages in one request.
@@ -253,7 +253,7 @@ func (s *ShortTermMemory) BulkAddMessages(ctx context.Context, conversationID st
 		return nil, &MemoryError{Message: "BulkAddMessages accepts max 100 messages"}
 	}
 	var result []Message
-	if err := s.transport.Call(ctx, "bulk_add_messages", map[string]interface{}{
+	if err := s.transport.Call(ctx, "bulk_add_messages", map[string]any{
 		"conversation_id": conversationID,
 		"messages":        messages,
 	}, &result); err != nil {
@@ -264,7 +264,7 @@ func (s *ShortTermMemory) BulkAddMessages(ctx context.Context, conversationID st
 
 // GetObservations returns the auto-generated observation summaries.
 func (s *ShortTermMemory) GetObservations(ctx context.Context, conversationID string, limit int) ([]Observation, error) {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"conversation_id": conversationID,
 	}
 	if limit > 0 {
@@ -280,7 +280,7 @@ func (s *ShortTermMemory) GetObservations(ctx context.Context, conversationID st
 // GetReflections returns the higher-level reflections for a conversation.
 func (s *ShortTermMemory) GetReflections(ctx context.Context, conversationID string) ([]Reflection, error) {
 	var result []Reflection
-	if err := s.transport.Call(ctx, "get_reflections", map[string]interface{}{
+	if err := s.transport.Call(ctx, "get_reflections", map[string]any{
 		"conversation_id": conversationID,
 	}, &result); err != nil {
 		return nil, err

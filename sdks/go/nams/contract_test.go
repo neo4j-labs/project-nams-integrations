@@ -30,20 +30,20 @@ var (
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
 	cT1                       = "2026-08-26T09:15:30Z"
-	sentMetadata              = map[string]interface{}{"trip_id": "t-1"}
-	returnedMetadata          = map[string]interface{}{"sourceApp": "docs"}
+	sentMetadata              = map[string]any{"trip_id": "t-1"}
+	returnedMetadata          = map[string]any{"sourceApp": "docs"}
 )
 
 type contractCase struct {
-	call func(ctx context.Context, c *Client) (interface{}, error)
+	call func(ctx context.Context, c *Client) (any, error)
 	// maps asserts that the SDK maps the fixture into its result.
-	maps func(t testing.TB, result interface{})
+	maps func(t testing.TB, result any)
 	// sent asserts on the body of the first request, beyond the spec.
-	sent func(t testing.TB, body map[string]interface{})
+	sent func(t testing.TB, body map[string]any)
 	gap  string
 }
 
-func expectEqual(t testing.TB, what string, got, want interface{}) {
+func expectEqual(t testing.TB, what string, got, want any) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%s = %#v, want %#v", what, got, want)
@@ -51,7 +51,7 @@ func expectEqual(t testing.TB, what string, got, want interface{}) {
 }
 
 // field reads a field that the SDK type may not have yet.
-func field(t testing.TB, value interface{}, name string) interface{} {
+func field(t testing.TB, value any, name string) any {
 	t.Helper()
 	v := reflect.Indirect(reflect.ValueOf(value))
 	f := v.FieldByName(name)
@@ -66,23 +66,23 @@ func at(ft FlexTime) string { return ft.Time.UTC().Format(time.RFC3339) }
 var contractCases = map[string]contractCase{
 	// Short-term memory
 	"ShortTerm.AddMessage": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.AddMessage(ctx, cConv, RoleUser, "Find hotels in Zermatt", WithMetadata(sentMetadata))
 		},
-		sent: func(t testing.TB, body map[string]interface{}) {
+		sent: func(t testing.TB, body map[string]any) {
 			expectEqual(t, "metadata", body["metadata"], sentMetadata)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			m := r.(*Message)
-			expectEqual(t, "message", []interface{}{m.ID, m.Role, m.ConversationID}, []interface{}{cMsg1, RoleUser, cConv})
+			expectEqual(t, "message", []any{m.ID, m.Role, m.ConversationID}, []any{cMsg1, RoleUser, cConv})
 			expectEqual(t, "metadata", m.Metadata, returnedMetadata)
 		},
 	},
 	"ShortTerm.GetConversation": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.GetConversation(ctx, cConv)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			conv := r.(*Conversation)
 			if len(conv.Messages) != 2 {
 				t.Fatalf("messages = %d, want 2", len(conv.Messages))
@@ -94,56 +94,56 @@ var contractCases = map[string]contractCase{
 		gap: "B7",
 	},
 	"ShortTerm.SearchMessages": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSessionID(cConv), WithSearchLimit(5))
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			m := r.([]Message)[0]
 			expectEqual(t, "id", m.ID, cMsg1)
 			expectEqual(t, "metadata", m.Metadata, returnedMetadata)
 		},
 	},
 	"ShortTerm.CreateConversation": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.CreateConversation(ctx, CreateConversationParams{UserID: "alice", Metadata: sentMetadata})
 		},
-		sent: func(t testing.TB, body map[string]interface{}) {
+		sent: func(t testing.TB, body map[string]any) {
 			expectEqual(t, "metadata", body["metadata"], sentMetadata)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			conv := r.(*Conversation)
 			expectEqual(t, "conversation", []string{conv.ID, conv.UserID, conv.WorkspaceID}, []string{cConv, "alice", cWS})
 			expectEqual(t, "metadata", conv.Metadata, returnedMetadata)
 		},
 	},
 	"ShortTerm.ListConversations": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.ListConversations(ctx, 25)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			conv := r.([]Conversation)[0]
 			expectEqual(t, "conversation", []string{conv.ID, conv.UserID, conv.Title}, []string{cConv, "alice", "Trip to Zermatt"})
 			expectEqual(t, "metadata", conv.Metadata, returnedMetadata)
 		},
 	},
 	"ShortTerm.GetConversationMetadata": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.GetConversationMetadata(ctx, cConv)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			conv := r.(*Conversation)
 			expectEqual(t, "conversation", []string{conv.ID, conv.UserID, conv.WorkspaceID, at(conv.CreatedAt)}, []string{cConv, "alice", cWS, cT1})
 			expectEqual(t, "metadata", conv.Metadata, returnedMetadata)
 		},
 	},
 	"ShortTerm.DeleteConversation": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return nil, c.ShortTerm.DeleteConversation(ctx, cConv)
 		},
 	},
 	"ShortTerm.GetContext": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) { return c.ShortTerm.GetContext(ctx, cConv) },
-		maps: func(t testing.TB, r interface{}) {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.ShortTerm.GetContext(ctx, cConv) },
+		maps: func(t testing.TB, r any) {
 			ctx := r.(*ConversationContext)
 			expectEqual(t, "recent message", ctx.RecentMessages[0].ID, cMsg2)
 			expectEqual(t, "reflection", ctx.Reflections[0].ID, cRefl)
@@ -154,27 +154,27 @@ var contractCases = map[string]contractCase{
 		gap: "B7",
 	},
 	"ShortTerm.BulkAddMessages": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.BulkAddMessages(ctx, cConv, []BulkMessageInput{
 				{Role: RoleUser, Content: "Find hotels in Zermatt", Metadata: sentMetadata},
 				{Role: RoleAssistant, Content: "Here are three hotels."},
 			})
 		},
-		sent: func(t testing.TB, body map[string]interface{}) {
-			first := body["messages"].([]interface{})[0].(map[string]interface{})
+		sent: func(t testing.TB, body map[string]any) {
+			first := body["messages"].([]any)[0].(map[string]any)
 			expectEqual(t, "metadata", first["metadata"], sentMetadata)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			messages := r.([]Message)
 			expectEqual(t, "ids", []string{messages[0].ID, messages[1].ID}, []string{cMsg1, cMsg2})
 			expectEqual(t, "metadata", messages[0].Metadata, returnedMetadata)
 		},
 	},
 	"ShortTerm.GetObservations": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.GetObservations(ctx, cConv, 10)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			o := r.([]Observation)[0]
 			expectEqual(t, "observation", []string{o.ID, o.ConversationID}, []string{cObs, cConv})
 			expectEqual(t, "source messages", field(t, o, "SourceMsgIDs"), []string{cMsg1, cMsg2})
@@ -182,10 +182,10 @@ var contractCases = map[string]contractCase{
 		gap: "B7",
 	},
 	"ShortTerm.GetReflections": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.GetReflections(ctx, cConv)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			refl := r.([]Reflection)[0]
 			expectEqual(t, "reflection", []string{refl.ID, refl.ConversationID}, []string{cRefl, cConv})
 			expectEqual(t, "source observations", field(t, refl, "SourceObsIDs"), []string{cObs})
@@ -196,36 +196,36 @@ var contractCases = map[string]contractCase{
 
 	// Long-term memory
 	"LongTerm.AddEntity": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.LongTerm.AddEntity(ctx, "Alice", "PERSON", WithDescription("A traveller"))
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			e := r.(*BaseEntity)
 			expectEqual(t, "entity", []string{e.ID, e.Name, e.Type, e.Description}, []string{cEnt1, "Alice", "PERSON", "A traveller"})
 		},
 		gap: "B8",
 	},
 	"LongTerm.SearchEntities": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.LongTerm.SearchEntities(ctx, "Alice", 5)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			e := r.([]BaseEntity)[0]
 			expectEqual(t, "entity", []string{e.ID, e.Name, e.Type}, []string{cEnt1, "Alice", "PERSON"})
 		},
 	},
 	"LongTerm.ListEntities": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.LongTerm.ListEntities(ctx, "PERSON", 10)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			e := r.([]BaseEntity)[0]
 			expectEqual(t, "entity", []string{e.ID, e.Name, at(e.CreatedAt), e.SourceStage}, []string{cEnt1, "Alice", cT1, "extraction"})
 		},
 	},
 	"LongTerm.GetEntity": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) { return c.LongTerm.GetEntity(ctx, cEnt1) },
-		maps: func(t testing.TB, r interface{}) {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.LongTerm.GetEntity(ctx, cEnt1) },
+		maps: func(t testing.TB, r any) {
 			e := r.(*BaseEntity)
 			expectEqual(t, "entity", []string{e.ID, e.Name}, []string{cEnt1, "Alice"})
 			rel := e.Relationships[0]
@@ -235,32 +235,32 @@ var contractCases = map[string]contractCase{
 		gap: "B7",
 	},
 	"LongTerm.UpdateEntity": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.LongTerm.UpdateEntity(ctx, cEnt1, UpdateEntityParams{Name: "Alice Smith", Description: "A frequent traveller"})
 		},
-		sent: func(t testing.TB, body map[string]interface{}) {
-			expectEqual(t, "body", body, map[string]interface{}{"name": "Alice Smith", "description": "A frequent traveller"})
+		sent: func(t testing.TB, body map[string]any) {
+			expectEqual(t, "body", body, map[string]any{"name": "Alice Smith", "description": "A frequent traveller"})
 		},
-		maps: func(t testing.TB, r interface{}) { expectEqual(t, "id", r.(*BaseEntity).ID, cEnt1) },
+		maps: func(t testing.TB, r any) { expectEqual(t, "id", r.(*BaseEntity).ID, cEnt1) },
 	},
 	"LongTerm.DeleteEntity": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return nil, c.LongTerm.DeleteEntity(ctx, cEnt1)
 		},
 	},
 	"LongTerm.SetEntityFeedback": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.LongTerm.SetEntityFeedback(ctx, cEnt1, 0.9, true)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			expectEqual(t, "result", *r.(*EntityFeedbackResult), EntityFeedbackResult{ID: cEnt1, Updated: true})
 		},
 	},
 	"LongTerm.GetEntityHistory": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.LongTerm.GetEntityHistory(ctx, cEnt1)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			h := r.(*EntityHistory)
 			expectEqual(t, "entity", h.EntityID, cEnt1)
 			m := h.Mentions[0]
@@ -269,16 +269,16 @@ var contractCases = map[string]contractCase{
 		gap: "B7",
 	},
 	"LongTerm.MergeEntities": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.LongTerm.MergeEntities(ctx, cEnt2, cEnt1)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			expectEqual(t, "result", *r.(*EntityMergeResult), EntityMergeResult{SourceID: cEnt2, TargetID: cEnt1, Status: "merged"})
 		},
 	},
 	"LongTerm.GetEntityGraph": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) { return c.LongTerm.GetEntityGraph(ctx) },
-		maps: func(t testing.TB, r interface{}) {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.LongTerm.GetEntityGraph(ctx) },
+		maps: func(t testing.TB, r any) {
 			g := r.(*EntityGraph)
 			expectEqual(t, "node", g.Nodes[0], EntityGraphNode{ID: cEnt1, Name: "Alice", Type: "PERSON"})
 			expectEqual(t, "edge", g.Edges[0], EntityGraphEdge{ID: cRel, Source: cEnt1, Target: cEnt2, Type: "VISITED"})
@@ -288,35 +288,35 @@ var contractCases = map[string]contractCase{
 
 	// Reasoning memory
 	"Reasoning.RecordStep": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.RecordStep(ctx, RecordStepInput{ConversationID: cConv, Reasoning: "Look up hotels", ActionTaken: "search_hotels", Result: "Found 3 hotels"})
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			s := r.(*AgentStep)
 			expectEqual(t, "step", []string{s.ID, s.ConversationID, s.Reasoning, s.ActionTaken}, []string{cStep, cConv, "Look up hotels", "search_hotels"})
 		},
 	},
 	"Reasoning.RecordToolCall": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
-			return c.Reasoning.RecordToolCall(ctx, cStep, "search_hotels", map[string]interface{}{"city": "Zermatt"},
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.RecordToolCall(ctx, cStep, "search_hotels", map[string]any{"city": "Zermatt"},
 				WithResult(`{"count":3}`), WithDurationMs(120))
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			tc := r.(*ToolCall)
-			expectEqual(t, "tool call", []interface{}{tc.ID, tc.ToolName, tc.Status}, []interface{}{cTool, "search_hotels", StatusSuccess})
+			expectEqual(t, "tool call", []any{tc.ID, tc.ToolName, tc.Status}, []any{cTool, "search_hotels", StatusSuccess})
 		},
 		gap: "B1",
 	},
 	"Reasoning.ListSteps": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) { return c.Reasoning.ListSteps(ctx, cConv) },
-		maps: func(t testing.TB, r interface{}) {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Reasoning.ListSteps(ctx, cConv) },
+		maps: func(t testing.TB, r any) {
 			s := r.([]AgentStep)[0]
 			expectEqual(t, "step", []string{s.ID, s.Reasoning, s.ActionTaken}, []string{cStep, "Look up hotels", "search_hotels"})
 		},
 	},
 	"Reasoning.ExplainStep": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) { return c.Reasoning.ExplainStep(ctx, cStep) },
-		maps: func(t testing.TB, r interface{}) {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Reasoning.ExplainStep(ctx, cStep) },
+		maps: func(t testing.TB, r any) {
 			s := r.(*AgentStepExplanation)
 			expectEqual(t, "step", []string{s.ID, s.ConversationID, s.ActionTaken}, []string{cStep, cConv, "search_hotels"})
 			expectEqual(t, "tool call", []string{s.ToolCalls[0].ID, s.ToolCalls[0].ToolName}, []string{cTool, "search_hotels"})
@@ -324,20 +324,20 @@ var contractCases = map[string]contractCase{
 		},
 	},
 	"Reasoning.GetTraceByConversation": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.GetTraceByConversation(ctx, cConv)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			tr := r.(*ConversationTrace)
 			expectEqual(t, "trace", []string{tr.ConversationID, tr.Steps[0].ID, tr.ToolCalls[0].ID, tr.ToolCalls[0].ToolName},
 				[]string{cConv, cStep, cTool, "search_hotels"})
 		},
 	},
 	"Reasoning.GetEntityProvenance": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.GetEntityProvenance(ctx, cEnt2)
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			p := r.(*EntityProvenance)
 			expectEqual(t, "provenance", []string{p.EntityID, p.Steps[0].ID, p.Steps[0].ConversationID}, []string{cEnt2, cStep, cConv})
 		},
@@ -345,26 +345,26 @@ var contractCases = map[string]contractCase{
 
 	// Query console
 	"Query.Cypher": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Query.Cypher(ctx, CypherInput{
 				Cypher: "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName",
-				Params: map[string]interface{}{"user_id": "alice"},
+				Params: map[string]any{"user_id": "alice"},
 			})
 		},
-		sent: func(t testing.TB, body map[string]interface{}) {
-			expectEqual(t, "params", body["params"], map[string]interface{}{"user_id": "alice"})
+		sent: func(t testing.TB, body map[string]any) {
+			expectEqual(t, "params", body["params"], map[string]any{"user_id": "alice"})
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			res := r.(*CypherResult)
 			expectEqual(t, "columns", res.Columns, []string{"entityName"})
-			expectEqual(t, "row", res.Rows[0], map[string]interface{}{"entityName": "Alice"})
+			expectEqual(t, "row", res.Rows[0], map[string]any{"entityName": "Alice"})
 		},
 	},
 
 	// Auth
 	"Auth.ListAPIKeys": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) { return c.Auth.ListAPIKeys(ctx, cWS) },
-		maps: func(t testing.TB, r interface{}) {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.ListAPIKeys(ctx, cWS) },
+		maps: func(t testing.TB, r any) {
 			k := r.([]APIKey)[0]
 			expectEqual(t, "key", []string{k.ID, k.Label, k.WorkspaceID}, []string{cKey, "ci", cWS})
 			expectEqual(t, "scopes", k.Scopes, []string{"memory:read", "memory:write"})
@@ -372,31 +372,31 @@ var contractCases = map[string]contractCase{
 		gap: "B6",
 	},
 	"Auth.CreateAPIKey": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Auth.CreateAPIKey(ctx, CreateAPIKeyInput{Label: "ci", Scopes: []string{"memory:read"}, WorkspaceID: cWS})
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			k := r.(*APIKey)
 			expectEqual(t, "key", []string{k.ID, k.Key, k.Label, k.WorkspaceID}, []string{cKey, "nams_contract-created", "ci", cWS})
 		},
 		gap: "B6",
 	},
 	"Auth.RevokeAPIKey": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) { return nil, c.Auth.RevokeAPIKey(ctx, cKey) },
+		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Auth.RevokeAPIKey(ctx, cKey) },
 	},
 	"Auth.RevealAPIKey": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) { return c.Auth.RevealAPIKey(ctx, cKey, cWS) },
-		maps: func(t testing.TB, r interface{}) {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.RevealAPIKey(ctx, cKey, cWS) },
+		maps: func(t testing.TB, r any) {
 			k := r.(*APIKey)
 			expectEqual(t, "key", []string{k.ID, k.Key}, []string{cKey, "nams_contract-revealed"})
 		},
 		gap: "B6",
 	},
 	"Auth.RefreshAccessToken": {
-		call: func(ctx context.Context, c *Client) (interface{}, error) {
+		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Auth.RefreshAccessToken(ctx, "contract-refresh")
 		},
-		maps: func(t testing.TB, r interface{}) {
+		maps: func(t testing.TB, r any) {
 			p := r.(*AccessTokenPair)
 			expectEqual(t, "tokens", []string{p.AccessToken, p.RefreshToken}, []string{"contract-access-token", "contract-refresh-token"})
 		},
@@ -463,7 +463,7 @@ func checkContract(t testing.TB, c *contract, operation string, cc contractCase)
 		}
 	}
 	if cc.sent != nil {
-		body, _ := requests[0].Body.(map[string]interface{})
+		body, _ := requests[0].Body.(map[string]any)
 		cc.sent(t, body)
 	}
 	f, err := readFixture(operation)
@@ -492,14 +492,14 @@ func (g *gapT) record(msg string) {
 	g.failed = append(g.failed, msg)
 }
 
-func (g *gapT) Helper()                                   {}
-func (g *gapT) Fail()                                     { g.record("failed") }
-func (g *gapT) Failed() bool                              { return len(g.failed) > 0 }
-func (g *gapT) Error(args ...interface{})                 { g.record(fmt.Sprint(args...)) }
-func (g *gapT) Errorf(format string, args ...interface{}) { g.record(fmt.Sprintf(format, args...)) }
-func (g *gapT) FailNow()                                  { g.record("failed"); runtime.Goexit() }
-func (g *gapT) Fatal(args ...interface{})                 { g.record(fmt.Sprint(args...)); runtime.Goexit() }
-func (g *gapT) Fatalf(format string, args ...interface{}) {
+func (g *gapT) Helper()                           {}
+func (g *gapT) Fail()                             { g.record("failed") }
+func (g *gapT) Failed() bool                      { return len(g.failed) > 0 }
+func (g *gapT) Error(args ...any)                 { g.record(fmt.Sprint(args...)) }
+func (g *gapT) Errorf(format string, args ...any) { g.record(fmt.Sprintf(format, args...)) }
+func (g *gapT) FailNow()                          { g.record("failed"); runtime.Goexit() }
+func (g *gapT) Fatal(args ...any)                 { g.record(fmt.Sprint(args...)); runtime.Goexit() }
+func (g *gapT) Fatalf(format string, args ...any) {
 	g.record(fmt.Sprintf(format, args...))
 	runtime.Goexit()
 }

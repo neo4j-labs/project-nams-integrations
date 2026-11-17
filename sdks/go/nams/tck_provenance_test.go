@@ -35,10 +35,10 @@ const tckClientName = "go"
 
 var (
 	runInfoOnce sync.Once
-	runInfoVal  map[string]interface{}
+	runInfoVal  map[string]any
 )
 
-func tckRunInfo() map[string]interface{} {
+func tckRunInfo() map[string]any {
 	runInfoOnce.Do(func() {
 		sha := os.Getenv("GITHUB_SHA")
 		if sha == "" {
@@ -51,7 +51,7 @@ func tckRunInfo() map[string]interface{} {
 		if v := os.Getenv("RUNNER_NAME"); v != "" {
 			host = v
 		}
-		runInfoVal = map[string]interface{}{
+		runInfoVal = map[string]any{
 			"tck_client":      tckClientName,
 			"tck_run_id":      defaultEnv("GITHUB_RUN_ID", "local"),
 			"tck_run_attempt": defaultEnv("GITHUB_RUN_ATTEMPT", "1"),
@@ -62,7 +62,7 @@ func tckRunInfo() map[string]interface{} {
 			"tck_host":        host,
 		}
 	})
-	out := make(map[string]interface{}, len(runInfoVal))
+	out := make(map[string]any, len(runInfoVal))
 	for k, v := range runInfoVal {
 		out[k] = v
 	}
@@ -77,7 +77,7 @@ func defaultEnv(name, fallback string) string {
 }
 
 // tckMetadataFor returns the per-test metadata bundle.
-func tckMetadataFor(testName string, extra map[string]interface{}) map[string]interface{} {
+func tckMetadataFor(testName string, extra map[string]any) map[string]any {
 	out := tckRunInfo()
 	out["tck_test"] = testName
 	for k, v := range extra {
@@ -101,7 +101,7 @@ func tckProvenanceReasoning(testName, phase string) string {
 		info["tck_client"], info["tck_run_id"], info["tck_sha"], info["tck_branch"])
 }
 
-func tckProvenanceResult(testName string, extra map[string]interface{}) string {
+func tckProvenanceResult(testName string, extra map[string]any) string {
 	buf, _ := json.Marshal(tckMetadataFor(testName, extra))
 	return string(buf)
 }
@@ -114,6 +114,6 @@ func tckRecordProvenanceStep(c *nams.Client, conversationID, testName, phase, ac
 		ConversationID: conversationID,
 		Reasoning:      tckProvenanceReasoning(testName, phase),
 		ActionTaken:    action,
-		Result:         tckProvenanceResult(testName, map[string]interface{}{"conversation_id": conversationID}),
+		Result:         tckProvenanceResult(testName, map[string]any{"conversation_id": conversationID}),
 	})
 }

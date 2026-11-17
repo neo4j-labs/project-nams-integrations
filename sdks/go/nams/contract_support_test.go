@@ -35,7 +35,7 @@ type capturedRequest struct {
 	Path    string
 	Query   map[string]string
 	Headers map[string]string
-	Body    interface{}
+	Body    any
 }
 
 type contractFixture struct {
@@ -50,7 +50,7 @@ type contractTemplate struct {
 }
 
 type contract struct {
-	raw       map[string]interface{}
+	raw       map[string]any
 	doc       *openapi3.T
 	templates []contractTemplate
 }
@@ -79,7 +79,7 @@ func loadContract(t *testing.T) *contract {
 }
 
 func newContract(data []byte) (*contract, error) {
-	var raw map[string]interface{}
+	var raw map[string]any
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func newContract(data []byte) (*contract, error) {
 		return nil, err
 	}
 	paths := make([]string, 0)
-	for p := range raw["paths"].(map[string]interface{}) {
+	for p := range raw["paths"].(map[string]any) {
 		paths = append(paths, p)
 	}
 	// A literal segment wins over a parameter: /v1/entities/graph over /v1/entities/{id}.
@@ -127,14 +127,14 @@ func templatePattern(template string) *regexp.Regexp {
 // closeObjectSchemas makes each object schema that lists properties, and sets
 // no additionalProperties, closed: NAMS decodes request bodies strictly, and
 // the spec cannot say so.
-func closeObjectSchemas(spec map[string]interface{}) map[string]interface{} {
-	var closeSchema func(interface{})
-	closeSchema = func(node interface{}) {
-		s, ok := node.(map[string]interface{})
+func closeObjectSchemas(spec map[string]any) map[string]any {
+	var closeSchema func(any)
+	closeSchema = func(node any) {
+		s, ok := node.(map[string]any)
 		if !ok {
 			return
 		}
-		if props, ok := s["properties"].(map[string]interface{}); ok {
+		if props, ok := s["properties"].(map[string]any); ok {
 			if _, set := s["additionalProperties"]; !set {
 				s["additionalProperties"] = false
 			}
@@ -142,47 +142,47 @@ func closeObjectSchemas(spec map[string]interface{}) map[string]interface{} {
 				closeSchema(child)
 			}
 		}
-		if additional, ok := s["additionalProperties"].(map[string]interface{}); ok {
+		if additional, ok := s["additionalProperties"].(map[string]any); ok {
 			closeSchema(additional)
 		}
 		closeSchema(s["items"])
 		for _, key := range []string{"allOf", "oneOf", "anyOf"} {
-			if parts, ok := s[key].([]interface{}); ok {
+			if parts, ok := s[key].([]any); ok {
 				for _, part := range parts {
 					closeSchema(part)
 				}
 			}
 		}
 	}
-	if components, ok := spec["components"].(map[string]interface{}); ok {
-		if schemas, ok := components["schemas"].(map[string]interface{}); ok {
+	if components, ok := spec["components"].(map[string]any); ok {
+		if schemas, ok := components["schemas"].(map[string]any); ok {
 			for _, schema := range schemas {
 				closeSchema(schema)
 			}
 		}
 	}
-	for _, item := range spec["paths"].(map[string]interface{}) {
+	for _, item := range spec["paths"].(map[string]any) {
 		for _, method := range httpMethods {
-			op, ok := item.(map[string]interface{})[method].(map[string]interface{})
+			op, ok := item.(map[string]any)[method].(map[string]any)
 			if !ok {
 				continue
 			}
-			if params, ok := op["parameters"].([]interface{}); ok {
+			if params, ok := op["parameters"].([]any); ok {
 				for _, p := range params {
-					closeSchema(p.(map[string]interface{})["schema"])
+					closeSchema(p.(map[string]any)["schema"])
 				}
 			}
-			bodies := []interface{}{op["requestBody"]}
-			if responses, ok := op["responses"].(map[string]interface{}); ok {
+			bodies := []any{op["requestBody"]}
+			if responses, ok := op["responses"].(map[string]any); ok {
 				for _, r := range responses {
 					bodies = append(bodies, r)
 				}
 			}
 			for _, body := range bodies {
-				b, _ := body.(map[string]interface{})
-				content, _ := b["content"].(map[string]interface{})
+				b, _ := body.(map[string]any)
+				content, _ := b["content"].(map[string]any)
 				for _, media := range content {
-					closeSchema(media.(map[string]interface{})["schema"])
+					closeSchema(media.(map[string]any)["schema"])
 				}
 			}
 		}
@@ -426,7 +426,7 @@ func startContractStub(t testing.TB, c *contract) *contractStub {
 			captured.Headers[k] = v[0]
 		}
 		if data, _ := io.ReadAll(r.Body); len(data) > 0 {
-			var body interface{}
+			var body any
 			if err := json.Unmarshal(data, &body); err != nil {
 				body = string(data)
 			}

@@ -14,10 +14,10 @@ import (
 // User data crosses the REST transport with its keys as written, in both
 // directions: metadata, Cypher params and rows, and tool-call arguments.
 
-var userMetadata = map[string]interface{}{
+var userMetadata = map[string]any{
 	"source_app": "web",
 	"traceId":    "t-1",
-	"nested":     map[string]interface{}{"inner_key": map[string]interface{}{"deepKey": "v"}},
+	"nested":     map[string]any{"inner_key": map[string]any{"deepKey": "v"}},
 }
 
 // replyWith answers every request with status and body, and keeps the last
@@ -25,7 +25,7 @@ var userMetadata = map[string]interface{}{
 type replyWith struct {
 	status int
 	body   string
-	sent   map[string]interface{}
+	sent   map[string]any
 }
 
 func (h *replyWith) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +37,7 @@ func (h *replyWith) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(h.body))
 }
 
-func mustJSON(t *testing.T, v interface{}) string {
+func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -46,7 +46,7 @@ func mustJSON(t *testing.T, v interface{}) string {
 	return string(b)
 }
 
-func expectSame(t *testing.T, what string, got, want interface{}) {
+func expectSame(t *testing.T, what string, got, want any) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%s = %#v, want %#v", what, got, want)
@@ -54,7 +54,7 @@ func expectSame(t *testing.T, what string, got, want interface{}) {
 }
 
 func TestMessageMetadataIsSentAndReadBackAsWritten(t *testing.T) {
-	h := &replyWith{status: 201, body: mustJSON(t, map[string]interface{}{
+	h := &replyWith{status: 201, body: mustJSON(t, map[string]any{
 		"id": "m1", "conversationId": "c1", "role": "user", "content": "x", "metadata": userMetadata,
 	})}
 	c, srv := newRestClient(t, h)
@@ -69,7 +69,7 @@ func TestMessageMetadataIsSentAndReadBackAsWritten(t *testing.T) {
 }
 
 func TestConversationMetadataIsSentAndReadBackAsWritten(t *testing.T) {
-	h := &replyWith{status: 201, body: mustJSON(t, map[string]interface{}{
+	h := &replyWith{status: 201, body: mustJSON(t, map[string]any{
 		"id": "c1", "userId": "alice", "workspaceId": "ws", "metadata": userMetadata,
 	})}
 	c, srv := newRestClient(t, h)
@@ -82,8 +82,8 @@ func TestConversationMetadataIsSentAndReadBackAsWritten(t *testing.T) {
 	expectSame(t, "sent metadata", h.sent["metadata"], userMetadata)
 	expectSame(t, "metadata", conv.Metadata, userMetadata)
 
-	h.status, h.body = 200, mustJSON(t, map[string]interface{}{
-		"conversations": []interface{}{map[string]interface{}{"id": "c1", "userId": "alice", "metadata": userMetadata}},
+	h.status, h.body = 200, mustJSON(t, map[string]any{
+		"conversations": []any{map[string]any{"id": "c1", "userId": "alice", "metadata": userMetadata}},
 	})
 	listed, err := c.ShortTerm.ListConversations(context.Background(), 10)
 	if err != nil {
@@ -97,7 +97,7 @@ func TestCypherParamsAndRowsKeepTheirKeys(t *testing.T) {
 	c, srv := newRestClient(t, h)
 	defer srv.Close()
 
-	params := map[string]interface{}{"user_id": "alice", "nested": map[string]interface{}{"inner_key": float64(1)}}
+	params := map[string]any{"user_id": "alice", "nested": map[string]any{"inner_key": float64(1)}}
 	res, err := c.Query.Cypher(context.Background(), nams.CypherInput{
 		Cypher: "MATCH (e {userId: $user_id}) RETURN e.name AS entityName",
 		Params: params,
@@ -107,7 +107,7 @@ func TestCypherParamsAndRowsKeepTheirKeys(t *testing.T) {
 	}
 	expectSame(t, "sent params", h.sent["params"], params)
 	expectSame(t, "columns", res.Columns, []string{"entityName", "entity_type"})
-	expectSame(t, "rows", res.Rows, []map[string]interface{}{{"entityName": "Alice", "entity_type": "PERSON"}})
+	expectSame(t, "rows", res.Rows, []map[string]any{{"entityName": "Alice", "entity_type": "PERSON"}})
 }
 
 func TestToolCallArgumentsKeepTheirKeys(t *testing.T) {
@@ -115,8 +115,8 @@ func TestToolCallArgumentsKeepTheirKeys(t *testing.T) {
 	c, srv := newRestClient(t, h)
 	defer srv.Close()
 
-	args := map[string]interface{}{"city_name": "Zermatt", "maxResults": float64(3)}
-	result := map[string]interface{}{"hotel_count": float64(3)}
+	args := map[string]any{"city_name": "Zermatt", "maxResults": float64(3)}
+	result := map[string]any{"hotel_count": float64(3)}
 	if _, err := c.Reasoning.RecordToolCall(context.Background(), "s1", "search", args, nams.WithResult(result)); err != nil {
 		t.Fatal(err)
 	}

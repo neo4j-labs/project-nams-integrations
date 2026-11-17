@@ -19,7 +19,7 @@ import (
 // Users may also supply a custom Transport via WithTransport for testing or
 // for adapting to a different backend.
 type Transport interface {
-	Call(ctx context.Context, method string, params map[string]interface{}, result interface{}) error
+	Call(ctx context.Context, method string, params map[string]any, result any) error
 	Connect(ctx context.Context) error
 	Close(ctx context.Context) error
 }

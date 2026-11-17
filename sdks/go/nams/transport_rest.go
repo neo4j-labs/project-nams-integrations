@@ -131,7 +131,7 @@ func (t *restTransport) Connect(ctx context.Context) error {
 
 func (t *restTransport) Close(_ context.Context) error { return nil }
 
-func (t *restTransport) Call(ctx context.Context, method string, params map[string]interface{}, result interface{}) error {
+func (t *restTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
 	if t.invalidErr != nil {
 		return &ConnectionError{MemoryError{Message: t.invalidErr.Error(), Cause: t.invalidErr}}
 	}
@@ -207,7 +207,7 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 
 // attempt sends the request once and decodes the reply into result, or returns
 // the typed failure.
-func (t *restTransport) attempt(ctx context.Context, method string, route *restRoute, reqURL url.URL, payload []byte, params map[string]interface{}, result interface{}) error {
+func (t *restTransport) attempt(ctx context.Context, method string, route *restRoute, reqURL url.URL, payload []byte, params map[string]any, result any) error {
 	var bodyReader io.Reader
 	if payload != nil {
 		bodyReader = bytes.NewReader(payload)
@@ -259,7 +259,7 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 		return nil
 	}
 
-	var raw interface{}
+	var raw any
 	if err := json.Unmarshal(respBody, &raw); err != nil {
 		return &MemoryError{Message: "failed to decode response", Cause: err}
 	}

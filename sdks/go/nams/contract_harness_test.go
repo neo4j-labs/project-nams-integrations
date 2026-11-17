@@ -13,7 +13,7 @@ func TestContractHarnessAcceptsARequestThatThePinnedSpecDeclares(t *testing.T) {
 		Method:  "POST",
 		Path:    "/v1/conversations/c-1/search",
 		Headers: harnessAuth,
-		Body:    map[string]interface{}{"query": "hotels", "limit": 5},
+		Body:    map[string]any{"query": "hotels", "limit": 5},
 	}
 	if got := c.operationOf(req); got != "POST /v1/conversations/{id}/search" {
 		t.Fatalf("operationOf = %q", got)
@@ -31,7 +31,7 @@ func TestContractHarnessRejectsWhatThePinnedSpecDoesNotDeclare(t *testing.T) {
 		want string
 	}{
 		{"an undeclared body field", capturedRequest{Method: "POST", Path: "/v1/conversations/c-1/search", Headers: harnessAuth,
-			Body: map[string]interface{}{"query": "hotels", "threshold": 0.5}}, "threshold"},
+			Body: map[string]any{"query": "hotels", "threshold": 0.5}}, "threshold"},
 		{"a query parameter of the wrong type", capturedRequest{Method: "GET", Path: "/v1/conversations/c-1/messages", Headers: harnessAuth,
 			Query: map[string]string{"limit": "many"}}, "limit"},
 		{"an undeclared query parameter", capturedRequest{Method: "GET", Path: "/v1/auth/api-keys", Headers: harnessAuth,

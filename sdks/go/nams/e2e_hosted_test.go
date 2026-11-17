@@ -113,7 +113,7 @@ func e2eNewConv(t *testing.T, c *nams.Client, suffix string) *nams.Conversation 
 	t.Helper()
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   e2eUserID(t, suffix),
-		Metadata: tckMetadataFor(t.Name(), map[string]interface{}{"tck_phase": "fixture"}),
+		Metadata: tckMetadataFor(t.Name(), map[string]any{"tck_phase": "fixture"}),
 	})
 	if err != nil {
 		t.Fatalf("CreateConversation: %v", err)
@@ -209,7 +209,7 @@ func TestE2ECreateReturnsIDsAndUserID(t *testing.T) {
 	uid := e2eUserID(t, "create")
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   uid,
-		Metadata: map[string]interface{}{"source": "e2e", "seq": "1"},
+		Metadata: map[string]any{"source": "e2e", "seq": "1"},
 	})
 	if err != nil {
 		t.Fatalf("CreateConversation: %v", err)
@@ -397,7 +397,7 @@ func TestE2ESpecialCharsPreserved(t *testing.T) {
 func TestE2EMetadataRoundTripsWithoutError(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	meta := map[string]interface{}{"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
+	meta := map[string]any{"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
 	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "with-meta", nams.WithMetadata(meta))
 	if err != nil {
 		t.Fatalf("AddMessage: %v", err)
@@ -857,7 +857,7 @@ func TestE2ECypherParameterised(t *testing.T) {
 	c := e2eClient(t)
 	res, err := c.Query.Cypher(context.Background(), nams.CypherInput{
 		Cypher: "MATCH (n) RETURN $label AS label LIMIT 1",
-		Params: map[string]interface{}{"label": "tck-e2e"},
+		Params: map[string]any{"label": "tck-e2e"},
 	})
 	if err != nil {
 		var ae *nams.AuthenticationError

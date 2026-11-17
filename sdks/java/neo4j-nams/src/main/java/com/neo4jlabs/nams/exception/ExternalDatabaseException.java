@@ -6,6 +6,8 @@ import java.util.Map;
 
 /** A REST call that failed in the workspace's own database (424). */
 public final class ExternalDatabaseException extends MemoryServiceException {
+    private static final long serialVersionUID = 1L;
+
     public ExternalDatabaseException(
             String message,
             String operation,

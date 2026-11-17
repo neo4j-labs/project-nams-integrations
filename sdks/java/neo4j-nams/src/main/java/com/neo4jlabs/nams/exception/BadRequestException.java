@@ -6,6 +6,8 @@ import java.util.Map;
 
 /** A REST call the service rejected as malformed (400). */
 public sealed class BadRequestException extends MemoryServiceException permits InvalidLimitException {
+    private static final long serialVersionUID = 1L;
+
     public BadRequestException(
             String message,
             String operation,

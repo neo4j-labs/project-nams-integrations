@@ -1,6 +1,8 @@
 package com.neo4jlabs.nams.exception;
 
 public final class ResponseDecodingException extends MemoryClientException {
+    private static final long serialVersionUID = 1L;
+
     private final ResponseDiagnostics diagnostics;
 
     public ResponseDecodingException(

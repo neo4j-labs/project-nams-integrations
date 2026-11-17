@@ -6,6 +6,8 @@ import java.util.Map;
 
 /** A REST call the service cannot take now (503). */
 public final class ServiceUnavailableException extends MemoryServiceException {
+    private static final long serialVersionUID = 1L;
+
     public ServiceUnavailableException(
             String message,
             String operation,

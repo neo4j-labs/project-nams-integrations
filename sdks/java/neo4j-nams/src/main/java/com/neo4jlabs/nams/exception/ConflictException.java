@@ -6,6 +6,8 @@ import java.util.Map;
 
 /** A REST call that conflicts with the current state (409). */
 public final class ConflictException extends MemoryServiceException {
+    private static final long serialVersionUID = 1L;
+
     public ConflictException(
             String message,
             String operation,

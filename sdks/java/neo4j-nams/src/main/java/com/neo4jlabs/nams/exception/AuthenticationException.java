@@ -6,6 +6,8 @@ import java.util.Map;
 
 /** A REST call the service refused because of its credentials (401). */
 public sealed class AuthenticationException extends MemoryServiceException permits ForbiddenException {
+    private static final long serialVersionUID = 1L;
+
     public AuthenticationException(
             String message,
             String operation,

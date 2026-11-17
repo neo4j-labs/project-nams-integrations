@@ -6,6 +6,8 @@ import java.util.Map;
 
 /** A REST call whose credentials are valid but may not do this (403). */
 public final class ForbiddenException extends AuthenticationException {
+    private static final long serialVersionUID = 1L;
+
     public ForbiddenException(
             String message,
             String operation,

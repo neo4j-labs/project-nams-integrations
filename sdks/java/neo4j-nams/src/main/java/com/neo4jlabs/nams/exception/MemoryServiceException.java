@@ -15,6 +15,8 @@ public sealed class MemoryServiceException extends MemoryClientException
                 ExternalDatabaseException,
                 RateLimitException,
                 ServiceUnavailableException {
+    private static final long serialVersionUID = 1L;
+
     private final ResponseDiagnostics diagnostics;
     private final Map<String, List<String>> responseHeaders;
     private final String code;

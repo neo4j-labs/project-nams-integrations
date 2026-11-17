@@ -7,6 +7,8 @@ import java.util.OptionalInt;
 
 /** A REST call that asked for more than the service returns (400 {@code invalid_limit}). */
 public final class InvalidLimitException extends BadRequestException {
+    private static final long serialVersionUID = 1L;
+
     private final Integer max;
 
     public InvalidLimitException(

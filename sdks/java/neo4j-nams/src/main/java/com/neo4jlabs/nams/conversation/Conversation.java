@@ -14,6 +14,12 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * A handle on one remote Conversation, bound to the client that produced it.
+ *
+ * <p>It carries the identity and the response details supplied when it was built, and
+ * delegates each operation to that client. Two handles are equal when their ids are equal.
+ */
 public final class Conversation {
     private final MemoryClient client;
     private final UUID id;
@@ -60,10 +66,15 @@ public final class Conversation {
         this.messageCount = messageCount;
     }
 
+    /** The stable identity of this Conversation. */
     public UUID id() {
         return id;
     }
 
+    /**
+     * The user this Conversation is associated with; empty when none was supplied or the
+     * supplied value is blank. A supplied value is trimmed.
+     */
     public Optional<String> userId() {
         return Optional.ofNullable(userId);
     }

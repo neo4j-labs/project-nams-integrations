@@ -7,6 +7,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+/**
+ * A non-success HTTP response from the service.
+ *
+ * <p>On the REST transport, 400, 401, 403, 409, 422, 424, 429 and 503 produce the permitted subclasses;
+ * any other status, 404 included, and every failure on the bridge transport is a plain
+ * {@code MemoryServiceException}.
+ */
 public sealed class MemoryServiceException extends MemoryClientException
         permits AuthenticationException,
                 BadRequestException,
@@ -59,22 +66,27 @@ public sealed class MemoryServiceException extends MemoryClientException
         this.retryAfter = retryAfter;
     }
 
+    /** The name of the operation that failed. */
     public String operation() {
         return diagnostics.operation();
     }
 
+    /** The HTTP status of the response. */
     public int statusCode() {
         return diagnostics.statusCode();
     }
 
+    /** The response headers, as an immutable map. */
     public Map<String, List<String>> responseHeaders() {
         return responseHeaders;
     }
 
+    /** The content type of the response, or null when it gave none. */
     public String contentType() {
         return diagnostics.contentType();
     }
 
+    /** The start of the response body, kept for diagnosis. */
     public String responseBodyExcerpt() {
         return diagnostics.responseBodyExcerpt();
     }

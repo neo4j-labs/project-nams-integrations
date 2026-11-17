@@ -14,6 +14,7 @@ public final class NotSupportedException extends MemoryClientException {
         this.operation = operation;
     }
 
+    /** The name of the operation that the transport cannot carry. */
     public String operation() {
         return operation;
     }

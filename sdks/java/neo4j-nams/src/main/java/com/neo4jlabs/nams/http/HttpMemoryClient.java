@@ -54,6 +54,7 @@ public final class HttpMemoryClient implements MemoryClient {
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
 
+    /** Creates a REST client from the configuration. Performs no I/O: the endpoint is only logged. */
     public static MemoryClient create(MemoryClientConfiguration configuration) {
         var jsonCodec = JsonCodecs.select();
         return new HttpMemoryClient(

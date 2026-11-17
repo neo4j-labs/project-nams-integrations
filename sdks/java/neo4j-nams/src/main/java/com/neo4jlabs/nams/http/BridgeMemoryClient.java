@@ -42,6 +42,7 @@ public final class BridgeMemoryClient implements MemoryClient {
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
 
+    /** Creates a bridge client from the configuration. Performs no I/O: the endpoint is only logged. */
     public static MemoryClient create(MemoryClientConfiguration configuration) {
         return new BridgeMemoryClient(
                 configuration.baseUrl(),

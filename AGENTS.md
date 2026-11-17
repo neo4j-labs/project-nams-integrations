@@ -95,6 +95,11 @@ and the bridge transport otherwise. The terms are those of
   Cypher `params`, `rows` and `stats`, and tool-call `arguments`, `result`,
   `input` and `output`. A route copies these values and never maps the keys
   inside them.
+- **A method that the coverage manifest maps to a paged read returns one
+  page per call**, with the cursor or offset of the next page as NAMS returns
+  it; the method never follows it. A read that
+  NAMS caps with no cursor reports `truncated` when it returned as many items
+  as the limit, or as NAMS's default when none is sent.
 - **An operation has one namespace and method name in every SDK**, each in
   that SDK's casing; an operation that an SDK maps already keeps its names.
   A route table is keyed by the bridge method name in snake_case: the TCK

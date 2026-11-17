@@ -76,10 +76,10 @@ func validateRestEndpoint(endpoint string) (*url.URL, error) {
 	return u, nil
 }
 
-func newRestTransport(cfg Config, timeout time.Duration) *restTransport {
+func newRestTransport(cfg config, timeout time.Duration) *restTransport {
 	// Validate at construction time. Errors here surface through the first
 	// Call invocation as ConnectionError, matching the existing pattern.
-	baseURL, err := validateRestEndpoint(cfg.Endpoint)
+	baseURL, err := validateRestEndpoint(cfg.endpoint)
 	if err != nil {
 		// Defer the error until first Call so New() stays infallible.
 		return &restTransport{
@@ -89,12 +89,12 @@ func newRestTransport(cfg Config, timeout time.Duration) *restTransport {
 	}
 	return &restTransport{
 		baseURL:       baseURL,
-		apiKey:        cfg.APIKey,
-		tokenProvider: cfg.TokenProvider,
-		headers:       cfg.Headers,
+		apiKey:        cfg.apiKey,
+		tokenProvider: cfg.tokenProvider,
+		headers:       cfg.headers,
 		httpClient:    &http.Client{Timeout: timeout},
-		maxRetries:    cfg.MaxRetries,
-		maxRetryWait:  cfg.MaxRetryWait,
+		maxRetries:    cfg.maxRetries,
+		maxRetryWait:  cfg.maxRetryWait,
 	}
 }
 

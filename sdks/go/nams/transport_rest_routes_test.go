@@ -43,7 +43,7 @@ func TestRestRouteTable(t *testing.T) {
 }
 
 func TestRestTransportRefusesAMethodItHasNoRouteFor(t *testing.T) {
-	rt := newRestTransport(Config{Endpoint: "https://example.com/v1", APIKey: "k"}, 0)
+	rt := newRestTransport(config{endpoint: "https://example.com/v1", apiKey: "k"}, 0)
 
 	err := rt.Call(context.Background(), "not_a_real_method", nil, nil)
 
@@ -54,19 +54,19 @@ func TestRestTransportRefusesAMethodItHasNoRouteFor(t *testing.T) {
 
 func TestNewTransportPicksTheTransport(t *testing.T) {
 	cases := map[string]struct {
-		cfg  Config
+		cfg  config
 		want Transport
 	}{
 		"REST for an endpoint with /v1": {
-			cfg:  Config{Endpoint: "https://memory.neo4jlabs.com/v1"},
+			cfg:  config{endpoint: "https://memory.neo4jlabs.com/v1"},
 			want: &restTransport{},
 		},
 		"the bridge for localhost": {
-			cfg:  Config{Endpoint: "http://localhost:3001"},
+			cfg:  config{endpoint: "http://localhost:3001"},
 			want: &bridgeTransport{},
 		},
 		"the bridge when the mode says so": {
-			cfg:  Config{Endpoint: "https://memory.neo4jlabs.com/v1", TransportMode: TransportBridge},
+			cfg:  config{endpoint: "https://memory.neo4jlabs.com/v1", transportMode: TransportBridge},
 			want: &bridgeTransport{},
 		},
 	}

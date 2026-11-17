@@ -19,11 +19,11 @@ type bridgeTransport struct {
 	httpClient *http.Client
 }
 
-func newBridgeTransport(cfg Config, timeout time.Duration) *bridgeTransport {
+func newBridgeTransport(cfg config, timeout time.Duration) *bridgeTransport {
 	return &bridgeTransport{
-		endpoint:   strings.TrimRight(cfg.Endpoint, "/"),
-		apiKey:     cfg.APIKey,
-		headers:    cfg.Headers,
+		endpoint:   strings.TrimRight(cfg.endpoint, "/"),
+		apiKey:     cfg.apiKey,
+		headers:    cfg.headers,
 		httpClient: &http.Client{Timeout: timeout},
 	}
 }

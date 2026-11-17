@@ -37,14 +37,14 @@ const (
 	TransportREST   TransportMode = "rest"
 )
 
-func newTransport(cfg Config) Transport {
-	timeout := cfg.Timeout
+func newTransport(cfg config) Transport {
+	timeout := cfg.timeout
 	if timeout == 0 {
 		timeout = 30 * time.Second
 	}
-	mode := cfg.TransportMode
+	mode := cfg.transportMode
 	if mode == "" || mode == TransportAuto {
-		if isRestEndpoint(cfg.Endpoint) {
+		if isRestEndpoint(cfg.endpoint) {
 			mode = TransportREST
 		} else {
 			mode = TransportBridge

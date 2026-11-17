@@ -51,6 +51,12 @@ follows [Semantic Versioning](https://semver.org).
   A call such as `AddMessage(ctx, id, role, text, nams.WithMetadata(m))`
   compiles as before. Code that names the type, such as
   `[]func(*nams.AddMessageParams)`, names the option: `[]nams.AddMessageOption`.
+- **`Config` is unexported.** No other package used it except through the
+  `With…` options, which still set every field; an option written by hand as
+  `func(c *nams.Config)` no longer compiles. `Option` keeps its name. The
+  field docs are now on the options, such as `WithMaxRetries`.
+- **`WithNamespace` is removed**, with `Config.Namespace`. Neither transport
+  read it, so it had no effect.
 
 ### Added
 

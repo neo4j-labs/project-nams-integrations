@@ -229,10 +229,9 @@ cases <- list(
   "auth$refresh_access_token" = contract_case(
     function(c) c$auth$refresh_access_token("contract-refresh"),
     maps = function(t) {
-      expect_equal(t[c("token", "refresh_token")],
-                   list(token = "contract-access-token", refresh_token = "contract-refresh-token"))
+      expect_equal(t, list(access_token = "contract-access-token", refresh_token = "contract-refresh-token"))
     },
-    gap = "B5")
+    sent = function(body) expect_equal(body, list(refresh_token = "contract-refresh")))
 )
 
 mapped <- contract_coverage("r")

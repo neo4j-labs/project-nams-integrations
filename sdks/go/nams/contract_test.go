@@ -417,8 +417,11 @@ var contractCases = map[string]contractCase{
 		maps: func(t testing.TB, r any) {
 			p := as[*AccessTokenPair](t, r)
 			require.Equal(t, []string{"contract-access-token", "contract-refresh-token"}, []string{p.AccessToken, p.RefreshToken})
+			require.Nil(t, field(t, p, "ExpiresIn"), "NAMS sends no expiry")
 		},
-		gap: "B5",
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"refresh_token": "contract-refresh"}, body)
+		},
 	},
 }
 

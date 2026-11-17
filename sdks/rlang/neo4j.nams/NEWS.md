@@ -17,6 +17,9 @@
   and now reads back that way. Cypher `stats` come back as NAMS sends them.
 * `snake_to_camel()` and `camel_to_snake()` are removed. The REST transport
   no longer uses them.
+* On the REST transport, `auth$refresh_access_token()` returns the access
+  token as `access_token`, where it returned `token`, as the bridge transport
+  does. NAMS sends no lifetime, so `expires_in` is `NULL` on REST.
 
 ## New features
 
@@ -61,3 +64,7 @@
   call with a 400. It now sends the arguments as their JSON text in `input`,
   and `result` in `output`: a string as it is, and any other value as its JSON
   text. The bridge transport sends what it sent before.
+* `auth$refresh_access_token()` works on the REST transport. It sent the
+  refresh token as `refreshToken`, which NAMS refuses with a 400. A refresh
+  token that NAMS refuses, such as one from an MCP OAuth grant, signals a
+  `nams_authentication_error`.

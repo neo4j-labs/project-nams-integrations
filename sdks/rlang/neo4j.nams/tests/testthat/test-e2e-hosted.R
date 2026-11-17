@@ -560,6 +560,15 @@ test_that("e2e: listApiKeys returns array (or skips)", {
   expect_true(is.list(keys))
 })
 
+test_that("e2e: refresh_access_token refuses an unknown token", {
+  client <- new_e2e_client()
+  refused <- expect_error(
+    client$auth$refresh_access_token("nams_obviously_not_a_refresh_token"),
+    class = "nams_authentication_error"
+  )
+  expect_equal(refused$status, 401)
+})
+
 # ===========================================================================
 # 11. Cross-feature workflows
 # ===========================================================================

@@ -32,6 +32,9 @@ appear in minor versions with a callout in this file.
   theirs. Cypher `stats` come back as NAMS sends them. _Code:_
   `transport/rest-routes.ts`, `transport/rest.ts`; `transport/casing.ts` is
   removed.
+- **`AccessTokenPair.expiresIn` is optional.** NAMS sends no lifetime with a
+  refreshed token, so `refreshAccessToken` leaves it `undefined` on REST. The
+  bridge transport still fills it.
 
 ### Added
 
@@ -104,6 +107,11 @@ appear in minor versions with a callout in this file.
   `output` alone, with a `result` that is not a string as its JSON text. The
   bridge transport also sends that `output`. _Code:_ `reasoning/index.ts`,
   `transport/rest-routes.ts`.
+- **REST: `auth.refreshAccessToken` works.** It sent the refresh token as
+  `refreshToken`, which NAMS refuses with a 400, and read the access token
+  from `access_token`, where NAMS sends `token`. A refresh token that NAMS
+  refuses, such as one from an MCP OAuth grant, rejects with an
+  `AuthenticationError`. _Code:_ `transport/rest-routes.ts`.
 
 ## 0.6.0 — 2026-10-22
 

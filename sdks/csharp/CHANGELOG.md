@@ -22,6 +22,9 @@ follows [Semantic Versioning](https://semver.org).
   `traceId` reads back as `traceId`, not `trace_id`. Metadata that an earlier
   version stored with a multi-word key was stored in camelCase (`sourceApp`),
   and now reads back that way. Cypher `Stats` come back as NAMS sends them.
+- **`AccessTokenPair.ExpiresIn` is an `int?`.** NAMS sends no lifetime with a
+  refreshed token, so `RefreshAccessTokenAsync` leaves it `null` on REST,
+  where it was `0`. The bridge transport still fills it.
 
 ### Added
 
@@ -73,3 +76,8 @@ follows [Semantic Versioning](https://semver.org).
   400. It now sends the arguments as their JSON text in `input`, and `result`
   in `output`: a string as it is, and any other value as its JSON text. The
   bridge transport sends what it sent before.
+- **REST: `Auth.RefreshAccessTokenAsync` works.** It sent the refresh token as
+  `refreshToken`, which NAMS refuses with a 400, and read the access token
+  from `access_token`, where NAMS sends `token`. A refresh token that NAMS
+  refuses, such as one from an MCP OAuth grant, throws
+  `AuthenticationException`.

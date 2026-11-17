@@ -62,6 +62,9 @@ follows [Semantic Versioning](https://semver.org).
   `Observation.WindowStart`, `Observation.WindowEnd` and `APIKey.ExpiresAt`
   are `*FlexTime`, nil when the service sends none. Read the time with
   `.Time`, such as `conv.UpdatedAt.Time.Format(time.RFC3339)`.
+- **`AccessTokenPair.ExpiresIn` is an `*int`.** NAMS sends no lifetime with a
+  refreshed token, so `RefreshAccessToken` leaves it nil on REST, where it was
+  `0`. The bridge transport still fills it.
 
 ### Added
 
@@ -115,3 +118,8 @@ follows [Semantic Versioning](https://semver.org).
 - **`WithHeaders` copies the map it is given.** The client kept the
   caller's map, so a change to it after `New` changed the headers of later
   requests, and a change during a call was a data race.
+- **REST: `Auth.RefreshAccessToken` works.** It sent the refresh token as
+  `refreshToken`, which NAMS refuses with a 400, and read the access token
+  from `access_token`, where NAMS sends `token`. A refresh token that NAMS
+  refuses, such as one from an MCP OAuth grant, fails with an
+  `*AuthenticationError`.

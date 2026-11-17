@@ -16,6 +16,9 @@ follows [Semantic Versioning](https://semver.org).
   longer converts every key between snake_case and camelCase. Conversation and
   message metadata and Cypher parameters are sent as written, and metadata and
   Cypher rows come back as stored. Cypher stats come back as NAMS sends them.
+- **`AccessTokenPair.expires_in` is `int | None`.** NAMS sends no lifetime
+  with a refreshed token, so `refresh_access_token` returns `None` for it on
+  REST, where it returned `0`. The bridge transport still fills it.
 
 ### Added
 
@@ -61,3 +64,8 @@ follows [Semantic Versioning](https://semver.org).
   It now sends the arguments as their JSON text in `input`, and `result` in
   `output`: a string as it is, and any other value as its JSON text. The
   bridge transport sends what it sent before.
+- **REST: `auth.refresh_access_token` works.** It sent the refresh token as
+  `refreshToken`, which NAMS refuses with a 400, and read the access token
+  from `access_token`, where NAMS sends `token`. A refresh token that NAMS
+  refuses, such as one from an MCP OAuth grant, raises
+  `AuthenticationError`.

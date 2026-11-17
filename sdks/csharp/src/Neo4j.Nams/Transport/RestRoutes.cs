@@ -464,13 +464,11 @@ internal static class RestRoutes
             Query: new() { ["workspace_id"] = "workspace_id" },
             Result: ReadObject(ApiKey)),
         ["refresh_access_token"] = new("POST", "/auth/refresh",
-            // NAMS reads refresh_token and answers with token.
-            Body: new() { ["refresh_token"] = "refreshToken" },
+            Body: new() { ["refresh_token"] = "refresh_token" },
             Result: ReadObject(new()
             {
-                ["access_token"] = "accessToken",
+                ["access_token"] = "token",
                 ["refresh_token"] = "refresh_token",
-                ["expires_in"] = "expiresIn",
             })),
     };
 }

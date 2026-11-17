@@ -328,5 +328,7 @@ type APIKey struct {
 type AccessTokenPair struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
-	ExpiresIn    int    `json:"expires_in"`
+	// ExpiresIn is the access token's lifetime in seconds, or nil when the
+	// service does not send it, as NAMS does not.
+	ExpiresIn *int `json:"expires_in,omitempty"`
 }

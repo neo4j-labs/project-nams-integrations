@@ -508,12 +508,7 @@ ROUTES: dict[str, Route] = {
     "refresh_access_token": Route(
         "POST",
         "/auth/refresh",
-        # NAMS reads refresh_token and answers with token.
-        body={"refresh_token": "refreshToken"},
-        result={
-            "access_token": "accessToken",
-            "refresh_token": "refresh_token",
-            "expires_in": "expiresIn",
-        },
+        body={"refresh_token": "refresh_token"},
+        result={"access_token": "token", "refresh_token": "refresh_token"},
     ),
 }

@@ -455,11 +455,9 @@ var restRoutes = map[string]*restRoute{
 		query:      fieldMap{"workspace_id": "workspace_id"},
 		result:     object(apiKeyFields)},
 	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh",
-		// NAMS reads refresh_token and answers with token.
-		body: fieldMap{"refresh_token": "refreshToken"},
+		body: fieldMap{"refresh_token": "refresh_token"},
 		result: object(fieldMap{
-			"access_token":  "accessToken",
+			"access_token":  "token",
 			"refresh_token": "refresh_token",
-			"expires_in":    "expiresIn",
 		})},
 }

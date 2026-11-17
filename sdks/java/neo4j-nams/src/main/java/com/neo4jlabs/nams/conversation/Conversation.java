@@ -170,7 +170,7 @@ public final class Conversation {
     }
 
     /**
-     * Records a reasoning step in this conversation.
+     * Records an Agent Step in this conversation.
      *
      * @see com.neo4jlabs.nams.reasoning.ReasoningMemory#recordStep(UUID, NewAgentStep)
      */
@@ -179,7 +179,7 @@ public final class Conversation {
     }
 
     /**
-     * Returns the reasoning trace of this conversation.
+     * Returns the Conversation Trace of this conversation.
      *
      * @see com.neo4jlabs.nams.reasoning.ReasoningMemory#getTraceByConversation(UUID)
      */

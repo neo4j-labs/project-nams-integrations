@@ -63,7 +63,7 @@ class BridgeQueryAndAuthTest {
     void listApiKeysPostsTheWorkspace(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_api_keys")).willReturn(okJson("""
                 [{"id":"key-1","label":"ci","scopes":["memory:read"],"workspace_id":"ws-1",
-                  "created_at":"2026-11-09T10:00:00Z"}]
+                  "created_at":"2026-11-09T10:00:00Z","expires_at":"2027-11-09T10:00:00Z"}]
                 """)));
 
         var keys = await(bridge(server).auth().listApiKeys("ws-1"));
@@ -73,6 +73,7 @@ class BridgeQueryAndAuthTest {
             assertThat(key.scopes()).containsExactly("memory:read");
             assertThat(key.workspaceId()).isEqualTo("ws-1");
             assertThat(key.createdAt()).isEqualTo(Instant.parse("2026-11-09T10:00:00Z"));
+            assertThat(key.expiresAt()).isEqualTo(Instant.parse("2027-11-09T10:00:00Z"));
             assertThat(key.key()).isNull();
         });
         verify(postRequestedFor(urlEqualTo("/list_api_keys"))

@@ -46,7 +46,6 @@ import com.neo4jlabs.nams.reasoning.EntityProvenance;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCall;
-import com.neo4jlabs.nams.testsupport.Gap;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.time.Duration;
@@ -70,7 +69,6 @@ import org.junit.jupiter.params.provider.MethodSource;
  * One contract test per method that {@code contract/coverage.json} maps for Java: the method is called
  * through the REST transport against a local stub, the captured request must be the manifest's operation
  * and match the pinned spec, and the operation's fixture must match the spec and be mapped by the client.
- * A case with a gap runs through {@link Gap#expect}.
  */
 class PinnedContractTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -100,20 +98,13 @@ class PinnedContractTest {
     private static final Map<String, String> RETURNED_METADATA = Map.of("sourceApp", "docs");
 
     private record Case(
-            Function<MemoryClient, CompletableFuture<?>> call,
-            Consumer<Object> maps,
-            Consumer<JsonNode> sent,
-            String gap) {
+            Function<MemoryClient, CompletableFuture<?>> call, Consumer<Object> maps, Consumer<JsonNode> sent) {
         static Case of(Function<MemoryClient, CompletableFuture<?>> call, ThrowingConsumer<Object> maps) {
-            return new Case(call, maps, null, null);
+            return new Case(call, maps, null);
         }
 
         Case sent(Consumer<JsonNode> check) {
-            return new Case(call, maps, check, gap);
-        }
-
-        Case gap(String item) {
-            return new Case(call, maps, sent, item);
+            return new Case(call, maps, check);
         }
     }
 
@@ -503,12 +494,7 @@ class PinnedContractTest {
     @ParameterizedTest
     @MethodSource("methods")
     void contract(String method) throws Exception {
-        var c = CASES.get(method);
-        if (c.gap() != null) {
-            Gap.expect(c.gap(), () -> check(method, c));
-        } else {
-            check(method, c);
-        }
+        check(method, CASES.get(method));
     }
 
     private static void check(String method, Case c) throws Exception {

@@ -90,6 +90,14 @@ follows [Semantic Versioning](https://semver.org).
   the retries above, and 0 turns them off. Cancelling the call's context stops
   the wait before a retry.
 
+- **Where an observation or a reflection comes from, and a relationship's
+  direction, on REST.** `Observation.SourceMsgIDs` names the messages an
+  observation was made from, `Reflection.SourceObsIDs` the observations a
+  reflection was made from, and `Reflection.SupersededByID` the reflection
+  that replaced it. `EntityRelationshipRef.Direction` is `"out"` or `"in"`.
+  The hosted service sends no window, so `Observation.WindowStart` and
+  `WindowEnd` stay nil on REST.
+
 ### Changed
 
 - **A REST failure's message gives the status and the service's code and
@@ -103,6 +111,12 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- **REST: response fields are read under the names that NAMS sends.** A
+  message's `Timestamp` was zero in every method that returns messages, and is
+  now read from `createdAt`. `GetEntity` relationships had an empty `Type`,
+  now read from `relationshipType`. `GetEntityHistory` mentions had a zero
+  `Timestamp`, now read from `createdAt`. `GetEntityGraph` edges had an empty
+  `Source` and `Target`, now read from `sourceId` and `targetId`.
 - **`WithHeaders` copies the map it is given.** The client kept the
   caller's map, so a change to it after `New` changed the headers of later
   requests, and a change during a call was a data race.

@@ -1,6 +1,6 @@
 # golangci-lint v2, at the version that the go-tests job of
-# .github/workflows/client-tests.yml pins. The linters check the rules of
-# skills/go-guidelines that a machine can check, and each says which.
+# .github/workflows/client-tests.yml pins. The linters check the rules of the
+# go-guidelines skill that a machine can check, and each says which.
 version: "2"
 
 run:

@@ -47,6 +47,9 @@ and the bridge transport otherwise. The terms are those of
   [TypeScript](sdks/typescript/AGENTS.md), [Python](sdks/python/AGENTS.md),
   [Go](sdks/go/AGENTS.md), [C#](sdks/csharp/AGENTS.md),
   [R](sdks/rlang/AGENTS.md), [Java](sdks/java/AGENTS.md).
+- **When an SDK has a guidelines skill, invoke it before you write or review
+  that SDK's code, and check your diff against it before you commit.** The
+  SDK's `AGENTS.md` names the skill.
 - **A PR that changes a rule updates the `AGENTS.md` that records it.** The
   density of these files is not a model for source comments.
 - **The SDK's CI jobs are the source of truth for its commands.** Each SDK's

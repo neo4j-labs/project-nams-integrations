@@ -2,9 +2,11 @@
 
 PyPI `neo4j-nams`, imported as `neo4j_nams`: `from neo4j_nams import
 MemoryClient`. The client is async, built on `httpx`. Paths below are from
-`sdks/python`; paths that start with `.github/` or `contract/` are from the
-repository root. The rules for every SDK are in the root
+`sdks/python`. The rules for every SDK are in the root
 [`AGENTS.md`](../../AGENTS.md).
+
+- **Add or change a REST method:** read [Adding a method](ADDING_A_METHOD.md):
+  the route table and the steps, with an example.
 
 ## Commands
 
@@ -13,21 +15,20 @@ From `sdks/python`, after `uv sync --extra dev`:
 | Check | Command |
 |---|---|
 | Unit, integration and contract tests | `uv run pytest -m unit`, `uv run pytest -m integration`, `uv run pytest -m contract` |
-| E2E (skips without `MEMORY_ENDPOINT` and `MEMORY_API_KEY`) | `uv run pytest -m e2e -rs` |
+| E2E | `uv run pytest -m e2e -rs` |
 | Lint | `uv run ruff check <files you changed>` |
 | Build | `uv build` |
 
 CI selects tests by marker. A test file sets `pytestmark`, or marks each test,
 with `unit`, `integration`, `contract` or `e2e`; an unmarked test does not run
-in CI. CI runs no linter, and the package as a whole does not pass
-`ruff check .` or `ruff format --check .`: do not reformat code that you do
-not change.
+in CI. CI runs no linter: lint only the files that you change, and do not
+reformat code that you do not change.
 
 ## Files
 
 - `neo4j_nams/client.py`: `MemoryClient` and its namespaces `short_term`,
   `long_term`, `reasoning`, `query` and `auth` (`_ShortTerm`, `_LongTerm`, …).
-  It uses REST when the endpoint has a `/v1` segment.
+  It uses the REST transport when the endpoint has a `/v1` segment.
 - `neo4j_nams/_routes.py`: the route table, `ROUTES`, keyed by bridge method
   name. `neo4j_nams/transport.py`: `RestTransport`, with its errors and
   retry, and `BridgeTransport`.
@@ -36,37 +37,12 @@ not change.
 - `neo4j_nams/errors.py`: the error types. `neo4j_nams/__init__.py` exports
   the public names in `__all__`.
 - `neo4j_nams/integrations/`: LangGraph and Pydantic AI.
-- `conformance/server.py`: the TCK conformance server. Run it as the
-  `python-conformance` job of `.github/workflows/tck-tests.yml` does.
+- `conformance/server.py`: the conformance server.
 - `tests/contract/test_contract.py`: one case per mapped method;
   `tests/contract/harness.py` validates against the pinned spec with
   `openapi-core`.
-
-## Routes
-
-A `ROUTES` value is `NOOP` (sends nothing), `UNSUPPORTED` (the REST transport
-raises `NotSupportedError`), or a `Route(method, path, path_params=, query=,
-body=, result=)`, with `path` below `/v1` and the spec's placeholders. A field
-map is a dict `{"sdk_name": "namsName"}`, with the NAMS name as the spec
-spells it. `("namsName", map)` maps a nested object, or each object of a list,
-and `list_of(key, map)` reads the list of an envelope. A route that reshapes
-uses a function: `get_conversation` reverses the page
-(`_conversation_messages`).
-
-## Adding a method
-
-1. Add its `Case` to `CASES` in `tests/contract/test_contract.py`, keyed as
-   `contract/coverage.json` names it (`short_term.create_conversation`):
-   `call`, `maps`, and `sent` for a body that carries user data.
-2. Add the `ROUTES` entry.
-3. Add the namespace method in `client.py`:
-   `await self._t.request("<bridge_method>", params)`, then a `parse_…`
-   function from `_parse.py`. Add new types to `types.py` and export them from
-   `__init__.py`.
-4. Bridge: `BridgeTransport.request` posts every method to the bridge server.
-   A REST-only method raises `NotSupportedError` there before any request; the
-   first PR that maps one adds that check.
-5. Python keeps no changelog: record a behaviour change in `README.md`.
+- `README.md`: Python keeps no changelog file, so a changelog entry is a note
+  of the behaviour change here.
 
 ## Errors
 

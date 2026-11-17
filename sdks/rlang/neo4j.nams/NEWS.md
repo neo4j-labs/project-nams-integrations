@@ -26,6 +26,17 @@
   string stops with a `nams_validation_error` before any request, on both
   transports. A value that is not a string read back, which only the TCK
   reference bridge sends, is its JSON text (`0.87` as `"0.87"`).
+* API keys follow the NAMS key model. `auth$create_api_key(label, category,
+  workspace_id = NULL, allow_provision = NULL)` takes a required `category`,
+  `"workspace"` or `"admin"`, and no `scopes`: NAMS sets a key's scopes from
+  its category. A workspace key needs `workspace_id`; NAMS refuses
+  `workspace_id` and `allow_provision` for an admin key. `list_api_keys()` and
+  `reveal_api_key(key_id)` no longer take a workspace ID, which NAMS has no
+  parameter for: the list holds the caller's keys of every workspace. On
+  REST, `scopes` is read from the comma-separated string that NAMS sends, and
+  a key has `category` and `revoked_at` when NAMS sends them. The key methods
+  stop with a `nams_rest_only_error` on the bridge transport, before any
+  request: the TCK bridge protocol has no API-key methods.
 
 * On the REST transport, `long_term$get_entity_graph()` edges name their
   endpoints `source` and `target` (were `source_id` and `target_id`),
@@ -54,6 +65,14 @@
   may have acted on it.
 * `MemoryClient$new()` and `RestTransport$new()` take `max_retries` (default
   2; 0 turns retry off) and `max_retry_wait`.
+* `long_term$add_entity()` reports a merge. When NAMS merges the name onto an
+  existing entity, it returns that entity, read with `get_entity()`, with a
+  `resolution` element (`outcome` `"merged"`, `merged_into`, `confidence`);
+  when that entity is gone, the name and type sent under its id. It returned
+  an entity with only an id before. The entity has no `resolution` after any
+  other answer, or on the bridge transport.
+* `auth$rotate_api_key(key_id)` mints a key with the label and scopes of the
+  key `key_id`, revokes that key, and returns the new key with its plaintext.
 
 * On the REST transport, observations have `source_msg_ids`, the messages
   they were made from, and reflections `source_obs_ids` and
@@ -87,3 +106,5 @@
   refresh token as `refreshToken`, which NAMS refuses with a 400. A refresh
   token that NAMS refuses, such as one from an MCP OAuth grant, signals a
   `nams_authentication_error`.
+* REST `long_term$add_entity()` sends only the fields that NAMS declares. It
+  sent the type a second time, as `entityType`.

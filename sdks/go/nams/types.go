@@ -199,7 +199,20 @@ type Entity[T any] struct {
 	Confidence    *float64                `json:"confidence,omitempty"`
 	SourceStage   string                  `json:"source_stage,omitempty"`
 	Relationships []EntityRelationshipRef `json:"relationships,omitempty"`
-	Extra         T                       `json:"extra,omitempty"`
+	// Resolution is set by AddEntity when NAMS merged the entity it sent onto
+	// an existing one.
+	Resolution *EntityResolution `json:"resolution,omitempty"`
+	Extra      T                 `json:"extra,omitempty"`
+}
+
+// EntityResolution is how NAMS resolved the name that AddEntity sent.
+type EntityResolution struct {
+	// Outcome is NAMS's resolution, "merged".
+	Outcome string `json:"outcome"`
+	// MergedInto is the id of the existing entity.
+	MergedInto string `json:"merged_into"`
+	// Confidence is the confidence of the match, when NAMS sends one.
+	Confidence *float64 `json:"confidence,omitempty"`
 }
 
 // BaseEntity is the common entity type without extra metadata.
@@ -362,14 +375,31 @@ type CypherResult struct {
 	Stats   map[string]any   `json:"stats,omitempty"`
 }
 
-// APIKey represents an API key (with optional plaintext at creation time).
+// APIKeyCategory is the kind of an API key: a workspace key is bound to one
+// workspace, and an admin key is account-wide.
+type APIKeyCategory string
+
+// The API key categories.
+const (
+	APIKeyCategoryWorkspace APIKeyCategory = "workspace"
+	APIKeyCategoryAdmin     APIKeyCategory = "admin"
+)
+
+// APIKey represents an API key. Key holds its plaintext only when the key is
+// created, rotated or revealed.
 type APIKey struct {
-	ID          string    `json:"id"`
-	Label       string    `json:"label"`
-	Scopes      []string  `json:"scopes,omitempty"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Category is set on a key that CreateAPIKey returns.
+	Category APIKeyCategory `json:"category,omitempty"`
+	// Scopes is empty for a legacy key, which NAMS treats as holding every
+	// scope.
+	Scopes []string `json:"scopes,omitempty"`
+	// WorkspaceID is empty for an admin key.
 	WorkspaceID string    `json:"workspace_id"`
 	CreatedAt   FlexTime  `json:"created_at"`
 	ExpiresAt   *FlexTime `json:"expires_at,omitempty"`
+	RevokedAt   *FlexTime `json:"revoked_at,omitempty"`
 	Key         string    `json:"key,omitempty"`
 }
 

@@ -12,6 +12,7 @@ import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityHistory;
 import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
+import com.neo4jlabs.nams.entity.EntityResolution;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.Fact;
@@ -26,7 +27,6 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.http.EntityWire.RestEntity;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,7 +54,10 @@ final class RestLongTermMemory implements LongTermMemory {
                 response -> EntityWire.entities(response.entities()));
     }
 
-    /** A merge returns the canonical Entity's identity without its name or type, so that Entity is read. */
+    /**
+     * A merge returns the canonical Entity's identity without its name or type, so that Entity is read,
+     * with its resolution.
+     */
     @Override
     public CompletableFuture<Entity> addEntity(NewEntity entity) {
         var calls = new CancelForwarding();
@@ -77,18 +80,20 @@ final class RestLongTermMemory implements LongTermMemory {
                                 .entity());
                     }
                     var merged = created.mergedInto() != null ? created.mergedInto() : created.id();
-                    return calls.track(getEntity(merged)).exceptionally(failure -> {
-                        var cause = failure instanceof CompletionException && failure.getCause() != null
-                                ? failure.getCause()
-                                : failure;
-                        if (cause instanceof MemoryServiceException service && service.statusCode() == 404) {
-                            return new Entity(
-                                    merged, entity.name(), entity.type().toLowerCase(Locale.ROOT), null, null, null);
-                        }
-                        throw failure instanceof CompletionException completion
-                                ? completion
-                                : new CompletionException(failure);
-                    });
+                    var resolution = new EntityResolution(created.resolution(), merged, created.confidence());
+                    return calls.track(getEntity(merged))
+                            .exceptionally(failure -> {
+                                var cause = failure instanceof CompletionException && failure.getCause() != null
+                                        ? failure.getCause()
+                                        : failure;
+                                if (cause instanceof MemoryServiceException service && service.statusCode() == 404) {
+                                    return new Entity(merged, entity.name(), entity.type(), null);
+                                }
+                                throw failure instanceof CompletionException completion
+                                        ? completion
+                                        : new CompletionException(failure);
+                            })
+                            .thenApply(found -> withResolution(found, resolution));
                 }));
     }
 
@@ -291,6 +296,17 @@ final class RestLongTermMemory implements LongTermMemory {
 
     private record RelationshipResponse(String id, UUID sourceId, UUID targetId, String relationshipType) {}
 
+    private static Entity withResolution(Entity found, EntityResolution resolution) {
+        return new Entity(
+                found.id(),
+                found.name(),
+                found.type(),
+                found.description(),
+                found.createdAt(),
+                found.relationships(),
+                resolution);
+    }
+
     private record CreatedEntity(
             UUID id,
             String name,
@@ -298,5 +314,6 @@ final class RestLongTermMemory implements LongTermMemory {
             String description,
             String createdAt,
             String resolution,
-            @JsonProperty("merged_into") UUID mergedInto) {}
+            @JsonProperty("merged_into") UUID mergedInto,
+            Double confidence) {}
 }

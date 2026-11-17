@@ -23,6 +23,7 @@ import {
 import { MemoryClient } from "../../src/client.js";
 import {
   AuthenticationError,
+  ForbiddenError,
   NotFoundError,
   TransportError,
   ValidationError,
@@ -400,6 +401,16 @@ describeOrSkip("hosted service e2e", () => {
       expect(e.description ?? "").toContain("tck:typescript");
     });
 
+    it("addEntity reports a merge", async () => {
+      const first = await newEntity({ name: `TCK Merge ${randomHex(6)}` });
+
+      const again = await newEntity({ name: first.name });
+
+      expect(first.resolution).toBeUndefined();
+      expect(again.resolution).toMatchObject({ outcome: "merged", mergedInto: first.id });
+      expect({ id: again.id, name: again.name }).toEqual({ id: first.id, name: first.name });
+    });
+
     it("listEntities returns array", async () => {
       const ents = await client.longTerm.listEntities({ limit: 5 });
       expect(Array.isArray(ents)).toBe(true);
@@ -709,28 +720,14 @@ describeOrSkip("hosted service e2e", () => {
   });
 
   // =====================================================================
-  // 9. Auth API (skipped on 403)
+  // 9. Auth API
   // =====================================================================
 
   describe("Auth API keys", () => {
-    it("listApiKeys returns array (or skips on scope)", async (taskCtx) => {
-      const conv = await newConv();
-      const meta = await client.shortTerm.getConversationMetadata(conv.id);
-      const ws = meta.workspaceId;
-      if (!ws) {
-        taskCtx.skip();
-        return;
-      }
-      try {
-        const keys = await client.auth.listApiKeys(ws);
-        expect(Array.isArray(keys)).toBe(true);
-      } catch (err) {
-        if (err instanceof AuthenticationError) {
-          taskCtx.skip();
-          return;
-        }
-        throw err;
-      }
+    // The e2e job's key is a workspace key; MEMORY_WORKSPACE_ID goes with an admin key.
+    it.skipIf(WORKSPACE_ID !== undefined)("the key methods refuse a workspace key", async () => {
+      await expect(client.auth.listApiKeys()).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(client.auth.rotateApiKey(crypto.randomUUID())).rejects.toBeInstanceOf(ForbiddenError);
     });
 
     it("refreshAccessToken rejects an unknown refresh token with a 401", async () => {

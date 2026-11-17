@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.notFound;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -26,6 +27,7 @@ import com.neo4jlabs.nams.entity.EntityHistory;
 import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntityRelationship;
+import com.neo4jlabs.nams.entity.EntityResolution;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.Relationship;
@@ -78,6 +80,7 @@ class RestLongTermMemoryTest {
 
         assertThat(entity.id()).isEqualTo(ENTITY);
         assertThat(entity.name()).isEqualTo("Acme");
+        assertThat(entity.getResolution()).contains(new EntityResolution("merged", ENTITY, 0.97));
     }
 
     @Test
@@ -91,7 +94,30 @@ class RestLongTermMemoryTest {
 
         assertThat(entity)
                 .usingRecursiveComparison()
-                .isEqualTo(new Entity(ENTITY, "ACME Inc", "organization", null, null, null));
+                .isEqualTo(new Entity(
+                        ENTITY,
+                        "ACME Inc",
+                        "Organization",
+                        null,
+                        null,
+                        null,
+                        new EntityResolution("merged", ENTITY, null)));
+    }
+
+    @Test
+    void addEntityReportsNoResolutionForACreatedAnswer(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/entities"))
+                .willReturn(aResponse()
+                        .withStatus(201)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                        {"id":"%s","name":"Acme","type":"organization","resolution":"review_pending","duplicate_of":"%s"}
+                        """.formatted(ENTITY, OTHER))));
+
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("Acme", "organization")));
+
+        assertThat(entity.getResolution()).isEmpty();
+        verify(0, getRequestedFor(urlEqualTo("/v1/entities/" + OTHER)));
     }
 
     @Test

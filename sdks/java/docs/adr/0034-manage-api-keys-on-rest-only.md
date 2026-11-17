@@ -1,0 +1,13 @@
+---
+status: accepted
+---
+
+# Manage API keys on REST only, as NAMS models them
+
+NAMS creates a key from a label, a category, `workspace` or `admin`, a workspace ID that a workspace key needs and an admin key must not have, and `allowProvision`, which only a workspace key takes. It sets the scopes itself, and returns them as one comma-separated string. It takes no workspace filter when it lists keys, and none when it reveals one. The key routes accept a user token or an admin key, and answer a workspace key or an MCP OAuth token with 403.
+
+`NewApiKey` is a label, an `ApiKeyCategory`, a workspace ID and `allowProvision`; the category is required, and the client sends it as given, with no default: the six SDKs take it the same way. `listApiKeys()` and `revealApiKey(keyId)` take no workspace ID, and `rotateApiKey(keyId)` mints a key with the label and scopes of `keyId` and revokes `keyId`. `ApiKey` keeps its scopes as an immutable list, split from the string that NAMS sends, and gains the key's `category` and `revokedAt`.
+
+The TCK bridge protocol has no API-key method, so the five key operations complete their future with `NotSupportedException` on the bridge transport before any request, as `deleteUserMemory` does. `refreshAccessToken` still posts its Bridge Method.
+
+This amends [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md), under which every operation but `deleteUserMemory` posted its Bridge Method.

@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.CreateConversation;
@@ -500,7 +501,7 @@ class MemoryClientContractTest {
     void listApiKeys() {
         stubFor(get(urlEqualTo("/v1/auth/api-keys")).willReturn(OpenApiContract.response("get", "/v1/auth/api-keys")));
 
-        assertThat(await(client.auth().listApiKeys("ws-1"))).isNotEmpty();
+        assertThat(await(client.auth().listApiKeys())).isNotEmpty();
     }
 
     @Test
@@ -508,7 +509,7 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/auth/api-keys"))
                 .willReturn(OpenApiContract.response("post", "/v1/auth/api-keys")));
 
-        assertThat(await(client.auth().createApiKey(new NewApiKey("ci", List.of("memory:read"), "ws-1")))
+        assertThat(await(client.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.WORKSPACE, "ws-1")))
                         .id())
                 .isNotNull();
     }
@@ -526,7 +527,15 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/auth/api-keys/key-1/reveal"))
                 .willReturn(OpenApiContract.response("get", "/v1/auth/api-keys/{id}/reveal")));
 
-        assertThat(await(client.auth().revealApiKey("key-1", "ws-1")).key()).isNotNull();
+        assertThat(await(client.auth().revealApiKey("key-1")).key()).isNotNull();
+    }
+
+    @Test
+    void rotateApiKey() {
+        stubFor(post(urlEqualTo("/v1/auth/api-keys/key-1/rotate"))
+                .willReturn(OpenApiContract.response("post", "/v1/auth/api-keys/{id}/rotate")));
+
+        assertThat(await(client.auth().rotateApiKey("key-1")).key()).isNotNull();
     }
 
     @Test

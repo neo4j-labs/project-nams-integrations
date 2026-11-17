@@ -31,6 +31,18 @@ follows [Semantic Versioning](https://semver.org).
   `BulkMessageInput`, `Message` and `Conversation`, take it. A value that is
   not a string read back, which only the TCK reference bridge sends, is its
   JSON text (`0.87` as `"0.87"`).
+- **API keys follow the NAMS key model.** `Auth.CreateApiKeyAsync(label,
+  category, workspaceId, allowProvision)` takes a required `ApiKeyCategory`,
+  `Workspace` or `Admin`, and no `scopes`: NAMS sets a key's scopes from its
+  category. A workspace key needs `workspaceId`; NAMS refuses `workspaceId`
+  and `allowProvision` for an admin key. `ListApiKeysAsync()` and
+  `RevealApiKeyAsync(keyId)` no longer take a workspace ID, which NAMS has no
+  parameter for: the list holds the caller's keys of every workspace. On
+  REST, `Scopes` is read from the comma-separated string that NAMS sends.
+  `ApiKey` gains `Category` and `RevokedAt`, and its `WorkspaceId` and
+  `CreatedAt` are nullable. The key methods throw `NotSupportedException` on
+  the bridge transport, before any request: the TCK bridge protocol has no
+  API-key methods.
 
 ### Added
 
@@ -57,6 +69,16 @@ follows [Semantic Versioning](https://semver.org).
 - **`MemoryClientOptions.MaxRetries` and `MaxRetryWait`.** `MaxRetries`
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   call's `CancellationToken` stops the wait before a retry.
+- **`Entity.Resolution` reports a merge by `AddEntityAsync`.** When NAMS
+  merges the name onto an existing entity, `AddEntityAsync` returns that
+  entity, read with `GetEntityAsync`, with `Resolution` (an `EntityResolution`:
+  `Outcome` `"merged"`, `MergedInto`, `Confidence`) set; when that entity is
+  gone, the name and type sent under its id. It returned an entity with only an
+  id before. `Resolution` is null after any other answer, and on the bridge
+  transport.
+- **`Auth.RotateApiKeyAsync(keyId)`** mints a key with the label and scopes
+  of the key `keyId`, revokes that key, and returns the new key with its
+  plaintext.
 
 - **Where an observation or a reflection comes from, and a relationship's
   direction, on REST.** `Observation.SourceMsgIds` names the messages an
@@ -95,6 +117,8 @@ follows [Semantic Versioning](https://semver.org).
   from `access_token`, where NAMS sends `token`. A refresh token that NAMS
   refuses, such as one from an MCP OAuth grant, throws
   `AuthenticationException`.
+- **REST `AddEntityAsync` sends only the fields that NAMS declares.** It sent
+  the type a second time, as `entityType`.
 - **REST: response fields are read under the names that NAMS sends.** A
   message's `Timestamp` was empty in every method that returns messages, and
   is now read from `createdAt`. `GetEntityAsync` relationships had an empty

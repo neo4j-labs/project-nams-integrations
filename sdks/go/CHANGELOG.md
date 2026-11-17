@@ -71,6 +71,17 @@ follows [Semantic Versioning](https://semver.org).
   `Message.Metadata` and `Conversation.Metadata` take it, and a map literal
   of strings converts to it. A value that is not a string read back, which
   only the TCK reference bridge sends, is its JSON text (`0.87` as `"0.87"`).
+- **API keys follow the NAMS key model.** `CreateAPIKeyInput` has a
+  `Category`, `APIKeyCategoryWorkspace` or `APIKeyCategoryAdmin`, and an
+  `AllowProvision` field, and no `Scopes`: NAMS sets a key's scopes from its
+  category. A workspace key needs `WorkspaceID`; NAMS refuses `WorkspaceID`
+  and `AllowProvision` for an admin key. `ListAPIKeys(ctx)` and
+  `RevealAPIKey(ctx, keyID)` no longer take a workspace ID, which NAMS has no
+  parameter for: the list holds the caller's keys of every workspace. On
+  REST, `Scopes` is read from the comma-separated string that NAMS sends.
+  `APIKey` gains `Category` and `RevokedAt`. The key methods return a
+  `*NotSupportedError` on the bridge transport, before any request: the TCK
+  bridge protocol has no API-key methods.
 
 ### Added
 
@@ -97,6 +108,15 @@ follows [Semantic Versioning](https://semver.org).
 - **`WithMaxRetries` and `WithMaxRetryWait`.** `MaxRetries` (default 2) bounds
   the retries above, and 0 turns them off. Cancelling the call's context stops
   the wait before a retry.
+- **`Entity.Resolution` reports a merge by `AddEntity`.** When NAMS merges
+  the name onto an existing entity, `AddEntity` returns that entity, read with
+  `GetEntity`, with `Resolution` (`Outcome` `"merged"`, `MergedInto`,
+  `Confidence`) set; when that entity is gone, the name and type sent under its
+  id. It returned an entity with only an id before. `Resolution` is nil after
+  any other answer, and on the bridge transport.
+- **`Auth.RotateAPIKey(ctx, keyID)`** mints a key with the label and scopes
+  of the key `keyID`, revokes that key, and returns the new key with its
+  plaintext.
 
 - **Where an observation or a reflection comes from, and a relationship's
   direction, on REST.** `Observation.SourceMsgIDs` names the messages an
@@ -129,6 +149,8 @@ follows [Semantic Versioning](https://semver.org).
   It now sends the arguments as their JSON text in `input`, and the
   `WithResult` value in `output`: a string as it is, and any other value as
   its JSON text. The bridge transport sends what it sent before.
+- **REST `AddEntity` sends only the fields that NAMS declares.** It sent the
+  type a second time, as `entityType`.
 - **REST: response fields are read under the names that NAMS sends.** A
   message's `Timestamp` was zero in every method that returns messages, and is
   now read from `createdAt`. `GetEntity` relationships had an empty `Type`,

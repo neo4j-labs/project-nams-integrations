@@ -520,6 +520,19 @@ func TestE2EAddEntityReturnsIDAndFields(t *testing.T) {
 	assert.Contains(t, e.Description, "tck:go")
 }
 
+func TestE2EAddEntityReportsAMerge(t *testing.T) {
+	c := e2eClient(t)
+	first := e2eNewEntity(t, c, "TCK Merge "+e2eRandomHex(6), "concept", "")
+
+	again := e2eNewEntity(t, c, first.Name, "concept", "")
+
+	require.NotNil(t, again.Resolution, "a second entity of the same name and type is merged")
+	assert.Equal(t, "merged", again.Resolution.Outcome)
+	assert.Equal(t, first.ID, again.Resolution.MergedInto)
+	assert.Equal(t, []string{first.ID, first.Name}, []string{again.ID, again.Name})
+	assert.Nil(t, first.Resolution)
+}
+
 func TestE2EListEntities(t *testing.T) {
 	c := e2eClient(t)
 	filters := map[string]string{
@@ -867,23 +880,18 @@ func TestE2ECypher(t *testing.T) {
 }
 
 // ===========================================================================
-// 10. Auth API (skipped on 403)
+// 10. Auth API
 // ===========================================================================
 
-func TestE2EListApiKeys(t *testing.T) {
+func TestE2EAPIKeyMethodsRefuseAWorkspaceKey(t *testing.T) {
 	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	meta, err := c.ShortTerm.GetConversationMetadata(context.Background(), conv.ID)
-	require.NoError(t, err)
-	if meta.WorkspaceID == "" {
-		t.Skip("workspace_id not exposed by service")
-	}
+	ctx := context.Background()
 
-	keys, err := c.Auth.ListAPIKeys(context.Background(), meta.WorkspaceID)
+	_, err := c.Auth.ListAPIKeys(ctx)
+	require.ErrorIs(t, err, nams.ErrForbidden)
 
-	skipIfRefused(t, err, "auth")
-	require.NoError(t, err)
-	assert.NotNil(t, keys)
+	_, err = c.Auth.RotateAPIKey(ctx, "00000000-0000-4000-8000-000000000000")
+	require.ErrorIs(t, err, nams.ErrForbidden)
 }
 
 func TestE2ERefreshAccessTokenRefusesAnUnknownToken(t *testing.T) {

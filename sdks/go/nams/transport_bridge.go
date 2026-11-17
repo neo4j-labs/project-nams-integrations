@@ -11,6 +11,16 @@ import (
 	"time"
 )
 
+// restOnly holds the methods of the hosted REST API that the TCK bridge
+// protocol has no method for.
+var restOnly = map[string]bool{
+	"list_api_keys":  true,
+	"create_api_key": true,
+	"revoke_api_key": true,
+	"rotate_api_key": true,
+	"reveal_api_key": true,
+}
+
 // bridgeTransport speaks the TCK bridge protocol.
 type bridgeTransport struct {
 	endpoint   string
@@ -36,6 +46,9 @@ func (t *bridgeTransport) Connect(ctx context.Context) error {
 func (*bridgeTransport) Close(context.Context) error { return nil }
 
 func (t *bridgeTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
+	if restOnly[method] {
+		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q is not supported by BridgeTransport: it is REST-only", method)}}
+	}
 	body, err := json.Marshal(params)
 	if err != nil {
 		return &MemoryError{Message: "failed to marshal request", Cause: err}

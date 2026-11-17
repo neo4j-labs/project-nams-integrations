@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 MessageRole = Literal["user", "assistant", "system"]
 ToolCallStatus = Literal["pending", "success", "failure", "error", "timeout", "cancelled"]
+# A workspace key is bound to one workspace; an admin key is account-wide.
+ApiKeyCategory = Literal["workspace", "admin"]
 
 
 @dataclass
@@ -87,6 +89,15 @@ class EntityRelationshipRef:
 
 
 @dataclass
+class EntityResolution:
+    """How NAMS resolved the name that ``add_entity`` sent."""
+
+    outcome: str
+    merged_into: str
+    confidence: float | None = None
+
+
+@dataclass
 class Entity:
     id: str
     name: str
@@ -100,6 +111,8 @@ class Entity:
     confidence: float | None = None
     source_stage: str | None = None
     relationships: list[EntityRelationshipRef] | None = None
+    # Set by add_entity when NAMS merged the entity it sent onto an existing one.
+    resolution: EntityResolution | None = None
 
 
 @dataclass
@@ -267,10 +280,16 @@ class CypherResult:
 class ApiKey:
     id: str
     label: str
-    workspace_id: str
-    created_at: str
+    # The workspace a workspace key is bound to; None or empty for an admin key.
+    workspace_id: str | None = None
+    created_at: str | None = None
+    # Empty for a legacy key, which NAMS treats as holding every scope.
     scopes: list[str] = field(default_factory=list)
     expires_at: str | None = None
+    # Set on a key that create_api_key returns.
+    category: ApiKeyCategory | None = None
+    revoked_at: str | None = None
+    # The plaintext: set only when the key is created, rotated or revealed.
     key: str | None = None
 
 

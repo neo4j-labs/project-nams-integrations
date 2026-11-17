@@ -109,7 +109,10 @@ const cases: Record<string, Case> = {
   // Long-term memory
   "longTerm.addEntity": {
     call: (c) => c.longTerm.addEntity("Alice", "PERSON", { description: "A traveller", userId: "alice" }),
-    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" }),
+    maps: (e) => {
+      expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" });
+      expect(e.resolution).toBeUndefined();
+    },
   },
   "longTerm.searchEntities": {
     call: (c) => c.longTerm.searchEntities("Alice", { limit: 5, userId: "alice" }),
@@ -224,25 +227,33 @@ const cases: Record<string, Case> = {
 
   // Auth
   "auth.listApiKeys": {
-    call: (c) => c.auth.listApiKeys(WS),
-    maps: (keys) => expect(keys[0]).toMatchObject({ id: KEY, label: "ci", workspaceId: WS, scopes: ["memory:read", "memory:write"] }),
-    gap: "B6",
+    call: (c) => c.auth.listApiKeys(),
+    maps: (keys) =>
+      expect(keys[0]).toMatchObject({
+        id: KEY,
+        label: "ci",
+        workspaceId: WS,
+        scopes: ["memory:read", "memory:write"],
+        createdAt: T1,
+        expiresAt: "2026-11-24T09:15:30Z",
+      }),
   },
   "auth.createApiKey": {
-    call: (c) => c.auth.createApiKey({ label: "ci", workspaceId: WS }),
-    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-created", label: "ci", workspaceId: WS }),
+    call: (c) => c.auth.createApiKey({ label: "ci", category: "workspace", workspaceId: WS, allowProvision: true }),
+    sent: (body) => expect(body).toEqual({ label: "ci", category: "workspace", workspaceId: WS, allowProvision: true }),
+    maps: (k) =>
+      expect(k).toMatchObject({ id: KEY, key: "nams_contract-created", label: "ci", category: "workspace", workspaceId: WS }),
   },
   "auth.revokeApiKey": {
     call: (c) => c.auth.revokeApiKey(KEY),
   },
   "auth.rotateApiKey": {
     call: (c) => c.auth.rotateApiKey(KEY),
-    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-rotated" }),
+    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-rotated", label: "ci" }),
   },
   "auth.revealApiKey": {
-    call: (c) => c.auth.revealApiKey(KEY, WS),
+    call: (c) => c.auth.revealApiKey(KEY),
     maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-revealed" }),
-    gap: "B6",
   },
   "auth.refreshAccessToken": {
     call: (c) => c.auth.refreshAccessToken("contract-refresh"),

@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
@@ -118,10 +119,6 @@ class OperationFailureTest {
                 operation("getTraceByConversation", client -> client.reasoning().getTraceByConversation(ID)),
                 operation("getEntityProvenance", client -> client.reasoning().getEntityProvenance(ID)),
                 operation("cypher", client -> client.query().cypher("RETURN 1")),
-                operation("listApiKeys", client -> client.auth().listApiKeys("ws")),
-                operation("createApiKey", client -> client.auth().createApiKey(new NewApiKey("ci", List.of(), "ws"))),
-                operation("revokeApiKey", client -> client.auth().revokeApiKey("key")),
-                operation("revealApiKey", client -> client.auth().revealApiKey("key", "ws")),
                 operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token")));
     }
 
@@ -167,7 +164,14 @@ class OperationFailureTest {
                 sharedOperations(),
                 Stream.of(
                         operation("connect", MemoryClient::connect),
-                        operation("deleteUserMemory", client -> client.deleteUserMemory("alice"))));
+                        operation("deleteUserMemory", client -> client.deleteUserMemory("alice")),
+                        operation("listApiKeys", client -> client.auth().listApiKeys()),
+                        operation(
+                                "createApiKey",
+                                client -> client.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.ADMIN))),
+                        operation("revokeApiKey", client -> client.auth().revokeApiKey("key")),
+                        operation("rotateApiKey", client -> client.auth().rotateApiKey("key")),
+                        operation("revealApiKey", client -> client.auth().revealApiKey("key"))));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

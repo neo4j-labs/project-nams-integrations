@@ -172,8 +172,8 @@ public class ContractTests
             {
                 var e = (Entity)r!;
                 Assert.Equal((Ent1, "Alice", "PERSON", "A traveller"), (e.Id, e.Name, e.Type, e.Description));
-            },
-            Gap: "B8"),
+                Assert.Null(e.Resolution);
+            }),
         ["LongTerm.SearchEntitiesAsync"] = new(
             async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5),
             r =>
@@ -299,32 +299,41 @@ public class ContractTests
 
         // Auth
         ["Auth.ListApiKeysAsync"] = new(
-            async c => await c.Auth.ListApiKeysAsync(Ws),
+            async c => await c.Auth.ListApiKeysAsync(),
             r =>
             {
                 var k = ((List<ApiKey>)r!)[0];
                 Assert.Equal((Key, "ci", Ws), (k.Id, k.Label, k.WorkspaceId));
                 Assert.Equal(new[] { "memory:read", "memory:write" }, k.Scopes);
-            },
-            Gap: "B6"),
+                Assert.Equal((T1, "2026-11-24T09:15:30Z"), (k.CreatedAt, k.ExpiresAt));
+            }),
         ["Auth.CreateApiKeyAsync"] = new(
-            async c => await c.Auth.CreateApiKeyAsync("ci", new[] { "memory:read" }, Ws),
+            async c => await c.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Workspace, workspaceId: Ws, allowProvision: true),
             r =>
             {
                 var k = (ApiKey)r!;
                 Assert.Equal((Key, "nams_contract-created", "ci", Ws), (k.Id, k.Key, k.Label, k.WorkspaceId));
+                Assert.Equal(ApiKeyCategory.Workspace, k.Category);
             },
-            Gap: "B6"),
+            body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject { ["label"] = "ci", ["category"] = "workspace", ["workspaceId"] = Ws, ["allowProvision"] = true },
+                body))),
         ["Auth.RevokeApiKeyAsync"] = new(
             async c => { await c.Auth.RevokeApiKeyAsync(Key); return null; }),
+        ["Auth.RotateApiKeyAsync"] = new(
+            async c => await c.Auth.RotateApiKeyAsync(Key),
+            r =>
+            {
+                var k = (ApiKey)r!;
+                Assert.Equal((Key, "nams_contract-rotated", "ci"), (k.Id, k.Key, k.Label));
+            }),
         ["Auth.RevealApiKeyAsync"] = new(
-            async c => await c.Auth.RevealApiKeyAsync(Key, Ws),
+            async c => await c.Auth.RevealApiKeyAsync(Key),
             r =>
             {
                 var k = (ApiKey)r!;
                 Assert.Equal((Key, "nams_contract-revealed"), (k.Id, k.Key));
-            },
-            Gap: "B6"),
+            }),
         ["Auth.RefreshAccessTokenAsync"] = new(
             async c => await c.Auth.RefreshAccessTokenAsync("contract-refresh"),
             r =>

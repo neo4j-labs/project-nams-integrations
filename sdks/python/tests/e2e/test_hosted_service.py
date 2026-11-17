@@ -29,6 +29,7 @@ from neo4j_nams import (
 )
 from neo4j_nams.errors import (
     AuthenticationError,
+    ForbiddenError,
     NotFoundError,
     TransportError,
 )
@@ -440,6 +441,16 @@ class TestEntityCRUD:
         assert e.description and e.description.endswith("test person")
         assert "tck:python" in (e.description or "")
 
+    async def test_add_entity_reports_a_merge(self, entity_factory):
+        first = await entity_factory(name=f"TCK Merge {uuid.uuid4().hex[:6]}")
+
+        again = await entity_factory(name=first.name)
+
+        assert first.resolution is None
+        assert again.resolution is not None, "a second entity of the same name and type is merged"
+        assert (again.resolution.outcome, again.resolution.merged_into) == ("merged", first.id)
+        assert (again.id, again.name) == (first.id, first.name)
+
     async def test_list_entities_returns_array(self, client: MemoryClient):
         ents = await client.long_term.list_entities(limit=5)
         assert isinstance(ents, list)
@@ -683,22 +694,16 @@ class TestCypherConsole:
 
 
 # ===========================================================================
-# 9. Auth API (skipped on 403)
+# 9. Auth API
 # ===========================================================================
 
 
 class TestAuthApiKeys:
-    async def test_list_api_keys(self, client: MemoryClient, conv):
-        # We need the workspace_id of *this* api key to list keys.
-        meta = await client.short_term.get_conversation_metadata(conv.id)
-        ws = meta.workspace_id
-        if not ws:
-            pytest.skip("workspace_id not exposed by service")
-        try:
-            keys = await client.auth.list_api_keys(ws)
-        except AuthenticationError as e:
-            pytest.skip(f"API key lacks auth scope: {e}")
-        assert isinstance(keys, list)
+    async def test_the_key_methods_refuse_a_workspace_key(self, client: MemoryClient):
+        with pytest.raises(ForbiddenError):
+            await client.auth.list_api_keys()
+        with pytest.raises(ForbiddenError):
+            await client.auth.rotate_api_key(str(uuid.uuid4()))
 
     async def test_refresh_access_token_refuses_an_unknown_token(self, client: MemoryClient):
         with pytest.raises(AuthenticationError) as refused:

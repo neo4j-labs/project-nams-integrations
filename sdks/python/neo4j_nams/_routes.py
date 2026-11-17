@@ -209,12 +209,28 @@ TOOL_CALL: FieldMap = {
 API_KEY: FieldMap = {
     "id": "id",
     "label": "label",
+    "category": "category",
     "scopes": "scopes",
     "workspace_id": "workspaceId",
     "created_at": "createdAt",
     "expires_at": "expiresAt",
+    "revoked_at": "revokedAt",
     "key": "key",
 }
+
+
+def _api_key(raw: Any, _: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """NAMS sends a key's scopes as one comma-separated string."""
+    key = read(raw, API_KEY)
+    if isinstance(key.get("scopes"), str):
+        key["scopes"] = [s.strip() for s in key["scopes"].split(",") if s.strip()]
+    return key
+
+
+def _api_keys(raw: Any, _: Mapping[str, Any]) -> list[dict[str, Any]]:
+    items = raw.get("keys") if isinstance(raw, dict) else None
+    return [_api_key(item) for item in items] if isinstance(items, list) else []
+
 
 MESSAGE_INPUT: FieldMap = {"role": "role", "content": "content", "metadata": "metadata"}
 
@@ -288,14 +304,9 @@ ROUTES: dict[str, Route] = {
     "add_entity": Route(
         "POST",
         "/entities",
-        # NAMS declares no entityType.
-        body={
-            "name": "name",
-            "entity_type": "entityType",
-            "type": "type",
-            "description": "description",
-        },
-        result=ENTITY,
+        body={"name": "name", "type": "type", "description": "description"},
+        # A merged answer is id, resolution, merged_into and confidence.
+        result={**ENTITY, "resolution": "resolution", "merged_into": "merged_into"},
     ),
     "search_entities": Route(
         "POST",
@@ -482,27 +493,32 @@ ROUTES: dict[str, Route] = {
         result={"columns": "columns", "rows": "rows", "stats": "stats"},
     ),
     # Auth
-    "list_api_keys": Route(
-        "GET",
-        "/auth/api-keys",
-        query={"workspace_id": "workspace_id"},
-        result=list_of("keys", API_KEY),
-    ),
+    "list_api_keys": Route("GET", "/auth/api-keys", result=_api_keys),
     "create_api_key": Route(
         "POST",
         "/auth/api-keys",
-        body={"label": "label", "scopes": "scopes", "workspace_id": "workspaceId"},
-        result=API_KEY,
+        body={
+            "label": "label",
+            "category": "category",
+            "workspace_id": "workspaceId",
+            "allow_provision": "allowProvision",
+        },
+        result=_api_key,
     ),
     "revoke_api_key": Route(
         "DELETE", "/auth/api-keys/{id}", path_params={"key_id": "id"}
+    ),
+    "rotate_api_key": Route(
+        "POST",
+        "/auth/api-keys/{id}/rotate",
+        path_params={"key_id": "id"},
+        result=_api_key,
     ),
     "reveal_api_key": Route(
         "GET",
         "/auth/api-keys/{id}/reveal",
         path_params={"key_id": "id"},
-        query={"workspace_id": "workspace_id"},
-        result=API_KEY,
+        result=_api_key,
     ),
     "refresh_access_token": Route(
         "POST",

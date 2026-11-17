@@ -57,6 +57,12 @@ follows [Semantic Versioning](https://semver.org).
   field docs are now on the options, such as `WithMaxRetries`.
 - **`WithNamespace` is removed**, with `Config.Namespace`. Neither transport
   read it, so it had no effect.
+- **Timestamps are `FlexTime`, not strings.** `APIKey.CreatedAt` and
+  `EntityMention.Timestamp` are `FlexTime`, as `CreatedAt` is elsewhere.
+  `Conversation.UpdatedAt`, `SessionInfo.UpdatedAt`, `Entity.UpdatedAt`,
+  `Observation.WindowStart`, `Observation.WindowEnd` and `APIKey.ExpiresAt`
+  are `*FlexTime`, nil when the service sends none. Read the time with
+  `.Time`, such as `conv.UpdatedAt.Time.Format(time.RFC3339)`.
 
 ### Added
 

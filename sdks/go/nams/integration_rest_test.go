@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -154,4 +155,99 @@ func TestATokenProviderIsAskedForEachRequest(t *testing.T) {
 		sent = append(sent, r.header.Get("Authorization"))
 	}
 	assert.Equal(t, []string{"Bearer token-1", "Bearer token-2"}, sent)
+}
+
+func TestTimestampsAreTimes(t *testing.T) {
+	updated := time.Date(2026, 8, 26, 9, 16, 0, 0, time.UTC)
+	when := func(ft *nams.FlexTime) time.Time {
+		if ft == nil {
+			return time.Time{}
+		}
+		return ft.Time
+	}
+	cases := map[string]struct {
+		mode  nams.TransportMode
+		reply string
+		call  func(context.Context, *nams.Client) (any, error)
+		read  func(t *testing.T, result any) time.Time
+	}{
+		"the update time of a conversation": {
+			reply: `{"id":"c1","createdAt":"2026-08-26T09:15:30Z","updatedAt":"2026-08-26T09:16:00Z"}`,
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.ShortTerm.GetConversationMetadata(ctx, "c1")
+			},
+			read: func(t *testing.T, r any) time.Time { return when(as[*nams.Conversation](t, r).UpdatedAt) },
+		},
+		"the update time of a session": {
+			reply: `{"conversations":[{"id":"c1","createdAt":"2026-08-26T09:15:30Z","updatedAt":"2026-08-26T09:16:00Z"}]}`,
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.ShortTerm.ListSessions(ctx)
+			},
+			read: func(t *testing.T, r any) time.Time {
+				sessions := as[[]nams.SessionInfo](t, r)
+				require.Len(t, sessions, 1)
+				return when(sessions[0].UpdatedAt)
+			},
+		},
+		"the update time of an entity": {
+			reply: `{"id":"e1","name":"Alice","type":"PERSON","createdAt":"2026-08-26T09:15:30Z","updatedAt":"2026-08-26T09:16:00Z"}`,
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.LongTerm.GetEntity(ctx, "e1")
+			},
+			read: func(t *testing.T, r any) time.Time { return when(as[*nams.BaseEntity](t, r).UpdatedAt) },
+		},
+		"the creation time of an API key": {
+			reply: `{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:16:00Z"}`,
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.Auth.RevealAPIKey(ctx, "k1", "ws")
+			},
+			read: func(t *testing.T, r any) time.Time { return as[*nams.APIKey](t, r).CreatedAt.Time },
+		},
+		"the expiry of an API key": {
+			reply: `{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:15:30Z","expiresAt":"2026-08-26T09:16:00Z"}`,
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.Auth.RevealAPIKey(ctx, "k1", "ws")
+			},
+			read: func(t *testing.T, r any) time.Time { return when(as[*nams.APIKey](t, r).ExpiresAt) },
+		},
+		"the window of an observation, on the bridge": {
+			mode:  nams.TransportBridge,
+			reply: `[{"id":"o1","conversation_id":"c1","content":"x","window_start":"2026-08-26T09:16:00Z","window_end":"2026-08-26T09:16:00Z"}]`,
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.ShortTerm.GetObservations(ctx, "c1", 0)
+			},
+			read: func(t *testing.T, r any) time.Time {
+				obs := as[[]nams.Observation](t, r)
+				require.Len(t, obs, 1)
+				require.Equal(t, when(obs[0].WindowStart), when(obs[0].WindowEnd))
+				return when(obs[0].WindowStart)
+			},
+		},
+		"the time of a mention, on the bridge": {
+			mode:  nams.TransportBridge,
+			reply: `{"entity_id":"e1","mentions":[{"conversation_id":"c1","content":"x","timestamp":"2026-08-26T09:16:00Z"}]}`,
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.LongTerm.GetEntityHistory(ctx, "e1")
+			},
+			read: func(t *testing.T, r any) time.Time {
+				mentions := as[*nams.EntityHistory](t, r).Mentions
+				require.Len(t, mentions, 1)
+				return mentions[0].Timestamp.Time
+			},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var opts []nams.Option
+			if tc.mode != "" {
+				opts = append(opts, nams.WithTransportMode(tc.mode))
+			}
+			c, _ := newRESTClient(t, opts, reply{status: 200, body: tc.reply})
+
+			result, err := tc.call(context.Background(), c)
+
+			require.NoError(t, err)
+			assert.True(t, updated.Equal(tc.read(t, result)), "got %v, want %v", tc.read(t, result), updated)
+		})
+	}
 }

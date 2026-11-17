@@ -276,7 +276,7 @@ var contractCases = map[string]contractCase{
 			h := as[*EntityHistory](t, r)
 			require.Equal(t, cEnt1, h.EntityID)
 			m := first[EntityMention](t, h.Mentions)
-			require.Equal(t, []string{cConv, cMsg1, cT1}, []string{m.ConversationID, m.MessageID, m.Timestamp})
+			require.Equal(t, []string{cConv, cMsg1, cT1}, []string{m.ConversationID, m.MessageID, at(m.Timestamp)})
 		},
 		gap: "B7",
 	},

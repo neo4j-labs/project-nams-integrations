@@ -83,7 +83,7 @@ type Conversation struct {
 	Messages    []Message      `json:"messages"`
 	Title       string         `json:"title,omitempty"`
 	CreatedAt   FlexTime       `json:"created_at"`
-	UpdatedAt   string         `json:"updated_at,omitempty"`
+	UpdatedAt   *FlexTime      `json:"updated_at,omitempty"`
 	WorkspaceID string         `json:"workspace_id,omitempty"`
 	UserID      string         `json:"user_id,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
@@ -91,20 +91,20 @@ type Conversation struct {
 
 // SessionInfo provides summary information about a session.
 type SessionInfo struct {
-	SessionID    string   `json:"session_id"`
-	MessageCount int      `json:"message_count"`
-	CreatedAt    FlexTime `json:"created_at"`
-	UpdatedAt    string   `json:"updated_at,omitempty"`
+	SessionID    string    `json:"session_id"`
+	MessageCount int       `json:"message_count"`
+	CreatedAt    FlexTime  `json:"created_at"`
+	UpdatedAt    *FlexTime `json:"updated_at,omitempty"`
 }
 
 // Observation is an auto-generated message-window summary.
 type Observation struct {
-	ID             string   `json:"id"`
-	ConversationID string   `json:"conversation_id"`
-	Content        string   `json:"content"`
-	WindowStart    string   `json:"window_start,omitempty"`
-	WindowEnd      string   `json:"window_end,omitempty"`
-	CreatedAt      FlexTime `json:"created_at"`
+	ID             string    `json:"id"`
+	ConversationID string    `json:"conversation_id"`
+	Content        string    `json:"content"`
+	WindowStart    *FlexTime `json:"window_start,omitempty"`
+	WindowEnd      *FlexTime `json:"window_end,omitempty"`
+	CreatedAt      FlexTime  `json:"created_at"`
 }
 
 // Reflection is a higher-level insight derived from observations.
@@ -142,7 +142,7 @@ type Entity[T any] struct {
 	Embedding     []float64               `json:"embedding,omitempty"`
 	CanonicalName string                  `json:"canonical_name,omitempty"`
 	CreatedAt     FlexTime                `json:"created_at"`
-	UpdatedAt     string                  `json:"updated_at,omitempty"`
+	UpdatedAt     *FlexTime               `json:"updated_at,omitempty"`
 	Confidence    *float64                `json:"confidence,omitempty"`
 	SourceStage   string                  `json:"source_stage,omitempty"`
 	Relationships []EntityRelationshipRef `json:"relationships,omitempty"`
@@ -160,10 +160,10 @@ type EntityHistory struct {
 
 // EntityMention links a conversation/message to an entity.
 type EntityMention struct {
-	ConversationID string `json:"conversation_id"`
-	MessageID      string `json:"message_id,omitempty"`
-	Content        string `json:"content"`
-	Timestamp      string `json:"timestamp"`
+	ConversationID string   `json:"conversation_id"`
+	MessageID      string   `json:"message_id,omitempty"`
+	Content        string   `json:"content"`
+	Timestamp      FlexTime `json:"timestamp"`
 }
 
 // EntityGraphNode / EntityGraphEdge / EntityGraph represent the full graph view.
@@ -309,13 +309,13 @@ type CypherResult struct {
 
 // APIKey represents an API key (with optional plaintext at creation time).
 type APIKey struct {
-	ID          string   `json:"id"`
-	Label       string   `json:"label"`
-	Scopes      []string `json:"scopes,omitempty"`
-	WorkspaceID string   `json:"workspace_id"`
-	CreatedAt   string   `json:"created_at"`
-	ExpiresAt   string   `json:"expires_at,omitempty"`
-	Key         string   `json:"key,omitempty"`
+	ID          string    `json:"id"`
+	Label       string    `json:"label"`
+	Scopes      []string  `json:"scopes,omitempty"`
+	WorkspaceID string    `json:"workspace_id"`
+	CreatedAt   FlexTime  `json:"created_at"`
+	ExpiresAt   *FlexTime `json:"expires_at,omitempty"`
+	Key         string    `json:"key,omitempty"`
 }
 
 // AccessTokenPair is returned by RefreshAccessToken.

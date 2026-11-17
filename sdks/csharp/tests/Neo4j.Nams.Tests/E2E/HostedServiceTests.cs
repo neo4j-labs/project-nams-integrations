@@ -433,6 +433,19 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task ClearAllData_DeletesTheConversationsAndEntitiesOfTheWorkspace()
+    {
+        var conv = await Client.ShortTerm.CreateConversationAsync(_fx.UserId("clear-all-data"));
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Find hotels in Zermatt");
+        var e = await Client.LongTerm.AddEntityAsync($"Clear-All-Data-{conv.Id}", "concept");
+
+        await Client.ClearAllDataAsync();
+
+        await Assert.ThrowsAsync<NotFoundException>(() => Client.ShortTerm.GetConversationMetadataAsync(conv.Id));
+        await Assert.ThrowsAsync<NotFoundException>(() => Client.LongTerm.GetEntityAsync(e.Id));
+    }
+
+    [SkippableFact]
     public async Task SearchEntities_ReturnsArray()
     {
         var results = await Client.LongTerm.SearchEntitiesAsync("anything", limit: 5);

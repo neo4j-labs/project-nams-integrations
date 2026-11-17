@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Neo4j.Nams.Auth;
 using Neo4j.Nams.LongTerm;
 using Neo4j.Nams.Models;
@@ -78,8 +79,27 @@ public class MemoryClient : IAsyncDisposable, IDisposable
     public Task ConnectAsync(CancellationToken ct = default) => _transport.ConnectAsync(ct);
     public Task CloseAsync(CancellationToken ct = default) => _transport.CloseAsync(ct);
 
-    public Task ClearAllDataAsync(CancellationToken ct = default) =>
-        _transport.RequestAsync("clear_all_data", null, ct);
+    /// <summary>
+    /// Deletes all memory of the whole workspace, for every user: conversations
+    /// and their messages, reasoning traces, steps and tool calls, entities with
+    /// their aliases, relationships and feedback, and skills. The ontology,
+    /// settings, members and API keys stay. NAMS requires the
+    /// <c>memory:write</c> and <c>entities:write</c> scopes.
+    /// </summary>
+    /// <remarks>
+    /// NAMS deletes in batches and answers <c>incomplete</c> when it runs out of
+    /// time, so the call is sent again until NAMS answers <c>deleted</c>.
+    /// </remarks>
+    public async Task ClearAllDataAsync(CancellationToken ct = default)
+    {
+        ClearAllDataReply? reply;
+        do
+        {
+            reply = await _transport.RequestAsync<ClearAllDataReply>("clear_all_data", null, ct);
+        } while (reply?.Status == "incomplete");
+    }
+
+    private sealed record ClearAllDataReply([property: JsonPropertyName("status")] string? Status);
 
     public async ValueTask DisposeAsync()
     {

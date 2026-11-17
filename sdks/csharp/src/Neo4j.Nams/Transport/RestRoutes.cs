@@ -258,8 +258,8 @@ internal static class RestRoutes
     {
         ["setup"] = Noop,
         ["teardown"] = Noop,
-        // NAMS has no workspace-wide delete.
-        ["clear_all_data"] = Noop,
+        ["clear_all_data"] = new("DELETE", "/memory/all",
+            Result: ReadObject(new() { ["status"] = "status" })),
 
         // Short-term: the bridge's session id is the conversation id.
         ["add_message"] = new("POST", "/conversations/{id}/messages",

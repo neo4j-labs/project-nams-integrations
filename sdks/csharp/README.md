@@ -44,6 +44,16 @@ MemoryClient
 
 All methods are `async Task<T>` with optional `CancellationToken`. The client implements `IAsyncDisposable` for deterministic cleanup.
 
+### Deleting all memory
+
+`await client.ClearAllDataAsync()` deletes the memory of the whole workspace,
+for every user: conversations and their messages, reasoning traces, steps and
+tool calls, entities with their aliases, relationships and feedback, and
+skills. It asks for no confirmation. The ontology, settings, members and API
+keys stay. The key needs the `memory:write` and `entities:write` scopes. NAMS
+deletes in batches, and the client sends `DELETE /v1/memory/all` again until
+NAMS answers `deleted`.
+
 ## Errors and retries
 
 A failed REST call throws a `TransportException` subclass, an

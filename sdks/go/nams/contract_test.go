@@ -75,6 +75,12 @@ func field(t testing.TB, value any, name string) any {
 func at(ft FlexTime) string { return ft.Time.UTC().Format(time.RFC3339) }
 
 var contractCases = map[string]contractCase{
+	"ClearAllData": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return nil, c.ClearAllData(ctx)
+		},
+	},
+
 	// Short-term memory
 	"ShortTerm.AddMessage": {
 		call: func(ctx context.Context, c *Client) (any, error) {

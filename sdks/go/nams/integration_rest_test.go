@@ -127,6 +127,21 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 	}
 }
 
+func TestClearAllDataDeletesAgainWhileNAMSAnswersIncomplete(t *testing.T) {
+	incomplete := reply{status: 200, body: `{"status":"incomplete","deleted":{"conversations":1}}`}
+	deleted := reply{status: 200, body: `{"status":"deleted","deleted":{"conversations":0}}`}
+	c, stub := newRESTClient(t, nil, incomplete, incomplete, deleted)
+
+	require.NoError(t, c.ClearAllData(context.Background()))
+
+	requests := stub.received()
+	require.Len(t, requests, 3)
+	for _, sent := range requests {
+		assert.Equal(t, http.MethodDelete+" /v1/memory/all", sent.method+" "+sent.path)
+		assert.Empty(t, sent.body)
+	}
+}
+
 func TestAMethodWithNoRESTRouteIsNotSupported(t *testing.T) {
 	c, err := nams.New(nams.WithEndpoint("https://example.com/v1"), nams.WithAPIKey("k"))
 	require.NoError(t, err)

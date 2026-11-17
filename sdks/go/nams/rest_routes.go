@@ -246,8 +246,8 @@ func conversationMessages(raw any, p map[string]any) any {
 var restRoutes = map[string]*restRoute{
 	"setup":    noopRoute,
 	"teardown": noopRoute,
-	// NAMS has no workspace-wide delete.
-	"clear_all_data": noopRoute,
+	"clear_all_data": {method: http.MethodDelete, path: "/memory/all",
+		result: object(fieldMap{"status": "status"})},
 
 	// Short-term: the bridge's session id is the conversation id.
 	"add_message": {method: http.MethodPost, path: "/conversations/{id}/messages",

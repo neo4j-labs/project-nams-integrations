@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -928,4 +929,29 @@ func TestE2EConcurrentCallsEachMakeOne(t *testing.T) {
 			assert.Len(t, uniq, tc.n, "every call makes its own")
 		})
 	}
+}
+
+func TestE2EClearAllDataDeletesTheConversationsAndEntitiesOfTheWorkspace(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv, err := c.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{UserID: e2eUserID("clear-all-data")})
+	require.NoError(t, err)
+	_, err = c.ShortTerm.AddMessage(ctx, conv.ID, nams.RoleUser, "Find hotels in Zermatt")
+	require.NoError(t, err)
+	e, err := c.LongTerm.AddEntity(ctx, "Clear-All-Data-"+conv.ID, "concept")
+	require.NoError(t, err)
+
+	require.NoError(t, c.ClearAllData(ctx))
+
+	_, err = c.ShortTerm.GetConversationMetadata(ctx, conv.ID)
+	assertStatus(t, http.StatusNotFound, err)
+	_, err = c.LongTerm.GetEntity(ctx, e.ID)
+	assertStatus(t, http.StatusNotFound, err)
+}
+
+func assertStatus(t *testing.T, want int, err error) {
+	t.Helper()
+	var transportErr *nams.TransportError
+	require.ErrorAs(t, err, &transportErr)
+	assert.Equal(t, want, transportErr.StatusCode)
 }

@@ -44,7 +44,8 @@ export class Neo4jChatMessageHistory {
   ) {}
 
   async getMessages(): Promise<LangchainBaseMessage[]> {
-    const conv = await this.client.shortTerm.getConversation(this.conversationId);
+    // NAMS returns only the newest messages: ask for its largest page.
+    const conv = await this.client.shortTerm.getConversation(this.conversationId, { limit: 200 });
     return conv.messages.map((m) => ({
       type: ROLE_TO_TYPE[m.role] ?? "human",
       content: m.content,

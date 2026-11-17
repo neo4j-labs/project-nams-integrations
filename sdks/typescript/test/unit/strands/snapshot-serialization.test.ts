@@ -29,10 +29,12 @@ function makeFakeClient(opts: {
     content: string;
     metadata?: Record<string, unknown>;
   }> = [];
+  const readLimits: Array<number | undefined> = [];
 
   const fake = {
     shortTerm: {
-      async getConversation(_id: string) {
+      async getConversation(_id: string, readOpts?: { limit?: number }) {
+        readLimits.push(readOpts?.limit);
         return { id: _id, messages: messages.map((m) => ({ ...m })) };
       },
       async addMessage(
@@ -56,6 +58,7 @@ function makeFakeClient(opts: {
   return {
     client: fake as unknown as ConstructorParameters<typeof Neo4jSessionStorage>[0],
     addCalls,
+    readLimits,
     getMessages: () => messages,
   };
 }
@@ -396,6 +399,20 @@ describe("Neo4jSessionStorage — load + list + delete", () => {
     };
     await storage.deleteSession({ sessionId: "conv-1" });
     expect(calls).toEqual(["conv-1"]);
+  });
+});
+
+describe("Neo4jSessionStorage — reads", () => {
+  it("reads a session with NAMS's largest message page, not its default of 50", async () => {
+    const { client, readLimits } = makeFakeClient();
+    const storage = new Neo4jSessionStorage(client);
+    await storage.saveSnapshot({ location: LOCATION, snapshotId: "s1", isLatest: true, snapshot: snapshotWith({}) });
+    await storage.loadSnapshot({ location: LOCATION });
+    await storage.listSnapshotIds({ location: LOCATION });
+    await storage.loadManifest({ location: LOCATION });
+
+    expect(readLimits.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(readLimits)).toEqual(new Set([200]));
   });
 });
 

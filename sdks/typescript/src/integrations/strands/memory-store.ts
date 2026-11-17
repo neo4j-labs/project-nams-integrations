@@ -45,6 +45,9 @@ const UNSCOPED_SINK_USER_ID = "strands-memory-store";
 /** Conversations scanned when looking for an existing sink. */
 const SINK_SCAN_LIMIT = 1000;
 
+/** NAMS's largest page of conversations. */
+const SINK_SCAN_PAGE = 200;
+
 /** Strands' own per-store default when neither caller nor store sets a limit
  *  (mirrors DEFAULT_MAX_SEARCH_RESULTS in the SDK's memory-manager, which is
  *  not exported from the package root). The manager always resolves the limit
@@ -451,19 +454,26 @@ export class Neo4jMemoryStore implements MemoryStore {
     // Scanned under the same userId the create path records, so the page holds
     // only this store family's sinks — which is what keeps SINK_SCAN_LIMIT safe.
     const userId = this.userId ?? UNSCOPED_SINK_USER_ID;
-    const existing = await this.client.shortTerm.listConversations({
-      limit: SINK_SCAN_LIMIT,
-      userId,
-    });
-    for (const conversation of existing) {
-      const metadata = conversation.metadata ?? {};
-      if (
-        metadata[STORE_METADATA_KEY] === this.sinkName ||
-        metadata[STORE_METADATA_KEY_CAMEL] === this.sinkName
-      ) {
-        this.sinkKey = conversation.id;
-        return this.sinkKey;
+    let cursor: string | undefined;
+    for (let scanned = 0; scanned < SINK_SCAN_LIMIT; ) {
+      const page = await this.client.shortTerm.listConversations({
+        limit: Math.min(SINK_SCAN_PAGE, SINK_SCAN_LIMIT - scanned),
+        userId,
+        cursor,
+      });
+      for (const conversation of page.conversations) {
+        const metadata = conversation.metadata ?? {};
+        if (
+          metadata[STORE_METADATA_KEY] === this.sinkName ||
+          metadata[STORE_METADATA_KEY_CAMEL] === this.sinkName
+        ) {
+          this.sinkKey = conversation.id;
+          return this.sinkKey;
+        }
       }
+      scanned += page.conversations.length;
+      cursor = page.nextCursor;
+      if (!cursor || page.conversations.length === 0) break;
     }
 
     const created = await this.client.shortTerm.createConversation({

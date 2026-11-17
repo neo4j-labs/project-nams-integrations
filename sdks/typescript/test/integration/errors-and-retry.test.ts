@@ -308,7 +308,7 @@ describe("REST retry", () => {
     const client = new MemoryClient({ endpoint: ENDPOINT, apiKey: "nams_test_key" });
 
     const started = Date.now();
-    const conversations = await client.shortTerm.listConversations();
+    const { conversations } = await client.shortTerm.listConversations();
     await client.close();
 
     expect(conversations).toEqual([]);
@@ -360,7 +360,7 @@ describe("REST retry", () => {
     );
     const client = new MemoryClient({ endpoint: ENDPOINT, apiKey: "nams_test_key", timeout: 100 });
 
-    const conversations = await client.shortTerm.listConversations();
+    const { conversations } = await client.shortTerm.listConversations();
     await client.close();
 
     expect(conversations).toEqual([]);

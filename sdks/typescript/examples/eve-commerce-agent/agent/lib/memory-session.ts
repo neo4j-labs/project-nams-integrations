@@ -56,7 +56,7 @@ export async function resolveConversation(
   const memoised = conversations.get(eveSessionId);
   if (memoised !== undefined) return memoised;
 
-  const existing = await client.shortTerm.listConversations({ userId: shopperId, limit: 50 });
+  const { conversations: existing } = await client.shortTerm.listConversations({ userId: shopperId, limit: 50 });
   const match = existing.find(
     (conversation) =>
       conversation.metadata?.["source"] === CONVERSATION_SOURCE &&

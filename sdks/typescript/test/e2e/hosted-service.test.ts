@@ -216,7 +216,22 @@ describeOrSkip("hosted service e2e", () => {
     it("list includes freshly created conversation", async () => {
       const conv = await newConv({ userId: userId("list-probe") });
       const listed = await client.shortTerm.listConversations({ limit: 200 });
-      expect(listed.some((x) => x.id === conv.id)).toBe(true);
+      expect(listed.conversations.some((x) => x.id === conv.id)).toBe(true);
+    });
+
+    it("listConversations pages with the cursor that NAMS returns", async () => {
+      const user = userId("paging");
+      const first = await newConv({ userId: user });
+      const second = await newConv({ userId: user });
+
+      const page1 = await client.shortTerm.listConversations({ userId: user, limit: 1 });
+      expect(page1.conversations).toHaveLength(1);
+      expect(page1.nextCursor).toBeTruthy();
+      const page2 = await client.shortTerm.listConversations({ userId: user, limit: 1, cursor: page1.nextCursor });
+      expect(page2.conversations).toHaveLength(1);
+
+      const ids = [...page1.conversations, ...page2.conversations].map((c) => c.id);
+      expect(new Set(ids)).toEqual(new Set([first.id, second.id]));
     });
 
     it("delete is idempotent", async () => {
@@ -251,6 +266,17 @@ describeOrSkip("hosted service e2e", () => {
       for (const c of contents) {
         expect(seen).toContain(c);
       }
+      expect(got.truncated).toBe(false);
+    });
+
+    it("getConversation reports a history cut off at its limit", async () => {
+      const conv = await newConv();
+      for (const c of ["one", "two", "three"]) {
+        await client.shortTerm.addMessage(conv.id, "user", c);
+      }
+      const got = await client.shortTerm.getConversation(conv.id, { limit: 2 });
+      expect(got.messages.map((m) => m.content)).toEqual(["two", "three"]);
+      expect(got.truncated).toBe(true);
     });
 
     it("searchMessages returns array", async () => {
@@ -403,11 +429,18 @@ describeOrSkip("hosted service e2e", () => {
 
     it("listEntities returns array", async () => {
       const ents = await client.longTerm.listEntities({ limit: 5 });
-      expect(Array.isArray(ents)).toBe(true);
+      expect(Array.isArray(ents.entities)).toBe(true);
+    });
+
+    it("listEntities reports a list cut off at its limit", async () => {
+      await newEntity();
+      const ents = await client.longTerm.listEntities({ limit: 1 });
+      expect(ents.entities).toHaveLength(1);
+      expect(ents.truncated).toBe(true);
     });
 
     it("listEntities with type filter", async () => {
-      const ents = await client.longTerm.listEntities({ type: "person", limit: 5 });
+      const { entities: ents } = await client.longTerm.listEntities({ type: "person", limit: 5 });
       expect(Array.isArray(ents)).toBe(true);
       // The filter is case-insensitive and extracted entities come back as "Person".
       for (const e of ents) {
@@ -536,6 +569,13 @@ describeOrSkip("hosted service e2e", () => {
         expect(graph.nodes[0]!.id).toBeTruthy();
       }
     });
+
+    it("getEntityGraph reports a graph cut off at its limit", async () => {
+      await newEntity();
+      const graph = await client.longTerm.getEntityGraph({ limit: 1 });
+      expect(graph.nodes).toHaveLength(1);
+      expect(graph.truncated).toBe(true);
+    });
   });
 
   describe("Entity merge", () => {
@@ -652,6 +692,27 @@ describeOrSkip("hosted service e2e", () => {
         });
         expect(result.columns).toContain("total");
         expect(result.rows.length).toBeGreaterThanOrEqual(1);
+      } catch (err) {
+        if (err instanceof AuthenticationError) {
+          ctx.skip();
+          return;
+        }
+        throw err;
+      }
+    });
+
+    it("pages rows with offset, hasMore and nextOffset", async (ctx) => {
+      const cypher = "UNWIND range(1, 1500) AS i RETURN i ORDER BY i";
+      try {
+        const first = await client.query.cypher({ cypher });
+        expect(first.rows).toHaveLength(1000);
+        expect(first).toMatchObject({ hasMore: true, nextOffset: 1000 });
+
+        const second = await client.query.cypher({ cypher, offset: first.nextOffset });
+        expect(second.rows).toHaveLength(500);
+        expect(second.rows[0]).toEqual({ i: 1001 });
+        expect(second).toMatchObject({ offset: 1000, hasMore: false });
+        expect(second.nextOffset).toBeUndefined();
       } catch (err) {
         if (err instanceof AuthenticationError) {
           ctx.skip();

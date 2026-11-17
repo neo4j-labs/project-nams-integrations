@@ -43,7 +43,7 @@ describeLive('Vercel AI provider (live NAMS)', () => {
 
   afterAll(async () => {
     if (!client) return;
-    for (const conversation of await client.shortTerm.listConversations({ userId })) {
+    for (const conversation of (await client.shortTerm.listConversations({ userId })).conversations) {
       await client.shortTerm.deleteConversation(conversation.id).catch(() => {});
     }
     await client.close();
@@ -55,7 +55,7 @@ describeLive('Vercel AI provider (live NAMS)', () => {
 
     await generateText({ model: nams.wrap(stubModel(answer), { userId }), prompt: userText });
 
-    const conversations = await client.shortTerm.listConversations({ userId });
+    const { conversations } = await client.shortTerm.listConversations({ userId });
     expect(conversations.map(c => c.userId)).toEqual([userId]);
     const { messages } = await client.shortTerm.getConversation(conversations[0]!.id);
     expect(messages.map(m => [m.role, m.content])).toEqual(

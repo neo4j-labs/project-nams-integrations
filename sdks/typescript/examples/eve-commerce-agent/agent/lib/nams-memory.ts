@@ -94,7 +94,7 @@ async function readProfile(
   currentConversationId: string,
   options: { query: string; preferenceLimit: number; pastVisitLimit: number },
 ): Promise<{ preferences: Preference[]; pastVisits: string[] }> {
-  const [found, conversations] = await Promise.all([
+  const [found, { conversations }] = await Promise.all([
     client.longTerm.searchPreferences(options.query, { limit: options.preferenceLimit }),
     client.shortTerm.listConversations({ userId: shopperId, limit: 20 }),
   ]);

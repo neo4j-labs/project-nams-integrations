@@ -289,13 +289,9 @@ export class RestTransport implements Transport {
     }
 
     let callParams: Params = params ?? {};
-    if (route.pageLimit) {
-      const requested = callParams["limit"];
-      const limit =
-        requested === undefined || requested === null
-          ? route.pageLimit.default
-          : Math.min(Number(requested), route.pageLimit.max);
-      callParams = { ...callParams, limit };
+    const requested = callParams["limit"];
+    if (route.pageLimit && requested !== undefined && requested !== null) {
+      callParams = { ...callParams, limit: Math.min(Number(requested), route.pageLimit.max) };
     }
     const raw = route.paginate
       ? await this.collectPages(method, route, route.paginate, callParams)

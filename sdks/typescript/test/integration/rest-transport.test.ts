@@ -94,7 +94,7 @@ describe("RestTransport — short-term", () => {
     );
 
     const client = newClient();
-    const convs = await client.shortTerm.listConversations({ limit: 10 });
+    const { conversations: convs } = await client.shortTerm.listConversations({ limit: 10 });
     await client.close();
 
     expect(convs).toHaveLength(2);
@@ -130,46 +130,22 @@ describe("RestTransport — short-term", () => {
       updatedAt: "t",
     }));
 
-  it("listConversations follows next_cursor past the 200-per-page cap", async () => {
-    // A limit above 200 is a 400 invalid_limit; the Strands memory store scans 1000.
+  it("listConversations reads one page, and an empty next_cursor is no next page", async () => {
     const seen: URLSearchParams[] = [];
     server.use(
       http.get(`${ENDPOINT}/conversations`, ({ request }) => {
-        const params = new URL(request.url).searchParams;
-        seen.push(params);
-        return params.get("cursor") === "c1"
-          ? HttpResponse.json({ conversations: conversations(200, 30), next_cursor: "" })
-          : HttpResponse.json({ conversations: conversations(0, 200), next_cursor: "c1" });
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ conversations: conversations(200, 30), next_cursor: "" });
       }),
     );
 
     const client = newClient();
-    const convs = await client.shortTerm.listConversations({ limit: 1000, userId: "alice" });
+    const page = await client.shortTerm.listConversations({ limit: 200, userId: "alice", cursor: "c1" });
     await client.close();
 
-    expect(convs).toHaveLength(230);
-    expect(convs[229]!.id).toBe("c229");
-    expect(seen.map((p) => [p.get("limit"), p.get("cursor"), p.get("userId")])).toEqual([
-      ["200", null, "alice"],
-      ["200", "c1", "alice"],
-    ]);
-  });
-
-  it("listConversations stops at the limit and defaults to 100", async () => {
-    const limits: (string | null)[] = [];
-    server.use(
-      http.get(`${ENDPOINT}/conversations`, ({ request }) => {
-        limits.push(new URL(request.url).searchParams.get("limit"));
-        return HttpResponse.json({ conversations: conversations(0, 100), next_cursor: "more" });
-      }),
-    );
-
-    const client = newClient();
-    const convs = await client.shortTerm.listConversations();
-    await client.close();
-
-    expect(convs).toHaveLength(100);
-    expect(limits).toEqual(["100"]);
+    expect(page.conversations).toHaveLength(30);
+    expect(page.nextCursor).toBeUndefined();
+    expect(seen.map((p) => [p.get("limit"), p.get("cursor"), p.get("userId")])).toEqual([["200", "c1", "alice"]]);
   });
 
   it("listSessions keeps each conversation's fields across pages", async () => {
@@ -190,7 +166,7 @@ describe("RestTransport — short-term", () => {
     expect(sessions[200]!.messageCount).toBe(200);
   });
 
-  it("getConversation returns messages oldest first and asks for the 200 cap", async () => {
+  it("getConversation returns messages oldest first, with NAMS's default limit", async () => {
     // The service lists newest first (default 50, max 200).
     let observedLimit: string | null = null;
     server.use(
@@ -212,7 +188,8 @@ describe("RestTransport — short-term", () => {
     await client.close();
 
     expect(conv.messages.map((m) => m.content)).toEqual([0, 1, 2, 3, 4].map((i) => `Message ${i}`));
-    expect(observedLimit).toBe("200");
+    expect(observedLimit).toBeNull();
+    expect(conv.truncated).toBe(false);
   });
 
   it("getConversation clamps a limit above 200", async () => {

@@ -11,7 +11,9 @@ import {
   type MemoryTurnStartedContext,
 } from 'eve/memory';
 import { defineTool } from 'eve/tools';
-import { getLogger, interleave, makeClient, searchUserEntities, searchWithFallback } from './vercel-ai-provider-client';
+import {
+  getLogger, interleave, listConversations, makeClient, searchUserEntities, searchWithFallback,
+} from './vercel-ai-provider-client';
 import type { MemoryHit, NamsLogger } from './vercel-ai-provider-types';
 
 export interface NamsEveMemoryOptions {
@@ -189,7 +191,7 @@ export function namsMemory(options: NamsEveMemoryOptions = {}): MemoryProvider {
 
   /** This slot's eve conversations for the user, newest first, and whether the listing was complete. */
   async function listScope(nams: MemoryClient, where: SlotScope, limit: number = LIMITS.listed): Promise<Listing> {
-    const listed = await nams.shortTerm.listConversations({ userId: where.scopeKey, limit });
+    const listed = await listConversations(nams, where.scopeKey, limit);
     return {
       conversations: listed
         .filter(c =>

@@ -1,4 +1,4 @@
-import { MemoryClient, type Entity } from '@neo4j-labs/nams';
+import { MemoryClient, type Conversation, type Entity } from '@neo4j-labs/nams';
 import { DEFAULT_ENDPOINT, NamsConfig, NamsScope, NamsLogger, MemoryHit, StoreInput, GraphExtractor, ClientState } from './vercel-ai-provider-types';
 
 export type { NamsConfig, NamsScope, NamsLogger, MemoryHit, StoreInput, GraphExtractor };
@@ -9,6 +9,30 @@ const defaultLogger: NamsLogger = {
 };
 
 const stateByClient = new WeakMap<MemoryClient, ClientState>();
+
+/** NAMS's largest page of conversations. */
+const CONVERSATION_PAGE = 200;
+
+/** Up to `limit` of the user's conversations, newest first, read page by page. */
+export async function listConversations(
+  client: MemoryClient,
+  userId: string,
+  limit: number,
+): Promise<Conversation[]> {
+  const conversations: Conversation[] = [];
+  let cursor: string | undefined;
+  while (conversations.length < limit) {
+    const page = await client.shortTerm.listConversations({
+      userId,
+      limit: Math.min(CONVERSATION_PAGE, limit - conversations.length),
+      cursor,
+    });
+    conversations.push(...page.conversations);
+    cursor = page.nextCursor;
+    if (!cursor || page.conversations.length === 0) break;
+  }
+  return conversations;
+}
 
 function getState(client: MemoryClient): ClientState {
   let state = stateByClient.get(client);
@@ -119,7 +143,7 @@ export async function resolveConversation(
   if (cached) return cached;
 
   try {
-    const convs = await client.shortTerm.listConversations({ userId: scope.userId, limit: 1 });
+    const { conversations: convs } = await client.shortTerm.listConversations({ userId: scope.userId, limit: 1 });
     if (convs.length > 0) {
       convCache.set(key, convs[0].id);
       return convs[0].id;
@@ -147,7 +171,7 @@ export async function findExistingConversation(
   if (cached) return cached;
 
   try {
-    const convs = await client.shortTerm.listConversations({ userId: scope.userId, limit: 1 });
+    const { conversations: convs } = await client.shortTerm.listConversations({ userId: scope.userId, limit: 1 });
     if (convs.length === 0) return null;
     convCache.set(key, convs[0].id);
     return convs[0].id;
@@ -360,7 +384,7 @@ async function searchPastConversations(
   let convs: Array<{ id: string }>;
   try {
     // One extra, since the list may include the current conversation.
-    convs = await client.shortTerm.listConversations({ userId, limit: maxConversations + 1 });
+    convs = await listConversations(client, userId, maxConversations + 1);
   } catch (err) {
     log.warn('cross-session listConversations failed', err);
     return hits;

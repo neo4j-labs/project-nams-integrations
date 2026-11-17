@@ -13,6 +13,7 @@ import type {
   ClearSessionOptions,
   Conversation,
   ConversationContext,
+  ConversationPage,
   CreateConversationOptions,
   GetConversationOptions,
   ListConversationsOptions,
@@ -69,7 +70,13 @@ interface WireConversation {
   workspace_id?: string;
   user_id?: string;
   metadata?: Record<string, unknown>;
+  truncated?: boolean;
 }
+
+/** REST answers with a page; the bridge with the conversations alone. */
+type WireConversationPage =
+  | WireConversation[]
+  | { conversations?: WireConversation[]; next_cursor?: string };
 
 interface WireSessionInfo {
   session_id?: string;
@@ -127,6 +134,7 @@ function toConversation(w: WireConversation): Conversation {
     workspaceId: w.workspace_id,
     userId: w.user_id,
     metadata: w.metadata,
+    truncated: w.truncated,
   };
 }
 
@@ -180,6 +188,11 @@ export class ShortTermMemory {
     return toMessage(wire);
   }
 
+  /**
+   * The conversation's messages, oldest first. NAMS returns only the newest
+   * `limit` messages (50 by default, 200 at most); over REST, `truncated`
+   * tells that older ones may exist.
+   */
   async getConversation(
     sessionId: string | undefined,
     options?: GetConversationOptions,
@@ -244,13 +257,22 @@ export class ShortTermMemory {
     return toConversation(wire);
   }
 
-  /** List conversations the API key has access to. */
-  async listConversations(options?: ListConversationsOptions): Promise<Conversation[]> {
-    const wire = await this.transport.request<WireConversation[]>("list_conversations", {
+  /**
+   * List one page of the conversations the API key has access to, newest
+   * first. NAMS's page holds 50 by default and 200 at most; pass the page's
+   * `nextCursor` as `cursor` to read the next one.
+   */
+  async listConversations(options?: ListConversationsOptions): Promise<ConversationPage> {
+    const wire = await this.transport.request<WireConversationPage>("list_conversations", {
       limit: options?.limit,
       userId: options?.userId,
+      cursor: options?.cursor,
     });
-    return wire.map(toConversation);
+    if (Array.isArray(wire)) return { conversations: wire.map(toConversation) };
+    return {
+      conversations: (wire.conversations ?? []).map(toConversation),
+      nextCursor: wire.next_cursor || undefined,
+    };
   }
 
   /** Fetch conversation metadata (no messages). */

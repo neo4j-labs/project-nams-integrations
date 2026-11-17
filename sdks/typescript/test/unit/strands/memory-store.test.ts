@@ -71,7 +71,7 @@ export function makeClient(overrides: Record<string, unknown> = {}) {
     shortTerm: {
       async listConversations() {
         calls.listConversations += 1;
-        return [...conversations];
+        return { conversations: [...conversations] };
       },
       async createConversation(input: { userId: string; metadata?: Record<string, unknown> }) {
         calls.created.push(input);
@@ -302,7 +302,7 @@ describe("Neo4jMemoryStore sink resolution", () => {
         async listConversations() {
           attempt += 1;
           if (attempt === 1) throw new Error("scan offline");
-          return [];
+          return { conversations: [] };
         },
       },
     });
@@ -318,12 +318,31 @@ describe("Neo4jMemoryStore sink resolution", () => {
       shortTerm: {
         async listConversations(options: Record<string, unknown>) {
           seen.push(options);
-          return [];
+          return { conversations: [] };
         },
       },
     });
     await new ProbeStore({ name: "graph", client } as never).sink();
     expect(seen[0]).toMatchObject({ userId: "strands-memory-store" });
+  });
+
+  it("follows the cursor to a sink on a later page", async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    const { client, calls } = makeClient({
+      shortTerm: {
+        async listConversations(options: Record<string, unknown>) {
+          seen.push(options);
+          if (options["cursor"] === undefined) {
+            return { conversations: [{ id: "other", metadata: {} }], nextCursor: "page-2" };
+          }
+          return { conversations: [{ id: "sink-7", metadata: { strands_memory_store: "strands-memory-store/_/graph" } }] };
+        },
+      },
+    });
+    expect(await new ProbeStore({ name: "graph", client } as never).sink()).toBe("sink-7");
+    expect(seen.map((o) => o["cursor"])).toEqual([undefined, "page-2"]);
+    expect(seen.every((o) => (o["limit"] as number) <= 200)).toBe(true);
+    expect(calls.created).toEqual([]);
   });
 
   it("finds a sink whose metadata key came back camelCased", async () => {
@@ -333,9 +352,9 @@ describe("Neo4jMemoryStore sink resolution", () => {
     const { client, calls } = makeClient({
       shortTerm: {
         async listConversations() {
-          return [
-            { id: "existing", metadata: { strandsMemoryStore: "strands-memory-store/_/graph" } },
-          ];
+          return {
+            conversations: [{ id: "existing", metadata: { strandsMemoryStore: "strands-memory-store/_/graph" } }],
+          };
         },
       },
     });
@@ -604,7 +623,7 @@ describe("Neo4jMemoryStore.addMessages", () => {
       clientOverrides: {
         shortTerm: {
           async listConversations() {
-            return [];
+            return { conversations: [] };
           },
           async createConversation() {
             return { id: "c1" };
@@ -670,7 +689,7 @@ describe("Neo4jMemoryStore.addMessages", () => {
       clientOverrides: {
         shortTerm: {
           async listConversations() {
-            return [];
+            return { conversations: [] };
           },
           async createConversation() {
             return { id: "c1" };

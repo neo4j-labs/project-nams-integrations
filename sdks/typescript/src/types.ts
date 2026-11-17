@@ -52,6 +52,19 @@ export interface Conversation {
   /** Hosted service: user the conversation belongs to. */
   userId?: string;
   metadata?: Record<string, unknown>;
+  /**
+   * `getConversation` over REST: NAMS returned as many messages as the limit
+   * (50 when none is given), so older messages may exist. NAMS returns only
+   * the newest 200 messages of a conversation. Absent on the bridge transport.
+   */
+  truncated?: boolean;
+}
+
+/** One page of `shortTerm.listConversations`. */
+export interface ConversationPage {
+  conversations: Conversation[];
+  /** Pass as `cursor` to read the next page; absent when there are no more. */
+  nextCursor?: string;
 }
 
 export interface SessionInfo {
@@ -167,6 +180,22 @@ export interface EntityGraphEdge {
 export interface EntityGraph {
   nodes: EntityGraphNode[];
   edges: EntityGraphEdge[];
+  /**
+   * NAMS returned as many nodes as the limit (250 when none is given), so the
+   * graph may have more. Absent on the bridge transport.
+   */
+  truncated?: boolean;
+}
+
+/** The result of `longTerm.listEntities`. */
+export interface EntityList {
+  entities: Entity[];
+  /**
+   * NAMS returned as many entities as the limit (50 when none is given), so
+   * there may be more. NAMS has no cursor for this list. Absent on the bridge
+   * transport.
+   */
+  truncated?: boolean;
 }
 
 /** A 1-hop graph fragment from `longTerm.expandGraph` — viz-oriented shape. */
@@ -294,6 +323,15 @@ export interface CypherResult {
   columns: string[];
   rows: unknown[][];
   stats?: Record<string, unknown>;
+  /** The offset of the first row of this page (hosted service). */
+  offset?: number;
+  /** Rows exist past this page (hosted service). */
+  hasMore?: boolean;
+  /**
+   * The offset of the next page; absent when there is none, or when it is
+   * past the deepest row that NAMS serves (10,000).
+   */
+  nextOffset?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -497,6 +535,14 @@ export interface CreateConversationOptions {
 export interface ListConversationsOptions {
   limit?: number;
   userId?: string;
+  /** The `nextCursor` of the previous page. */
+  cursor?: string;
+}
+
+/** Options of `longTerm.getEntityGraph`. */
+export interface GetEntityGraphOptions {
+  /** Maximum nodes, 1 to 1000 (NAMS's default is 250). */
+  limit?: number;
 }
 
 export interface BulkMessageInput {

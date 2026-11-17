@@ -234,7 +234,7 @@ describe('dispatch', () => {
 describe('prepare', () => {
   it('builds the history and the user turn, with hook context kept out of messages', async () => {
     const userId = freshUser();
-    fake.shortTerm.listConversations.mockResolvedValue([{ id: 'conv-1' }]);
+    fake.shortTerm.listConversations.mockResolvedValue({ conversations: [{ id: 'conv-1' }] });
     fake.shortTerm.getConversation.mockResolvedValue({
       id: 'conv-1',
       messages: [{ role: 'user', content: 'earlier', metadata: {} }],

@@ -47,7 +47,7 @@ describe('loadSession', () => {
 
   it('restores user/assistant turns and skips tool audit records', async () => {
     const userId = freshUser();
-    fake.shortTerm.listConversations.mockResolvedValue([{ id: 'conv-1' }]);
+    fake.shortTerm.listConversations.mockResolvedValue({ conversations: [{ id: 'conv-1' }] });
     fake.shortTerm.getConversation.mockResolvedValue({
       id: 'conv-1',
       messages: [
@@ -80,7 +80,7 @@ describe('loadSession', () => {
   });
 
   it('returns [] instead of throwing when the backend read fails', async () => {
-    fake.shortTerm.listConversations.mockResolvedValue([{ id: 'conv-1' }]);
+    fake.shortTerm.listConversations.mockResolvedValue({ conversations: [{ id: 'conv-1' }] });
     fake.shortTerm.getConversation.mockRejectedValue(new Error('boom'));
 
     const hooks = createNamsHooks({ ...config, userId: freshUser() });

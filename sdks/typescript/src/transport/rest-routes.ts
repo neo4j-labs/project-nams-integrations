@@ -33,11 +33,10 @@ export interface RestRoute {
   /** The SDK result; a route without one returns the NAMS body as it is. */
   result?: FieldMap | ((raw: unknown, params: Params) => unknown);
   /**
-   * The service's bounds for the `limit` query param: an absent `limit` is
-   * sent as `default`, a larger one is clamped to `max` (the service answers
-   * a `limit` above it with 400 `invalid_limit`).
+   * The service's bound for the `limit` query param: a larger one is clamped
+   * to `max` (the service answers a `limit` above it with 400 `invalid_limit`).
    */
-  pageLimit?: { default: number; max: number };
+  pageLimit?: { max: number };
   /**
    * Collect up to `limit` (default `defaultTotal`) items by following the
    * service's `next_cursor`, at most `pageSize` per request. `items` names the
@@ -90,6 +89,15 @@ function listOf(key: string, fields: FieldMap): (raw: unknown) => unknown[] {
     const items = isRecord(raw) ? raw[key] : undefined;
     return Array.isArray(items) ? items.map((item) => read(item, fields)) : [];
   };
+}
+
+/**
+ * Whether NAMS may have cut a list off: it returns at most `limit` items, or
+ * `namsDefault` when no `limit` is sent, so a full list may have more.
+ */
+function filled(items: unknown[], params: Params, namsDefault: number): boolean {
+  const limit = params["limit"];
+  return items.length >= (typeof limit === "number" ? limit : namsDefault);
 }
 
 // ---- Results -----------------------------------------------------------------
@@ -256,15 +264,20 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     path: "/conversations/{id}/messages",
     pathParams: { session_id: "id" },
     query: { limit: "limit" },
-    // The service returns at most the newest 200 messages (default 50).
-    pageLimit: { default: REST_PAGE_LIMIT, max: REST_PAGE_LIMIT },
-    result: (raw, p) => ({
-      id: p["session_id"],
-      session_id: p["session_id"],
-      // The service lists newest first; conversations are returned oldest first.
-      messages: listOf("messages", MESSAGE)(raw).reverse(),
-      created_at: null,
-    }),
+    // The service returns at most the newest 200 messages (default 50), and
+    // has no cursor to read older ones.
+    pageLimit: { max: REST_PAGE_LIMIT },
+    result: (raw, p) => {
+      const messages = listOf("messages", MESSAGE)(raw);
+      return {
+        id: p["session_id"],
+        session_id: p["session_id"],
+        // The service lists newest first; conversations are returned oldest first.
+        messages: messages.reverse(),
+        truncated: filled(messages, p, 50),
+        created_at: null,
+      };
+    },
   },
   list_sessions: {
     method: "GET",
@@ -364,8 +377,10 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "GET",
     path: "/conversations",
     query: { limit: "limit", userId: "userId", cursor: "cursor" },
-    paginate: { items: "conversations", pageSize: REST_PAGE_LIMIT, defaultTotal: 100 },
-    result: listOf("conversations", CONVERSATION),
+    result: (raw) => ({
+      conversations: listOf("conversations", CONVERSATION)(raw),
+      next_cursor: isRecord(raw) ? raw["next_cursor"] : undefined,
+    }),
   },
   get_conversation_metadata: {
     method: "GET",
@@ -412,7 +427,10 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "GET",
     path: "/entities",
     query: { type: "type", limit: "limit" },
-    result: listOf("entities", ENTITY),
+    result: (raw, p) => {
+      const entities = listOf("entities", ENTITY)(raw);
+      return { entities, truncated: filled(entities, p, 50) };
+    },
   },
   get_entity: {
     method: "GET",
@@ -456,9 +474,10 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   get_entity_graph: {
     method: "GET",
     path: "/entities/graph",
-    result: {
-      nodes: ["nodes", { id: "id", name: "name", type: "type" }],
-      edges: ["edges", GRAPH_EDGE],
+    query: { limit: "limit" },
+    result: (raw, p) => {
+      const nodes = listOf("nodes", { id: "id", name: "name", type: "type" })(raw);
+      return { nodes, edges: listOf("edges", GRAPH_EDGE)(raw), truncated: filled(nodes, p, 250) };
     },
   },
   expand_graph: {
@@ -516,8 +535,15 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   cypher_query: {
     method: "POST",
     path: "/query",
-    body: { cypher: "cypher", params: "params" },
-    result: { columns: "columns", rows: "rows", stats: "stats" },
+    body: { cypher: "cypher", params: "params", offset: "offset" },
+    result: {
+      columns: "columns",
+      rows: "rows",
+      stats: "stats",
+      offset: "offset",
+      has_more: "hasMore",
+      next_offset: "nextOffset",
+    },
   },
 
   // Auth

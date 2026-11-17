@@ -371,9 +371,9 @@ describe('middleware mode — conversation resolution', () => {
   });
 
   it('resumes the most recent conversation when none is supplied', async () => {
-    fake.shortTerm.listConversations.mockImplementation(async ({ limit }: { limit: number }) =>
-      limit === 1 ? [{ id: 'conv-resumed' }] : [],
-    );
+    fake.shortTerm.listConversations.mockImplementation(async ({ limit }: { limit: number }) => ({
+      conversations: limit === 1 ? [{ id: 'conv-resumed' }] : [],
+    }));
 
     const { model } = makeFakeModel();
     const wrapped = createNamsMemory({ apiKey: 'k' }).wrap(model, { userId: freshUser() });

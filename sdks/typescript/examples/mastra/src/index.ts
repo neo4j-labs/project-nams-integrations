@@ -201,7 +201,7 @@ export async function main(options: RunOptions = {}): Promise<RunResult> {
       content: followUp.text,
     });
 
-    const threads = await client.shortTerm.listConversations({ userId: resourceId });
+    const { conversations: threads } = await client.shortTerm.listConversations({ userId: resourceId });
     log(`NAMS lists ${threads.length} thread(s) for the demo resource`);
 
     if (cleanup) {

@@ -31,7 +31,7 @@ export interface FakeClient {
 export function makeFakeClient(): FakeClient {
   return {
     shortTerm: {
-      listConversations: vi.fn(async () => []),
+      listConversations: vi.fn(async () => ({ conversations: [] })),
       createConversation: vi.fn(async ({ userId }: { userId: string }) => ({
         id: `conv-${userId}`,
       })),

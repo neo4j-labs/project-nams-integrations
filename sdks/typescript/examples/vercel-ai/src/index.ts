@@ -95,7 +95,7 @@ async function resolveConversation(
     return { id: conv.id, resumed: true };
   }
 
-  const mine = (await client.shortTerm.listConversations({ userId })).filter(
+  const mine = (await client.shortTerm.listConversations({ userId })).conversations.filter(
     (c) => c.metadata?.source === SOURCE,
   );
   mine.sort((a, b) => b.createdAt.localeCompare(a.createdAt));

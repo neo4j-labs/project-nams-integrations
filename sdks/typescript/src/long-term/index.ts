@@ -14,6 +14,7 @@ import type {
   EntityGraph,
   EntityGraphEdge,
   EntityGraphNode,
+  EntityList,
   ExpandedGraph,
   EntityHistory,
   EntityMention,
@@ -21,6 +22,7 @@ import type {
   EntityRelationshipRef,
   Fact,
   GetEntityByNameOptions,
+  GetEntityGraphOptions,
   GetRelatedEntitiesOptions,
   ListEntitiesOptions,
   Preference,
@@ -134,7 +136,11 @@ interface WireGraphEdge {
 interface WireGraph {
   nodes?: WireGraphNode[];
   edges?: WireGraphEdge[];
+  truncated?: boolean;
 }
+
+/** REST answers with the list and whether it is full; the bridge with the entities alone. */
+type WireEntityList = WireEntity[] | { entities?: WireEntity[]; truncated?: boolean };
 
 // NAMS projects unset node properties as JSON null (e.g. `confidence` on a
 // manually-created entity) — normalize those to undefined so Entity's
@@ -550,13 +556,18 @@ export class LongTermMemory {
 
   // ---- Volume 5 / hosted-native methods -----------------------------------
 
-  /** List all entities, optionally filtered by entity type. */
-  async listEntities(options?: ListEntitiesOptions): Promise<Entity[]> {
-    const wire = await this.transport.request<WireEntity[]>("list_entities", {
+  /**
+   * List entities, most recently updated first, optionally filtered by entity
+   * type. NAMS returns at most `limit` of them (50 by default, 200 at most)
+   * and has no cursor; `truncated` tells that there may be more.
+   */
+  async listEntities(options?: ListEntitiesOptions): Promise<EntityList> {
+    const wire = await this.transport.request<WireEntityList>("list_entities", {
       type: options?.type,
       limit: options?.limit,
     });
-    return wire.map(toEntity);
+    if (Array.isArray(wire)) return { entities: wire.map(toEntity) };
+    return { entities: (wire.entities ?? []).map(toEntity), truncated: wire.truncated };
   }
 
   /**
@@ -640,12 +651,17 @@ export class LongTermMemory {
     return { sourceId: wire.source_id, targetId: wire.target_id, status: wire.status };
   }
 
-  /** Full-graph view of all entities + edges. Pair with NVL for visualization. */
-  async getEntityGraph(): Promise<EntityGraph> {
-    const wire = await this.transport.request<WireGraph>("get_entity_graph", {});
+  /**
+   * Graph view of the entities and their edges. Pair with NVL for
+   * visualization. NAMS returns at most `limit` nodes (250 by default, 1000 at
+   * most); `truncated` tells that the graph may have more.
+   */
+  async getEntityGraph(options?: GetEntityGraphOptions): Promise<EntityGraph> {
+    const wire = await this.transport.request<WireGraph>("get_entity_graph", { limit: options?.limit });
     return {
       nodes: (wire.nodes ?? []).map(toGraphNode),
       edges: (wire.edges ?? []).map(toGraphEdge),
+      truncated: wire.truncated,
     };
   }
 

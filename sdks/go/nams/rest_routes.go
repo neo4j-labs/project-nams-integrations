@@ -24,13 +24,15 @@ type nest struct {
 	fields fieldMap
 }
 
+// entry returns the NAMS name of an SDK field, and the fieldMap of its
+// objects when it nests.
 func (fm fieldMap) entry(sdk string) (string, fieldMap) {
-	switch to := fm[sdk].(type) {
-	case nest:
-		return to.name, to.fields
-	default:
-		return to.(string), nil
+	if n, ok := fm[sdk].(nest); ok {
+		return n.name, n.fields
 	}
+	// A fieldMap holds only names and nests.
+	name, _ := fm[sdk].(string)
+	return name, nil
 }
 
 func eachObject(value any, mapOne func(map[string]any) map[string]any) any {
@@ -100,6 +102,8 @@ func object(fields fieldMap) func(any, map[string]any) any {
 // listOf reads the list under key of a NAMS envelope, each item by fields.
 func listOf(key string, fields fieldMap) func(any, map[string]any) any {
 	return func(raw any, _ map[string]any) any {
+		// A reply that is not an object, or has no list under key, reads as
+		// an empty list.
 		m, _ := raw.(map[string]any)
 		items, _ := m[key].([]any)
 		return eachObject(items, func(item map[string]any) map[string]any { return read(item, fields) })
@@ -234,6 +238,7 @@ var (
 // conversationMessages reads a page of messages into a conversation. The
 // service lists newest first; the bridge contract is insertion order.
 func conversationMessages(raw any, p map[string]any) any {
+	// listOf always returns a list.
 	messages, _ := listOf("messages", messageFields)(raw, p).([]any)
 	slices.Reverse(messages)
 	return map[string]any{"id": p["session_id"], "session_id": p["session_id"], "messages": messages}

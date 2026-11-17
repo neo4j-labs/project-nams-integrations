@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -250,4 +251,58 @@ func TestTimestampsAreTimes(t *testing.T) {
 			assert.True(t, updated.Equal(tc.read(t, result)), "got %v, want %v", tc.read(t, result), updated)
 		})
 	}
+}
+
+func TestAnInvalidRESTEndpointFailsEachCall(t *testing.T) {
+	const notAURL = "https://example.com:port/v1"
+	_, parseErr := url.Parse(notAURL)
+	require.Error(t, parseErr)
+	cases := map[string]struct {
+		endpoint string
+		message  string
+	}{
+		"a scheme other than http(s)": {
+			endpoint: "ftp://example.com/v1",
+			message:  `rest endpoint must use http(s): got "ftp"`,
+		},
+		"no host": {
+			endpoint: "https:///v1",
+			message:  "rest endpoint must include a host",
+		},
+		"user-info": {
+			endpoint: "https://user:secret@example.com/v1",
+			message:  "rest endpoint must not include user-info, query, or fragment",
+		},
+		"a query": {
+			endpoint: "https://example.com/v1?debug=1",
+			message:  "rest endpoint must not include user-info, query, or fragment",
+		},
+		"not a URL": {
+			endpoint: notAURL,
+			message:  "rest endpoint is not a valid URL: " + parseErr.Error(),
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, err := nams.New(nams.WithEndpoint(tc.endpoint), nams.WithTransportMode(nams.TransportREST))
+			require.NoError(t, err)
+
+			for call, err := range map[string]error{
+				"Connect":           c.Connect(context.Background()),
+				"ListConversations": listConversations(context.Background(), c),
+			} {
+				var ce *nams.ConnectionError
+				require.ErrorAs(t, err, &ce, call)
+				assert.Equal(t, tc.message, ce.Message, call)
+			}
+		})
+	}
+}
+
+func TestNewNeedsAnEndpoint(t *testing.T) {
+	_, err := nams.New(nams.WithTransportMode(nams.TransportREST))
+
+	var me *nams.MemoryError
+	require.ErrorAs(t, err, &me)
+	assert.EqualError(t, err, "endpoint is required")
 }

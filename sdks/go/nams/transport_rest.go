@@ -57,7 +57,7 @@ func (t *restTransport) endpointString() string {
 // are always anchored to a known base.
 func validateRestEndpoint(endpoint string) (*url.URL, error) {
 	if endpoint == "" {
-		return nil, fmt.Errorf("rest endpoint is empty")
+		return nil, errors.New("rest endpoint is empty")
 	}
 	u, err := url.Parse(endpoint)
 	if err != nil {
@@ -67,10 +67,10 @@ func validateRestEndpoint(endpoint string) (*url.URL, error) {
 		return nil, fmt.Errorf("rest endpoint must use http(s): got %q", u.Scheme)
 	}
 	if u.Host == "" {
-		return nil, fmt.Errorf("rest endpoint must include a host")
+		return nil, errors.New("rest endpoint must include a host")
 	}
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("rest endpoint must not include user-info, query, or fragment")
+		return nil, errors.New("rest endpoint must not include user-info, query, or fragment")
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	return u, nil

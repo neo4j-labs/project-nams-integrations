@@ -147,6 +147,8 @@ func handle(fn handlerFunc) http.HandlerFunc {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
+		// The status is sent with the first write, so a failed write can only
+		// cut the body short, which the TCK reports.
 		_ = json.NewEncoder(w).Encode(result)
 	}
 }
@@ -154,14 +156,17 @@ func handle(fn handlerFunc) http.HandlerFunc {
 func httpError(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
+	// The status is sent, so a failed write can only cut the body short.
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
+// s returns the string at key, or "" when there is none.
 func s(m map[string]any, key string) string {
 	v, _ := m[key].(string)
 	return v
 }
 
+// i returns the number at key as an int, or def when there is none.
 func i(m map[string]any, key string, def int) int {
 	v, ok := m[key].(float64)
 	if !ok {
@@ -170,6 +175,7 @@ func i(m map[string]any, key string, def int) int {
 	return int(v)
 }
 
+// f returns the number at key, or def when there is none.
 func f(m map[string]any, key string, def float64) float64 {
 	v, ok := m[key].(float64)
 	if !ok {
@@ -178,6 +184,7 @@ func f(m map[string]any, key string, def float64) float64 {
 	return v
 }
 
+// anyMap returns the object at key, or nil when there is none.
 func anyMap(m map[string]any, key string) map[string]any {
 	v, _ := m[key].(map[string]any)
 	return v

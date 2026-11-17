@@ -104,6 +104,7 @@ class RestTransport(Transport):
         self._api_key = api_key
         self._token_provider = token_provider
         self._headers = dict(headers or {})
+        self._timeout = timeout
         self._client = httpx.AsyncClient(timeout=timeout)
         self._max_retries = max_retries
         self._max_retry_wait = max_retry_wait
@@ -176,12 +177,18 @@ class RestTransport(Transport):
         return read(raw, route.result) if isinstance(raw, dict) else raw
 
     async def _attempt(self, method: str, route: Route, url: str, body_obj: Any) -> Any:
+        timeout = (
+            httpx.USE_CLIENT_DEFAULT
+            if route.min_timeout is None
+            else max(self._timeout, route.min_timeout)
+        )
         try:
             resp = await self._client.request(
                 route.method,
                 url,
                 json=body_obj,
                 headers=await self._build_headers(),
+                timeout=timeout,
             )
         except httpx.RequestError as e:
             raise MemoryConnectionError(f"Request to {url} failed: {e}") from e

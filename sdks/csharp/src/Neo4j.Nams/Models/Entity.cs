@@ -11,6 +11,14 @@ public class EntityRelationshipRef
     [JsonPropertyName("type")]
     public string Type { get; set; } = "";
 
+    /// <summary>
+    /// "out" for (entity)-[Type]->(target) and "in" for (target)-[Type]->(entity);
+    /// the Target properties always name the other entity.
+    /// </summary>
+    [JsonPropertyName("direction")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Direction { get; set; }
+
     [JsonPropertyName("target_id")]
     public string TargetId { get; set; } = "";
 

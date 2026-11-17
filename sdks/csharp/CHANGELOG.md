@@ -50,6 +50,14 @@ follows [Semantic Versioning](https://semver.org).
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   call's `CancellationToken` stops the wait before a retry.
 
+- **Where an observation or a reflection comes from, and a relationship's
+  direction, on REST.** `Observation.SourceMsgIds` names the messages an
+  observation was made from, `Reflection.SourceObsIds` the observations a
+  reflection was made from, and `Reflection.SupersededById` the reflection
+  that replaced it. `EntityRelationshipRef.Direction` is `"out"` or `"in"`.
+  The hosted service sends no window, so `Observation.WindowStart` and
+  `WindowEnd` stay null on REST.
+
 ### Changed
 
 - **A REST failure's message gives the service's code and text.** It reads
@@ -61,3 +69,13 @@ follows [Semantic Versioning](https://semver.org).
 - **The `RestTransport` and `AuthenticationException` constructors take more
   optional parameters.** Source that calls them compiles unchanged; a library
   built against an earlier version must be rebuilt.
+
+### Fixed
+
+- **REST: response fields are read under the names that NAMS sends.** A
+  message's `Timestamp` was empty in every method that returns messages, and
+  is now read from `createdAt`. `GetEntityAsync` relationships had an empty
+  `Type`, now read from `relationshipType`. `GetEntityHistoryAsync` mentions
+  had an empty `Timestamp`, now read from `createdAt`. `GetEntityGraphAsync`
+  edges had an empty `Source` and `Target`, now read from `sourceId` and
+  `targetId`.

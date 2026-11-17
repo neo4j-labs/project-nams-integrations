@@ -45,6 +45,11 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- **REST: `clear_all_data()` deletes all memory of the workspace.** It sends
+  `DELETE /v1/memory/all`, again while NAMS answers `incomplete`, until NAMS
+  answers `deleted`, and raises the REST error when NAMS refuses. It sent
+  nothing on REST before. The ontology, settings, members and API keys stay.
+  On the bridge it still sends `clear_all_data` and ignores a failure.
 - **A REST failure's message gives the service's code and text.** It reads
   `<method> failed: HTTP <status>: <code>: <text>`, leaving out the code and
   text when the body has neither, a 401 or 403 included. `connect()` and the

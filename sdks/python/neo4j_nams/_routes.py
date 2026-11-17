@@ -212,8 +212,7 @@ def _conversation_messages(raw: Any, params: Mapping[str, Any]) -> dict[str, Any
 ROUTES: dict[str, Route] = {
     "setup": NOOP,
     "teardown": NOOP,
-    # NAMS has no workspace-wide delete.
-    "clear_all_data": NOOP,
+    "clear_all_data": Route("DELETE", "/memory/all", result={"status": "status"}),
     # Short-term: the bridge's session id is the conversation id.
     "add_message": Route(
         "POST",

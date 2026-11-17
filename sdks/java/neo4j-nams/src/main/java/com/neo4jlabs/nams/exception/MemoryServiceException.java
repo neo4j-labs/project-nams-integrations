@@ -81,7 +81,7 @@ public sealed class MemoryServiceException extends MemoryClientException
         return responseHeaders;
     }
 
-    /** The content type of the response, or null when it gave none. */
+    /** The Content-Type header of the response; empty when the response has none. */
     public String contentType() {
         return diagnostics.contentType();
     }

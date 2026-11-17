@@ -409,6 +409,35 @@ class RestErrorsAndRetryTest {
     }
 
     @Test
+    void aFailureWhileDecidingToRetryFailsTheOperationInsteadOfLeavingItPending(WireMockRuntimeInfo server) {
+        var transport = new HttpTransport() {
+            @Override
+            public String name() {
+                return "unreadable-cause";
+            }
+
+            @Override
+            public java.util.concurrent.CompletableFuture<HttpResult> send(HttpCall call) {
+                return java.util.concurrent.CompletableFuture.failedFuture(new UnreadableCause());
+            }
+        };
+        var client = client(server, builder -> builder.httpTransport(transport));
+
+        var failure = catchThrowable(() -> await(listConversations(client)));
+
+        assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessage("cause lookup failed");
+    }
+
+    private static final class UnreadableCause extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public synchronized Throwable getCause() {
+            throw new IllegalStateException("cause lookup failed");
+        }
+    }
+
+    @Test
     void aRequestIsSentOnceWithMaxRetriesZero(WireMockRuntimeInfo server) {
         replies("POST", MESSAGES, refusal(503, "writes_paused", "0"), messageCreated());
 

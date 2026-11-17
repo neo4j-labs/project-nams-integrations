@@ -25,7 +25,7 @@ public final class ResponseDecodingException extends MemoryClientException {
         return diagnostics.statusCode();
     }
 
-    /** The content type of the response, or null when it gave none. */
+    /** The Content-Type header of the response; empty when the response has none. */
     public String contentType() {
         return diagnostics.contentType();
     }

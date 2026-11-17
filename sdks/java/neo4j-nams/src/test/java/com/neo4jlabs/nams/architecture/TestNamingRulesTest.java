@@ -19,7 +19,7 @@ class TestNamingRulesTest {
                 .haveSimpleNameEndingWith("Test")
                 .orShould()
                 .haveSimpleNameEndingWith("IT")
-                .because("Surefire runs *Test and Failsafe runs *IT; a test class with any other name is silently"
+                .because("this build names Surefire tests *Test and Failsafe tests *IT; any other name risks being"
                         + " skipped")
                 .check(ArchitectureClasses.TESTS);
     }

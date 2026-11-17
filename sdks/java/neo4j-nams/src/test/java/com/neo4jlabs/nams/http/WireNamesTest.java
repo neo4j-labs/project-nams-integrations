@@ -13,6 +13,7 @@ class WireNamesTest {
     @Test
     void jsonPropertyNamesAreTheSnakeCaseOfTheirComponents() throws ReflectiveOperationException {
         var mismatches = new ArrayList<String>();
+        var checked = 0;
         for (JavaClass javaClass : ArchitectureClasses.MAIN) {
             if (!javaClass.isRecord() || !javaClass.getPackageName().equals("com.neo4jlabs.nams.http")) {
                 continue;
@@ -23,6 +24,7 @@ class WireNamesTest {
                 if (annotation == null && !component.getName().contains("_")) {
                     continue;
                 }
+                checked++;
                 var expected = snakeCase(component.getName());
                 var actual = annotation == null ? "" : annotation.value();
                 if (!actual.equals(expected)) {
@@ -31,6 +33,7 @@ class WireNamesTest {
             }
         }
 
+        assertThat(checked).isPositive();
         assertThat(mismatches).isEmpty();
     }
 

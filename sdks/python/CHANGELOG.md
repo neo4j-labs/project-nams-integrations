@@ -52,6 +52,12 @@ follows [Semantic Versioning](https://semver.org).
 - **The `max_retries` and `max_retry_wait` client options.** `max_retries`
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   task stops a request and the wait before a retry.
+- **`Entity.resolution` reports a merge by `add_entity`.** When NAMS merges
+  the name onto an existing entity, `add_entity` returns that entity, read with
+  `get_entity`, with `resolution` (an `EntityResolution`: `outcome` `"merged"`,
+  `merged_into`, `confidence`) set; when that entity is gone, the name and type
+  sent under its id. It returned an entity with only an id before.
+  `resolution` is `None` after any other answer, and on the bridge transport.
 
 ### Changed
 
@@ -81,3 +87,5 @@ follows [Semantic Versioning](https://semver.org).
   sent `checkpoint: True` in the message metadata, so NAMS refused every
   `aput` with 400. It now sends `checkpoint: "true"`, and each LangGraph
   metadata value that is not a string as its JSON text (`step: 3` as `"3"`).
+- **REST `add_entity` sends only the fields that NAMS declares.** It sent the
+  type a second time, as `entityType`.

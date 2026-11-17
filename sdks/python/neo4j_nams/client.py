@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from . import _parse as P
-from .errors import ValidationError
+from .errors import TransportError, ValidationError
 from .transport import BridgeTransport, RestTransport, TokenProvider, Transport
 from .types import (
     AccessTokenPair,
@@ -24,6 +24,7 @@ from .types import (
     EntityHistory,
     EntityMergeResult,
     EntityProvenance,
+    EntityResolution,
     Fact,
     Message,
     Preference,
@@ -187,6 +188,9 @@ class _LongTerm:
     async def add_entity(
         self, name: str, entity_type: str, *, description: str | None = None
     ) -> Entity:
+        """Create an entity. When NAMS merges the name onto an existing entity,
+        return that entity, read with ``get_entity``, with ``resolution`` set;
+        when that entity is gone, the name and type sent, under its id."""
         d = await self._t.request(
             "add_entity",
             {
@@ -196,7 +200,21 @@ class _LongTerm:
                 "description": description,
             },
         )
-        return P.parse_entity(d)  # type: ignore[return-value]
+        if not isinstance(d, dict) or d.get("resolution") != "merged":
+            return P.parse_entity(d)  # type: ignore[return-value]
+        resolution = EntityResolution(
+            outcome="merged",
+            merged_into=d.get("merged_into") or d["id"],
+            confidence=d.get("confidence"),
+        )
+        try:
+            entity = await self.get_entity(resolution.merged_into)
+        except TransportError as e:
+            if e.status_code != 404:
+                raise
+            entity = Entity(id=resolution.merged_into, name=name, type=entity_type)
+        entity.resolution = resolution
+        return entity
 
     async def add_preference(
         self, category: str, preference: str, *, context: str | None = None

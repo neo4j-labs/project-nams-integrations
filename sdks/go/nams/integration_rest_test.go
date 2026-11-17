@@ -144,6 +144,62 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 	}
 }
 
+func TestAddEntityReportsHowNAMSResolvedTheName(t *testing.T) {
+	confidence := 0.93
+	merged := reply{status: 200, body: `{"id":"e1","resolution":"merged","merged_into":"e1","confidence":0.93}`}
+	cases := map[string]struct {
+		replies []reply
+		// paths are the requests that AddEntity sends.
+		paths []string
+		want  nams.BaseEntity
+	}{
+		"a merged answer returns the existing entity": {
+			replies: []reply{merged, {status: 200, body: `{"id":"e1","name":"Alice","type":"person","description":"A traveller"}`}},
+			paths:   []string{"POST /v1/entities", "GET /v1/entities/e1"},
+			want: nams.BaseEntity{ID: "e1", Name: "Alice", Type: "person", Description: "A traveller",
+				Resolution: &nams.EntityResolution{Outcome: "merged", MergedInto: "e1", Confidence: &confidence}},
+		},
+		"a merged answer whose entity is gone returns what was sent": {
+			replies: []reply{merged, {status: 404, body: `{"error":"entity not found"}`}},
+			paths:   []string{"POST /v1/entities", "GET /v1/entities/e1"},
+			want: nams.BaseEntity{ID: "e1", Name: "Alice Smith", Type: "PERSON",
+				Resolution: &nams.EntityResolution{Outcome: "merged", MergedInto: "e1", Confidence: &confidence}},
+		},
+		"a created answer has no resolution": {
+			replies: []reply{{status: 201, body: `{"id":"e2","name":"Alice Smith","type":"PERSON","resolution":"review_pending","duplicate_of":"e1"}`}},
+			paths:   []string{"POST /v1/entities"},
+			want:    nams.BaseEntity{ID: "e2", Name: "Alice Smith", Type: "PERSON"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, stub := newRESTClient(t, nil, tc.replies...)
+
+			e, err := c.LongTerm.AddEntity(context.Background(), "Alice Smith", "PERSON")
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, *e)
+			sent := make([]string, 0, len(tc.paths))
+			for _, r := range stub.received() {
+				sent = append(sent, r.method+" "+r.path)
+			}
+			assert.Equal(t, tc.paths, sent)
+		})
+	}
+}
+
+func TestAddEntityFailsWhenTheMergedEntityCannotBeRead(t *testing.T) {
+	c, _ := newRESTClient(t, []nams.Option{nams.WithMaxRetries(0)},
+		reply{status: 200, body: `{"id":"e1","resolution":"merged","merged_into":"e1"}`},
+		reply{status: 500, body: `{"error":"internal"}`})
+
+	_, err := c.LongTerm.AddEntity(context.Background(), "Alice Smith", "PERSON")
+
+	var te *nams.TransportError
+	require.ErrorAs(t, err, &te)
+	assert.Equal(t, 500, te.StatusCode)
+}
+
 func TestAMethodWithNoRESTRouteIsNotSupported(t *testing.T) {
 	c, err := nams.New(nams.WithEndpoint("https://example.com/v1"), nams.WithAPIKey("k"))
 	require.NoError(t, err)

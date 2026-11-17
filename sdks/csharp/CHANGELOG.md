@@ -57,6 +57,13 @@ follows [Semantic Versioning](https://semver.org).
 - **`MemoryClientOptions.MaxRetries` and `MaxRetryWait`.** `MaxRetries`
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   call's `CancellationToken` stops the wait before a retry.
+- **`Entity.Resolution` reports a merge by `AddEntityAsync`.** When NAMS
+  merges the name onto an existing entity, `AddEntityAsync` returns that
+  entity, read with `GetEntityAsync`, with `Resolution` (an `EntityResolution`:
+  `Outcome` `"merged"`, `MergedInto`, `Confidence`) set; when that entity is
+  gone, the name and type sent under its id. It returned an entity with only an
+  id before. `Resolution` is null after any other answer, and on the bridge
+  transport.
 
 ### Changed
 
@@ -87,3 +94,5 @@ follows [Semantic Versioning](https://semver.org).
   from `access_token`, where NAMS sends `token`. A refresh token that NAMS
   refuses, such as one from an MCP OAuth grant, throws
   `AuthenticationException`.
+- **REST `AddEntityAsync` sends only the fields that NAMS declares.** It sent
+  the type a second time, as `entityType`.

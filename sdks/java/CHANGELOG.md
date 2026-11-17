@@ -27,6 +27,8 @@ follows [Semantic Versioning](https://semver.org).
   JDK `HttpClient` through `jdkHttpClient(...)` or a Spring client.
 - **A custom `HttpTransport` receives PUT**, with a `ByteArrayBody`, as well
   as GET, POST and DELETE.
+- **`Entity` has a `resolution` component**, so its canonical constructor
+  takes seven arguments. The six- and four-argument constructors remain.
 
 ### Added
 
@@ -61,6 +63,11 @@ follows [Semantic Versioning](https://semver.org).
 - **The `maxRetries` and `maxRetryWait` configuration options.** `maxRetries`
   (default 2) bounds the retries above. Cancelling an operation's future stops
   further attempts.
+- **`Entity.getResolution()` reports a merge by `longTerm().addEntity`.**
+  When NAMS merges the name onto an existing Entity, the Entity that
+  `addEntity` returns, read with `getEntity`, carries an `EntityResolution`
+  (`outcome` `merged`, `mergedInto`, `confidence`). It is empty after any
+  other answer, and on the bridge transport.
 
 ### Changed
 
@@ -79,3 +86,5 @@ follows [Semantic Versioning](https://semver.org).
   `ResponseDecodingException`. The TCK reference bridge adds a search's
   similarity to each result's metadata as a number, so `searchMessages`
   failed against it. Metadata stays `Map<String, String>`, as NAMS stores it.
+- **When the Entity that NAMS merged a new one into is gone, `addEntity`
+  returns the type as sent**, where it was lowercased, as the other SDKs do.

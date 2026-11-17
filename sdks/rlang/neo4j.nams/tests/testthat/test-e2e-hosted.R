@@ -310,6 +310,19 @@ test_that("e2e: addEntity returns id + fields", {
   expect_match(e$description, "tck:r")
 })
 
+test_that("e2e: addEntity reports a merge", {
+  client <- new_e2e_client()
+  first <- new_entity(client, name = paste0("TCK Merge ", random_hex(6)))
+  on.exit(cleanup(first))
+
+  again <- new_entity(client, name = first$name)
+  on.exit(cleanup(again), add = TRUE)
+
+  expect_null(first$resolution)
+  expect_equal(again$resolution[c("outcome", "merged_into")], list(outcome = "merged", merged_into = first$id))
+  expect_equal(again[c("id", "name")], first[c("id", "name")])
+})
+
 test_that("e2e: listEntities returns list", {
   client <- new_e2e_client()
   ents <- client$long_term$list_entities(limit = 5L)

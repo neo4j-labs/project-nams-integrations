@@ -83,6 +83,15 @@ class EntityRelationshipRef:
 
 
 @dataclass
+class EntityResolution:
+    """How NAMS resolved the name that ``add_entity`` sent."""
+
+    outcome: str
+    merged_into: str
+    confidence: float | None = None
+
+
+@dataclass
 class Entity:
     id: str
     name: str
@@ -96,6 +105,8 @@ class Entity:
     confidence: float | None = None
     source_stage: str | None = None
     relationships: list[EntityRelationshipRef] | None = None
+    # Set by add_entity when NAMS merged the entity it sent onto an existing one.
+    resolution: EntityResolution | None = None
 
 
 @dataclass

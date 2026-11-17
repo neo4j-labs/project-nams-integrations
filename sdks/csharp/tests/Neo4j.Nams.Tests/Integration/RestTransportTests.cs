@@ -91,6 +91,61 @@ public class RestTransportTests
         Assert.True(result.Updated);
     }
 
+    private const string Merged = "{\"id\":\"e1\",\"resolution\":\"merged\",\"merged_into\":\"e1\",\"confidence\":0.93}";
+
+    private static (List<string> sent, MemoryClient client) NewClient(params (HttpStatusCode status, string body)[] replies)
+    {
+        var sent = new List<string>();
+        var handler = new RecordingHandler(req =>
+        {
+            var (status, body) = replies[Math.Min(sent.Count, replies.Length - 1)];
+            sent.Add($"{req.Method} {req.RequestUri!.AbsolutePath}");
+            return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        });
+        var http = new HttpClient(handler) { BaseAddress = new Uri(Endpoint) };
+        return (sent, new MemoryClient(new RestTransportWithHttpClient(Endpoint, ApiKey, http)));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "{\"id\":\"e1\",\"name\":\"Alice\",\"type\":\"person\",\"description\":\"A traveller\"}", "Alice", "person", "A traveller")]
+    [InlineData(HttpStatusCode.NotFound, "{\"error\":\"entity not found\"}", "Alice Smith", "PERSON", null)]
+    public async Task AddEntity_ReportsAMergeWithTheExistingEntity(HttpStatusCode status, string canonical,
+        string name, string type, string? description)
+    {
+        var (sent, client) = NewClient((HttpStatusCode.OK, Merged), (status, canonical));
+
+        var e = await client.LongTerm.AddEntityAsync("Alice Smith", "PERSON");
+
+        Assert.Equal(new[] { "POST /v1/entities", "GET /v1/entities/e1" }, sent);
+        Assert.Equal(("e1", name, type, description), (e.Id, e.Name, e.Type, e.Description));
+        Assert.Equal(("merged", "e1", (double?)0.93),
+            (e.Resolution!.Outcome, e.Resolution.MergedInto, e.Resolution.Confidence));
+    }
+
+    [Fact]
+    public async Task AddEntity_ReportsNoResolutionForACreatedAnswer()
+    {
+        var (sent, client) = NewClient((HttpStatusCode.Created,
+            "{\"id\":\"e2\",\"name\":\"Alice Smith\",\"type\":\"PERSON\",\"resolution\":\"review_pending\",\"duplicate_of\":\"e1\"}"));
+
+        var e = await client.LongTerm.AddEntityAsync("Alice Smith", "PERSON");
+
+        Assert.Equal(new[] { "POST /v1/entities" }, sent);
+        Assert.Equal(("e2", "Alice Smith"), (e.Id, e.Name));
+        Assert.Null(e.Resolution);
+    }
+
+    [Fact]
+    public async Task AddEntity_FailsWhenTheMergedEntityCannotBeRead()
+    {
+        var (_, client) = NewClient((HttpStatusCode.OK, Merged),
+            (HttpStatusCode.InternalServerError, "{\"error\":\"internal\"}"));
+
+        var ex = await Assert.ThrowsAsync<TransportException>(() =>
+            client.LongTerm.AddEntityAsync("Alice Smith", "PERSON"));
+        Assert.Equal(500, ex.StatusCode);
+    }
+
     [Fact]
     public async Task CypherQuery_SendsParams()
     {

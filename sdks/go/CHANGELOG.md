@@ -97,6 +97,12 @@ follows [Semantic Versioning](https://semver.org).
 - **`WithMaxRetries` and `WithMaxRetryWait`.** `MaxRetries` (default 2) bounds
   the retries above, and 0 turns them off. Cancelling the call's context stops
   the wait before a retry.
+- **`Entity.Resolution` reports a merge by `AddEntity`.** When NAMS merges
+  the name onto an existing entity, `AddEntity` returns that entity, read with
+  `GetEntity`, with `Resolution` (`Outcome` `"merged"`, `MergedInto`,
+  `Confidence`) set; when that entity is gone, the name and type sent under its
+  id. It returned an entity with only an id before. `Resolution` is nil after
+  any other answer, and on the bridge transport.
 
 ### Changed
 
@@ -121,6 +127,8 @@ follows [Semantic Versioning](https://semver.org).
   It now sends the arguments as their JSON text in `input`, and the
   `WithResult` value in `output`: a string as it is, and any other value as
   its JSON text. The bridge transport sends what it sent before.
+- **REST `AddEntity` sends only the fields that NAMS declares.** It sent the
+  type a second time, as `entityType`.
 - **`WithHeaders` copies the map it is given.** The client kept the
   caller's map, so a change to it after `New` changed the headers of later
   requests, and a change during a call was a data race.

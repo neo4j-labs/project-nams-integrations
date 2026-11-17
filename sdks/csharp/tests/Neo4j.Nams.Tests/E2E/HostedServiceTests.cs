@@ -394,6 +394,19 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task AddEntity_ReportsAMerge()
+    {
+        var first = await NewEntityAsync(name: $"TCK Merge {RandomHex(6)}");
+
+        var again = await NewEntityAsync(name: first.Name);
+
+        Assert.Null(first.Resolution);
+        Assert.NotNull(again.Resolution);
+        Assert.Equal(("merged", first.Id), (again.Resolution!.Outcome, again.Resolution.MergedInto));
+        Assert.Equal((first.Id, first.Name), (again.Id, again.Name));
+    }
+
+    [SkippableFact]
     public async Task ListEntities_ReturnsArray()
     {
         var ents = await Client.LongTerm.ListEntitiesAsync(limit: 5);

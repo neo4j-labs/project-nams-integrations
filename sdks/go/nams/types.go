@@ -189,7 +189,20 @@ type Entity[T any] struct {
 	Confidence    *float64                `json:"confidence,omitempty"`
 	SourceStage   string                  `json:"source_stage,omitempty"`
 	Relationships []EntityRelationshipRef `json:"relationships,omitempty"`
-	Extra         T                       `json:"extra,omitempty"`
+	// Resolution is set by AddEntity when NAMS merged the entity it sent onto
+	// an existing one.
+	Resolution *EntityResolution `json:"resolution,omitempty"`
+	Extra      T                 `json:"extra,omitempty"`
+}
+
+// EntityResolution is how NAMS resolved the name that AddEntity sent.
+type EntityResolution struct {
+	// Outcome is NAMS's resolution, "merged".
+	Outcome string `json:"outcome"`
+	// MergedInto is the id of the existing entity.
+	MergedInto string `json:"merged_into"`
+	// Confidence is the confidence of the match, when NAMS sends one.
+	Confidence *float64 `json:"confidence,omitempty"`
 }
 
 // BaseEntity is the common entity type without extra metadata.

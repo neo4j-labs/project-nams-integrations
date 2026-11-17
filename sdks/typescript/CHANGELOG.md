@@ -45,6 +45,15 @@ appear in minor versions with a callout in this file.
   JSON text (`0.87` as `"0.87"`). The Mastra adapter's `MastraThread.metadata`
   and the metadata of `createThread` and `saveMessage` are
   `Record<string, string>` too.
+- **`addEntity` reports a merge in `entity.resolution`, not in
+  `metadata.nams_resolution`.** When NAMS merges the name onto an existing
+  entity, the entity that `addEntity` returns has `resolution` (an
+  `EntityResolution`: `outcome` `"merged"`, `mergedInto`, `confidence`), and
+  its `metadata` no longer carries `nams_resolution`; the `fallback` flag is
+  gone. When the merged entity is gone, its `type` is the type sent, where it
+  was lowercased. A merge confidence that is not a number from 0 to 1 rejects
+  with `ValidationError`. `resolution` is absent after any other answer, and
+  on the bridge transport. _Code:_ `long-term/index.ts`, `types.ts`.
 
 ### Added
 

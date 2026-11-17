@@ -424,6 +424,16 @@ class TestEntityCRUD:
         assert e.description and e.description.endswith("test person")
         assert "tck:python" in (e.description or "")
 
+    async def test_add_entity_reports_a_merge(self, entity_factory):
+        first = await entity_factory(name=f"TCK Merge {uuid.uuid4().hex[:6]}")
+
+        again = await entity_factory(name=first.name)
+
+        assert first.resolution is None
+        assert again.resolution is not None, "a second entity of the same name and type is merged"
+        assert (again.resolution.outcome, again.resolution.merged_into) == ("merged", first.id)
+        assert (again.id, again.name) == (first.id, first.name)
+
     async def test_list_entities_returns_array(self, client: MemoryClient):
         ents = await client.long_term.list_entities(limit=5)
         assert isinstance(ents, list)

@@ -278,6 +278,7 @@ class PinnedContractTest {
                         Entity e = as(r, Entity.class);
                         assertThat(List.of(e.id(), e.name(), e.type(), e.description()))
                                 .containsExactly(ENT1, "Alice", "PERSON", "A traveller");
+                        assertThat(e.getResolution()).isEmpty();
                     })),
             Map.entry(
                     "longTerm().searchEntities",

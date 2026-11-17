@@ -400,6 +400,16 @@ describeOrSkip("hosted service e2e", () => {
       expect(e.description ?? "").toContain("tck:typescript");
     });
 
+    it("addEntity reports a merge", async () => {
+      const first = await newEntity({ name: `TCK Merge ${randomHex(6)}` });
+
+      const again = await newEntity({ name: first.name });
+
+      expect(first.resolution).toBeUndefined();
+      expect(again.resolution).toMatchObject({ outcome: "merged", mergedInto: first.id });
+      expect({ id: again.id, name: again.name }).toEqual({ id: first.id, name: first.name });
+    });
+
     it("listEntities returns array", async () => {
       const ents = await client.longTerm.listEntities({ limit: 5 });
       expect(Array.isArray(ents)).toBe(true);

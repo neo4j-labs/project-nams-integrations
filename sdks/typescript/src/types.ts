@@ -119,8 +119,19 @@ export interface Entity {
   relationships?: EntityRelationshipRef[];
   /** Hosted service: the user whose memory holds the entity; absent when shared. */
   userId?: string;
-  /** Entity metadata; hosted merge provenance is stored under `nams_resolution`. */
   metadata?: Record<string, unknown>;
+  /** Hosted service: set by addEntity when NAMS merged the entity it sent onto an existing one. */
+  resolution?: EntityResolution;
+}
+
+/** How NAMS resolved the name that addEntity sent. */
+export interface EntityResolution {
+  /** NAMS's resolution, `"merged"`. */
+  outcome: string;
+  /** The id of the existing entity. */
+  mergedInto: string;
+  /** The confidence of the match, when NAMS sends one. */
+  confidence?: number;
 }
 
 export interface EntityRelationshipRef {

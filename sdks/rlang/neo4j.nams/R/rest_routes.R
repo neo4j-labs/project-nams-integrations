@@ -192,8 +192,7 @@ rest_route <- function(method, path, path_params = NULL, query = NULL, body = NU
 rest_routes <- list(
   setup = list(kind = "noop"),
   teardown = list(kind = "noop"),
-  # NAMS has no workspace-wide delete.
-  clear_all_data = list(kind = "noop"),
+  clear_all_data = rest_route("DELETE", "/memory/all", result = rest_object(list(status = "status"))),
 
   # Short-term: the bridge's session id is the conversation id.
   add_message = rest_route("POST", "/conversations/{id}/messages",

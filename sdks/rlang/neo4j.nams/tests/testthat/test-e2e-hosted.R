@@ -595,3 +595,20 @@ test_that("e2e: workflow — multi-turn conversation appears in context", {
   joined <- paste(contents, collapse = " ")
   expect_true(grepl("Tokyo|Tsukiji", joined))
 })
+
+test_that("e2e: clear_all_data deletes the conversations and entities of the workspace", {
+  client <- new_e2e_client()
+  conv <- client$short_term$create_conversation(user_id = e2e_user_id_with("clear-all-data"))
+  client$short_term$add_message(conv$id, "user", "Find hotels in Zermatt")
+  e <- client$long_term$add_entity(paste0("Clear-All-Data-", conv$id), "concept")
+
+  client$clear_all_data()
+
+  gone <- function(read) {
+    err <- tryCatch({ read(); NULL }, nams_transport_error = function(err) err)
+    expect_s3_class(err, "nams_transport_error")
+    expect_equal(err$status, 404L)
+  }
+  gone(function() client$short_term$get_conversation_metadata(conv$id))
+  gone(function() client$long_term$get_entity(e$id))
+})

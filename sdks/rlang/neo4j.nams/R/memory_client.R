@@ -65,9 +65,25 @@ MemoryClient <- R6::R6Class("MemoryClient",
     connect = function() { private$transport$connect(); invisible(self) },
     close = function() { private$transport$close(); invisible(NULL) },
 
+    #' @description
+    #' Delete all memory of the whole workspace, for every user: conversations
+    #' and their messages, reasoning traces, steps and tool calls, entities
+    #' with their aliases, relationships and feedback, and skills. The
+    #' ontology, settings, members and API keys stay. NAMS requires the
+    #' `memory:write` and `entities:write` scopes. NAMS deletes in batches and
+    #' answers `incomplete` when it runs out of time, so the call is sent again
+    #' until NAMS answers `deleted`. On the bridge transport a failure is
+    #' ignored.
     clear_all_data = function() {
-      tryCatch(private$transport$request("clear_all_data"),
-        error = function(e) NULL)
+      if (!inherits(private$transport, "RestTransport")) {
+        tryCatch(private$transport$request("clear_all_data"),
+          error = function(e) NULL)
+        return(invisible(NULL))
+      }
+      repeat {
+        reply <- private$transport$request("clear_all_data")
+        if (!identical(reply$status, "incomplete")) break
+      }
       invisible(NULL)
     }
   ),

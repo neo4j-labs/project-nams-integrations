@@ -45,7 +45,28 @@ test_that("RestTransport noop methods return NULL silently", {
   rt <- RestTransport$new("https://memory.test/v1", api_key = "k")
   expect_null(rt$request("setup"))
   expect_null(rt$request("teardown"))
-  expect_null(rt$request("clear_all_data"))
+})
+
+test_that("clear_all_data deletes again while NAMS answers incomplete", {
+  client <- MemoryClient$new(endpoint = "https://memory.test/v1", api_key = "k")
+  statuses <- c("incomplete", "incomplete", "deleted")
+  sent <- character()
+  httr2::local_mocked_responses(function(req) {
+    sent <<- c(sent, paste(req$method, req$url))
+    httr2::response_json(body = list(status = statuses[[length(sent)]], deleted = list(conversations = 1L)))
+  })
+
+  expect_null(client$clear_all_data())
+  expect_equal(sent, rep("DELETE https://memory.test/v1/memory/all", 3))
+})
+
+test_that("clear_all_data on REST raises when NAMS refuses", {
+  client <- MemoryClient$new(endpoint = "https://memory.test/v1", api_key = "k", max_retries = 0L)
+  httr2::local_mocked_responses(function(req) {
+    httr2::response_json(status_code = 403L, body = list(error = "insufficient scope"))
+  })
+
+  expect_error(client$clear_all_data(), class = "nams_forbidden_error")
 })
 
 test_that("RestTransport returns the newest-first listing in insertion order", {

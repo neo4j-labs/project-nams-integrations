@@ -4,7 +4,7 @@ status: accepted
 
 # Make client exceptions serializable
 
-`Throwable` is `Serializable`, so every client exception is serializable whether or not it says so, and `-Xlint:serial` reports each one that lacks a `serialVersionUID`. Every exception of the client therefore declares `serialVersionUID = 1L` and uses default serialization. `ResponseDiagnostics`, which a `MemoryServiceException` carries, is `Serializable` as well, so a failure round-trips with its operation, status, headers and body excerpt.
+`Throwable` is `Serializable`, so every client exception is serializable whether or not it says so, and `-Xlint:serial` reports each one that lacks a `serialVersionUID`. Every exception of the client therefore declares `serialVersionUID = 1L` and uses default serialization. `ResponseDiagnostics`, which a `MemoryServiceException` carries, is `Serializable` as well, so a failure round-trips with its operation, status, content type, headers and body excerpt.
 
 Before 1.0 the serialized form may change in a minor release, as [ADR 0012](0012-store-nullable-domain-state-directly.md) accepts for other breaks; the `serialVersionUID` stays `1L` and a stream from an older release may fail to read.
 

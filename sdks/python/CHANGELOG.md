@@ -42,6 +42,12 @@ follows [Semantic Versioning](https://semver.org).
 - **The `max_retries` and `max_retry_wait` client options.** `max_retries`
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   task stops a request and the wait before a retry.
+- **`Entity.resolution` reports a merge by `add_entity`.** When NAMS merges
+  the name onto an existing entity, `add_entity` returns that entity, read with
+  `get_entity`, with `resolution` (an `EntityResolution`: `outcome` `"merged"`,
+  `merged_into`, `confidence`) set; when that entity is gone, the name and type
+  sent under its id. It returned an entity with only an id before.
+  `resolution` is `None` after any other answer, and on the bridge transport.
 
 ### Changed
 
@@ -49,3 +55,8 @@ follows [Semantic Versioning](https://semver.org).
   `<method> failed: HTTP <status>: <code>: <text>`, leaving out the code and
   text when the body has neither, a 401 or 403 included. `connect()` and the
   bridge transport keep their messages.
+
+### Fixed
+
+- **REST `add_entity` sends only the fields that NAMS declares.** It sent the
+  type a second time, as `entityType`.

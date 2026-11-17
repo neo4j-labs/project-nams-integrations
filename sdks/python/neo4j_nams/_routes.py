@@ -251,14 +251,9 @@ ROUTES: dict[str, Route] = {
     "add_entity": Route(
         "POST",
         "/entities",
-        # NAMS declares no entityType.
-        body={
-            "name": "name",
-            "entity_type": "entityType",
-            "type": "type",
-            "description": "description",
-        },
-        result=ENTITY,
+        body={"name": "name", "type": "type", "description": "description"},
+        # A merged answer is id, resolution, merged_into and confidence.
+        result={**ENTITY, "resolution": "resolution", "merged_into": "merged_into"},
     ),
     "search_entities": Route(
         "POST",

@@ -1,5 +1,7 @@
 # Go SDK
 
+- **Read the [Go guidelines skill](skills/go-guidelines/SKILL.md) before you write Go.**
+
 The rules for every SDK are in the root [`AGENTS.md`](../../AGENTS.md).
 
 Module `github.com/neo4j-labs/project-nams-integrations/sdks/go`, package

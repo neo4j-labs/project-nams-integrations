@@ -1,0 +1,44 @@
+---
+status: accepted
+---
+
+# Enforce code conventions at build time
+
+The Java client follows [Google Java Style](https://google.github.io/styleguide/javaguide.html) with its section 4 (formatting) replaced by the output of palantir-java-format, and takes [Effective Java](https://www.oreilly.com/library/view/effective-java/9780134686097/) as the reference for design. The build enforces this guide. Code is fixed rather than suppressed; the only suppression is `ArrayRecordComponent` on the two transport records, `HttpCall` and `HttpResult`, whose array components are the byte payloads of the transport seam of [ADR 0024](0024-reuse-application-http-clients.md) (Effective Java Item 50 applies to every other record).
+
+The rules cover the client's `main` and `test` sources. `conformance` and `examples` are excluded.
+
+## Decisions
+
+- **Formatting.** Spotless runs palantir-java-format. A local build formats the sources before it compiles; a build with `CI=true` only checks and fails on a difference. The existing sources were reformatted once, in a single commit, so the check starts clean.
+- **Compiler gate.** The `strict-compiler` profile compiles with `-Xlint:all -Werror` and Error Prone with its default checks. The profile is active only on JDK 17. The JDK 17 `java-tests` job is the enforcing gate. The JDK 25 `java-examples` job compiles the client without these arguments: newer javac versions add `-Xlint:all` categories, so strictness there would break an unrelated job without adding enforcement.
+- **Checkstyle.** The configuration in `neo4j-nams/config/checkstyle.xml` is the Google configuration trimmed: its layout checks are removed because the formatter owns layout, `IllegalCatch` is added for `Exception` and `Throwable`, naming follows the guide's camelCase, and Javadoc is required on public and protected members in `main`, except on constructors. Tests are exempt from the Javadoc checks. `VariableDeclarationUsageDistance` findings at a few test sites were resolved by declaring the variable `final`, because moving the declaration would reorder side effects; the check skips final variables by default, and the rule is applied that way.
+- **ArchUnit.** The rules live in `com.neo4jlabs.nams.architecture`, in six test classes with 18 rules; each rule's `because` text names its ADR.
+
+  | Rule family | Rules | ADRs |
+  | --- | --- | --- |
+  | Exceptions | public failures belong to the client hierarchy; no checked exceptions in public signatures | [0001](0001-completablefuture-for-java-client.md), [0006](0006-use-client-owned-exceptions.md), [0030](0030-type-rest-failures-and-retry-refusals.md) |
+  | Immutability | classes final or sealed; fields final; no setters; no mutable collectors | [0006](0006-use-client-owned-exceptions.md), [0012](0012-store-nullable-domain-state-directly.md), [0015](0015-distinguish-missing-read-results-from-empty-memory.md), [0030](0030-type-rest-failures-and-retry-refusals.md) |
+  | Optional dependencies | frameworks only in adapters; no Jackson outside `http`; only the shared Jackson annotations outside the codecs; each codec binds one Jackson major | [0003](0003-optional-internal-json-adapters.md), [0012](0012-store-nullable-domain-state-directly.md), [0024](0024-reuse-application-http-clients.md), [0025](0025-select-jackson-major-at-runtime.md), [0031](0031-send-put-through-the-transport-seam.md) |
+  | Optional usage | no `Optional` fields, parameters or `get()`; a record's view is `getX()` | [0012](0012-store-nullable-domain-state-directly.md) |
+  | Package layout | capability packages follow the dependency matrix; public signatures do not expose internal types; every class is under the client package | [0022](0022-organize-packages-around-memory-operations.md), [0024](0024-reuse-application-http-clients.md), [0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md) |
+  | Test naming | test classes end in `Test` or `IT` | none |
+
+  The rules run from plain JUnit tests that use the ArchUnit core library only. ArchUnit's JUnit 5 engine ran no tests under Surefire, and leaving it out keeps `@ArchTest` rules, which would be skipped silently, from compiling.
+- **Wire records.** The wire records of the `http` package carry `@JsonProperty` from `com.fasterxml.jackson.annotation`, the annotations package that both Jackson majors share, and their components are camelCase. `WireNamesTest` pins the JSON names. This refines [ADR 0003](0003-optional-internal-json-adapters.md) and [ADR 0025](0025-select-jackson-major-at-runtime.md); everything outside `http` stays Jackson-free, and each codec still binds one Jackson major.
+- **Pins.** Error Prone and Checkstyle are held at their last releases that run on JDK 17, because the build stays on JDK 17 for the minimum Java version of the frameworks the client supports (`README.md`). They are upgraded when the build JDK moves to 21. The versions live in `neo4j-nams/pom.xml`. Error Prone needs the JDK access flags in `.mvn/jvm.config`.
+
+## Considered options
+
+- **Open Java Format**, rejected: its Maven plugin needs Java 21.
+- **google-java-format**, rejected: its current release needs Java 21, and its 2-space, 100-column style would change every line.
+- **Eclipse JDT formatter**, rejected: it keeps the authors' line breaks, and its configuration would need maintaining.
+- **SpotBugs**, rejected: on this code its findings were noise or conflicted with the design, and it cannot enforce `@Override`.
+- **A ratchet** that checks only changed lines instead of a one-time reformat, rejected: the tree would stay inconsistent and the check would depend on the diff base.
+- **A warnings-only tier**, rejected: warnings that do not fail the build accumulate.
+
+## Consequences
+
+- `.mvn/jvm.config` holds the `--add-exports` and `--add-opens` flags that Error Prone needs from `jdk.compiler`.
+- CI needs no workflow change: `java-tests` runs `mvn clean test` with `CI=true` on JDK 17, which checks formatting and runs the compiler gate, Checkstyle and the architecture rules.
+- Nullness annotations (JSpecify with NullAway) remain a possible separate decision.

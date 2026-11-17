@@ -48,3 +48,12 @@
   neither. A 401 or 403 from a call reads the same way instead of
   `Authentication failed: <status>`; `connect()` and the bridge transport keep
   their messages.
+
+## Bug fixes
+
+* `short_term$search_messages()` with a `threshold` works against NAMS on the
+  REST transport. NAMS takes no threshold and answers a search that sends one
+  with 400 `unknown field: threshold`. The REST transport no longer sends it,
+  and drops each result scored below the threshold instead; a result without
+  a score, such as a text match, is kept. The bridge transport still sends the
+  threshold.

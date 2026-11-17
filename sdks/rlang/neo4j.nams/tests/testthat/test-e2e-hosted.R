@@ -170,6 +170,17 @@ test_that("e2e: searchMessages returns array", {
   expect_true(is.list(results))
 })
 
+test_that("e2e: searchMessages takes a threshold", {
+  client <- new_e2e_client()
+  conv <- new_conv(client)
+  on.exit(cleanup(conv))
+  client$short_term$add_message(conv$id, "user",
+    "Marie Curie won the Nobel Prize in Physics in 1903.")
+  results <- client$short_term$search_messages("Nobel",
+    session_id = conv$id, threshold = 0.5)
+  expect_true(is.list(results))
+})
+
 test_that("e2e: role round-trip user", {
   client <- new_e2e_client()
   conv <- new_conv(client, "role-user"); on.exit(cleanup(conv))

@@ -185,6 +185,18 @@ rest_conversation_messages <- function(raw, params) {
   list(id = params$session_id, session_id = params$session_id, messages = rev(messages))
 }
 
+# Reads the search results and keeps those scored at or above the threshold
+# param. NAMS takes no threshold, and a result without a score, such as a text
+# match, is kept.
+rest_messages_at_or_above_threshold <- function(raw, params) {
+  threshold <- params$threshold
+  if (!is.null(threshold) && rest_is_object(raw) && is.list(raw[["messages"]])) {
+    scored_below <- function(m) is.list(m) && is.numeric(m[["score"]]) && m[["score"]] < threshold
+    raw[["messages"]] <- Filter(Negate(scored_below), raw[["messages"]])
+  }
+  rest_list_of("messages", rest_message)(raw, params)
+}
+
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result)
 }
@@ -209,9 +221,8 @@ rest_routes <- list(
     result = rest_list_of("conversations", rest_session)),
   search_messages = rest_route("POST", "/conversations/{id}/search",
     path_params = list(session_id = "id"),
-    # NAMS declares no threshold.
-    body = list(query = "query", limit = "limit", threshold = "threshold"),
-    result = rest_list_of("messages", rest_message)),
+    body = list(query = "query", limit = "limit"),
+    result = rest_messages_at_or_above_threshold),
   clear_session = rest_route("DELETE", "/conversations/{id}",
     path_params = list(session_id = "id")),
   delete_message = list(kind = "unsupported"),

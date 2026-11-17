@@ -131,20 +131,33 @@ jobs:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdks/go
     steps:
       - uses: actions/checkout@v4
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
           go-version: '1.22'
+          cache-dependency-path: sdks/go/go.sum
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt -l lists files that are not formatted"
+            echo "$unformatted"
+            exit 1
+          fi
       - name: Vet
-        run: |
-          cd sdks/go
-          go vet ./nams/
-      - name: Unit + integration tests (default tags)
-        run: |
-          cd sdks/go
-          go test -count=1 -v ./nams/
+        run: go vet ./...
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          working-directory: sdks/go
+      - name: Unit, integration and contract tests
+        run: go test -race -count=1 -v ./...
 
   # ---------------- C# ----------------
   csharp-tests:

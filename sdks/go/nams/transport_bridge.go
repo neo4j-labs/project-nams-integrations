@@ -19,23 +19,23 @@ type bridgeTransport struct {
 	httpClient *http.Client
 }
 
-func newBridgeTransport(cfg Config, timeout time.Duration) Transport {
+func newBridgeTransport(cfg config, timeout time.Duration) *bridgeTransport {
 	return &bridgeTransport{
-		endpoint:   strings.TrimRight(cfg.Endpoint, "/"),
-		apiKey:     cfg.APIKey,
-		headers:    cfg.Headers,
+		endpoint:   strings.TrimRight(cfg.endpoint, "/"),
+		apiKey:     cfg.apiKey,
+		headers:    cfg.headers,
 		httpClient: &http.Client{Timeout: timeout},
 	}
 }
 
 func (t *bridgeTransport) Connect(ctx context.Context) error {
-	var result map[string]interface{}
+	var result map[string]any
 	return t.Call(ctx, "setup", nil, &result)
 }
 
-func (t *bridgeTransport) Close(_ context.Context) error { return nil }
+func (*bridgeTransport) Close(context.Context) error { return nil }
 
-func (t *bridgeTransport) Call(ctx context.Context, method string, params map[string]interface{}, result interface{}) error {
+func (t *bridgeTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
 	body, err := json.Marshal(params)
 	if err != nil {
 		return &MemoryError{Message: "failed to marshal request", Cause: err}

@@ -9,14 +9,33 @@ arguments) keeps its keys.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Union
 
+
+@dataclass(frozen=True)
+class JsonText:
+    """A NAMS field that holds JSON as a string. A string param is sent as it
+    is, and any other value as its JSON text."""
+
+    name: str
+
+
 # Pairs of an SDK name and a NAMS name. A request sends each SDK param under
 # its NAMS name, and a result reads each NAMS field into its SDK name. A pair
 # ``(name, fields)`` maps an object, or each object of a list, by ``fields``.
-FieldMap = Mapping[str, Union[str, "tuple[str, FieldMap]"]]
+# A ``JsonText`` sends a param as its JSON text.
+FieldMap = Mapping[str, Union[str, JsonText, "tuple[str, FieldMap]"]]
+
+
+def _entry(to: Any) -> tuple[str, FieldMap | None]:
+    if isinstance(to, str):
+        return to, None
+    if isinstance(to, JsonText):
+        return to.name, None
+    return to
 
 
 def _each(value: Any, fields: FieldMap, map_one: Callable[[Any, FieldMap], Any]) -> Any:
@@ -31,10 +50,12 @@ def send(params: Mapping[str, Any], fields: FieldMap) -> dict[str, Any]:
     """The NAMS fields for ``params``; an absent or None param is left out."""
     out: dict[str, Any] = {}
     for sdk, to in fields.items():
-        nams, nested = (to, None) if isinstance(to, str) else to
+        nams, nested = _entry(to)
         value = params.get(sdk)
         if value is None:
             continue
+        if isinstance(to, JsonText) and not isinstance(value, str):
+            value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         out[nams] = _each(value, nested, send) if nested else value
     return out
 
@@ -45,7 +66,7 @@ def read(raw: Any, fields: FieldMap) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return out
     for sdk, to in fields.items():
-        nams, nested = (to, None) if isinstance(to, str) else to
+        nams, nested = _entry(to)
         if nams not in raw:
             continue
         value = raw[nams]
@@ -209,6 +230,24 @@ def _conversation_messages(raw: Any, params: Mapping[str, Any]) -> dict[str, Any
     }
 
 
+def _messages_at_or_above_threshold(raw: Any, params: Mapping[str, Any]) -> list[Any]:
+    """The search results scored at or above the threshold param.
+
+    NAMS takes no threshold, and a result without a score, such as a text
+    match, is kept.
+    """
+    threshold = params.get("threshold")
+    items = raw.get("messages") if isinstance(raw, dict) else None
+    if threshold is not None and isinstance(items, list):
+        items = [m for m in items if not _scored_below(m, threshold)]
+    return list_of("messages", MESSAGE)({"messages": items}, params)
+
+
+def _scored_below(message: Any, threshold: float) -> bool:
+    score = message.get("score") if isinstance(message, dict) else None
+    return isinstance(score, (int, float)) and score < threshold
+
+
 ROUTES: dict[str, Route] = {
     "setup": NOOP,
     "teardown": NOOP,
@@ -239,9 +278,8 @@ ROUTES: dict[str, Route] = {
         "POST",
         "/conversations/{id}/search",
         path_params={"session_id": "id"},
-        # NAMS declares no threshold.
-        body={"query": "query", "limit": "limit", "threshold": "threshold"},
-        result=list_of("messages", MESSAGE),
+        body={"query": "query", "limit": "limit"},
+        result=_messages_at_or_above_threshold,
     ),
     "clear_session": Route(
         "DELETE", "/conversations/{id}", path_params={"session_id": "id"}
@@ -279,12 +317,11 @@ ROUTES: dict[str, Route] = {
     "record_tool_call": Route(
         "POST",
         "/reasoning/tool-calls",
-        # NAMS declares no arguments or result; it requires input.
         body={
             "step_id": "stepId",
             "tool_name": "toolName",
-            "arguments": "arguments",
-            "result": "result",
+            "arguments": JsonText("input"),
+            "result": JsonText("output"),
             "status": "status",
             "duration_ms": "durationMs",
             "error": "error",
@@ -471,12 +508,7 @@ ROUTES: dict[str, Route] = {
     "refresh_access_token": Route(
         "POST",
         "/auth/refresh",
-        # NAMS reads refresh_token and answers with token.
-        body={"refresh_token": "refreshToken"},
-        result={
-            "access_token": "accessToken",
-            "refresh_token": "refresh_token",
-            "expires_in": "expiresIn",
-        },
+        body={"refresh_token": "refresh_token"},
+        result={"access_token": "token", "refresh_token": "refresh_token"},
     ),
 }

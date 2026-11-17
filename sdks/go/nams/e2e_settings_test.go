@@ -1,38 +1,42 @@
 package nams_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 const e2eTestDevEndpoint = "https://nams.development.example.test/v1"
 
-func envOf(values map[string]string) func(string) string {
-	return func(name string) string { return values[name] }
-}
-
-func TestReadE2ESettingsFromEnvironment(t *testing.T) {
-	got, skip := readE2ESettings(envOf(map[string]string{
-		"MEMORY_ENDPOINT": " " + e2eTestDevEndpoint + " ",
-		"MEMORY_API_KEY":  " key ",
-	}))
-	want := e2eSettings{Endpoint: e2eTestDevEndpoint, APIKey: "key"}
-	if skip != "" || got != want {
-		t.Fatalf("got %+v, skip %q; want %+v", got, skip, want)
-	}
-}
-
-func TestReadE2ESettingsSkipReasons(t *testing.T) {
-	for _, tc := range []struct {
-		name string
+func TestReadE2ESettings(t *testing.T) {
+	cases := map[string]struct {
 		env  map[string]string
-		want string
+		want e2eSettings
+		skip string
 	}{
-		{"no endpoint, so no production fallback", map[string]string{"MEMORY_API_KEY": "key"}, "MEMORY_ENDPOINT is not set"},
-		{"blank key", map[string]string{"MEMORY_ENDPOINT": e2eTestDevEndpoint, "MEMORY_API_KEY": " "}, "MEMORY_API_KEY is not set"},
-		{"neither", map[string]string{}, "MEMORY_API_KEY and MEMORY_ENDPOINT are not set"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, skip := readE2ESettings(envOf(tc.env)); skip != tc.want {
-				t.Errorf("skip = %q, want %q", skip, tc.want)
-			}
+		"both set, trimmed": {
+			env:  map[string]string{"MEMORY_ENDPOINT": " " + e2eTestDevEndpoint + " ", "MEMORY_API_KEY": " key "},
+			want: e2eSettings{Endpoint: e2eTestDevEndpoint, APIKey: "key"},
+		},
+		"no endpoint, so no production fallback": {
+			env:  map[string]string{"MEMORY_API_KEY": "key"},
+			skip: "MEMORY_ENDPOINT is not set",
+		},
+		"blank key": {
+			env:  map[string]string{"MEMORY_ENDPOINT": e2eTestDevEndpoint, "MEMORY_API_KEY": " "},
+			skip: "MEMORY_API_KEY is not set",
+		},
+		"neither": {
+			env:  map[string]string{},
+			skip: "MEMORY_API_KEY and MEMORY_ENDPOINT are not set",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, skip := readE2ESettings(func(name string) string { return tc.env[name] })
+
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.skip, skip)
 		})
 	}
 }

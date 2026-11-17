@@ -5,6 +5,7 @@ package nams
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,7 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
+	"github.com/stretchr/testify/require"
 )
 
 var contractDir = filepath.Join("..", "..", "..", "contract")
@@ -35,7 +37,7 @@ type capturedRequest struct {
 	Path    string
 	Query   map[string]string
 	Headers map[string]string
-	Body    interface{}
+	Body    any
 }
 
 type contractFixture struct {
@@ -50,36 +52,29 @@ type contractTemplate struct {
 }
 
 type contract struct {
-	raw       map[string]interface{}
+	raw       map[string]any
 	doc       *openapi3.T
 	templates []contractTemplate
 }
 
-var (
-	pinnedOnce sync.Once
-	pinned     *contract
-	pinnedErr  error
-)
+var pinnedContract = sync.OnceValues(func() (*contract, error) {
+	data, err := os.ReadFile(filepath.Join(contractDir, "nams-openapi.json"))
+	if err != nil {
+		return nil, err
+	}
+	return newContract(data)
+})
 
 // loadContract returns the pinned spec, loaded once per test binary.
 func loadContract(t *testing.T) *contract {
 	t.Helper()
-	pinnedOnce.Do(func() {
-		data, err := os.ReadFile(filepath.Join(contractDir, "nams-openapi.json"))
-		if err != nil {
-			pinnedErr = err
-			return
-		}
-		pinned, pinnedErr = newContract(data)
-	})
-	if pinnedErr != nil {
-		t.Fatalf("load the pinned spec: %v", pinnedErr)
-	}
-	return pinned
+	c, err := pinnedContract()
+	require.NoError(t, err, "load the pinned spec")
+	return c
 }
 
 func newContract(data []byte) (*contract, error) {
-	var raw map[string]interface{}
+	var raw map[string]any
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
@@ -91,19 +86,19 @@ func newContract(data []byte) (*contract, error) {
 	if err != nil {
 		return nil, err
 	}
-	paths := make([]string, 0)
-	for p := range raw["paths"].(map[string]interface{}) {
+	specPaths, ok := raw["paths"].(map[string]any)
+	if !ok {
+		return nil, errors.New("the spec has no paths object")
+	}
+	paths := make([]string, 0, len(specPaths))
+	for p := range specPaths {
 		paths = append(paths, p)
 	}
 	// A literal segment wins over a parameter: /v1/entities/graph over /v1/entities/{id}.
-	sort.Slice(paths, func(i, j int) bool {
-		ci, cj := strings.Count(paths[i], "{"), strings.Count(paths[j], "{")
-		if ci != cj {
-			return ci < cj
-		}
-		return paths[i] < paths[j]
+	slices.SortFunc(paths, func(a, b string) int {
+		return cmp.Or(cmp.Compare(strings.Count(a, "{"), strings.Count(b, "{")), cmp.Compare(a, b))
 	})
-	c := &contract{raw: raw, doc: doc}
+	c := &contract{raw: raw, doc: doc, templates: make([]contractTemplate, 0, len(paths))}
 	for _, p := range paths {
 		c.templates = append(c.templates, contractTemplate{path: p, pattern: templatePattern(p)})
 	}
@@ -127,14 +122,14 @@ func templatePattern(template string) *regexp.Regexp {
 // closeObjectSchemas makes each object schema that lists properties, and sets
 // no additionalProperties, closed: NAMS decodes request bodies strictly, and
 // the spec cannot say so.
-func closeObjectSchemas(spec map[string]interface{}) map[string]interface{} {
-	var closeSchema func(interface{})
-	closeSchema = func(node interface{}) {
-		s, ok := node.(map[string]interface{})
+func closeObjectSchemas(spec map[string]any) map[string]any {
+	var closeSchema func(any)
+	closeSchema = func(node any) {
+		s, ok := node.(map[string]any)
 		if !ok {
 			return
 		}
-		if props, ok := s["properties"].(map[string]interface{}); ok {
+		if props, ok := s["properties"].(map[string]any); ok {
 			if _, set := s["additionalProperties"]; !set {
 				s["additionalProperties"] = false
 			}
@@ -142,47 +137,63 @@ func closeObjectSchemas(spec map[string]interface{}) map[string]interface{} {
 				closeSchema(child)
 			}
 		}
-		if additional, ok := s["additionalProperties"].(map[string]interface{}); ok {
+		if additional, ok := s["additionalProperties"].(map[string]any); ok {
 			closeSchema(additional)
 		}
 		closeSchema(s["items"])
 		for _, key := range []string{"allOf", "oneOf", "anyOf"} {
-			if parts, ok := s[key].([]interface{}); ok {
+			if parts, ok := s[key].([]any); ok {
 				for _, part := range parts {
 					closeSchema(part)
 				}
 			}
 		}
 	}
-	if components, ok := spec["components"].(map[string]interface{}); ok {
-		if schemas, ok := components["schemas"].(map[string]interface{}); ok {
+	if components, ok := spec["components"].(map[string]any); ok {
+		if schemas, ok := components["schemas"].(map[string]any); ok {
 			for _, schema := range schemas {
 				closeSchema(schema)
 			}
 		}
 	}
-	for _, item := range spec["paths"].(map[string]interface{}) {
+	// A spec without a paths object has none to close, and newContract rejects it.
+	paths, _ := spec["paths"].(map[string]any)
+	for _, entry := range paths {
+		item, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
 		for _, method := range httpMethods {
-			op, ok := item.(map[string]interface{})[method].(map[string]interface{})
+			op, ok := item[method].(map[string]any)
 			if !ok {
 				continue
 			}
-			if params, ok := op["parameters"].([]interface{}); ok {
+			if params, ok := op["parameters"].([]any); ok {
 				for _, p := range params {
-					closeSchema(p.(map[string]interface{})["schema"])
+					if param, ok := p.(map[string]any); ok {
+						closeSchema(param["schema"])
+					}
 				}
 			}
-			bodies := []interface{}{op["requestBody"]}
-			if responses, ok := op["responses"].(map[string]interface{}); ok {
+			bodies := []any{op["requestBody"]}
+			if responses, ok := op["responses"].(map[string]any); ok {
 				for _, r := range responses {
 					bodies = append(bodies, r)
 				}
 			}
 			for _, body := range bodies {
-				b, _ := body.(map[string]interface{})
-				content, _ := b["content"].(map[string]interface{})
-				for _, media := range content {
-					closeSchema(media.(map[string]interface{})["schema"])
+				b, ok := body.(map[string]any)
+				if !ok {
+					continue
+				}
+				content, ok := b["content"].(map[string]any)
+				if !ok {
+					continue
+				}
+				for _, entry := range content {
+					if media, ok := entry.(map[string]any); ok {
+						closeSchema(media["schema"])
+					}
 				}
 			}
 		}
@@ -214,9 +225,15 @@ func (c *contract) match(method, path string) (string, map[string]string) {
 		segments := strings.Split(tpl.path, "/")
 		for i, seg := range segments {
 			for _, n := range names {
-				if seg == "{"+n[1]+"}" {
-					params[n[1]], _ = url.PathUnescape(values[i])
+				if seg != "{"+n[1]+"}" {
+					continue
 				}
+				value, err := url.PathUnescape(values[i])
+				if err != nil {
+					// A value that does not unescape is checked as it was sent.
+					value = values[i]
+				}
+				params[n[1]] = value
 			}
 		}
 		return tpl.path, params
@@ -252,7 +269,7 @@ func (c *contract) validateRequest(req capturedRequest) []string {
 		errs = append(errs, route.Method+" "+template+" declares no request body")
 	}
 
-	httpReq, err := c.httpRequest(req)
+	httpReq, err := httpRequest(req)
 	if err != nil {
 		return append(errs, err.Error())
 	}
@@ -277,7 +294,7 @@ func (c *contract) validateRequest(req capturedRequest) []string {
 	return errs
 }
 
-func (c *contract) httpRequest(req capturedRequest) (*http.Request, error) {
+func httpRequest(req capturedRequest) (*http.Request, error) {
 	u := url.URL{Scheme: "https", Host: "memory.neo4jlabs.com", Path: req.Path}
 	q := url.Values{}
 	for k, v := range req.Query {
@@ -323,7 +340,10 @@ func (c *contract) validateResponse(operation string, status int, body []byte) [
 		}
 		return []string{fmt.Sprintf("%s %d declares no body", operation, status)}
 	}
-	httpReq, _ := http.NewRequest(method, "https://memory.neo4jlabs.com"+template, http.NoBody)
+	httpReq, err := http.NewRequest(method, "https://memory.neo4jlabs.com"+template, http.NoBody)
+	if err != nil {
+		return []string{err.Error()}
+	}
 	input := &openapi3filter.ResponseValidationInput{
 		RequestValidationInput: &openapi3filter.RequestValidationInput{Request: httpReq, Route: route},
 		Status:                 status,
@@ -340,7 +360,7 @@ func (c *contract) validateResponse(operation string, status int, body []byte) [
 func flatten(err error) []string {
 	var multi openapi3.MultiError
 	if errors.As(err, &multi) {
-		var out []string
+		out := make([]string, 0, len(multi))
 		for _, e := range multi {
 			out = append(out, flatten(e)...)
 		}
@@ -358,9 +378,7 @@ func fixtureName(operation string) string {
 func loadFixture(t *testing.T, operation string) contractFixture {
 	t.Helper()
 	f, err := readFixture(operation)
-	if err != nil {
-		t.Fatalf("fixture for %s: %v", operation, err)
-	}
+	require.NoErrorf(t, err, "fixture for %s", operation)
 	return f
 }
 
@@ -380,13 +398,9 @@ func readFixture(operation string) (contractFixture, error) {
 func contractCoverage(t *testing.T, language string) map[string]string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(contractDir, "coverage.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	var manifest map[string]map[string]string
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(data, &manifest))
 	byMethod := map[string][]string{}
 	for operation, entry := range manifest {
 		if m, ok := entry[language]; ok && m != "pending" {
@@ -425,8 +439,13 @@ func startContractStub(t testing.TB, c *contract) *contractStub {
 		for k, v := range r.Header {
 			captured.Headers[k] = v[0]
 		}
-		if data, _ := io.ReadAll(r.Body); len(data) > 0 {
-			var body interface{}
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if len(data) > 0 {
+			var body any
 			if err := json.Unmarshal(data, &body); err != nil {
 				body = string(data)
 			}
@@ -438,10 +457,7 @@ func startContractStub(t testing.TB, c *contract) *contractStub {
 
 		f, err := readFixture(c.operationOf(captured))
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"error":"no fixture"}`))
-			return
+			f = contractFixture{Status: http.StatusNotFound, Body: json.RawMessage(`{"error":"no fixture"}`)}
 		}
 		if string(f.Body) == "null" {
 			w.WriteHeader(f.Status)
@@ -449,6 +465,7 @@ func startContractStub(t testing.TB, c *contract) *contractStub {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(f.Status)
+		// A failed write reaches the client as an error, which the test sees.
 		_, _ = w.Write(f.Body)
 	}))
 	t.Cleanup(stub.Close)
@@ -458,5 +475,5 @@ func startContractStub(t testing.TB, c *contract) *contractStub {
 func (s *contractStub) captured() []capturedRequest {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]capturedRequest(nil), s.requests...)
+	return slices.Clone(s.requests)
 }

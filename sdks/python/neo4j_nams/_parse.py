@@ -329,7 +329,7 @@ def parse_token_pair(d: dict[str, Any]) -> AccessTokenPair:
     return AccessTokenPair(
         access_token=d["access_token"],
         refresh_token=d["refresh_token"],
-        expires_in=int(d.get("expires_in") or 0),
+        expires_in=d.get("expires_in"),
     )
 
 

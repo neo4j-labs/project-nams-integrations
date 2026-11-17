@@ -165,7 +165,7 @@ class PinnedContractTest {
             })),
             Map.entry(
                     "shortTerm().searchMessages (POST /v1/conversations/{id}/search)",
-                    Case.of(c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, null)), r -> {
+                    Case.of(c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, 0.5)), r -> {
                         List<Message> messages = listOf(r, Message.class);
                         assertThat(messages.get(0).id()).isEqualTo(MSG1);
                         assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
@@ -384,17 +384,22 @@ class PinnedContractTest {
             Map.entry(
                     "reasoning().recordToolCall",
                     Case.of(
-                            c -> c.reasoning()
-                                    .recordToolCall(
-                                            STEP,
-                                            NewToolCall.builder("search_hotels", "{\"city\":\"Zermatt\"}")
-                                                    .output("{\"count\":3}")
-                                                    .duration(Duration.ofMillis(120))
-                                                    .build()),
-                            r -> {
-                                ToolCall t = as(r, ToolCall.class);
-                                assertThat(List.of(t.id(), t.toolName())).containsExactly(TOOL, "search_hotels");
-                            })),
+                                    c -> c.reasoning()
+                                            .recordToolCall(
+                                                    STEP,
+                                                    NewToolCall.builder("search_hotels", "{\"city\":\"Zermatt\"}")
+                                                            .output("{\"count\":3}")
+                                                            .duration(Duration.ofMillis(120))
+                                                            .build()),
+                                    r -> {
+                                        ToolCall t = as(r, ToolCall.class);
+                                        assertThat(List.of(t.id(), t.toolName()))
+                                                .containsExactly(TOOL, "search_hotels");
+                                    })
+                            .sent(body -> assertThat(List.of(
+                                            body.path("input").asText(),
+                                            body.path("output").asText()))
+                                    .containsExactly("{\"city\":\"Zermatt\"}", "{\"count\":3}"))),
             Map.entry("reasoning().listSteps", Case.of(c -> c.reasoning().listSteps(CONV), r -> {
                 List<AgentStep> steps = listOf(r, AgentStep.class);
                 assertThat(List.of(steps.get(0).id(), steps.get(0).reasoning()))

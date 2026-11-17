@@ -1,95 +1,77 @@
 package nams
 
-import "time"
+import (
+	"maps"
+	"time"
+)
 
-// Config holds the configuration for a memory Client.
-type Config struct {
-	// Endpoint is the base URL — bridge endpoint or `https://.../v1` for REST.
-	Endpoint string
-
-	// APIKey for Bearer authentication.
-	APIKey string
-
-	// TokenProvider returns a fresh access token. Overrides APIKey when set.
-	TokenProvider TokenProvider
-
-	// TransportMode picks between bridge / rest. Default is auto.
-	TransportMode TransportMode
-
-	// Headers added to every outgoing request.
-	Headers map[string]string
-
-	// Timeout for HTTP requests. Default: 30s.
-	Timeout time.Duration
-
-	// MaxRetries bounds how many times the REST transport sends a request
-	// again after NAMS refuses it before acting (with Retry-After), or after a
-	// GET, PUT or DELETE times out or loses its connection. Default: 2. Zero
-	// turns retry off.
-	MaxRetries int
-
-	// MaxRetryWait is the longest Retry-After the REST transport waits for
-	// before sending again. A refusal asking for longer fails at once, with
-	// its RetryAfter set. Default: 120s.
-	MaxRetryWait time.Duration
-
-	// Namespace for multi-agent shared entity namespacing.
-	Namespace string
-
-	// CustomTransport overrides the auto-selected transport entirely.
-	CustomTransport Transport
+// config holds what the options set for a Client.
+type config struct {
+	endpoint        string
+	apiKey          string
+	tokenProvider   TokenProvider
+	transportMode   TransportMode
+	headers         map[string]string
+	timeout         time.Duration
+	maxRetries      int
+	maxRetryWait    time.Duration
+	customTransport Transport
 }
 
 // Option configures a Client.
-type Option func(*Config)
+type Option func(*config)
 
-// WithEndpoint sets the HTTP endpoint URL.
+// WithEndpoint sets the base URL: a bridge endpoint, or `https://.../v1` for
+// REST.
 func WithEndpoint(u string) Option {
-	return func(c *Config) { c.Endpoint = u }
+	return func(c *config) { c.endpoint = u }
 }
 
-// WithAPIKey sets the authentication API key.
+// WithAPIKey sets the key sent as a Bearer token.
 func WithAPIKey(key string) Option {
-	return func(c *Config) { c.APIKey = key }
+	return func(c *config) { c.apiKey = key }
 }
 
-// WithTokenProvider supplies a callback that returns a fresh access token.
-// Useful when running OAuth refresh-token flows.
+// WithTokenProvider supplies a callback that returns a fresh access token for
+// each request, for OAuth refresh-token flows. It overrides WithAPIKey.
 func WithTokenProvider(p TokenProvider) Option {
-	return func(c *Config) { c.TokenProvider = p }
+	return func(c *config) { c.tokenProvider = p }
 }
 
-// WithTimeout sets the HTTP request timeout.
+// WithTimeout sets the HTTP request timeout. The default is 30s.
 func WithTimeout(d time.Duration) Option {
-	return func(c *Config) { c.Timeout = d }
+	return func(c *config) { c.timeout = d }
 }
 
-// WithMaxRetries sets Config.MaxRetries; 0 turns retry off.
+// WithMaxRetries bounds how many times the REST transport sends a request
+// again after NAMS refuses it before acting (with Retry-After), or after a
+// GET, PUT or DELETE times out or loses its connection. The default is 2, and
+// 0 turns retry off.
 func WithMaxRetries(n int) Option {
-	return func(c *Config) { c.MaxRetries = n }
+	return func(c *config) { c.maxRetries = n }
 }
 
-// WithMaxRetryWait sets Config.MaxRetryWait.
+// WithMaxRetryWait sets the longest Retry-After the REST transport waits for
+// before sending again. A refusal asking for longer fails at once, with its
+// RetryAfter set. The default is 120s.
 func WithMaxRetryWait(d time.Duration) Option {
-	return func(c *Config) { c.MaxRetryWait = d }
+	return func(c *config) { c.maxRetryWait = d }
 }
 
-// WithNamespace sets the shared entity namespace.
-func WithNamespace(ns string) Option {
-	return func(c *Config) { c.Namespace = ns }
-}
-
-// WithTransportMode forces a specific transport.
+// WithTransportMode picks the transport. The default, TransportAuto, picks it
+// from the endpoint.
 func WithTransportMode(m TransportMode) Option {
-	return func(c *Config) { c.TransportMode = m }
+	return func(c *config) { c.transportMode = m }
 }
 
-// WithHeaders adds custom HTTP headers.
+// WithHeaders adds headers to every outgoing request. The client keeps a copy
+// of h.
 func WithHeaders(h map[string]string) Option {
-	return func(c *Config) { c.Headers = h }
+	h = maps.Clone(h)
+	return func(c *config) { c.headers = h }
 }
 
-// WithTransport supplies a custom Transport implementation.
+// WithTransport supplies a Transport that replaces the one the endpoint picks.
 func WithTransport(t Transport) Option {
-	return func(c *Config) { c.CustomTransport = t }
+	return func(c *config) { c.customTransport = t }
 }

@@ -115,13 +115,12 @@ SESSION: FieldMap = {
     "updated_at": "updatedAt",
 }
 
-# NAMS sends no window; it names the source messages in ``sourceMsgIds``.
+# NAMS sends no window; it names the source messages instead.
 OBSERVATION: FieldMap = {
     "id": "id",
     "conversation_id": "conversationId",
     "content": "content",
-    "window_start": "windowStart",
-    "window_end": "windowEnd",
+    "source_msg_ids": "sourceMsgIds",
     "created_at": "createdAt",
 }
 
@@ -129,13 +128,15 @@ REFLECTION: FieldMap = {
     "id": "id",
     "conversation_id": "conversationId",
     "content": "content",
+    "source_obs_ids": "sourceObsIds",
+    "superseded_by_id": "supersededById",
     "created_at": "createdAt",
 }
 
-# NAMS names the relationship type ``relationshipType``.
 RELATIONSHIP_REF: FieldMap = {
     "id": "id",
-    "type": "type",
+    "type": "relationshipType",
+    "direction": "direction",
     "target_id": "targetId",
     "target_name": "targetName",
 }
@@ -152,20 +153,18 @@ ENTITY: FieldMap = {
     "relationships": ("relationships", RELATIONSHIP_REF),
 }
 
-# NAMS names the mention time ``createdAt``.
 MENTION: FieldMap = {
     "conversation_id": "conversationId",
     "message_id": "messageId",
     "content": "content",
-    "timestamp": "timestamp",
+    "timestamp": "createdAt",
 }
 
 GRAPH_EDGE: FieldMap = {
     "id": "id",
-    "source_id": "sourceId",
-    "target_id": "targetId",
+    "source": "sourceId",
+    "target": "targetId",
     "type": "type",
-    "predicate": "predicate",
 }
 
 STEP: FieldMap = {

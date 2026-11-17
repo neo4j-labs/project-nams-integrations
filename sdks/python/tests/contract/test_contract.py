@@ -171,7 +171,7 @@ CASES: dict[str, Case] = {
         call=lambda c: c.short_term.delete_conversation(CONV)
     ),
     "short_term.get_context": Case(
-        call=lambda c: c.short_term.get_context(CONV), maps=_maps_context, gap="B7"
+        call=lambda c: c.short_term.get_context(CONV), maps=_maps_context
     ),
     "short_term.bulk_add_messages": Case(
         call=lambda c: c.short_term.bulk_add_messages(
@@ -193,7 +193,6 @@ CASES: dict[str, Case] = {
         maps=lambda obs: _has(
             obs[0], id=OBS, conversation_id=CONV, source_msg_ids=[MSG1, MSG2]
         ),
-        gap="B7",
     ),
     "short_term.get_reflections": Case(
         call=lambda c: c.short_term.get_reflections(CONV),
@@ -204,7 +203,6 @@ CASES: dict[str, Case] = {
             source_obs_ids=[OBS],
             superseded_by_id=REFL0,
         ),
-        gap="B7",
     ),
     # Long-term memory
     "long_term.add_entity": Case(
@@ -229,7 +227,7 @@ CASES: dict[str, Case] = {
         ),
     ),
     "long_term.get_entity": Case(
-        call=lambda c: c.long_term.get_entity(ENT1), maps=_maps_entity, gap="B7"
+        call=lambda c: c.long_term.get_entity(ENT1), maps=_maps_entity
     ),
     "long_term.update_entity": Case(
         call=lambda c: c.long_term.update_entity(
@@ -250,7 +248,6 @@ CASES: dict[str, Case] = {
     "long_term.get_entity_history": Case(
         call=lambda c: c.long_term.get_entity_history(ENT1),
         maps=_maps_history,
-        gap="B7",
     ),
     "long_term.merge_entities": Case(
         call=lambda c: c.long_term.merge_entities(ENT2, ENT1),

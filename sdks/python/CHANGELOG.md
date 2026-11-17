@@ -43,9 +43,24 @@ follows [Semantic Versioning](https://semver.org).
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   task stops a request and the wait before a retry.
 
+- **Where an observation or a reflection comes from, and a relationship's
+  direction, on REST.** `Observation.source_msg_ids` names the messages an
+  observation was made from, `Reflection.source_obs_ids` the observations a
+  reflection was made from, and `Reflection.superseded_by_id` the reflection
+  that replaced it. `EntityRelationshipRef.direction` is `"out"` or `"in"`.
+  The hosted service sends no window, so `Observation.window_start` and
+  `window_end` stay `None` on REST.
+
 ### Changed
 
 - **A REST failure's message gives the service's code and text.** It reads
   `<method> failed: HTTP <status>: <code>: <text>`, leaving out the code and
   text when the body has neither, a 401 or 403 included. `connect()` and the
   bridge transport keep their messages.
+
+### Fixed
+
+- **REST: response fields are read under the names that NAMS sends.**
+  `get_entity` relationships had an empty `type`, now read from
+  `relationshipType`, and `get_entity_history` mentions an empty `timestamp`,
+  now read from `createdAt`.

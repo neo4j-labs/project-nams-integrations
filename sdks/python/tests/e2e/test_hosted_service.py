@@ -308,6 +308,15 @@ class TestMessageBasics:
         results = await client.short_term.search_messages("Nobel", session_id=conv.id, limit=5)
         assert isinstance(results, list)
 
+    async def test_search_messages_takes_a_threshold(self, client: MemoryClient, conv):
+        await client.short_term.add_message(
+            conv.id, "user", "Marie Curie won the Nobel Prize in Physics in 1903."
+        )
+        results = await client.short_term.search_messages(
+            "Nobel", session_id=conv.id, threshold=0.5
+        )
+        assert isinstance(results, list)
+
 
 class TestMessageRoles:
     @pytest.mark.parametrize("role", ["user", "assistant", "system"])

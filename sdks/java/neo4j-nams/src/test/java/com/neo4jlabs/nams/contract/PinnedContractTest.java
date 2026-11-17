@@ -152,7 +152,7 @@ class PinnedContractTest {
                         assertThat(h.messages().get(0).metadata()).isEqualTo(RETURNED_METADATA);
                     })),
             Map.entry("shortTerm().searchMessages (POST /v1/conversations/{id}/search)", Case.of(
-                    c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, null)),
+                    c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, 0.5)),
                     r -> {
                         List<Message> messages = as(r);
                         assertThat(messages.get(0).id()).isEqualTo(MSG1);

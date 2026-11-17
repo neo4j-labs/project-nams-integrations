@@ -230,6 +230,24 @@ def _conversation_messages(raw: Any, params: Mapping[str, Any]) -> dict[str, Any
     }
 
 
+def _messages_at_or_above_threshold(raw: Any, params: Mapping[str, Any]) -> list[Any]:
+    """The search results scored at or above the threshold param.
+
+    NAMS takes no threshold, and a result without a score, such as a text
+    match, is kept.
+    """
+    threshold = params.get("threshold")
+    items = raw.get("messages") if isinstance(raw, dict) else None
+    if threshold is not None and isinstance(items, list):
+        items = [m for m in items if not _scored_below(m, threshold)]
+    return list_of("messages", MESSAGE)({"messages": items}, params)
+
+
+def _scored_below(message: Any, threshold: float) -> bool:
+    score = message.get("score") if isinstance(message, dict) else None
+    return isinstance(score, (int, float)) and score < threshold
+
+
 ROUTES: dict[str, Route] = {
     "setup": NOOP,
     "teardown": NOOP,
@@ -260,9 +278,8 @@ ROUTES: dict[str, Route] = {
         "POST",
         "/conversations/{id}/search",
         path_params={"session_id": "id"},
-        # NAMS declares no threshold.
-        body={"query": "query", "limit": "limit", "threshold": "threshold"},
-        result=list_of("messages", MESSAGE),
+        body={"query": "query", "limit": "limit"},
+        result=_messages_at_or_above_threshold,
     ),
     "clear_session": Route(
         "DELETE", "/conversations/{id}", path_params={"session_id": "id"}

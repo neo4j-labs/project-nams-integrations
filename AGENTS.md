@@ -11,6 +11,12 @@ you change that template or SDK.
 - No future work in a comment: no "a later refactor could ...", no TODO for something nobody has committed to.
 - No editorialising a decision you just made ("this exposure is accepted"). State the constraint, not the deliberation.
 
+## Commits
+
+- **Install the repository's pre-commit hooks in your clone before you
+  commit.** A commit that a hook blocks is fixed as the hook says and made
+  again; never bypass a hook with `--no-verify`.
+
 ## Terraform templates
 
 - **Every directory under `terraform/` is a root module for one cloud**, and

@@ -37,7 +37,7 @@ cases <- list(
       expect_equal(conv$messages[[1]]$metadata, RETURNED_METADATA)
     }),
   "short_term$search_messages" = contract_case(
-    function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L),
+    function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L, threshold = 0.5),
     maps = function(messages) {
       expect_equal(messages[[1]]$id, MSG1)
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)

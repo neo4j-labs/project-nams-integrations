@@ -134,7 +134,9 @@ CASES: dict[str, Case] = {
         maps=_maps_get_conversation,
     ),
     "short_term.search_messages": Case(
-        call=lambda c: c.short_term.search_messages("hotels", session_id=CONV, limit=5),
+        call=lambda c: c.short_term.search_messages(
+            "hotels", session_id=CONV, limit=5, threshold=0.5
+        ),
         maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
     ),
     "short_term.create_conversation": Case(

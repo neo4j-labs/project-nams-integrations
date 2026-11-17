@@ -1,60 +1,36 @@
 # Python SDK
 
-PyPI `neo4j-nams`, imported as `neo4j_nams`: `from neo4j_nams import
-MemoryClient`. The client is async, built on `httpx`. Paths below are from
-`sdks/python`. The rules for every SDK are in the root
-[`AGENTS.md`](../../AGENTS.md).
+The rules for every SDK are in the root [`AGENTS.md`](../../AGENTS.md).
 
-- **Add or change a REST method:** read [Adding a method](ADDING_A_METHOD.md):
-  the route table and the steps, with an example.
+PyPI `neo4j-nams`, imported as `neo4j_nams`. The client is async, on `httpx`.
 
-## Commands
+CI: `python-tests` in Client Tests, `python-conformance` in TCK Tests, and
+`python` in E2E.
 
-From `sdks/python`, after `uv sync --extra dev`:
+## Public API
 
-| Check | Command |
-|---|---|
-| Unit, integration and contract tests | `uv run pytest -m unit`, `uv run pytest -m integration`, `uv run pytest -m contract` |
-| E2E | `uv run pytest -m e2e -rs` |
-| Lint | `uv run ruff check <files you changed>` |
-| Build | `uv build` |
+- **`MemoryClient` holds the namespaces** (`short_term`, `long_term`,
+  `reasoning`, `query`, `auth`). Methods are snake_case coroutines.
+- **Required arguments are positional; optional ones are keyword-only**, with
+  a default.
+- **An absent value is `None`.**
+- **A public name is exported from the package and listed in `__all__`.**
+- **Errors are classes under the SDK's `MemoryError`**, whose name, like
+  `ConnectionError`'s, shadows a builtin; the package exports the latter as
+  `MemoryConnectionError`. The 400, 409, 422, 424, 429 and 503 kinds subclass
+  `TransportError` (`status_code`, `body`, `code`, `retry_after`);
+  `ForbiddenError` subclasses `AuthenticationError` (`status_code`, `body`).
+  Any other status, 404 included, is a plain `TransportError`, not
+  `NotFoundError`. `ValidationError` is the SDK's own check, before
+  any request.
+- **The client options are `max_retries` and `max_retry_wait` (seconds).**
+  Cancelling the task stops a request and the wait before a retry.
 
-CI selects tests by marker. A test file sets `pytestmark`, or marks each test,
-with `unit`, `integration`, `contract` or `e2e`; an unmarked test does not run
-in CI. CI runs no linter: lint only the files that you change, and do not
-reformat code that you do not change.
+## Tests
 
-## Files
+- **CI selects tests by marker.** A test file sets `pytestmark`, or marks each
+  test, with `unit`, `integration`, `contract` or `e2e`; an unmarked test runs
+  in no CI job.
+- **CI runs no linter.** Check only the files that you change with Ruff.
 
-- `neo4j_nams/client.py`: `MemoryClient` and its namespaces `short_term`,
-  `long_term`, `reasoning`, `query` and `auth` (`_ShortTerm`, `_LongTerm`, …).
-  It uses the REST transport when the endpoint has a `/v1` segment.
-- `neo4j_nams/_routes.py`: the route table, `ROUTES`, keyed by bridge method
-  name. `neo4j_nams/transport.py`: `RestTransport`, with its errors and
-  retry, and `BridgeTransport`.
-- `neo4j_nams/types.py`: the result dataclasses; `neo4j_nams/_parse.py` turns
-  a route's result into them.
-- `neo4j_nams/errors.py`: the error types. `neo4j_nams/__init__.py` exports
-  the public names in `__all__`.
-- `neo4j_nams/integrations/`: LangGraph and Pydantic AI.
-- `conformance/server.py`: the conformance server.
-- `tests/contract/test_contract.py`: one case per mapped method;
-  `tests/contract/harness.py` validates against the pinned spec with
-  `openapi-core`.
-- `README.md`: Python keeps no changelog file, so a changelog entry is a note
-  of the behaviour change here.
-
-## Errors
-
-`MemoryError` is the base. A REST failure raises `BadRequestError` (400),
-`InvalidLimitError` (400 `invalid_limit`, with `max`), `AuthenticationError`
-(401), `ForbiddenError` (403, an `AuthenticationError`), `ConflictError` (409),
-`UnprocessableEntityError` (422), `ExternalDatabaseError` (424),
-`RateLimitError` (429) or `ServiceUnavailableError` (503). Any other status,
-404 included, raises `TransportError`, the base of the 400, 409, 422, 424, 429
-and 503 types, with `status_code`, `body`, `code` and `retry_after`.
-`AuthenticationError` carries `status_code` and `body`. `ConnectionError`
-(exported as `MemoryConnectionError`), `ValidationError` (the SDK's own check,
-before a request) and `NotSupportedError` complete the set. The client options
-are `max_retries` and `max_retry_wait` (seconds); cancelling the task stops a
-request and the wait before a retry.
+The changelog is the SDK's, under `[Unreleased]`.

@@ -176,8 +176,8 @@ public class ContractTests
             {
                 var e = (Entity)r!;
                 Assert.Equal((Ent1, "Alice", "PERSON", "A traveller"), (e.Id, e.Name, e.Type, e.Description));
-            },
-            Gap: "B8"),
+                Assert.Null(e.Resolution);
+            }),
         ["LongTerm.SearchEntitiesAsync"] = new(
             async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5),
             r =>

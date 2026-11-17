@@ -63,6 +63,12 @@ follows [Semantic Versioning](https://semver.org).
   `Observation.WindowStart`, `Observation.WindowEnd` and `APIKey.ExpiresAt`
   are `*FlexTime`, nil when the service sends none. Read the time with
   `.Time`, such as `conv.UpdatedAt.Time.Format(time.RFC3339)`.
+- **Conversation and message metadata is `Metadata`, a `map[string]string`**,
+  as NAMS stores it; NAMS answered 400 to any other value. `WithMetadata`,
+  `CreateConversationParams.Metadata`, `BulkMessageInput.Metadata`,
+  `Message.Metadata` and `Conversation.Metadata` take it, and a map literal
+  of strings converts to it. A value that is not a string read back, which
+  only the TCK reference bridge sends, is its JSON text (`0.87` as `"0.87"`).
 
 ### Added
 

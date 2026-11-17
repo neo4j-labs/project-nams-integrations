@@ -33,7 +33,7 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
 				return c.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{
 					UserID:   "alice",
-					Metadata: map[string]any{"source": "test"},
+					Metadata: nams.Metadata{"source": "test"},
 				})
 			},
 			method: http.MethodPost,

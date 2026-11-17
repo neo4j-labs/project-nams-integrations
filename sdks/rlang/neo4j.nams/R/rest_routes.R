@@ -379,7 +379,6 @@ rest_routes <- list(
     query = list(workspace_id = "workspace_id"),
     result = rest_object(list(id = "id", key = "key"))),
   refresh_access_token = rest_route("POST", "/auth/refresh",
-    # NAMS reads refresh_token.
-    body = list(refresh_token = "refreshToken"),
-    result = rest_object(list(token = "token", refresh_token = "refresh_token")))
+    body = list(refresh_token = "refresh_token"),
+    result = rest_object(list(access_token = "token", refresh_token = "refresh_token")))
 )

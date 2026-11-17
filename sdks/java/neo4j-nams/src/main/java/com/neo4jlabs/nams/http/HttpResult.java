@@ -2,7 +2,12 @@ package com.neo4jlabs.nams.http;
 
 import java.util.*;
 
-/** An uninterpreted HTTP response with case-insensitive headers. */
+/**
+ * An uninterpreted HTTP response with case-insensitive headers.
+ *
+ * <p>The record takes ownership of the array: it neither copies the array nor compares its contents, so callers must not modify it after passing it in or reading it (Effective Java, Item 50).
+ */
+@SuppressWarnings("ArrayRecordComponent")
 public record HttpResult(int status, Map<String, List<String>> headers, byte[] body) {
     public HttpResult {
         var copiedHeaders = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);

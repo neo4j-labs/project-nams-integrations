@@ -94,7 +94,7 @@ public final class MemoryClientConfiguration {
     public static final class Builder {
         private String baseUrl;
         private int maxRetries = 2;
-        private Duration maxRetryWait = Duration.ofSeconds(120);
+        private Duration maxRetryWait = Duration.ofMinutes(2);
         private String apiKey;
         private HttpTransport httpTransport;
         private TransportMode transportMode = TransportMode.AUTO;

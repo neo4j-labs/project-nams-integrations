@@ -7,7 +7,7 @@ import java.util.concurrent.*;
 
 final class AwaitSupport {
     private static final String ENV = "NAMS_AWAIT_TIMEOUT_SECONDS";
-    private static final Duration FALLBACK = Duration.ofSeconds(300);
+    private static final Duration FALLBACK = Duration.ofMinutes(5);
     private static final System.Logger LOGGER = System.getLogger(AwaitSupport.class.getName());
 
     private AwaitSupport() {}

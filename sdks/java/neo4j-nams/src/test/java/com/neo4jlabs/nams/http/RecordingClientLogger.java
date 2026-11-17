@@ -20,10 +20,12 @@ final class RecordingClientLogger implements System.Logger {
         this.threshold = threshold;
     }
 
+    @Override
     public String getName() {
         return "recording-client-logger";
     }
 
+    @Override
     public boolean isLoggable(Level level) {
         return level.getSeverity() >= threshold.getSeverity();
     }
@@ -49,10 +51,12 @@ final class RecordingClientLogger implements System.Logger {
         return List.copyOf(captured);
     }
 
+    @Override
     public void log(Level level, ResourceBundle bundle, String message, Throwable thrown) {
         append(level, message, thrown);
     }
 
+    @Override
     public void log(Level level, ResourceBundle bundle, String format, Object... parameters) {
         append(level, MessageFormat.format(format, parameters), null);
     }

@@ -55,7 +55,7 @@ class ClientLoggingTest {
         var sink = new RecordingClientLogger(System.Logger.Level.INFO);
         var logging = new ClientLogging(sink);
         logging.initialized(URI.create("https://memory.test/v1"), "jdk-http", "jackson3");
-        logging.call("messages", operation -> CompletableFuture.completedFuture(List.of()));
+        var unusedCall = logging.call("messages", operation -> CompletableFuture.completedFuture(List.of()));
         assertThat(sink.entries())
                 .containsExactly(new RecordingClientLogger.Entry(
                         System.Logger.Level.INFO,
@@ -101,7 +101,7 @@ class ClientLoggingTest {
     void wrappedCancellationOmitsExceptionMessages() throws Exception {
         var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
         var future = new CompletableFuture<Object>();
-        new ClientLogging(sink).call("messages", operation -> future);
+        var unusedCall = new ClientLogging(sink).call("messages", operation -> future);
         future.completeExceptionally(new CompletionException(new CancellationException("secret")));
         var events = sink.awaitEvents(2);
         assertThat(events.get(1).message()).contains("outcome=cancelled", "errorType=CancellationException");
@@ -114,7 +114,7 @@ class ClientLoggingTest {
     void filtersEveryRequestIdHeader(String header) throws Exception {
         for (var value : List.of("req-123", "bad value", "x".repeat(129), "", "x".repeat(128))) {
             var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
-            new ClientLogging(sink).call("messages", operation -> {
+            var unusedCall = new ClientLogging(sink).call("messages", operation -> {
                 operation.response(new HttpResult(200, Map.of(header, List.of(value)), new byte[0]));
                 return CompletableFuture.completedFuture(List.of());
             });
@@ -147,7 +147,7 @@ class ClientLoggingTest {
         for (int index = 0; index < cases.size(); index++) {
             var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
             var responseHeaders = cases.get(index);
-            new ClientLogging(sink).call("messages", operation -> {
+            var unusedCall = new ClientLogging(sink).call("messages", operation -> {
                 operation.response(new HttpResult(200, responseHeaders, new byte[0]));
                 return CompletableFuture.completedFuture(List.of());
             });
@@ -174,7 +174,7 @@ class ClientLoggingTest {
         for (int index = 0; index < values.size(); index++) {
             var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
             var future = CompletableFuture.completedFuture(values.get(index));
-            new ClientLogging(sink).call("messages", operation -> future);
+            var unusedCall = new ClientLogging(sink).call("messages", operation -> future);
             var events = sink.awaitEvents(2);
             assertThat(events.get(1).message()).endsWith(counts.get(index));
             assertSafe(events);
@@ -186,8 +186,8 @@ class ClientLoggingTest {
         var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
         var first = new CompletableFuture<String>();
         var second = new CompletableFuture<String>();
-        new ClientLogging(sink).call("messages", operation -> first);
-        new ClientLogging(sink).call("messages", operation -> second);
+        var unusedFirst = new ClientLogging(sink).call("messages", operation -> first);
+        var unusedSecond = new ClientLogging(sink).call("messages", operation -> second);
         var starts = sink.awaitEvents(2);
         assertThat(starts)
                 .allSatisfy(event ->
@@ -215,19 +215,23 @@ class ClientLoggingTest {
     @ValueSource(booleans = {false, true})
     void brokenLoggerPreservesSuccessFailureAndSynchronousReporting(boolean throwsOnCheck) {
         System.Logger logger = new System.Logger() {
+            @Override
             public String getName() {
                 return "broken";
             }
 
+            @Override
             public boolean isLoggable(Level level) {
                 if (throwsOnCheck) throw new IllegalStateException("logger-failure");
                 return true;
             }
 
+            @Override
             public void log(Level level, ResourceBundle bundle, String message, Throwable thrown) {
                 throw new IllegalStateException("logger-failure");
             }
 
+            @Override
             public void log(Level level, ResourceBundle bundle, String format, Object... parameters) {
                 throw new IllegalStateException("logger-failure");
             }
@@ -272,7 +276,7 @@ class ClientLoggingTest {
     @EnumSource(ClientLogging.Phase.class)
     void failuresCaptureTheLastPhaseAndUnwrapExecutionExceptions(ClientLogging.Phase phase) throws Exception {
         var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
-        new ClientLogging(sink).call("messages", operation -> {
+        var unusedCall = new ClientLogging(sink).call("messages", operation -> {
             operation.phase(phase);
             return CompletableFuture.failedFuture(
                     new CompletionException(new ExecutionException(new IllegalArgumentException("wrapped-secret"))));
@@ -290,7 +294,7 @@ class ClientLoggingTest {
     @Test
     void requestIdLookupIgnoresHeaderNameCase() throws Exception {
         var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
-        new ClientLogging(sink).call("messages", operation -> {
+        var unusedCall = new ClientLogging(sink).call("messages", operation -> {
             operation.response(new HttpResult(200, Map.of("X-Request-ID", List.of("req-123")), new byte[0]));
             return CompletableFuture.completedFuture(List.of());
         });

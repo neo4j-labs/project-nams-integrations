@@ -47,7 +47,7 @@ public final class HttpMemoryClient implements MemoryClient {
             Duration maxRetryWait) {
         this.rest = new RestCalls(endpoint, apiKey, transport, jsonCodec, logging, maxRetries, maxRetryWait);
         this.shortTerm = new RestShortTermMemory(this, rest);
-        this.longTerm = new RestLongTermMemory(this, rest);
+        this.longTerm = new RestLongTermMemory(rest);
         this.reasoning = new RestReasoningMemory(this, rest);
         this.query = new RestQueryConsole(rest);
         this.auth = new RestAuthClient(rest);

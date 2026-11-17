@@ -35,7 +35,7 @@ public final class BridgeMemoryClient implements MemoryClient {
             URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
         this.bridge = new BridgeCalls(endpoint, apiKey, transport, jsonCodec, logging);
         this.shortTerm = new BridgeShortTermMemory(this, bridge);
-        this.longTerm = new BridgeLongTermMemory(this, bridge);
+        this.longTerm = new BridgeLongTermMemory(bridge);
         this.reasoning = new BridgeReasoningMemory(this, bridge);
         this.query = new BridgeQueryConsole(bridge);
         this.auth = new BridgeAuthClient(bridge);

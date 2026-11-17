@@ -40,6 +40,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -314,7 +315,9 @@ class RestErrorsAndRetryTest {
                 okJson("{\"conversations\":[]}"));
         var started = System.nanoTime();
 
-        assertThat(await(listConversations(client(server)))).asList().isEmpty();
+        assertThat(await(listConversations(client(server))))
+                .asInstanceOf(InstanceOfAssertFactories.LIST)
+                .isEmpty();
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(450));
     }
@@ -347,10 +350,12 @@ class RestErrorsAndRetryTest {
     private static HttpTransport failingOnce(Exception failure, AtomicInteger calls) {
         var delegate = HttpTransports.select(HttpClient.newHttpClient());
         return new HttpTransport() {
+            @Override
             public String name() {
                 return "failing-once";
             }
 
+            @Override
             public java.util.concurrent.CompletableFuture<HttpResult> send(HttpCall call) {
                 return calls.getAndIncrement() == 0
                         ? java.util.concurrent.CompletableFuture.failedFuture(failure)
@@ -372,7 +377,7 @@ class RestErrorsAndRetryTest {
 
             assertThat(await(listConversations(client)))
                     .as(failure.toString())
-                    .asList()
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
                     .isEmpty();
             assertThat(calls).as(failure.toString()).hasValue(2);
         }

@@ -214,14 +214,17 @@ class MemoryClientLoggingTest {
     void encodingFailureRemainsAsynchronousAndKeepsCause(WireMockRuntimeInfo server) throws Exception {
         var original = new IllegalArgumentException("encode-secret");
         JsonCodec codec = new JsonCodec() {
+            @Override
             public String name() {
                 return "jackson3";
             }
 
+            @Override
             public byte[] encode(Object value) {
                 throw original;
             }
 
+            @Override
             public <T> T decode(byte[] json, Class<T> type) {
                 return new Jackson3JsonCodec().decode(json, type);
             }
@@ -258,10 +261,12 @@ class MemoryClientLoggingTest {
         var sink = debug();
         var original = new IllegalStateException("send-secret");
         HttpTransport transport = new HttpTransport() {
+            @Override
             public String name() {
                 return "jdk-http";
             }
 
+            @Override
             public CompletableFuture<HttpResult> send(HttpCall call) {
                 throw original;
             }

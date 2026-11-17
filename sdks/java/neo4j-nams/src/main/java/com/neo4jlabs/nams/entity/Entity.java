@@ -40,7 +40,7 @@ public record Entity(
 
     @Override
     public boolean equals(Object other) {
-        return this == other || other instanceof Entity that && java.util.Objects.equals(id, that.id);
+        return this == other || (other instanceof Entity that && java.util.Objects.equals(id, that.id));
     }
 
     @Override

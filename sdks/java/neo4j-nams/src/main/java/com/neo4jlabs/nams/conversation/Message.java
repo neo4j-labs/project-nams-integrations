@@ -15,7 +15,7 @@ public record Message(UUID id, MessageRole role, String content, Map<String, Str
 
     @Override
     public boolean equals(Object other) {
-        return this == other || other instanceof Message that && java.util.Objects.equals(id, that.id);
+        return this == other || (other instanceof Message that && java.util.Objects.equals(id, that.id));
     }
 
     @Override

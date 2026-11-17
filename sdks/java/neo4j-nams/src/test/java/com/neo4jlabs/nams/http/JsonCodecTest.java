@@ -43,10 +43,7 @@ class JsonCodecTest {
     void omitsNullPropertiesButPreservesEmptyAndZeroValues() {
         var json = codec.encode(new OptionalRequestFixture(null, "", 0L));
 
-        assertThat(codec.decode(json, Map.class))
-                .containsEntry("output", "")
-                .containsEntry("durationMs", 0)
-                .doesNotContainKey("result");
+        assertThat((Object) codec.decode(json, Map.class)).isEqualTo(Map.of("output", "", "durationMs", 0));
     }
 
     private record OptionalRequestFixture(String result, String output, Long durationMs) {}

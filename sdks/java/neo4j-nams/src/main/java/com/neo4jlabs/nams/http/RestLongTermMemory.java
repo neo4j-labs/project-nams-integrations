@@ -3,7 +3,6 @@ package com.neo4jlabs.nams.http;
 import static com.neo4jlabs.nams.http.RestCalls.instant;
 import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 
-import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.entity.*;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.http.EntityWire.RestEntity;
@@ -19,11 +18,9 @@ import java.util.concurrent.CompletionException;
 
 /** Long-term memory over the hosted REST API. */
 final class RestLongTermMemory implements LongTermMemory {
-    private final MemoryClient client;
     private final RestCalls rest;
 
-    RestLongTermMemory(MemoryClient client, RestCalls rest) {
-        this.client = client;
+    RestLongTermMemory(RestCalls rest) {
         this.rest = rest;
     }
 

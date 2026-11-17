@@ -63,6 +63,8 @@ public final class AgentStep {
     }
 
     /**
+     * Records a tool call made during this step.
+     *
      * @see ReasoningMemory#recordToolCall(UUID, NewToolCall)
      */
     public CompletableFuture<ToolCall> recordToolCall(NewToolCall call) {
@@ -70,6 +72,8 @@ public final class AgentStep {
     }
 
     /**
+     * Explains this step.
+     *
      * @see ReasoningMemory#explainStep(UUID)
      */
     public CompletableFuture<AgentStepExplanation> explanation() {
@@ -78,7 +82,7 @@ public final class AgentStep {
 
     @Override
     public boolean equals(Object other) {
-        return this == other || other instanceof AgentStep that && Objects.equals(id, that.id);
+        return this == other || (other instanceof AgentStep that && Objects.equals(id, that.id));
     }
 
     @Override

@@ -109,7 +109,7 @@ class MemoryClientAwaitTest {
     @ValueSource(strings = {" ", "\t"})
     void absentSettingLogsInfoAndUsesThreeHundredSeconds(String raw) {
         var logger = new RecordingLogger();
-        assertThat(AwaitSupport.resolveDefaultTimeout(raw, logger)).isEqualTo(Duration.ofSeconds(300));
+        assertThat(AwaitSupport.resolveDefaultTimeout(raw, logger)).isEqualTo(Duration.ofMinutes(5));
         assertThat(logger.events).hasSize(1);
         assertThat(logger.events.get(0)).startsWith("INFO:").contains("NAMS_AWAIT_TIMEOUT_SECONDS", "300 seconds");
     }
@@ -118,7 +118,7 @@ class MemoryClientAwaitTest {
     @ValueSource(strings = {"invalid", "0", "-1", "1.5", "9223372037", "999999999999999999999"})
     void invalidSettingLogsWarningAndUsesThreeHundredSeconds(String raw) {
         var logger = new RecordingLogger();
-        assertThat(AwaitSupport.resolveDefaultTimeout(raw, logger)).isEqualTo(Duration.ofSeconds(300));
+        assertThat(AwaitSupport.resolveDefaultTimeout(raw, logger)).isEqualTo(Duration.ofMinutes(5));
         assertThat(logger.events).hasSize(1);
         assertThat(logger.events.get(0)).startsWith("WARNING:").contains("NAMS_AWAIT_TIMEOUT_SECONDS", "300 seconds");
     }
@@ -199,18 +199,22 @@ class MemoryClientAwaitTest {
     private static class RecordingLogger implements System.Logger {
         final List<String> events = new ArrayList<>();
 
+        @Override
         public String getName() {
             return "await-test";
         }
 
+        @Override
         public boolean isLoggable(Level level) {
             return true;
         }
 
+        @Override
         public void log(Level level, ResourceBundle bundle, String message, Throwable thrown) {
             events.add(level + ":" + message);
         }
 
+        @Override
         public void log(Level level, ResourceBundle bundle, String format, Object... params) {
             events.add(level + ":" + java.text.MessageFormat.format(format, params));
         }

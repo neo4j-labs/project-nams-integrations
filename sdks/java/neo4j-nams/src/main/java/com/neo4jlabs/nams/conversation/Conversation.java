@@ -101,6 +101,8 @@ public final class Conversation {
     }
 
     /**
+     * Adds a message to this conversation.
+     *
      * @see ShortTermMemory#addMessage(UUID, NewMessage)
      */
     public CompletableFuture<Message> addMessage(NewMessage message) {
@@ -108,6 +110,8 @@ public final class Conversation {
     }
 
     /**
+     * Adds several messages to this conversation at once.
+     *
      * @see ShortTermMemory#bulkAddMessages(UUID, List)
      */
     public CompletableFuture<List<Message>> addMessages(List<NewMessage> messages) {
@@ -140,6 +144,8 @@ public final class Conversation {
     }
 
     /**
+     * Returns the context of this conversation.
+     *
      * @see ShortTermMemory#getContext(UUID)
      */
     public CompletableFuture<ConversationContext> context() {
@@ -147,6 +153,8 @@ public final class Conversation {
     }
 
     /**
+     * Records a reasoning step in this conversation.
+     *
      * @see com.neo4jlabs.nams.reasoning.ReasoningMemory#recordStep(UUID, NewAgentStep)
      */
     public CompletableFuture<AgentStep> recordStep(NewAgentStep step) {
@@ -154,6 +162,8 @@ public final class Conversation {
     }
 
     /**
+     * Returns the reasoning trace of this conversation.
+     *
      * @see com.neo4jlabs.nams.reasoning.ReasoningMemory#getTraceByConversation(UUID)
      */
     public CompletableFuture<ConversationTrace> trace() {
@@ -161,6 +171,8 @@ public final class Conversation {
     }
 
     /**
+     * Deletes this conversation.
+     *
      * @see ShortTermMemory#deleteConversation(UUID)
      */
     public CompletableFuture<Void> delete() {
@@ -169,7 +181,7 @@ public final class Conversation {
 
     @Override
     public boolean equals(Object other) {
-        return this == other || other instanceof Conversation that && Objects.equals(id, that.id);
+        return this == other || (other instanceof Conversation that && Objects.equals(id, that.id));
     }
 
     @Override

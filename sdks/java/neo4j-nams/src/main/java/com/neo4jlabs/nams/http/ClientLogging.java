@@ -45,7 +45,7 @@ final class ClientLogging {
                 () -> "event=operation.started operation=" + log.operation + " callId=" + log.callId);
         try {
             var future = action.apply(log);
-            future.whenComplete(log::finish);
+            var unusedObservation = future.whenComplete(log::finish);
             return future;
         } catch (RuntimeException failure) {
             log.finish(null, failure);

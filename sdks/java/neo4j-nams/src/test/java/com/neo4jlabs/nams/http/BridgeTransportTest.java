@@ -195,7 +195,6 @@ class BridgeTransportTest {
     }
 
     static Stream<Arguments> hostedOnlyOperations() {
-        var step = UUID.randomUUID();
         return Stream.of(operation("deleteUserMemory", client -> client.deleteUserMemory("alice")));
     }
 

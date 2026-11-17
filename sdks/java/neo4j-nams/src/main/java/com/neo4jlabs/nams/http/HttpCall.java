@@ -39,6 +39,12 @@ public sealed interface HttpCall permits HttpCallRecord {
 
     record NoBody() implements Body {}
 
+    /**
+     * A request body of raw bytes.
+     *
+     * <p>The record takes ownership of the array: it neither copies the array nor compares its contents, so callers must not modify it after passing it in or reading it (Effective Java, Item 50).
+     */
+    @SuppressWarnings("ArrayRecordComponent")
     record ByteArrayBody(byte[] body) implements Body {}
 
     static HttpCall get(String uriTemplate, Map<String, Object> uriVariables, Map<String, String> headers) {
@@ -78,6 +84,7 @@ record HttpCallRecord(
         headers = Map.copyOf(headers);
     }
 
+    @Override
     public URI uri() {
         var matcher = VARIABLE.matcher(uriTemplate);
         var expanded = matcher.replaceAll(match -> {
@@ -96,9 +103,9 @@ record HttpCallRecord(
         var hex = "0123456789ABCDEF";
         for (byte octet : value.getBytes(StandardCharsets.UTF_8)) {
             int character = octet & 0xff;
-            if (character >= 'A' && character <= 'Z'
-                    || character >= 'a' && character <= 'z'
-                    || character >= '0' && character <= '9'
+            if ((character >= 'A' && character <= 'Z')
+                    || (character >= 'a' && character <= 'z')
+                    || (character >= '0' && character <= '9')
                     || character == '-'
                     || character == '.'
                     || character == '_'

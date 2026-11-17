@@ -115,9 +115,16 @@ class PinnedContractTest {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> T as(Object value) {
-        return (T) value;
+    private static <T> T as(Object value, Class<T> type) {
+        return type.cast(value);
+    }
+
+    private static <E> List<E> listOf(Object value, Class<E> element) {
+        return ((List<?>) value).stream().map(element::cast).toList();
+    }
+
+    private static <E> Optional<E> optionalOf(Object value, Class<E> element) {
+        return ((Optional<?>) value).map(element::cast);
     }
 
     /** Reads a record component that the client type may not have yet. */
@@ -158,29 +165,29 @@ class PinnedContractTest {
                                                     new NewMessage(
                                                             MessageRole.USER, "Find hotels in Zermatt", SENT_METADATA)),
                                     r -> {
-                                        Message m = as(r);
+                                        Message m = as(r, Message.class);
                                         assertThat(List.of(m.id(), m.role(), m.content()))
                                                 .containsExactly(MSG1, MessageRole.USER, "Find hotels in Zermatt");
                                         assertThat(m.metadata()).isEqualTo(RETURNED_METADATA);
                                     })
-                            .sent(body -> assertThat(JSON.convertValue(body.get("metadata"), Map.class))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body.get("metadata"), Map.class))
                                     .isEqualTo(SENT_METADATA))),
             Map.entry("shortTerm().getConversation", Case.of(c -> c.shortTerm().getConversation(CONV), r -> {
-                ConversationHistory h = as(r);
+                ConversationHistory h = as(r, ConversationHistory.class);
                 assertThat(h.messages()).extracting(Message::id).containsExactly(MSG1, MSG2);
                 assertThat(h.messages().get(0).metadata()).isEqualTo(RETURNED_METADATA);
             })),
             Map.entry(
                     "shortTerm().searchMessages (POST /v1/conversations/{id}/search)",
                     Case.of(c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, null)), r -> {
-                        List<Message> messages = as(r);
+                        List<Message> messages = listOf(r, Message.class);
                         assertThat(messages.get(0).id()).isEqualTo(MSG1);
                         assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
                     })),
             Map.entry(
                     "shortTerm().searchMessages (POST /v1/messages/search)",
                     Case.of(c -> c.shortTerm().searchMessages("hotels"), r -> {
-                        List<Message> messages = as(r);
+                        List<Message> messages = listOf(r, Message.class);
                         assertThat(messages.get(0).id()).isEqualTo(MSG1);
                         assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
                     })),
@@ -190,17 +197,17 @@ class PinnedContractTest {
                                     c -> c.shortTerm()
                                             .createConversation(new CreateConversation("alice", SENT_METADATA)),
                                     r -> {
-                                        Conversation conv = as(r);
+                                        Conversation conv = as(r, Conversation.class);
                                         assertThat(conv.id()).isEqualTo(CONV);
                                         assertThat(conv.userId()).contains("alice");
                                         assertThat(conv.metadata()).isEqualTo(RETURNED_METADATA);
                                     })
-                            .sent(body -> assertThat(JSON.convertValue(body.get("metadata"), Map.class))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body.get("metadata"), Map.class))
                                     .isEqualTo(SENT_METADATA))),
             Map.entry(
                     "shortTerm().listConversations",
                     Case.of(c -> c.shortTerm().listConversations(new ListConversations(25, "alice")), r -> {
-                        List<Conversation> list = as(r);
+                        List<Conversation> list = listOf(r, Conversation.class);
                         var conv = list.get(0);
                         assertThat(conv.id()).isEqualTo(CONV);
                         assertThat(conv.title()).contains("Trip to Zermatt");
@@ -210,7 +217,7 @@ class PinnedContractTest {
             Map.entry(
                     "shortTerm().getConversationMetadata",
                     Case.of(c -> c.shortTerm().getConversationMetadata(CONV), r -> {
-                        Conversation conv = as(r);
+                        Conversation conv = as(r, Conversation.class);
                         assertThat(conv.id()).isEqualTo(CONV);
                         assertThat(conv.userId()).contains("alice");
                         assertThat(conv.createdAt()).contains(T1);
@@ -221,7 +228,7 @@ class PinnedContractTest {
             Map.entry(
                     "shortTerm().getContext",
                     Case.of(c -> c.shortTerm().getContext(CONV), unchecked(r -> {
-                                ConversationContext ctx = as(r);
+                                ConversationContext ctx = as(r, ConversationContext.class);
                                 assertThat(ctx.recentMessages().get(0).id()).isEqualTo(MSG2);
                                 assertThat(ctx.reflections().get(0).id()).isEqualTo(REFL);
                                 assertThat(component(ctx.reflections().get(0), "sourceObsIds"))
@@ -243,18 +250,19 @@ class PinnedContractTest {
                                                                     SENT_METADATA),
                                                             NewMessage.assistant("Here are three hotels."))),
                                     r -> {
-                                        List<Message> messages = as(r);
+                                        List<Message> messages = listOf(r, Message.class);
                                         assertThat(messages)
                                                 .extracting(Message::id)
                                                 .containsExactly(MSG1, MSG2);
                                         assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
                                     })
-                            .sent(body -> assertThat(JSON.convertValue(body.at("/messages/0/metadata"), Map.class))
+                            .sent(body -> assertThat(
+                                            (Object) JSON.convertValue(body.at("/messages/0/metadata"), Map.class))
                                     .isEqualTo(SENT_METADATA))),
             Map.entry(
                     "shortTerm().getObservations",
                     Case.of(c -> c.shortTerm().getObservations(CONV, 10), unchecked(r -> {
-                                List<Observation> list = as(r);
+                                List<Observation> list = listOf(r, Observation.class);
                                 assertThat(list.get(0).id()).isEqualTo(OBS);
                                 assertThat(component(list.get(0), "sourceMsgIds"))
                                         .isEqualTo(List.of(MSG1, MSG2));
@@ -263,7 +271,7 @@ class PinnedContractTest {
             Map.entry(
                     "shortTerm().getReflections",
                     Case.of(c -> c.shortTerm().getReflections(CONV), unchecked(r -> {
-                                List<Reflection> list = as(r);
+                                List<Reflection> list = listOf(r, Reflection.class);
                                 assertThat(list.get(0).id()).isEqualTo(REFL);
                                 assertThat(component(list.get(0), "sourceObsIds"))
                                         .isEqualTo(List.of(OBS));
@@ -272,7 +280,7 @@ class PinnedContractTest {
                             }))
                             .gap("B7")),
             Map.entry("deleteUserMemory", Case.of(c -> c.deleteUserMemory("alice"), r -> {
-                UserMemoryDeletion d = as(r);
+                UserMemoryDeletion d = as(r, UserMemoryDeletion.class);
                 assertThat(d.userId()).isEqualTo("alice");
                 assertThat(d.complete()).isTrue();
             })),
@@ -281,14 +289,14 @@ class PinnedContractTest {
             Map.entry(
                     "longTerm().addEntity",
                     Case.of(c -> c.longTerm().addEntity(new NewEntity("Alice", "PERSON", "A traveller")), r -> {
-                        Entity e = as(r);
+                        Entity e = as(r, Entity.class);
                         assertThat(List.of(e.id(), e.name(), e.type(), e.description()))
                                 .containsExactly(ENT1, "Alice", "PERSON", "A traveller");
                     })),
             Map.entry(
                     "longTerm().searchEntities",
                     Case.of(c -> c.longTerm().searchEntities(new EntitySearch("Alice", null, 5)), r -> {
-                        List<Entity> list = as(r);
+                        List<Entity> list = listOf(r, Entity.class);
                         assertThat(List.of(
                                         list.get(0).id(),
                                         list.get(0).name(),
@@ -298,7 +306,7 @@ class PinnedContractTest {
             Map.entry(
                     "longTerm().listEntities",
                     Case.of(c -> c.longTerm().listEntities(new ListEntities("PERSON", 10)), r -> {
-                        List<Entity> list = as(r);
+                        List<Entity> list = listOf(r, Entity.class);
                         assertThat(List.of(
                                         list.get(0).id(),
                                         list.get(0).name(),
@@ -306,14 +314,14 @@ class PinnedContractTest {
                                 .containsExactly(ENT1, "Alice", T1);
                     })),
             Map.entry("longTerm().getEntityByName", Case.of(c -> c.longTerm().getEntityByName("Alice"), r -> {
-                Optional<Entity> e = as(r);
+                Optional<Entity> e = optionalOf(r, Entity.class);
                 assertThat(e)
                         .hasValueSatisfying(entity -> assertThat(entity.id()).isEqualTo(ENT1));
             })),
             Map.entry(
                     "longTerm().getEntity",
                     Case.of(c -> c.longTerm().getEntity(ENT1), unchecked(r -> {
-                                Entity e = as(r);
+                                Entity e = as(r, Entity.class);
                                 assertThat(e.name()).isEqualTo("Alice");
                                 var rel = e.relationships().get(0);
                                 assertThat(List.of(rel.id(), rel.type(), rel.targetId(), rel.targetName()))
@@ -322,7 +330,7 @@ class PinnedContractTest {
                             }))
                             .gap("B7")),
             Map.entry("longTerm().getEntityHistory", Case.of(c -> c.longTerm().getEntityHistory(ENT1), r -> {
-                EntityHistory h = as(r);
+                EntityHistory h = as(r, EntityHistory.class);
                 assertThat(h.entityId()).isEqualTo(ENT1);
                 var m = h.mentions().get(0);
                 assertThat(List.of(m.conversationId(), m.messageId(), m.timestamp()))
@@ -332,7 +340,7 @@ class PinnedContractTest {
             Map.entry(
                     "longTerm().updateEntity",
                     Case.of(c -> c.longTerm().updateEntity(ENT1, new EntityUpdate("Alice", "A traveller")), r -> {
-                                Entity e = as(r);
+                                Entity e = as(r, Entity.class);
                                 assertThat(List.of(e.id(), e.name(), e.description()))
                                         .containsExactly(ENT1, "Alice", "A traveller");
                                 assertThat(e.createdAt()).isEqualTo(T1);
@@ -358,7 +366,7 @@ class PinnedContractTest {
                             r -> assertThat((EntityMergeResult) r)
                                     .isEqualTo(new EntityMergeResult(ENT2, ENT1, "merged")))),
             Map.entry("longTerm().getEntityGraph", Case.of(c -> c.longTerm().getEntityGraph(), r -> {
-                EntityGraph g = as(r);
+                EntityGraph g = as(r, EntityGraph.class);
                 assertThat(g.nodes().get(0).id()).isEqualTo(ENT1);
                 var edge = g.edges().get(0);
                 assertThat(List.of(edge.id(), edge.source(), edge.target(), edge.type()))
@@ -367,11 +375,11 @@ class PinnedContractTest {
             Map.entry(
                     "longTerm().addRelationship",
                     Case.of(c -> c.longTerm().addRelationship(ENT1, ENT2, "VISITED", SENT_METADATA), r -> {
-                                Relationship rel = as(r);
+                                Relationship rel = as(r, Relationship.class);
                                 assertThat(List.of(rel.id(), rel.sourceId(), rel.targetId(), rel.relationshipType()))
                                         .containsExactly(REL.toString(), ENT1, ENT2, "VISITED");
                             })
-                            .sent(body -> assertThat(JSON.convertValue(body.get("properties"), Map.class))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body.get("properties"), Map.class))
                                     .isEqualTo(SENT_METADATA))),
 
             // Reasoning memory
@@ -383,7 +391,7 @@ class PinnedContractTest {
                                             CONV,
                                             new NewAgentStep("Look up hotels", "search_hotels", "Found 3 hotels")),
                             r -> {
-                                AgentStep s = as(r);
+                                AgentStep s = as(r, AgentStep.class);
                                 assertThat(List.of(s.id(), s.conversationId(), s.reasoning(), s.actionTaken()))
                                         .containsExactly(STEP, CONV, "Look up hotels", "search_hotels");
                             })),
@@ -398,16 +406,16 @@ class PinnedContractTest {
                                                     .duration(Duration.ofMillis(120))
                                                     .build()),
                             r -> {
-                                ToolCall t = as(r);
+                                ToolCall t = as(r, ToolCall.class);
                                 assertThat(List.of(t.id(), t.toolName())).containsExactly(TOOL, "search_hotels");
                             })),
             Map.entry("reasoning().listSteps", Case.of(c -> c.reasoning().listSteps(CONV), r -> {
-                List<AgentStep> steps = as(r);
+                List<AgentStep> steps = listOf(r, AgentStep.class);
                 assertThat(List.of(steps.get(0).id(), steps.get(0).reasoning()))
                         .containsExactly(STEP, "Look up hotels");
             })),
             Map.entry("reasoning().explainStep", Case.of(c -> c.reasoning().explainStep(STEP), r -> {
-                AgentStepExplanation s = as(r);
+                AgentStepExplanation s = as(r, AgentStepExplanation.class);
                 assertThat(List.of(s.step().id(), s.step().actionTaken())).containsExactly(STEP, "search_hotels");
                 assertThat(List.of(
                                 s.toolCalls().get(0).id(), s.toolCalls().get(0).toolName()))
@@ -420,7 +428,7 @@ class PinnedContractTest {
             Map.entry(
                     "reasoning().getTraceByConversation",
                     Case.of(c -> c.reasoning().getTraceByConversation(CONV), r -> {
-                        ConversationTrace t = as(r);
+                        ConversationTrace t = as(r, ConversationTrace.class);
                         assertThat(List.of(
                                         t.conversationId(),
                                         t.steps().get(0).id(),
@@ -430,7 +438,7 @@ class PinnedContractTest {
             Map.entry(
                     "reasoning().getEntityProvenance",
                     Case.of(c -> c.reasoning().getEntityProvenance(ENT2), r -> {
-                        EntityProvenance p = as(r);
+                        EntityProvenance p = as(r, EntityProvenance.class);
                         assertThat(List.of(p.entityId(), p.steps().get(0).id())).containsExactly(ENT2, STEP);
                     })),
 
@@ -443,16 +451,16 @@ class PinnedContractTest {
                                                     "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName",
                                                     Map.of("user_id", "alice")),
                                     r -> {
-                                        CypherResult result = as(r);
+                                        CypherResult result = as(r, CypherResult.class);
                                         assertThat(result.columns()).containsExactly("entityName");
                                         assertThat(result.rows().get(0)).isEqualTo(Map.of("entityName", "Alice"));
                                     })
-                            .sent(body -> assertThat(JSON.convertValue(body.get("params"), Map.class))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body.get("params"), Map.class))
                                     .isEqualTo(Map.of("user_id", "alice")))),
 
             // Auth
             Map.entry("auth().listApiKeys", Case.of(c -> c.auth().listApiKeys(WS), r -> {
-                List<ApiKey> keys = as(r);
+                List<ApiKey> keys = listOf(r, ApiKey.class);
                 assertThat(List.of(
                                 keys.get(0).id(),
                                 keys.get(0).label(),
@@ -463,17 +471,17 @@ class PinnedContractTest {
             Map.entry(
                     "auth().createApiKey",
                     Case.of(c -> c.auth().createApiKey(new NewApiKey("ci", List.of(), WS)), r -> {
-                        ApiKey k = as(r);
+                        ApiKey k = as(r, ApiKey.class);
                         assertThat(List.of(k.id(), k.key(), k.label(), k.workspaceId()))
                                 .containsExactly(KEY, "nams_contract-created", "ci", WS);
                     })),
             Map.entry("auth().revokeApiKey", Case.of(c -> c.auth().revokeApiKey(KEY), r -> {})),
             Map.entry("auth().revealApiKey", Case.of(c -> c.auth().revealApiKey(KEY, WS), r -> {
-                ApiKey k = as(r);
+                ApiKey k = as(r, ApiKey.class);
                 assertThat(List.of(k.id(), k.key())).containsExactly(KEY, "nams_contract-revealed");
             })),
             Map.entry("auth().refreshAccessToken", Case.of(c -> c.auth().refreshAccessToken("contract-refresh"), r -> {
-                AccessTokenPair p = as(r);
+                AccessTokenPair p = as(r, AccessTokenPair.class);
                 assertThat(List.of(p.accessToken(), p.refreshToken()))
                         .containsExactly("contract-access-token", "contract-refresh-token");
             })));

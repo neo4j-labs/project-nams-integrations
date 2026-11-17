@@ -145,7 +145,7 @@ final class RestCalls {
     }
 
     static final int DEFAULT_MAX_RETRIES = 2;
-    static final Duration DEFAULT_MAX_RETRY_WAIT = Duration.ofSeconds(120);
+    static final Duration DEFAULT_MAX_RETRY_WAIT = Duration.ofMinutes(2);
 
     // Codes NAMS refuses with before it acts, by status, so a request refused with one and a Retry-After is
     // safe to send again.
@@ -167,18 +167,28 @@ final class RestCalls {
     private <T> void attempt(
             CompletableFuture<T> result, String httpMethod, Supplier<CompletableFuture<T>> send, int retries) {
         if (result.isDone()) return;
-        send.get().whenComplete((value, failure) -> {
-            if (failure == null) {
-                result.complete(value);
-                return;
+        var unusedAttempt = send.get().whenComplete((value, failure) -> {
+            try {
+                if (failure == null) {
+                    result.complete(value);
+                    return;
+                }
+                var wait = retryWait(failure, httpMethod, retries);
+                if (wait == null) {
+                    result.completeExceptionally(failure);
+                    return;
+                }
+                CompletableFuture.delayedExecutor(wait.toNanos(), TimeUnit.NANOSECONDS)
+                        .execute(() -> {
+                            try {
+                                attempt(result, httpMethod, send, retries + 1);
+                            } catch (RuntimeException thrown) {
+                                result.completeExceptionally(thrown);
+                            }
+                        });
+            } catch (RuntimeException thrown) {
+                result.completeExceptionally(thrown);
             }
-            var wait = retryWait(failure, httpMethod, retries);
-            if (wait == null) {
-                result.completeExceptionally(failure);
-                return;
-            }
-            CompletableFuture.delayedExecutor(wait.toNanos(), TimeUnit.NANOSECONDS)
-                    .execute(() -> attempt(result, httpMethod, send, retries + 1));
         });
     }
 

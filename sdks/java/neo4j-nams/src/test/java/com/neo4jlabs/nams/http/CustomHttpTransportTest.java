@@ -29,10 +29,12 @@ class CustomHttpTransportTest {
         var delegate = HttpTransports.select(HttpClient.newHttpClient());
         var calls = new AtomicInteger();
         var transport = new HttpTransport() {
+            @Override
             public String name() {
                 return "counting-http";
             }
 
+            @Override
             public CompletableFuture<HttpResult> send(HttpCall call) {
                 calls.incrementAndGet();
                 return delegate.send(call);
@@ -61,10 +63,12 @@ class CustomHttpTransportTest {
     void transportFailuresBecomeClientExceptions(String outcome) {
         var original = new IllegalStateException("transport failure");
         var transport = new HttpTransport() {
+            @Override
             public String name() {
                 return "failing-http";
             }
 
+            @Override
             public CompletableFuture<HttpResult> send(HttpCall call) {
                 return "failed".equals(outcome) ? CompletableFuture.failedFuture(original) : null;
             }

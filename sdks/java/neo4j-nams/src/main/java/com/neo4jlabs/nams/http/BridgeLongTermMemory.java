@@ -1,6 +1,5 @@
 package com.neo4jlabs.nams.http;
 
-import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.entity.*;
 import com.neo4jlabs.nams.http.EntityWire.BridgeEntity;
 import java.util.List;
@@ -12,11 +11,9 @@ import java.util.concurrent.CompletableFuture;
 
 /** Long-term memory over the TCK bridge protocol. */
 final class BridgeLongTermMemory implements LongTermMemory {
-    private final MemoryClient client;
     private final BridgeCalls bridge;
 
-    BridgeLongTermMemory(MemoryClient client, BridgeCalls bridge) {
-        this.client = client;
+    BridgeLongTermMemory(BridgeCalls bridge) {
         this.bridge = bridge;
     }
 

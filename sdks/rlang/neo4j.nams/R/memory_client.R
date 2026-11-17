@@ -72,8 +72,10 @@ MemoryClient <- R6::R6Class("MemoryClient",
     #' ontology, settings, members and API keys stay. NAMS requires the
     #' `memory:write` and `entities:write` scopes. NAMS deletes in batches and
     #' answers `incomplete` when it runs out of time, so the call is sent again
-    #' until NAMS answers `deleted`. On the bridge transport a failure is
-    #' ignored.
+    #' until NAMS answers `deleted`. Each round can take up to about a minute,
+    #' so on REST its request times out after 60 seconds, or after the
+    #' client's `timeout` when that is longer. On the bridge transport a
+    #' failure is ignored.
     clear_all_data = function() {
       if (!inherits(private$transport, "RestTransport")) {
         tryCatch(private$transport$request("clear_all_data"),

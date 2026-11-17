@@ -291,6 +291,14 @@ test_that("a POST is not sent again after it times out", {
   expect_equal(stub_count(stub), 1)
 })
 
+test_that("clear_all_data waits longer than the client timeout", {
+  stub <- reply_stub(slow(list(status = 200L, body = '{"status":"deleted","deleted":{}}')))
+  client <- stub_client(stub, timeout = 0.3, max_retries = 0L)
+
+  expect_no_error(client$clear_all_data())
+  expect_equal(stub_count(stub), 1)
+})
+
 test_that("a request is sent once with max_retries = 0", {
   stub <- reply_stub(refusal(503L, "writes_paused", "0"), message_created)
   client <- stub_client(stub, max_retries = 0)

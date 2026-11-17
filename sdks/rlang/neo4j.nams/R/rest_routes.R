@@ -185,14 +185,20 @@ rest_conversation_messages <- function(raw, params) {
   list(id = params$session_id, session_id = params$session_id, messages = rev(messages))
 }
 
-rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL) {
-  list(method = method, path = path, path_params = path_params, query = query, body = body, result = result)
+# min_timeout is the shortest timeout of the request, in seconds; a longer
+# client timeout wins.
+rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
+                       min_timeout = NULL) {
+  list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
+    min_timeout = min_timeout)
 }
 
 rest_routes <- list(
   setup = list(kind = "noop"),
   teardown = list(kind = "noop"),
-  clear_all_data = rest_route("DELETE", "/memory/all", result = rest_object(list(status = "status"))),
+  # NAMS starts delete batches for 30 s and answers within its 55 s deadline.
+  clear_all_data = rest_route("DELETE", "/memory/all", result = rest_object(list(status = "status")),
+    min_timeout = 60),
 
   # Short-term: the bridge's session id is the conversation id.
   add_message = rest_route("POST", "/conversations/{id}/messages",

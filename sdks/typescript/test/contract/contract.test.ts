@@ -55,7 +55,7 @@ const cases: Record<string, Case> = {
     },
   },
   "shortTerm.searchMessages": {
-    call: (c) => c.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5 }),
+    call: (c) => c.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5, threshold: 0.5 }),
     maps: (messages) => expect(messages[0]).toMatchObject({ id: MSG1, score: 0.92, metadata: RETURNED_METADATA }),
   },
   "shortTerm.createConversation": {
@@ -186,9 +186,8 @@ const cases: Record<string, Case> = {
   },
   "reasoning.recordToolCall": {
     call: (c) => c.reasoning.recordToolCall(STEP, "search_hotels", { city: "Zermatt" }, { result: '{"count":3}', durationMs: 120 }),
-    sent: (body) => expect(body.input).toBe('{"city":"Zermatt"}'),
+    sent: (body) => expect(body).toMatchObject({ input: '{"city":"Zermatt"}', output: '{"count":3}' }),
     maps: (t) => expect(t).toMatchObject({ id: TOOL, toolName: "search_hotels", status: "success" }),
-    gap: "B1",
   },
   "reasoning.listSteps": {
     call: (c) => c.reasoning.listSteps(CONV),
@@ -260,8 +259,8 @@ const cases: Record<string, Case> = {
   },
   "auth.refreshAccessToken": {
     call: (c) => c.auth.refreshAccessToken("contract-refresh"),
-    maps: (t) => expect(t).toMatchObject({ accessToken: "contract-access-token", refreshToken: "contract-refresh-token" }),
-    gap: "B5",
+    maps: (t) => expect(t).toEqual({ accessToken: "contract-access-token", refreshToken: "contract-refresh-token" }),
+    sent: (body) => expect(body).toEqual({ refresh_token: "contract-refresh" }),
   },
 
   // Ontologies

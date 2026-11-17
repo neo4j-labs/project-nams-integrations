@@ -49,6 +49,9 @@ AuthClient <- R6::R6Class("AuthClient",
       ))
     },
 
+    # Returns access_token and refresh_token; expires_in is NULL on REST, as
+    # NAMS does not send it. A refresh token that NAMS refuses, such as one
+    # from an MCP OAuth grant, signals a nams_authentication_error.
     refresh_access_token = function(refresh_token) {
       private$transport$request("refresh_access_token", list(
         refresh_token = refresh_token

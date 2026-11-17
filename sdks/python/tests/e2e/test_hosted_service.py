@@ -309,6 +309,15 @@ class TestMessageBasics:
         results = await client.short_term.search_messages("Nobel", session_id=conv.id, limit=5)
         assert isinstance(results, list)
 
+    async def test_search_messages_takes_a_threshold(self, client: MemoryClient, conv):
+        await client.short_term.add_message(
+            conv.id, "user", "Marie Curie won the Nobel Prize in Physics in 1903."
+        )
+        results = await client.short_term.search_messages(
+            "Nobel", session_id=conv.id, threshold=0.5
+        )
+        assert isinstance(results, list)
+
 
 class TestMessageRoles:
     @pytest.mark.parametrize("role", ["user", "assistant", "system"])
@@ -570,6 +579,24 @@ class TestReasoningSteps:
         assert s1.id in ids
         assert s2.id in ids
 
+    async def test_record_tool_call_is_listed_on_its_step(
+        self, client: MemoryClient, conv
+    ):
+        step = await client.reasoning.record_step(
+            conversation_id=conv.id, reasoning="r", action_taken="search_hotels"
+        )
+        call = await client.reasoning.record_tool_call(
+            step.id,
+            "search_hotels",
+            {"city": "Zermatt"},
+            result={"count": 3},
+            duration_ms=120,
+        )
+        assert call.id
+        assert (call.tool_name, call.status) == ("search_hotels", "success")
+        explanation = await client.reasoning.explain_step(step.id)
+        assert call.id in {t.id for t in explanation.tool_calls}
+
 
 class TestReasoningExplain:
     async def test_explain_step_returns_tool_calls_and_entities(self, client: MemoryClient, conv):
@@ -631,6 +658,11 @@ class TestAuthApiKeys:
             await client.auth.list_api_keys()
         with pytest.raises(ForbiddenError):
             await client.auth.rotate_api_key(str(uuid.uuid4()))
+
+    async def test_refresh_access_token_refuses_an_unknown_token(self, client: MemoryClient):
+        with pytest.raises(AuthenticationError) as refused:
+            await client.auth.refresh_access_token("nams_obviously_not_a_refresh_token")
+        assert refused.value.status_code == 401
 
 
 # ===========================================================================

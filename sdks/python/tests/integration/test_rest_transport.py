@@ -148,6 +148,33 @@ async def test_search_messages_omits_unset_threshold(client: MemoryClient):
 
 @pytest.mark.integration
 @respx.mock
+async def test_search_messages_keeps_results_at_or_above_threshold_and_unscored(
+    client: MemoryClient,
+):
+    route = respx.post(f"{ENDPOINT}/conversations/conv-1/search").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "messages": [
+                    {"id": "m1", "role": "user", "content": "a", "score": 0.9},
+                    {"id": "m2", "role": "user", "content": "b", "score": 0.2},
+                    {"id": "m3", "role": "user", "content": "c", "score": 0.5},
+                    {"id": "m4", "role": "user", "content": "d"},
+                ]
+            },
+        )
+    )
+
+    found = await client.short_term.search_messages(
+        "nobel", session_id="conv-1", threshold=0.5
+    )
+
+    assert [m.id for m in found] == ["m1", "m3", "m4"]
+    assert json.loads(route.calls[0].request.content) == {"query": "nobel", "limit": 10}
+
+
+@pytest.mark.integration
+@respx.mock
 async def test_search_entities_unwraps_envelope(client: MemoryClient):
     respx.post(f"{ENDPOINT}/entities/search").mock(
         return_value=httpx.Response(

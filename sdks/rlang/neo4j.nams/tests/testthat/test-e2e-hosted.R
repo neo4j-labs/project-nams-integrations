@@ -170,6 +170,17 @@ test_that("e2e: searchMessages returns array", {
   expect_true(is.list(results))
 })
 
+test_that("e2e: searchMessages takes a threshold", {
+  client <- new_e2e_client()
+  conv <- new_conv(client)
+  on.exit(cleanup(conv))
+  client$short_term$add_message(conv$id, "user",
+    "Marie Curie won the Nobel Prize in Physics in 1903.")
+  results <- client$short_term$search_messages("Nobel",
+    session_id = conv$id, threshold = 0.5)
+  expect_true(is.list(results))
+})
+
 test_that("e2e: role round-trip user", {
   client <- new_e2e_client()
   conv <- new_conv(client, "role-user"); on.exit(cleanup(conv))
@@ -455,6 +466,18 @@ test_that("e2e: listSteps returns recorded", {
   expect_true(s2$id %in% ids)
 })
 
+test_that("e2e: recordToolCall is listed on its step", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  step <- client$reasoning$record_step(conversation_id = conv$id, reasoning = "r", action_taken = "search_hotels")
+  call <- client$reasoning$record_tool_call(step$id, "search_hotels", list(city = "Zermatt"),
+                                            result = list(count = 3L), duration_ms = 120)
+  expect_true(nchar(call$id) > 0)
+  expect_equal(c(call$tool_name, call$status), c("search_hotels", "success"))
+  ex <- client$reasoning$explain_step(step$id)
+  expect_true(call$id %in% vapply(ex$tool_calls, function(t) t$id, character(1)))
+})
+
 test_that("e2e: explainStep returns tool_calls + influenced_entities", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))
@@ -524,6 +547,15 @@ test_that("e2e: the API-key methods refuse a workspace key", {
   expect_error(client$auth$list_api_keys(), class = "nams_forbidden_error")
   expect_error(client$auth$rotate_api_key("00000000-0000-4000-8000-000000000000"),
                class = "nams_forbidden_error")
+})
+
+test_that("e2e: refresh_access_token refuses an unknown token", {
+  client <- new_e2e_client()
+  refused <- expect_error(
+    client$auth$refresh_access_token("nams_obviously_not_a_refresh_token"),
+    class = "nams_authentication_error"
+  )
+  expect_equal(refused$status, 401)
 })
 
 # ===========================================================================

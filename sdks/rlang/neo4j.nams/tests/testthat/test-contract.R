@@ -37,7 +37,7 @@ cases <- list(
       expect_equal(conv$messages[[1]]$metadata, RETURNED_METADATA)
     }),
   "short_term$search_messages" = contract_case(
-    function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L),
+    function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L, threshold = 0.5),
     maps = function(messages) {
       expect_equal(messages[[1]]$id, MSG1)
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
@@ -161,10 +161,12 @@ cases <- list(
   "reasoning$record_tool_call" = contract_case(
     function(c) c$reasoning$record_tool_call(STEP, "search_hotels", list(city = "Zermatt"),
                                              result = '{"count":3}', duration_ms = 120L),
+    sent = function(body) {
+      expect_equal(body[c("input", "output")], list(input = '{"city":"Zermatt"}', output = '{"count":3}'))
+    },
     maps = function(t) {
       expect_equal(t[c("id", "tool_name", "status")], list(id = TOOL, tool_name = "search_hotels", status = "success"))
-    },
-    gap = "B1"),
+    }),
   "reasoning$list_steps" = contract_case(
     function(c) c$reasoning$list_steps(CONV),
     maps = function(steps) {
@@ -235,10 +237,9 @@ cases <- list(
   "auth$refresh_access_token" = contract_case(
     function(c) c$auth$refresh_access_token("contract-refresh"),
     maps = function(t) {
-      expect_equal(t[c("token", "refresh_token")],
-                   list(token = "contract-access-token", refresh_token = "contract-refresh-token"))
+      expect_equal(t, list(access_token = "contract-access-token", refresh_token = "contract-refresh-token"))
     },
-    gap = "B5")
+    sent = function(body) expect_equal(body, list(refresh_token = "contract-refresh")))
 )
 
 mapped <- contract_coverage("r")

@@ -153,7 +153,7 @@ class PinnedContractTest {
                         assertThat(h.messages().get(0).metadata()).isEqualTo(RETURNED_METADATA);
                     })),
             Map.entry("shortTerm().searchMessages (POST /v1/conversations/{id}/search)", Case.of(
-                    c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, null)),
+                    c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, 0.5)),
                     r -> {
                         List<Message> messages = as(r);
                         assertThat(messages.get(0).id()).isEqualTo(MSG1);
@@ -330,7 +330,8 @@ class PinnedContractTest {
                     r -> {
                         ToolCall t = as(r);
                         assertThat(List.of(t.id(), t.toolName())).containsExactly(TOOL, "search_hotels");
-                    })),
+                    }).sent(body -> assertThat(List.of(body.path("input").asText(), body.path("output").asText()))
+                            .containsExactly("{\"city\":\"Zermatt\"}", "{\"count\":3}"))),
             Map.entry("reasoning().listSteps", Case.of(
                     c -> c.reasoning().listSteps(CONV),
                     r -> {

@@ -53,7 +53,9 @@ public interface AuthClient {
     CompletableFuture<ApiKey> revealApiKey(String keyId);
 
     /**
-     * Exchanges a refresh token for a new access token and refresh token.
+     * Exchanges a refresh token for a new access token and refresh token. A refresh token that
+     * NAMS refuses, such as one from an MCP OAuth grant, fails with an
+     * {@link com.neo4jlabs.nams.exception.AuthenticationException}.
      *
      * @param refreshToken the refresh token to use
      * @return a future containing the new tokens

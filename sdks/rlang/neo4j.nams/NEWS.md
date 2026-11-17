@@ -9,15 +9,17 @@
 * User data keeps its keys in both directions on the REST transport. It maps
   the fields of each operation by the names in the pinned spec, and no longer
   converts every key between snake_case and camelCase. Conversation and
-  message metadata, Cypher `params`, and tool-call `arguments` and `result`
-  are sent as written, so a metadata key `source_app` is stored as
-  `source_app` and a query that uses `$user_id` gets its parameter. Metadata
-  and Cypher `rows` come back as stored, so a key `traceId` reads back as
-  `traceId`, not `trace_id`. Metadata that an earlier version stored with a
-  multi-word key was stored in camelCase (`sourceApp`), and now reads back
-  that way. Cypher `stats` come back as NAMS sends them.
+  message metadata and Cypher `params` are sent as written, so a metadata key
+  `source_app` is stored as `source_app` and a query that uses `$user_id` gets
+  its parameter. Metadata and Cypher `rows` come back as stored, so a key
+  `traceId` reads back as `traceId`, not `trace_id`. Metadata that an earlier
+  version stored with a multi-word key was stored in camelCase (`sourceApp`),
+  and now reads back that way. Cypher `stats` come back as NAMS sends them.
 * `snake_to_camel()` and `camel_to_snake()` are removed. The REST transport
   no longer uses them.
+* On the REST transport, `auth$refresh_access_token()` returns the access
+  token as `access_token`, where it returned `token`, as the bridge transport
+  does. NAMS sends no lifetime, so `expires_in` is `NULL` on REST.
 * API keys follow the NAMS key model. `auth$create_api_key(label, category,
   workspace_id = NULL, allow_provision = NULL)` takes a required `category`,
   `"workspace"` or `"admin"`, and no `scopes`: NAMS sets a key's scopes from
@@ -61,3 +63,21 @@
   neither. A 401 or 403 from a call reads the same way instead of
   `Authentication failed: <status>`; `connect()` and the bridge transport keep
   their messages.
+
+## Bug fixes
+
+* `short_term$search_messages()` with a `threshold` works against NAMS on the
+  REST transport. NAMS takes no threshold and answers a search that sends one
+  with 400 `unknown field: threshold`. The REST transport no longer sends it,
+  and drops each result scored below the threshold instead; a result without
+  a score, such as a text match, is kept. The bridge transport still sends the
+  threshold.
+* REST: `reasoning$record_tool_call()` works. It sent `arguments` and
+  `result`, which NAMS does not read, and no `input`, so NAMS refused every
+  call with a 400. It now sends the arguments as their JSON text in `input`,
+  and `result` in `output`: a string as it is, and any other value as its JSON
+  text. The bridge transport sends what it sent before.
+* `auth$refresh_access_token()` works on the REST transport. It sent the
+  refresh token as `refreshToken`, which NAMS refuses with a 400. A refresh
+  token that NAMS refuses, such as one from an MCP OAuth grant, signals a
+  `nams_authentication_error`.

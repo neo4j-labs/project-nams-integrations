@@ -2,6 +2,8 @@ package nams
 
 import (
 	"context"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,7 +21,7 @@ import (
 // Users may also supply a custom Transport via WithTransport for testing or
 // for adapting to a different backend.
 type Transport interface {
-	Call(ctx context.Context, method string, params map[string]interface{}, result interface{}) error
+	Call(ctx context.Context, method string, params map[string]any, result any) error
 	Connect(ctx context.Context) error
 	Close(ctx context.Context) error
 }
@@ -31,20 +33,21 @@ type TokenProvider func(ctx context.Context) (string, error)
 // REST when the endpoint contains a /v1 path component.
 type TransportMode string
 
+// The transport modes.
 const (
 	TransportAuto   TransportMode = "auto"
 	TransportBridge TransportMode = "bridge"
 	TransportREST   TransportMode = "rest"
 )
 
-func newTransport(cfg Config) Transport {
-	timeout := cfg.Timeout
+func newTransport(cfg config) Transport {
+	timeout := cfg.timeout
 	if timeout == 0 {
 		timeout = 30 * time.Second
 	}
-	mode := cfg.TransportMode
+	mode := cfg.transportMode
 	if mode == "" || mode == TransportAuto {
-		if isRestEndpoint(cfg.Endpoint) {
+		if isRestEndpoint(cfg.endpoint) {
 			mode = TransportREST
 		} else {
 			mode = TransportBridge
@@ -58,21 +61,9 @@ func newTransport(cfg Config) Transport {
 	}
 }
 
+// versionSegment is a path segment that names an API version, such as v1.
+var versionSegment = regexp.MustCompile(`^v[0-9]+$`)
+
 func isRestEndpoint(endpoint string) bool {
-	for _, segment := range strings.Split(endpoint, "/") {
-		if len(segment) >= 2 && segment[0] == 'v' {
-			rest := segment[1:]
-			allDigits := true
-			for _, r := range rest {
-				if r < '0' || r > '9' {
-					allDigits = false
-					break
-				}
-			}
-			if allDigits && len(rest) > 0 {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(strings.Split(endpoint, "/"), versionSegment.MatchString)
 }

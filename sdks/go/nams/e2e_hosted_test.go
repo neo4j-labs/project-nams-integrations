@@ -14,10 +14,9 @@ package nams_test
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +25,9 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
 )
 
@@ -34,9 +36,11 @@ func init() {
 	if err != nil {
 		return
 	}
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		candidate := filepath.Join(cwd, ".env")
 		if _, err := os.Stat(candidate); err == nil {
+			// A .env that does not load leaves the environment as it is, and
+			// e2eSettingsOrSkip names what is missing.
 			_ = godotenv.Load(candidate)
 			break
 		}
@@ -64,45 +68,41 @@ func e2eClient(t *testing.T) *nams.Client {
 		nams.WithEndpoint(settings.Endpoint),
 		nams.WithAPIKey(settings.APIKey),
 	)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	if err := c.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect: %v", err)
-	}
-	t.Cleanup(func() { _ = c.Close(context.Background()) })
+	require.NoError(t, err)
+	require.NoError(t, c.Connect(context.Background()))
+	t.Cleanup(func() { assert.NoError(t, c.Close(context.Background())) })
 	return c
 }
 
-var (
-	uniqueTagOnce sync.Once
-	uniqueTag     string
-)
-
-func e2eUniqueTag() string {
-	uniqueTagOnce.Do(func() {
-		buf := make([]byte, 4)
-		_, _ = rand.Read(buf)
-		uniqueTag = hex.EncodeToString(buf)
+// e2eCleanup removes what a test made when it ends. A failed removal is
+// logged, not failed: the e2e workflow wipes the workspace before each run.
+func e2eCleanup(t *testing.T, what string, remove func(context.Context) error) {
+	t.Helper()
+	t.Cleanup(func() {
+		if err := remove(context.Background()); err != nil {
+			t.Logf("cleanup of %s: %v", what, err)
+		}
 	})
-	return uniqueTag
 }
 
-func e2eUserID(t *testing.T, suffix string) string {
-	t.Helper()
-	rnd := make([]byte, 3)
-	_, _ = rand.Read(rnd)
-	base := fmt.Sprintf("tck-e2e-go-%s-%s", e2eUniqueTag(), hex.EncodeToString(rnd))
+var e2eUniqueTag = sync.OnceValue(func() string { return e2eRandomHex(8) })
+
+func e2eUserID(suffix string) string {
+	base := fmt.Sprintf("tck-e2e-go-%s-%s", e2eUniqueTag(), e2eRandomHex(6))
 	if suffix != "" {
 		return base + "-" + suffix
 	}
 	return base
 }
 
+// e2eRandomHex returns n random hex digits. They tell test data apart, so
+// they need not be unpredictable.
 func e2eRandomHex(n int) string {
-	buf := make([]byte, n/2+1)
-	_, _ = rand.Read(buf)
-	return hex.EncodeToString(buf)[:n]
+	var b strings.Builder
+	for b.Len() < n {
+		fmt.Fprintf(&b, "%016x", rand.Uint64())
+	}
+	return b.String()[:n]
 }
 
 // e2eNewConv creates a disposable conversation tagged with full provenance
@@ -112,15 +112,13 @@ func e2eRandomHex(n int) string {
 func e2eNewConv(t *testing.T, c *nams.Client, suffix string) *nams.Conversation {
 	t.Helper()
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
-		UserID:   e2eUserID(t, suffix),
-		Metadata: tckMetadataFor(t.Name(), map[string]interface{}{"tck_phase": "fixture"}),
+		UserID:   e2eUserID(suffix),
+		Metadata: tckMetadataFor(t.Name(), map[string]any{"tck_phase": "fixture"}),
 	})
-	if err != nil {
-		t.Fatalf("CreateConversation: %v", err)
-	}
-	tckRecordProvenanceStep(c, conv.ID, t.Name(), "setup", "create_conversation")
-	t.Cleanup(func() {
-		_ = c.ShortTerm.DeleteConversation(context.Background(), conv.ID)
+	require.NoError(t, err)
+	tckRecordProvenanceStep(t, c, conv.ID, t.Name(), "setup", "create_conversation")
+	e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
+		return c.ShortTerm.DeleteConversation(ctx, conv.ID)
 	})
 	return conv
 }
@@ -141,18 +139,20 @@ func e2eNewEntity(t *testing.T, c *nams.Client, name, entityType, description st
 	}
 	tagged := tckTagDescription(t.Name(), description)
 	e, err := c.LongTerm.AddEntity(context.Background(), name, entityType, nams.WithDescription(tagged))
-	if err != nil {
-		t.Fatalf("AddEntity: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = c.LongTerm.DeleteEntity(context.Background(), e.ID)
+	require.NoError(t, err)
+	e2eCleanup(t, "entity "+e.ID, func(ctx context.Context) error {
+		return c.LongTerm.DeleteEntity(ctx, e.ID)
 	})
 	return e
 }
 
-func e2eWaitUntil(predicate func() (bool, error), timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
+// e2eWaitUntil asks predicate once a second until it holds, it fails, or
+// timeout passes.
+func e2eWaitUntil(timeout time.Duration, predicate func() (bool, error)) error {
+	deadline := time.After(timeout)
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
 		ok, err := predicate()
 		if err != nil {
 			return err
@@ -160,9 +160,37 @@ func e2eWaitUntil(predicate func() (bool, error), timeout time.Duration) error {
 		if ok {
 			return nil
 		}
-		time.Sleep(time.Second)
+		select {
+		case <-deadline:
+			return errors.New("timed out")
+		case <-tick.C:
+		}
 	}
-	return errors.New("timed out")
+}
+
+// skipIfRefused skips the test when the API key may not use the endpoint.
+func skipIfRefused(t *testing.T, err error, scope string) {
+	t.Helper()
+	var ae *nams.AuthenticationError
+	if errors.As(err, &ae) {
+		t.Skipf("API key lacks %s scope: %v", scope, err)
+	}
+}
+
+func e2eRecordSteps(t *testing.T, c *nams.Client, conversationID string, n int) map[string]bool {
+	t.Helper()
+	ids := make(map[string]bool, n)
+	for i := range n {
+		s, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
+			ConversationID: conversationID,
+			Reasoning:      fmt.Sprintf("step %d reasoning", i),
+			ActionTaken:    fmt.Sprintf("action_%d", i),
+			Result:         fmt.Sprintf("result_%d", i),
+		})
+		require.NoError(t, err, "RecordStep %d", i)
+		ids[s.ID] = true
+	}
+	return ids
 }
 
 // ===========================================================================
@@ -173,30 +201,22 @@ func TestE2EConnectSucceeds(t *testing.T) {
 	_ = e2eClient(t)
 }
 
-func TestE2EBadKeyFails(t *testing.T) {
-	bad, err := nams.New(nams.WithEndpoint(e2eSettingsOrSkip(t).Endpoint), nams.WithAPIKey("nams_obviously_not_real_token"))
-	if err != nil {
-		t.Fatalf("New: %v", err)
+func TestE2EConnectFailsWithoutAValidKey(t *testing.T) {
+	keys := map[string]string{
+		"a bad key":    "nams_obviously_not_real_token",
+		"an empty key": "",
 	}
-	defer bad.Close(context.Background())
-	if err := bad.Connect(context.Background()); err == nil {
-		t.Fatal("expected auth failure")
-	} else {
-		var ae *nams.AuthenticationError
-		if !errors.As(err, &ae) {
-			t.Errorf("expected AuthenticationError, got %T: %v", err, err)
-		}
-	}
-}
+	for name, key := range keys {
+		t.Run(name, func(t *testing.T) {
+			c, err := nams.New(nams.WithEndpoint(e2eSettingsOrSkip(t).Endpoint), nams.WithAPIKey(key))
+			require.NoError(t, err)
+			t.Cleanup(func() { assert.NoError(t, c.Close(context.Background())) })
 
-func TestE2EEmptyKeyFails(t *testing.T) {
-	bad, err := nams.New(nams.WithEndpoint(e2eSettingsOrSkip(t).Endpoint), nams.WithAPIKey(""))
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	defer bad.Close(context.Background())
-	if err := bad.Connect(context.Background()); err == nil {
-		t.Fatal("expected auth failure with empty key")
+			err = c.Connect(context.Background())
+
+			var ae *nams.AuthenticationError
+			require.ErrorAs(t, err, &ae)
+		})
 	}
 }
 
@@ -206,72 +226,52 @@ func TestE2EEmptyKeyFails(t *testing.T) {
 
 func TestE2ECreateReturnsIDsAndUserID(t *testing.T) {
 	c := e2eClient(t)
-	uid := e2eUserID(t, "create")
+	uid := e2eUserID("create")
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   uid,
-		Metadata: map[string]interface{}{"source": "e2e", "seq": "1"},
+		Metadata: map[string]any{"source": "e2e", "seq": "1"},
 	})
-	if err != nil {
-		t.Fatalf("CreateConversation: %v", err)
-	}
-	t.Cleanup(func() { _ = c.ShortTerm.DeleteConversation(context.Background(), conv.ID) })
-	if len(conv.ID) < 8 {
-		t.Errorf("conv.ID too short: %q", conv.ID)
-	}
-	if conv.UserID != uid {
-		t.Errorf("UserID = %q, want %q", conv.UserID, uid)
-	}
-	if conv.WorkspaceID == "" {
-		t.Error("WorkspaceID should be set by service")
-	}
+	require.NoError(t, err)
+	e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
+		return c.ShortTerm.DeleteConversation(ctx, conv.ID)
+	})
+	assert.GreaterOrEqual(t, len(conv.ID), 8, "conv.ID %q is too short", conv.ID)
+	assert.Equal(t, uid, conv.UserID)
+	assert.NotEmpty(t, conv.WorkspaceID, "WorkspaceID should be set by service")
 }
 
 func TestE2EGetMetadataRoundTrips(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
+
 	meta, err := c.ShortTerm.GetConversationMetadata(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetConversationMetadata: %v", err)
-	}
-	if meta.ID != conv.ID {
-		t.Errorf("meta.ID = %q, want %q", meta.ID, conv.ID)
-	}
-	if meta.UserID != conv.UserID {
-		t.Errorf("UserID = %q, want %q", meta.UserID, conv.UserID)
-	}
+
+	require.NoError(t, err)
+	assert.Equal(t, conv.ID, meta.ID)
+	assert.Equal(t, conv.UserID, meta.UserID)
 }
 
 func TestE2EListIncludesCreated(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "list-probe")
+
 	convs, err := c.ShortTerm.ListConversations(context.Background(), 200)
-	if err != nil {
-		t.Fatalf("ListConversations: %v", err)
-	}
-	found := false
+
+	require.NoError(t, err)
+	ids := make([]string, 0, len(convs))
 	for _, x := range convs {
-		if x.ID == conv.ID {
-			found = true
-			break
-		}
+		ids = append(ids, x.ID)
 	}
-	if !found {
-		t.Error("newly created conversation should appear in ListConversations")
-	}
+	assert.Contains(t, ids, conv.ID, "newly created conversation should appear in ListConversations")
 }
 
 func TestE2EDeleteIsIdempotent(t *testing.T) {
 	c := e2eClient(t)
-	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{UserID: e2eUserID(t, "del")})
-	if err != nil {
-		t.Fatalf("CreateConversation: %v", err)
-	}
-	if err := c.ShortTerm.DeleteConversation(context.Background(), conv.ID); err != nil {
-		t.Fatalf("first delete: %v", err)
-	}
-	if err := c.ShortTerm.DeleteConversation(context.Background(), conv.ID); err != nil {
-		t.Errorf("second delete should not fail: %v", err)
-	}
+	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{UserID: e2eUserID("del")})
+	require.NoError(t, err)
+
+	require.NoError(t, c.ShortTerm.DeleteConversation(context.Background(), conv.ID), "first delete")
+	assert.NoError(t, c.ShortTerm.DeleteConversation(context.Background(), conv.ID), "second delete")
 }
 
 // ===========================================================================
@@ -281,19 +281,13 @@ func TestE2EDeleteIsIdempotent(t *testing.T) {
 func TestE2EAddMessageReturnsIDAndRole(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
+
 	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "hello world")
-	if err != nil {
-		t.Fatalf("AddMessage: %v", err)
-	}
-	if msg.ID == "" {
-		t.Error("expected msg.ID")
-	}
-	if msg.Role != nams.RoleUser {
-		t.Errorf("Role = %q, want user", msg.Role)
-	}
-	if msg.Content != "hello world" {
-		t.Errorf("Content = %q", msg.Content)
-	}
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, msg.ID)
+	assert.Equal(t, nams.RoleUser, msg.Role)
+	assert.Equal(t, "hello world", msg.Content)
 }
 
 func TestE2EGetConversationReturnsAddedMessages(t *testing.T) {
@@ -301,42 +295,34 @@ func TestE2EGetConversationReturnsAddedMessages(t *testing.T) {
 	conv := e2eNewConv(t, c, "")
 	contents := []string{"one", "two", "three", "four", "five"}
 	for _, txt := range contents {
-		if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, txt); err != nil {
-			t.Fatalf("AddMessage(%q): %v", txt, err)
-		}
+		_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, txt)
+		require.NoError(t, err, "AddMessage(%q)", txt)
 	}
+
 	got, err := c.ShortTerm.GetConversation(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetConversation: %v", err)
-	}
-	seen := map[string]bool{}
+
+	require.NoError(t, err)
+	seen := make([]string, 0, len(got.Messages))
 	for _, m := range got.Messages {
-		seen[m.Content] = true
+		seen = append(seen, m.Content)
 	}
-	for _, c := range contents {
-		if !seen[c] {
-			t.Errorf("missing content %q in conversation", c)
-		}
-	}
+	assert.Subset(t, seen, contents)
 }
 
 func TestE2ESearchMessagesReturnsArray(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
-		"Marie Curie won the Nobel Prize in Physics in 1903."); err != nil {
-		t.Fatalf("AddMessage: %v", err)
-	}
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
+		"Marie Curie won the Nobel Prize in Physics in 1903.")
+	require.NoError(t, err)
+
 	results, err := c.ShortTerm.SearchMessages(context.Background(), "Nobel",
 		nams.WithSessionID(conv.ID),
 		nams.WithSearchLimit(5),
 	)
-	if err != nil {
-		t.Fatalf("SearchMessages: %v", err)
-	}
-	if results == nil {
-		t.Error("results should be non-nil")
-	}
+
+	require.NoError(t, err)
+	assert.NotNil(t, results)
 }
 
 func TestE2EMessageRoleRoundTrip(t *testing.T) {
@@ -344,114 +330,77 @@ func TestE2EMessageRoleRoundTrip(t *testing.T) {
 	for _, role := range []nams.MessageRole{nams.RoleUser, nams.RoleAssistant, nams.RoleSystem} {
 		t.Run(string(role), func(t *testing.T) {
 			conv := e2eNewConv(t, c, "role-"+string(role))
+
 			msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, role, "role "+string(role))
-			if err != nil {
-				t.Fatalf("AddMessage: %v", err)
-			}
-			if msg.Role != role {
-				t.Errorf("Role = %q, want %q", msg.Role, role)
-			}
+
+			require.NoError(t, err)
+			assert.Equal(t, role, msg.Role)
 		})
 	}
 }
 
-func TestE2EUnicodePreserved(t *testing.T) {
+func TestE2EMessageContentIsPreserved(t *testing.T) {
 	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	content := "你好 🚀 émoji ñ ç ø"
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, content)
-	if err != nil {
-		t.Fatalf("AddMessage: %v", err)
+	contents := map[string]string{
+		"unicode":            "你好 🚀 émoji ñ ç ø",
+		"10,000 characters":  strings.Repeat("x", 10_000),
+		"special characters": "quote \" backslash \\ newline\nreturn\r tab\t json {\"a\":1}",
 	}
-	if msg.Content != content {
-		t.Errorf("unicode content not preserved: got %q", msg.Content)
-	}
-}
+	for name, content := range contents {
+		t.Run(name, func(t *testing.T) {
+			conv := e2eNewConv(t, c, "")
 
-func TestE2ELongContentPreserved(t *testing.T) {
-	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	content := strings.Repeat("x", 10_000)
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, content)
-	if err != nil {
-		t.Fatalf("AddMessage: %v", err)
-	}
-	if len(msg.Content) != 10_000 {
-		t.Errorf("len = %d, want 10000", len(msg.Content))
-	}
-}
+			msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, content)
 
-func TestE2ESpecialCharsPreserved(t *testing.T) {
-	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	content := "quote \" backslash \\ newline\nreturn\r tab\t json {\"a\":1}"
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, content)
-	if err != nil {
-		t.Fatalf("AddMessage: %v", err)
-	}
-	if msg.Content != content {
-		t.Errorf("special chars not preserved")
+			require.NoError(t, err)
+			assert.Equal(t, content, msg.Content)
+		})
 	}
 }
 
 func TestE2EMetadataRoundTripsWithoutError(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	meta := map[string]interface{}{"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
+	meta := map[string]any{"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
+
 	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "with-meta", nams.WithMetadata(meta))
-	if err != nil {
-		t.Fatalf("AddMessage: %v", err)
-	}
-	if msg.Content != "with-meta" {
-		t.Errorf("Content = %q", msg.Content)
-	}
+
+	require.NoError(t, err)
+	assert.Equal(t, "with-meta", msg.Content)
 }
 
 // ===========================================================================
 // 4. Bulk operations
 // ===========================================================================
 
-func TestE2EBulkAdd5Messages(t *testing.T) {
+func TestE2EBulkAddMessages(t *testing.T) {
 	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	msgs := make([]nams.BulkMessageInput, 5)
-	for i := range msgs {
-		msgs[i] = nams.BulkMessageInput{Role: nams.RoleUser, Content: fmt.Sprintf("bulk-%d", i)}
+	cases := map[string]struct {
+		n int
+		// err is the failure's message; "" when the add succeeds.
+		err string
+	}{
+		"5 messages":   {n: 5},
+		"50 messages":  {n: 50},
+		"101 messages": {n: 101, err: "BulkAddMessages accepts max 100 messages"},
 	}
-	out, err := c.ShortTerm.BulkAddMessages(context.Background(), conv.ID, msgs)
-	if err != nil {
-		t.Fatalf("BulkAddMessages: %v", err)
-	}
-	if len(out) != 5 {
-		t.Errorf("got %d, want 5", len(out))
-	}
-}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			conv := e2eNewConv(t, c, "")
+			msgs := make([]nams.BulkMessageInput, tc.n)
+			for i := range msgs {
+				msgs[i] = nams.BulkMessageInput{Role: nams.RoleUser, Content: fmt.Sprintf("bulk-%d", i)}
+			}
 
-func TestE2EBulkAdd50Messages(t *testing.T) {
-	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	msgs := make([]nams.BulkMessageInput, 50)
-	for i := range msgs {
-		msgs[i] = nams.BulkMessageInput{Role: nams.RoleUser, Content: fmt.Sprintf("big-bulk-%d", i)}
-	}
-	out, err := c.ShortTerm.BulkAddMessages(context.Background(), conv.ID, msgs)
-	if err != nil {
-		t.Fatalf("BulkAddMessages: %v", err)
-	}
-	if len(out) != 50 {
-		t.Errorf("got %d, want 50", len(out))
-	}
-}
+			out, err := c.ShortTerm.BulkAddMessages(context.Background(), conv.ID, msgs)
 
-func TestE2EBulkAddRejectsMoreThan100(t *testing.T) {
-	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	msgs := make([]nams.BulkMessageInput, 101)
-	for i := range msgs {
-		msgs[i] = nams.BulkMessageInput{Role: nams.RoleUser, Content: "x"}
-	}
-	if _, err := c.ShortTerm.BulkAddMessages(context.Background(), conv.ID, msgs); err == nil {
-		t.Error("expected error when sending >100 messages")
+			if tc.err != "" {
+				require.EqualError(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Len(t, out, tc.n)
+		})
 	}
 }
 
@@ -462,62 +411,53 @@ func TestE2EBulkAddRejectsMoreThan100(t *testing.T) {
 func TestE2EContextThreeTierShape(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "Hello world"); err != nil {
-		t.Fatalf("AddMessage: %v", err)
-	}
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "Hello world")
+	require.NoError(t, err)
+
 	ctx, err := c.ShortTerm.GetContext(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetContext: %v", err)
-	}
-	if ctx.Reflections == nil || ctx.Observations == nil || ctx.RecentMessages == nil {
-		t.Error("context should expose all three slices")
-	}
+
+	require.NoError(t, err)
+	assert.NotNil(t, ctx.Reflections)
+	assert.NotNil(t, ctx.Observations)
+	assert.NotNil(t, ctx.RecentMessages)
 }
 
-func TestE2EObservationsList(t *testing.T) {
+func TestE2ESummariesOfANewConversationAreNotNil(t *testing.T) {
 	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	obs, err := c.ShortTerm.GetObservations(context.Background(), conv.ID, 10)
-	if err != nil {
-		t.Fatalf("GetObservations: %v", err)
+	lists := map[string]func(ctx context.Context, conversationID string) (any, error){
+		"observations": func(ctx context.Context, id string) (any, error) {
+			return c.ShortTerm.GetObservations(ctx, id, 10)
+		},
+		"reflections": func(ctx context.Context, id string) (any, error) {
+			return c.ShortTerm.GetReflections(ctx, id)
+		},
 	}
-	if obs == nil {
-		t.Error("Observations slice should be non-nil (may be empty)")
-	}
-}
+	for name, list := range lists {
+		t.Run(name, func(t *testing.T) {
+			conv := e2eNewConv(t, c, "")
 
-func TestE2EReflectionsList(t *testing.T) {
-	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	refl, err := c.ShortTerm.GetReflections(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetReflections: %v", err)
-	}
-	if refl == nil {
-		t.Error("Reflections slice should be non-nil")
+			got, err := list(context.Background(), conv.ID)
+
+			require.NoError(t, err)
+			assert.NotNil(t, got, "the slice may be empty, not nil")
+		})
 	}
 }
 
 func TestE2EContextRecentMessages(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "context-probe-message"); err != nil {
-		t.Fatalf("AddMessage: %v", err)
-	}
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "context-probe-message")
+	require.NoError(t, err)
+
 	ctx, err := c.ShortTerm.GetContext(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetContext: %v", err)
-	}
-	found := false
+
+	require.NoError(t, err)
+	recent := make([]string, 0, len(ctx.RecentMessages))
 	for _, m := range ctx.RecentMessages {
-		if m.Content == "context-probe-message" {
-			found = true
-			break
-		}
+		recent = append(recent, m.Content)
 	}
-	if !found {
-		t.Error("context.recent_messages should include the added message")
-	}
+	assert.Contains(t, recent, "context-probe-message")
 }
 
 // ===========================================================================
@@ -526,75 +466,78 @@ func TestE2EContextRecentMessages(t *testing.T) {
 
 func TestE2EAddEntityReturnsIDAndFields(t *testing.T) {
 	c := e2eClient(t)
+
 	e := e2eNewEntity(t, c, "TCK Alice "+e2eRandomHex(4), "concept", "test person")
-	if len(e.ID) < 8 {
-		t.Errorf("entity ID too short: %q", e.ID)
-	}
+
+	assert.GreaterOrEqual(t, len(e.ID), 8, "entity ID %q is too short", e.ID)
 	// e2eNewEntity tags the description with a tck-provenance prefix; the
 	// original payload is preserved at the end of the string.
-	if !strings.HasSuffix(e.Description, "test person") {
-		t.Errorf("Description = %q, should end with 'test person'", e.Description)
-	}
-	if !strings.Contains(e.Description, "tck:go") {
-		t.Errorf("Description = %q, should contain provenance tag", e.Description)
-	}
+	assert.True(t, strings.HasSuffix(e.Description, "test person"), "Description = %q", e.Description)
+	assert.Contains(t, e.Description, "tck:go")
 }
 
-func TestE2EListEntitiesReturnsArray(t *testing.T) {
+func TestE2EListEntities(t *testing.T) {
 	c := e2eClient(t)
-	if _, err := c.LongTerm.ListEntities(context.Background(), "", 5); err != nil {
-		t.Fatalf("ListEntities: %v", err)
+	filters := map[string]string{
+		"without a type filter": "",
+		"with a type filter":    "person",
 	}
-}
+	for name, entityType := range filters {
+		t.Run(name, func(t *testing.T) {
+			ents, err := c.LongTerm.ListEntities(context.Background(), entityType, 5)
 
-func TestE2EListEntitiesWithTypeFilter(t *testing.T) {
-	c := e2eClient(t)
-	ents, err := c.LongTerm.ListEntities(context.Background(), "person", 5)
-	if err != nil {
-		t.Fatalf("ListEntities(person): %v", err)
-	}
-	// The filter is case-insensitive and extracted entities come back as "Person".
-	for _, e := range ents {
-		if !strings.EqualFold(e.Type, "person") {
-			t.Errorf("non-person entity returned with type filter: %q", e.Type)
-		}
+			require.NoError(t, err)
+			if entityType == "" {
+				return
+			}
+			// The filter is case-insensitive and extracted entities come back as "Person".
+			for _, e := range ents {
+				assert.True(t, strings.EqualFold(e.Type, entityType), "an entity of type %q came back", e.Type)
+			}
+		})
 	}
 }
 
 func TestE2EGetEntityRelationships(t *testing.T) {
 	c := e2eClient(t)
 	e := e2eNewEntity(t, c, "", "concept", "")
+
 	full, err := c.LongTerm.GetEntity(context.Background(), e.ID)
-	if err != nil {
-		t.Fatalf("GetEntity: %v", err)
-	}
-	if full.ID != e.ID {
-		t.Errorf("ID mismatch: got %q want %q", full.ID, e.ID)
-	}
+
+	require.NoError(t, err)
+	assert.Equal(t, e.ID, full.ID)
 }
 
-func TestE2EUpdateEntityDescription(t *testing.T) {
+func TestE2EUpdateEntity(t *testing.T) {
 	c := e2eClient(t)
-	e := e2eNewEntity(t, c, "", "concept", "orig")
-	updated, err := c.LongTerm.UpdateEntity(context.Background(), e.ID, nams.UpdateEntityParams{Description: "rewritten"})
-	if err != nil {
-		t.Fatalf("UpdateEntity: %v", err)
-	}
-	if updated.Description != "rewritten" {
-		t.Errorf("Description = %q, want rewritten", updated.Description)
-	}
-}
-
-func TestE2EUpdateEntityName(t *testing.T) {
-	c := e2eClient(t)
-	e := e2eNewEntity(t, c, "Original-"+e2eRandomHex(6), "concept", "")
 	newName := "Renamed-" + e2eRandomHex(6)
-	updated, err := c.LongTerm.UpdateEntity(context.Background(), e.ID, nams.UpdateEntityParams{Name: newName})
-	if err != nil {
-		t.Fatalf("UpdateEntity: %v", err)
+	cases := map[string]struct {
+		name   string
+		update nams.UpdateEntityParams
+		read   func(*nams.BaseEntity) string
+		want   string
+	}{
+		"its description": {
+			update: nams.UpdateEntityParams{Description: "rewritten"},
+			read:   func(e *nams.BaseEntity) string { return e.Description },
+			want:   "rewritten",
+		},
+		"its name": {
+			name:   "Original-" + e2eRandomHex(6),
+			update: nams.UpdateEntityParams{Name: newName},
+			read:   func(e *nams.BaseEntity) string { return e.Name },
+			want:   newName,
+		},
 	}
-	if updated.Name != newName {
-		t.Errorf("Name = %q, want %q", updated.Name, newName)
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := e2eNewEntity(t, c, tc.name, "concept", "orig")
+
+			updated, err := c.LongTerm.UpdateEntity(context.Background(), e.ID, tc.update)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, tc.read(updated))
+		})
 	}
 }
 
@@ -602,28 +545,27 @@ func TestE2EDeleteEntity(t *testing.T) {
 	c := e2eClient(t)
 	e, err := c.LongTerm.AddEntity(context.Background(), "TCK-DelProbe-"+e2eRandomHex(6), "concept",
 		nams.WithDescription("ephemeral"))
-	if err != nil {
-		t.Fatalf("AddEntity: %v", err)
-	}
-	if err := c.LongTerm.DeleteEntity(context.Background(), e.ID); err != nil {
-		t.Fatalf("DeleteEntity: %v", err)
-	}
-	// Re-fetch may either 404 or soft-tombstone — either is acceptable.
+	require.NoError(t, err)
+
+	require.NoError(t, c.LongTerm.DeleteEntity(context.Background(), e.ID))
+	// A re-fetch may either 404 or return a tombstone; both are acceptable.
 	_, _ = c.LongTerm.GetEntity(context.Background(), e.ID)
 }
 
 func TestE2ESearchEntitiesReturnsArray(t *testing.T) {
 	c := e2eClient(t)
-	if _, err := c.LongTerm.SearchEntities(context.Background(), "anything", 5); err != nil {
-		t.Fatalf("SearchEntities: %v", err)
-	}
+
+	_, err := c.LongTerm.SearchEntities(context.Background(), "anything", 5)
+
+	require.NoError(t, err)
 }
 
 func TestE2ESearchFindsCreatedEntity(t *testing.T) {
 	c := e2eClient(t)
 	marker := "TCK-Probe-" + e2eRandomHex(8)
 	e := e2eNewEntity(t, c, marker, "concept", "")
-	err := e2eWaitUntil(func() (bool, error) {
+
+	err := e2eWaitUntil(12*time.Second, func() (bool, error) {
 		hits, err := c.LongTerm.SearchEntities(context.Background(), marker, 10)
 		if err != nil {
 			return false, err
@@ -634,7 +576,8 @@ func TestE2ESearchFindsCreatedEntity(t *testing.T) {
 			}
 		}
 		return false, nil
-	}, 12*time.Second)
+	})
+
 	if err != nil {
 		t.Skipf("entity not yet indexed for search after 12s: %v", err)
 	}
@@ -646,78 +589,74 @@ func TestE2ESearchFindsCreatedEntity(t *testing.T) {
 
 func TestE2ESetEntityFeedback(t *testing.T) {
 	c := e2eClient(t)
-	e := e2eNewEntity(t, c, "", "", "")
-	res, err := c.LongTerm.SetEntityFeedback(context.Background(), e.ID, 0.93, true)
-	if err != nil {
-		t.Fatalf("SetEntityFeedback: %v", err)
+	cases := map[string]struct {
+		score     float64
+		confirmed bool
+		// updated: the result says the feedback was stored.
+		updated bool
+	}{
+		"a confirmed score":         {score: 0.93, confirmed: true, updated: true},
+		"a zero, unconfirmed score": {score: 0.0, confirmed: false},
 	}
-	if !res.Updated {
-		t.Error("expected res.Updated = true")
-	}
-}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := e2eNewEntity(t, c, "", "", "")
 
-func TestE2EFeedbackZeroScore(t *testing.T) {
-	c := e2eClient(t)
-	e := e2eNewEntity(t, c, "", "", "")
-	if _, err := c.LongTerm.SetEntityFeedback(context.Background(), e.ID, 0.0, false); err != nil {
-		t.Fatalf("SetEntityFeedback: %v", err)
+			res, err := c.LongTerm.SetEntityFeedback(context.Background(), e.ID, tc.score, tc.confirmed)
+
+			require.NoError(t, err)
+			if tc.updated {
+				assert.True(t, res.Updated)
+			}
+		})
 	}
 }
 
 func TestE2EEntityHistoryShape(t *testing.T) {
 	c := e2eClient(t)
 	e := e2eNewEntity(t, c, "", "", "")
+
 	hist, err := c.LongTerm.GetEntityHistory(context.Background(), e.ID)
-	if err != nil {
-		t.Fatalf("GetEntityHistory: %v", err)
-	}
-	if hist.EntityID != e.ID {
-		t.Errorf("EntityID = %q, want %q", hist.EntityID, e.ID)
-	}
-	if hist.Mentions == nil {
-		t.Error("Mentions should be non-nil (may be empty)")
-	}
+
+	require.NoError(t, err)
+	assert.Equal(t, e.ID, hist.EntityID)
+	assert.NotNil(t, hist.Mentions, "Mentions may be empty, not nil")
 }
 
 func TestE2EEntityProvenanceShape(t *testing.T) {
 	c := e2eClient(t)
 	e := e2eNewEntity(t, c, "", "", "")
+
 	prov, err := c.Reasoning.GetEntityProvenance(context.Background(), e.ID)
-	if err != nil {
-		t.Fatalf("GetEntityProvenance: %v", err)
-	}
-	if prov.EntityID != e.ID {
-		t.Errorf("EntityID = %q, want %q", prov.EntityID, e.ID)
-	}
+
+	require.NoError(t, err)
+	assert.Equal(t, e.ID, prov.EntityID)
 }
 
 func TestE2EEntityGraph(t *testing.T) {
 	c := e2eClient(t)
+
 	graph, err := c.LongTerm.GetEntityGraph(context.Background())
-	if err != nil {
-		t.Fatalf("GetEntityGraph: %v", err)
-	}
-	if graph.Nodes == nil || graph.Edges == nil {
-		t.Error("graph should have Nodes and Edges slices")
-	}
+
+	require.NoError(t, err)
+	assert.NotNil(t, graph.Nodes)
+	assert.NotNil(t, graph.Edges)
 }
 
 func TestE2EMergeEntities(t *testing.T) {
 	c := e2eClient(t)
 	a := e2eNewEntity(t, c, "MergeA-"+e2eRandomHex(6), "", "")
 	b := e2eNewEntity(t, c, "MergeB-"+e2eRandomHex(6), "", "")
+
 	res, err := c.LongTerm.MergeEntities(context.Background(), a.ID, b.ID)
-	if err != nil {
-		var te *nams.TransportError
-		var ae *nams.AuthenticationError
-		if errors.As(err, &te) || errors.As(err, &ae) {
-			t.Skipf("merge endpoint refused or unsupported: %v", err)
-		}
-		t.Fatalf("MergeEntities: %v", err)
+
+	var te *nams.TransportError
+	var ae *nams.AuthenticationError
+	if errors.As(err, &te) || errors.As(err, &ae) {
+		t.Skipf("merge endpoint refused or unsupported: %v", err)
 	}
-	if res.Status == "" {
-		t.Error("merge status should be set")
-	}
+	require.NoError(t, err)
+	assert.NotEmpty(t, res.Status)
 }
 
 // ===========================================================================
@@ -726,61 +665,42 @@ func TestE2EMergeEntities(t *testing.T) {
 
 func TestE2ERecordStepPersists(t *testing.T) {
 	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	step, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
-		ConversationID: conv.ID,
-		Reasoning:      "hypothesizing user's intent",
-		ActionTaken:    "lookup_user_profile",
-		Result:         "found profile",
-	})
-	if err != nil {
-		t.Fatalf("RecordStep: %v", err)
+	cases := map[string]nams.RecordStepInput{
+		"with a result": {
+			Reasoning:   "hypothesizing user's intent",
+			ActionTaken: "lookup_user_profile",
+			Result:      "found profile",
+		},
+		"without a result": {Reasoning: "r", ActionTaken: "a"},
 	}
-	if step.ID == "" {
-		t.Error("expected step.ID")
-	}
-	if step.ConversationID != conv.ID {
-		t.Errorf("ConversationID = %q, want %q", step.ConversationID, conv.ID)
-	}
-}
+	for name, in := range cases {
+		t.Run(name, func(t *testing.T) {
+			conv := e2eNewConv(t, c, "")
+			in.ConversationID = conv.ID
 
-func TestE2ERecordStepWithoutResult(t *testing.T) {
-	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	step, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
-		ConversationID: conv.ID,
-		Reasoning:      "r",
-		ActionTaken:    "a",
-	})
-	if err != nil {
-		t.Fatalf("RecordStep: %v", err)
-	}
-	if step.ID == "" {
-		t.Error("expected step.ID")
+			step, err := c.Reasoning.RecordStep(context.Background(), in)
+
+			require.NoError(t, err)
+			assert.NotEmpty(t, step.ID)
+			assert.Equal(t, conv.ID, step.ConversationID)
+		})
 	}
 }
 
 func TestE2EListStepsReturnsRecorded(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	s1, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r1", ActionTaken: "a1"})
-	if err != nil {
-		t.Fatalf("RecordStep s1: %v", err)
-	}
-	s2, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r2", ActionTaken: "a2"})
-	if err != nil {
-		t.Fatalf("RecordStep s2: %v", err)
-	}
+	recorded := e2eRecordSteps(t, c, conv.ID, 2)
+
 	steps, err := c.Reasoning.ListSteps(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("ListSteps: %v", err)
-	}
-	ids := map[string]bool{}
+
+	require.NoError(t, err)
+	listed := make(map[string]bool, len(steps))
 	for _, s := range steps {
-		ids[s.ID] = true
+		listed[s.ID] = true
 	}
-	if !ids[s1.ID] || !ids[s2.ID] {
-		t.Error("ListSteps did not return both recorded steps")
+	for id := range recorded {
+		assert.True(t, listed[id], "ListSteps did not return step %s", id)
 	}
 }
 
@@ -788,49 +708,38 @@ func TestE2EExplainStep(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
 	step, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: "a"})
-	if err != nil {
-		t.Fatalf("RecordStep: %v", err)
-	}
+	require.NoError(t, err)
+
 	ex, err := c.Reasoning.ExplainStep(context.Background(), step.ID)
-	if err != nil {
-		t.Fatalf("ExplainStep: %v", err)
-	}
-	if ex.ID != step.ID {
-		t.Errorf("ID = %q, want %q", ex.ID, step.ID)
-	}
+
+	require.NoError(t, err)
+	assert.Equal(t, step.ID, ex.ID)
 }
 
-func TestE2ETraceForEmptyConv(t *testing.T) {
+func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
 	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	tr, err := c.Reasoning.GetTraceByConversation(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetTraceByConversation: %v", err)
+	cases := map[string]int{
+		"an otherwise empty conversation": 0,
+		"one recorded step":               1,
+		"a three-step chain":              3,
 	}
-	if tr.ConversationID != conv.ID {
-		t.Errorf("ConversationID mismatch")
-	}
-}
+	for name, n := range cases {
+		t.Run(name, func(t *testing.T) {
+			conv := e2eNewConv(t, c, "")
+			recorded := e2eRecordSteps(t, c, conv.ID, n)
 
-func TestE2ETraceWithRecordedSteps(t *testing.T) {
-	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	if _, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: "a"}); err != nil {
-		t.Fatalf("RecordStep: %v", err)
-	}
-	tr, err := c.Reasoning.GetTraceByConversation(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetTraceByConversation: %v", err)
-	}
-	found := false
-	for _, s := range tr.Steps {
-		if strings.Contains(s.Reasoning, "r") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Error("expected recorded step to appear in trace")
+			tr, err := c.Reasoning.GetTraceByConversation(context.Background(), conv.ID)
+
+			require.NoError(t, err)
+			assert.Equal(t, conv.ID, tr.ConversationID)
+			traced := make(map[string]bool, len(tr.Steps))
+			for _, s := range tr.Steps {
+				traced[s.ID] = true
+			}
+			for id := range recorded {
+				assert.True(t, traced[id], "step %s missing from trace", id)
+			}
+		})
 	}
 }
 
@@ -838,36 +747,37 @@ func TestE2ETraceWithRecordedSteps(t *testing.T) {
 // 9. Cypher (skipped on 403)
 // ===========================================================================
 
-func TestE2ECypherCount(t *testing.T) {
+func TestE2ECypher(t *testing.T) {
 	c := e2eClient(t)
-	res, err := c.Query.Cypher(context.Background(), nams.CypherInput{Cypher: "MATCH (n) RETURN count(n) AS total"})
-	if err != nil {
-		var ae *nams.AuthenticationError
-		if errors.As(err, &ae) {
-			t.Skipf("API key lacks Cypher scope: %v", err)
-		}
-		t.Fatalf("Cypher: %v", err)
+	cases := map[string]struct {
+		in    nams.CypherInput
+		check func(t *testing.T, res *nams.CypherResult)
+	}{
+		"a count": {
+			in: nams.CypherInput{Cypher: "MATCH (n) RETURN count(n) AS total"},
+			check: func(t *testing.T, res *nams.CypherResult) {
+				require.NotEmpty(t, res.Columns)
+				assert.Equal(t, "total", res.Columns[0])
+			},
+		},
+		"a parameterised query": {
+			in: nams.CypherInput{
+				Cypher: "MATCH (n) RETURN $label AS label LIMIT 1",
+				Params: map[string]any{"label": "tck-e2e"},
+			},
+			check: func(t *testing.T, res *nams.CypherResult) {
+				assert.NotNil(t, res.Columns)
+			},
+		},
 	}
-	if len(res.Columns) == 0 || res.Columns[0] != "total" {
-		t.Errorf("columns = %v, want [total]", res.Columns)
-	}
-}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			res, err := c.Query.Cypher(context.Background(), tc.in)
 
-func TestE2ECypherParameterised(t *testing.T) {
-	c := e2eClient(t)
-	res, err := c.Query.Cypher(context.Background(), nams.CypherInput{
-		Cypher: "MATCH (n) RETURN $label AS label LIMIT 1",
-		Params: map[string]interface{}{"label": "tck-e2e"},
-	})
-	if err != nil {
-		var ae *nams.AuthenticationError
-		if errors.As(err, &ae) {
-			t.Skipf("API key lacks Cypher scope: %v", err)
-		}
-		t.Fatalf("Cypher: %v", err)
-	}
-	if res.Columns == nil {
-		t.Error("Columns should be non-nil")
+			skipIfRefused(t, err, "Cypher")
+			require.NoError(t, err)
+			tc.check(t, res)
+		})
 	}
 }
 
@@ -879,23 +789,16 @@ func TestE2EListApiKeys(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
 	meta, err := c.ShortTerm.GetConversationMetadata(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetConversationMetadata: %v", err)
-	}
+	require.NoError(t, err)
 	if meta.WorkspaceID == "" {
 		t.Skip("workspace_id not exposed by service")
 	}
+
 	keys, err := c.Auth.ListAPIKeys(context.Background(), meta.WorkspaceID)
-	if err != nil {
-		var ae *nams.AuthenticationError
-		if errors.As(err, &ae) {
-			t.Skipf("API key lacks auth scope: %v", err)
-		}
-		t.Fatalf("ListAPIKeys: %v", err)
-	}
-	if keys == nil {
-		t.Error("keys slice should be non-nil")
-	}
+
+	skipIfRefused(t, err, "auth")
+	require.NoError(t, err)
+	assert.NotNil(t, keys)
 }
 
 // ===========================================================================
@@ -906,15 +809,14 @@ func TestE2EMessageFlowToExtractedEntities(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "agent-flow")
 	uniqueName := "TCKMercury" + e2eRandomHex(8)
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
-		uniqueName+" is the smallest planet in the solar system."); err != nil {
-		t.Fatalf("AddMessage 1: %v", err)
-	}
-	if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleAssistant,
-		"Yes, "+uniqueName+" has a thin atmosphere."); err != nil {
-		t.Fatalf("AddMessage 2: %v", err)
-	}
-	err := e2eWaitUntil(func() (bool, error) {
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
+		uniqueName+" is the smallest planet in the solar system.")
+	require.NoError(t, err)
+	_, err = c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleAssistant,
+		"Yes, "+uniqueName+" has a thin atmosphere.")
+	require.NoError(t, err)
+
+	err = e2eWaitUntil(20*time.Second, func() (bool, error) {
 		hits, err := c.LongTerm.SearchEntities(context.Background(), uniqueName, 10)
 		if err != nil {
 			return false, err
@@ -925,137 +827,105 @@ func TestE2EMessageFlowToExtractedEntities(t *testing.T) {
 			}
 		}
 		return false, nil
-	}, 20*time.Second)
+	})
+
 	if err != nil {
 		t.Skipf("extracted entity not indexed within 20s: %v", err)
-	}
-}
-
-func TestE2EMultiStepReasoningChain(t *testing.T) {
-	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	want := map[string]bool{}
-	for i := 0; i < 3; i++ {
-		s, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{
-			ConversationID: conv.ID,
-			Reasoning:      fmt.Sprintf("step %d reasoning", i),
-			ActionTaken:    fmt.Sprintf("action_%d", i),
-			Result:         fmt.Sprintf("result_%d", i),
-		})
-		if err != nil {
-			t.Fatalf("RecordStep %d: %v", i, err)
-		}
-		want[s.ID] = true
-	}
-	tr, err := c.Reasoning.GetTraceByConversation(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetTraceByConversation: %v", err)
-	}
-	got := map[string]bool{}
-	for _, s := range tr.Steps {
-		got[s.ID] = true
-	}
-	for id := range want {
-		if !got[id] {
-			t.Errorf("step %s missing from trace", id)
-		}
 	}
 }
 
 func TestE2EMultiTurnConversationAppearsInContext(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	turns := [][2]string{
-		{"user", "I'm planning a trip to Tokyo next month."},
-		{"assistant", "Tokyo is great in autumn — what are your interests?"},
-		{"user", "Mostly food and historical sites."},
-		{"assistant", "Visit Tsukiji Outer Market and Senso-ji."},
-		{"user", "How long should I stay?"},
+	turns := []struct {
+		role    nams.MessageRole
+		content string
+	}{
+		{nams.RoleUser, "I'm planning a trip to Tokyo next month."},
+		{nams.RoleAssistant, "Tokyo is great in autumn — what are your interests?"},
+		{nams.RoleUser, "Mostly food and historical sites."},
+		{nams.RoleAssistant, "Visit Tsukiji Outer Market and Senso-ji."},
+		{nams.RoleUser, "How long should I stay?"},
 	}
 	for _, turn := range turns {
-		if _, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.MessageRole(turn[0]), turn[1]); err != nil {
-			t.Fatalf("AddMessage: %v", err)
-		}
+		_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, turn.role, turn.content)
+		require.NoError(t, err)
 	}
+
 	ctx, err := c.ShortTerm.GetContext(context.Background(), conv.ID)
-	if err != nil {
-		t.Fatalf("GetContext: %v", err)
-	}
-	all := ""
+
+	require.NoError(t, err)
+	var all strings.Builder
 	for _, m := range ctx.RecentMessages {
-		all += " " + m.Content
+		all.WriteString(" " + m.Content)
 	}
-	if !strings.Contains(all, "Tokyo") && !strings.Contains(all, "Tsukiji") {
-		t.Error("conversation contents should appear in context.recent_messages")
-	}
+	assert.True(t, strings.Contains(all.String(), "Tokyo") || strings.Contains(all.String(), "Tsukiji"),
+		"conversation contents should appear in context.recent_messages")
 }
 
 // ===========================================================================
 // 12. Concurrency
 // ===========================================================================
 
-func TestE2EConcurrentAddMessages(t *testing.T) {
+func TestE2EConcurrentCallsEachMakeOne(t *testing.T) {
 	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	const n = 8
-	var wg sync.WaitGroup
-	ids := make([]string, n)
-	errs := make([]error, n)
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, fmt.Sprintf("concurrent-%d", i))
-			if err != nil {
-				errs[i] = err
-				return
+	cases := map[string]struct {
+		n int
+		// worker sets up the test, and returns the call that each goroutine
+		// makes: it makes one item and returns its id.
+		worker func(t *testing.T) func(i int) (string, error)
+	}{
+		"AddMessage": {
+			n: 8,
+			worker: func(t *testing.T) func(int) (string, error) {
+				conv := e2eNewConv(t, c, "")
+				return func(i int) (string, error) {
+					msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, fmt.Sprintf("concurrent-%d", i))
+					if err != nil {
+						return "", err
+					}
+					return msg.ID, nil
+				}
+			},
+		},
+		"CreateConversation": {
+			n: 4,
+			worker: func(t *testing.T) func(int) (string, error) {
+				return func(i int) (string, error) {
+					conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{UserID: e2eUserID(fmt.Sprintf("concur-%d", i))})
+					if err != nil {
+						return "", err
+					}
+					e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
+						return c.ShortTerm.DeleteConversation(ctx, conv.ID)
+					})
+					return conv.ID, nil
+				}
+			},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			call := tc.worker(t)
+			ids := make([]string, tc.n)
+			errs := make([]error, tc.n)
+			var wg sync.WaitGroup
+			for i := range tc.n {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					ids[i], errs[i] = call(i)
+				}()
 			}
-			ids[i] = msg.ID
-		}(i)
-	}
-	wg.Wait()
-	uniq := map[string]bool{}
-	for i, id := range ids {
-		if errs[i] != nil {
-			t.Errorf("worker %d: %v", i, errs[i])
-			continue
-		}
-		uniq[id] = true
-	}
-	if len(uniq) != n {
-		t.Errorf("expected %d unique ids, got %d", n, len(uniq))
-	}
-}
+			wg.Wait()
 
-func TestE2EConcurrentCreateConversations(t *testing.T) {
-	c := e2eClient(t)
-	const n = 4
-	var wg sync.WaitGroup
-	ids := make([]string, n)
-	errs := make([]error, n)
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{UserID: e2eUserID(t, fmt.Sprintf("concur-%d", i))})
-			if err != nil {
-				errs[i] = err
-				return
+			uniq := make(map[string]bool, tc.n)
+			for i, id := range ids {
+				if assert.NoError(t, errs[i], "worker %d", i) {
+					uniq[id] = true
+				}
 			}
-			ids[i] = conv.ID
-			t.Cleanup(func() { _ = c.ShortTerm.DeleteConversation(context.Background(), conv.ID) })
-		}(i)
-	}
-	wg.Wait()
-	uniq := map[string]bool{}
-	for i, id := range ids {
-		if errs[i] != nil {
-			t.Errorf("worker %d: %v", i, errs[i])
-			continue
-		}
-		uniq[id] = true
-	}
-	if len(uniq) != n {
-		t.Errorf("expected %d unique ids, got %d", n, len(uniq))
+			assert.Len(t, uniq, tc.n, "every call makes its own")
+		})
 	}
 }

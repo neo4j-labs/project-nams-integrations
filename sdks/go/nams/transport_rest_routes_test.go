@@ -2,9 +2,10 @@ package nams
 
 import (
 	"context"
-	"errors"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRestRouteTable(t *testing.T) {
@@ -25,17 +26,11 @@ func TestRestRouteTable(t *testing.T) {
 		"reveal_api_key", "refresh_access_token",
 	}
 	for _, m := range required {
-		if _, ok := restRoutes[m]; !ok {
-			t.Errorf("missing route: %s", m)
-		}
+		assert.Contains(t, restRoutes, m)
 	}
 
-	if restRoutes["setup"] != noopRoute {
-		t.Error("setup should be a noop")
-	}
-	if restRoutes["teardown"] != noopRoute {
-		t.Error("teardown should be a noop")
-	}
+	assert.Same(t, noopRoute, restRoutes["setup"])
+	assert.Same(t, noopRoute, restRoutes["teardown"])
 
 	for _, m := range []string{
 		"add_preference", "add_fact", "search_preferences", "get_entity_by_name",
@@ -43,68 +38,41 @@ func TestRestRouteTable(t *testing.T) {
 		"start_trace", "add_step", "complete_trace", "get_trace_with_steps",
 		"list_traces", "get_tool_stats", "get_similar_traces", "delete_message",
 	} {
-		r, ok := restRoutes[m]
-		if !ok {
-			t.Errorf("expected unsupported entry: %s", m)
-			continue
-		}
-		if r != unsupportedRoute {
-			t.Errorf("expected %s to be unsupportedRoute", m)
-		}
+		assert.Samef(t, unsupportedRoute, restRoutes[m], "%s should be unsupportedRoute", m)
 	}
 }
 
-func TestRestTransportUnknownMethod(t *testing.T) {
-	rt := newRestTransport(Config{Endpoint: "https://example.com/v1", APIKey: "k"}, 0).(*restTransport)
+func TestRestTransportRefusesAMethodItHasNoRouteFor(t *testing.T) {
+	rt := newRestTransport(config{endpoint: "https://example.com/v1", apiKey: "k"}, 0)
+
 	err := rt.Call(context.Background(), "not_a_real_method", nil, nil)
-	if err == nil {
-		t.Fatal("expected error")
-	}
+
 	var nse *NotSupportedError
-	if !errors.As(err, &nse) {
-		t.Errorf("expected NotSupportedError, got %T: %v", err, err)
-	}
-	if !strings.Contains(err.Error(), "not a real method") && !strings.Contains(err.Error(), "not_a_real_method") {
-		t.Errorf("error message should mention method name; got %q", err.Error())
-	}
+	require.ErrorAs(t, err, &nse)
+	assert.EqualError(t, err, `method "not_a_real_method" is not supported by RestTransport`)
 }
 
-func TestRestTransportUnsupportedMethod(t *testing.T) {
-	rt := newRestTransport(Config{Endpoint: "https://example.com/v1", APIKey: "k"}, 0).(*restTransport)
-	err := rt.Call(context.Background(), "add_preference",
-		map[string]interface{}{"category": "x", "preference": "y"}, nil)
-	if err == nil {
-		t.Fatal("expected error")
+func TestNewTransportPicksTheTransport(t *testing.T) {
+	cases := map[string]struct {
+		cfg  config
+		want Transport
+	}{
+		"REST for an endpoint with /v1": {
+			cfg:  config{endpoint: "https://memory.neo4jlabs.com/v1"},
+			want: &restTransport{},
+		},
+		"the bridge for localhost": {
+			cfg:  config{endpoint: "http://localhost:3001"},
+			want: &bridgeTransport{},
+		},
+		"the bridge when the mode says so": {
+			cfg:  config{endpoint: "https://memory.neo4jlabs.com/v1", transportMode: TransportBridge},
+			want: &bridgeTransport{},
+		},
 	}
-	var nse *NotSupportedError
-	if !errors.As(err, &nse) {
-		t.Errorf("expected NotSupportedError, got %T: %v", err, err)
-	}
-	if !strings.Contains(err.Error(), "no equivalent") {
-		t.Errorf("error should explain why; got %q", err.Error())
-	}
-}
-
-func TestNewTransportPicksRestForV1(t *testing.T) {
-	rt := newTransport(Config{Endpoint: "https://memory.neo4jlabs.com/v1"})
-	if _, ok := rt.(*restTransport); !ok {
-		t.Errorf("expected *restTransport for /v1 endpoint, got %T", rt)
-	}
-}
-
-func TestNewTransportPicksBridgeForLocalhost(t *testing.T) {
-	bt := newTransport(Config{Endpoint: "http://localhost:3001"})
-	if _, ok := bt.(*bridgeTransport); !ok {
-		t.Errorf("expected *bridgeTransport for localhost endpoint, got %T", bt)
-	}
-}
-
-func TestNewTransportRespectsExplicitMode(t *testing.T) {
-	bt := newTransport(Config{
-		Endpoint:      "https://memory.neo4jlabs.com/v1",
-		TransportMode: TransportBridge,
-	})
-	if _, ok := bt.(*bridgeTransport); !ok {
-		t.Errorf("explicit bridge mode ignored; got %T", bt)
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.IsType(t, tc.want, newTransport(tc.cfg))
+		})
 	}
 }

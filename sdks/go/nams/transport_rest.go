@@ -2,6 +2,7 @@ package nams
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,7 +58,7 @@ func (t *restTransport) endpointString() string {
 // are always anchored to a known base.
 func validateRestEndpoint(endpoint string) (*url.URL, error) {
 	if endpoint == "" {
-		return nil, fmt.Errorf("rest endpoint is empty")
+		return nil, errors.New("rest endpoint is empty")
 	}
 	u, err := url.Parse(endpoint)
 	if err != nil {
@@ -67,19 +68,19 @@ func validateRestEndpoint(endpoint string) (*url.URL, error) {
 		return nil, fmt.Errorf("rest endpoint must use http(s): got %q", u.Scheme)
 	}
 	if u.Host == "" {
-		return nil, fmt.Errorf("rest endpoint must include a host")
+		return nil, errors.New("rest endpoint must include a host")
 	}
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("rest endpoint must not include user-info, query, or fragment")
+		return nil, errors.New("rest endpoint must not include user-info, query, or fragment")
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	return u, nil
 }
 
-func newRestTransport(cfg Config, timeout time.Duration) Transport {
+func newRestTransport(cfg config, timeout time.Duration) *restTransport {
 	// Validate at construction time. Errors here surface through the first
 	// Call invocation as ConnectionError, matching the existing pattern.
-	baseURL, err := validateRestEndpoint(cfg.Endpoint)
+	baseURL, err := validateRestEndpoint(cfg.endpoint)
 	if err != nil {
 		// Defer the error until first Call so New() stays infallible.
 		return &restTransport{
@@ -89,12 +90,12 @@ func newRestTransport(cfg Config, timeout time.Duration) Transport {
 	}
 	return &restTransport{
 		baseURL:       baseURL,
-		apiKey:        cfg.APIKey,
-		tokenProvider: cfg.TokenProvider,
-		headers:       cfg.Headers,
+		apiKey:        cfg.apiKey,
+		tokenProvider: cfg.tokenProvider,
+		headers:       cfg.headers,
 		httpClient:    &http.Client{Timeout: timeout},
-		maxRetries:    cfg.MaxRetries,
-		maxRetryWait:  cfg.MaxRetryWait,
+		maxRetries:    cfg.maxRetries,
+		maxRetryWait:  cfg.maxRetryWait,
 	}
 }
 
@@ -129,9 +130,9 @@ func (t *restTransport) Connect(ctx context.Context) error {
 	return nil
 }
 
-func (t *restTransport) Close(_ context.Context) error { return nil }
+func (*restTransport) Close(context.Context) error { return nil }
 
-func (t *restTransport) Call(ctx context.Context, method string, params map[string]interface{}, result interface{}) error {
+func (t *restTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
 	if t.invalidErr != nil {
 		return &ConnectionError{MemoryError{Message: t.invalidErr.Error(), Cause: t.invalidErr}}
 	}
@@ -207,7 +208,7 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 
 // attempt sends the request once and decodes the reply into result, or returns
 // the typed failure.
-func (t *restTransport) attempt(ctx context.Context, method string, route *restRoute, reqURL url.URL, payload []byte, params map[string]interface{}, result interface{}) error {
+func (t *restTransport) attempt(ctx context.Context, method string, route *restRoute, reqURL url.URL, payload []byte, params map[string]any, result any) error {
 	var bodyReader io.Reader
 	if payload != nil {
 		bodyReader = bytes.NewReader(payload)
@@ -259,7 +260,7 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 		return nil
 	}
 
-	var raw interface{}
+	var raw any
 	if err := json.Unmarshal(respBody, &raw); err != nil {
 		return &MemoryError{Message: "failed to decode response", Cause: err}
 	}
@@ -319,8 +320,8 @@ func readErrorBody(body []byte) errorBody {
 		return errorBody{}
 	}
 	return errorBody{
-		code: firstNonEmpty(fields.Code, fields.Error),
-		said: firstNonEmpty(fields.Message, fields.Error),
+		code: cmp.Or(fields.Code, fields.Error),
+		said: cmp.Or(fields.Message, fields.Error),
 		max:  fields.Max,
 	}
 }
@@ -336,15 +337,6 @@ func failedMessage(method string, status int, code, said string) string {
 		message += ": " + said
 	}
 	return message
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // wholeNumber returns v as an int when it is a JSON number, else 0.

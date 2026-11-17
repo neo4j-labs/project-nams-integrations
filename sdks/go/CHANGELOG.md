@@ -29,6 +29,40 @@ follows [Semantic Versioning](https://semver.org).
   `traceId`, not `trace_id`. Metadata that an earlier version stored with a
   multi-word key was stored in camelCase (`sourceApp`), and now reads back
   that way. Cypher `Stats` come back as NAMS sends them.
+- **Each method with options takes an option type of its own.** The params
+  structs had no exported fields and are unexported, and each `With…` option
+  returns a named type:
+
+  | Removed type | Option type | Options |
+  | --- | --- | --- |
+  | `AddMessageParams` | `AddMessageOption` | `WithMetadata` |
+  | `GetConversationParams` | `GetConversationOption` | `WithLimit` |
+  | `SearchMessagesParams` | `SearchMessagesOption` | `WithSessionID`, `WithSearchLimit`, `WithThreshold` |
+  | `ListSessionsParams` | `ListSessionsOption` | `WithListLimit` |
+  | `AddEntityParams` | `AddEntityOption` | `WithDescription` |
+  | `AddPreferenceParams` | `AddPreferenceOption` | `WithContext` |
+  | `SearchPrefsParams` | `SearchPreferencesOption` | `WithCategory`, `WithPrefsLimit` |
+  | `RelatedParams` | `GetRelatedEntitiesOption` | `WithRelType`, `WithDepth` |
+  | `AddStepParams` | `AddStepOption` | `WithThought`, `WithAction`, `WithObservation` |
+  | `RecordToolCallParams` | `RecordToolCallOption` | `WithResult`, `WithStatus`, `WithDurationMs`, `WithError` |
+  | `CompleteTraceParams` | `CompleteTraceOption` | `WithOutcome`, `WithSuccess` |
+  | `ListTracesParams` | `ListTracesOption` | `WithTraceSessionID`, `WithTracesLimit` |
+
+  A call such as `AddMessage(ctx, id, role, text, nams.WithMetadata(m))`
+  compiles as before. Code that names the type, such as
+  `[]func(*nams.AddMessageParams)`, names the option: `[]nams.AddMessageOption`.
+- **`Config` is unexported.** No other package used it except through the
+  `With…` options, which still set every field; an option written by hand as
+  `func(c *nams.Config)` no longer compiles. `Option` keeps its name. The
+  field docs are now on the options, such as `WithMaxRetries`.
+- **`WithNamespace` is removed**, with `Config.Namespace`. Neither transport
+  read it, so it had no effect.
+- **Timestamps are `FlexTime`, not strings.** `APIKey.CreatedAt` and
+  `EntityMention.Timestamp` are `FlexTime`, as `CreatedAt` is elsewhere.
+  `Conversation.UpdatedAt`, `SessionInfo.UpdatedAt`, `Entity.UpdatedAt`,
+  `Observation.WindowStart`, `Observation.WindowEnd` and `APIKey.ExpiresAt`
+  are `*FlexTime`, nil when the service sends none. Read the time with
+  `.Time`, such as `conv.UpdatedAt.Time.Format(time.RFC3339)`.
 
 ### Added
 
@@ -66,3 +100,9 @@ follows [Semantic Versioning](https://semver.org).
   `<method> failed: HTTP <status>`. A 401 or 403 from a call reads the same way
   instead of `auth failed: <status>`; `Connect` and the bridge transport keep
   their messages.
+
+### Fixed
+
+- **`WithHeaders` copies the map it is given.** The client kept the
+  caller's map, so a change to it after `New` changed the headers of later
+  requests, and a change during a call was a data race.

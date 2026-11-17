@@ -27,18 +27,18 @@ type Client struct {
 
 // New creates a new memory Client with the given options.
 func New(opts ...Option) (*Client, error) {
-	cfg := Config{MaxRetries: defaultMaxRetries, MaxRetryWait: defaultMaxRetryWait}
+	cfg := config{maxRetries: defaultMaxRetries, maxRetryWait: defaultMaxRetryWait}
 	for _, o := range opts {
 		o(&cfg)
 	}
 
-	if cfg.Endpoint == "" && cfg.CustomTransport == nil {
+	if cfg.endpoint == "" && cfg.customTransport == nil {
 		return nil, &MemoryError{Message: "endpoint is required"}
 	}
 
 	var t Transport
-	if cfg.CustomTransport != nil {
-		t = cfg.CustomTransport
+	if cfg.customTransport != nil {
+		t = cfg.customTransport
 	} else {
 		t = newTransport(cfg)
 	}

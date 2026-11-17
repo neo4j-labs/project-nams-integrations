@@ -8,12 +8,12 @@ type LongTermMemory struct {
 }
 
 // AddEntity creates an entity in the knowledge graph.
-func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string, opts ...func(*AddEntityParams)) (*BaseEntity, error) {
-	p := AddEntityParams{}
+func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string, opts ...AddEntityOption) (*BaseEntity, error) {
+	p := addEntityParams{}
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"name":        name,
 		"entity_type": entityType,
 		"type":        entityType,
@@ -28,20 +28,23 @@ func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string,
 	return &result, nil
 }
 
-type AddEntityParams struct{ description string }
+// AddEntityOption sets an optional field of AddEntity.
+type AddEntityOption func(*addEntityParams)
+
+type addEntityParams struct{ description string }
 
 // WithDescription sets the entity description.
-func WithDescription(d string) func(*AddEntityParams) {
-	return func(p *AddEntityParams) { p.description = d }
+func WithDescription(d string) AddEntityOption {
+	return func(p *addEntityParams) { p.description = d }
 }
 
 // AddPreference stores a user preference.
-func (l *LongTermMemory) AddPreference(ctx context.Context, category, preference string, opts ...func(*AddPreferenceParams)) (*Preference, error) {
-	p := AddPreferenceParams{}
+func (l *LongTermMemory) AddPreference(ctx context.Context, category, preference string, opts ...AddPreferenceOption) (*Preference, error) {
+	p := addPreferenceParams{}
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":   category,
 		"preference": preference,
 	}
@@ -55,17 +58,20 @@ func (l *LongTermMemory) AddPreference(ctx context.Context, category, preference
 	return &result, nil
 }
 
-type AddPreferenceParams struct{ prefContext string }
+// AddPreferenceOption sets an optional field of AddPreference.
+type AddPreferenceOption func(*addPreferenceParams)
+
+type addPreferenceParams struct{ prefContext string }
 
 // WithContext sets the preference context.
-func WithContext(c string) func(*AddPreferenceParams) {
-	return func(p *AddPreferenceParams) { p.prefContext = c }
+func WithContext(c string) AddPreferenceOption {
+	return func(p *addPreferenceParams) { p.prefContext = c }
 }
 
 // AddFact stores a subject-predicate-object fact triple.
 func (l *LongTermMemory) AddFact(ctx context.Context, subject, predicate, obj string) (*Fact, error) {
 	var result Fact
-	if err := l.transport.Call(ctx, "add_fact", map[string]interface{}{
+	if err := l.transport.Call(ctx, "add_fact", map[string]any{
 		"subject":   subject,
 		"predicate": predicate,
 		"obj":       obj,
@@ -78,7 +84,7 @@ func (l *LongTermMemory) AddFact(ctx context.Context, subject, predicate, obj st
 // SearchEntities searches entities by semantic similarity.
 func (l *LongTermMemory) SearchEntities(ctx context.Context, query string, limit int) ([]BaseEntity, error) {
 	var result []BaseEntity
-	if err := l.transport.Call(ctx, "search_entities", map[string]interface{}{
+	if err := l.transport.Call(ctx, "search_entities", map[string]any{
 		"query": query,
 		"limit": limit,
 	}, &result); err != nil {
@@ -91,12 +97,12 @@ func (l *LongTermMemory) SearchEntities(ctx context.Context, query string, limit
 }
 
 // SearchPreferences searches preferences by semantic similarity.
-func (l *LongTermMemory) SearchPreferences(ctx context.Context, query string, opts ...func(*SearchPrefsParams)) ([]Preference, error) {
-	p := SearchPrefsParams{limit: 10}
+func (l *LongTermMemory) SearchPreferences(ctx context.Context, query string, opts ...SearchPreferencesOption) ([]Preference, error) {
+	p := searchPreferencesParams{limit: 10}
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"query": query,
 		"limit": p.limit,
 	}
@@ -113,25 +119,28 @@ func (l *LongTermMemory) SearchPreferences(ctx context.Context, query string, op
 	return result, nil
 }
 
-type SearchPrefsParams struct {
+// SearchPreferencesOption sets an optional field of SearchPreferences.
+type SearchPreferencesOption func(*searchPreferencesParams)
+
+type searchPreferencesParams struct {
 	category string
 	limit    int
 }
 
 // WithCategory filters preferences by category.
-func WithCategory(c string) func(*SearchPrefsParams) {
-	return func(p *SearchPrefsParams) { p.category = c }
+func WithCategory(c string) SearchPreferencesOption {
+	return func(p *searchPreferencesParams) { p.category = c }
 }
 
 // WithPrefsLimit sets the preference search limit.
-func WithPrefsLimit(n int) func(*SearchPrefsParams) {
-	return func(p *SearchPrefsParams) { p.limit = n }
+func WithPrefsLimit(n int) SearchPreferencesOption {
+	return func(p *searchPreferencesParams) { p.limit = n }
 }
 
 // GetEntityByName looks up an entity by exact name.
 func (l *LongTermMemory) GetEntityByName(ctx context.Context, name string) (*BaseEntity, error) {
 	var result *BaseEntity
-	if err := l.transport.Call(ctx, "get_entity_by_name", map[string]interface{}{
+	if err := l.transport.Call(ctx, "get_entity_by_name", map[string]any{
 		"name": name,
 	}, &result); err != nil {
 		return nil, err
@@ -140,12 +149,12 @@ func (l *LongTermMemory) GetEntityByName(ctx context.Context, name string) (*Bas
 }
 
 // GetRelatedEntities retrieves entities related to the given entity.
-func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string, opts ...func(*RelatedParams)) ([]BaseEntity, error) {
-	p := RelatedParams{depth: 1}
+func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string, opts ...GetRelatedEntitiesOption) ([]BaseEntity, error) {
+	p := getRelatedEntitiesParams{depth: 1}
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]interface{}{
+	params := map[string]any{
 		"entity_id": entityID,
 		"depth":     p.depth,
 	}
@@ -162,25 +171,28 @@ func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string
 	return result, nil
 }
 
-type RelatedParams struct {
+// GetRelatedEntitiesOption sets an optional field of GetRelatedEntities.
+type GetRelatedEntitiesOption func(*getRelatedEntitiesParams)
+
+type getRelatedEntitiesParams struct {
 	relationshipType string
 	depth            int
 }
 
 // WithRelType filters related entities by relationship type.
-func WithRelType(t string) func(*RelatedParams) {
-	return func(p *RelatedParams) { p.relationshipType = t }
+func WithRelType(t string) GetRelatedEntitiesOption {
+	return func(p *getRelatedEntitiesParams) { p.relationshipType = t }
 }
 
 // WithDepth sets the traversal depth.
-func WithDepth(d int) func(*RelatedParams) {
-	return func(p *RelatedParams) { p.depth = d }
+func WithDepth(d int) GetRelatedEntitiesOption {
+	return func(p *getRelatedEntitiesParams) { p.depth = d }
 }
 
 // AddRelationship creates a typed relationship between two entities.
 func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID, relType string) (*Relationship, error) {
 	var result Relationship
-	if err := l.transport.Call(ctx, "add_relationship", map[string]interface{}{
+	if err := l.transport.Call(ctx, "add_relationship", map[string]any{
 		"source_id":         sourceID,
 		"target_id":         targetID,
 		"relationship_type": relType,
@@ -193,7 +205,7 @@ func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID
 // MergeDuplicateEntities merges two duplicate entities.
 func (l *LongTermMemory) MergeDuplicateEntities(ctx context.Context, sourceID, targetID string) (*BaseEntity, error) {
 	var result BaseEntity
-	if err := l.transport.Call(ctx, "merge_duplicate_entities", map[string]interface{}{
+	if err := l.transport.Call(ctx, "merge_duplicate_entities", map[string]any{
 		"source_id": sourceID,
 		"target_id": targetID,
 	}, &result); err != nil {
@@ -208,7 +220,7 @@ func (l *LongTermMemory) MergeDuplicateEntities(ctx context.Context, sourceID, t
 
 // ListEntities lists entities, optionally filtered by type.
 func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, limit int) ([]BaseEntity, error) {
-	params := map[string]interface{}{}
+	params := map[string]any{}
 	if entityType != "" {
 		params["type"] = entityType
 	}
@@ -225,7 +237,7 @@ func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, li
 // GetEntity fetches one entity (with relationships) by id.
 func (l *LongTermMemory) GetEntity(ctx context.Context, entityID string) (*BaseEntity, error) {
 	var result BaseEntity
-	if err := l.transport.Call(ctx, "get_entity", map[string]interface{}{
+	if err := l.transport.Call(ctx, "get_entity", map[string]any{
 		"entity_id": entityID,
 	}, &result); err != nil {
 		return nil, err
@@ -247,7 +259,7 @@ type UpdateEntityParams struct {
 // updated entity". Bridge transports return the entity directly, so the
 // raw-decode path also works.
 func (l *LongTermMemory) UpdateEntity(ctx context.Context, entityID string, p UpdateEntityParams) (*BaseEntity, error) {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"entity_id": entityID,
 	}
 	if p.Name != "" {
@@ -268,7 +280,7 @@ func (l *LongTermMemory) UpdateEntity(ctx context.Context, entityID string, p Up
 
 // DeleteEntity deletes an entity by id.
 func (l *LongTermMemory) DeleteEntity(ctx context.Context, entityID string) error {
-	return l.transport.Call(ctx, "delete_entity", map[string]interface{}{
+	return l.transport.Call(ctx, "delete_entity", map[string]any{
 		"entity_id": entityID,
 	}, nil)
 }
@@ -276,7 +288,7 @@ func (l *LongTermMemory) DeleteEntity(ctx context.Context, entityID string) erro
 // SetEntityFeedback scores an entity 0-1 and optionally marks it confirmed.
 func (l *LongTermMemory) SetEntityFeedback(ctx context.Context, entityID string, userScore float64, confirmed bool) (*EntityFeedbackResult, error) {
 	var result EntityFeedbackResult
-	if err := l.transport.Call(ctx, "set_entity_feedback", map[string]interface{}{
+	if err := l.transport.Call(ctx, "set_entity_feedback", map[string]any{
 		"entity_id":  entityID,
 		"user_score": userScore,
 		"confirmed":  confirmed,
@@ -289,7 +301,7 @@ func (l *LongTermMemory) SetEntityFeedback(ctx context.Context, entityID string,
 // GetEntityHistory returns all cross-conversation mentions of this entity.
 func (l *LongTermMemory) GetEntityHistory(ctx context.Context, entityID string) (*EntityHistory, error) {
 	var result EntityHistory
-	if err := l.transport.Call(ctx, "get_entity_history", map[string]interface{}{
+	if err := l.transport.Call(ctx, "get_entity_history", map[string]any{
 		"entity_id": entityID,
 	}, &result); err != nil {
 		return nil, err
@@ -300,7 +312,7 @@ func (l *LongTermMemory) GetEntityHistory(ctx context.Context, entityID string) 
 // MergeEntities merges sourceID into targetID via the hosted REST endpoint.
 func (l *LongTermMemory) MergeEntities(ctx context.Context, sourceID, targetID string) (*EntityMergeResult, error) {
 	var result EntityMergeResult
-	if err := l.transport.Call(ctx, "merge_entities", map[string]interface{}{
+	if err := l.transport.Call(ctx, "merge_entities", map[string]any{
 		"source_id": sourceID,
 		"target_id": targetID,
 	}, &result); err != nil {

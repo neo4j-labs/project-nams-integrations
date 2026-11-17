@@ -556,6 +556,11 @@ class _Auth:
         return P.parse_api_key(d or {})
 
     async def refresh_access_token(self, refresh_token: str) -> AccessTokenPair:
+        """Exchange a refresh token for a fresh access/refresh pair.
+
+        A refresh token that NAMS refuses, such as one from an MCP OAuth grant,
+        raises :class:`AuthenticationError`.
+        """
         d = await self._t.request("refresh_access_token", {"refresh_token": refresh_token})
         return P.parse_token_pair(d or {})
 

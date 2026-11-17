@@ -11,6 +11,12 @@ you change that template or SDK.
 - No future work in a comment: no "a later refactor could ...", no TODO for something nobody has committed to.
 - No editorialising a decision you just made ("this exposure is accepted"). State the constraint, not the deliberation.
 
+## Commits
+
+- **Install the repository's pre-commit hooks in your clone before you
+  commit.** A commit that a hook blocks is fixed as the hook says and made
+  again; never bypass a hook with `--no-verify`.
+
 ## Terraform templates
 
 - **Every directory under `terraform/` is a root module for one cloud**, and
@@ -95,6 +101,9 @@ and the bridge transport otherwise. The terms are those of
   Cypher `params`, `rows` and `stats`, and tool-call `arguments`, `result`,
   `input` and `output`. A route copies these values and never maps the keys
   inside them.
+- **Tool-call arguments and result go to NAMS as JSON text**, in `input` and
+  `output`: a string as it is, any other value as its JSON encoding, written
+  as TypeScript's `JSON.stringify` writes it.
 - **Conversation and message metadata holds strings only**, as NAMS stores it
   ([ADR-0002](docs/adr/0002-metadata-holds-strings-only.md)). The public type
   is a map of strings; where a caller can still pass another value, the SDK's

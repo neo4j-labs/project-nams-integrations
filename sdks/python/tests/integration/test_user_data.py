@@ -1,5 +1,6 @@
 """User data crosses the REST transport with its keys as written, in both
-directions: metadata, Cypher params and rows, and tool-call arguments."""
+directions: metadata, Cypher params and rows, and tool-call arguments and
+result, which REST sends as their JSON text."""
 
 from __future__ import annotations
 
@@ -134,7 +135,9 @@ async def test_cypher_params_and_rows_keep_their_keys(client: MemoryClient):
 
 @pytest.mark.integration
 @respx.mock
-async def test_tool_call_arguments_keep_their_keys(client: MemoryClient):
+async def test_tool_call_arguments_and_result_are_sent_as_their_json_text(
+    client: MemoryClient,
+):
     route = respx.post(f"{ENDPOINT}/reasoning/tool-calls").mock(
         return_value=httpx.Response(
             201,
@@ -150,9 +153,11 @@ async def test_tool_call_arguments_keep_their_keys(client: MemoryClient):
     await client.reasoning.record_tool_call(
         "s1",
         "search",
-        {"city_name": "Zermatt", "maxResults": 3},
+        {"city_name": "Zürich", "maxResults": 3, "filter": "stars>=4"},
         result={"hotel_count": 3},
     )
 
-    assert sent(route)["arguments"] == {"city_name": "Zermatt", "maxResults": 3}
-    assert sent(route)["result"] == {"hotel_count": 3}
+    assert sent(route)["input"] == (
+        '{"city_name":"Zürich","maxResults":3,"filter":"stars>=4"}'
+    )
+    assert sent(route)["output"] == '{"hotel_count":3}'

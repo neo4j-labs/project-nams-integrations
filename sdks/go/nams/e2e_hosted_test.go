@@ -325,6 +325,22 @@ func TestE2ESearchMessagesReturnsArray(t *testing.T) {
 	assert.NotNil(t, results)
 }
 
+func TestE2ESearchMessagesTakesAThreshold(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
+		"Marie Curie won the Nobel Prize in Physics in 1903.")
+	require.NoError(t, err)
+
+	results, err := c.ShortTerm.SearchMessages(context.Background(), "Nobel",
+		nams.WithSessionID(conv.ID),
+		nams.WithThreshold(0.5),
+	)
+
+	require.NoError(t, err)
+	assert.NotNil(t, results)
+}
+
 func TestE2EMessageRoleRoundTrip(t *testing.T) {
 	c := e2eClient(t)
 	for _, role := range []nams.MessageRole{nams.RoleUser, nams.RoleAssistant, nams.RoleSystem} {
@@ -719,6 +735,27 @@ func TestE2EExplainStep(t *testing.T) {
 	assert.Equal(t, step.ID, ex.ID)
 }
 
+func TestE2ERecordToolCall(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	step, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: "search_hotels"})
+	require.NoError(t, err)
+
+	call, err := c.Reasoning.RecordToolCall(context.Background(), step.ID, "search_hotels",
+		map[string]any{"city": "Zermatt"}, nams.WithResult(map[string]any{"count": 3}), nams.WithDurationMs(120))
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, call.ID)
+	assert.Equal(t, []any{"search_hotels", nams.StatusSuccess}, []any{call.ToolName, call.Status})
+	ex, err := c.Reasoning.ExplainStep(context.Background(), step.ID)
+	require.NoError(t, err)
+	ids := make([]string, 0, len(ex.ToolCalls))
+	for _, tc := range ex.ToolCalls {
+		ids = append(ids, tc.ID)
+	}
+	assert.Contains(t, ids, call.ID)
+}
+
 func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
 	c := e2eClient(t)
 	cases := map[string]int{
@@ -802,6 +839,16 @@ func TestE2EListApiKeys(t *testing.T) {
 	skipIfRefused(t, err, "auth")
 	require.NoError(t, err)
 	assert.NotNil(t, keys)
+}
+
+func TestE2ERefreshAccessTokenRefusesAnUnknownToken(t *testing.T) {
+	c := e2eClient(t)
+
+	_, err := c.Auth.RefreshAccessToken(context.Background(), "nams_obviously_not_a_refresh_token")
+
+	var ae *nams.AuthenticationError
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, 401, ae.StatusCode)
 }
 
 // ===========================================================================

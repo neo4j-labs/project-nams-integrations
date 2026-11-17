@@ -13,6 +13,7 @@ import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.e2e.assertions.ConversationAssert;
 import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
@@ -285,6 +286,14 @@ class HostedServiceIT {
                                 .containsExactly("n");
 
                 await(client.shortTerm().deleteConversation(conversation.id()));
+        }
+
+        @Test
+        void refusesAnUnknownRefreshToken() {
+                assertThatThrownBy(() -> await(client().auth().refreshAccessToken("nams_obviously_not_a_refresh_token")))
+                                .isExactlyInstanceOf(AuthenticationException.class)
+                                .isInstanceOfSatisfying(AuthenticationException.class,
+                                                failure -> assertThat(failure.statusCode()).isEqualTo(401));
         }
 
         private static MemoryClient client() {

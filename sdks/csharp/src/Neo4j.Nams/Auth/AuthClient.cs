@@ -45,6 +45,10 @@ public class AuthClient
         return result!;
     }
 
+    /// <summary>
+    /// Exchanges a refresh token for a fresh access/refresh pair. A refresh token that NAMS
+    /// refuses, such as one from an MCP OAuth grant, throws <see cref="Errors.AuthenticationException"/>.
+    /// </summary>
     public async Task<AccessTokenPair> RefreshAccessTokenAsync(string refreshToken, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<AccessTokenPair>("refresh_access_token", new()

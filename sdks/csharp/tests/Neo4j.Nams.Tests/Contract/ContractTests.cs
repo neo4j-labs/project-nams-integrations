@@ -91,7 +91,7 @@ public class ContractTests
             },
             Gap: "B7"),
         ["ShortTerm.SearchMessagesAsync"] = new(
-            async c => await c.ShortTerm.SearchMessagesAsync("hotels", Conv, 5),
+            async c => await c.ShortTerm.SearchMessagesAsync("hotels", Conv, 5, threshold: 0.5),
             r =>
             {
                 var m = ((List<Message>)r!)[0];

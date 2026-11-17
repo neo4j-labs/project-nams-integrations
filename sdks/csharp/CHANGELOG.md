@@ -61,3 +61,11 @@ follows [Semantic Versioning](https://semver.org).
 - **The `RestTransport` and `AuthenticationException` constructors take more
   optional parameters.** Source that calls them compiles unchanged; a library
   built against an earlier version must be rebuilt.
+
+### Fixed
+
+- **REST: `SearchMessagesAsync` with a `threshold` works against NAMS.** NAMS
+  takes no threshold and answers a search that sends one with 400 `unknown
+  field: threshold`. The REST transport no longer sends it, and drops each
+  result scored below the threshold instead; a result without a score, such
+  as a text match, is kept. The bridge transport still sends the threshold.

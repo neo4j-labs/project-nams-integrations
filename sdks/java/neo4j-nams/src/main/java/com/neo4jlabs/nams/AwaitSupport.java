@@ -1,7 +1,6 @@
 package com.neo4jlabs.nams;
 
 import com.neo4jlabs.nams.exception.MemoryClientException;
-
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.*;
@@ -56,8 +55,8 @@ final class AwaitSupport {
 
     static Duration resolveDefaultTimeout(String raw, System.Logger logger) {
         if (raw == null || raw.isBlank()) {
-            logger.log(System.Logger.Level.INFO,
-                    ENV + " is unset or blank; using default await timeout of 300 seconds.");
+            logger.log(
+                    System.Logger.Level.INFO, ENV + " is unset or blank; using default await timeout of 300 seconds.");
             return FALLBACK;
         }
         try {
@@ -65,7 +64,8 @@ final class AwaitSupport {
             positiveNanos(timeout);
             return timeout;
         } catch (IllegalArgumentException invalid) {
-            logger.log(System.Logger.Level.WARNING,
+            logger.log(
+                    System.Logger.Level.WARNING,
                     ENV + " is invalid; expected positive whole seconds within the supported range; "
                             + "using default await timeout of 300 seconds.");
             return FALLBACK;

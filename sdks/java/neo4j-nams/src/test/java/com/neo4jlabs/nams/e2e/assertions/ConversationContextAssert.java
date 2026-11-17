@@ -1,10 +1,9 @@
 package com.neo4jlabs.nams.e2e.assertions;
 
-import org.assertj.core.api.AbstractAssert;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.Message;
-
 import java.util.UUID;
+import org.assertj.core.api.AbstractAssert;
 
 public final class ConversationContextAssert extends AbstractAssert<ConversationContextAssert, ConversationContext> {
     private ConversationContextAssert(ConversationContext actual) {

@@ -1,17 +1,15 @@
 package com.neo4jlabs.nams.conversation;
 
-import org.junit.jupiter.api.Test;
-import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.MemoryClientConfiguration;
-
-import java.util.Optional;
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
 class ConversationIdentityTest {
-    private static final UUID ID =
-            UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
+    private static final UUID ID = UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
 
     @Test
     void representsKnownAndUnknownConversationUsersExplicitly() {
@@ -56,6 +54,8 @@ class ConversationIdentityTest {
 
     private static MemoryClient client() {
         return MemoryClient.create(MemoryClientConfiguration.builder()
-                .baseUrl("https://memory.test/v1").apiKey("key").build());
+                .baseUrl("https://memory.test/v1")
+                .apiKey("key")
+                .build());
     }
 }

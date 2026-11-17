@@ -9,9 +9,16 @@ import java.util.OptionalInt;
 public final class InvalidLimitException extends BadRequestException {
     private final Integer max;
 
-    public InvalidLimitException(String message, String operation, int statusCode,
-            Map<String, List<String>> responseHeaders, String contentType, String responseBodyExcerpt,
-            String code, Duration retryAfter, Integer max) {
+    public InvalidLimitException(
+            String message,
+            String operation,
+            int statusCode,
+            Map<String, List<String>> responseHeaders,
+            String contentType,
+            String responseBodyExcerpt,
+            String code,
+            Duration retryAfter,
+            Integer max) {
         super(message, operation, statusCode, responseHeaders, contentType, responseBodyExcerpt, code, retryAfter);
         this.max = max;
     }

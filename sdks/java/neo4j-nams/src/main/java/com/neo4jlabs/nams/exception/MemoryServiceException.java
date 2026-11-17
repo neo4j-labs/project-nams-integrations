@@ -7,9 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public sealed class MemoryServiceException extends MemoryClientException permits AuthenticationException,
-        BadRequestException, ConflictException, UnprocessableEntityException, ExternalDatabaseException,
-        RateLimitException, ServiceUnavailableException {
+public sealed class MemoryServiceException extends MemoryClientException
+        permits AuthenticationException,
+                BadRequestException,
+                ConflictException,
+                UnprocessableEntityException,
+                ExternalDatabaseException,
+                RateLimitException,
+                ServiceUnavailableException {
     private final ResponseDiagnostics diagnostics;
     private final Map<String, List<String>> responseHeaders;
     private final String code;
@@ -21,8 +26,15 @@ public sealed class MemoryServiceException extends MemoryClientException permits
             Map<String, List<String>> responseHeaders,
             String contentType,
             String responseBodyExcerpt) {
-        this(operation + " failed with HTTP " + statusCode, operation, statusCode, responseHeaders, contentType,
-                responseBodyExcerpt, null, null);
+        this(
+                operation + " failed with HTTP " + statusCode,
+                operation,
+                statusCode,
+                responseHeaders,
+                contentType,
+                responseBodyExcerpt,
+                null,
+                null);
     }
 
     /**
@@ -39,8 +51,7 @@ public sealed class MemoryServiceException extends MemoryClientException permits
             String code,
             Duration retryAfter) {
         super(message);
-        this.diagnostics = new ResponseDiagnostics(
-                operation, statusCode, contentType, responseBodyExcerpt);
+        this.diagnostics = new ResponseDiagnostics(operation, statusCode, contentType, responseBodyExcerpt);
         this.responseHeaders = immutableHeaders(responseHeaders);
         this.code = code;
         this.retryAfter = retryAfter;
@@ -79,8 +90,7 @@ public sealed class MemoryServiceException extends MemoryClientException permits
         return Optional.ofNullable(retryAfter);
     }
 
-    private static Map<String, List<String>> immutableHeaders(
-            Map<String, List<String>> headers) {
+    private static Map<String, List<String>> immutableHeaders(Map<String, List<String>> headers) {
         var copy = new LinkedHashMap<String, List<String>>();
         headers.forEach((name, values) -> copy.put(name, List.copyOf(values)));
         return Collections.unmodifiableMap(copy);

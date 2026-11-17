@@ -6,9 +6,15 @@ import java.util.Map;
 
 /** A REST call that failed in the workspace's own database (424). */
 public final class ExternalDatabaseException extends MemoryServiceException {
-    public ExternalDatabaseException(String message, String operation, int statusCode,
-            Map<String, List<String>> responseHeaders, String contentType, String responseBodyExcerpt,
-            String code, Duration retryAfter) {
+    public ExternalDatabaseException(
+            String message,
+            String operation,
+            int statusCode,
+            Map<String, List<String>> responseHeaders,
+            String contentType,
+            String responseBodyExcerpt,
+            String code,
+            Duration retryAfter) {
         super(message, operation, statusCode, responseHeaders, contentType, responseBodyExcerpt, code, retryAfter);
     }
 }

@@ -1,19 +1,18 @@
 package com.neo4jlabs.nams.http;
 
-import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
-import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import com.neo4jlabs.nams.auth.AccessTokenPair;
-import com.neo4jlabs.nams.auth.NewApiKey;
-import org.junit.jupiter.api.Test;
-import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
-import java.util.List;
-import java.util.Map;
-
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.auth.AccessTokenPair;
+import com.neo4jlabs.nams.auth.NewApiKey;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** The query console and API-key management over REST. */
 @WireMockTest
@@ -26,8 +25,9 @@ class RestQueryAndAuthTest {
                 {"columns":["entityName"],"rows":[{"entityName":"Acme"}],"stats":{},"offset":0,"hasMore":false}
                 """)));
 
-        var result = await(rest(server).query().cypher("MATCH (e) WHERE e.userId = $user_id RETURN e.name AS entityName",
-                Map.of("user_id", "alice")));
+        var result = await(rest(server)
+                .query()
+                .cypher("MATCH (e) WHERE e.userId = $user_id RETURN e.name AS entityName", Map.of("user_id", "alice")));
 
         assertThat(result.columns()).containsExactly("entityName");
         assertThat(result.rows()).containsExactly(Map.of("entityName", "Acme"));
@@ -43,16 +43,21 @@ class RestQueryAndAuthTest {
                   "createdAt":"2026-11-09T10:00:00Z"}]}
                 """)));
 
-        assertThat(await(rest(server).auth().listApiKeys("ws-1"))).singleElement().satisfies(key -> {
-            assertThat(key.scopes()).containsExactly("memory:read", "memory:write");
-            assertThat(key.workspaceId()).isEqualTo("ws-1");
-        });
+        assertThat(await(rest(server).auth().listApiKeys("ws-1")))
+                .singleElement()
+                .satisfies(key -> {
+                    assertThat(key.scopes()).containsExactly("memory:read", "memory:write");
+                    assertThat(key.workspaceId()).isEqualTo("ws-1");
+                });
     }
 
     @Test
     void createApiKeyPostsTheLabelAndWorkspace(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/v1/auth/api-keys")).willReturn(aResponse().withStatus(201)
-                .withHeader("Content-Type", "application/json").withBody("""
+        stubFor(post(urlEqualTo("/v1/auth/api-keys"))
+                .willReturn(aResponse()
+                        .withStatus(201)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
                         {"id":"key-1","label":"ci","workspaceId":"ws-1","category":"workspace","key":"nams_fixture"}
                         """)));
 

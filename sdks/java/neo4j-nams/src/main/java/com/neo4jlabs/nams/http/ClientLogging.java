@@ -3,7 +3,6 @@ package com.neo4jlabs.nams.http;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
 import com.neo4jlabs.nams.reasoning.ConversationTrace;
-
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -14,7 +13,13 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 final class ClientLogging {
-    enum Phase { ENCODE, REQUEST, TRANSPORT, HTTP, DECODE }
+    enum Phase {
+        ENCODE,
+        REQUEST,
+        TRANSPORT,
+        HTTP,
+        DECODE
+    }
 
     private static final AtomicLong NEXT_CALL_ID = new AtomicLong();
     private final System.Logger logger;
@@ -23,16 +28,21 @@ final class ClientLogging {
         this(System.getLogger("com.neo4jlabs.nams.MemoryClient"));
     }
 
-    ClientLogging(System.Logger logger) { this.logger = logger; }
+    ClientLogging(System.Logger logger) {
+        this.logger = logger;
+    }
 
     void initialized(URI baseUrl, String transport, String json) {
-        emit(System.Logger.Level.INFO, () -> "event=client.initialized transport=" + transport + " json=" + json + " baseUrl=" + baseUrl);
+        emit(
+                System.Logger.Level.INFO,
+                () -> "event=client.initialized transport=" + transport + " json=" + json + " baseUrl=" + baseUrl);
     }
 
     <T> CompletableFuture<T> call(String operation, Function<Operation, CompletableFuture<T>> action) {
         var log = new Operation(operation);
-        emit(System.Logger.Level.DEBUG, () -> "event=operation.started operation="
-                + log.operation + " callId=" + log.callId);
+        emit(
+                System.Logger.Level.DEBUG,
+                () -> "event=operation.started operation=" + log.operation + " callId=" + log.callId);
         try {
             var future = action.apply(log);
             future.whenComplete(log::finish);
@@ -59,16 +69,20 @@ final class ClientLogging {
         private volatile Phase phase = Phase.REQUEST;
         private volatile ResponseInfo response = new ResponseInfo(null, null);
 
-        private Operation(String operation) { this.operation = operation; }
+        private Operation(String operation) {
+            this.operation = operation;
+        }
 
-        void phase(Phase value) { phase = value; }
+        void phase(Phase value) {
+            phase = value;
+        }
 
         void response(HttpResult result) {
             var raw = result.firstHeader("x-request-id")
                     .or(() -> result.firstHeader("request-id"))
                     .or(() -> result.firstHeader("x-amzn-requestid"));
-            var requestId = raw.filter(value -> value.matches("[A-Za-z0-9._:-]{1,128}"))
-                    .orElse(null);
+            var requestId =
+                    raw.filter(value -> value.matches("[A-Za-z0-9._:-]{1,128}")).orElse(null);
             response = new ResponseInfo(result.status(), requestId);
             phase = Phase.HTTP;
         }
@@ -82,16 +96,16 @@ final class ClientLogging {
                 var cause = failure;
                 while ((cause instanceof CompletionException || cause instanceof ExecutionException)
                         && cause.getCause() != null) cause = cause.getCause();
-                var outcome = cause == null ? "success"
-                        : cause instanceof CancellationException ? "cancelled" : "failure";
+                var outcome =
+                        cause == null ? "success" : cause instanceof CancellationException ? "cancelled" : "failure";
                 var text = "event=operation.completed operation=" + operation
                         + " callId=" + callId + " outcome=" + outcome
                         + " durationMs=" + Math.max(0, durationMs);
                 if (metadata.status() != null) text += " status=" + metadata.status();
                 if (metadata.requestId() != null) text += " requestId=" + metadata.requestId();
                 if (cause != null) {
-                    return text + " phase=" + lastPhase.name().toLowerCase(Locale.ROOT)
-                            + " errorType=" + cause.getClass().getSimpleName();
+                    return text + " phase=" + lastPhase.name().toLowerCase(Locale.ROOT) + " errorType="
+                            + cause.getClass().getSimpleName();
                 }
                 return text + counts(value);
             });
@@ -108,11 +122,12 @@ final class ClientLogging {
                     + " messageCount=" + context.recentMessages().size();
         }
         if (value instanceof ConversationTrace trace) {
-            return " stepCount=" + trace.steps().size() + " toolCallCount=" + trace.toolCalls().size();
+            return " stepCount=" + trace.steps().size() + " toolCallCount="
+                    + trace.toolCalls().size();
         }
         if (value instanceof AgentStepExplanation explanation) {
-            return " toolCallCount=" + explanation.toolCalls().size()
-                    + " entityCount=" + explanation.influencedEntities().size();
+            return " toolCallCount=" + explanation.toolCalls().size() + " entityCount="
+                    + explanation.influencedEntities().size();
         }
         return "";
     }

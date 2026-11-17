@@ -1,7 +1,8 @@
 package com.neo4jlabs.nams.http;
 
-import com.neo4jlabs.nams.exception.NotSupportedException;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
+import com.neo4jlabs.nams.exception.NotSupportedException;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -14,8 +15,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
-
-import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * Sends Bridge Methods: each is one {@code POST {baseUrl}/{snake_case_method}} with a
@@ -40,10 +39,12 @@ final class BridgeCalls {
      * Posts the request that {@code wireRequest} supplies to the Bridge Method. A null
      * {@code wireType} ignores the response body.
      */
-    <W, T> CompletableFuture<T> call(String operation, String method, Supplier<?> wireRequest,
-            Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> exchange.post(operation, uri(method), Map.of(), headers(), wireRequest,
-                wireType, transform, log));
+    <W, T> CompletableFuture<T> call(
+            String operation, String method, Supplier<?> wireRequest, Class<W> wireType, Function<W, T> transform) {
+        return logging.call(
+                operation,
+                log -> exchange.post(
+                        operation, uri(method), Map.of(), headers(), wireRequest, wireType, transform, log));
     }
 
     private String uri(String method) {
@@ -52,8 +53,11 @@ final class BridgeCalls {
 
     /** Posts a Bridge Method and ignores its body, failing only on a status that {@code fails} accepts. */
     CompletableFuture<Void> probe(String operation, String method, IntPredicate fails) {
-        return logging.call(operation, log -> exchange.<Void, Void>post(operation, uri(method), Map.of(), headers(),
-                Empty::new, null, ignored -> null, log).exceptionally(failure -> RestCalls.tolerate(failure, fails)));
+        return logging.call(
+                operation,
+                log -> exchange.<Void, Void>post(
+                                operation, uri(method), Map.of(), headers(), Empty::new, null, ignored -> null, log)
+                        .exceptionally(failure -> RestCalls.tolerate(failure, fails)));
     }
 
     /** Completes at once without a request. */
@@ -66,8 +70,8 @@ final class BridgeCalls {
     }
 
     <T> CompletableFuture<T> notSupported(String operation, String message) {
-        return logging.call(operation, log -> CompletableFuture.failedFuture(
-                new NotSupportedException(operation, message)));
+        return logging.call(
+                operation, log -> CompletableFuture.failedFuture(new NotSupportedException(operation, message)));
     }
 
     Object json(String text) {

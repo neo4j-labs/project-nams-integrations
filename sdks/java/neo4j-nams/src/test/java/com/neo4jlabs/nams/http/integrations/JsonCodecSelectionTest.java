@@ -1,24 +1,23 @@
 package com.neo4jlabs.nams.http.integrations;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import io.github.netmikey.logunit.api.LogCapturer;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
-
+import io.github.netmikey.logunit.api.LogCapturer;
 import java.util.UUID;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 @WireMockTest
 class JsonCodecSelectionTest {
@@ -27,7 +26,8 @@ class JsonCodecSelectionTest {
 
     @Test
     void bothMajorsPreferJackson3(WireMockRuntimeInfo server) throws Exception {
-        assertThat(Class.forName("com.fasterxml.jackson.databind.json.JsonMapper")).isNotNull();
+        assertThat(Class.forName("com.fasterxml.jackson.databind.json.JsonMapper"))
+                .isNotNull();
         assertThat(Class.forName("tools.jackson.databind.json.JsonMapper")).isNotNull();
         var id = stubReadAndWrite();
         var client = MemoryClient.create(configuration(server).build());
@@ -40,7 +40,8 @@ class JsonCodecSelectionTest {
     @Test
     @Tag("jackson2-only")
     void jackson2Only(WireMockRuntimeInfo server) throws Exception {
-        assertThat(Class.forName("com.fasterxml.jackson.databind.json.JsonMapper")).isNotNull();
+        assertThat(Class.forName("com.fasterxml.jackson.databind.json.JsonMapper"))
+                .isNotNull();
         assertClassAbsent("tools.jackson.databind.json.JsonMapper");
         assertClassAbsent("tools.jackson.core.JsonFactory");
         var id = stubReadAndWrite();
@@ -58,7 +59,8 @@ class JsonCodecSelectionTest {
         assertThat(getClass().getClassLoader().getResource("tools/jackson/databind/json/JsonMapper.class"))
                 .isNotNull();
         assertClassAbsent("tools.jackson.core.JsonFactory");
-        assertThat(Class.forName("com.fasterxml.jackson.databind.json.JsonMapper")).isNotNull();
+        assertThat(Class.forName("com.fasterxml.jackson.databind.json.JsonMapper"))
+                .isNotNull();
         var id = stubReadAndWrite();
         var client = MemoryClient.create(configuration(server).build());
 
@@ -68,8 +70,7 @@ class JsonCodecSelectionTest {
     }
 
     private static MemoryClientConfiguration.Builder configuration(WireMockRuntimeInfo server) {
-        return MemoryClientConfiguration.builder()
-                .apiKey("workspace-key").baseUrl(server.getHttpBaseUrl() + "/v1");
+        return MemoryClientConfiguration.builder().apiKey("workspace-key").baseUrl(server.getHttpBaseUrl() + "/v1");
     }
 
     private static void assertClassAbsent(String className) {
@@ -78,8 +79,11 @@ class JsonCodecSelectionTest {
 
     private static UUID stubReadAndWrite() throws Exception {
         var response = OpenApiContract.response("get", "/v1/conversations/{id}");
-        var id = UUID.fromString(JsonMapper.builder().build()
-                .readTree(response.build().getBody()).get("id").asText());
+        var id = UUID.fromString(JsonMapper.builder()
+                .build()
+                .readTree(response.build().getBody())
+                .get("id")
+                .asText());
         var path = "/v1/conversations/" + id;
         stubFor(get(urlEqualTo(path)).willReturn(response));
         stubFor(post(urlEqualTo(path + "/messages"))
@@ -94,8 +98,7 @@ class JsonCodecSelectionTest {
         assertThat(message.role()).isEqualTo(MessageRole.USER);
 
         var path = "/v1/conversations/" + id;
-        verify(getRequestedFor(urlEqualTo(path))
-                .withHeader("Authorization", equalTo("Bearer workspace-key")));
+        verify(getRequestedFor(urlEqualTo(path)).withHeader("Authorization", equalTo("Bearer workspace-key")));
         verify(postRequestedFor(urlEqualTo(path + "/messages"))
                 .withHeader("Authorization", equalTo("Bearer workspace-key"))
                 .withRequestBody(matchingJsonPath("$.role", equalTo("user")))

@@ -4,14 +4,9 @@ public final class ResponseDecodingException extends MemoryClientException {
     private final ResponseDiagnostics diagnostics;
 
     public ResponseDecodingException(
-            String operation,
-            int statusCode,
-            String contentType,
-            String responseBodyExcerpt,
-            Throwable cause) {
+            String operation, int statusCode, String contentType, String responseBodyExcerpt, Throwable cause) {
         super(operation + " could not decode HTTP " + statusCode + " response", cause);
-        this.diagnostics = new ResponseDiagnostics(
-                operation, statusCode, contentType, responseBodyExcerpt);
+        this.diagnostics = new ResponseDiagnostics(operation, statusCode, contentType, responseBodyExcerpt);
     }
 
     public String operation() {

@@ -1,10 +1,9 @@
 package com.neo4jlabs.nams.e2e.assertions;
 
-import org.assertj.core.api.AbstractAssert;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageRole;
-
 import java.util.Objects;
+import org.assertj.core.api.AbstractAssert;
 
 public final class MessageAssert extends AbstractAssert<MessageAssert, Message> {
     private MessageAssert(Message actual) {

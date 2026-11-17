@@ -1,20 +1,19 @@
 package com.neo4jlabs.nams.http;
 
-import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
-import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import com.neo4jlabs.nams.entity.*;
-import org.junit.jupiter.api.Test;
-import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.entity.*;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** Long-term memory over the bridge: one Bridge Method per operation, with its snake_case body. */
 @WireMockTest
@@ -34,8 +33,10 @@ class BridgeLongTermMemoryTest {
 
         var entity = await(bridge(server).longTerm().addEntity(new NewEntity("Acme", "ORGANIZATION", "A company")));
 
-        assertThat(entity).usingRecursiveComparison().isEqualTo(new Entity(ENTITY, "Acme", "ORGANIZATION",
-                "A company", Instant.parse("2026-11-09T10:00:00Z"), null));
+        assertThat(entity)
+                .usingRecursiveComparison()
+                .isEqualTo(new Entity(
+                        ENTITY, "Acme", "ORGANIZATION", "A company", Instant.parse("2026-11-09T10:00:00Z"), null));
         verify(postRequestedFor(urlEqualTo("/add_entity")).withRequestBody(equalToJson("""
                 {"name":"Acme","entity_type":"ORGANIZATION","type":"ORGANIZATION","description":"A company"}
                 """)));
@@ -57,13 +58,15 @@ class BridgeLongTermMemoryTest {
 
     @Test
     void getEntityByNamePostsTheNameAndReadsNullAsNoMatch(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/get_entity_by_name")).withRequestBody(equalToJson("{\"name\":\"Acme\"}"))
+        stubFor(post(urlEqualTo("/get_entity_by_name"))
+                .withRequestBody(equalToJson("{\"name\":\"Acme\"}"))
                 .willReturn(okJson(ACME)));
-        stubFor(post(urlEqualTo("/get_entity_by_name")).withRequestBody(equalToJson("{\"name\":\"Nobody\"}"))
+        stubFor(post(urlEqualTo("/get_entity_by_name"))
+                .withRequestBody(equalToJson("{\"name\":\"Nobody\"}"))
                 .willReturn(okJson("null")));
 
-        assertThat(await(bridge(server).longTerm().getEntityByName("Acme"))).hasValueSatisfying(entity ->
-                assertThat(entity.name()).isEqualTo("Acme"));
+        assertThat(await(bridge(server).longTerm().getEntityByName("Acme")))
+                .hasValueSatisfying(entity -> assertThat(entity.name()).isEqualTo("Acme"));
         assertThat(await(bridge(server).longTerm().getEntityByName("Nobody"))).isEmpty();
     }
 
@@ -85,7 +88,8 @@ class BridgeLongTermMemoryTest {
     void listEntitiesPostsTheTypeAndLimitWhenGiven(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_entities")).willReturn(okJson("[" + ACME + "]")));
 
-        assertThat(await(bridge(server).longTerm().listEntities(new ListEntities("ORGANIZATION", 5)))).hasSize(1);
+        assertThat(await(bridge(server).longTerm().listEntities(new ListEntities("ORGANIZATION", 5))))
+                .hasSize(1);
         assertThat(await(bridge(server).longTerm().listEntities())).hasSize(1);
 
         verify(postRequestedFor(urlEqualTo("/list_entities"))
@@ -120,7 +124,8 @@ class BridgeLongTermMemoryTest {
         stubFor(post(urlEqualTo("/update_entity")).willReturn(okJson("{\"status\":\"updated\"}")));
         stubFor(post(urlEqualTo("/get_entity")).willReturn(okJson(ACME)));
 
-        assertThat(await(bridge(server).longTerm().updateEntity(ENTITY, new EntityUpdate("Acme", null))).name())
+        assertThat(await(bridge(server).longTerm().updateEntity(ENTITY, new EntityUpdate("Acme", null)))
+                        .name())
                 .isEqualTo("Acme");
         verify(postRequestedFor(urlEqualTo("/get_entity"))
                 .withRequestBody(equalToJson("{\"entity_id\":\"%s\"}".formatted(ENTITY))));
@@ -133,7 +138,8 @@ class BridgeLongTermMemoryTest {
 
         assertThat(await(bridge(server).longTerm().setEntityFeedback(ENTITY, 0.8, true)))
                 .isEqualTo(new EntityFeedbackResult(ENTITY, true));
-        verify(postRequestedFor(urlEqualTo("/set_entity_feedback")).withRequestBody(equalToJson("""
+        verify(postRequestedFor(urlEqualTo("/set_entity_feedback"))
+                .withRequestBody(equalToJson("""
                 {"entity_id":"%s","user_score":0.8,"confirmed":true}
                 """.formatted(ENTITY))));
     }
@@ -142,16 +148,21 @@ class BridgeLongTermMemoryTest {
     void getEntityHistoryReadsTheMentions(WireMockRuntimeInfo server) {
         var conversation = UUID.randomUUID();
         var message = UUID.randomUUID();
-        stubFor(post(urlEqualTo("/get_entity_history")).willReturn(okJson("""
+        stubFor(post(urlEqualTo("/get_entity_history"))
+                .willReturn(okJson("""
                 {"entity_id":"%s","mentions":[{"conversation_id":"%s","message_id":"%s","content":"Acme rocks",
                   "timestamp":"2026-11-09T10:00:00Z"},{"conversation_id":"%s","content":"Acme again"}]}
                 """.formatted(ENTITY, conversation, message, conversation))));
 
         var history = await(bridge(server).longTerm().getEntityHistory(ENTITY));
 
-        assertThat(history).isEqualTo(new EntityHistory(ENTITY, List.of(
-                new EntityMention(conversation, message, "Acme rocks", Instant.parse("2026-11-09T10:00:00Z")),
-                new EntityMention(conversation, null, "Acme again", null))));
+        assertThat(history)
+                .isEqualTo(new EntityHistory(
+                        ENTITY,
+                        List.of(
+                                new EntityMention(
+                                        conversation, message, "Acme rocks", Instant.parse("2026-11-09T10:00:00Z")),
+                                new EntityMention(conversation, null, "Acme again", null))));
         verify(postRequestedFor(urlEqualTo("/get_entity_history"))
                 .withRequestBody(equalToJson("{\"entity_id\":\"%s\"}".formatted(ENTITY))));
     }
@@ -164,7 +175,8 @@ class BridgeLongTermMemoryTest {
 
         assertThat(await(bridge(server).longTerm().mergeEntities(OTHER, ENTITY)))
                 .isEqualTo(new EntityMergeResult(OTHER, ENTITY, "merged"));
-        verify(postRequestedFor(urlEqualTo("/merge_entities")).withRequestBody(equalToJson("""
+        verify(postRequestedFor(urlEqualTo("/merge_entities"))
+                .withRequestBody(equalToJson("""
                 {"source_id":"%s","target_id":"%s"}
                 """.formatted(OTHER, ENTITY))));
     }
@@ -178,9 +190,10 @@ class BridgeLongTermMemoryTest {
 
         var graph = await(bridge(server).longTerm().getEntityGraph());
 
-        assertThat(graph).isEqualTo(new EntityGraph(
-                List.of(new EntityGraphNode(ENTITY, "Acme", "ORGANIZATION")),
-                List.of(new EntityGraphEdge("edge-1", ENTITY, OTHER, "EMPLOYS"))));
+        assertThat(graph)
+                .isEqualTo(new EntityGraph(
+                        List.of(new EntityGraphNode(ENTITY, "Acme", "ORGANIZATION")),
+                        List.of(new EntityGraphEdge("edge-1", ENTITY, OTHER, "EMPLOYS"))));
         verify(postRequestedFor(urlEqualTo("/get_entity_graph")).withRequestBody(equalToJson("{}")));
     }
 
@@ -192,7 +205,8 @@ class BridgeLongTermMemoryTest {
 
         assertThat(await(bridge(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS")))
                 .isEqualTo(new Relationship("rel-1", ENTITY, OTHER, "EMPLOYS"));
-        verify(postRequestedFor(urlEqualTo("/add_relationship")).withRequestBody(equalToJson("""
+        verify(postRequestedFor(urlEqualTo("/add_relationship"))
+                .withRequestBody(equalToJson("""
                 {"source_id":"%s","target_id":"%s","relationship_type":"EMPLOYS"}
                 """.formatted(ENTITY, OTHER))));
     }
@@ -205,7 +219,8 @@ class BridgeLongTermMemoryTest {
 
         await(bridge(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of("since", 2020)));
 
-        verify(postRequestedFor(urlEqualTo("/add_relationship")).withRequestBody(equalToJson("""
+        verify(postRequestedFor(urlEqualTo("/add_relationship"))
+                .withRequestBody(equalToJson("""
                 {"source_id":"%s","target_id":"%s","relationship_type":"EMPLOYS","properties":{"since":2020}}
                 """.formatted(ENTITY, OTHER))));
     }
@@ -214,9 +229,11 @@ class BridgeLongTermMemoryTest {
     void getRelatedEntitiesPostsTheEntityTypeAndDepth(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/get_related_entities")).willReturn(okJson("[" + ACME + "]")));
 
-        assertThat(await(bridge(server).longTerm().getRelatedEntities(OTHER, "EMPLOYS", 2))).hasSize(1);
+        assertThat(await(bridge(server).longTerm().getRelatedEntities(OTHER, "EMPLOYS", 2)))
+                .hasSize(1);
         assertThat(await(bridge(server).longTerm().getRelatedEntities(OTHER))).hasSize(1);
-        verify(postRequestedFor(urlEqualTo("/get_related_entities")).withRequestBody(equalToJson("""
+        verify(postRequestedFor(urlEqualTo("/get_related_entities"))
+                .withRequestBody(equalToJson("""
                 {"entity_id":"%s","relationship_type":"EMPLOYS","depth":2}
                 """.formatted(OTHER))));
         verify(postRequestedFor(urlEqualTo("/get_related_entities"))
@@ -229,7 +246,8 @@ class BridgeLongTermMemoryTest {
 
         await(bridge(server).longTerm().mergeDuplicateEntities(OTHER, ENTITY, "Acme"));
 
-        verify(postRequestedFor(urlEqualTo("/merge_duplicate_entities")).withRequestBody(equalToJson("""
+        verify(postRequestedFor(urlEqualTo("/merge_duplicate_entities"))
+                .withRequestBody(equalToJson("""
                 {"source_id":"%s","target_id":"%s","canonical_name":"Acme"}
                 """.formatted(OTHER, ENTITY))));
     }
@@ -238,8 +256,11 @@ class BridgeLongTermMemoryTest {
     void mergeDuplicateEntitiesPostsTheSourceAndTarget(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/merge_duplicate_entities")).willReturn(okJson(ACME)));
 
-        assertThat(await(bridge(server).longTerm().mergeDuplicateEntities(OTHER, ENTITY)).id()).isEqualTo(ENTITY);
-        verify(postRequestedFor(urlEqualTo("/merge_duplicate_entities")).withRequestBody(equalToJson("""
+        assertThat(await(bridge(server).longTerm().mergeDuplicateEntities(OTHER, ENTITY))
+                        .id())
+                .isEqualTo(ENTITY);
+        verify(postRequestedFor(urlEqualTo("/merge_duplicate_entities"))
+                .withRequestBody(equalToJson("""
                 {"source_id":"%s","target_id":"%s"}
                 """.formatted(OTHER, ENTITY))));
     }
@@ -252,7 +273,8 @@ class BridgeLongTermMemoryTest {
                 """.formatted(preference))));
 
         assertThat(await(bridge(server).longTerm().addPreference(new NewPreference("food", "Likes pizza", "Fridays"))))
-                .usingRecursiveComparison().isEqualTo(new Preference(preference, "food", "Likes pizza", "Fridays"));
+                .usingRecursiveComparison()
+                .isEqualTo(new Preference(preference, "food", "Likes pizza", "Fridays"));
         verify(postRequestedFor(urlEqualTo("/add_preference")).withRequestBody(equalToJson("""
                 {"category":"food","preference":"Likes pizza","context":"Fridays"}
                 """)));
@@ -266,7 +288,8 @@ class BridgeLongTermMemoryTest {
                 """.formatted(fact))));
 
         assertThat(await(bridge(server).longTerm().addFact("Alice", "WORKS_AT", "Acme")))
-                .usingRecursiveComparison().isEqualTo(new Fact(fact, "Alice", "WORKS_AT", "Acme"));
+                .usingRecursiveComparison()
+                .isEqualTo(new Fact(fact, "Alice", "WORKS_AT", "Acme"));
         verify(postRequestedFor(urlEqualTo("/add_fact")).withRequestBody(equalToJson("""
                 {"subject":"Alice","predicate":"WORKS_AT","obj":"Acme"}
                 """)));
@@ -279,7 +302,8 @@ class BridgeLongTermMemoryTest {
                 """.formatted(ENTITY))));
 
         assertThat(await(bridge(server).longTerm().searchPreferences(new PreferenceSearch("pizza", "food", 3))))
-                .extracting(Preference::preference).containsExactly("Likes pizza");
+                .extracting(Preference::preference)
+                .containsExactly("Likes pizza");
         assertThat(await(bridge(server).longTerm().searchPreferences("pizza"))).hasSize(1);
         verify(postRequestedFor(urlEqualTo("/search_preferences"))
                 .withRequestBody(equalToJson("{\"query\":\"pizza\",\"category\":\"food\",\"limit\":3}")));

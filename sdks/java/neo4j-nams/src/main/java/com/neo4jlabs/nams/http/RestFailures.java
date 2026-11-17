@@ -10,7 +10,6 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.RateLimitException;
 import com.neo4jlabs.nams.exception.ServiceUnavailableException;
 import com.neo4jlabs.nams.exception.UnprocessableEntityException;
-
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +32,16 @@ final class RestFailures {
         var message = message(operation, status, code, said);
         var retryAfter = retryAfter(result);
         if (status == 400 && "invalid_limit".equals(code)) {
-            return new InvalidLimitException(message, operation, status, headers, contentType, excerpt, code,
-                    retryAfter, body.max() instanceof Number max ? max.intValue() : null);
+            return new InvalidLimitException(
+                    message,
+                    operation,
+                    status,
+                    headers,
+                    contentType,
+                    excerpt,
+                    code,
+                    retryAfter,
+                    body.max() instanceof Number max ? max.intValue() : null);
         }
         Failure type = switch (status) {
             case 400 -> BadRequestException::new;
@@ -53,8 +60,14 @@ final class RestFailures {
     /** The constructor shared by the status-specific failures. */
     @FunctionalInterface
     private interface Failure {
-        MemoryServiceException create(String message, String operation, int status,
-                Map<String, List<String>> headers, String contentType, String excerpt, String code,
+        MemoryServiceException create(
+                String message,
+                String operation,
+                int status,
+                Map<String, List<String>> headers,
+                String contentType,
+                String excerpt,
+                String code,
                 Duration retryAfter);
     }
 
@@ -80,8 +93,11 @@ final class RestFailures {
 
     /** {@code Retry-After} in seconds; an HTTP date counts as absent. */
     private static Duration retryAfter(HttpResult result) {
-        return result.firstHeader("Retry-After").map(String::trim).filter(value -> value.matches("[0-9]{1,9}"))
-                .map(value -> Duration.ofSeconds(Long.parseLong(value))).orElse(null);
+        return result.firstHeader("Retry-After")
+                .map(String::trim)
+                .filter(value -> value.matches("[0-9]{1,9}"))
+                .map(value -> Duration.ofSeconds(Long.parseLong(value)))
+                .orElse(null);
     }
 
     private static String text(Object value) {

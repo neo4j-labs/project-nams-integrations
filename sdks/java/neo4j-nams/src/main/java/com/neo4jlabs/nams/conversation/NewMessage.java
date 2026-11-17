@@ -15,6 +15,7 @@ public record NewMessage(MessageRole role, String content, Map<String, String> m
     public static NewMessage user(String content) {
         return new NewMessage(MessageRole.USER, content);
     }
+
     public static NewMessage assistant(String content) {
         return new NewMessage(MessageRole.ASSISTANT, content);
     }

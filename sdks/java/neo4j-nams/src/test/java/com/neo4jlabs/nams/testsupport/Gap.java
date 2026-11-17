@@ -1,8 +1,8 @@
 package com.neo4jlabs.nams.testsupport;
 
-import org.junit.jupiter.api.function.Executable;
-
 import static org.assertj.core.api.Assertions.fail;
+
+import org.junit.jupiter.api.function.Executable;
 
 /**
  * Runs a check that is expected to fail because of a gap that a later plan item fixes. When the

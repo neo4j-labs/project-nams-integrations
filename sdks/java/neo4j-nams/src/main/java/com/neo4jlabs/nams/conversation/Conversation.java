@@ -1,10 +1,9 @@
 package com.neo4jlabs.nams.conversation;
 
 import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ConversationTrace;
-
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -34,9 +33,16 @@ public final class Conversation {
      * to a client. Construction performs no remote operation and does not
      * verify that the remote identity exists.
      */
-    public Conversation(MemoryClient client, UUID id, String userId,
-            Map<String, String> metadata, Instant createdAt, Instant updatedAt,
-            String title, String firstMessageSnippet, Long messageCount) {
+    public Conversation(
+            MemoryClient client,
+            UUID id,
+            String userId,
+            Map<String, String> metadata,
+            Instant createdAt,
+            Instant updatedAt,
+            String title,
+            String firstMessageSnippet,
+            Long messageCount) {
         this.client = client;
         this.id = id;
         this.userId = normalizeUserId(userId);
@@ -163,9 +169,7 @@ public final class Conversation {
 
     @Override
     public boolean equals(Object other) {
-        return this == other
-                || other instanceof Conversation that
-                        && Objects.equals(id, that.id);
+        return this == other || other instanceof Conversation that && Objects.equals(id, that.id);
     }
 
     @Override

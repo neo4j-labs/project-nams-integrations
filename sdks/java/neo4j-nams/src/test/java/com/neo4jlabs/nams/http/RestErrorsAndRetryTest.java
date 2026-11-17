@@ -1,51 +1,50 @@
 package com.neo4jlabs.nams.http;
 
-import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
-import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.MemoryClientConfiguration;
-import com.neo4jlabs.nams.conversation.ListConversations;
-import com.neo4jlabs.nams.exception.AuthenticationException;
-import com.neo4jlabs.nams.exception.ForbiddenException;
-import com.neo4jlabs.nams.exception.MemoryServiceException;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import java.util.Optional;
-import com.neo4jlabs.nams.exception.BadRequestException;
-import com.neo4jlabs.nams.exception.InvalidLimitException;
-import java.util.OptionalInt;
-import com.neo4jlabs.nams.exception.RateLimitException;
-import java.time.Duration;
-import com.neo4jlabs.nams.conversation.NewMessage;
-import com.neo4jlabs.nams.testsupport.OpenApiContract;
-import java.util.UUID;
-import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
-import com.github.tomakehurst.wiremock.stubbing.Scenario;
-import com.github.tomakehurst.wiremock.http.RequestMethod;
-import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
-import com.neo4jlabs.nams.exception.ConflictException;
-import com.neo4jlabs.nams.exception.ServiceUnavailableException;
-import com.github.tomakehurst.wiremock.http.Fault;
-import com.neo4jlabs.nams.exception.MemoryClientException;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.TimeoutException;
-import java.net.http.HttpClient;
-import java.net.http.HttpTimeoutException;
-import java.io.IOException;
-import com.neo4jlabs.nams.http.internal.HttpTransports;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.neo4jlabs.nams.entity.NewEntity;
-import com.neo4jlabs.nams.entity.EntityUpdate;
-import org.junit.jupiter.api.Test;
-import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
-import java.util.function.UnaryOperator;
-
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.http.RequestMethod;
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.conversation.ListConversations;
+import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.exception.AuthenticationException;
+import com.neo4jlabs.nams.exception.BadRequestException;
+import com.neo4jlabs.nams.exception.ConflictException;
+import com.neo4jlabs.nams.exception.ForbiddenException;
+import com.neo4jlabs.nams.exception.InvalidLimitException;
+import com.neo4jlabs.nams.exception.MemoryClientException;
+import com.neo4jlabs.nams.exception.MemoryServiceException;
+import com.neo4jlabs.nams.exception.RateLimitException;
+import com.neo4jlabs.nams.exception.ServiceUnavailableException;
+import com.neo4jlabs.nams.http.internal.HttpTransports;
+import com.neo4jlabs.nams.testsupport.OpenApiContract;
+import java.io.IOException;
+import java.net.http.HttpClient;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** REST failures as typed exceptions, and when the client sends a request again. */
 @WireMockTest
@@ -60,14 +59,16 @@ class RestErrorsAndRetryTest {
 
         var failure = catchThrowable(() -> await(listConversations(client(server))));
 
-        assertThat(failure).isInstanceOf(ForbiddenException.class)
+        assertThat(failure)
+                .isInstanceOf(ForbiddenException.class)
                 .isInstanceOf(AuthenticationException.class)
                 .isInstanceOf(MemoryServiceException.class);
     }
 
     @Test
     void connectFailsWithAForbiddenExceptionOnA403(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/conversations?limit=1")).willReturn(json(403, "{\"error\":\"not a member of workspace\"}")));
+        stubFor(get(urlEqualTo("/v1/conversations?limit=1"))
+                .willReturn(json(403, "{\"error\":\"not a member of workspace\"}")));
 
         var failure = catchThrowable(() -> await(client(server).connect()));
 
@@ -84,16 +85,18 @@ class RestErrorsAndRetryTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "400 | {\"error\":\"bad_request\",\"message\":\"limit must be a number\"} | BadRequestException",
-            "409 | {\"error\":\"database_unavailable\",\"message\":\"workspace database is unavailable\"} | ConflictException",
-            "422 | {\"error\":\"cross_user_merge\",\"message\":\"entities belong to different users\"} | UnprocessableEntityException",
-            "424 | {\"error\":\"external_database_error\",\"message\":\"the workspace database refused the connection\"} | ExternalDatabaseException",
-            "429 | {\"error\":\"rate_limited\",\"message\":\"too many requests\"} | RateLimitException",
-            "503 | {\"error\":\"user_partition_not_ready\",\"message\":\"partition is not ready\",\"workspaceId\":\"ws-1\"} | ServiceUnavailableException",
-            "404 | {\"error\":\"conversation not found\"} | MemoryServiceException",
-            "500 | {\"error\":\"internal\",\"message\":\"unexpected failure\"} | MemoryServiceException"
-    })
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "400 | {\"error\":\"bad_request\",\"message\":\"limit must be a number\"} | BadRequestException",
+                "409 | {\"error\":\"database_unavailable\",\"message\":\"workspace database is unavailable\"} | ConflictException",
+                "422 | {\"error\":\"cross_user_merge\",\"message\":\"entities belong to different users\"} | UnprocessableEntityException",
+                "424 | {\"error\":\"external_database_error\",\"message\":\"the workspace database refused the connection\"} | ExternalDatabaseException",
+                "429 | {\"error\":\"rate_limited\",\"message\":\"too many requests\"} | RateLimitException",
+                "503 | {\"error\":\"user_partition_not_ready\",\"message\":\"partition is not ready\",\"workspaceId\":\"ws-1\"} | ServiceUnavailableException",
+                "404 | {\"error\":\"conversation not found\"} | MemoryServiceException",
+                "500 | {\"error\":\"internal\",\"message\":\"unexpected failure\"} | MemoryServiceException"
+            })
     void eachStatusFailsWithItsOwnType(int status, String body, String type, WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo(CONVERSATIONS)).willReturn(json(status, body)));
 
@@ -107,7 +110,9 @@ class RestErrorsAndRetryTest {
     @Test
     void theBridgeKeepsAPlainServiceExceptionForA403(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_conversations")).willReturn(json(403, "{\"error\":\"forbidden\"}")));
-        var bridge = MemoryClient.create(MemoryClientConfiguration.builder().baseUrl(server.getHttpBaseUrl()).build());
+        var bridge = MemoryClient.create(MemoryClientConfiguration.builder()
+                .baseUrl(server.getHttpBaseUrl())
+                .build());
 
         var failure = catchThrowable(() -> await(listConversations(bridge)));
 
@@ -117,8 +122,10 @@ class RestErrorsAndRetryTest {
 
     @Test
     void aServiceExceptionCarriesTheServicesCode(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo(CONVERSATIONS)).willReturn(json(409,
-                "{\"error\":\"database_unavailable\",\"message\":\"workspace database is unavailable\"}")));
+        stubFor(get(urlEqualTo(CONVERSATIONS))
+                .willReturn(json(
+                        409,
+                        "{\"error\":\"database_unavailable\",\"message\":\"workspace database is unavailable\"}")));
 
         var failure = (MemoryServiceException) catchThrowable(() -> await(listConversations(client(server))));
 
@@ -127,8 +134,8 @@ class RestErrorsAndRetryTest {
 
     @Test
     void aCodeFieldIsTheCodeWhenErrorIsFreeText(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo(CONVERSATIONS)).willReturn(json(409,
-                "{\"code\":\"database_busy\",\"error\":\"the workspace database is busy\"}")));
+        stubFor(get(urlEqualTo(CONVERSATIONS))
+                .willReturn(json(409, "{\"code\":\"database_busy\",\"error\":\"the workspace database is busy\"}")));
 
         var failure = (MemoryServiceException) catchThrowable(() -> await(listConversations(client(server))));
 
@@ -137,10 +144,12 @@ class RestErrorsAndRetryTest {
 
     @Test
     void invalidLimitCarriesTheMostTheServiceReturns(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/conversations?limit=500")).willReturn(json(400,
-                "{\"error\":\"invalid_limit\",\"message\":\"limit must be at most 100\",\"max\":100}")));
+        stubFor(get(urlEqualTo("/v1/conversations?limit=500"))
+                .willReturn(json(
+                        400, "{\"error\":\"invalid_limit\",\"message\":\"limit must be at most 100\",\"max\":100}")));
 
-        var failure = catchThrowable(() -> await(client(server).shortTerm().listConversations(new ListConversations(500))));
+        var failure =
+                catchThrowable(() -> await(client(server).shortTerm().listConversations(new ListConversations(500))));
 
         assertThat(failure).isInstanceOf(InvalidLimitException.class).isInstanceOf(BadRequestException.class);
         assertThat(((InvalidLimitException) failure).max()).isEqualTo(OptionalInt.of(100));
@@ -148,8 +157,9 @@ class RestErrorsAndRetryTest {
 
     @Test
     void retryAfterIsReadInSeconds(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo(CONVERSATIONS)).willReturn(json(429,
-                "{\"error\":\"rate_limited\",\"message\":\"too many requests\"}").withHeader("Retry-After", "3600")));
+        stubFor(get(urlEqualTo(CONVERSATIONS))
+                .willReturn(json(429, "{\"error\":\"rate_limited\",\"message\":\"too many requests\"}")
+                        .withHeader("Retry-After", "3600")));
 
         var failure = catchThrowable(() -> await(listConversations(client(server))));
 
@@ -163,9 +173,11 @@ class RestErrorsAndRetryTest {
     /** Answers successive {@code method} requests to {@code url} with {@code replies}, in order. */
     private static void replies(String method, String url, ResponseDefinitionBuilder... replies) {
         for (int i = 0; i < replies.length; i++) {
-            stubFor(request(method, urlEqualTo(url)).inScenario("replies")
+            stubFor(request(method, urlEqualTo(url))
+                    .inScenario("replies")
                     .whenScenarioStateIs(i == 0 ? Scenario.STARTED : "reply-" + i)
-                    .willReturn(replies[i]).willSetStateTo("reply-" + (i + 1)));
+                    .willReturn(replies[i])
+                    .willSetStateTo("reply-" + (i + 1)));
         }
     }
 
@@ -268,19 +280,23 @@ class RestErrorsAndRetryTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource(delimiter = '|', nullValues = "-", value = {
-            "a listed code without Retry-After | 409 | database_busy | - | POST",
-            "Retry-After on an unlisted code | 503 | db_unreachable | 0 | POST",
-            "a 429 with another code and Retry-After | 429 | too_many_attempts | 0 | POST",
-            "a 429 without Retry-After | 429 | too_many_attempts | - | POST",
-            "Retry-After as an HTTP date | 503 | writes_paused | Wed, 21 Oct 2026 07:28:00 GMT | POST",
-            "a 502 on a GET | 502 | bad_gateway | - | GET",
-            "a 503 with an unlisted code and Retry-After on a DELETE | 503 | db_unreachable | 0 | DELETE",
-            "a listed code without Retry-After on a PUT | 409 | database_busy | - | PUT",
-            "a 502 on a PUT | 502 | bad_gateway | - | PUT",
-            "a 502 on a POST | 502 | bad_gateway | - | POST"})
-    void aRequestIsNotSentAgainOutsideTheRule(String because, int status, String code, String retryAfter, String verb,
-            WireMockRuntimeInfo server) {
+    @CsvSource(
+            delimiter = '|',
+            nullValues = "-",
+            value = {
+                "a listed code without Retry-After | 409 | database_busy | - | POST",
+                "Retry-After on an unlisted code | 503 | db_unreachable | 0 | POST",
+                "a 429 with another code and Retry-After | 429 | too_many_attempts | 0 | POST",
+                "a 429 without Retry-After | 429 | too_many_attempts | - | POST",
+                "Retry-After as an HTTP date | 503 | writes_paused | Wed, 21 Oct 2026 07:28:00 GMT | POST",
+                "a 502 on a GET | 502 | bad_gateway | - | GET",
+                "a 503 with an unlisted code and Retry-After on a DELETE | 503 | db_unreachable | 0 | DELETE",
+                "a listed code without Retry-After on a PUT | 409 | database_busy | - | PUT",
+                "a 502 on a PUT | 502 | bad_gateway | - | PUT",
+                "a 502 on a POST | 502 | bad_gateway | - | POST"
+            })
+    void aRequestIsNotSentAgainOutsideTheRule(
+            String because, int status, String code, String retryAfter, String verb, WireMockRuntimeInfo server) {
         replies(verb, url(verb), refusal(status, code, retryAfter), messageCreated());
 
         var failure = catchThrowable(() -> await(call(client(server), verb)));
@@ -291,7 +307,10 @@ class RestErrorsAndRetryTest {
 
     @Test
     void aGetIsSentAgainAfterItsConnectionIsReset(WireMockRuntimeInfo server) {
-        replies("GET", CONVERSATIONS, aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER),
+        replies(
+                "GET",
+                CONVERSATIONS,
+                aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER),
                 okJson("{\"conversations\":[]}"));
         var started = System.nanoTime();
 
@@ -303,7 +322,10 @@ class RestErrorsAndRetryTest {
     @ParameterizedTest
     @ValueSource(strings = {"DELETE", "PUT"})
     void aDeleteOrPutIsSentAgainAfterItsConnectionIsReset(String verb, WireMockRuntimeInfo server) {
-        replies(verb, url(verb), aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER),
+        replies(
+                verb,
+                url(verb),
+                aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER),
                 verb.equals("PUT") ? feedbackStored() : aResponse().withStatus(204));
 
         await(call(client(server), verb));
@@ -325,10 +347,14 @@ class RestErrorsAndRetryTest {
     private static HttpTransport failingOnce(Exception failure, AtomicInteger calls) {
         var delegate = HttpTransports.select(HttpClient.newHttpClient());
         return new HttpTransport() {
-            public String name() { return "failing-once"; }
+            public String name() {
+                return "failing-once";
+            }
+
             public java.util.concurrent.CompletableFuture<HttpResult> send(HttpCall call) {
                 return calls.getAndIncrement() == 0
-                        ? java.util.concurrent.CompletableFuture.failedFuture(failure) : delegate.send(call);
+                        ? java.util.concurrent.CompletableFuture.failedFuture(failure)
+                        : delegate.send(call);
             }
         };
     }
@@ -336,12 +362,18 @@ class RestErrorsAndRetryTest {
     @Test
     void aGetIsSentAgainAfterItTimesOutOrFailsWithAnIoError(WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo(CONVERSATIONS)).willReturn(okJson("{\"conversations\":[]}")));
-        for (var failure : new Exception[] {new HttpTimeoutException("request timed out"),
-                new IOException("connection reset"), new TimeoutException("timed out")}) {
+        for (var failure : new Exception[] {
+            new HttpTimeoutException("request timed out"),
+            new IOException("connection reset"),
+            new TimeoutException("timed out")
+        }) {
             var calls = new AtomicInteger();
             var client = client(server, builder -> builder.httpTransport(failingOnce(failure, calls)));
 
-            assertThat(await(listConversations(client))).as(failure.toString()).asList().isEmpty();
+            assertThat(await(listConversations(client)))
+                    .as(failure.toString())
+                    .asList()
+                    .isEmpty();
             assertThat(calls).as(failure.toString()).hasValue(2);
         }
     }
@@ -350,12 +382,15 @@ class RestErrorsAndRetryTest {
     void aGetIsNotSentAgainAfterAFailureThatIsNotAnIoErrorOrTimeout(WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo(CONVERSATIONS)).willReturn(okJson("{\"conversations\":[]}")));
         var calls = new AtomicInteger();
-        var client = client(server, builder -> builder.httpTransport(
-                failingOnce(new RejectedExecutionException("executor is shut down"), calls)));
+        var client = client(
+                server,
+                builder -> builder.httpTransport(
+                        failingOnce(new RejectedExecutionException("executor is shut down"), calls)));
 
         var failure = catchThrowable(() -> await(listConversations(client)));
 
-        assertThat(failure).isExactlyInstanceOf(MemoryClientException.class)
+        assertThat(failure)
+                .isExactlyInstanceOf(MemoryClientException.class)
                 .hasCauseInstanceOf(RejectedExecutionException.class);
         assertThat(calls).hasValue(1);
     }
@@ -426,7 +461,10 @@ class RestErrorsAndRetryTest {
 
     @Test
     void cancellingAddEntityStopsTheWaitBeforeARetry(WireMockRuntimeInfo server) throws Exception {
-        replies("POST", "/v1/entities", refusal(409, "database_busy", "1"),
+        replies(
+                "POST",
+                "/v1/entities",
+                refusal(409, "database_busy", "1"),
                 OpenApiContract.response("post", "/v1/entities"));
         var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person"));
         awaitRequests("POST", "/v1/entities", 1);
@@ -438,13 +476,17 @@ class RestErrorsAndRetryTest {
     }
 
     @Test
-    void cancellingAddEntityStopsTheWaitBeforeReadingTheMergedEntityAgain(WireMockRuntimeInfo server)
-            throws Exception {
+    void cancellingAddEntityStopsTheWaitBeforeReadingTheMergedEntityAgain(WireMockRuntimeInfo server) throws Exception {
         var created = UUID.fromString("22222222-2222-2222-2222-222222222222");
         var merged = UUID.fromString("33333333-3333-3333-3333-333333333333");
-        stubFor(post(urlEqualTo("/v1/entities")).willReturn(json(200,
-                "{\"id\":\"" + created + "\",\"resolution\":\"merged\",\"merged_into\":\"" + merged + "\"}")));
-        replies("GET", "/v1/entities/" + merged, refusal(503, "writes_paused", "1"),
+        stubFor(post(urlEqualTo("/v1/entities"))
+                .willReturn(json(
+                        200,
+                        "{\"id\":\"" + created + "\",\"resolution\":\"merged\",\"merged_into\":\"" + merged + "\"}")));
+        replies(
+                "GET",
+                "/v1/entities/" + merged,
+                refusal(503, "writes_paused", "1"),
                 OpenApiContract.response("get", "/v1/entities/{id}"));
         var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person"));
         awaitRequests("GET", "/v1/entities/" + merged, 1);
@@ -456,11 +498,13 @@ class RestErrorsAndRetryTest {
     }
 
     @Test
-    void cancellingUpdateEntityStopsTheWaitBeforeReadingTheEntityAgain(WireMockRuntimeInfo server)
-            throws Exception {
+    void cancellingUpdateEntityStopsTheWaitBeforeReadingTheEntityAgain(WireMockRuntimeInfo server) throws Exception {
         var entityUrl = "/v1/entities/" + ENTITY;
         stubFor(put(urlEqualTo(entityUrl)).willReturn(OpenApiContract.response("put", "/v1/entities/{id}")));
-        replies("GET", entityUrl, refusal(503, "writes_paused", "1"),
+        replies(
+                "GET",
+                entityUrl,
+                refusal(503, "writes_paused", "1"),
                 OpenApiContract.response("get", "/v1/entities/{id}"));
         var future = client(server).longTerm().updateEntity(ENTITY, new EntityUpdate("Alice", null));
         awaitRequests("GET", entityUrl, 1);
@@ -473,13 +517,16 @@ class RestErrorsAndRetryTest {
 
     @Test
     void theMessageGivesTheOperationStatusCodeAndText(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo(CONVERSATIONS)).willReturn(json(409,
-                "{\"error\":\"database_unavailable\",\"message\":\"workspace database is unavailable\"}")));
+        stubFor(get(urlEqualTo(CONVERSATIONS))
+                .willReturn(json(
+                        409,
+                        "{\"error\":\"database_unavailable\",\"message\":\"workspace database is unavailable\"}")));
 
         var failure = catchThrowable(() -> await(listConversations(client(server))));
 
-        assertThat(failure).hasMessage(
-                "listConversations failed: HTTP 409: database_unavailable: workspace database is unavailable");
+        assertThat(failure)
+                .hasMessage(
+                        "listConversations failed: HTTP 409: database_unavailable: workspace database is unavailable");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -489,8 +536,8 @@ class RestErrorsAndRetryTest {
             a 404 names its text      | 404 | {"error":"conversation not found"}                  | listConversations failed: HTTP 404: conversation not found
             a bare 500 names nothing  | 500 | upstream broke                                      | listConversations failed: HTTP 500
             """)
-    void everyRestFailureNamesTheOperationAndStatus(String because, int status, String body, String message,
-            WireMockRuntimeInfo server) {
+    void everyRestFailureNamesTheOperationAndStatus(
+            String because, int status, String body, String message, WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo(CONVERSATIONS)).willReturn(json(status, body)));
 
         var failure = catchThrowable(() -> await(listConversations(client(server))));
@@ -499,7 +546,10 @@ class RestErrorsAndRetryTest {
     }
 
     private static com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder json(int status, String body) {
-        return aResponse().withStatus(status).withHeader("Content-Type", "application/json").withBody(body);
+        return aResponse()
+                .withStatus(status)
+                .withHeader("Content-Type", "application/json")
+                .withBody(body);
     }
 
     private static java.util.concurrent.CompletableFuture<?> listConversations(MemoryClient client) {
@@ -510,9 +560,12 @@ class RestErrorsAndRetryTest {
         return client(server, UnaryOperator.identity());
     }
 
-    private static MemoryClient client(WireMockRuntimeInfo server,
-            UnaryOperator<MemoryClientConfiguration.Builder> configure) {
-        return MemoryClient.create(configure.apply(MemoryClientConfiguration.builder()
-                .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("nams_unit-test-key")).build());
+    private static MemoryClient client(
+            WireMockRuntimeInfo server, UnaryOperator<MemoryClientConfiguration.Builder> configure) {
+        return MemoryClient.create(configure
+                .apply(MemoryClientConfiguration.builder()
+                        .baseUrl(server.getHttpBaseUrl() + "/v1")
+                        .apiKey("nams_unit-test-key"))
+                .build());
     }
 }

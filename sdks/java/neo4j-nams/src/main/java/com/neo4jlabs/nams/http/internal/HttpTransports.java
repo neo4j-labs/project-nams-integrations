@@ -1,10 +1,9 @@
 package com.neo4jlabs.nams.http.internal;
 
 import com.neo4jlabs.nams.http.HttpTransport;
+import java.util.concurrent.Executor;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
-
-import java.util.concurrent.Executor;
 
 public final class HttpTransports {
 

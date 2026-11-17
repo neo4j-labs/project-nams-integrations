@@ -3,9 +3,7 @@ package com.neo4jlabs.nams.conversation;
 import java.util.List;
 
 public record ConversationContext(
-        List<Reflection> reflections,
-        List<Observation> observations,
-        List<Message> recentMessages) {
+        List<Reflection> reflections, List<Observation> observations, List<Message> recentMessages) {
     public ConversationContext {
         reflections = immutable(reflections);
         observations = immutable(observations);

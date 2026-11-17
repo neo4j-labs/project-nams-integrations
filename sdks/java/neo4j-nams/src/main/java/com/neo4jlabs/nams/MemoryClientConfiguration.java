@@ -2,15 +2,14 @@ package com.neo4jlabs.nams;
 
 import com.neo4jlabs.nams.http.HttpTransport;
 import com.neo4jlabs.nams.http.internal.HttpTransports;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.reactive.function.client.WebClient;
-
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * Immutable settings for constructing a memory client.
@@ -28,8 +27,13 @@ public final class MemoryClientConfiguration {
     private final int maxRetries;
     private final Duration maxRetryWait;
 
-    private MemoryClientConfiguration(URI baseUrl, String apiKey, HttpTransport httpTransport,
-            TransportMode transportMode, int maxRetries, Duration maxRetryWait) {
+    private MemoryClientConfiguration(
+            URI baseUrl,
+            String apiKey,
+            HttpTransport httpTransport,
+            TransportMode transportMode,
+            int maxRetries,
+            Duration maxRetryWait) {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.httpTransport = httpTransport;
@@ -266,7 +270,9 @@ public final class MemoryClientConfiguration {
             }
             if (url.getHost() == null
                     || !("https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme()))
-                    || url.getRawUserInfo() != null || url.getRawQuery() != null || url.getRawFragment() != null) {
+                    || url.getRawUserInfo() != null
+                    || url.getRawQuery() != null
+                    || url.getRawFragment() != null) {
                 throw invalidBaseUrl();
             }
             var resolvedMode = transportMode == TransportMode.AUTO ? modeFor(url) : transportMode;
@@ -280,9 +286,10 @@ public final class MemoryClientConfiguration {
                 logDefaultBaseUrl();
             }
 
-            var resolvedHttpTransport = httpTransport != null? httpTransport : HttpTransports.select(HttpClient.newHttpClient());
-            return new MemoryClientConfiguration(url, resolvedKey, resolvedHttpTransport, resolvedMode,
-                    maxRetries, maxRetryWait);
+            var resolvedHttpTransport =
+                    httpTransport != null ? httpTransport : HttpTransports.select(HttpClient.newHttpClient());
+            return new MemoryClientConfiguration(
+                    url, resolvedKey, resolvedHttpTransport, resolvedMode, maxRetries, maxRetryWait);
         }
 
         private static TransportMode modeFor(URI url) {
@@ -297,8 +304,10 @@ public final class MemoryClientConfiguration {
 
         private static void logDefaultBaseUrl() {
             try {
-                System.getLogger(MemoryClientConfiguration.class.getName()).log(System.Logger.Level.WARNING,
-                        "MEMORY_ENDPOINT is absent or blank; using default base URL " + DEFAULT_BASE_URL);
+                System.getLogger(MemoryClientConfiguration.class.getName())
+                        .log(
+                                System.Logger.Level.WARNING,
+                                "MEMORY_ENDPOINT is absent or blank; using default base URL " + DEFAULT_BASE_URL);
             } catch (RuntimeException ignored) {
                 // Logging has no effect on configuration validation.
             }

@@ -8,15 +8,21 @@ import java.util.concurrent.TimeUnit;
 
 final class RecordingClientLogger implements System.Logger {
     record Entry(Level level, String message, Throwable thrown) {
-        Entry(Level level, String message) { this(level, message, null); }
+        Entry(Level level, String message) {
+            this(level, message, null);
+        }
     }
 
     private final List<Entry> captured = new ArrayList<>();
     private final Level threshold;
 
-    RecordingClientLogger(Level threshold) { this.threshold = threshold; }
+    RecordingClientLogger(Level threshold) {
+        this.threshold = threshold;
+    }
 
-    public String getName() { return "recording-client-logger"; }
+    public String getName() {
+        return "recording-client-logger";
+    }
 
     public boolean isLoggable(Level level) {
         return level.getSeverity() >= threshold.getSeverity();
@@ -29,7 +35,9 @@ final class RecordingClientLogger implements System.Logger {
         }
     }
 
-    synchronized List<Entry> entries() { return List.copyOf(captured); }
+    synchronized List<Entry> entries() {
+        return List.copyOf(captured);
+    }
 
     synchronized List<Entry> awaitEvents(int count) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);

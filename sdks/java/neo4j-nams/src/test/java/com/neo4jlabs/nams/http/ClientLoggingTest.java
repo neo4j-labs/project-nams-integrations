@@ -1,14 +1,13 @@
 package com.neo4jlabs.nams.http;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
 import com.neo4jlabs.nams.reasoning.ConversationTrace;
-
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -18,10 +17,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ClientLoggingTest {
     @Test
@@ -31,8 +30,10 @@ class ClientLoggingTest {
         var invocations = new AtomicInteger();
         var result = new ClientLogging(sink).call("messages", operation -> {
             invocations.incrementAndGet();
-            assertThat(sink.entries()).singleElement().satisfies(event ->
-                    assertThat(event.message()).startsWith("event=operation.started operation=messages "));
+            assertThat(sink.entries())
+                    .singleElement()
+                    .satisfies(event ->
+                            assertThat(event.message()).startsWith("event=operation.started operation=messages "));
             operation.response(new HttpResult(200, Map.of("x-request-id", List.of("req-123")), new byte[0]));
             return future;
         });
@@ -40,10 +41,11 @@ class ClientLoggingTest {
         assertThat(result).isSameAs(future);
         future.complete(List.of("private-content-sentinel"));
         var events = sink.awaitEvents(2);
-        assertThat(events).extracting(RecordingClientLogger.Entry::level)
+        assertThat(events)
+                .extracting(RecordingClientLogger.Entry::level)
                 .containsExactly(System.Logger.Level.DEBUG, System.Logger.Level.DEBUG);
-        assertThat(events.get(1).message()).contains("outcome=success", "status=200",
-                "requestId=req-123", "resultCount=1", "durationMs=");
+        assertThat(events.get(1).message())
+                .contains("outcome=success", "status=200", "requestId=req-123", "resultCount=1", "durationMs=");
         assertThat(events.toString()).doesNotContain("private-content-sentinel");
         assertSafe(events);
     }
@@ -54,15 +56,18 @@ class ClientLoggingTest {
         var logging = new ClientLogging(sink);
         logging.initialized(URI.create("https://memory.test/v1"), "jdk-http", "jackson3");
         logging.call("messages", operation -> CompletableFuture.completedFuture(List.of()));
-        assertThat(sink.entries()).containsExactly(new RecordingClientLogger.Entry(
-                System.Logger.Level.INFO, "event=client.initialized transport=jdk-http json=jackson3 baseUrl=https://memory.test/v1"));
+        assertThat(sink.entries())
+                .containsExactly(new RecordingClientLogger.Entry(
+                        System.Logger.Level.INFO,
+                        "event=client.initialized transport=jdk-http json=jackson3 baseUrl=https://memory.test/v1"));
     }
 
     @Test
     void cancellationProducesOneTerminalOutcome() throws Exception {
         var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
         var future = new CompletableFuture<String>();
-        assertThat(new ClientLogging(sink).call("getConversation", operation -> future)).isSameAs(future);
+        assertThat(new ClientLogging(sink).call("getConversation", operation -> future))
+                .isSameAs(future);
         future.cancel(false);
         assertThat(future.complete("later")).isFalse();
         assertThat(sink.awaitEvents(2).get(1).message()).contains("outcome=cancelled");
@@ -73,20 +78,21 @@ class ClientLoggingTest {
     @Test
     void serviceFailureRetainsFutureAndExceptionIdentityWithoutDiagnostics() throws Exception {
         var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
-        var failure = new MemoryServiceException(
-                "messages", 503, Map.of(), "application/json", "body-secret");
+        var failure = new MemoryServiceException("messages", 503, Map.of(), "application/json", "body-secret");
         var future = new CompletableFuture<Object>();
         assertThat(new ClientLogging(sink).call("messages", operation -> {
-            operation.response(new HttpResult(503, Map.of(), new byte[0]));
-            return future;
-        })).isSameAs(future);
+                    operation.response(new HttpResult(503, Map.of(), new byte[0]));
+                    return future;
+                }))
+                .isSameAs(future);
         future.completeExceptionally(failure);
         assertThatThrownBy(() -> await(future)).isSameAs(failure);
         var events = sink.awaitEvents(2);
-        assertThat(events).extracting(RecordingClientLogger.Entry::level)
+        assertThat(events)
+                .extracting(RecordingClientLogger.Entry::level)
                 .containsExactly(System.Logger.Level.DEBUG, System.Logger.Level.DEBUG);
-        assertThat(events.get(1).message()).contains("outcome=failure", "status=503",
-                "phase=http", "errorType=MemoryServiceException");
+        assertThat(events.get(1).message())
+                .contains("outcome=failure", "status=503", "phase=http", "errorType=MemoryServiceException");
         assertThat(events.toString()).doesNotContain("body-secret", failure.getMessage());
         assertSafe(events);
     }
@@ -128,8 +134,13 @@ class ClientLoggingTest {
     void missingHeadersOmitRequestIdAndPrecedenceUsesFirstPresentHeader() throws Exception {
         var cases = List.of(
                 Map.<String, List<String>>of(),
-                Map.of("x-request-id", List.of("first"), "request-id", List.of("second"),
-                        "x-amzn-requestid", List.of("third")),
+                Map.of(
+                        "x-request-id",
+                        List.of("first"),
+                        "request-id",
+                        List.of("second"),
+                        "x-amzn-requestid",
+                        List.of("third")),
                 Map.of("request-id", List.of("second"), "x-amzn-requestid", List.of("third")),
                 Map.of("x-request-id", List.of("bad value"), "request-id", List.of("second")));
         var expected = List.of("", "first", "second", "");
@@ -150,11 +161,16 @@ class ClientLoggingTest {
 
     @Test
     void emptyDomainResultsExposeOnlyExactZeroCounts() throws Exception {
-        var values = List.of(List.of(), new ConversationContext(List.of(), List.of(), List.of()),
+        var values = List.of(
+                List.of(),
+                new ConversationContext(List.of(), List.of(), List.of()),
                 new ConversationTrace(null, List.of(), List.of()),
                 new AgentStepExplanation(null, List.of(), List.of()));
-        var counts = List.of(" resultCount=0", " reflectionCount=0 observationCount=0 messageCount=0",
-                " stepCount=0 toolCallCount=0", " toolCallCount=0 entityCount=0");
+        var counts = List.of(
+                " resultCount=0",
+                " reflectionCount=0 observationCount=0 messageCount=0",
+                " stepCount=0 toolCallCount=0",
+                " toolCallCount=0 entityCount=0");
         for (int index = 0; index < values.size(); index++) {
             var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
             var future = CompletableFuture.completedFuture(values.get(index));
@@ -173,8 +189,9 @@ class ClientLoggingTest {
         new ClientLogging(sink).call("messages", operation -> first);
         new ClientLogging(sink).call("messages", operation -> second);
         var starts = sink.awaitEvents(2);
-        assertThat(starts).allSatisfy(event -> assertThat(event.message())
-                .startsWith("event=operation.started operation=messages callId="));
+        assertThat(starts)
+                .allSatisfy(event ->
+                        assertThat(event.message()).startsWith("event=operation.started operation=messages callId="));
         var firstId = field(starts.get(0).message(), "callId");
         var secondId = field(starts.get(1).message(), "callId");
         assertThat(firstId).isNotEqualTo(secondId);
@@ -198,14 +215,19 @@ class ClientLoggingTest {
     @ValueSource(booleans = {false, true})
     void brokenLoggerPreservesSuccessFailureAndSynchronousReporting(boolean throwsOnCheck) {
         System.Logger logger = new System.Logger() {
-            public String getName() { return "broken"; }
+            public String getName() {
+                return "broken";
+            }
+
             public boolean isLoggable(Level level) {
                 if (throwsOnCheck) throw new IllegalStateException("logger-failure");
                 return true;
             }
+
             public void log(Level level, ResourceBundle bundle, String message, Throwable thrown) {
                 throw new IllegalStateException("logger-failure");
             }
+
             public void log(Level level, ResourceBundle bundle, String format, Object... parameters) {
                 throw new IllegalStateException("logger-failure");
             }
@@ -222,8 +244,9 @@ class ClientLoggingTest {
         failed.completeExceptionally(failure);
         assertThatThrownBy(() -> await(failed)).isSameAs(failure);
         assertThatThrownBy(() -> logging.call("messages", operation -> {
-            throw failure;
-        })).isSameAs(failure);
+                    throw failure;
+                }))
+                .isSameAs(failure);
     }
 
     @Test
@@ -232,14 +255,15 @@ class ClientLoggingTest {
         var failure = new IllegalArgumentException("synchronous-secret");
         var invocations = new AtomicInteger();
         assertThatThrownBy(() -> new ClientLogging(sink).call("messages", operation -> {
-            invocations.incrementAndGet();
-            throw failure;
-        })).isSameAs(failure);
+                    invocations.incrementAndGet();
+                    throw failure;
+                }))
+                .isSameAs(failure);
         assertThat(invocations.get()).isEqualTo(1);
         var events = sink.awaitEvents(2);
         assertThat(events).hasSize(2);
-        assertThat(events.get(1).message()).contains("outcome=failure", "phase=request",
-                "errorType=IllegalArgumentException");
+        assertThat(events.get(1).message())
+                .contains("outcome=failure", "phase=request", "errorType=IllegalArgumentException");
         assertThat(events.toString()).doesNotContain("synchronous-secret");
         assertSafe(events);
     }
@@ -250,12 +274,15 @@ class ClientLoggingTest {
         var sink = new RecordingClientLogger(System.Logger.Level.DEBUG);
         new ClientLogging(sink).call("messages", operation -> {
             operation.phase(phase);
-            return CompletableFuture.failedFuture(new CompletionException(
-                    new ExecutionException(new IllegalArgumentException("wrapped-secret"))));
+            return CompletableFuture.failedFuture(
+                    new CompletionException(new ExecutionException(new IllegalArgumentException("wrapped-secret"))));
         });
         var events = sink.awaitEvents(2);
-        assertThat(events.get(1).message()).contains("phase=" + phase.name().toLowerCase(java.util.Locale.ROOT),
-                "errorType=IllegalArgumentException", "outcome=failure");
+        assertThat(events.get(1).message())
+                .contains(
+                        "phase=" + phase.name().toLowerCase(java.util.Locale.ROOT),
+                        "errorType=IllegalArgumentException",
+                        "outcome=failure");
         assertThat(events.toString()).doesNotContain("wrapped-secret");
         assertSafe(events);
     }
@@ -273,7 +300,9 @@ class ClientLoggingTest {
     private static String field(String message, String name) {
         return java.util.Arrays.stream(message.split(" "))
                 .filter(part -> part.startsWith(name + "="))
-                .findFirst().orElseThrow().substring(name.length() + 1);
+                .findFirst()
+                .orElseThrow()
+                .substring(name.length() + 1);
     }
 
     private static void assertSafe(List<RecordingClientLogger.Entry> events) {

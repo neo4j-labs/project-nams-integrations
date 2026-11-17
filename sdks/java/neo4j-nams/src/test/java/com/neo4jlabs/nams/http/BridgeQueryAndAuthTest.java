@@ -1,20 +1,19 @@
 package com.neo4jlabs.nams.http;
 
-import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
-import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import com.neo4jlabs.nams.auth.AccessTokenPair;
-import com.neo4jlabs.nams.auth.NewApiKey;
-import org.junit.jupiter.api.Test;
-import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.Map;
-
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.auth.AccessTokenPair;
+import com.neo4jlabs.nams.auth.NewApiKey;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** The query console and API-key management over the bridge. */
 @WireMockTest
@@ -27,8 +26,9 @@ class BridgeQueryAndAuthTest {
                 {"columns":["name","entity_count"],"rows":[["Acme",2]],"stats":{"rows":1}}
                 """)));
 
-        var result = await(bridge(server).query().cypher("MATCH (e) RETURN e.name AS name LIMIT $user_limit",
-                Map.of("user_limit", 5)));
+        var result = await(bridge(server)
+                .query()
+                .cypher("MATCH (e) RETURN e.name AS name LIMIT $user_limit", Map.of("user_limit", 5)));
 
         assertThat(result.columns()).containsExactly("name", "entity_count");
         assertThat(result.rows()).containsExactly(Map.of("name", "Acme", "entity_count", 2));
@@ -68,7 +68,8 @@ class BridgeQueryAndAuthTest {
             assertThat(key.createdAt()).isEqualTo(Instant.parse("2026-11-09T10:00:00Z"));
             assertThat(key.key()).isNull();
         });
-        verify(postRequestedFor(urlEqualTo("/list_api_keys")).withRequestBody(equalToJson("{\"workspace_id\":\"ws-1\"}")));
+        verify(postRequestedFor(urlEqualTo("/list_api_keys"))
+                .withRequestBody(equalToJson("{\"workspace_id\":\"ws-1\"}")));
     }
 
     @Test
@@ -99,7 +100,8 @@ class BridgeQueryAndAuthTest {
     void revealApiKeyPostsTheKeyAndWorkspace(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/reveal_api_key")).willReturn(okJson("{\"id\":\"key-1\",\"key\":\"nams_fixture\"}")));
 
-        assertThat(await(bridge(server).auth().revealApiKey("key-1", "ws-1")).key()).isEqualTo("nams_fixture");
+        assertThat(await(bridge(server).auth().revealApiKey("key-1", "ws-1")).key())
+                .isEqualTo("nams_fixture");
 
         verify(postRequestedFor(urlEqualTo("/reveal_api_key"))
                 .withRequestBody(equalToJson("{\"key_id\":\"key-1\",\"workspace_id\":\"ws-1\"}")));

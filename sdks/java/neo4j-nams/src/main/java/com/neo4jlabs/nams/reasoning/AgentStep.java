@@ -1,7 +1,6 @@
 package com.neo4jlabs.nams.reasoning;
 
 import com.neo4jlabs.nams.MemoryClient;
-
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -79,8 +78,7 @@ public final class AgentStep {
 
     @Override
     public boolean equals(Object other) {
-        return this == other
-                || other instanceof AgentStep that && Objects.equals(id, that.id);
+        return this == other || other instanceof AgentStep that && Objects.equals(id, that.id);
     }
 
     @Override

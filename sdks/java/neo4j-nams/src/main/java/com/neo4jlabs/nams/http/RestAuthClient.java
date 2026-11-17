@@ -1,18 +1,17 @@
 package com.neo4jlabs.nams.http;
 
+import static com.neo4jlabs.nams.http.RestCalls.instant;
+import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
+
 import com.neo4jlabs.nams.auth.AccessTokenPair;
 import com.neo4jlabs.nams.auth.ApiKey;
 import com.neo4jlabs.nams.auth.AuthClient;
 import com.neo4jlabs.nams.auth.NewApiKey;
-
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-
-import static com.neo4jlabs.nams.http.RestCalls.instant;
-import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 
 /** API-key management and token refresh over the hosted REST API. */
 final class RestAuthClient implements AuthClient {
@@ -24,33 +23,50 @@ final class RestAuthClient implements AuthClient {
 
     @Override
     public CompletableFuture<List<ApiKey>> listApiKeys(String workspaceId) {
-        return rest.get("listApiKeys", "/auth/api-keys", Map.of(), KeysResponse.class,
+        return rest.get(
+                "listApiKeys",
+                "/auth/api-keys",
+                Map.of(),
+                KeysResponse.class,
                 response -> nullToEmpty(response.keys()).stream()
-                        .map(key -> Objects.requireNonNull(key, "key").apiKey()).toList());
+                        .map(key -> Objects.requireNonNull(key, "key").apiKey())
+                        .toList());
     }
 
     @Override
     public CompletableFuture<ApiKey> createApiKey(NewApiKey key) {
-        return rest.post("createApiKey", "/auth/api-keys", Map.of(), new CreateKeyRequest(key.label(),
-                key.workspaceId()), KeyResponse.class, KeyResponse::apiKey);
+        return rest.post(
+                "createApiKey",
+                "/auth/api-keys",
+                Map.of(),
+                new CreateKeyRequest(key.label(), key.workspaceId()),
+                KeyResponse.class,
+                KeyResponse::apiKey);
     }
 
     @Override
     public CompletableFuture<Void> revokeApiKey(String keyId) {
-        return rest.delete("revokeApiKey", "/auth/api-keys/{keyId}", Map.of("keyId", keyId), null,
-                ignored -> null);
+        return rest.delete("revokeApiKey", "/auth/api-keys/{keyId}", Map.of("keyId", keyId), null, ignored -> null);
     }
 
     @Override
     public CompletableFuture<ApiKey> revealApiKey(String keyId, String workspaceId) {
-        return rest.get("revealApiKey", "/auth/api-keys/{keyId}/reveal", Map.of("keyId", keyId),
-                KeyResponse.class, KeyResponse::apiKey);
+        return rest.get(
+                "revealApiKey",
+                "/auth/api-keys/{keyId}/reveal",
+                Map.of("keyId", keyId),
+                KeyResponse.class,
+                KeyResponse::apiKey);
     }
 
     /** The service names the access token {@code token} and sends no lifetime. */
     @Override
     public CompletableFuture<AccessTokenPair> refreshAccessToken(String refreshToken) {
-        return rest.post("refreshAccessToken", "/auth/refresh", Map.of(), new RefreshRequest(refreshToken),
+        return rest.post(
+                "refreshAccessToken",
+                "/auth/refresh",
+                Map.of(),
+                new RefreshRequest(refreshToken),
                 RefreshResponse.class,
                 response -> new AccessTokenPair(response.token(), response.refresh_token(), null));
     }
@@ -64,11 +80,21 @@ final class RestAuthClient implements AuthClient {
     private record KeysResponse(List<KeyResponse> keys) {}
 
     /** The service sends a key's scopes as one comma-separated string. */
-    private record KeyResponse(String id, String label, String scopes, String workspaceId, String createdAt,
-            String expiresAt, String key) {
+    private record KeyResponse(
+            String id,
+            String label,
+            String scopes,
+            String workspaceId,
+            String createdAt,
+            String expiresAt,
+            String key) {
         ApiKey apiKey() {
-            var scopeList = scopes == null ? List.<String>of() : Arrays.stream(scopes.split(","))
-                    .map(String::trim).filter(scope -> !scope.isEmpty()).toList();
+            var scopeList = scopes == null
+                    ? List.<String>of()
+                    : Arrays.stream(scopes.split(","))
+                            .map(String::trim)
+                            .filter(scope -> !scope.isEmpty())
+                            .toList();
             return new ApiKey(id, label, scopeList, workspaceId, instant(createdAt), instant(expiresAt), key);
         }
     }

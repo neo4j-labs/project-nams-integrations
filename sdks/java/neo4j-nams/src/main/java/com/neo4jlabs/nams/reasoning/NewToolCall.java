@@ -10,24 +10,13 @@ import java.util.Optional;
  * @param error the tool's error message, or null
  */
 public record NewToolCall(
-        String toolName,
-        String input,
-        String output,
-        ToolCallStatus status,
-        Duration duration,
-        String error) {
+        String toolName, String input, String output, ToolCallStatus status, Duration duration, String error) {
     public NewToolCall(String toolName, String input, String output, ToolCallStatus status, Duration duration) {
         this(toolName, input, output, status, duration, null);
     }
 
     private NewToolCall(Builder builder) {
-        this(
-                builder.toolName,
-                builder.input,
-                builder.output,
-                builder.status,
-                builder.duration,
-                builder.error);
+        this(builder.toolName, builder.input, builder.output, builder.status, builder.duration, builder.error);
     }
 
     public Optional<String> getError() {

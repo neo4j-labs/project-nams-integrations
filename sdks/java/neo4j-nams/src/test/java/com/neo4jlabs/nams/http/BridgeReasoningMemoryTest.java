@@ -1,20 +1,19 @@
 package com.neo4jlabs.nams.http;
 
-import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
-import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import com.neo4jlabs.nams.reasoning.*;
-import org.junit.jupiter.api.Test;
-import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
-import java.time.Duration;
-import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
-
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.reasoning.*;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** Reasoning memory over the bridge: one Bridge Method per operation, with its snake_case body. */
 @WireMockTest
@@ -32,11 +31,31 @@ class BridgeReasoningMemoryTest {
                 "tool_calls":[{"id":"%s","tool_name":"search","arguments":{"q":"Paris"},"result":["Louvre"],
                   "status":"error","duration_ms":12,"error":"timeout"}]}]}
             """.formatted(TRACE, SESSION, STEP, TRACE, CALL);
-    private static final ReasoningTrace TRACE_VALUE = new ReasoningTrace(TRACE, SESSION, "Plan a trip",
-            List.of(new ReasoningStep(STEP, TRACE, 1, "think", "search", "found", List.of(
-                    new ToolCall(CALL, STEP, "search", "{\"q\":\"Paris\"}", "[\"Louvre\"]", ToolCallStatus.ERROR,
-                            Duration.ofMillis(12), null, "timeout")))),
-            "done", true, Instant.parse("2026-11-09T10:00:00Z"), Instant.parse("2026-11-09T10:05:00Z"));
+    private static final ReasoningTrace TRACE_VALUE = new ReasoningTrace(
+            TRACE,
+            SESSION,
+            "Plan a trip",
+            List.of(new ReasoningStep(
+                    STEP,
+                    TRACE,
+                    1,
+                    "think",
+                    "search",
+                    "found",
+                    List.of(new ToolCall(
+                            CALL,
+                            STEP,
+                            "search",
+                            "{\"q\":\"Paris\"}",
+                            "[\"Louvre\"]",
+                            ToolCallStatus.ERROR,
+                            Duration.ofMillis(12),
+                            null,
+                            "timeout")))),
+            "done",
+            true,
+            Instant.parse("2026-11-09T10:00:00Z"),
+            Instant.parse("2026-11-09T10:05:00Z"));
 
     @Test
     void startTracePostsTheSessionAndTask(WireMockRuntimeInfo server) {
@@ -46,8 +65,17 @@ class BridgeReasoningMemoryTest {
 
         var trace = await(bridge(server).reasoning().startTrace(SESSION, "Plan a trip"));
 
-        assertThat(trace).usingRecursiveComparison().isEqualTo(new ReasoningTrace(TRACE, SESSION, "Plan a trip",
-                List.of(), null, null, Instant.parse("2026-11-09T10:00:00Z"), null));
+        assertThat(trace)
+                .usingRecursiveComparison()
+                .isEqualTo(new ReasoningTrace(
+                        TRACE,
+                        SESSION,
+                        "Plan a trip",
+                        List.of(),
+                        null,
+                        null,
+                        Instant.parse("2026-11-09T10:00:00Z"),
+                        null));
         verify(postRequestedFor(urlEqualTo("/start_trace")).withRequestBody(equalToJson("""
                 {"session_id":"%s","task":"Plan a trip"}
                 """.formatted(SESSION))));
@@ -62,7 +90,8 @@ class BridgeReasoningMemoryTest {
 
         var step = await(bridge(server).reasoning().addStep(TRACE, new NewReasoningStep("think", null, null)));
 
-        assertThat(step).usingRecursiveComparison()
+        assertThat(step)
+                .usingRecursiveComparison()
                 .isEqualTo(new ReasoningStep(STEP, TRACE, 2, "think", null, null, List.of()));
         verify(postRequestedFor(urlEqualTo("/add_step"))
                 .withRequestBody(equalToJson("{\"trace_id\":\"%s\",\"thought\":\"think\"}".formatted(TRACE))));
@@ -75,8 +104,14 @@ class BridgeReasoningMemoryTest {
                  "error":"timeout"}
                 """.formatted(CALL))));
 
-        var call = await(bridge(server).reasoning().recordToolCall(STEP, NewToolCall.builder("search", "{}")
-                .status(ToolCallStatus.ERROR).error("timeout").build()));
+        var call = await(bridge(server)
+                .reasoning()
+                .recordToolCall(
+                        STEP,
+                        NewToolCall.builder("search", "{}")
+                                .status(ToolCallStatus.ERROR)
+                                .error("timeout")
+                                .build()));
 
         assertThat(call.error()).isEqualTo("timeout");
         verify(postRequestedFor(urlEqualTo("/record_tool_call")).withRequestBody(equalToJson("""
@@ -110,12 +145,15 @@ class BridgeReasoningMemoryTest {
     void getTraceWithStepsReadsNullAsNoTrace(WireMockRuntimeInfo server) {
         var missing = UUID.randomUUID();
         stubFor(post(urlEqualTo("/get_trace_with_steps"))
-                .withRequestBody(equalToJson("{\"trace_id\":\"%s\"}".formatted(TRACE))).willReturn(okJson(TRACE_JSON)));
+                .withRequestBody(equalToJson("{\"trace_id\":\"%s\"}".formatted(TRACE)))
+                .willReturn(okJson(TRACE_JSON)));
         stubFor(post(urlEqualTo("/get_trace_with_steps"))
-                .withRequestBody(equalToJson("{\"trace_id\":\"%s\"}".formatted(missing))).willReturn(okJson("null")));
+                .withRequestBody(equalToJson("{\"trace_id\":\"%s\"}".formatted(missing)))
+                .willReturn(okJson("null")));
 
         assertThat(await(bridge(server).reasoning().getTraceWithSteps(TRACE)))
-                .hasValueSatisfying(trace -> assertThat(trace).usingRecursiveComparison().isEqualTo(TRACE_VALUE));
+                .hasValueSatisfying(
+                        trace -> assertThat(trace).usingRecursiveComparison().isEqualTo(TRACE_VALUE));
         assertThat(await(bridge(server).reasoning().getTraceWithSteps(missing))).isEmpty();
     }
 
@@ -123,7 +161,8 @@ class BridgeReasoningMemoryTest {
     void listTracesPostsTheSessionAndLimit(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_traces")).willReturn(okJson("[" + TRACE_JSON + "]")));
 
-        assertThat(await(bridge(server).reasoning().listTraces(new ListTraces(SESSION, 5)))).hasSize(1);
+        assertThat(await(bridge(server).reasoning().listTraces(new ListTraces(SESSION, 5))))
+                .hasSize(1);
         assertThat(await(bridge(server).reasoning().listTraces())).hasSize(1);
         verify(postRequestedFor(urlEqualTo("/list_traces"))
                 .withRequestBody(equalToJson("{\"session_id\":\"%s\",\"limit\":5}".formatted(SESSION))));
@@ -140,7 +179,8 @@ class BridgeReasoningMemoryTest {
         assertThat(await(bridge(server).reasoning().getToolStats("search")))
                 .containsExactly(new ToolStats("search", 3, 2, 1, 0.667, 150.0));
         assertThat(await(bridge(server).reasoning().getToolStats())).hasSize(1);
-        verify(postRequestedFor(urlEqualTo("/get_tool_stats")).withRequestBody(equalToJson("{\"tool_name\":\"search\"}")));
+        verify(postRequestedFor(urlEqualTo("/get_tool_stats"))
+                .withRequestBody(equalToJson("{\"tool_name\":\"search\"}")));
         verify(postRequestedFor(urlEqualTo("/get_tool_stats")).withRequestBody(equalToJson("{}")));
     }
 
@@ -148,12 +188,14 @@ class BridgeReasoningMemoryTest {
     void getSimilarTracesPostsTheTaskLimitAndSuccessFilter(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/get_similar_traces")).willReturn(okJson("[" + TRACE_JSON + "]")));
 
-        assertThat(await(bridge(server).reasoning().getSimilarTraces("Plan a trip", 3, false))).hasSize(1);
-        assertThat(await(bridge(server).reasoning().getSimilarTraces("Plan a trip"))).hasSize(1);
-        verify(postRequestedFor(urlEqualTo("/get_similar_traces")).withRequestBody(
-                equalToJson("{\"task\":\"Plan a trip\",\"limit\":3,\"success_only\":false}")));
-        verify(postRequestedFor(urlEqualTo("/get_similar_traces")).withRequestBody(
-                equalToJson("{\"task\":\"Plan a trip\",\"limit\":5,\"success_only\":true}")));
+        assertThat(await(bridge(server).reasoning().getSimilarTraces("Plan a trip", 3, false)))
+                .hasSize(1);
+        assertThat(await(bridge(server).reasoning().getSimilarTraces("Plan a trip")))
+                .hasSize(1);
+        verify(postRequestedFor(urlEqualTo("/get_similar_traces"))
+                .withRequestBody(equalToJson("{\"task\":\"Plan a trip\",\"limit\":3,\"success_only\":false}")));
+        verify(postRequestedFor(urlEqualTo("/get_similar_traces"))
+                .withRequestBody(equalToJson("{\"task\":\"Plan a trip\",\"limit\":5,\"success_only\":true}")));
     }
 
     @Test
@@ -180,7 +222,8 @@ class BridgeReasoningMemoryTest {
                 [{"id":"%s","conversation_id":"%s","reasoning":"why","action_taken":"act"}]
                 """.formatted(STEP, SESSION))));
 
-        assertThat(await(bridge(server).reasoning().listSteps(SESSION))).singleElement()
+        assertThat(await(bridge(server).reasoning().listSteps(SESSION)))
+                .singleElement()
                 .satisfies(step -> assertThat(step.actionTaken()).isEqualTo("act"));
         verify(postRequestedFor(urlEqualTo("/list_steps"))
                 .withRequestBody(equalToJson("{\"conversation_id\":\"%s\"}".formatted(SESSION))));
@@ -202,14 +245,17 @@ class BridgeReasoningMemoryTest {
             assertThat(call.stepId()).isEqualTo(STEP);
             assertThat(call.input()).isEqualTo("{\"q\":\"x\"}");
         });
-        assertThat(explanation.influencedEntities()).extracting(entityValue -> entityValue.id()).containsExactly(entity);
+        assertThat(explanation.influencedEntities())
+                .extracting(entityValue -> entityValue.id())
+                .containsExactly(entity);
         verify(postRequestedFor(urlEqualTo("/explain_step"))
                 .withRequestBody(equalToJson("{\"step_id\":\"%s\"}".formatted(STEP))));
     }
 
     @Test
     void getTraceByConversationPostsTheConversation(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/get_trace_by_conversation")).willReturn(okJson("""
+        stubFor(post(urlEqualTo("/get_trace_by_conversation"))
+                .willReturn(okJson("""
                 {"conversation_id":"%s","steps":[{"id":"%s","conversation_id":"%s","reasoning":"why",
                   "action_taken":"act"}],"tool_calls":[]}
                 """.formatted(SESSION, STEP, SESSION))));

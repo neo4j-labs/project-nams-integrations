@@ -1,20 +1,19 @@
 package com.neo4jlabs.nams.http;
 
-import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
-import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import com.neo4jlabs.nams.entity.*;
-import org.junit.jupiter.api.Test;
-import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.entity.*;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** Long-term memory over REST: the route, query, and body of each operation, and its response mapping. */
 @WireMockTest
@@ -30,13 +29,18 @@ class RestLongTermMemoryTest {
 
     @Test
     void addEntityPostsTheNameTypeAndDescription(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/v1/entities")).willReturn(aResponse().withStatus(201)
-                .withHeader("Content-Type", "application/json").withBody(ACME)));
+        stubFor(post(urlEqualTo("/v1/entities"))
+                .willReturn(aResponse()
+                        .withStatus(201)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(ACME)));
 
         var entity = await(rest(server).longTerm().addEntity(new NewEntity("Acme", "organization", "A company")));
 
-        assertThat(entity).usingRecursiveComparison().isEqualTo(new Entity(ENTITY, "Acme", "organization",
-                "A company", Instant.parse("2026-11-09T10:00:00Z"), null));
+        assertThat(entity)
+                .usingRecursiveComparison()
+                .isEqualTo(new Entity(
+                        ENTITY, "Acme", "organization", "A company", Instant.parse("2026-11-09T10:00:00Z"), null));
         verify(postRequestedFor(urlEqualTo("/v1/entities")).withRequestBody(equalToJson("""
                 {"name":"Acme","type":"organization","description":"A company"}
                 """)));
@@ -64,7 +68,8 @@ class RestLongTermMemoryTest {
 
         var entity = await(rest(server).longTerm().addEntity(new NewEntity("ACME Inc", "Organization")));
 
-        assertThat(entity).usingRecursiveComparison()
+        assertThat(entity)
+                .usingRecursiveComparison()
                 .isEqualTo(new Entity(ENTITY, "ACME Inc", "organization", null, null, null));
     }
 
@@ -72,7 +77,8 @@ class RestLongTermMemoryTest {
     void searchEntitiesReadsTheCreationTime(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/v1/entities/search")).willReturn(okJson("{\"entities\":[" + ACME + "]}")));
 
-        assertThat(await(rest(server).longTerm().searchEntities("Acme"))).singleElement()
+        assertThat(await(rest(server).longTerm().searchEntities("Acme")))
+                .singleElement()
                 .satisfies(entity -> assertThat(entity.createdAt()).isEqualTo(Instant.parse("2026-11-09T10:00:00Z")));
     }
 
@@ -83,8 +89,8 @@ class RestLongTermMemoryTest {
                 """.formatted(ACME, OTHER))));
         stubFor(get(urlEqualTo("/v1/entities/by-name?name=Nobody")).willReturn(okJson("{\"entities\":[]}")));
 
-        assertThat(await(rest(server).longTerm().getEntityByName("Acme Inc"))).hasValueSatisfying(entity ->
-                assertThat(entity.id()).isEqualTo(ENTITY));
+        assertThat(await(rest(server).longTerm().getEntityByName("Acme Inc")))
+                .hasValueSatisfying(entity -> assertThat(entity.id()).isEqualTo(ENTITY));
         assertThat(await(rest(server).longTerm().getEntityByName("Nobody"))).isEmpty();
     }
 
@@ -99,17 +105,20 @@ class RestLongTermMemoryTest {
 
         var entity = await(rest(server).longTerm().getEntity(ENTITY));
 
-        assertThat(entity.relationships()).containsExactly(
-                new EntityRelationship("rel-1", "EMPLOYS", OTHER, "Alice"),
-                new EntityRelationship("rel-2", "LOCATED_IN", OTHER, null));
+        assertThat(entity.relationships())
+                .containsExactly(
+                        new EntityRelationship("rel-1", "EMPLOYS", OTHER, "Alice"),
+                        new EntityRelationship("rel-2", "LOCATED_IN", OTHER, null));
     }
 
     @Test
     void listEntitiesSendsTheTypeAndLimitWhenGiven(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/entities?type=organization&limit=5")).willReturn(okJson("{\"entities\":[" + ACME + "]}")));
+        stubFor(get(urlEqualTo("/v1/entities?type=organization&limit=5"))
+                .willReturn(okJson("{\"entities\":[" + ACME + "]}")));
         stubFor(get(urlEqualTo("/v1/entities")).willReturn(okJson("{\"entities\":[]}")));
 
-        assertThat(await(rest(server).longTerm().listEntities(new ListEntities("organization", 5)))).hasSize(1);
+        assertThat(await(rest(server).longTerm().listEntities(new ListEntities("organization", 5))))
+                .hasSize(1);
         assertThat(await(rest(server).longTerm().listEntities())).isEmpty();
     }
 
@@ -126,13 +135,17 @@ class RestLongTermMemoryTest {
     void getEntityHistoryReadsTheMentionTimes(WireMockRuntimeInfo server) {
         var conversation = UUID.randomUUID();
         var message = UUID.randomUUID();
-        stubFor(get(urlEqualTo("/v1/entities/" + ENTITY + "/history")).willReturn(okJson("""
+        stubFor(get(urlEqualTo("/v1/entities/" + ENTITY + "/history"))
+                .willReturn(okJson("""
                 {"entityId":"%s","mentions":[{"conversationId":"%s","messageId":"%s","role":"user",
                   "content":"Acme rocks","createdAt":"2026-11-09T10:00:00Z"}]}
                 """.formatted(ENTITY, conversation, message))));
 
-        assertThat(await(rest(server).longTerm().getEntityHistory(ENTITY))).isEqualTo(new EntityHistory(ENTITY,
-                List.of(new EntityMention(conversation, message, "Acme rocks", Instant.parse("2026-11-09T10:00:00Z")))));
+        assertThat(await(rest(server).longTerm().getEntityHistory(ENTITY)))
+                .isEqualTo(new EntityHistory(
+                        ENTITY,
+                        List.of(new EntityMention(
+                                conversation, message, "Acme rocks", Instant.parse("2026-11-09T10:00:00Z")))));
     }
 
     @Test
@@ -149,43 +162,53 @@ class RestLongTermMemoryTest {
 
     @Test
     void getEntityGraphReadsTheEdgeEndpoints(WireMockRuntimeInfo server) {
-        stubFor(get(urlEqualTo("/v1/entities/graph")).willReturn(okJson("""
+        stubFor(get(urlEqualTo("/v1/entities/graph"))
+                .willReturn(okJson("""
                 {"nodes":[{"id":"%s","name":"Acme","type":"organization","confidence":0.9}],
                  "edges":[{"id":"%s|EMPLOYS|%s","sourceId":"%s","targetId":"%s","type":"EMPLOYS"}],"truncated":false}
                 """.formatted(ENTITY, ENTITY, OTHER, ENTITY, OTHER))));
 
         var graph = await(rest(server).longTerm().getEntityGraph());
 
-        assertThat(graph).isEqualTo(new EntityGraph(
-                List.of(new EntityGraphNode(ENTITY, "Acme", "organization")),
-                List.of(new EntityGraphEdge(ENTITY + "|EMPLOYS|" + OTHER, ENTITY, OTHER, "EMPLOYS"))));
+        assertThat(graph)
+                .isEqualTo(new EntityGraph(
+                        List.of(new EntityGraphNode(ENTITY, "Acme", "organization")),
+                        List.of(new EntityGraphEdge(ENTITY + "|EMPLOYS|" + OTHER, ENTITY, OTHER, "EMPLOYS"))));
     }
 
     @Test
     void addRelationshipPostsTheEndpointsAndType(WireMockRuntimeInfo server) {
         var relationship = UUID.randomUUID();
-        stubFor(post(urlEqualTo("/v1/relationships")).willReturn(aResponse().withStatus(201)
-                .withHeader("Content-Type", "application/json").withBody("""
+        stubFor(post(urlEqualTo("/v1/relationships"))
+                .willReturn(aResponse()
+                        .withStatus(201)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
                         {"id":"%s","sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","created":true}
                         """.formatted(relationship, ENTITY, OTHER))));
 
         assertThat(await(rest(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS")))
                 .isEqualTo(new Relationship(relationship.toString(), ENTITY, OTHER, "EMPLOYS"));
-        verify(postRequestedFor(urlEqualTo("/v1/relationships")).withRequestBody(equalToJson("""
+        verify(postRequestedFor(urlEqualTo("/v1/relationships"))
+                .withRequestBody(equalToJson("""
                 {"sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS"}
                 """.formatted(ENTITY, OTHER))));
     }
 
     @Test
     void addRelationshipPostsItsProperties(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/v1/relationships")).willReturn(aResponse().withStatus(201)
-                .withHeader("Content-Type", "application/json").withBody("""
+        stubFor(post(urlEqualTo("/v1/relationships"))
+                .willReturn(aResponse()
+                        .withStatus(201)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
                         {"id":"%s","sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","created":true}
                         """.formatted(UUID.randomUUID(), ENTITY, OTHER))));
 
         await(rest(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of("since", 2020)));
 
-        verify(postRequestedFor(urlEqualTo("/v1/relationships")).withRequestBody(equalToJson("""
+        verify(postRequestedFor(urlEqualTo("/v1/relationships"))
+                .withRequestBody(equalToJson("""
                 {"sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","properties":{"since":2020}}
                 """.formatted(ENTITY, OTHER))));
     }

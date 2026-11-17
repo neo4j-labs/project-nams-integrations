@@ -1,7 +1,6 @@
 package com.neo4jlabs.nams.query;
 
 import com.neo4jlabs.nams.MemoryClient;
-
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 

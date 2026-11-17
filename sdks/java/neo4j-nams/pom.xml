@@ -280,6 +280,22 @@
                         </palantirJavaFormat>
                     </java>
                 </configuration>
+                <executions>
+                    <execution>
+                        <id>spotless-apply</id>
+                        <phase>process-sources</phase>
+                        <goals>
+                            <goal>apply</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>spotless-check</id>
+                        <phase>process-sources</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
@@ -325,6 +341,18 @@
         </plugins>
     </build>
     <profiles>
+        <profile>
+            <id>ci</id>
+            <activation>
+                <property>
+                    <name>env.CI</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <spotless.apply.skip>true</spotless.apply.skip>
+            </properties>
+        </profile>
         <!--
           release.yml runs `deploy` with this profile to stage the jars and the
           flattened POM in target/staging-deploy, then, in the release

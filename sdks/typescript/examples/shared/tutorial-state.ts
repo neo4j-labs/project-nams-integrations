@@ -190,7 +190,7 @@ export class TutorialRun {
   }
   async addEntity(name = this.name): Promise<Entity> {
     return this.mutation("add-entity", () => this.client.longTerm.addEntity(name, "organization", { description: `Fictional organization for tutorial run ${this.state.runId}.` }), e => {
-      this.retain({ kind: "entity", id: e.id, name: e.name, createdAt: e.createdAt, merged: Boolean(e.metadata?.nams_resolution), origin: "explicit", disposition: "present" }); return [e.id];
+      this.retain({ kind: "entity", id: e.id, name: e.name, createdAt: e.createdAt, merged: Boolean(e.resolution), origin: "explicit", disposition: "present" }); return [e.id];
     });
   }
   /** Track returned middleware write IDs before they are hidden by its best-effort API. */

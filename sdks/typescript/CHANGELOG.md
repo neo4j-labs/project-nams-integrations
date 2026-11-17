@@ -32,6 +32,15 @@ appear in minor versions with a callout in this file.
   theirs. Cypher `stats` come back as NAMS sends them. _Code:_
   `transport/rest-routes.ts`, `transport/rest.ts`; `transport/casing.ts` is
   removed.
+- **`addEntity` reports a merge in `entity.resolution`, not in
+  `metadata.nams_resolution`.** When NAMS merges the name onto an existing
+  entity, the entity that `addEntity` returns has `resolution` (an
+  `EntityResolution`: `outcome` `"merged"`, `mergedInto`, `confidence`), and
+  its `metadata` no longer carries `nams_resolution`; the `fallback` flag is
+  gone. When the merged entity is gone, its `type` is the type sent, where it
+  was lowercased. A merge confidence that is not a number from 0 to 1 rejects
+  with `ValidationError`. `resolution` is absent after any other answer, and
+  on the bridge transport. _Code:_ `long-term/index.ts`, `types.ts`.
 
 ### Added
 

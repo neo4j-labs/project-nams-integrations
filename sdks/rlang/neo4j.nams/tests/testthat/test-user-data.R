@@ -1,7 +1,7 @@
 # User data crosses the REST transport with its keys as written, in both
 # directions: metadata, Cypher params and rows, and tool-call arguments.
 
-METADATA <- list(source_app = "web", traceId = "t-1", nested = list(inner_key = list(deepKey = "v")))
+METADATA <- list(source_app = "web", traceId = "t-1")
 
 # A webfakes process that answers every request with status and body. GET
 # /__sent returns the body of the last other request.

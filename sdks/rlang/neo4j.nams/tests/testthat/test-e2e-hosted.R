@@ -210,13 +210,13 @@ test_that("e2e: special chars preserved", {
   expect_equal(msg$content, content)
 })
 
-test_that("e2e: metadata round-trips without error", {
+test_that("e2e: metadata round-trips", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))
-  msg <- client$short_term$add_message(conv$id, "user", "with-meta",
-    metadata = list(source = "tck-e2e", priority = "high",
-                    count = "42", active = "true"))
-  expect_equal(msg$content, "with-meta")
+  meta <- list(source = "tck-e2e", priority = "high", count = "42", active = "true")
+  client$short_term$add_message(conv$id, "user", "with-meta", metadata = meta)
+  read <- client$short_term$get_conversation(conv$id)
+  expect_equal(read$messages[[1]]$metadata[names(meta)], meta)
 })
 
 # ===========================================================================

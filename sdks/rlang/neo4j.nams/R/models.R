@@ -2,6 +2,16 @@
 #' @name parse_helpers
 NULL
 
+# NAMS sends strings only, but the TCK reference bridge adds a search's
+# similarity as a number: a value that is not a string is read as its JSON text.
+parse_metadata <- function(metadata) {
+  if (is.null(metadata)) return(NULL)
+  lapply(metadata, function(value) {
+    if (is.character(value) && length(value) == 1L) return(value)
+    as.character(jsonlite::toJSON(value, auto_unbox = TRUE, digits = NA, null = "null"))
+  })
+}
+
 #' @export
 parse_message <- function(data) {
   if (is.null(data)) return(NULL)
@@ -11,7 +21,7 @@ parse_message <- function(data) {
     content = data$content,
     timestamp = data$timestamp %||% data$created_at,
     embedding = data$embedding,
-    metadata = if (is.null(data$metadata)) list() else data$metadata,
+    metadata = if (is.null(data$metadata)) list() else parse_metadata(data$metadata),
     conversation_id = data$conversation_id
   )
 }
@@ -29,7 +39,7 @@ parse_conversation <- function(data) {
     updated_at = data$updated_at,
     workspace_id = data$workspace_id,
     user_id = data$user_id,
-    metadata = data$metadata
+    metadata = parse_metadata(data$metadata)
   )
 }
 

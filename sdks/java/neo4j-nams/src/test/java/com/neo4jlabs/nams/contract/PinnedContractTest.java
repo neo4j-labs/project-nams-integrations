@@ -202,7 +202,7 @@ class PinnedContractTest {
                         assertThat(ctx.reflections().get(0).id()).isEqualTo(REFL);
                         assertThat(component(ctx.reflections().get(0), "sourceObsIds")).isEqualTo(List.of(OBS));
                         assertThat(component(ctx.observations().get(0), "sourceMsgIds")).isEqualTo(List.of(MSG1, MSG2));
-                    })).gap("B7")),
+                    }))),
             Map.entry("shortTerm().bulkAddMessages", Case.of(
                     c -> c.shortTerm().bulkAddMessages(CONV, List.of(
                             new NewMessage(MessageRole.USER, "Find hotels in Zermatt", SENT_METADATA),
@@ -218,7 +218,7 @@ class PinnedContractTest {
                         List<Observation> list = as(r);
                         assertThat(list.get(0).id()).isEqualTo(OBS);
                         assertThat(component(list.get(0), "sourceMsgIds")).isEqualTo(List.of(MSG1, MSG2));
-                    })).gap("B7")),
+                    }))),
             Map.entry("shortTerm().getReflections", Case.of(
                     c -> c.shortTerm().getReflections(CONV),
                     unchecked(r -> {
@@ -226,7 +226,7 @@ class PinnedContractTest {
                         assertThat(list.get(0).id()).isEqualTo(REFL);
                         assertThat(component(list.get(0), "sourceObsIds")).isEqualTo(List.of(OBS));
                         assertThat(component(list.get(0), "supersededById")).isEqualTo(REFL0);
-                    })).gap("B7")),
+                    }))),
             Map.entry("deleteUserMemory", Case.of(
                     c -> c.deleteUserMemory("alice"),
                     r -> {
@@ -269,7 +269,7 @@ class PinnedContractTest {
                         assertThat(List.of(rel.id(), rel.type(), rel.targetId(), rel.targetName()))
                                 .containsExactly(REL.toString(), "VISITED", ENT2, "Zermatt");
                         assertThat(component(rel, "direction")).isEqualTo("out");
-                    })).gap("B7")),
+                    }))),
             Map.entry("longTerm().getEntityHistory", Case.of(
                     c -> c.longTerm().getEntityHistory(ENT1),
                     r -> {

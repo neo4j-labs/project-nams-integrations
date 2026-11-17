@@ -1,8 +1,24 @@
 package com.neo4jlabs.nams.conversation;
 
+import java.util.List;
 import java.util.UUID;
 
-public record Observation(UUID id, String content) {
+/**
+ * An observation that the hosted service made from a conversation's messages.
+ *
+ * @param id the observation's identity
+ * @param content the observation
+ * @param sourceMsgIds the messages it was made from; empty when the service names none
+ */
+public record Observation(UUID id, String content, List<UUID> sourceMsgIds) {
+    public Observation {
+        sourceMsgIds = sourceMsgIds == null ? List.of() : List.copyOf(sourceMsgIds);
+    }
+
+    public Observation(UUID id, String content) {
+        this(id, content, null);
+    }
+
     @Override
     public boolean equals(Object other) {
         return this == other

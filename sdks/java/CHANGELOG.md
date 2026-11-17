@@ -62,6 +62,15 @@ follows [Semantic Versioning](https://semver.org).
   (default 2) bounds the retries above. Cancelling an operation's future stops
   further attempts.
 
+- **Where an observation or a reflection comes from, and a relationship's
+  direction.** `Observation.sourceMsgIds()` names the messages an observation
+  was made from, `Reflection.sourceObsIds()` the observations a reflection was
+  made from, and `Reflection.supersededById()` the reflection that replaced
+  it, or null. The lists are empty when the service names none.
+  `EntityRelationship.direction()` is `"out"`, `"in"` or null. The REST
+  transport reads them; the bridge leaves them empty. Each record's earlier constructor
+  remains, but a record pattern needs the new component.
+
 ### Changed
 
 - **A REST failure's message gives the service's code and text.** It reads

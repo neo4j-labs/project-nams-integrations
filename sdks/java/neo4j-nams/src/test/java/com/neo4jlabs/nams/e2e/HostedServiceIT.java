@@ -10,6 +10,7 @@ import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.SessionInfo;
+import com.neo4jlabs.nams.entity.EntityRelationship;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.EntityUpdate;
@@ -265,7 +266,11 @@ class HostedServiceIT {
                         var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT"));
                         assertThat(relationship.sourceId()).isEqualTo(alice.id());
                         assertThat(relationship.targetId()).isEqualTo(acme.id());
-                        assertThat(await(longTerm.getEntityGraph())).isNotNull();
+                        assertThat(await(longTerm.getEntity(alice.id())).relationships())
+                                        .filteredOn(r -> acme.id().equals(r.targetId()))
+                                        .extracting(EntityRelationship::direction).containsExactly("out");
+                        assertThat(await(longTerm.getEntityGraph()).edges())
+                                        .anyMatch(e -> e.source().equals(alice.id()) && e.target().equals(acme.id()));
                         assertThat(await(client.reasoning().getEntityProvenance(acme.id())).entityId())
                                         .isEqualTo(acme.id());
                 } finally {

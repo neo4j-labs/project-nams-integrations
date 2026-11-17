@@ -1,8 +1,25 @@
 package com.neo4jlabs.nams.conversation;
 
+import java.util.List;
 import java.util.UUID;
 
-public record Reflection(UUID id, String content) {
+/**
+ * A reflection that the hosted service made from a conversation's observations.
+ *
+ * @param id the reflection's identity
+ * @param content the reflection
+ * @param sourceObsIds the observations it was made from; empty when the service names none
+ * @param supersededById the reflection that replaced this one, or null while none has
+ */
+public record Reflection(UUID id, String content, List<UUID> sourceObsIds, UUID supersededById) {
+    public Reflection {
+        sourceObsIds = sourceObsIds == null ? List.of() : List.copyOf(sourceObsIds);
+    }
+
+    public Reflection(UUID id, String content) {
+        this(id, content, null, null);
+    }
+
     @Override
     public boolean equals(Object other) {
         return this == other

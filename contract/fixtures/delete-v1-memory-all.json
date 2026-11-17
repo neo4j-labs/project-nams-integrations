@@ -1,0 +1,25 @@
+{
+  "operation": "DELETE /v1/memory/all",
+  "status": 200,
+  "body": {
+    "status": "deleted",
+    "deleted": {
+      "conversations": 3,
+      "messages": 120,
+      "observations": 4,
+      "reflections": 1,
+      "reasoningTraces": 3,
+      "agentSteps": 12,
+      "toolCalls": 9,
+      "tools": 4,
+      "entities": 40,
+      "aliases": 8,
+      "relationships": 57,
+      "skills": 2,
+      "skillVersions": 3,
+      "skillComponents": 6,
+      "skillSteps": 8,
+      "distillationRuns": 3
+    }
+  }
+}

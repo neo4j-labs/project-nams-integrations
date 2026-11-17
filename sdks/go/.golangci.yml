@@ -1,0 +1,67 @@
+# golangci-lint v2, at the version that the go-tests job of
+# .github/workflows/client-tests.yml pins. The linters check the rules of
+# skills/go-guidelines that a machine can check, and each says which.
+version: "2"
+
+run:
+  # The e2e and bridge tests build only with their tags.
+  build-tags:
+    - e2e
+    - bridge
+
+linters:
+  default: none
+  enable:
+    # Bugs: an unchecked error, vet's checks, dead stores and dead code.
+    - errcheck
+    - govet
+    - ineffassign
+    - unused
+    # Bugs, and camelCase names (ST1003).
+    - staticcheck
+    # Errors: errors.Is and errors.As instead of == and type assertions,
+    # and %w when an error is wrapped.
+    - errorlint
+    # Errors: comma-ok type assertions.
+    - forcetypeassert
+    # Errors: errors.New when nothing is formatted.
+    - perfsprint
+    # Style: log.Fatal only in main, a doc comment and no stutter on each
+    # exported name, a plain function when the receiver is unused, any for
+    # interface{}, and := over var x T = ...
+    - revive
+    # Style: a slice filled in a loop of known length is pre-allocated.
+    - prealloc
+    # Tests: testify's assert and require used as they are meant to be.
+    - testifylint
+  settings:
+    perfsprint:
+      # Only fmt.Errorf with nothing to format; the rest is about speed.
+      integer-format: false
+      int-conversion: false
+      error-format: false
+      string-format: false
+      bool-format: false
+      hex-format: false
+      sprintf1: false
+      strconcat: false
+      concat-loop: false
+    revive:
+      rules:
+        - name: deep-exit
+        - name: exported
+        - name: unused-receiver
+        - name: use-any
+        - name: var-declaration
+    staticcheck:
+      checks:
+        - all
+        - -ST1000
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+  exclusions:
+    presets:
+      # An unchecked Close, Flush or print, as in defer resp.Body.Close().
+      - std-error-handling

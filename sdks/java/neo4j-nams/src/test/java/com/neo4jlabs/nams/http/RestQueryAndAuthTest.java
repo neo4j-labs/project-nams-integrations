@@ -18,8 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.auth.AccessTokenPair;
+import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.NewApiKey;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
@@ -66,16 +66,14 @@ class RestQueryAndAuthTest {
                   "createdAt":"2026-11-09T10:00:00Z"}]}
                 """)));
 
-        assertThat(await(rest(server).auth().listApiKeys("ws-1")))
-                .singleElement()
-                .satisfies(key -> {
-                    assertThat(key.scopes()).containsExactly("memory:read", "memory:write");
-                    assertThat(key.workspaceId()).isEqualTo("ws-1");
-                });
+        assertThat(await(rest(server).auth().listApiKeys())).singleElement().satisfies(key -> {
+            assertThat(key.scopes()).containsExactly("memory:read", "memory:write");
+            assertThat(key.workspaceId()).isEqualTo("ws-1");
+        });
     }
 
     @Test
-    void createApiKeyPostsTheLabelAndWorkspace(WireMockRuntimeInfo server) {
+    void createApiKeyPostsTheCategoryAndWorkspace(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/v1/auth/api-keys"))
                 .willReturn(aResponse()
                         .withStatus(201)
@@ -84,11 +82,29 @@ class RestQueryAndAuthTest {
                         {"id":"key-1","label":"ci","workspaceId":"ws-1","category":"workspace","key":"nams_fixture"}
                         """)));
 
-        var key = await(rest(server).auth().createApiKey(new NewApiKey("ci", List.of("memory:read"), "ws-1")));
+        var key = await(rest(server).auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.WORKSPACE, "ws-1")));
 
         assertThat(key.key()).isEqualTo("nams_fixture");
+        assertThat(key.category()).isEqualTo(ApiKeyCategory.WORKSPACE);
         verify(postRequestedFor(urlEqualTo("/v1/auth/api-keys"))
-                .withRequestBody(equalToJson("{\"label\":\"ci\",\"workspaceId\":\"ws-1\"}")));
+                .withRequestBody(
+                        equalToJson("{\"label\":\"ci\",\"category\":\"workspace\",\"workspaceId\":\"ws-1\"}")));
+    }
+
+    @Test
+    void createApiKeyPostsAnAdminKeyWithoutAWorkspace(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/auth/api-keys"))
+                .willReturn(aResponse()
+                        .withStatus(201)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                        {"id":"key-1","label":"ops","category":"admin","key":"nams_fixture"}
+                        """)));
+
+        await(rest(server).auth().createApiKey(new NewApiKey("ops", ApiKeyCategory.ADMIN)));
+
+        verify(postRequestedFor(urlEqualTo("/v1/auth/api-keys"))
+                .withRequestBody(equalToJson("{\"label\":\"ops\",\"category\":\"admin\"}")));
     }
 
     @Test
@@ -105,7 +121,7 @@ class RestQueryAndAuthTest {
         stubFor(get(urlEqualTo("/v1/auth/api-keys/key-1/reveal"))
                 .willReturn(okJson("{\"id\":\"key-1\",\"key\":\"nams_fixture\"}")));
 
-        var key = await(rest(server).auth().revealApiKey("key-1", "ws-1"));
+        var key = await(rest(server).auth().revealApiKey("key-1"));
 
         assertThat(key.id()).isEqualTo("key-1");
         assertThat(key.key()).isEqualTo("nams_fixture");

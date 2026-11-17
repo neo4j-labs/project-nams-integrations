@@ -13,6 +13,9 @@ Releases before 0.3.0 predate this file; see the
 - **The peer range on `@neo4j-labs/nams` is `~0.7.0`.** The provider and the
   SDK are now released together at one version, and the provider accepts the
   SDK of its own minor version.
+- **`SessionTurn.metadata` is `Record<string, string>`**, as the SDK's
+  message metadata now is. A tool-call audit turn leaves out `toolName` and
+  `toolCallId` when the part has none.
 
 ## 0.5.0 — 2026-10-27
 

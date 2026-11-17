@@ -44,9 +44,9 @@ public class ContractTests
     private const string T1 = "2026-08-26T09:15:30Z";
 
     /// <summary>User data that the SDK sends, and that NAMS returns, with its keys as written.</summary>
-    private static Dictionary<string, object?> SentMetadata() => new() { ["trip_id"] = "t-1" };
+    private static Dictionary<string, string> SentMetadata() => new() { ["trip_id"] = "t-1" };
     private static readonly Dictionary<string, string?> SentStrings = new() { ["trip_id"] = "t-1" };
-    private static readonly Dictionary<string, string?> ReturnedMetadata = new() { ["sourceApp"] = "docs" };
+    private static readonly Dictionary<string, string> ReturnedMetadata = new() { ["sourceApp"] = "docs" };
 
     private sealed record Case(
         Func<MemoryClient, Task<object?>> Call,
@@ -80,7 +80,7 @@ public class ContractTests
             {
                 var m = (Message)r!;
                 Assert.Equal((Msg1, "user", Conv), (m.Id, m.Role, m.ConversationId));
-                Assert.Equal(ReturnedMetadata, Strings(m.Metadata));
+                Assert.Equal(ReturnedMetadata, m.Metadata);
             },
             body => Assert.Equal(SentStrings, Strings(body!["metadata"]))),
         ["ShortTerm.GetConversationAsync"] = new(
@@ -90,7 +90,7 @@ public class ContractTests
                 var conv = (Conversation)r!;
                 Assert.Equal(new[] { Msg1, Msg2 }, conv.Messages.Select(m => m.Id));
                 Assert.Equal(T1, conv.Messages[0].Timestamp);
-                Assert.Equal(ReturnedMetadata, Strings(conv.Messages[0].Metadata));
+                Assert.Equal(ReturnedMetadata, conv.Messages[0].Metadata);
             },
             Gap: "B7"),
         ["ShortTerm.SearchMessagesAsync"] = new(
@@ -99,7 +99,7 @@ public class ContractTests
             {
                 var m = ((List<Message>)r!)[0];
                 Assert.Equal(Msg1, m.Id);
-                Assert.Equal(ReturnedMetadata, Strings(m.Metadata));
+                Assert.Equal(ReturnedMetadata, m.Metadata);
             }),
         ["ShortTerm.CreateConversationAsync"] = new(
             async c => await c.ShortTerm.CreateConversationAsync("alice", SentMetadata()),
@@ -107,7 +107,7 @@ public class ContractTests
             {
                 var conv = (Conversation)r!;
                 Assert.Equal((Conv, "alice", Ws), (conv.Id, conv.UserId, conv.WorkspaceId));
-                Assert.Equal(ReturnedMetadata, Strings(conv.Metadata));
+                Assert.Equal(ReturnedMetadata, conv.Metadata);
             },
             body => Assert.Equal(SentStrings, Strings(body!["metadata"]))),
         ["ShortTerm.ListConversationsAsync"] = new(
@@ -116,7 +116,7 @@ public class ContractTests
             {
                 var conv = ((List<Conversation>)r!)[0];
                 Assert.Equal((Conv, "alice", "Trip to Zermatt"), (conv.Id, conv.UserId, conv.Title));
-                Assert.Equal(ReturnedMetadata, Strings(conv.Metadata));
+                Assert.Equal(ReturnedMetadata, conv.Metadata);
             }),
         ["ShortTerm.GetConversationMetadataAsync"] = new(
             async c => await c.ShortTerm.GetConversationMetadataAsync(Conv),
@@ -124,7 +124,7 @@ public class ContractTests
             {
                 var conv = (Conversation)r!;
                 Assert.Equal((Conv, "alice", Ws, T1), (conv.Id, conv.UserId, conv.WorkspaceId, conv.CreatedAt));
-                Assert.Equal(ReturnedMetadata, Strings(conv.Metadata));
+                Assert.Equal(ReturnedMetadata, conv.Metadata);
             }),
         ["ShortTerm.DeleteConversationAsync"] = new(
             async c => { await c.ShortTerm.DeleteConversationAsync(Conv); return null; }),
@@ -149,7 +149,7 @@ public class ContractTests
             {
                 var messages = (List<Message>)r!;
                 Assert.Equal(new[] { Msg1, Msg2 }, messages.Select(m => m.Id));
-                Assert.Equal(ReturnedMetadata, Strings(messages[0].Metadata));
+                Assert.Equal(ReturnedMetadata, messages[0].Metadata);
             },
             body => Assert.Equal(SentStrings, Strings(body!["messages"]![0]!["metadata"]))),
         ["ShortTerm.GetObservationsAsync"] = new(
@@ -179,8 +179,8 @@ public class ContractTests
             {
                 var e = (Entity)r!;
                 Assert.Equal((Ent1, "Alice", "PERSON", "A traveller"), (e.Id, e.Name, e.Type, e.Description));
-            },
-            Gap: "B8"),
+                Assert.Null(e.Resolution);
+            }),
         ["LongTerm.SearchEntitiesAsync"] = new(
             async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5),
             r =>
@@ -309,32 +309,41 @@ public class ContractTests
 
         // Auth
         ["Auth.ListApiKeysAsync"] = new(
-            async c => await c.Auth.ListApiKeysAsync(Ws),
+            async c => await c.Auth.ListApiKeysAsync(),
             r =>
             {
                 var k = ((List<ApiKey>)r!)[0];
                 Assert.Equal((Key, "ci", Ws), (k.Id, k.Label, k.WorkspaceId));
                 Assert.Equal(new[] { "memory:read", "memory:write" }, k.Scopes);
-            },
-            Gap: "B6"),
+                Assert.Equal((T1, "2026-11-24T09:15:30Z"), (k.CreatedAt, k.ExpiresAt));
+            }),
         ["Auth.CreateApiKeyAsync"] = new(
-            async c => await c.Auth.CreateApiKeyAsync("ci", new[] { "memory:read" }, Ws),
+            async c => await c.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Workspace, workspaceId: Ws, allowProvision: true),
             r =>
             {
                 var k = (ApiKey)r!;
                 Assert.Equal((Key, "nams_contract-created", "ci", Ws), (k.Id, k.Key, k.Label, k.WorkspaceId));
+                Assert.Equal(ApiKeyCategory.Workspace, k.Category);
             },
-            Gap: "B6"),
+            body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject { ["label"] = "ci", ["category"] = "workspace", ["workspaceId"] = Ws, ["allowProvision"] = true },
+                body))),
         ["Auth.RevokeApiKeyAsync"] = new(
             async c => { await c.Auth.RevokeApiKeyAsync(Key); return null; }),
+        ["Auth.RotateApiKeyAsync"] = new(
+            async c => await c.Auth.RotateApiKeyAsync(Key),
+            r =>
+            {
+                var k = (ApiKey)r!;
+                Assert.Equal((Key, "nams_contract-rotated", "ci"), (k.Id, k.Key, k.Label));
+            }),
         ["Auth.RevealApiKeyAsync"] = new(
-            async c => await c.Auth.RevealApiKeyAsync(Key, Ws),
+            async c => await c.Auth.RevealApiKeyAsync(Key),
             r =>
             {
                 var k = (ApiKey)r!;
                 Assert.Equal((Key, "nams_contract-revealed"), (k.Id, k.Key));
-            },
-            Gap: "B6"),
+            }),
         ["Auth.RefreshAccessTokenAsync"] = new(
             async c => await c.Auth.RefreshAccessTokenAsync("contract-refresh"),
             r =>

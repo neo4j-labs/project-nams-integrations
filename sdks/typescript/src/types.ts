@@ -32,7 +32,7 @@ export interface Message {
   content: string;
   timestamp: string;
   embedding?: number[];
-  metadata: Record<string, unknown>;
+  metadata: Record<string, string>;
   score?: number;
   conversationId?: string;
 }
@@ -51,7 +51,7 @@ export interface Conversation {
   workspaceId?: string;
   /** Hosted service: user the conversation belongs to. */
   userId?: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, string>;
 }
 
 export interface SessionInfo {
@@ -119,8 +119,19 @@ export interface Entity {
   relationships?: EntityRelationshipRef[];
   /** Hosted service: the user whose memory holds the entity; absent when shared. */
   userId?: string;
-  /** Entity metadata; hosted merge provenance is stored under `nams_resolution`. */
   metadata?: Record<string, unknown>;
+  /** Hosted service: set by addEntity when NAMS merged the entity it sent onto an existing one. */
+  resolution?: EntityResolution;
+}
+
+/** How NAMS resolved the name that addEntity sent. */
+export interface EntityResolution {
+  /** NAMS's resolution, `"merged"`. */
+  outcome: string;
+  /** The id of the existing entity. */
+  mergedInto: string;
+  /** The confidence of the match, when NAMS sends one. */
+  confidence?: number;
 }
 
 export interface EntityRelationshipRef {
@@ -300,14 +311,22 @@ export interface CypherResult {
 // Auth / API Keys (hosted service)
 // ---------------------------------------------------------------------------
 
+/** A workspace key is bound to one workspace; an admin key is account-wide. */
+export type ApiKeyCategory = "workspace" | "admin";
+
 export interface ApiKey {
   id: string;
   label: string;
+  /** Present on a key that `createApiKey` returns. */
+  category?: ApiKeyCategory;
+  /** Empty for a legacy key, which NAMS treats as holding every scope. */
   scopes: string[];
-  workspaceId: string;
-  createdAt: string;
+  /** The workspace a workspace key is bound to; absent or empty for an admin key. */
+  workspaceId?: string;
+  createdAt?: string;
   expiresAt?: string;
-  /** Plaintext key — only present at creation time. */
+  revokedAt?: string;
+  /** Plaintext key: present only when the key is created, rotated or revealed. */
   key?: string;
 }
 
@@ -388,7 +407,8 @@ export interface MemoryClientOptions {
 // ---------------------------------------------------------------------------
 
 export interface AddMessageOptions {
-  metadata?: Record<string, unknown>;
+  /** String values only: any other value is refused with `ValidationError`. */
+  metadata?: Record<string, string>;
   /** Alias for the positional `sessionId` (NAMS is conversation-scoped). */
   conversationId?: string;
 }
@@ -492,7 +512,8 @@ export interface GetSimilarTracesOptions {
 
 export interface CreateConversationOptions {
   userId: string;
-  metadata?: Record<string, unknown>;
+  /** String values only: any other value is refused with `ValidationError`. */
+  metadata?: Record<string, string>;
 }
 
 export interface ListConversationsOptions {
@@ -503,7 +524,8 @@ export interface ListConversationsOptions {
 export interface BulkMessageInput {
   role: MessageRole;
   content: string;
-  metadata?: Record<string, unknown>;
+  /** String values only: any other value is refused with `ValidationError`. */
+  metadata?: Record<string, string>;
 }
 
 export interface ListEntitiesOptions {
@@ -530,6 +552,12 @@ export interface RecordStepInput {
 
 export interface CreateApiKeyInput {
   label: string;
-  scopes: string[];
-  workspaceId: string;
+  category: ApiKeyCategory;
+  /** Required for a workspace key; NAMS refuses it for an admin key. */
+  workspaceId?: string;
+  /**
+   * Lets a workspace key provision its workspace's managed database. NAMS
+   * refuses it for an admin key, which can already.
+   */
+  allowProvision?: boolean;
 }

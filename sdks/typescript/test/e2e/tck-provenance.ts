@@ -42,8 +42,8 @@ export function runInfo(): Record<string, string> {
 
 export function metadataFor(
   testName: string,
-  extra: Record<string, unknown> = {},
-): Record<string, unknown> {
+  extra: Record<string, string> = {},
+): Record<string, string> {
   return { ...runInfo(), tck_test: testName, ...extra };
 }
 

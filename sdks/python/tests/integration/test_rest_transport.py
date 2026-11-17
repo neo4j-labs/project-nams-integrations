@@ -12,7 +12,7 @@ import httpx
 import pytest
 import respx
 
-from neo4j_nams import MemoryClient
+from neo4j_nams import EntityResolution, MemoryClient
 from neo4j_nams.errors import (
     AuthenticationError,
     NotSupportedError,
@@ -186,6 +186,76 @@ async def test_search_entities_unwraps_envelope(client: MemoryClient):
     entities = await client.long_term.search_entities("alice")
     assert len(entities) == 1
     assert entities[0].name == "Alice"
+
+
+MERGED = {"id": "e1", "resolution": "merged", "merged_into": "e1", "confidence": 0.93}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("canonical", "expected"),
+    [
+        (
+            httpx.Response(
+                200,
+                json={"id": "e1", "name": "Alice", "type": "person", "description": "A traveller"},
+            ),
+            {"id": "e1", "name": "Alice", "type": "person", "description": "A traveller"},
+        ),
+        (
+            httpx.Response(404, json={"error": "entity not found"}),
+            {"id": "e1", "name": "Alice Smith", "type": "PERSON", "description": None},
+        ),
+    ],
+    ids=["returns the existing entity", "returns what was sent when it is gone"],
+)
+@respx.mock
+async def test_add_entity_reports_a_merge(
+    client: MemoryClient, canonical: httpx.Response, expected: dict
+):
+    respx.post(f"{ENDPOINT}/entities").mock(return_value=httpx.Response(200, json=MERGED))
+    get = respx.get(f"{ENDPOINT}/entities/e1").mock(return_value=canonical)
+
+    e = await client.long_term.add_entity("Alice Smith", "PERSON")
+
+    assert get.call_count == 1
+    assert {k: getattr(e, k) for k in expected} == expected
+    assert e.resolution == EntityResolution(outcome="merged", merged_into="e1", confidence=0.93)
+
+
+@pytest.mark.integration
+@respx.mock
+async def test_add_entity_reports_no_resolution_for_a_created_answer(client: MemoryClient):
+    respx.post(f"{ENDPOINT}/entities").mock(
+        return_value=httpx.Response(
+            201,
+            json={
+                "id": "e2",
+                "name": "Alice Smith",
+                "type": "PERSON",
+                "resolution": "review_pending",
+                "duplicate_of": "e1",
+            },
+        )
+    )
+
+    e = await client.long_term.add_entity("Alice Smith", "PERSON")
+
+    assert (e.id, e.name, e.resolution) == ("e2", "Alice Smith", None)
+    assert len(respx.calls) == 1
+
+
+@pytest.mark.integration
+@respx.mock
+async def test_add_entity_fails_when_the_merged_entity_cannot_be_read(client: MemoryClient):
+    respx.post(f"{ENDPOINT}/entities").mock(return_value=httpx.Response(200, json=MERGED))
+    respx.get(f"{ENDPOINT}/entities/e1").mock(
+        return_value=httpx.Response(500, json={"error": "internal"})
+    )
+
+    with pytest.raises(TransportError) as exc_info:
+        await client.long_term.add_entity("Alice Smith", "PERSON")
+    assert exc_info.value.status_code == 500
 
 
 @pytest.mark.integration

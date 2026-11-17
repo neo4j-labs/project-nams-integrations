@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
 using Neo4j.Nams.Transport;
 
@@ -12,16 +14,48 @@ public class LongTermMemory
 
     // ---- Silver tier (bridge) -------------------------------------------
 
+    /// <summary>Create an entity. When NAMS merges the name onto an existing entity, return that
+    /// entity, read with <see cref="GetEntityAsync"/>, with <see cref="Entity.Resolution"/> set; when
+    /// that entity is gone, the name and type sent, under its id.</summary>
     public async Task<Entity> AddEntityAsync(string name, string entityType, string? description = null, CancellationToken ct = default)
     {
-        var result = await _transport.RequestAsync<Entity>("add_entity", new()
+        var result = (await _transport.RequestAsync<AddedEntity>("add_entity", new()
         {
             ["name"] = name,
             ["entity_type"] = entityType,
             ["type"] = entityType,
             ["description"] = description
-        }, ct);
-        return result!;
+        }, ct))!;
+        if (result.Outcome != "merged") return result;
+
+        var resolution = new EntityResolution
+        {
+            Outcome = result.Outcome,
+            MergedInto = string.IsNullOrEmpty(result.MergedInto) ? result.Id : result.MergedInto,
+            Confidence = result.Confidence,
+        };
+        Entity entity;
+        try
+        {
+            entity = await GetEntityAsync(resolution.MergedInto, ct);
+        }
+        catch (NotFoundException)
+        {
+            entity = new Entity { Id = resolution.MergedInto, Name = name, Type = entityType };
+        }
+        entity.Resolution = resolution;
+        return entity;
+    }
+
+    private sealed class AddedEntity : Entity
+    {
+        [JsonPropertyName("outcome")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Outcome { get; set; }
+
+        [JsonPropertyName("merged_into")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? MergedInto { get; set; }
     }
 
     public async Task<Preference> AddPreferenceAsync(string category, string preference, string? context = null, CancellationToken ct = default)

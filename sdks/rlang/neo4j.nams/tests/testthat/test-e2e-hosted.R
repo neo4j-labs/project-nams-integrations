@@ -221,13 +221,13 @@ test_that("e2e: special chars preserved", {
   expect_equal(msg$content, content)
 })
 
-test_that("e2e: metadata round-trips without error", {
+test_that("e2e: metadata round-trips", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))
-  msg <- client$short_term$add_message(conv$id, "user", "with-meta",
-    metadata = list(source = "tck-e2e", priority = "high",
-                    count = "42", active = "true"))
-  expect_equal(msg$content, "with-meta")
+  meta <- list(source = "tck-e2e", priority = "high", count = "42", active = "true")
+  client$short_term$add_message(conv$id, "user", "with-meta", metadata = meta)
+  read <- client$short_term$get_conversation(conv$id)
+  expect_equal(read$messages[[1]]$metadata[names(meta)], meta)
 })
 
 # ===========================================================================
@@ -308,6 +308,19 @@ test_that("e2e: addEntity returns id + fields", {
   # original payload is preserved at the end of the string.
   expect_match(e$description, "test person$")
   expect_match(e$description, "tck:r")
+})
+
+test_that("e2e: addEntity reports a merge", {
+  client <- new_e2e_client()
+  first <- new_entity(client, name = paste0("TCK Merge ", random_hex(6)))
+  on.exit(cleanup(first))
+
+  again <- new_entity(client, name = first$name)
+  on.exit(cleanup(again), add = TRUE)
+
+  expect_null(first$resolution)
+  expect_equal(again$resolution[c("outcome", "merged_into")], list(outcome = "merged", merged_into = first$id))
+  expect_equal(again[c("id", "name")], first[c("id", "name")])
 })
 
 test_that("e2e: listEntities returns list", {
@@ -539,25 +552,14 @@ test_that("e2e: cypher parameterised query", {
 })
 
 # ===========================================================================
-# 10. Auth API (skipped on 403)
+# 10. Auth API
 # ===========================================================================
 
-test_that("e2e: listApiKeys returns array (or skips)", {
+test_that("e2e: the API-key methods refuse a workspace key", {
   client <- new_e2e_client()
-  conv <- new_conv(client); on.exit(cleanup(conv))
-  meta <- client$short_term$get_conversation_metadata(conv$id)
-  ws <- meta$workspace_id
-  if (is.null(ws) || !nzchar(ws)) skip("workspace_id not exposed")
-  keys <- tryCatch(
-    client$auth$list_api_keys(ws),
-    error = function(e) {
-      if (grepl("[Aa]uthentication|403", conditionMessage(e))) {
-        skip(paste("API key lacks auth scope:", conditionMessage(e)))
-      }
-      stop(e)
-    }
-  )
-  expect_true(is.list(keys))
+  expect_error(client$auth$list_api_keys(), class = "nams_forbidden_error")
+  expect_error(client$auth$rotate_api_key("00000000-0000-4000-8000-000000000000"),
+               class = "nams_forbidden_error")
 })
 
 test_that("e2e: refresh_access_token refuses an unknown token", {

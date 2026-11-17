@@ -215,9 +215,13 @@ CASES: dict[str, Case] = {
             "Alice", "PERSON", description="A traveller"
         ),
         maps=lambda e: _has(
-            e, id=ENT1, name="Alice", type="PERSON", description="A traveller"
+            e,
+            id=ENT1,
+            name="Alice",
+            type="PERSON",
+            description="A traveller",
+            resolution=None,
         ),
-        gap="B8",
     ),
     "long_term.search_entities": Case(
         call=lambda c: c.long_term.search_entities("Alice", limit=5),
@@ -317,30 +321,47 @@ CASES: dict[str, Case] = {
     ),
     # Auth
     "auth.list_api_keys": Case(
-        call=lambda c: c.auth.list_api_keys(WS),
+        call=lambda c: c.auth.list_api_keys(),
         maps=lambda keys: _has(
             keys[0],
             id=KEY,
             label="ci",
             workspace_id=WS,
             scopes=["memory:read", "memory:write"],
+            created_at=T1,
+            expires_at="2026-11-24T09:15:30Z",
         ),
-        gap="B6",
     ),
     "auth.create_api_key": Case(
         call=lambda c: c.auth.create_api_key(
-            label="ci", scopes=["memory:read"], workspace_id=WS
+            "ci", "workspace", workspace_id=WS, allow_provision=True
+        ),
+        sent=lambda body: _equals(
+            body,
+            {
+                "label": "ci",
+                "category": "workspace",
+                "workspaceId": WS,
+                "allowProvision": True,
+            },
         ),
         maps=lambda k: _has(
-            k, id=KEY, key="nams_contract-created", label="ci", workspace_id=WS
+            k,
+            id=KEY,
+            key="nams_contract-created",
+            label="ci",
+            category="workspace",
+            workspace_id=WS,
         ),
-        gap="B6",
     ),
     "auth.revoke_api_key": Case(call=lambda c: c.auth.revoke_api_key(KEY)),
+    "auth.rotate_api_key": Case(
+        call=lambda c: c.auth.rotate_api_key(KEY),
+        maps=lambda k: _has(k, id=KEY, key="nams_contract-rotated", label="ci"),
+    ),
     "auth.reveal_api_key": Case(
-        call=lambda c: c.auth.reveal_api_key(KEY, workspace_id=WS),
+        call=lambda c: c.auth.reveal_api_key(KEY),
         maps=lambda k: _has(k, id=KEY, key="nams_contract-revealed"),
-        gap="B6",
     ),
     "auth.refresh_access_token": Case(
         call=lambda c: c.auth.refresh_access_token("contract-refresh"),

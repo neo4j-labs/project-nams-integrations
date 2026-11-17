@@ -18,6 +18,8 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.auth.ApiKeyCategory;
+import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageRole;
@@ -204,7 +206,15 @@ class BridgeTransportTest {
     }
 
     static Stream<Arguments> hostedOnlyOperations() {
-        return Stream.of(operation("deleteUserMemory", client -> client.deleteUserMemory("alice")));
+        return Stream.of(
+                operation("deleteUserMemory", client -> client.deleteUserMemory("alice")),
+                operation("listApiKeys", client -> client.auth().listApiKeys()),
+                operation(
+                        "createApiKey",
+                        client -> client.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.ADMIN))),
+                operation("revokeApiKey", client -> client.auth().revokeApiKey("key-1")),
+                operation("rotateApiKey", client -> client.auth().rotateApiKey("key-1")),
+                operation("revealApiKey", client -> client.auth().revealApiKey("key-1")));
     }
 
     @Test

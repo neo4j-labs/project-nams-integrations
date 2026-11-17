@@ -36,14 +36,14 @@ test_that("parse_message preserves all three roles", {
   }
 })
 
-test_that("parse_message preserves nested metadata", {
+test_that("parse_message reads nested metadata as its JSON text", {
   data <- list(
     id = "m1", role = "user", content = "x", timestamp = "t",
     metadata = list(nested = list(key = "value"), number = 42)
   )
   msg <- parse_message(data)
-  expect_equal(msg$metadata$nested$key, "value")
-  expect_equal(msg$metadata$number, 42)
+  expect_equal(msg$metadata$nested, '{"key":"value"}')
+  expect_equal(msg$metadata$number, "42")
 })
 
 # --- parse_conversation ---

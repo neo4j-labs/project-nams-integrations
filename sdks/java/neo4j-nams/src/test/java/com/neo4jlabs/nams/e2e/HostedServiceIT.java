@@ -25,6 +25,7 @@ import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.exception.AuthenticationException;
+import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
@@ -272,6 +273,23 @@ class HostedServiceIT {
     }
 
     @Test
+    void reportsAnEntityThatTheServiceMerged() {
+        var longTerm = client().longTerm();
+        var first = await(longTerm.addEntity(new NewEntity("TCK Merge " + UUID.randomUUID(), "concept")));
+        try {
+            var again = await(longTerm.addEntity(new NewEntity(first.name(), "concept")));
+
+            assertThat(first.getResolution()).isEmpty();
+            assertThat(again.getResolution())
+                    .hasValueSatisfying(resolution -> assertThat(List.of(resolution.outcome(), resolution.mergedInto()))
+                            .containsExactly("merged", first.id()));
+            assertThat(List.of(again.id(), again.name())).containsExactly(first.id(), first.name());
+        } finally {
+            await(longTerm.deleteEntity(first.id()));
+        }
+    }
+
+    @Test
     void listsAConversationsAgentStepsAndRunsCypher() {
         var client = client();
         var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
@@ -283,6 +301,16 @@ class HostedServiceIT {
                 .containsExactly("n");
 
         await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void refusesTheKeyOperationsToAWorkspaceKey() {
+        var client = client();
+
+        assertThatThrownBy(() -> await(client.auth().listApiKeys())).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(
+                        () -> await(client.auth().rotateApiKey(UUID.randomUUID().toString())))
+                .isInstanceOf(ForbiddenException.class);
     }
 
     @Test

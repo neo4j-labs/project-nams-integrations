@@ -14,11 +14,7 @@ from neo4j_nams import MemoryClient
 
 ENDPOINT = "https://memory.test/v1"
 CONV = "c1"
-METADATA = {
-    "source_app": "web",
-    "traceId": "t-1",
-    "nested": {"inner_key": {"deepKey": "v"}},
-}
+METADATA = {"source_app": "web", "traceId": "t-1"}
 
 
 @pytest.fixture

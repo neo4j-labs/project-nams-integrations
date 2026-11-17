@@ -577,11 +577,11 @@
   },
   "POST /v1/auth/api-keys/{id}/rotate": {
     "typescript": "auth.rotateApiKey",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "auth.rotate_api_key",
+    "go": "Auth.RotateAPIKey",
+    "csharp": "Auth.RotateApiKeyAsync",
+    "r": "auth$rotate_api_key",
+    "java": "auth().rotateApiKey"
   },
   "POST /v1/auth/exchange": {
     "excluded": "OIDC token exchange: the console signs in with it; SDKs authenticate with an API key."

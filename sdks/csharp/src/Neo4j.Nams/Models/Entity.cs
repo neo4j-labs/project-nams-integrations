@@ -199,4 +199,27 @@ public class EntityGraph
 {
     [JsonPropertyName("nodes")] public List<EntityGraphNode> Nodes { get; set; } = new();
     [JsonPropertyName("edges")] public List<EntityGraphEdge> Edges { get; set; } = new();
+
+    /// <summary>
+    /// NAMS returned as many nodes as the limit (250 when none is given), so
+    /// the graph may have more. Null on the bridge transport.
+    /// </summary>
+    [JsonPropertyName("truncated")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Truncated { get; set; }
+}
+
+/// <summary>The result of <c>ListEntitiesAsync</c>.</summary>
+public class EntityList
+{
+    [JsonPropertyName("entities")] public List<Entity> Entities { get; set; } = new();
+
+    /// <summary>
+    /// NAMS returned as many entities as the limit (50 when none is given), so
+    /// there may be more. NAMS has no cursor for this list. Null on the bridge
+    /// transport.
+    /// </summary>
+    [JsonPropertyName("truncated")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Truncated { get; set; }
 }

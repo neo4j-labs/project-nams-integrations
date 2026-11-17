@@ -28,6 +28,11 @@ public class ShortTermMemory
         return result!;
     }
 
+    /// <summary>
+    /// The conversation's messages, oldest first. NAMS returns only the newest
+    /// <paramref name="limit"/> messages (50 by default, 200 at most); over
+    /// REST, <see cref="Conversation.Truncated"/> tells that older ones may exist.
+    /// </summary>
     public async Task<Conversation> GetConversationAsync(
         string sessionId, int? limit = null, CancellationToken ct = default)
     {
@@ -92,13 +97,26 @@ public class ShortTermMemory
         return result!;
     }
 
-    public async Task<List<Conversation>> ListConversationsAsync(int? limit = null, CancellationToken ct = default)
+    /// <summary>
+    /// One page of conversations, newest first: 50 by default, 200 at most. Pass
+    /// the page's <see cref="ConversationPage.NextCursor"/> as
+    /// <paramref name="cursor"/> to read the next one.
+    /// </summary>
+    public async Task<ConversationPage> ListConversationsAsync(
+        int? limit = null, string? cursor = null, CancellationToken ct = default)
     {
-        var result = await _transport.RequestAsync<List<Conversation>>("list_conversations", new()
+        var result = await _transport.RequestAsync<JsonElement>("list_conversations", new()
         {
             ["limit"] = limit,
+            ["cursor"] = cursor,
         }, ct);
-        return result ?? new List<Conversation>();
+        // REST answers with a page; the bridge with the conversations alone.
+        return result.ValueKind switch
+        {
+            JsonValueKind.Array => new ConversationPage { Conversations = result.Deserialize<List<Conversation>>()! },
+            JsonValueKind.Object => result.Deserialize<ConversationPage>()!,
+            _ => new ConversationPage(),
+        };
     }
 
     public async Task<Conversation> GetConversationMetadataAsync(string conversationId, CancellationToken ct = default)

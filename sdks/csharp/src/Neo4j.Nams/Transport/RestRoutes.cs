@@ -239,18 +239,52 @@ internal static class RestRoutes
     };
 
     /// <summary>
+    /// Whether NAMS may have cut a list off: it returns at most <c>limit</c>
+    /// items, or <paramref name="namsDefault"/> when no limit is sent, so a
+    /// full list may have more.
+    /// </summary>
+    private static bool Filled(List<object?> items, IReadOnlyDictionary<string, object?> p, int namsDefault) =>
+        items.Count >= (p.GetValueOrDefault("limit") is int limit ? limit : namsDefault);
+
+    /// <summary>
     /// A page of messages as a conversation. The service lists newest first;
     /// the bridge contract is insertion order.
     /// </summary>
     private static object? ConversationMessages(object? raw, IReadOnlyDictionary<string, object?> p)
     {
         var messages = (List<object?>)ListOf("messages", Message)(raw, p)!;
+        var truncated = Filled(messages, p, 50);
         messages.Reverse();
         return new Dictionary<string, object?>
         {
             ["id"] = p.GetValueOrDefault("session_id"),
             ["session_id"] = p.GetValueOrDefault("session_id"),
             ["messages"] = messages,
+            ["truncated"] = truncated,
+        };
+    }
+
+    private static object? ConversationPage(object? raw, IReadOnlyDictionary<string, object?> p) =>
+        new Dictionary<string, object?>
+        {
+            ["conversations"] = ListOf("conversations", Conversation)(raw, p),
+            ["next_cursor"] = raw is IReadOnlyDictionary<string, object?> m ? m.GetValueOrDefault("next_cursor") : null,
+        };
+
+    private static object? EntityList(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        var entities = (List<object?>)ListOf("entities", Entity)(raw, p)!;
+        return new Dictionary<string, object?> { ["entities"] = entities, ["truncated"] = Filled(entities, p, 50) };
+    }
+
+    private static object? EntityGraph(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        var nodes = (List<object?>)ListOf("nodes", NamedEntity)(raw, p)!;
+        return new Dictionary<string, object?>
+        {
+            ["nodes"] = nodes,
+            ["edges"] = ListOf("edges", GraphEdge)(raw, p),
+            ["truncated"] = Filled(nodes, p, 250),
         };
     }
 
@@ -325,8 +359,8 @@ internal static class RestRoutes
             Body: new() { ["user_id"] = "userId", ["metadata"] = "metadata" },
             Result: ReadObject(Conversation)),
         ["list_conversations"] = new("GET", "/conversations",
-            Query: new() { ["limit"] = "limit" },
-            Result: ListOf("conversations", Conversation)),
+            Query: new() { ["limit"] = "limit", ["cursor"] = "cursor" },
+            Result: ConversationPage),
         ["get_conversation_metadata"] = new("GET", "/conversations/{id}",
             PathParams: new() { ["conversation_id"] = "id" },
             Result: ReadObject(Conversation)),
@@ -354,7 +388,7 @@ internal static class RestRoutes
             Result: ListOf("reflections", Reflection)),
         ["list_entities"] = new("GET", "/entities",
             Query: new() { ["type"] = "type", ["limit"] = "limit" },
-            Result: ListOf("entities", Entity)),
+            Result: EntityList),
         ["get_entity"] = new("GET", "/entities/{id}",
             PathParams: new() { ["entity_id"] = "id" },
             Result: ReadObject(Entity)),
@@ -376,11 +410,8 @@ internal static class RestRoutes
             Body: new() { ["target_id"] = "targetId" },
             Result: ReadObject(new() { ["source_id"] = "sourceId", ["target_id"] = "targetId", ["status"] = "status" })),
         ["get_entity_graph"] = new("GET", "/entities/graph",
-            Result: ReadObject(new()
-            {
-                ["nodes"] = new Nest("nodes", NamedEntity),
-                ["edges"] = new Nest("edges", GraphEdge),
-            })),
+            Query: new() { ["limit"] = "limit" },
+            Result: EntityGraph),
         ["explain_step"] = new("GET", "/reasoning/explain/{stepId}",
             PathParams: new() { ["step_id"] = "stepId" },
             Result: ReadObject(new FieldMap(Step, new()
@@ -412,8 +443,16 @@ internal static class RestRoutes
             Query: new() { ["conversation_id"] = "conversation_id" },
             Result: ListOf("steps", Step)),
         ["cypher_query"] = new("POST", "/query",
-            Body: new() { ["cypher"] = "cypher", ["params"] = "params" },
-            Result: ReadObject(new() { ["columns"] = "columns", ["rows"] = "rows", ["stats"] = "stats" })),
+            Body: new() { ["cypher"] = "cypher", ["params"] = "params", ["offset"] = "offset" },
+            Result: ReadObject(new()
+            {
+                ["columns"] = "columns",
+                ["rows"] = "rows",
+                ["stats"] = "stats",
+                ["offset"] = "offset",
+                ["has_more"] = "hasMore",
+                ["next_offset"] = "nextOffset",
+            })),
 
         // Auth
         ["list_api_keys"] = new("GET", "/auth/api-keys",

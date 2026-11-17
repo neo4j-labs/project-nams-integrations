@@ -63,6 +63,28 @@ public class Conversation
     [JsonPropertyName("metadata")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, object?>? Metadata { get; set; }
+
+    /// <summary>
+    /// <c>GetConversationAsync</c> over REST: NAMS returned as many messages as
+    /// the limit (50 when none is given), so older messages may exist. NAMS
+    /// returns only the newest 200 messages of a conversation. Null on the
+    /// bridge transport.
+    /// </summary>
+    [JsonPropertyName("truncated")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Truncated { get; set; }
+}
+
+/// <summary>One page of <c>ListConversationsAsync</c>.</summary>
+public class ConversationPage
+{
+    [JsonPropertyName("conversations")]
+    public List<Conversation> Conversations { get; set; } = new();
+
+    /// <summary>Pass as <c>cursor</c> to read the next page; null when there are no more.</summary>
+    [JsonPropertyName("next_cursor")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; set; }
 }
 
 /// <summary>Summary information about a session.</summary>

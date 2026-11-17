@@ -259,7 +259,8 @@ public class ContractTests
                 var t = (ToolCall)r!;
                 Assert.Equal((Tool, "search_hotels", ToolCallStatus.Success), (t.Id, t.ToolName, t.Status));
             },
-            Gap: "B1"),
+            Sent: body => Assert.Equal(("{\"city\":\"Zermatt\"}", "{\"count\":3}"),
+                (body!["input"]!.GetValue<string>(), body["output"]!.GetValue<string>()))),
         ["Reasoning.ListStepsAsync"] = new(
             async c => await c.Reasoning.ListStepsAsync(Conv),
             r =>

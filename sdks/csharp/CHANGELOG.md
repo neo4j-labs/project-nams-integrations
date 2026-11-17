@@ -15,14 +15,13 @@ follows [Semantic Versioning](https://semver.org).
   NAMS MCP server at `https://memory.neo4jlabs.com/mcp` instead.
 - **REST: user data keeps its keys in both directions.** The REST transport
   maps the fields of each operation by the names in the pinned spec, and no
-  longer converts every key between snake_case and camelCase. Conversation
-  and message metadata, Cypher parameters, and tool-call arguments and result
-  are sent as written, so a metadata key `source_app` is stored as
-  `source_app` and a query that uses `$user_id` gets its parameter. Metadata
-  and Cypher `Rows` come back as stored, so a key `traceId` reads back as
-  `traceId`, not `trace_id`. Metadata that an earlier version stored with a
-  multi-word key was stored in camelCase (`sourceApp`), and now reads back
-  that way. Cypher `Stats` come back as NAMS sends them.
+  longer converts every key between snake_case and camelCase. Conversation and
+  message metadata and Cypher parameters are sent as written, so a metadata
+  key `source_app` is stored as `source_app` and a query that uses `$user_id`
+  gets its parameter. Metadata and Cypher `Rows` come back as stored, so a key
+  `traceId` reads back as `traceId`, not `trace_id`. Metadata that an earlier
+  version stored with a multi-word key was stored in camelCase (`sourceApp`),
+  and now reads back that way. Cypher `Stats` come back as NAMS sends them.
 
 ### Added
 
@@ -61,3 +60,11 @@ follows [Semantic Versioning](https://semver.org).
 - **The `RestTransport` and `AuthenticationException` constructors take more
   optional parameters.** Source that calls them compiles unchanged; a library
   built against an earlier version must be rebuilt.
+
+### Fixed
+
+- **REST: `RecordToolCallAsync` works.** It sent `arguments` and `result`,
+  which NAMS does not read, and no `input`, so NAMS refused every call with a
+  400. It now sends the arguments as their JSON text in `input`, and `result`
+  in `output`: a string as it is, and any other value as its JSON text. The
+  bridge transport sends what it sent before.

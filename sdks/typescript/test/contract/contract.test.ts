@@ -44,6 +44,10 @@ interface Case {
 }
 
 const cases: Record<string, Case> = {
+  clearAllData: {
+    call: (c) => c.clearAllData(),
+  },
+
   // Short-term memory
   "shortTerm.addMessage": {
     call: (c) => c.shortTerm.addMessage(CONV, "user", "Find hotels in Zermatt", { metadata: SENT_METADATA }),

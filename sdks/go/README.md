@@ -133,6 +133,16 @@ transport never retries.
 | `New(opts...)` | Create a new client |
 | `Connect(ctx)` | Validate connection |
 | `Close(ctx)` | Release resources |
+| `ClearAllData(ctx)` | Delete all memory of the whole workspace, for every user (see below) |
+
+`ClearAllData` deletes the conversations and their messages, reasoning traces,
+steps and tool calls, entities with their aliases, relationships and feedback,
+and skills of the whole workspace. It asks for no confirmation. The ontology,
+settings, members and API keys stay. The key needs the `memory:write` and
+`entities:write` scopes. NAMS deletes in batches, and the client sends
+`DELETE /v1/memory/all` again until NAMS answers `deleted`. Each round can take
+up to about a minute, so its request times out after 60 seconds, or after the
+`WithTimeout` timeout when that is longer.
 
 ### ShortTerm
 

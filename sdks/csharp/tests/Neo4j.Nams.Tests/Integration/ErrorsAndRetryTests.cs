@@ -325,6 +325,22 @@ public class ErrorsAndRetryTests
     }
 
     [Fact]
+    public async Task ClearAllDataWaitsLongerThanTheClientTimeout()
+    {
+        using var server = new ReplyServer(
+            new Reply(200, """{"status":"deleted","deleted":{}}""") { Delay = TimeSpan.FromMilliseconds(300) });
+        using var client = server.Client(o =>
+        {
+            o.Timeout = TimeSpan.FromMilliseconds(100);
+            o.MaxRetries = 0;
+        });
+
+        await client.ClearAllDataAsync();
+
+        Assert.Equal(1, server.Count);
+    }
+
+    [Fact]
     public async Task SendsOnceWithMaxRetriesZero()
     {
         using var server = new ReplyServer(Refusal(503, "writes_paused", "0"), MessageCreated);

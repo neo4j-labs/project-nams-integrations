@@ -27,6 +27,7 @@ import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
+import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
@@ -214,12 +215,32 @@ class HostedServiceIT {
     }
 
     @Test
-    void connectsAndClearsNothing() {
+    void connectsAndCloses() {
         var client = client();
 
         assertThatCode(() -> await(client.connect())).doesNotThrowAnyException();
-        assertThat(await(client.clearAllData())).isNull();
         assertThat(await(client.close())).isNull();
+    }
+
+    @Test
+    @Timeout(value = 300, unit = SECONDS)
+    void clearAllDataDeletesTheConversationsAndEntitiesOfTheWorkspace() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(uniqueUserId())));
+        await(conversation.addMessage(user("Find hotels in Zermatt")));
+        var entity =
+                await(client.longTerm().addEntity(new NewEntity("Clear-All-Data-" + conversation.id(), "concept")));
+
+        assertThat(await(client.clearAllData())).isNull();
+
+        assertThatThrownBy(() -> await(client.shortTerm().getConversationMetadata(conversation.id())))
+                .isInstanceOfSatisfying(
+                        MemoryServiceException.class,
+                        failure -> assertThat(failure.statusCode()).isEqualTo(404));
+        assertThatThrownBy(() -> await(client.longTerm().getEntity(entity.id())))
+                .isInstanceOfSatisfying(
+                        MemoryServiceException.class,
+                        failure -> assertThat(failure.statusCode()).isEqualTo(404));
     }
 
     @Test

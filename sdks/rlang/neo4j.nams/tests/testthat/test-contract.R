@@ -24,6 +24,8 @@ contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NU
 }
 
 cases <- list(
+  "clear_all_data" = contract_case(function(c) c$clear_all_data()),
+
   # Short-term memory
   "short_term$add_message" = contract_case(
     function(c) c$short_term$add_message(CONV, "user", "Find hotels in Zermatt", metadata = SENT_METADATA),

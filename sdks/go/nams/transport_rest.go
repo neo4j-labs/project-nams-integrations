@@ -221,7 +221,7 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 		return err
 	}
 
-	resp, err := t.httpClient.Do(req)
+	resp, err := t.clientFor(route).Do(req)
 	if err != nil {
 		return &ConnectionError{MemoryError{Message: fmt.Sprintf("request to %s failed", reqURL.String()), Cause: err}}
 	}
@@ -278,6 +278,18 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 		return &MemoryError{Message: "failed to decode shaped response", Cause: err}
 	}
 	return nil
+}
+
+// clientFor returns the HTTP client for route: a copy with the route's
+// minimum timeout when that is longer than the client timeout. A client
+// timeout of zero or less is none.
+func (t *restTransport) clientFor(route *restRoute) *http.Client {
+	if t.httpClient.Timeout <= 0 || route.minTimeout <= t.httpClient.Timeout {
+		return t.httpClient
+	}
+	longer := *t.httpClient
+	longer.Timeout = route.minTimeout
+	return &longer
 }
 
 func (t *restTransport) applyHeaders(ctx context.Context, req *http.Request, hasBody bool) error {

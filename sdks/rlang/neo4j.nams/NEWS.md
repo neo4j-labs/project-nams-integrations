@@ -98,6 +98,14 @@
 
 ## Minor improvements
 
+* `clear_all_data()` deletes all memory of the workspace on the REST
+  transport. It sends `DELETE /v1/memory/all`, again while NAMS answers
+  `incomplete`, until NAMS answers `deleted`, and raises the REST condition
+  when NAMS refuses. Each round can take up to about a minute, so its request
+  times out after 60 seconds, or after the client's `timeout` when that is
+  longer. It sent nothing on REST before. The ontology, settings,
+  members and API keys stay. On the bridge it still sends `clear_all_data`
+  and ignores a failure.
 * A REST failure's message gives the method, the status and the service's
   code and text, `<method> failed: HTTP <status>: <code>: <text>`, in place of
   the raw response body; the code and text are left out when the body has

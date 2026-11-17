@@ -111,6 +111,12 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- **REST: `clearAllData()` deletes all memory of the workspace.** It sends
+  `DELETE /memory/all`, again while the service answers `incomplete`, until it
+  answers `deleted`. Each round can take up to about a minute, so a request
+  timeout below 60 seconds on a supplied HTTP client can fail it; the default JDK
+  client sets none. It sent nothing on REST before. The ontology, settings,
+  members and API keys stay. The bridge still posts `clear_all_data`.
 - **A REST failure's message gives the service's code and text.** It reads
   `<operation> failed: HTTP <status>: <code>: <text>`, leaving out the code
   and text when the body has neither. A bridge failure's keeps

@@ -20,7 +20,6 @@ class TestRouteTable:
     def test_lifecycle_routes_are_noop(self):
         assert _ROUTES["setup"] is _NOOP
         assert _ROUTES["teardown"] is _NOOP
-        assert _ROUTES["clear_all_data"] is _NOOP
 
     def test_volume_5_routes_present(self):
         for method in (
@@ -92,7 +91,6 @@ class TestRestTransportConstruction:
         t = RestTransport("https://example/v1", api_key="nams_x")
         assert await t.request("setup") is None
         assert await t.request("teardown") is None
-        assert await t.request("clear_all_data") is None
         await t.close()
 
     def test_endpoint_strips_trailing_slash(self):

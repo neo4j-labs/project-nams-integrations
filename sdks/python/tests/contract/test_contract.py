@@ -139,6 +139,7 @@ def _maps_entity_list(result: Any) -> None:
 
 
 CASES: dict[str, Case] = {
+    "clear_all_data": Case(call=lambda c: c.clear_all_data()),
     # Short-term memory
     "short_term.add_message": Case(
         call=lambda c: c.short_term.add_message(

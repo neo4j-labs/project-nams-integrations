@@ -35,12 +35,12 @@
     "java": "deleteUserMemory"
   },
   "DELETE /v1/memory/all": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "clearAllData",
+    "python": "clear_all_data",
+    "go": "ClearAllData",
+    "csharp": "ClearAllDataAsync",
+    "r": "clear_all_data",
+    "java": "clearAllData"
   },
   "DELETE /v1/ontologies/{id}": {
     "typescript": "ontology.delete",

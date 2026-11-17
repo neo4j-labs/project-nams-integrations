@@ -4,6 +4,7 @@ import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.conversation.*;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,8 +67,11 @@ final class BridgeShortTermMemory implements ShortTermMemory {
     @Override
     public CompletableFuture<List<Message>> searchMessages(MessageSearch search) {
         return bridge.call("searchMessages", "search_messages", () -> new SearchMessages(search.query(),
-                        search.sessionId(), search.limit(), search.threshold()), ScoredMessage[].class,
-                response -> ScoredMessage.atOrAbove(search.threshold(), Arrays.asList(response)));
+                        search.sessionId(), search.limit(), search.threshold()), WireMessage[].class,
+                response -> ScoredMessage.atOrAbove(search.threshold(), Arrays.stream(response)
+                        .map(message -> new ScoredMessage(message.id(), message.role(), message.content(),
+                                metadata(message.metadata()), message.score()))
+                        .toList()));
     }
 
     @Override
@@ -80,7 +84,7 @@ final class BridgeShortTermMemory implements ShortTermMemory {
     public CompletableFuture<Message> addMessage(UUID sessionId, NewMessage message) {
         return bridge.call("addMessage", "add_message", () -> new AddMessage(sessionId, message.role(),
                         message.content(), message.metadata().isEmpty() ? null : message.metadata()),
-                Message.class, response -> response);
+                WireMessage.class, this::message);
     }
 
     @Override
@@ -88,7 +92,7 @@ final class BridgeShortTermMemory implements ShortTermMemory {
         var snapshot = RestShortTermMemory.bulk(messages).stream().map(message -> new BulkMessage(message.role(),
                 message.content(), message.metadata().isEmpty() ? null : message.metadata())).toList();
         return bridge.call("bulkAddMessages", "bulk_add_messages",
-                () -> new BulkAddMessages(conversationId, snapshot), Message[].class, List::of);
+                () -> new BulkAddMessages(conversationId, snapshot), WireMessage[].class, this::messages);
     }
 
     @Override
@@ -126,14 +130,14 @@ final class BridgeShortTermMemory implements ShortTermMemory {
     public CompletableFuture<ConversationContext> getContext(UUID conversationId) {
         return bridge.call("getContext", "get_context", () -> new ConversationRequest(conversationId),
                 ContextResponse.class, response -> new ConversationContext(response.reflections(),
-                        response.observations(), response.recent_messages()));
+                        response.observations(), messages(response.recent_messages())));
     }
 
     private CompletableFuture<ConversationHistory> readHistory(GetConversation request) {
         return bridge.call("getConversation", "get_conversation", () -> request, ConversationResponse.class,
                 response -> new ConversationHistory(new Conversation(client, request.session_id(), null, null,
                         instant(response.created_at()), instant(response.updated_at()), response.title(), null,
-                        null), Objects.requireNonNull(response.messages(), "messages array is required")));
+                        null), messages(Objects.requireNonNull(response.messages(), "messages array is required"))));
     }
 
     private Conversation conversation(ConversationResponse response) {
@@ -148,16 +152,43 @@ final class BridgeShortTermMemory implements ShortTermMemory {
         var id = response.session_id() != null ? response.session_id() : response.id();
         if (id == null && requested != null) id = requested.toString();
         return new Conversation(client, UUID.fromString(Objects.requireNonNull(id, "session_id is required")),
-                response.user_id(), response.metadata(), instant(response.created_at()),
+                response.user_id(), metadata(response.metadata()), instant(response.created_at()),
                 instant(response.updated_at()), response.title(), null, response.message_count());
     }
+
+    private Message message(WireMessage message) {
+        return new Message(message.id(), message.role(), message.content(), metadata(message.metadata()));
+    }
+
+    private List<Message> messages(WireMessage[] messages) {
+        return messages(Arrays.asList(messages));
+    }
+
+    private List<Message> messages(List<WireMessage> messages) {
+        return messages == null ? null : messages.stream().map(this::message).toList();
+    }
+
+    /**
+     * Reads a value that is not a string as its JSON text: the client's metadata is
+     * string-only, as NAMS stores it, but the TCK reference bridge adds a search's
+     * similarity as a number.
+     */
+    private Map<String, String> metadata(Map<String, Object> metadata) {
+        if (metadata == null) return null;
+        var strings = new LinkedHashMap<String, String>();
+        metadata.forEach((key, value) -> strings.put(key, value instanceof String text ? text : bridge.text(value)));
+        return strings;
+    }
+
+    private record WireMessage(UUID id, MessageRole role, String content, Map<String, Object> metadata,
+            Double score) {}
 
     private record AddMessage(UUID session_id, MessageRole role, String content, Map<String, String> metadata) {}
 
     private record GetConversation(UUID session_id, Integer limit) {}
 
-    private record ConversationResponse(String id, String session_id, List<Message> messages, String title,
-            String created_at, String updated_at, String user_id, Map<String, String> metadata, Long message_count) {}
+    private record ConversationResponse(String id, String session_id, List<WireMessage> messages, String title,
+            String created_at, String updated_at, String user_id, Map<String, Object> metadata, Long message_count) {}
 
     private record ListSessions(int limit) {}
 
@@ -178,7 +209,7 @@ final class BridgeShortTermMemory implements ShortTermMemory {
     private record GetObservations(UUID conversation_id, Integer limit) {}
 
     private record ContextResponse(List<Reflection> reflections, List<Observation> observations,
-            List<Message> recent_messages) {}
+            List<WireMessage> recent_messages) {}
 
     private record SearchMessages(String query, UUID session_id, int limit, Double threshold) {}
 

@@ -4,6 +4,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
@@ -13,7 +14,6 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.conversation.SessionInfo;
-import com.neo4jlabs.nams.exception.ResponseDecodingException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -27,7 +27,6 @@ import java.util.UUID;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Short-term memory over the bridge: one Bridge Method per operation, with its snake_case body. */
 @WireMockTest
@@ -273,13 +272,32 @@ class BridgeShortTermMemoryTest {
     }
 
     @Test
-    void aMetadataValueThatIsNotAStringFailsTheRead(WireMockRuntimeInfo server) {
+    void aMessageMetadataValueThatIsNotAStringIsReadAsItsJsonText(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/search_messages")).willReturn(okJson("""
-                [{"id":"%s","role":"user","content":"I love Python","metadata":{"similarity":0.899}}]
+                [{"id":"%s","role":"user","content":"I love Python",
+                  "metadata":{"source":"tck","similarity":0.899,"active":true,"nested":{"a":1}}}]
                 """.formatted(FIRST))));
 
-        assertThatThrownBy(() -> await(bridge(server).shortTerm().searchMessages("Python")))
-                .isInstanceOf(ResponseDecodingException.class);
+        assertThat(await(bridge(server).shortTerm().searchMessages("Python"))).singleElement()
+                .extracting(Message::metadata).isEqualTo(Map.of(
+                        "source", "tck", "similarity", "0.899", "active", "true", "nested", "{\"a\":1}"));
+    }
+
+    @Test
+    void aConversationMetadataValueThatIsNotAStringIsReadAsItsJsonText(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/list_conversations")).willReturn(okJson("""
+                [{"session_id":"%s","metadata":{"source":"tck","count":42},
+                  "messages":[{"id":"%s","role":"user","content":"hi","metadata":{"num":99}}]}]
+                """.formatted(SESSION, FIRST))));
+        stubFor(post(urlEqualTo("/get_conversation")).willReturn(okJson("""
+                {"messages":[{"id":"%s","role":"user","content":"hi","metadata":{"num":99}}]}
+                """.formatted(FIRST))));
+
+        assertThat(await(bridge(server).shortTerm().listConversations(new ListConversations(25))))
+                .singleElement().extracting(Conversation::metadata)
+                .isEqualTo(Map.of("source", "tck", "count", "42"));
+        assertThat(await(bridge(server).shortTerm().getConversation(SESSION)).messages()).singleElement()
+                .extracting(Message::metadata).isEqualTo(Map.of("num", "99"));
     }
 
     static MemoryClient bridge(WireMockRuntimeInfo server) {

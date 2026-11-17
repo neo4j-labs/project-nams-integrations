@@ -41,7 +41,7 @@ Every Bridge Method of the TCK protocol goes through the Java client: the short-
 
 ## Client Gaps
 
-Message or conversation metadata with a value that is not a string answers HTTP 501 and names the Client Gap, because the client's metadata is string-only. The client also fails to read such a value from the reference bridge, which adds a search's similarity to each result's metadata as a number, so `search_messages` answers HTTP 500. The TCK reports every HTTP error over the bridge as a failed scenario, so the Bronze scenarios that write typed metadata or search messages fail.
+Message or conversation metadata with a value that is not a string answers HTTP 501 and names the Client Gap, because the client's metadata is string-only, as NAMS stores it. The TCK reports every HTTP error over the bridge as a failed scenario, so the two Bronze scenarios that write typed metadata fail, and the TCK Tests workflow deselects them. The client reads a value that is not a string as its JSON text, such as the similarity that the reference bridge adds to each search result's metadata as a number.
 
 `add_relationship` passes its `properties` and `merge_duplicate_entities` its `canonical_name` through the client. A relationship's answer carries no properties, because the client's relationships have none. `delete_conversation` reaches the reference bridge as `clear_session`.
 

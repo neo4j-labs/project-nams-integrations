@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Neo4j.Nams.Transport;
@@ -6,7 +7,8 @@ namespace Neo4j.Nams.Transport;
 /// Pairs of an SDK name and a NAMS name. A request sends each SDK param under
 /// its NAMS name, and a result reads each NAMS field into its SDK name, the
 /// JSON name of the SDK model. A <see cref="Nest"/> value maps an object, or
-/// each object of a list, by its own fields.
+/// each object of a list, by its own fields. A <see cref="JsonText"/> value
+/// sends a param as its JSON text.
 /// </summary>
 internal sealed class FieldMap : Dictionary<string, object>
 {
@@ -21,6 +23,12 @@ internal sealed class FieldMap : Dictionary<string, object>
 }
 
 internal sealed record Nest(string Name, FieldMap Fields);
+
+/// <summary>
+/// A NAMS field that holds JSON as a string. A string param is sent as it is,
+/// and any other value as its JSON text.
+/// </summary>
+internal sealed record JsonText(string Name);
 
 /// <summary>
 /// The REST route of each bridge method: how its params become the NAMS
@@ -43,8 +51,17 @@ internal static class RestRoutes
     internal static readonly Route Noop = new("NOOP", "");
     internal static readonly Route Unsupported = new("UNSUPPORTED", "");
 
-    private static (string Name, FieldMap? Nested) Entry(object to) =>
-        to is Nest nest ? (nest.Name, nest.Fields) : ((string)to, null);
+    private static readonly JsonSerializerOptions JsonTextOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private static (string Name, FieldMap? Nested) Entry(object to) => to switch
+    {
+        Nest nest => (nest.Name, nest.Fields),
+        JsonText text => (text.Name, null),
+        _ => ((string)to, null),
+    };
 
     private static object? EachObject(object? value, Func<IReadOnlyDictionary<string, object?>, object?> mapOne) =>
         value switch
@@ -62,6 +79,8 @@ internal static class RestRoutes
         {
             if (!parameters.TryGetValue(sdk, out var value) || value == null) continue;
             var (name, nested) = Entry(to);
+            if (to is JsonText)
+                value = value as string ?? JsonSerializer.Serialize(value, JsonTextOptions);
             body[name] = nested == null ? value : EachObject(value, item => Send(item, nested));
         }
         return body;
@@ -117,7 +136,6 @@ internal static class RestRoutes
 
     // ---- Results ------------------------------------------------------------
 
-    // NAMS names the message time createdAt.
     private static readonly FieldMap Message = new()
     {
         ["id"] = "id",
@@ -125,7 +143,7 @@ internal static class RestRoutes
         ["role"] = "role",
         ["content"] = "content",
         ["metadata"] = "metadata",
-        ["timestamp"] = "timestamp",
+        ["timestamp"] = "createdAt",
     };
 
     private static readonly FieldMap Conversation = new()
@@ -147,14 +165,13 @@ internal static class RestRoutes
         ["updated_at"] = "updatedAt",
     };
 
-    // NAMS sends no window; it names the source messages in sourceMsgIds.
+    // NAMS sends no window; it names the source messages instead.
     private static readonly FieldMap Observation = new()
     {
         ["id"] = "id",
         ["conversation_id"] = "conversationId",
         ["content"] = "content",
-        ["window_start"] = "windowStart",
-        ["window_end"] = "windowEnd",
+        ["source_msg_ids"] = "sourceMsgIds",
         ["created_at"] = "createdAt",
     };
 
@@ -163,14 +180,16 @@ internal static class RestRoutes
         ["id"] = "id",
         ["conversation_id"] = "conversationId",
         ["content"] = "content",
+        ["source_obs_ids"] = "sourceObsIds",
+        ["superseded_by_id"] = "supersededById",
         ["created_at"] = "createdAt",
     };
 
-    // NAMS names the relationship type relationshipType.
     private static readonly FieldMap RelationshipRef = new()
     {
         ["id"] = "id",
-        ["type"] = "type",
+        ["type"] = "relationshipType",
+        ["direction"] = "direction",
         ["target_id"] = "targetId",
         ["target_name"] = "targetName",
     };
@@ -188,23 +207,21 @@ internal static class RestRoutes
         ["relationships"] = new Nest("relationships", RelationshipRef),
     };
 
-    // NAMS names the mention time createdAt.
     private static readonly FieldMap Mention = new()
     {
         ["conversation_id"] = "conversationId",
         ["message_id"] = "messageId",
         ["content"] = "content",
-        ["timestamp"] = "timestamp",
+        ["timestamp"] = "createdAt",
     };
 
     private static readonly FieldMap NamedEntity = new() { ["id"] = "id", ["name"] = "name", ["type"] = "type" };
 
-    // NAMS names the endpoints sourceId and targetId.
     private static readonly FieldMap GraphEdge = new()
     {
         ["id"] = "id",
-        ["source"] = "source",
-        ["target"] = "target",
+        ["source"] = "sourceId",
+        ["target"] = "targetId",
         ["type"] = "type",
     };
 
@@ -231,12 +248,30 @@ internal static class RestRoutes
     {
         ["id"] = "id",
         ["label"] = "label",
+        ["category"] = "category",
         ["scopes"] = "scopes",
         ["workspace_id"] = "workspaceId",
         ["created_at"] = "createdAt",
         ["expires_at"] = "expiresAt",
+        ["revoked_at"] = "revokedAt",
         ["key"] = "key",
     };
+
+    /// <summary>Reads a NAMS API key, whose scopes NAMS sends as one comma-separated string.</summary>
+    private static object? ApiKeyResult(object? raw, IReadOnlyDictionary<string, object?> _)
+    {
+        if (raw is not IReadOnlyDictionary<string, object?> m) return raw;
+        var key = Read(m, ApiKey);
+        if (key.TryGetValue("scopes", out var scopes) && scopes is string list)
+            key["scopes"] = list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Cast<object?>().ToList();
+        return key;
+    }
+
+    private static object? ApiKeyList(object? raw, IReadOnlyDictionary<string, object?> parameters) =>
+        raw is IReadOnlyDictionary<string, object?> m && m.TryGetValue("keys", out var items) && items is List<object?> list
+            ? list.Select(item => ApiKeyResult(item, parameters)).ToList()
+            : new List<object?>();
 
     /// <summary>
     /// Whether NAMS may have cut a list off: it returns at most <c>limit</c>
@@ -288,6 +323,24 @@ internal static class RestRoutes
         };
     }
 
+    /// <summary>
+    /// Reads the search results and keeps those scored at or above the threshold param. NAMS takes no
+    /// threshold, and a result without a score, such as a text match, is kept.
+    /// </summary>
+    private static object? MessagesAtOrAboveThreshold(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        if (p.GetValueOrDefault("threshold") is double threshold
+            && raw is IReadOnlyDictionary<string, object?> m
+            && m.TryGetValue("messages", out var items) && items is List<object?> list)
+            raw = new Dictionary<string, object?> { ["messages"] = list.Where(item => !ScoredBelow(item, threshold)).ToList() };
+        return ListOf("messages", Message)(raw, p);
+    }
+
+    private static bool ScoredBelow(object? message, double threshold) =>
+        message is IReadOnlyDictionary<string, object?> m
+        && m.GetValueOrDefault("score") is long or double
+        && Convert.ToDouble(m["score"]) < threshold;
+
     internal static readonly Dictionary<string, Route> Routes = new()
     {
         ["setup"] = Noop,
@@ -309,18 +362,17 @@ internal static class RestRoutes
             Result: ListOf("conversations", Session)),
         ["search_messages"] = new("POST", "/conversations/{id}/search",
             PathParams: new() { ["session_id"] = "id" },
-            // NAMS declares no threshold.
-            Body: new() { ["query"] = "query", ["limit"] = "limit", ["threshold"] = "threshold" },
-            Result: ListOf("messages", Message)),
+            Body: new() { ["query"] = "query", ["limit"] = "limit" },
+            Result: MessagesAtOrAboveThreshold),
         ["clear_session"] = new("DELETE", "/conversations/{id}",
             PathParams: new() { ["session_id"] = "id" }),
         ["delete_message"] = Unsupported,
 
         // Long-term
         ["add_entity"] = new("POST", "/entities",
-            // NAMS declares no entityType.
-            Body: new() { ["name"] = "name", ["entity_type"] = "entityType", ["type"] = "type", ["description"] = "description" },
-            Result: ReadObject(Entity)),
+            Body: new() { ["name"] = "name", ["type"] = "type", ["description"] = "description" },
+            // A merged answer is id, resolution, merged_into and confidence.
+            Result: ReadObject(new(Entity, new() { ["outcome"] = "resolution", ["merged_into"] = "merged_into" }))),
         ["search_entities"] = new("POST", "/entities/search",
             Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type" },
             Result: ListOf("entities", Entity)),
@@ -336,13 +388,12 @@ internal static class RestRoutes
         ["start_trace"] = Unsupported,
         ["add_step"] = Unsupported,
         ["record_tool_call"] = new("POST", "/reasoning/tool-calls",
-            // NAMS declares no arguments or result; it requires input.
             Body: new()
             {
                 ["step_id"] = "stepId",
                 ["tool_name"] = "toolName",
-                ["arguments"] = "arguments",
-                ["result"] = "result",
+                ["arguments"] = new JsonText("input"),
+                ["result"] = new JsonText("output"),
                 ["status"] = "status",
                 ["duration_ms"] = "durationMs",
                 ["error"] = "error",
@@ -455,26 +506,30 @@ internal static class RestRoutes
             })),
 
         // Auth
-        ["list_api_keys"] = new("GET", "/auth/api-keys",
-            Query: new() { ["workspace_id"] = "workspace_id" },
-            Result: ListOf("keys", ApiKey)),
+        ["list_api_keys"] = new("GET", "/auth/api-keys", Result: ApiKeyList),
         ["create_api_key"] = new("POST", "/auth/api-keys",
-            Body: new() { ["label"] = "label", ["scopes"] = "scopes", ["workspace_id"] = "workspaceId" },
-            Result: ReadObject(ApiKey)),
+            Body: new()
+            {
+                ["label"] = "label",
+                ["category"] = "category",
+                ["workspace_id"] = "workspaceId",
+                ["allow_provision"] = "allowProvision",
+            },
+            Result: ApiKeyResult),
         ["revoke_api_key"] = new("DELETE", "/auth/api-keys/{id}",
             PathParams: new() { ["key_id"] = "id" }),
+        ["rotate_api_key"] = new("POST", "/auth/api-keys/{id}/rotate",
+            PathParams: new() { ["key_id"] = "id" },
+            Result: ApiKeyResult),
         ["reveal_api_key"] = new("GET", "/auth/api-keys/{id}/reveal",
             PathParams: new() { ["key_id"] = "id" },
-            Query: new() { ["workspace_id"] = "workspace_id" },
-            Result: ReadObject(ApiKey)),
+            Result: ApiKeyResult),
         ["refresh_access_token"] = new("POST", "/auth/refresh",
-            // NAMS reads refresh_token and answers with token.
-            Body: new() { ["refresh_token"] = "refreshToken" },
+            Body: new() { ["refresh_token"] = "refresh_token" },
             Result: ReadObject(new()
             {
-                ["access_token"] = "accessToken",
+                ["access_token"] = "token",
                 ["refresh_token"] = "refresh_token",
-                ["expires_in"] = "expiresIn",
             })),
     };
 }

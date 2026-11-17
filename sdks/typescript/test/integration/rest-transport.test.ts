@@ -472,7 +472,7 @@ describe("RestTransport — message search and metadata", () => {
   });
 
   it("sends and reads message metadata keys as written", async () => {
-    const metadata = { namsKind: "tool-call", source_app: "web", nested: { innerKey: 1 } };
+    const metadata = { namsKind: "tool-call", source_app: "web" };
     let observedBody: { metadata?: unknown } = {};
     server.use(
       http.post(`${ENDPOINT}/conversations/c1/messages`, async ({ request }) => {
@@ -530,9 +530,8 @@ describe("RestTransport — merged entity creation", () => {
     expect(entity.relationships?.[0]).toMatchObject({ type: "KNOWS", direction: "in", targetType: "person" });
     expect(entity.relationships?.[0]?.targetName).toBeUndefined();
     expect(entity.relationships?.[0]?.properties).toBeUndefined();
-    expect(entity.metadata).toEqual({
-      nams_resolution: { resolution: "merged", merged_into: entityId, merge_confidence: 0.93, fallback: false },
-    });
+    expect(entity.resolution).toEqual({ outcome: "merged", mergedInto: entityId, confidence: 0.93 });
+    expect(entity.metadata).toBeUndefined();
     expect(calls.created).toHaveBeenCalledTimes(1);
     expect(calls.fetched).toHaveBeenCalledTimes(1);
   });
@@ -542,12 +541,10 @@ describe("RestTransport — merged entity creation", () => {
     const client = newClient();
     const entity = await client.longTerm.addEntity("Alice Smith", "PERSON");
     await client.close();
-    expect(entity).toMatchObject({ id: entityId, name: "Alice Smith", type: "person" });
+    expect(entity).toMatchObject({ id: entityId, name: "Alice Smith", type: "PERSON" });
     expect(entity.confidence).toBeUndefined();
     expect(Number.isFinite(Date.parse(entity.createdAt))).toBe(true);
-    expect(entity.metadata?.nams_resolution).toEqual({
-      resolution: "merged", merged_into: entityId, merge_confidence: 0.93, fallback: true,
-    });
+    expect(entity.resolution).toEqual({ outcome: "merged", mergedInto: entityId, confidence: 0.93 });
     expect(calls.created).toHaveBeenCalledTimes(1);
     expect(calls.fetched).toHaveBeenCalledTimes(1);
   });
@@ -564,7 +561,7 @@ describe("RestTransport — merged entity creation", () => {
     const entity = await client.longTerm.addEntity("Alice Smith", "person");
     await client.close();
     expect(entity).toMatchObject({ id: entityId, name: "Alice Smith", type: "person" });
-    expect(entity.metadata?.nams_resolution).toHaveProperty("fallback", true);
+    expect(entity.resolution).toEqual({ outcome: "merged", mergedInto: entityId, confidence: 0.93 });
   });
 
   it.each([401, 403, 429, 500, 503])("propagates HTTP %s from the canonical read with requestId", async (status) => {

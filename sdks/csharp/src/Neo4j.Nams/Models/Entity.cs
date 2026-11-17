@@ -11,6 +11,14 @@ public class EntityRelationshipRef
     [JsonPropertyName("type")]
     public string Type { get; set; } = "";
 
+    /// <summary>
+    /// "out" for (entity)-[Type]->(target) and "in" for (target)-[Type]->(entity);
+    /// the Target properties always name the other entity.
+    /// </summary>
+    [JsonPropertyName("direction")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Direction { get; set; }
+
     [JsonPropertyName("target_id")]
     public string TargetId { get; set; } = "";
 
@@ -69,6 +77,28 @@ public class Entity
     [JsonPropertyName("relationships")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<EntityRelationshipRef>? Relationships { get; set; }
+
+    /// <summary>Set by <c>AddEntityAsync</c> when NAMS merged the entity it sent onto an existing one.</summary>
+    [JsonPropertyName("resolution")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EntityResolution? Resolution { get; set; }
+}
+
+/// <summary>How NAMS resolved the name that <c>AddEntityAsync</c> sent.</summary>
+public class EntityResolution
+{
+    /// <summary>NAMS's resolution, <c>merged</c>.</summary>
+    [JsonPropertyName("outcome")]
+    public string Outcome { get; set; } = "";
+
+    /// <summary>The id of the existing entity.</summary>
+    [JsonPropertyName("merged_into")]
+    public string MergedInto { get; set; } = "";
+
+    /// <summary>The confidence of the match, when NAMS sends one.</summary>
+    [JsonPropertyName("confidence")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Confidence { get; set; }
 }
 
 /// <summary>A user preference.</summary>

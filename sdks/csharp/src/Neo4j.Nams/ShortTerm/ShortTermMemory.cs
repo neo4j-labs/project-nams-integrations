@@ -15,7 +15,7 @@ public class ShortTermMemory
 
     public async Task<Message> AddMessageAsync(
         string sessionId, MessageRole role, string content,
-        Dictionary<string, object?>? metadata = null,
+        Dictionary<string, string>? metadata = null,
         CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<Message>("add_message", new()
@@ -87,7 +87,7 @@ public class ShortTermMemory
 
     /// <summary>Create a new conversation (hosted service).</summary>
     public async Task<Conversation> CreateConversationAsync(
-        string userId, Dictionary<string, object?>? metadata = null, CancellationToken ct = default)
+        string userId, Dictionary<string, string>? metadata = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<Conversation>("create_conversation", new()
         {
@@ -200,5 +200,12 @@ internal static class EnumExtensions
         ToolCallStatus.Timeout => "timeout",
         ToolCallStatus.Cancelled => "cancelled",
         _ => throw new ArgumentOutOfRangeException(nameof(status))
+    };
+
+    public static string ToWireString(this ApiKeyCategory category) => category switch
+    {
+        ApiKeyCategory.Workspace => "workspace",
+        ApiKeyCategory.Admin => "admin",
+        _ => throw new ArgumentOutOfRangeException(nameof(category))
     };
 }

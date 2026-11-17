@@ -61,7 +61,7 @@ const cases: Record<string, Case> = {
     },
   },
   "shortTerm.searchMessages": {
-    call: (c) => c.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5 }),
+    call: (c) => c.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5, threshold: 0.5 }),
     maps: (messages) => expect(messages[0]).toMatchObject({ id: MSG1, score: 0.92, metadata: RETURNED_METADATA }),
   },
   "shortTerm.createConversation": {
@@ -94,7 +94,6 @@ const cases: Record<string, Case> = {
       expect(ctx.observations[0]).toMatchObject({ id: OBS, sourceMsgIds: [MSG1, MSG2] });
       expect(ctx.recentMessages[0]).toMatchObject({ id: MSG2, role: "assistant" });
     },
-    gap: "B7",
   },
   "shortTerm.bulkAddMessages": {
     call: (c) =>
@@ -112,18 +111,19 @@ const cases: Record<string, Case> = {
     call: (c) => c.shortTerm.getObservations(CONV, { limit: 10 }),
     maps: (list) =>
       expect(list[0]).toMatchObject({ id: OBS, conversationId: CONV, content: "Alice is planning a trip to Zermatt.", sourceMsgIds: [MSG1, MSG2] }),
-    gap: "B7",
   },
   "shortTerm.getReflections": {
     call: (c) => c.shortTerm.getReflections(CONV),
     maps: (list) => expect(list[0]).toMatchObject({ id: REFL, conversationId: CONV, sourceObsIds: [OBS], supersededById: REFL0 }),
-    gap: "B7",
   },
 
   // Long-term memory
   "longTerm.addEntity": {
     call: (c) => c.longTerm.addEntity("Alice", "PERSON", { description: "A traveller", userId: "alice" }),
-    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" }),
+    maps: (e) => {
+      expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" });
+      expect(e.resolution).toBeUndefined();
+    },
   },
   "longTerm.searchEntities": {
     call: (c) => c.longTerm.searchEntities("Alice", { limit: 5, userId: "alice" }),
@@ -165,7 +165,6 @@ const cases: Record<string, Case> = {
       expect(h.entityId).toBe(ENT1);
       expect(h.mentions[0]).toMatchObject({ conversationId: CONV, messageId: MSG1, timestamp: T1 });
     },
-    gap: "B7",
   },
   "longTerm.mergeEntities": {
     call: (c) => c.longTerm.mergeEntities(ENT2, ENT1),
@@ -177,7 +176,6 @@ const cases: Record<string, Case> = {
       expect(g.nodes[0]).toMatchObject({ id: ENT1, name: "Alice" });
       expect(g.edges[0]).toMatchObject({ id: REL, source: ENT1, target: ENT2, type: "VISITED" });
     },
-    gap: "B7",
   },
   "longTerm.addRelationship": {
     call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA }),
@@ -200,9 +198,8 @@ const cases: Record<string, Case> = {
   },
   "reasoning.recordToolCall": {
     call: (c) => c.reasoning.recordToolCall(STEP, "search_hotels", { city: "Zermatt" }, { result: '{"count":3}', durationMs: 120 }),
-    sent: (body) => expect(body.input).toBe('{"city":"Zermatt"}'),
+    sent: (body) => expect(body).toMatchObject({ input: '{"city":"Zermatt"}', output: '{"count":3}' }),
     maps: (t) => expect(t).toMatchObject({ id: TOOL, toolName: "search_hotels", status: "success" }),
-    gap: "B1",
   },
   "reasoning.listSteps": {
     call: (c) => c.reasoning.listSteps(CONV),
@@ -253,30 +250,38 @@ const cases: Record<string, Case> = {
 
   // Auth
   "auth.listApiKeys": {
-    call: (c) => c.auth.listApiKeys(WS),
-    maps: (keys) => expect(keys[0]).toMatchObject({ id: KEY, label: "ci", workspaceId: WS, scopes: ["memory:read", "memory:write"] }),
-    gap: "B6",
+    call: (c) => c.auth.listApiKeys(),
+    maps: (keys) =>
+      expect(keys[0]).toMatchObject({
+        id: KEY,
+        label: "ci",
+        workspaceId: WS,
+        scopes: ["memory:read", "memory:write"],
+        createdAt: T1,
+        expiresAt: "2026-11-24T09:15:30Z",
+      }),
   },
   "auth.createApiKey": {
-    call: (c) => c.auth.createApiKey({ label: "ci", workspaceId: WS }),
-    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-created", label: "ci", workspaceId: WS }),
+    call: (c) => c.auth.createApiKey({ label: "ci", category: "workspace", workspaceId: WS, allowProvision: true }),
+    sent: (body) => expect(body).toEqual({ label: "ci", category: "workspace", workspaceId: WS, allowProvision: true }),
+    maps: (k) =>
+      expect(k).toMatchObject({ id: KEY, key: "nams_contract-created", label: "ci", category: "workspace", workspaceId: WS }),
   },
   "auth.revokeApiKey": {
     call: (c) => c.auth.revokeApiKey(KEY),
   },
   "auth.rotateApiKey": {
     call: (c) => c.auth.rotateApiKey(KEY),
-    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-rotated" }),
+    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-rotated", label: "ci" }),
   },
   "auth.revealApiKey": {
-    call: (c) => c.auth.revealApiKey(KEY, WS),
+    call: (c) => c.auth.revealApiKey(KEY),
     maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-revealed" }),
-    gap: "B6",
   },
   "auth.refreshAccessToken": {
     call: (c) => c.auth.refreshAccessToken("contract-refresh"),
-    maps: (t) => expect(t).toMatchObject({ accessToken: "contract-access-token", refreshToken: "contract-refresh-token" }),
-    gap: "B5",
+    maps: (t) => expect(t).toEqual({ accessToken: "contract-access-token", refreshToken: "contract-refresh-token" }),
+    sent: (body) => expect(body).toEqual({ refresh_token: "contract-refresh" }),
   },
 
   // Ontologies

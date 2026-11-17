@@ -15,10 +15,12 @@ test failure.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import time
 import uuid
 
+import httpx
 import pytest
 
 from neo4j_nams import (
@@ -27,9 +29,11 @@ from neo4j_nams import (
 )
 from neo4j_nams.errors import (
     AuthenticationError,
+    ForbiddenError,
     NotFoundError,
     TransportError,
 )
+from neo4j_nams.integrations.langgraph import MemoryCheckpointSaver
 
 from tests.e2e._settings import read_e2e_settings
 from tests.e2e._tck_provenance import (
@@ -185,6 +189,21 @@ async def entity_factory(client: MemoryClient, _test_name: str):
             pass
 
 
+async def _add_relationship(source_id: str, target_id: str, relationship_type: str) -> None:
+    """Link two entities over HTTP: the Python SDK does not map POST /v1/relationships."""
+    async with httpx.AsyncClient() as http:
+        response = await http.post(
+            f"{SETTINGS.endpoint.rstrip('/')}/relationships",
+            headers={"Authorization": f"Bearer {SETTINGS.api_key}"},
+            json={
+                "sourceId": source_id,
+                "targetId": target_id,
+                "relationshipType": relationship_type,
+            },
+        )
+    response.raise_for_status()
+
+
 async def _wait_until(predicate, *, timeout: float = 8.0, interval: float = 0.5):
     """Poll until predicate() returns truthy or timeout. Returns last value."""
     deadline = time.monotonic() + timeout
@@ -330,6 +349,15 @@ class TestMessageBasics:
         results = await client.short_term.search_messages("Nobel", session_id=conv.id, limit=5)
         assert isinstance(results, list)
 
+    async def test_search_messages_takes_a_threshold(self, client: MemoryClient, conv):
+        await client.short_term.add_message(
+            conv.id, "user", "Marie Curie won the Nobel Prize in Physics in 1903."
+        )
+        results = await client.short_term.search_messages(
+            "Nobel", session_id=conv.id, threshold=0.5
+        )
+        assert isinstance(results, list)
+
 
 class TestMessageRoles:
     @pytest.mark.parametrize("role", ["user", "assistant", "system"])
@@ -357,10 +385,9 @@ class TestMessageContentFidelity:
 
     async def test_metadata_round_trips(self, client: MemoryClient, conv):
         meta = {"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
-        msg = await client.short_term.add_message(conv.id, "user", "with-meta", metadata=meta)
-        # Some hosted setups echo metadata back, others store but don't echo.
-        # We only require no error + same content.
-        assert msg.content == "with-meta"
+        await client.short_term.add_message(conv.id, "user", "with-meta", metadata=meta)
+        read = await client.short_term.get_conversation(conv.id)
+        assert read.messages[0].metadata == meta
 
 
 # ===========================================================================
@@ -435,6 +462,16 @@ class TestEntityCRUD:
         # the original payload is preserved at the end of the string.
         assert e.description and e.description.endswith("test person")
         assert "tck:python" in (e.description or "")
+
+    async def test_add_entity_reports_a_merge(self, entity_factory):
+        first = await entity_factory(name=f"TCK Merge {uuid.uuid4().hex[:6]}")
+
+        again = await entity_factory(name=first.name)
+
+        assert first.resolution is None
+        assert again.resolution is not None, "a second entity of the same name and type is merged"
+        assert (again.resolution.outcome, again.resolution.merged_into) == ("merged", first.id)
+        assert (again.id, again.name) == (first.id, first.name)
 
     async def test_list_entities_returns_array(self, client: MemoryClient):
         ents = await client.long_term.list_entities(limit=5)
@@ -549,6 +586,25 @@ class TestEntityGraph:
             assert graph.nodes[0].id
             assert isinstance(graph.nodes[0].name, str)
 
+    async def test_a_relationship_reads_back_with_its_direction_and_endpoints(
+        self, client: MemoryClient, entity_factory
+    ):
+        alice = await entity_factory(
+            name=f"TCK Alice {uuid.uuid4().hex[:6]}", entity_type="person"
+        )
+        acme = await entity_factory(
+            name=f"TCK Acme {uuid.uuid4().hex[:6]}", entity_type="organization"
+        )
+        await _add_relationship(alice.id, acme.id, "WORKS_AT")
+
+        full = await client.long_term.get_entity(alice.id)
+        graph = await client.long_term.get_entity_graph()
+
+        rels = [r for r in full.relationships or [] if r.target_id == acme.id]
+        assert [r.direction for r in rels] == ["out"]
+        assert rels[0].type
+        assert any(e.source == alice.id and e.target == acme.id for e in graph.edges)
+
     async def test_get_graph_reports_a_graph_cut_off_at_its_limit(
         self, client: MemoryClient, entity_factory
     ):
@@ -606,6 +662,24 @@ class TestReasoningSteps:
         ids = {s.id for s in steps}
         assert s1.id in ids
         assert s2.id in ids
+
+    async def test_record_tool_call_is_listed_on_its_step(
+        self, client: MemoryClient, conv
+    ):
+        step = await client.reasoning.record_step(
+            conversation_id=conv.id, reasoning="r", action_taken="search_hotels"
+        )
+        call = await client.reasoning.record_tool_call(
+            step.id,
+            "search_hotels",
+            {"city": "Zermatt"},
+            result={"count": 3},
+            duration_ms=120,
+        )
+        assert call.id
+        assert (call.tool_name, call.status) == ("search_hotels", "success")
+        explanation = await client.reasoning.explain_step(step.id)
+        assert call.id in {t.id for t in explanation.tool_calls}
 
 
 class TestReasoningExplain:
@@ -675,22 +749,21 @@ class TestCypherConsole:
 
 
 # ===========================================================================
-# 9. Auth API (skipped on 403)
+# 9. Auth API
 # ===========================================================================
 
 
 class TestAuthApiKeys:
-    async def test_list_api_keys(self, client: MemoryClient, conv):
-        # We need the workspace_id of *this* api key to list keys.
-        meta = await client.short_term.get_conversation_metadata(conv.id)
-        ws = meta.workspace_id
-        if not ws:
-            pytest.skip("workspace_id not exposed by service")
-        try:
-            keys = await client.auth.list_api_keys(ws)
-        except AuthenticationError as e:
-            pytest.skip(f"API key lacks auth scope: {e}")
-        assert isinstance(keys, list)
+    async def test_the_key_methods_refuse_a_workspace_key(self, client: MemoryClient):
+        with pytest.raises(ForbiddenError):
+            await client.auth.list_api_keys()
+        with pytest.raises(ForbiddenError):
+            await client.auth.rotate_api_key(str(uuid.uuid4()))
+
+    async def test_refresh_access_token_refuses_an_unknown_token(self, client: MemoryClient):
+        with pytest.raises(AuthenticationError) as refused:
+            await client.auth.refresh_access_token("nams_obviously_not_a_refresh_token")
+        assert refused.value.status_code == 401
 
 
 # ===========================================================================
@@ -754,6 +827,23 @@ class TestAgentWorkflow:
         ctx = await client.short_term.get_context(conv.id)
         contents = " ".join(m.content for m in ctx.recent_messages)
         assert "Tokyo" in contents or "Tsukiji" in contents
+
+
+class TestLangGraphSaver:
+    async def test_aput_then_aget_returns_the_checkpoint(self, client: MemoryClient):
+        thread_id = _user_id("langgraph")
+        saver = MemoryCheckpointSaver(client)
+        config = {"configurable": {"thread_id": thread_id}}
+        try:
+            await saver.aput(config, {"id": "cp1"}, {"source": "loop", "step": 1, "writes": {}})
+            await saver.aput(config, {"id": "cp2"}, {"source": "loop", "step": 2, "writes": {}})
+
+            assert await saver.aget(config) == {"id": "cp2"}
+        finally:
+            for c in await client.short_term.list_conversations(limit=100):
+                if c.user_id == thread_id:
+                    with contextlib.suppress(Exception):
+                        await client.short_term.delete_conversation(c.id)
 
 
 # ===========================================================================

@@ -1,9 +1,12 @@
 package nams
 
 import (
+	"bytes"
+	"encoding/json"
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 )
 
 // The REST route of each bridge method: how its params become the NAMS
@@ -17,7 +20,8 @@ import (
 // fieldMap pairs an SDK name with a NAMS name. A request sends each SDK param
 // under its NAMS name, and a result reads each NAMS field into its SDK name,
 // the json name of the SDK type. A nest value maps an object, or each object
-// of a list, by its own fieldMap.
+// of a list, by its own fieldMap. A jsonText value sends a param as its JSON
+// text.
 type fieldMap map[string]any
 
 type nest struct {
@@ -25,15 +29,35 @@ type nest struct {
 	fields fieldMap
 }
 
+// jsonText names a NAMS field that holds JSON as a string. A string param is
+// sent as it is, and any other value as its JSON text.
+type jsonText string
+
 // entry returns the NAMS name of an SDK field, and the fieldMap of its
 // objects when it nests.
 func (fm fieldMap) entry(sdk string) (string, fieldMap) {
-	if n, ok := fm[sdk].(nest); ok {
-		return n.name, n.fields
+	switch to := fm[sdk].(type) {
+	case nest:
+		return to.name, to.fields
+	case jsonText:
+		return string(to), nil
 	}
-	// A fieldMap holds only names and nests.
+	// A fieldMap holds only names, nests and jsonText names.
 	name, _ := fm[sdk].(string)
 	return name, nil
+}
+
+// encodedJSON marshals as the JSON text of its value, as a JSON string.
+type encodedJSON struct{ value any }
+
+func (e encodedJSON) MarshalJSON() ([]byte, error) {
+	var text bytes.Buffer
+	enc := json.NewEncoder(&text)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(e.value); err != nil {
+		return nil, err
+	}
+	return json.Marshal(string(bytes.TrimSuffix(text.Bytes(), []byte("\n"))))
 }
 
 func eachObject(value any, mapOne func(map[string]any) map[string]any) any {
@@ -66,6 +90,11 @@ func send(params map[string]any, fields fieldMap) map[string]any {
 		name, nested := fields.entry(sdk)
 		if nested != nil {
 			v = eachObject(v, func(m map[string]any) map[string]any { return send(m, nested) })
+		}
+		if _, ok := fields[sdk].(jsonText); ok {
+			if _, isString := v.(string); !isString {
+				v = encodedJSON{v}
+			}
 		}
 		out[name] = v
 	}
@@ -141,14 +170,13 @@ var (
 
 // Results.
 var (
-	// NAMS names the message time createdAt.
 	messageFields = fieldMap{
 		"id":              "id",
 		"conversation_id": "conversationId",
 		"role":            "role",
 		"content":         "content",
 		"metadata":        "metadata",
-		"timestamp":       "timestamp",
+		"timestamp":       "createdAt",
 	}
 	conversationFields = fieldMap{
 		"id":           "id",
@@ -165,25 +193,26 @@ var (
 		"created_at":    "createdAt",
 		"updated_at":    "updatedAt",
 	}
-	// NAMS sends no window; it names the source messages in sourceMsgIds.
+	// NAMS sends no window; it names the source messages instead.
 	observationFields = fieldMap{
 		"id":              "id",
 		"conversation_id": "conversationId",
 		"content":         "content",
-		"window_start":    "windowStart",
-		"window_end":      "windowEnd",
+		"source_msg_ids":  "sourceMsgIds",
 		"created_at":      "createdAt",
 	}
 	reflectionFields = fieldMap{
-		"id":              "id",
-		"conversation_id": "conversationId",
-		"content":         "content",
-		"created_at":      "createdAt",
+		"id":               "id",
+		"conversation_id":  "conversationId",
+		"content":          "content",
+		"source_obs_ids":   "sourceObsIds",
+		"superseded_by_id": "supersededById",
+		"created_at":       "createdAt",
 	}
-	// NAMS names the relationship type relationshipType.
 	relationshipRefFields = fieldMap{
 		"id":          "id",
-		"type":        "type",
+		"type":        "relationshipType",
+		"direction":   "direction",
 		"target_id":   "targetId",
 		"target_name": "targetName",
 	}
@@ -198,15 +227,13 @@ var (
 		"updated_at":    "updatedAt",
 		"relationships": nest{"relationships", relationshipRefFields},
 	}
-	// NAMS names the mention time createdAt.
 	mentionFields = fieldMap{
 		"conversation_id": "conversationId",
 		"message_id":      "messageId",
 		"content":         "content",
-		"timestamp":       "timestamp",
+		"timestamp":       "createdAt",
 	}
-	// NAMS names the endpoints sourceId and targetId.
-	graphEdgeFields = fieldMap{"id": "id", "source": "source", "target": "target", "type": "type"}
+	graphEdgeFields = fieldMap{"id": "id", "source": "sourceId", "target": "targetId", "type": "type"}
 	stepFields      = fieldMap{
 		"id":              "id",
 		"conversation_id": "conversationId",
@@ -225,14 +252,47 @@ var (
 	apiKeyFields = fieldMap{
 		"id":           "id",
 		"label":        "label",
+		"category":     "category",
 		"scopes":       "scopes",
 		"workspace_id": "workspaceId",
 		"created_at":   "createdAt",
 		"expires_at":   "expiresAt",
+		"revoked_at":   "revokedAt",
 		"key":          "key",
 	}
 	namedEntityFields = fieldMap{"id": "id", "name": "name", "type": "type"}
 )
+
+// apiKey reads a NAMS API key, whose scopes NAMS sends as one comma-separated
+// string.
+func apiKey(raw any, _ map[string]any) any {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return raw
+	}
+	key := read(m, apiKeyFields)
+	if scopes, ok := key["scopes"].(string); ok {
+		list := []any{}
+		for _, scope := range strings.Split(scopes, ",") {
+			if scope = strings.TrimSpace(scope); scope != "" {
+				list = append(list, scope)
+			}
+		}
+		key["scopes"] = list
+	}
+	return key
+}
+
+// apiKeyList reads the keys of a NAMS key list.
+func apiKeyList(raw any, params map[string]any) any {
+	m, _ := raw.(map[string]any)
+	items, _ := m["keys"].([]any)
+	keys := make([]any, 0, len(items))
+	for _, item := range items {
+		keys = append(keys, apiKey(item, params))
+	}
+	return keys
+}
 
 // filled reports whether NAMS may have cut a list off: it returns at most
 // limit items, or namsDefault when no limit is sent, so a full list may have
@@ -284,6 +344,24 @@ func entityGraph(raw any, p map[string]any) any {
 	}
 }
 
+// messagesAtOrAboveThreshold reads the search results and keeps those scored
+// at or above the threshold param. NAMS takes no threshold, and a result
+// without a score, such as a text match, is kept.
+func messagesAtOrAboveThreshold(raw any, p map[string]any) any {
+	// A reply that is not an object has no messages, and an item that is not
+	// an object has no score.
+	m, _ := raw.(map[string]any)
+	items, _ := m["messages"].([]any)
+	if threshold, ok := p["threshold"].(float64); ok {
+		items = slices.DeleteFunc(items, func(item any) bool {
+			msg, _ := item.(map[string]any)
+			score, scored := msg["score"].(float64)
+			return scored && score < threshold
+		})
+	}
+	return listOf("messages", messageFields)(map[string]any{"messages": items}, p)
+}
+
 var restRoutes = map[string]*restRoute{
 	"setup":    noopRoute,
 	"teardown": noopRoute,
@@ -304,18 +382,17 @@ var restRoutes = map[string]*restRoute{
 		result: listOf("conversations", sessionFields)},
 	"search_messages": {method: http.MethodPost, path: "/conversations/{id}/search",
 		pathParams: fieldMap{"session_id": "id"},
-		// NAMS declares no threshold.
-		body:   fieldMap{"query": "query", "limit": "limit", "threshold": "threshold"},
-		result: listOf("messages", messageFields)},
+		body:       fieldMap{"query": "query", "limit": "limit"},
+		result:     messagesAtOrAboveThreshold},
 	"clear_session": {method: http.MethodDelete, path: "/conversations/{id}",
 		pathParams: fieldMap{"session_id": "id"}},
 	"delete_message": unsupportedRoute,
 
 	// Long-term
 	"add_entity": {method: http.MethodPost, path: "/entities",
-		// NAMS declares no entityType.
-		body:   fieldMap{"name": "name", "entity_type": "entityType", "type": "type", "description": "description"},
-		result: object(entityFields)},
+		body: fieldMap{"name": "name", "type": "type", "description": "description"},
+		// A merged answer is id, resolution, merged_into and confidence.
+		result: object(merge(entityFields, fieldMap{"resolution": "resolution", "merged_into": "merged_into"}))},
 	"search_entities": {method: http.MethodPost, path: "/entities/search",
 		body:   fieldMap{"query": "query", "limit": "limit"},
 		result: listOf("entities", entityFields)},
@@ -331,12 +408,11 @@ var restRoutes = map[string]*restRoute{
 	"start_trace": unsupportedRoute,
 	"add_step":    unsupportedRoute,
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
-		// NAMS declares no arguments or result; it requires input.
 		body: fieldMap{
 			"step_id":     "stepId",
 			"tool_name":   "toolName",
-			"arguments":   "arguments",
-			"result":      "result",
+			"arguments":   jsonText("input"),
+			"result":      jsonText("output"),
 			"status":      "status",
 			"duration_ms": "durationMs",
 			"error":       "error",
@@ -445,23 +521,25 @@ var restRoutes = map[string]*restRoute{
 
 	// Auth
 	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys",
-		query:  fieldMap{"workspace_id": "workspace_id"},
-		result: listOf("keys", apiKeyFields)},
+		result: apiKeyList},
 	"create_api_key": {method: http.MethodPost, path: "/auth/api-keys",
-		body:   fieldMap{"label": "label", "scopes": "scopes", "workspace_id": "workspaceId"},
-		result: object(apiKeyFields)},
+		body: fieldMap{
+			"label": "label", "category": "category",
+			"workspace_id": "workspaceId", "allow_provision": "allowProvision",
+		},
+		result: apiKey},
 	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}",
 		pathParams: fieldMap{"key_id": "id"}},
+	"rotate_api_key": {method: http.MethodPost, path: "/auth/api-keys/{id}/rotate",
+		pathParams: fieldMap{"key_id": "id"},
+		result:     apiKey},
 	"reveal_api_key": {method: http.MethodGet, path: "/auth/api-keys/{id}/reveal",
 		pathParams: fieldMap{"key_id": "id"},
-		query:      fieldMap{"workspace_id": "workspace_id"},
-		result:     object(apiKeyFields)},
+		result:     apiKey},
 	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh",
-		// NAMS reads refresh_token and answers with token.
-		body: fieldMap{"refresh_token": "refreshToken"},
+		body: fieldMap{"refresh_token": "refresh_token"},
 		result: object(fieldMap{
-			"access_token":  "accessToken",
+			"access_token":  "token",
 			"refresh_token": "refresh_token",
-			"expires_in":    "expiresIn",
 		})},
 }

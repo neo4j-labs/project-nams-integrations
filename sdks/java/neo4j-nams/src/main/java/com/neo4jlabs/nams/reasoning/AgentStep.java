@@ -1,13 +1,18 @@
 package com.neo4jlabs.nams.reasoning;
 
 import com.neo4jlabs.nams.MemoryClient;
-
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * A persisted account of reasoning, action, and an optional result within a Conversation, bound to
+ * the client that produced it.
+ *
+ * <p>It groups the Tool Calls made while carrying out the action. Two steps are equal when their ids are equal.
+ */
 public final class AgentStep {
     private final MemoryClient client;
     private final UUID id;
@@ -39,31 +44,39 @@ public final class AgentStep {
         this.createdAt = createdAt;
     }
 
+    /** The stable identity of this Agent Step. */
     public UUID id() {
         return id;
     }
 
+    /** The identity of the Conversation this Agent Step belongs to. */
     public UUID conversationId() {
         return conversationId;
     }
 
+    /** The application-supplied Reasoning behind the action. */
     public String reasoning() {
         return reasoning;
     }
 
+    /** The action this Agent Step records. */
     public String actionTaken() {
         return actionTaken;
     }
 
+    /** The result of the action; empty when none was recorded. */
     public Optional<String> result() {
         return Optional.ofNullable(result);
     }
 
+    /** The creation time from this response snapshot; empty when the response did not supply one. */
     public Optional<Instant> createdAt() {
         return Optional.ofNullable(createdAt);
     }
 
     /**
+     * Records a tool call made during this step.
+     *
      * @see ReasoningMemory#recordToolCall(UUID, NewToolCall)
      */
     public CompletableFuture<ToolCall> recordToolCall(NewToolCall call) {
@@ -71,6 +84,8 @@ public final class AgentStep {
     }
 
     /**
+     * Explains this step.
+     *
      * @see ReasoningMemory#explainStep(UUID)
      */
     public CompletableFuture<AgentStepExplanation> explanation() {
@@ -79,8 +94,7 @@ public final class AgentStep {
 
     @Override
     public boolean equals(Object other) {
-        return this == other
-                || other instanceof AgentStep that && Objects.equals(id, that.id);
+        return this == other || (other instanceof AgentStep that && Objects.equals(id, that.id));
     }
 
     @Override

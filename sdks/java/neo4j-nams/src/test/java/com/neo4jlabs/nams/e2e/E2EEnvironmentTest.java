@@ -1,11 +1,10 @@
 package com.neo4jlabs.nams.e2e;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
 import java.util.function.Function;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.Test;
 
 class E2EEnvironmentTest {
     private static final String DEV = "https://nams.development.example.test/v1";
@@ -34,7 +33,6 @@ class E2EEnvironmentTest {
 
     @Test
     void namesBothVariablesWhenBothAreMissing() {
-        assertThat(E2EEnvironment.skipReason(env(Map.of())))
-                .contains("MEMORY_API_KEY and MEMORY_ENDPOINT are not set");
+        assertThat(E2EEnvironment.skipReason(env(Map.of()))).contains("MEMORY_API_KEY and MEMORY_ENDPOINT are not set");
     }
 }

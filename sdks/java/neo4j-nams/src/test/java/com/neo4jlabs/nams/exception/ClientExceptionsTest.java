@@ -1,13 +1,12 @@
 package com.neo4jlabs.nams.exception;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.Test;
 
 class ClientExceptionsTest {
     @Test
@@ -28,8 +27,7 @@ class ClientExceptionsTest {
         assertThat(failure.responseHeaders()).containsEntry("x-request-id", List.of("request-1"));
         assertThat(failure.contentType()).isEqualTo("application/json");
         assertThat(failure.responseBodyExcerpt()).isEqualTo("{\"error\":\"unavailable\"}");
-        assertThatThrownBy(() -> failure.responseHeaders().clear())
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> failure.responseHeaders().clear()).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> failure.responseHeaders().get("x-request-id").clear())
                 .isInstanceOf(UnsupportedOperationException.class);
     }

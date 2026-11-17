@@ -6,13 +6,14 @@ import re
 from typing import Any
 
 from . import _parse as P
-from .errors import ValidationError
+from .errors import TransportError, ValidationError
 from .transport import BridgeTransport, RestTransport, TokenProvider, Transport
 from .types import (
     AccessTokenPair,
     AgentStep,
     AgentStepExplanation,
     ApiKey,
+    ApiKeyCategory,
     BulkMessageInput,
     Conversation,
     ConversationContext,
@@ -26,6 +27,7 @@ from .types import (
     EntityList,
     EntityMergeResult,
     EntityProvenance,
+    EntityResolution,
     Fact,
     Message,
     Preference,
@@ -43,12 +45,19 @@ from .types import Observation as Observation
 _REST_ENDPOINT_RE = re.compile(r"/v\d+(?:/|$)")
 
 
+def _string_metadata(method: str, metadata: dict[str, str] | None) -> dict[str, str] | None:
+    for key, value in (metadata or {}).items():
+        if not isinstance(value, str):
+            raise ValidationError(f'{method}: metadata "{key}" must be a string')
+    return metadata
+
+
 class _ShortTerm:
     def __init__(self, transport: Transport):
         self._t = transport
 
     async def add_message(
-        self, session_id: str, role: str, content: str, *, metadata: dict[str, Any] | None = None
+        self, session_id: str, role: str, content: str, *, metadata: dict[str, str] | None = None
     ) -> Message:
         d = await self._t.request(
             "add_message",
@@ -56,7 +65,7 @@ class _ShortTerm:
                 "session_id": session_id,
                 "role": role,
                 "content": content,
-                "metadata": metadata,
+                "metadata": _string_metadata("add_message", metadata),
             },
         )
         return P.parse_message(d)  # type: ignore[return-value]
@@ -107,13 +116,13 @@ class _ShortTerm:
     # ---- Volume 5 / hosted-native -----------------------------------------
 
     async def create_conversation(
-        self, *, user_id: str, metadata: dict[str, Any] | None = None
+        self, *, user_id: str, metadata: dict[str, str] | None = None
     ) -> Conversation:
         d = await self._t.request(
             "create_conversation",
             {
                 "user_id": user_id,
-                "metadata": metadata,
+                "metadata": _string_metadata("create_conversation", metadata),
             },
         )
         return P.parse_conversation(d)  # type: ignore[return-value]
@@ -154,6 +163,8 @@ class _ShortTerm:
             )
             for m in messages
         ]
+        for m in payload:
+            _string_metadata("bulk_add_messages", m.get("metadata"))
         d = await self._t.request(
             "bulk_add_messages",
             {
@@ -187,6 +198,9 @@ class _LongTerm:
     async def add_entity(
         self, name: str, entity_type: str, *, description: str | None = None
     ) -> Entity:
+        """Create an entity. When NAMS merges the name onto an existing entity,
+        return that entity, read with ``get_entity``, with ``resolution`` set;
+        when that entity is gone, the name and type sent, under its id."""
         d = await self._t.request(
             "add_entity",
             {
@@ -196,7 +210,21 @@ class _LongTerm:
                 "description": description,
             },
         )
-        return P.parse_entity(d)  # type: ignore[return-value]
+        if not isinstance(d, dict) or d.get("resolution") != "merged":
+            return P.parse_entity(d)  # type: ignore[return-value]
+        resolution = EntityResolution(
+            outcome="merged",
+            merged_into=d.get("merged_into") or d["id"],
+            confidence=d.get("confidence"),
+        )
+        try:
+            entity = await self.get_entity(resolution.merged_into)
+        except TransportError as e:
+            if e.status_code != 404:
+                raise
+            entity = Entity(id=resolution.merged_into, name=name, type=entity_type)
+        entity.resolution = resolution
+        return entity
 
     async def add_preference(
         self, category: str, preference: str, *, context: str | None = None
@@ -532,17 +560,33 @@ class _Auth:
     def __init__(self, transport: Transport):
         self._t = transport
 
-    async def list_api_keys(self, workspace_id: str) -> list[ApiKey]:
-        d = await self._t.request("list_api_keys", {"workspace_id": workspace_id})
+    async def list_api_keys(self) -> list[ApiKey]:
+        """The caller's API keys, of every workspace, without their plaintext."""
+        d = await self._t.request("list_api_keys", {})
         return [P.parse_api_key(x) for x in d or []]
 
-    async def create_api_key(self, *, label: str, scopes: list[str], workspace_id: str) -> ApiKey:
+    async def create_api_key(
+        self,
+        label: str,
+        category: ApiKeyCategory,
+        *,
+        workspace_id: str | None = None,
+        allow_provision: bool | None = None,
+    ) -> ApiKey:
+        """Create an API key; NAMS sets its scopes from ``category``.
+
+        A workspace key needs ``workspace_id``; NAMS refuses ``workspace_id``
+        and ``allow_provision`` for an admin key. ``allow_provision`` lets a
+        workspace key provision its workspace's managed database. The
+        plaintext is returned only here.
+        """
         d = await self._t.request(
             "create_api_key",
             {
                 "label": label,
-                "scopes": scopes,
+                "category": category,
                 "workspace_id": workspace_id,
+                "allow_provision": allow_provision,
             },
         )
         return P.parse_api_key(d or {})
@@ -550,17 +594,21 @@ class _Auth:
     async def revoke_api_key(self, key_id: str) -> None:
         await self._t.request("revoke_api_key", {"key_id": key_id})
 
-    async def reveal_api_key(self, key_id: str, *, workspace_id: str) -> ApiKey:
-        d = await self._t.request(
-            "reveal_api_key",
-            {
-                "key_id": key_id,
-                "workspace_id": workspace_id,
-            },
-        )
+    async def rotate_api_key(self, key_id: str) -> ApiKey:
+        """Mint a replacement with the key's label and scopes, and revoke the key."""
+        d = await self._t.request("rotate_api_key", {"key_id": key_id})
+        return P.parse_api_key(d or {})
+
+    async def reveal_api_key(self, key_id: str) -> ApiKey:
+        d = await self._t.request("reveal_api_key", {"key_id": key_id})
         return P.parse_api_key(d or {})
 
     async def refresh_access_token(self, refresh_token: str) -> AccessTokenPair:
+        """Exchange a refresh token for a fresh access/refresh pair.
+
+        A refresh token that NAMS refuses, such as one from an MCP OAuth grant,
+        raises :class:`AuthenticationError`.
+        """
         d = await self._t.request("refresh_access_token", {"refresh_token": refresh_token})
         return P.parse_token_pair(d or {})
 

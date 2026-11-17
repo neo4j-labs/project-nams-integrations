@@ -9,15 +9,41 @@
 * User data keeps its keys in both directions on the REST transport. It maps
   the fields of each operation by the names in the pinned spec, and no longer
   converts every key between snake_case and camelCase. Conversation and
-  message metadata, Cypher `params`, and tool-call `arguments` and `result`
-  are sent as written, so a metadata key `source_app` is stored as
-  `source_app` and a query that uses `$user_id` gets its parameter. Metadata
-  and Cypher `rows` come back as stored, so a key `traceId` reads back as
-  `traceId`, not `trace_id`. Metadata that an earlier version stored with a
-  multi-word key was stored in camelCase (`sourceApp`), and now reads back
-  that way. Cypher `stats` come back as NAMS sends them.
+  message metadata and Cypher `params` are sent as written, so a metadata key
+  `source_app` is stored as `source_app` and a query that uses `$user_id` gets
+  its parameter. Metadata and Cypher `rows` come back as stored, so a key
+  `traceId` reads back as `traceId`, not `trace_id`. Metadata that an earlier
+  version stored with a multi-word key was stored in camelCase (`sourceApp`),
+  and now reads back that way. Cypher `stats` come back as NAMS sends them.
 * `snake_to_camel()` and `camel_to_snake()` are removed. The REST transport
   no longer uses them.
+* On the REST transport, `auth$refresh_access_token()` returns the access
+  token as `access_token`, where it returned `token`, as the bridge transport
+  does. NAMS sends no lifetime, so `expires_in` is `NULL` on REST.
+* Conversation and message metadata holds strings only, as NAMS stores it;
+  NAMS answered 400 to any other value. A metadata value of `add_message()`,
+  `create_conversation()` or `bulk_add_messages()` that is not a single
+  string stops with a `nams_validation_error` before any request, on both
+  transports. A value that is not a string read back, which only the TCK
+  reference bridge sends, is its JSON text (`0.87` as `"0.87"`).
+* API keys follow the NAMS key model. `auth$create_api_key(label, category,
+  workspace_id = NULL, allow_provision = NULL)` takes a required `category`,
+  `"workspace"` or `"admin"`, and no `scopes`: NAMS sets a key's scopes from
+  its category. A workspace key needs `workspace_id`; NAMS refuses
+  `workspace_id` and `allow_provision` for an admin key. `list_api_keys()` and
+  `reveal_api_key(key_id)` no longer take a workspace ID, which NAMS has no
+  parameter for: the list holds the caller's keys of every workspace. On
+  REST, `scopes` is read from the comma-separated string that NAMS sends, and
+  a key has `category` and `revoked_at` when NAMS sends them. The key methods
+  stop with a `nams_rest_only_error` on the bridge transport, before any
+  request: the TCK bridge protocol has no API-key methods.
+
+* On the REST transport, `long_term$get_entity_graph()` edges name their
+  endpoints `source` and `target` (were `source_id` and `target_id`),
+  `long_term$get_entity_history()` mentions name their time `timestamp` (was
+  `created_at`), and `long_term$get_entity()` relationships name their type
+  `type` (was `relationship_type`). These are the names that the other SDKs
+  use, and that the bridge transport returns for the graph and the history.
 * `short_term$list_conversations()` returns one page, a list with
   `conversations` and `next_cursor`. Pass `next_cursor` as the new `cursor`
   argument to read the next page; it is `NULL` on the last one.
@@ -55,6 +81,20 @@
   may have acted on it.
 * `MemoryClient$new()` and `RestTransport$new()` take `max_retries` (default
   2; 0 turns retry off) and `max_retry_wait`.
+* `long_term$add_entity()` reports a merge. When NAMS merges the name onto an
+  existing entity, it returns that entity, read with `get_entity()`, with a
+  `resolution` element (`outcome` `"merged"`, `merged_into`, `confidence`);
+  when that entity is gone, the name and type sent under its id. It returned
+  an entity with only an id before. The entity has no `resolution` after any
+  other answer, or on the bridge transport.
+* `auth$rotate_api_key(key_id)` mints a key with the label and scopes of the
+  key `key_id`, revokes that key, and returns the new key with its plaintext.
+
+* On the REST transport, observations have `source_msg_ids`, the messages
+  they were made from, and reflections `source_obs_ids` and
+  `superseded_by_id`, the observations they were made from and the reflection
+  that replaced them. The hosted service sends no window, so an observation's
+  `window_start` and `window_end` are `NULL` on REST.
 
 ## Minor improvements
 
@@ -64,3 +104,23 @@
   neither. A 401 or 403 from a call reads the same way instead of
   `Authentication failed: <status>`; `connect()` and the bridge transport keep
   their messages.
+
+## Bug fixes
+
+* `short_term$search_messages()` with a `threshold` works against NAMS on the
+  REST transport. NAMS takes no threshold and answers a search that sends one
+  with 400 `unknown field: threshold`. The REST transport no longer sends it,
+  and drops each result scored below the threshold instead; a result without
+  a score, such as a text match, is kept. The bridge transport still sends the
+  threshold.
+* REST: `reasoning$record_tool_call()` works. It sent `arguments` and
+  `result`, which NAMS does not read, and no `input`, so NAMS refused every
+  call with a 400. It now sends the arguments as their JSON text in `input`,
+  and `result` in `output`: a string as it is, and any other value as its JSON
+  text. The bridge transport sends what it sent before.
+* `auth$refresh_access_token()` works on the REST transport. It sent the
+  refresh token as `refreshToken`, which NAMS refuses with a 400. A refresh
+  token that NAMS refuses, such as one from an MCP OAuth grant, signals a
+  `nams_authentication_error`.
+* REST `long_term$add_entity()` sends only the fields that NAMS declares. It
+  sent the type a second time, as `entityType`.

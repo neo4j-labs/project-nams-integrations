@@ -5,13 +5,14 @@
 #' request, and how the NAMS reply becomes the list that the parse helpers
 #' read. Field names are written as the pinned spec spells them, and NAMS
 #' mixes camelCase and snake_case (`next_cursor`, `refresh_token`). Values are
-#' copied as they are, so user data (metadata, Cypher params and rows,
-#' tool-call arguments) keeps its keys.
+#' copied as they are, so user data (metadata, Cypher params and rows) keeps
+#' its keys, and tool-call arguments and result go as their JSON text.
 #'
 #' A field map is a named list that pairs an SDK name with a NAMS name. A
 #' request sends each SDK param under its NAMS name, and a result reads each
 #' NAMS field into its SDK name. A `rest_nest()` value maps an object, or each
-#' object of a list, by its own field map.
+#' object of a list, by its own field map. A `rest_json_text()` value sends a
+#' param as its JSON text.
 #' @name rest_routes
 #' @keywords internal
 NULL
@@ -20,7 +21,16 @@ rest_nest <- function(name, fields) {
   structure(list(name = name, fields = fields), class = "rest_nest")
 }
 
-rest_nams_name <- function(to) if (inherits(to, "rest_nest")) to$name else to
+# A NAMS field that holds JSON as a string: a string param is sent as it is,
+# and any other value as its JSON text.
+rest_json_text <- function(name) structure(list(name = name), class = "rest_json_text")
+
+rest_nams_name <- function(to) if (inherits(to, c("rest_nest", "rest_json_text"))) to$name else to
+
+rest_encode_json <- function(value) {
+  if (is.character(value) && length(value) == 1L) return(value)
+  as.character(jsonlite::toJSON(value, auto_unbox = TRUE, digits = NA, null = "null"))
+}
 
 rest_is_object <- function(x) is.list(x) && !is.null(names(x)) && all(nzchar(names(x)))
 
@@ -38,6 +48,7 @@ rest_send <- function(params, fields) {
     if (is.null(value)) next
     to <- fields[[sdk]]
     if (inherits(to, "rest_nest")) value <- rest_each(value, function(m) rest_send(m, to$fields))
+    if (inherits(to, "rest_json_text")) value <- rest_encode_json(value)
     out[[rest_nams_name(to)]] <- value
   }
   out
@@ -76,6 +87,36 @@ rest_list_of <- function(key, fields) {
 
 # ---- Results -------------------------------------------------------------------
 
+rest_api_key_fields <- list(
+  id = "id",
+  label = "label",
+  category = "category",
+  scopes = "scopes",
+  workspace_id = "workspaceId",
+  created_at = "createdAt",
+  expires_at = "expiresAt",
+  revoked_at = "revokedAt",
+  key = "key"
+)
+
+# Reads a NAMS API key, whose scopes NAMS sends as one comma-separated string.
+rest_api_key <- function(raw, params) {
+  if (!rest_is_object(raw)) return(raw)
+  key <- rest_read(raw, rest_api_key_fields)
+  if (is.character(key$scopes)) {
+    scopes <- trimws(strsplit(key$scopes, ",", fixed = TRUE)[[1]])
+    key$scopes <- as.list(scopes[nzchar(scopes)])
+  }
+  key
+}
+
+# Reads the keys of a NAMS key list.
+rest_api_key_list <- function(raw, params) {
+  items <- if (rest_is_object(raw)) raw[["keys"]] else NULL
+  if (!is.list(items)) return(list())
+  lapply(items, rest_api_key, params = params)
+}
+
 rest_message <- list(
   id = "id",
   conversation_id = "conversationId",
@@ -102,13 +143,12 @@ rest_session <- list(
   updated_at = "updatedAt"
 )
 
-# NAMS sends no window; it names the source messages in sourceMsgIds.
+# NAMS sends no window; it names the source messages instead.
 rest_observation <- list(
   id = "id",
   conversation_id = "conversationId",
   content = "content",
-  window_start = "windowStart",
-  window_end = "windowEnd",
+  source_msg_ids = "sourceMsgIds",
   created_at = "createdAt"
 )
 
@@ -116,13 +156,14 @@ rest_reflection <- list(
   id = "id",
   conversation_id = "conversationId",
   content = "content",
+  source_obs_ids = "sourceObsIds",
+  superseded_by_id = "supersededById",
   created_at = "createdAt"
 )
 
-# get_entity returns each relationship as NAMS sends it.
 rest_relationship_ref <- list(
   id = "id",
-  relationship_type = "relationshipType",
+  type = "relationshipType",
   rel_type = "relType",
   direction = "direction",
   target_id = "targetId",
@@ -146,11 +187,10 @@ rest_entity <- list(
 
 rest_named_entity <- list(id = "id", name = "name", type = "type")
 
-# get_entity_graph returns each edge as NAMS sends it.
 rest_graph_edge <- list(
   id = "id",
-  source_id = "sourceId",
-  target_id = "targetId",
+  source = "sourceId",
+  target = "targetId",
   type = "type",
   predicate = "predicate",
   confidence = "confidence",
@@ -208,6 +248,18 @@ rest_entity_graph <- function(raw, params) {
        truncated = rest_filled(nodes, params, 250L))
 }
 
+# Reads the search results and keeps those scored at or above the threshold
+# param. NAMS takes no threshold, and a result without a score, such as a text
+# match, is kept.
+rest_messages_at_or_above_threshold <- function(raw, params) {
+  threshold <- params$threshold
+  if (!is.null(threshold) && rest_is_object(raw) && is.list(raw[["messages"]])) {
+    scored_below <- function(m) is.list(m) && is.numeric(m[["score"]]) && m[["score"]] < threshold
+    raw[["messages"]] <- Filter(Negate(scored_below), raw[["messages"]])
+  }
+  rest_list_of("messages", rest_message)(raw, params)
+}
+
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result)
 }
@@ -232,18 +284,17 @@ rest_routes <- list(
     result = rest_list_of("conversations", rest_session)),
   search_messages = rest_route("POST", "/conversations/{id}/search",
     path_params = list(session_id = "id"),
-    # NAMS declares no threshold.
-    body = list(query = "query", limit = "limit", threshold = "threshold"),
-    result = rest_list_of("messages", rest_message)),
+    body = list(query = "query", limit = "limit"),
+    result = rest_messages_at_or_above_threshold),
   clear_session = rest_route("DELETE", "/conversations/{id}",
     path_params = list(session_id = "id")),
   delete_message = list(kind = "unsupported"),
 
   # Long-term
   add_entity = rest_route("POST", "/entities",
-    # NAMS declares no entityType.
-    body = list(name = "name", entity_type = "entityType", type = "type", description = "description"),
-    result = rest_object(rest_entity)),
+    body = list(name = "name", type = "type", description = "description"),
+    # A merged answer is id, resolution, merged_into and confidence.
+    result = rest_object(c(rest_entity, list(resolution = "resolution", merged_into = "merged_into")))),
   search_entities = rest_route("POST", "/entities/search",
     body = list(query = "query", limit = "limit", type = "type"),
     result = rest_list_of("entities", rest_entity)),
@@ -259,12 +310,11 @@ rest_routes <- list(
   start_trace = list(kind = "unsupported"),
   add_step = list(kind = "unsupported"),
   record_tool_call = rest_route("POST", "/reasoning/tool-calls",
-    # NAMS declares no arguments or result; it requires input.
     body = list(
       step_id = "stepId",
       tool_name = "toolName",
-      arguments = "arguments",
-      result = "result",
+      arguments = rest_json_text("input"),
+      result = rest_json_text("output"),
       status = "status",
       duration_ms = "durationMs",
       error = "error"
@@ -324,14 +374,13 @@ rest_routes <- list(
     result = rest_object(list(id = "id", updated = "updated"))),
   get_entity_history = rest_route("GET", "/entities/{id}/history",
     path_params = list(entity_id = "id"),
-    # get_entity_history returns each mention as NAMS sends it.
     result = rest_object(list(
       entity_id = "entityId",
       mentions = rest_nest("mentions", list(
         conversation_id = "conversationId",
         message_id = "messageId",
         content = "content",
-        created_at = "createdAt"
+        timestamp = "createdAt"
       ))
     ))),
   merge_entities = rest_route("POST", "/entities/{id}/merge",
@@ -374,34 +423,20 @@ rest_routes <- list(
                               has_more = "hasMore", next_offset = "nextOffset"))),
 
   # Auth: each key is returned as NAMS sends it.
-  list_api_keys = rest_route("GET", "/auth/api-keys",
-    query = list(workspace_id = "workspace_id"),
-    result = rest_list_of("keys", list(
-      id = "id",
-      label = "label",
-      scopes = "scopes",
-      workspace_id = "workspaceId",
-      created_at = "createdAt",
-      expires_at = "expiresAt",
-      revoked_at = "revokedAt"
-    ))),
+  list_api_keys = rest_route("GET", "/auth/api-keys", result = rest_api_key_list),
   create_api_key = rest_route("POST", "/auth/api-keys",
-    body = list(label = "label", scopes = "scopes", workspace_id = "workspaceId"),
-    result = rest_object(list(
-      id = "id",
-      key = "key",
-      label = "label",
-      category = "category",
-      workspace_id = "workspaceId"
-    ))),
+    body = list(label = "label", category = "category", workspace_id = "workspaceId",
+      allow_provision = "allowProvision"),
+    result = rest_api_key),
   revoke_api_key = rest_route("DELETE", "/auth/api-keys/{id}",
     path_params = list(key_id = "id")),
+  rotate_api_key = rest_route("POST", "/auth/api-keys/{id}/rotate",
+    path_params = list(key_id = "id"),
+    result = rest_api_key),
   reveal_api_key = rest_route("GET", "/auth/api-keys/{id}/reveal",
     path_params = list(key_id = "id"),
-    query = list(workspace_id = "workspace_id"),
-    result = rest_object(list(id = "id", key = "key"))),
+    result = rest_api_key),
   refresh_access_token = rest_route("POST", "/auth/refresh",
-    # NAMS reads refresh_token.
-    body = list(refresh_token = "refreshToken"),
-    result = rest_object(list(token = "token", refresh_token = "refresh_token")))
+    body = list(refresh_token = "refresh_token"),
+    result = rest_object(list(access_token = "token", refresh_token = "refresh_token")))
 )

@@ -160,7 +160,9 @@ CASES: dict[str, Case] = {
         maps=_maps_get_conversation,
     ),
     "short_term.search_messages": Case(
-        call=lambda c: c.short_term.search_messages("hotels", session_id=CONV, limit=5),
+        call=lambda c: c.short_term.search_messages(
+            "hotels", session_id=CONV, limit=5, threshold=0.5
+        ),
         maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
     ),
     "short_term.create_conversation": Case(
@@ -192,7 +194,7 @@ CASES: dict[str, Case] = {
         call=lambda c: c.short_term.delete_conversation(CONV)
     ),
     "short_term.get_context": Case(
-        call=lambda c: c.short_term.get_context(CONV), maps=_maps_context, gap="B7"
+        call=lambda c: c.short_term.get_context(CONV), maps=_maps_context
     ),
     "short_term.bulk_add_messages": Case(
         call=lambda c: c.short_term.bulk_add_messages(
@@ -214,7 +216,6 @@ CASES: dict[str, Case] = {
         maps=lambda obs: _has(
             obs[0], id=OBS, conversation_id=CONV, source_msg_ids=[MSG1, MSG2]
         ),
-        gap="B7",
     ),
     "short_term.get_reflections": Case(
         call=lambda c: c.short_term.get_reflections(CONV),
@@ -225,7 +226,6 @@ CASES: dict[str, Case] = {
             source_obs_ids=[OBS],
             superseded_by_id=REFL0,
         ),
-        gap="B7",
     ),
     # Long-term memory
     "long_term.add_entity": Case(
@@ -233,9 +233,13 @@ CASES: dict[str, Case] = {
             "Alice", "PERSON", description="A traveller"
         ),
         maps=lambda e: _has(
-            e, id=ENT1, name="Alice", type="PERSON", description="A traveller"
+            e,
+            id=ENT1,
+            name="Alice",
+            type="PERSON",
+            description="A traveller",
+            resolution=None,
         ),
-        gap="B8",
     ),
     "long_term.search_entities": Case(
         call=lambda c: c.long_term.search_entities("Alice", limit=5),
@@ -248,7 +252,7 @@ CASES: dict[str, Case] = {
         maps=_maps_entity_list,
     ),
     "long_term.get_entity": Case(
-        call=lambda c: c.long_term.get_entity(ENT1), maps=_maps_entity, gap="B7"
+        call=lambda c: c.long_term.get_entity(ENT1), maps=_maps_entity
     ),
     "long_term.update_entity": Case(
         call=lambda c: c.long_term.update_entity(
@@ -269,7 +273,6 @@ CASES: dict[str, Case] = {
     "long_term.get_entity_history": Case(
         call=lambda c: c.long_term.get_entity_history(ENT1),
         maps=_maps_history,
-        gap="B7",
     ),
     "long_term.merge_entities": Case(
         call=lambda c: c.long_term.merge_entities(ENT2, ENT1),
@@ -304,9 +307,10 @@ CASES: dict[str, Case] = {
             result='{"count":3}',
             duration_ms=120,
         ),
-        sent=lambda body: _has_key(body, "input", '{"city": "Zermatt"}'),
+        sent=lambda body: _has_keys(
+            body, input='{"city":"Zermatt"}', output='{"count":3}'
+        ),
         maps=lambda t: _has(t, id=TOOL, tool_name="search_hotels", status="success"),
-        gap="B1",
     ),
     "reasoning.list_steps": Case(
         call=lambda c: c.reasoning.list_steps(CONV),
@@ -339,30 +343,47 @@ CASES: dict[str, Case] = {
     ),
     # Auth
     "auth.list_api_keys": Case(
-        call=lambda c: c.auth.list_api_keys(WS),
+        call=lambda c: c.auth.list_api_keys(),
         maps=lambda keys: _has(
             keys[0],
             id=KEY,
             label="ci",
             workspace_id=WS,
             scopes=["memory:read", "memory:write"],
+            created_at=T1,
+            expires_at="2026-11-24T09:15:30Z",
         ),
-        gap="B6",
     ),
     "auth.create_api_key": Case(
         call=lambda c: c.auth.create_api_key(
-            label="ci", scopes=["memory:read"], workspace_id=WS
+            "ci", "workspace", workspace_id=WS, allow_provision=True
+        ),
+        sent=lambda body: _equals(
+            body,
+            {
+                "label": "ci",
+                "category": "workspace",
+                "workspaceId": WS,
+                "allowProvision": True,
+            },
         ),
         maps=lambda k: _has(
-            k, id=KEY, key="nams_contract-created", label="ci", workspace_id=WS
+            k,
+            id=KEY,
+            key="nams_contract-created",
+            label="ci",
+            category="workspace",
+            workspace_id=WS,
         ),
-        gap="B6",
     ),
     "auth.revoke_api_key": Case(call=lambda c: c.auth.revoke_api_key(KEY)),
+    "auth.rotate_api_key": Case(
+        call=lambda c: c.auth.rotate_api_key(KEY),
+        maps=lambda k: _has(k, id=KEY, key="nams_contract-rotated", label="ci"),
+    ),
     "auth.reveal_api_key": Case(
-        call=lambda c: c.auth.reveal_api_key(KEY, workspace_id=WS),
+        call=lambda c: c.auth.reveal_api_key(KEY),
         maps=lambda k: _has(k, id=KEY, key="nams_contract-revealed"),
-        gap="B6",
     ),
     "auth.refresh_access_token": Case(
         call=lambda c: c.auth.refresh_access_token("contract-refresh"),
@@ -370,14 +391,19 @@ CASES: dict[str, Case] = {
             t,
             access_token="contract-access-token",
             refresh_token="contract-refresh-token",
+            expires_in=None,
         ),
-        gap="B5",
+        sent=lambda body: _equals(body, {"refresh_token": "contract-refresh"}),
     ),
 }
 
 
 def _has_key(body: Any, key: str, expected: Any) -> None:
     assert body[key] == expected
+
+
+def _has_keys(body: Any, **expected: Any) -> None:
+    assert {key: body.get(key) for key in expected} == expected
 
 
 def _equals(body: Any, expected: Any) -> None:

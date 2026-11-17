@@ -27,6 +27,17 @@ follows [Semantic Versioning](https://semver.org).
   JDK `HttpClient` through `jdkHttpClient(...)` or a Spring client.
 - **A custom `HttpTransport` receives PUT**, with a `ByteArrayBody`, as well
   as GET, POST and DELETE.
+- **`Entity` has a `resolution` component**, so its canonical constructor
+  takes seven arguments. The six- and four-argument constructors remain.
+- **API keys follow the NAMS key model.** `NewApiKey` is a label, an
+  `ApiKeyCategory`, `WORKSPACE` or `ADMIN`, a workspace ID and
+  `allowProvision`, and no scopes: NAMS sets a key's scopes from its
+  category. A workspace key needs a workspace ID; NAMS refuses a workspace ID
+  and `allowProvision` for an admin key. `listApiKeys()` and
+  `revealApiKey(keyId)` no longer take a workspace ID. `ApiKey` gains
+  `category` and `revokedAt`. The key operations fail with
+  `NotSupportedException` on the bridge transport, before any request: the
+  TCK bridge protocol has no API-key methods.
 - **`shortTerm().listConversations` returns a `ConversationPage`**, with
   `conversations()` and `nextCursor()`. `ListConversations` takes the cursor
   as its third component; the one- and two-argument constructors stay.
@@ -80,6 +91,23 @@ follows [Semantic Versioning](https://semver.org).
 - **The `maxRetries` and `maxRetryWait` configuration options.** `maxRetries`
   (default 2) bounds the retries above. Cancelling an operation's future stops
   further attempts.
+- **`Entity.getResolution()` reports a merge by `longTerm().addEntity`.**
+  When NAMS merges the name onto an existing Entity, the Entity that
+  `addEntity` returns, read with `getEntity`, carries an `EntityResolution`
+  (`outcome` `merged`, `mergedInto`, `confidence`). It is empty after any
+  other answer, and on the bridge transport.
+- **`auth().rotateApiKey(keyId)`** mints a key with the label and scopes of
+  the key `keyId`, revokes that key, and returns the new key with its
+  plaintext.
+
+- **Where an observation or a reflection comes from, and a relationship's
+  direction.** `Observation.sourceMsgIds()` names the messages an observation
+  was made from, `Reflection.sourceObsIds()` the observations a reflection was
+  made from, and `Reflection.supersededById()` the reflection that replaced
+  it, or null. The lists are empty when the service names none.
+  `EntityRelationship.direction()` is `"out"`, `"in"` or null. The REST
+  transport reads them; the bridge leaves them empty. Each record's earlier constructor
+  remains, but a record pattern needs the new component.
 
 ### Changed
 
@@ -90,3 +118,13 @@ follows [Semantic Versioning](https://semver.org).
 - **The await default is 300 seconds**, up from 30.
 - **Releases are published to Maven Central from the shared `vX.Y.Z` tag**,
   which replaces `java-vX.Y.Z`.
+
+### Fixed
+
+- **The bridge transport reads metadata that is not a string as its JSON
+  text** (`0.87` as `"0.87"`), where it failed with
+  `ResponseDecodingException`. The TCK reference bridge adds a search's
+  similarity to each result's metadata as a number, so `searchMessages`
+  failed against it. Metadata stays `Map<String, String>`, as NAMS stores it.
+- **When the Entity that NAMS merged a new one into is gone, `addEntity`
+  returns the type as sent**, where it was lowercased, as the other SDKs do.

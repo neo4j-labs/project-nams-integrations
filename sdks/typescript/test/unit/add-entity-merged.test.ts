@@ -5,8 +5,8 @@
  * NAMS resolves-before-create: a sufficiently similar name merges onto an
  * existing entity and POST /entities responds
  * `{id, resolution: "merged", merged_into, confidence}` with no name/type.
- * addEntity must fetch the canonical merged-into entity instead of returning
- * a malformed one (mirrors the Python SDK fix).
+ * addEntity fetches the canonical merged-into entity and reports the merge in
+ * `resolution`.
  */
 
 import { afterEach, describe, it, expect, vi } from "vitest";
@@ -62,12 +62,8 @@ describe("LongTermMemory.addEntity merged resolution", () => {
     expect(entity.name).toBe("Alice");
     expect(entity.type).toBe("person");
     expect(entity.confidence).toBe(0.95);
-    expect(entity.metadata?.nams_resolution).toEqual({
-      resolution: "merged",
-      merged_into: ENTITY_ID,
-      merge_confidence: 0.93,
-      fallback: false,
-    });
+    expect(entity.resolution).toEqual({ outcome: "merged", mergedInto: ENTITY_ID, confidence: 0.93 });
+    expect(entity.metadata).toBeUndefined();
   });
 
   it("accepts a canonical entity whose relationships have the hosted shape", async () => {
@@ -114,7 +110,7 @@ describe("LongTermMemory.addEntity merged resolution", () => {
     expect(entity.updatedAt).toBeUndefined();
   });
 
-  it("falls back on 404 with a hosted type, local ISO timestamp, and separate merge confidence", async () => {
+  it("falls back on 404 to the name and type sent, a local ISO timestamp, and the merge confidence", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-10T12:00:00Z"));
     const t = mockTransport((method) => {
@@ -125,15 +121,10 @@ describe("LongTermMemory.addEntity merged resolution", () => {
     const entity = await lt.addEntity("Alice Smith", "PERSON");
     expect(entity.id).toBe(ENTITY_ID);
     expect(entity.name).toBe("Alice Smith");
-    expect(entity.type).toBe("person");
+    expect(entity.type).toBe("PERSON");
     expect(entity.confidence).toBeUndefined();
     expect(entity.createdAt).toBe("2026-09-10T12:00:00.000Z");
-    expect(entity.metadata?.nams_resolution).toEqual({
-      resolution: "merged",
-      merged_into: ENTITY_ID,
-      merge_confidence: 0.93,
-      fallback: true,
-    });
+    expect(entity.resolution).toEqual({ outcome: "merged", mergedInto: ENTITY_ID, confidence: 0.93 });
     expect(t.request.mock.calls[0]?.[1]).toMatchObject({ type: "PERSON", entity_type: "PERSON" });
   });
 
@@ -170,7 +161,7 @@ describe("LongTermMemory.addEntity merged resolution", () => {
     expect(entity).toMatchObject({ id: ENTITY_ID, name: "Alice Smith", type: "person" });
     expect(entity.confidence).toBeUndefined();
     expect(Number.isFinite(Date.parse(entity.createdAt))).toBe(true);
-    expect(entity.metadata?.nams_resolution).toMatchObject({ fallback: true });
+    expect(entity.resolution).toMatchObject({ outcome: "merged", mergedInto: ENTITY_ID });
   });
 
   it.each([
@@ -231,9 +222,7 @@ describe("LongTermMemory.addEntity merged resolution", () => {
       : CANONICAL_WIRE);
     const entity = await new LongTermMemory(t as never).addEntity("Alice Smith", "person");
     expect(t.request.mock.calls[1]?.[1]).toEqual({ entity_id: ENTITY_ID });
-    expect(entity.metadata?.nams_resolution).toEqual({
-      resolution: "merged", merged_into: ENTITY_ID, fallback: false,
-    });
+    expect(entity.resolution).toEqual({ outcome: "merged", mergedInto: ENTITY_ID });
   });
 
   it.each([
@@ -257,22 +246,27 @@ describe("LongTermMemory.addEntity merged resolution", () => {
         : { ...CANONICAL_WIRE, metadata: { source: "canonical", other: null } };
     });
     const entity = await new LongTermMemory(t as never).addEntity("Alice Smith", "person");
-    expect(entity.metadata).toMatchObject({ source: "canonical", nested: { retained: null }, other: null });
-    expect(entity.metadata?.nams_resolution).toMatchObject({ fallback });
+    expect(entity.metadata).toEqual({ source: "canonical", nested: { retained: null }, other: null });
     expect(metadata).toEqual({ source: "import", nested: { retained: null } });
   });
 
-  it.each([undefined, null, 0, -1, 2, "0.93"])("preserves the original merge score as metadata: %j", async (confidence) => {
+  it.each([undefined, null, 0, 1])("reports the merge confidence apart from the entity's: %j", async (confidence) => {
     for (const detail of [CANONICAL_WIRE, undefined]) {
       const t = mockTransport((method) => method === "add_entity"
         ? { ...MERGED_WIRE, confidence }
         : detail);
       const entity = await new LongTermMemory(t as never).addEntity("Alice Smith", "person");
-      const resolution = entity.metadata?.nams_resolution;
-      if (confidence == null) expect(resolution).not.toHaveProperty("merge_confidence");
-      else expect(resolution).toHaveProperty("merge_confidence", confidence);
+      if (confidence == null) expect(entity.resolution).not.toHaveProperty("confidence");
+      else expect(entity.resolution).toHaveProperty("confidence", confidence);
       expect(entity.confidence).toBe(detail ? 0.95 : undefined);
     }
+  });
+
+  it.each([-1, 2, "0.93"])("rejects an invalid merge confidence: %j", async (confidence) => {
+    const t = mockTransport(() => ({ ...MERGED_WIRE, confidence }));
+    await expect(new LongTermMemory(t as never).addEntity("Alice Smith", "person"))
+      .rejects.toBeInstanceOf(ValidationError);
+    expect(t.request).toHaveBeenCalledTimes(1);
   });
 
   it.each([undefined, "created", "review_pending"])("parses non-merged responses directly: %s", async (resolution) => {
@@ -292,5 +286,6 @@ describe("LongTermMemory.addEntity merged resolution", () => {
     expect(t.request.mock.calls.map((c) => c[0])).toEqual(["add_entity"]);
     expect(entity.name).toBe("Alice");
     expect(entity.type).toBe("person");
+    expect(entity.resolution).toBeUndefined();
   });
 });

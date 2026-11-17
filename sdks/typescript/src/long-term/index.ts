@@ -11,6 +11,7 @@ import type {
   AddRelationshipOptions,
   Entity,
   EntityFeedbackResult,
+  EntityResolution,
   EntityGraph,
   EntityGraphEdge,
   EntityGraphNode,
@@ -343,9 +344,7 @@ export class LongTermMemory {
       description: options?.description,
       userId: options?.userId,
     });
-    // NAMS resolves-before-create: a sufficiently similar name merges onto an
-    // existing entity and the response carries no name/type — follow up with
-    // a GET for the canonical merged-into record.
+    // A merged answer carries no name or type.
     if (wire && typeof wire === "object" && "resolution" in wire && wire.resolution === "merged") {
       return this.resolveMergedEntity(wire, name, entityType);
     }
@@ -353,12 +352,13 @@ export class LongTermMemory {
   }
 
   /**
-   * Turn a `resolution: "merged"` create response into the canonical Entity.
+   * Turn a `resolution: "merged"` create response into the canonical Entity,
+   * with its `resolution` set.
    *
-   * A 404 or an empty/missing-name canonical response falls back to request
-   * fields, provided the response includes a valid merge identifier. Other
-   * failures propagate. A fallback's createdAt is its local construction
-   * time; metadata.nams_resolution records whether fallback was necessary.
+   * A 404 or an empty/missing-name canonical response falls back to the name
+   * and type sent, provided the response includes a valid merge identifier.
+   * Other failures propagate. A fallback's createdAt is its local
+   * construction time.
    */
   private async resolveMergedEntity(
     wire: WireMergedResolution,
@@ -370,6 +370,12 @@ export class LongTermMemory {
     );
     requireMergedField(isNonemptyString(mergedId), "missing merge identifier");
     if (wire.metadata != null) requireMergedField(isRecord(wire.metadata), "metadata");
+    if (wire.confidence != null) requireMergedField(isConfidence(wire.confidence), "merge confidence");
+    const resolution: EntityResolution = {
+      outcome: "merged",
+      mergedInto: mergedId,
+      ...(wire.confidence == null ? {} : { confidence: wire.confidence }),
+    };
 
     let detail: unknown;
     try {
@@ -382,22 +388,11 @@ export class LongTermMemory {
     const entity = canonical ?? {
       id: mergedId,
       name,
-      type: entityType.toLowerCase(),
+      type: entityType,
       created_at: new Date().toISOString(),
     };
-    return toEntity({
-      ...entity,
-      metadata: {
-        ...wire.metadata,
-        ...canonicalMetadata,
-        nams_resolution: {
-          resolution: "merged",
-          merged_into: mergedId,
-          ...(wire.confidence == null ? {} : { merge_confidence: wire.confidence }),
-          fallback: canonical === undefined,
-        },
-      },
-    });
+    const metadata = wire.metadata || canonicalMetadata ? { ...wire.metadata, ...canonicalMetadata } : undefined;
+    return { ...toEntity({ ...entity, metadata }), resolution };
   }
 
   async addPreference(

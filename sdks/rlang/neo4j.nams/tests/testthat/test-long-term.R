@@ -154,3 +154,48 @@ test_that("merge_duplicate_entities sends IDs and canonical name", {
   expect_equal(call$params$target_id, "e2")
   expect_equal(call$params$canonical_name, "Alice")
 })
+
+# --- add_entity against a REST stub ---
+
+merged_reply <- list(status = 200L, body = '{"id":"e1","resolution":"merged","merged_into":"e1","confidence":0.93}')
+
+test_that("add_entity returns the existing entity when NAMS merges the name", {
+  stub <- reply_stub(merged_reply,
+    list(status = 200L, body = '{"id":"e1","name":"Alice","type":"person","description":"A traveller"}'))
+
+  e <- stub_client(stub)$long_term$add_entity("Alice Smith", "PERSON")
+
+  expect_equal(stub_count(stub), 2)
+  expect_equal(e[c("id", "name", "type", "description")],
+               list(id = "e1", name = "Alice", type = "person", description = "A traveller"))
+  expect_equal(e$resolution, list(outcome = "merged", merged_into = "e1", confidence = 0.93))
+})
+
+test_that("add_entity returns what was sent when the merged entity is gone", {
+  stub <- reply_stub(merged_reply, list(status = 404L, body = '{"error":"entity not found"}'))
+
+  e <- stub_client(stub)$long_term$add_entity("Alice Smith", "PERSON")
+
+  expect_equal(e[c("id", "name", "type")], list(id = "e1", name = "Alice Smith", type = "PERSON"))
+  expect_equal(e$resolution, list(outcome = "merged", merged_into = "e1", confidence = 0.93))
+})
+
+test_that("add_entity fails when the merged entity cannot be read", {
+  stub <- reply_stub(merged_reply, list(status = 500L, body = '{"error":"internal"}'))
+
+  err <- caught(stub_client(stub, max_retries = 0L)$long_term$add_entity("Alice Smith", "PERSON"))
+
+  expect_s3_class(err, "nams_transport_error")
+  expect_equal(err$status, 500L)
+})
+
+test_that("add_entity reports no resolution for a created answer", {
+  stub <- reply_stub(list(status = 201L,
+    body = '{"id":"e2","name":"Alice Smith","type":"PERSON","resolution":"review_pending","duplicate_of":"e1"}'))
+
+  e <- stub_client(stub)$long_term$add_entity("Alice Smith", "PERSON")
+
+  expect_equal(stub_count(stub), 1)
+  expect_equal(e[c("id", "name")], list(id = "e2", name = "Alice Smith"))
+  expect_null(e$resolution)
+})

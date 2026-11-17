@@ -1,8 +1,16 @@
 package com.neo4jlabs.nams.e2e;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
+import static com.neo4jlabs.nams.MemoryClient.await;
+import static com.neo4jlabs.nams.conversation.MessageRole.ASSISTANT;
+import static com.neo4jlabs.nams.conversation.MessageRole.USER;
+import static com.neo4jlabs.nams.conversation.NewMessage.assistant;
+import static com.neo4jlabs.nams.conversation.NewMessage.user;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.CreateConversation;
@@ -10,30 +18,26 @@ import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.SessionInfo;
-import com.neo4jlabs.nams.entity.ListEntities;
-import com.neo4jlabs.nams.entity.NewEntity;
-import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.e2e.assertions.ConversationAssert;
 import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
+import com.neo4jlabs.nams.entity.EntityRelationship;
+import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.ListEntities;
+import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.exception.AuthenticationException;
+import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
-
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-
-import static java.util.concurrent.TimeUnit.SECONDS;
-import static org.assertj.core.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.neo4jlabs.nams.conversation.MessageRole.ASSISTANT;
-import static com.neo4jlabs.nams.conversation.MessageRole.USER;
-import static com.neo4jlabs.nams.conversation.NewMessage.assistant;
-import static com.neo4jlabs.nams.conversation.NewMessage.user;
-import static com.neo4jlabs.nams.MemoryClient.await;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Focused end-to-end tests against the live hosted Neo4j Agent Memory Service.
@@ -52,297 +56,313 @@ import static com.neo4jlabs.nams.MemoryClient.await;
  */
 @Timeout(value = 30, unit = SECONDS)
 class HostedServiceIT {
-        private static final Optional<String> SKIP_REASON = E2EEnvironment.skipReason(System::getenv);
+    private static final Optional<String> SKIP_REASON = E2EEnvironment.skipReason(System::getenv);
 
-        @BeforeEach
-        void requireEndpointAndKey() {
-                assumeTrue(SKIP_REASON.isEmpty(), SKIP_REASON.orElse(""));
+    @BeforeEach
+    void requireEndpointAndKey() {
+        assumeTrue(SKIP_REASON.isEmpty(), SKIP_REASON.orElse(""));
+    }
+
+    @Test
+    void createsAndListsConversation() {
+        var userId = uniqueUserId();
+        var client = client();
+
+        var created = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+
+        ConversationAssert.assertThat(created).hasId().hasUserId(userId);
+
+        var conversations = await(client.shortTerm().listConversations(new ListConversations(200)));
+
+        assertThat(conversations.conversations()).extracting(Conversation::id).contains(created.id());
+
+        await(client.deleteUserMemory(userId));
+    }
+
+    @Test
+    void pagesConversationsWithTheCursorThatTheServiceReturns() {
+        var userId = uniqueUserId();
+        var client = client();
+        var first = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        var second = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+
+        var page = await(client.shortTerm().listConversations(new ListConversations(1, userId)));
+        assertThat(page.getNextCursor()).isPresent();
+        var next = await(client.shortTerm().listConversations(new ListConversations(1, userId, page.nextCursor())));
+
+        assertThat(List.of(page.conversations(), next.conversations()))
+                .flatExtracting(conversations ->
+                        conversations.stream().map(Conversation::id).toList())
+                .containsExactlyInAnyOrder(first.id(), second.id());
+        await(client.deleteUserMemory(userId));
+    }
+
+    @Test
+    void reportsAHistoryCutOffAtItsLimit() {
+        var userId = uniqueUserId();
+        var client = client();
+        var created = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        for (var content : List.of("one", "two", "three")) {
+            await(client.shortTerm().addMessage(created.id(), user(content)));
         }
 
-        @Test
-        void createsAndListsConversation() {
-                var userId = uniqueUserId();
-                var client = client();
+        var history = await(client.shortTerm().getConversation(created.id(), 2));
 
-                var created = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        assertThat(history.messages()).extracting(Message::content).containsExactly("two", "three");
+        assertThat(history.truncated()).isTrue();
+        await(client.deleteUserMemory(userId));
+    }
 
-                ConversationAssert.assertThat(created)
-                                .hasId()
-                                .hasUserId(userId);
+    @Test
+    void retrievesConversationAndRoundTripsMessagesAndContext() {
+        var userId = uniqueUserId();
+        var marker = UUID.randomUUID().toString();
+        var client = client();
+        var created = await(client.shortTerm().createConversation(new CreateConversation(userId)));
 
-                var conversations = await(client.shortTerm().listConversations(new ListConversations(200)));
+        var conversation = await(client.shortTerm().getConversationMetadata(created.id()));
 
-                assertThat(conversations.conversations())
-                                .extracting(Conversation::id)
-                                .contains(created.id());
+        ConversationAssert.assertThat(conversation).hasId(created.id()).hasUserId(userId);
 
-                await(client.deleteUserMemory(userId));
+        var firstUser = await(conversation.addMessages(List.of(user("java e2e user " + marker))))
+                .get(0);
+        var firstAssistant = await(conversation.addMessage(assistant("java e2e assistant " + marker)));
+        var exchange = await(conversation.addMessages(List.of(
+                user("java e2e follow-up user " + marker), assistant("java e2e follow-up assistant " + marker))));
+
+        assertThat(exchange).extracting(Message::role).containsExactly(USER, ASSISTANT);
+
+        MessageAssert.assertThat(firstUser).hasId().hasRole(USER).hasContent("java e2e user " + marker);
+        MessageAssert.assertThat(firstAssistant).hasId().hasRole(ASSISTANT).hasContent("java e2e assistant " + marker);
+
+        assertThat(await(conversation.messages()))
+                .extracting(Message::id)
+                .contains(firstUser.id(), firstAssistant.id());
+
+        var context = await(conversation.context());
+
+        ConversationContextAssert.assertThat(context)
+                .hasThreeTiers()
+                .containsRecentMessages(firstUser.id(), firstAssistant.id());
+
+        await(client.deleteUserMemory(userId));
+    }
+
+    @Test
+    void deletesConversation() {
+        var client = client();
+        var created = await(client.shortTerm().createConversation(new CreateConversation(uniqueUserId())));
+
+        assertThatCode(() -> await(created.delete())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void supportsMemorySkillPrimitivesAndReasoningTrace() {
+        var marker = UUID.randomUUID().toString();
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+
+        assertThat(conversation.userId()).isEmpty();
+
+        var priorEntities = await(client.longTerm().searchEntities(marker));
+        assertThatThrownBy(priorEntities::clear).isInstanceOf(UnsupportedOperationException.class);
+
+        var firstUser = await(conversation.addMessages(List.of(user("first user " + marker))))
+                .get(0);
+        var firstAssistant = await(conversation.addMessage(assistant("first assistant " + marker)));
+        var exchange = await(
+                conversation.addMessages(List.of(user("next user " + marker), assistant("next assistant " + marker))));
+
+        assertThat(exchange).extracting(Message::role).containsExactly(USER, ASSISTANT);
+
+        var step = await(conversation.recordStep(new NewAgentStep(
+                "Application supplied reasoning " + marker, "Search prior entities", "Search completed")));
+
+        var call = await(
+                step.recordToolCall(NewToolCall.builder("memory_search_entities", "{\"query\":\"" + marker + "\"}")
+                        .output("{\"entities\":[]}")
+                        .status(ToolCallStatus.SUCCESS)
+                        .duration(Duration.ofMillis(25))
+                        .build()));
+
+        assertThat(call.stepId()).isEqualTo(step.id());
+        assertThat(call.input()).contains(marker);
+        assertThat(call.duration()).isEqualTo(Duration.ofMillis(25));
+        assertThat(call.getDuration()).contains(Duration.ofMillis(25));
+
+        var trace = await(conversation.trace());
+
+        assertThat(trace.conversationId()).isEqualTo(conversation.id());
+        assertThat(trace.steps()).contains(step);
+        assertThat(trace.toolCalls(step)).contains(call);
+
+        var explanation = await(step.explanation());
+
+        assertThat(explanation.step()).isEqualTo(step);
+        assertThat(explanation.toolCalls()).contains(call);
+        assertThat(explanation.influencedEntities()).isNotNull();
+
+        assertThat(await(conversation.messages()))
+                .extracting(Message::id)
+                .contains(
+                        firstUser.id(),
+                        firstAssistant.id(),
+                        exchange.get(0).id(),
+                        exchange.get(1).id());
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void connectsAndClearsNothing() {
+        var client = client();
+
+        assertThatCode(() -> await(client.connect())).doesNotThrowAnyException();
+        assertThat(await(client.clearAllData())).isNull();
+        assertThat(await(client.close())).isNull();
+    }
+
+    @Test
+    void readsAConversationOldestFirstAndClearsItsSession() {
+        var userId = uniqueUserId();
+        var marker = UUID.randomUUID().toString();
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        var first = await(conversation.addMessage(user("first " + marker)));
+        var second = await(conversation.addMessage(assistant("second " + marker)));
+
+        var history = await(client.shortTerm().getConversation(conversation.id()));
+
+        assertThat(history.conversation().id()).isEqualTo(conversation.id());
+        assertThat(history.messages()).extracting(Message::id).containsExactly(first.id(), second.id());
+        assertThat(await(client.shortTerm().getConversation(conversation.id(), 1))
+                        .messages())
+                .extracting(Message::id)
+                .containsExactly(second.id());
+        assertThat(await(client.shortTerm().listSessions(200)))
+                .extracting(SessionInfo::sessionId)
+                .contains(conversation.id());
+        assertThat(await(client.shortTerm().searchMessages(new MessageSearch(marker, conversation.id(), 5))))
+                .isNotNull();
+        assertThat(await(client.shortTerm().getObservations(conversation.id(), 5)))
+                .isNotNull();
+        assertThat(await(client.shortTerm().getReflections(conversation.id()))).isNotNull();
+
+        assertThatCode(() -> await(client.shortTerm().clearSession(conversation.id())))
+                .doesNotThrowAnyException();
+        await(client.deleteUserMemory(userId));
+    }
+
+    @Test
+    void managesEntitiesTheirRelationshipsAndTheGraph() {
+        var marker = UUID.randomUUID().toString();
+        var client = client();
+        var longTerm = client.longTerm();
+        var acme = await(longTerm.addEntity(new NewEntity("Acme " + marker, "organization", "A company")));
+        var alice = await(longTerm.addEntity(new NewEntity("Alice " + marker, "person")));
+        try {
+            assertThat(await(longTerm.getEntity(acme.id())).name()).isEqualTo(acme.name());
+            assertThat(await(longTerm.getEntityByName(acme.name()))).isPresent();
+            assertThat(await(longTerm.listEntities(new ListEntities("organization", 200))))
+                    .isNotNull();
+            var one = await(longTerm.listEntities(new ListEntities(1)));
+            assertThat(one.entities()).hasSize(1);
+            assertThat(one.truncated()).isTrue();
+
+            assertThat(await(longTerm.getEntityHistory(acme.id())).entityId()).isEqualTo(acme.id());
+
+            var renamed = await(longTerm.updateEntity(acme.id(), new EntityUpdate("Acme Corp " + marker, null)));
+            assertThat(renamed.id()).isEqualTo(acme.id());
+            assertThat(renamed.name()).isEqualTo("Acme Corp " + marker);
+            var feedback = await(longTerm.setEntityFeedback(acme.id(), 0.9, true));
+            assertThat(feedback.updated()).isTrue();
+
+            var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT"));
+            assertThat(relationship.sourceId()).isEqualTo(alice.id());
+            assertThat(relationship.targetId()).isEqualTo(acme.id());
+            assertThat(await(longTerm.getEntity(alice.id())).relationships())
+                    .filteredOn(r -> acme.id().equals(r.targetId()))
+                    .extracting(EntityRelationship::direction)
+                    .containsExactly("out");
+            assertThat(await(longTerm.getEntityGraph()).edges())
+                    .anyMatch(e -> e.source().equals(alice.id()) && e.target().equals(acme.id()));
+            var graph = await(longTerm.getEntityGraph(1));
+            assertThat(graph.nodes()).hasSize(1);
+            assertThat(graph.truncated()).isTrue();
+            assertThat(await(client.reasoning().getEntityProvenance(acme.id())).entityId())
+                    .isEqualTo(acme.id());
+        } finally {
+            await(longTerm.deleteEntity(alice.id()));
+            await(longTerm.deleteEntity(acme.id()));
         }
+    }
 
-        @Test
-        void pagesConversationsWithTheCursorThatTheServiceReturns() {
-                var userId = uniqueUserId();
-                var client = client();
-                var first = await(client.shortTerm().createConversation(new CreateConversation(userId)));
-                var second = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+    @Test
+    void reportsAnEntityThatTheServiceMerged() {
+        var longTerm = client().longTerm();
+        var first = await(longTerm.addEntity(new NewEntity("TCK Merge " + UUID.randomUUID(), "concept")));
+        try {
+            var again = await(longTerm.addEntity(new NewEntity(first.name(), "concept")));
 
-                var page = await(client.shortTerm().listConversations(new ListConversations(1, userId)));
-                assertThat(page.getNextCursor()).isPresent();
-                var next = await(client.shortTerm().listConversations(
-                                new ListConversations(1, userId, page.nextCursor())));
-
-                assertThat(List.of(page.conversations(), next.conversations()))
-                                .flatExtracting(conversations -> conversations.stream().map(Conversation::id).toList())
-                                .containsExactlyInAnyOrder(first.id(), second.id());
-                await(client.deleteUserMemory(userId));
+            assertThat(first.getResolution()).isEmpty();
+            assertThat(again.getResolution())
+                    .hasValueSatisfying(resolution -> assertThat(List.of(resolution.outcome(), resolution.mergedInto()))
+                            .containsExactly("merged", first.id()));
+            assertThat(List.of(again.id(), again.name())).containsExactly(first.id(), first.name());
+        } finally {
+            await(longTerm.deleteEntity(first.id()));
         }
+    }
 
-        @Test
-        void reportsAHistoryCutOffAtItsLimit() {
-                var userId = uniqueUserId();
-                var client = client();
-                var created = await(client.shortTerm().createConversation(new CreateConversation(userId)));
-                for (var content : List.of("one", "two", "three")) {
-                        await(client.shortTerm().addMessage(created.id(), user(content)));
-                }
+    @Test
+    void listsAConversationsAgentStepsAndRunsCypher() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var step = await(conversation.recordStep(new NewAgentStep("why", "act", "done")));
 
-                var history = await(client.shortTerm().getConversation(created.id(), 2));
+        assertThat(await(client.reasoning().listSteps(conversation.id()))).contains(step);
+        assertThat(await(client.query().cypher("RETURN $n AS n", Map.of("n", 1)))
+                        .columns())
+                .containsExactly("n");
 
-                assertThat(history.messages()).extracting(Message::content).containsExactly("two", "three");
-                assertThat(history.truncated()).isTrue();
-                await(client.deleteUserMemory(userId));
-        }
+        var cypher = "UNWIND range(1, 1500) AS i RETURN i ORDER BY i";
+        var first = await(client.query().cypher(cypher, Map.of()));
+        assertThat(first.rows()).hasSize(1000);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(first.getNextOffset()).contains(1000);
+        var second = await(client.query().cypher(cypher, Map.of(), first.nextOffset()));
+        assertThat(second.rows()).hasSize(500);
+        assertThat(((Number) second.rows().get(0).get("i")).intValue()).isEqualTo(1001);
+        assertThat(List.of(second.offset(), second.hasMore())).containsExactly(1000, false);
+        assertThat(second.getNextOffset()).isEmpty();
 
-        @Test
-        void retrievesConversationAndRoundTripsMessagesAndContext() {
-                var userId = uniqueUserId();
-                var marker = UUID.randomUUID().toString();
-                var client = client();
-                var created = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
 
-                var conversation = await(client.shortTerm().getConversationMetadata(created.id()));
+    @Test
+    void refusesTheKeyOperationsToAWorkspaceKey() {
+        var client = client();
 
-                ConversationAssert.assertThat(conversation)
-                                .hasId(created.id())
-                                .hasUserId(userId);
+        assertThatThrownBy(() -> await(client.auth().listApiKeys())).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(
+                        () -> await(client.auth().rotateApiKey(UUID.randomUUID().toString())))
+                .isInstanceOf(ForbiddenException.class);
+    }
 
-                var firstUser = await(conversation
-                                .addMessages(List.of(user("java e2e user " + marker))))
-                                .get(0);
-                var firstAssistant = await(conversation
-                                .addMessage(assistant("java e2e assistant " + marker)));
-                var exchange = await(conversation
-                                .addMessages(List.of(
-                                                user("java e2e follow-up user " + marker),
-                                                assistant("java e2e follow-up assistant " + marker))));
+    @Test
+    void refusesAnUnknownRefreshToken() {
+        assertThatThrownBy(() -> await(client().auth().refreshAccessToken("nams_obviously_not_a_refresh_token")))
+                .isExactlyInstanceOf(AuthenticationException.class)
+                .isInstanceOfSatisfying(
+                        AuthenticationException.class,
+                        failure -> assertThat(failure.statusCode()).isEqualTo(401));
+    }
 
-                assertThat(exchange)
-                                .extracting(Message::role)
-                                .containsExactly(USER, ASSISTANT);
+    private static MemoryClient client() {
+        return MemoryClient.create();
+    }
 
-                MessageAssert.assertThat(firstUser)
-                                .hasId()
-                                .hasRole(USER)
-                                .hasContent("java e2e user " + marker);
-                MessageAssert.assertThat(firstAssistant)
-                                .hasId()
-                                .hasRole(ASSISTANT)
-                                .hasContent("java e2e assistant " + marker);
-
-                assertThat(await(conversation.messages()))
-                                .extracting(Message::id)
-                                .contains(firstUser.id(), firstAssistant.id());
-
-                var context = await(conversation.context());
-
-                ConversationContextAssert.assertThat(context)
-                                .hasThreeTiers()
-                                .containsRecentMessages(firstUser.id(), firstAssistant.id());
-
-                await(client.deleteUserMemory(userId));
-        }
-
-        @Test
-        void deletesConversation() {
-                var client = client();
-                var created = await(client.shortTerm().createConversation(new CreateConversation(uniqueUserId())));
-
-                assertThatCode(() -> await(created.delete())).doesNotThrowAnyException();
-        }
-
-        @Test
-        void supportsMemorySkillPrimitivesAndReasoningTrace() {
-                var marker = UUID.randomUUID().toString();
-                var client = client();
-                var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
-
-                assertThat(conversation.userId()).isEmpty();
-
-                var priorEntities = await(client.longTerm().searchEntities(marker));
-                assertThatThrownBy(priorEntities::clear)
-                                .isInstanceOf(UnsupportedOperationException.class);
-
-                var firstUser = await(conversation
-                                .addMessages(List.of(user("first user " + marker))))
-                                .get(0);
-                var firstAssistant = await(conversation
-                                .addMessage(assistant("first assistant " + marker)));
-                var exchange = await(conversation
-                                .addMessages(List.of(
-                                                user("next user " + marker),
-                                                assistant("next assistant " + marker))));
-
-                assertThat(exchange)
-                                .extracting(Message::role)
-                                .containsExactly(USER, ASSISTANT);
-
-                var step = await(conversation
-                                .recordStep(new NewAgentStep(
-                                                "Application supplied reasoning " + marker,
-                                                "Search prior entities",
-                                                "Search completed")));
-
-                var call = await(step.recordToolCall(NewToolCall
-                                .builder(
-                                                "memory_search_entities",
-                                                "{\"query\":\"" + marker + "\"}")
-                                .output("{\"entities\":[]}")
-                                .status(ToolCallStatus.SUCCESS)
-                                .duration(Duration.ofMillis(25))
-                                .build()));
-
-                assertThat(call.stepId()).isEqualTo(step.id());
-                assertThat(call.input()).contains(marker);
-                assertThat(call.duration()).isEqualTo(Duration.ofMillis(25));
-                assertThat(call.getDuration()).contains(Duration.ofMillis(25));
-
-                var trace = await(conversation.trace());
-
-                assertThat(trace.conversationId()).isEqualTo(conversation.id());
-                assertThat(trace.steps()).contains(step);
-                assertThat(trace.toolCalls(step)).contains(call);
-
-                var explanation = await(step.explanation());
-
-                assertThat(explanation.step()).isEqualTo(step);
-                assertThat(explanation.toolCalls()).contains(call);
-                assertThat(explanation.influencedEntities()).isNotNull();
-
-                assertThat(await(conversation.messages()))
-                                .extracting(Message::id)
-                                .contains(
-                                                firstUser.id(),
-                                                firstAssistant.id(),
-                                                exchange.get(0).id(),
-                                                exchange.get(1).id());
-
-                await(client.shortTerm().deleteConversation(conversation.id()));
-        }
-
-        @Test
-        void connectsAndClearsNothing() {
-                var client = client();
-
-                assertThatCode(() -> await(client.connect())).doesNotThrowAnyException();
-                assertThat(await(client.clearAllData())).isNull();
-                assertThat(await(client.close())).isNull();
-        }
-
-        @Test
-        void readsAConversationOldestFirstAndClearsItsSession() {
-                var userId = uniqueUserId();
-                var marker = UUID.randomUUID().toString();
-                var client = client();
-                var conversation = await(client.shortTerm().createConversation(new CreateConversation(userId)));
-                var first = await(conversation.addMessage(user("first " + marker)));
-                var second = await(conversation.addMessage(assistant("second " + marker)));
-
-                var history = await(client.shortTerm().getConversation(conversation.id()));
-
-                assertThat(history.conversation().id()).isEqualTo(conversation.id());
-                assertThat(history.messages()).extracting(Message::id).containsExactly(first.id(), second.id());
-                assertThat(await(client.shortTerm().getConversation(conversation.id(), 1)).messages())
-                                .extracting(Message::id).containsExactly(second.id());
-                assertThat(await(client.shortTerm().listSessions(200)))
-                                .extracting(SessionInfo::sessionId).contains(conversation.id());
-                assertThat(await(client.shortTerm()
-                                .searchMessages(new MessageSearch(marker, conversation.id(), 5)))).isNotNull();
-                assertThat(await(client.shortTerm().getObservations(conversation.id(), 5))).isNotNull();
-                assertThat(await(client.shortTerm().getReflections(conversation.id()))).isNotNull();
-
-                assertThatCode(() -> await(client.shortTerm().clearSession(conversation.id())))
-                                .doesNotThrowAnyException();
-                await(client.deleteUserMemory(userId));
-        }
-
-        @Test
-        void managesEntitiesTheirRelationshipsAndTheGraph() {
-                var marker = UUID.randomUUID().toString();
-                var client = client();
-                var longTerm = client.longTerm();
-                var acme = await(longTerm.addEntity(new NewEntity("Acme " + marker, "organization", "A company")));
-                var alice = await(longTerm.addEntity(new NewEntity("Alice " + marker, "person")));
-                try {
-                        assertThat(await(longTerm.getEntity(acme.id())).name()).isEqualTo(acme.name());
-                        assertThat(await(longTerm.getEntityByName(acme.name()))).isPresent();
-                        assertThat(await(longTerm.listEntities(new ListEntities("organization", 200)))).isNotNull();
-                        var one = await(longTerm.listEntities(new ListEntities(1)));
-                        assertThat(one.entities()).hasSize(1);
-                        assertThat(one.truncated()).isTrue();
-
-                        assertThat(await(longTerm.getEntityHistory(acme.id())).entityId()).isEqualTo(acme.id());
-
-                        var renamed = await(longTerm.updateEntity(acme.id(),
-                                        new EntityUpdate("Acme Corp " + marker, null)));
-                        assertThat(renamed.id()).isEqualTo(acme.id());
-                        assertThat(renamed.name()).isEqualTo("Acme Corp " + marker);
-                        var feedback = await(longTerm.setEntityFeedback(acme.id(), 0.9, true));
-                        assertThat(feedback.updated()).isTrue();
-
-                        var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT"));
-                        assertThat(relationship.sourceId()).isEqualTo(alice.id());
-                        assertThat(relationship.targetId()).isEqualTo(acme.id());
-                        assertThat(await(longTerm.getEntityGraph())).isNotNull();
-                        var graph = await(longTerm.getEntityGraph(1));
-                        assertThat(graph.nodes()).hasSize(1);
-                        assertThat(graph.truncated()).isTrue();
-                        assertThat(await(client.reasoning().getEntityProvenance(acme.id())).entityId())
-                                        .isEqualTo(acme.id());
-                } finally {
-                        await(longTerm.deleteEntity(alice.id()));
-                        await(longTerm.deleteEntity(acme.id()));
-                }
-        }
-
-        @Test
-        void listsAConversationsAgentStepsAndRunsCypher() {
-                var client = client();
-                var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
-                var step = await(conversation.recordStep(new NewAgentStep("why", "act", "done")));
-
-                assertThat(await(client.reasoning().listSteps(conversation.id()))).contains(step);
-                assertThat(await(client.query().cypher("RETURN $n AS n", Map.of("n", 1))).columns())
-                                .containsExactly("n");
-
-                var cypher = "UNWIND range(1, 1500) AS i RETURN i ORDER BY i";
-                var first = await(client.query().cypher(cypher, Map.of()));
-                assertThat(first.rows()).hasSize(1000);
-                assertThat(first.hasMore()).isTrue();
-                assertThat(first.getNextOffset()).contains(1000);
-                var second = await(client.query().cypher(cypher, Map.of(), first.nextOffset()));
-                assertThat(second.rows()).hasSize(500);
-                assertThat(((Number) second.rows().get(0).get("i")).intValue()).isEqualTo(1001);
-                assertThat(List.of(second.offset(), second.hasMore())).containsExactly(1000, false);
-                assertThat(second.getNextOffset()).isEmpty();
-
-                await(client.shortTerm().deleteConversation(conversation.id()));
-        }
-
-        private static MemoryClient client() {
-                return MemoryClient.create();
-        }
-
-        private static String uniqueUserId() {
-                return "tck-e2e-java-" + UUID.randomUUID();
-        }
+    private static String uniqueUserId() {
+        return "tck-e2e-java-" + UUID.randomUUID();
+    }
 }

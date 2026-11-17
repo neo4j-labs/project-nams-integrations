@@ -42,7 +42,7 @@ cases <- list(
     },
     query = list(limit = "2")),
   "short_term$search_messages" = contract_case(
-    function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L),
+    function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L, threshold = 0.5),
     maps = function(messages) {
       expect_equal(messages[[1]]$id, MSG1)
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
@@ -79,8 +79,7 @@ cases <- list(
       expect_equal(ctx$reflections[[1]][c("id", "source_obs_ids", "superseded_by_id")],
                    list(id = REFL, source_obs_ids = list(OBS), superseded_by_id = REFL0))
       expect_equal(ctx$observations[[1]][c("id", "source_msg_ids")], list(id = OBS, source_msg_ids = list(MSG1, MSG2)))
-    },
-    gap = "B7"),
+    }),
   "short_term$bulk_add_messages" = contract_case(
     function(c) c$short_term$bulk_add_messages(CONV, list(
       list(role = "user", content = "Find hotels in Zermatt", metadata = SENT_METADATA),
@@ -95,15 +94,13 @@ cases <- list(
     maps = function(obs) {
       expect_equal(obs[[1]][c("id", "conversation_id", "source_msg_ids")],
                    list(id = OBS, conversation_id = CONV, source_msg_ids = list(MSG1, MSG2)))
-    },
-    gap = "B7"),
+    }),
   "short_term$get_reflections" = contract_case(
     function(c) c$short_term$get_reflections(CONV),
     maps = function(refl) {
       expect_equal(refl[[1]][c("id", "conversation_id", "source_obs_ids", "superseded_by_id")],
                    list(id = REFL, conversation_id = CONV, source_obs_ids = list(OBS), superseded_by_id = REFL0))
-    },
-    gap = "B7"),
+    }),
 
   # Long-term memory
   "long_term$add_entity" = contract_case(
@@ -111,8 +108,8 @@ cases <- list(
     maps = function(e) {
       expect_equal(e[c("id", "name", "type", "description")],
                    list(id = ENT1, name = "Alice", type = "PERSON", description = "A traveller"))
-    },
-    gap = "B8"),
+      expect_null(e$resolution)
+    }),
   "long_term$search_entities" = contract_case(
     function(c) c$long_term$search_entities("Alice", limit = 5L),
     maps = function(es) {
@@ -131,8 +128,8 @@ cases <- list(
     function(c) c$long_term$get_entity(ENT1),
     maps = function(e) {
       expect_equal(e[c("id", "name")], list(id = ENT1, name = "Alice"))
-      expect_equal(e$relationships[[1]][c("id", "relationship_type", "direction", "target_id", "target_name")],
-                   list(id = REL, relationship_type = "VISITED", direction = "out", target_id = ENT2, target_name = "Zermatt"))
+      expect_equal(e$relationships[[1]][c("id", "type", "direction", "target_id", "target_name")],
+                   list(id = REL, type = "VISITED", direction = "out", target_id = ENT2, target_name = "Zermatt"))
     }),
   "long_term$update_entity" = contract_case(
     function(c) c$long_term$update_entity(ENT1, name = "Alice Smith", description = "A frequent traveller"),
@@ -147,8 +144,8 @@ cases <- list(
     function(c) c$long_term$get_entity_history(ENT1),
     maps = function(h) {
       expect_equal(h$entity_id, ENT1)
-      expect_equal(h$mentions[[1]][c("conversation_id", "message_id", "created_at")],
-                   list(conversation_id = CONV, message_id = MSG1, created_at = T1))
+      expect_equal(h$mentions[[1]][c("conversation_id", "message_id", "timestamp")],
+                   list(conversation_id = CONV, message_id = MSG1, timestamp = T1))
     }),
   "long_term$merge_entities" = contract_case(
     function(c) c$long_term$merge_entities(ENT2, ENT1),
@@ -157,8 +154,8 @@ cases <- list(
     function(c) c$long_term$get_entity_graph(limit = 2L),
     maps = function(g) {
       expect_equal(g$nodes[[1]][c("id", "name")], list(id = ENT1, name = "Alice"))
-      expect_equal(g$edges[[1]][c("id", "source_id", "target_id", "type")],
-                   list(id = REL, source_id = ENT1, target_id = ENT2, type = "VISITED"))
+      expect_equal(g$edges[[1]][c("id", "source", "target", "type")],
+                   list(id = REL, source = ENT1, target = ENT2, type = "VISITED"))
       expect_true(g$truncated)
     },
     query = list(limit = "2")),
@@ -173,10 +170,12 @@ cases <- list(
   "reasoning$record_tool_call" = contract_case(
     function(c) c$reasoning$record_tool_call(STEP, "search_hotels", list(city = "Zermatt"),
                                              result = '{"count":3}', duration_ms = 120L),
+    sent = function(body) {
+      expect_equal(body[c("input", "output")], list(input = '{"city":"Zermatt"}', output = '{"count":3}'))
+    },
     maps = function(t) {
       expect_equal(t[c("id", "tool_name", "status")], list(id = TOOL, tool_name = "search_hotels", status = "success"))
-    },
-    gap = "B1"),
+    }),
   "reasoning$list_steps" = contract_case(
     function(c) c$reasoning$list_steps(CONV),
     maps = function(steps) {
@@ -221,32 +220,39 @@ cases <- list(
 
   # Auth
   "auth$list_api_keys" = contract_case(
-    function(c) c$auth$list_api_keys(WS),
+    function(c) c$auth$list_api_keys(),
     maps = function(keys) {
-      expect_equal(keys[[1]][c("id", "label", "workspace_id")], list(id = KEY, label = "ci", workspace_id = WS))
+      expect_equal(keys[[1]][c("id", "label", "workspace_id", "created_at", "expires_at")],
+                   list(id = KEY, label = "ci", workspace_id = WS, created_at = T1,
+                        expires_at = "2026-11-24T09:15:30Z"))
       expect_equal(keys[[1]]$scopes, list("memory:read", "memory:write"))
-    },
-    gap = "B6"),
+    }),
   "auth$create_api_key" = contract_case(
-    function(c) c$auth$create_api_key("ci", list("memory:read"), WS),
+    function(c) c$auth$create_api_key("ci", "workspace", workspace_id = WS, allow_provision = TRUE),
     maps = function(k) {
-      expect_equal(k[c("id", "key", "label", "workspace_id")],
-                   list(id = KEY, key = "nams_contract-created", label = "ci", workspace_id = WS))
+      expect_equal(k[c("id", "key", "label", "category", "workspace_id")],
+                   list(id = KEY, key = "nams_contract-created", label = "ci", category = "workspace",
+                        workspace_id = WS))
     },
-    gap = "B6"),
+    sent = function(body) {
+      expect_equal(body, list(label = "ci", category = "workspace", workspaceId = WS, allowProvision = TRUE))
+    }),
   "auth$revoke_api_key" = contract_case(
     function(c) c$auth$revoke_api_key(KEY)),
+  "auth$rotate_api_key" = contract_case(
+    function(c) c$auth$rotate_api_key(KEY),
+    maps = function(k) {
+      expect_equal(k[c("id", "key", "label")], list(id = KEY, key = "nams_contract-rotated", label = "ci"))
+    }),
   "auth$reveal_api_key" = contract_case(
-    function(c) c$auth$reveal_api_key(KEY, WS),
-    maps = function(k) expect_equal(k[c("id", "key")], list(id = KEY, key = "nams_contract-revealed")),
-    gap = "B6"),
+    function(c) c$auth$reveal_api_key(KEY),
+    maps = function(k) expect_equal(k[c("id", "key")], list(id = KEY, key = "nams_contract-revealed"))),
   "auth$refresh_access_token" = contract_case(
     function(c) c$auth$refresh_access_token("contract-refresh"),
     maps = function(t) {
-      expect_equal(t[c("token", "refresh_token")],
-                   list(token = "contract-access-token", refresh_token = "contract-refresh-token"))
+      expect_equal(t, list(access_token = "contract-access-token", refresh_token = "contract-refresh-token"))
     },
-    gap = "B5")
+    sent = function(body) expect_equal(body, list(refresh_token = "contract-refresh")))
 )
 
 mapped <- contract_coverage("r")

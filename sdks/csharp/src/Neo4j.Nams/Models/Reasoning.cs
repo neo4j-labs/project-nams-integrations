@@ -218,15 +218,34 @@ public class ApiKey
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("label")] public string Label { get; set; } = "";
+
+    /// <summary>Set on a key that <c>CreateApiKeyAsync</c> returns.</summary>
+    [JsonPropertyName("category")]
+    [JsonConverter(typeof(LowercaseEnumConverter<ApiKeyCategory>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ApiKeyCategory? Category { get; set; }
+
+    /// <summary>Empty for a legacy key, which NAMS treats as holding every scope.</summary>
     [JsonPropertyName("scopes")] public List<string> Scopes { get; set; } = new();
-    [JsonPropertyName("workspace_id")] public string WorkspaceId { get; set; } = "";
-    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = "";
+
+    /// <summary>The workspace a workspace key is bound to; null or empty for an admin key.</summary>
+    [JsonPropertyName("workspace_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkspaceId { get; set; }
+
+    [JsonPropertyName("created_at")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CreatedAt { get; set; }
 
     [JsonPropertyName("expires_at")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExpiresAt { get; set; }
 
-    /// <summary>Plaintext key — only present at creation time.</summary>
+    [JsonPropertyName("revoked_at")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RevokedAt { get; set; }
+
+    /// <summary>The plaintext key: present only when the key is created, rotated or revealed.</summary>
     [JsonPropertyName("key")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Key { get; set; }
@@ -237,5 +256,6 @@ public class AccessTokenPair
 {
     [JsonPropertyName("access_token")] public string AccessToken { get; set; } = "";
     [JsonPropertyName("refresh_token")] public string RefreshToken { get; set; } = "";
-    [JsonPropertyName("expires_in")] public int ExpiresIn { get; set; }
+    /// <summary>The access token's lifetime in seconds. NAMS does not send it.</summary>
+    [JsonPropertyName("expires_in")] public int? ExpiresIn { get; set; }
 }

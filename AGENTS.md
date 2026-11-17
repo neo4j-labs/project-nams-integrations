@@ -11,6 +11,12 @@ you change that template or SDK.
 - No future work in a comment: no "a later refactor could ...", no TODO for something nobody has committed to.
 - No editorialising a decision you just made ("this exposure is accepted"). State the constraint, not the deliberation.
 
+## Commits
+
+- **Install the repository's pre-commit hooks in your clone before you
+  commit.** A commit that a hook blocks is fixed as the hook says and made
+  again; never bypass a hook with `--no-verify`.
+
 ## Terraform templates
 
 - **Every directory under `terraform/` is a root module for one cloud**, and
@@ -95,6 +101,14 @@ and the bridge transport otherwise. The terms are those of
   Cypher `params`, `rows` and `stats`, and tool-call `arguments`, `result`,
   `input` and `output`. A route copies these values and never maps the keys
   inside them.
+- **Tool-call arguments and result go to NAMS as JSON text**, in `input` and
+  `output`: a string as it is, any other value as its JSON encoding, written
+  as TypeScript's `JSON.stringify` writes it.
+- **Conversation and message metadata holds strings only**, as NAMS stores it
+  ([ADR-0002](docs/adr/0002-metadata-holds-strings-only.md)). The public type
+  is a map of strings; where a caller can still pass another value, the SDK's
+  validation error refuses it before any request, on both transports. A value
+  that is not a string read back is its JSON text.
 - **A method that the coverage manifest maps to a paged read returns one
   page per call**, with the cursor or offset of the next page as NAMS returns
   it; the method never follows it. A read that
@@ -144,7 +158,8 @@ client options.
 - **The TCK Tests workflow runs the TCK Bronze suite against each SDK's
   conformance server**, with the TCK at a pinned commit that the TCK Pin
   workflow moves in a PR. To run a conformance server, do what its SDK's
-  conformance job does.
+  conformance job does. The workflow deselects, in `TCK_DESELECT`, the
+  scenarios that test what NAMS does not do, and names the ADR for each.
 - **E2E tests run against the NAMS dev environment.** They read
   `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, skip when either is missing, and
   never fall back to production. The E2E workflow runs an SDK's tests on a PR

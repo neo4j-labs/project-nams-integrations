@@ -14,16 +14,20 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
 - **Optional arguments are named, with a `NULL` default.** An absent value is
   `NULL`.
 - **A read keeps the order in which NAMS sent the fields.**
+- **A result names its fields as the other SDKs do, in snake_case**, on both
+  transports: a graph edge's `source` and `target`, not NAMS's `sourceId` and
+  `targetId`.
 - **A failure is a condition of class `nams_error`**, matched by class. A 401
   is a `nams_authentication_error`, and a 403 a `nams_forbidden_error`, which
   is also a `nams_authentication_error`; both carry `status` and `body`. Any
   other status is a `nams_transport_error`, with `status`, `body`, `code`,
   `retry_after` (seconds) and, for `invalid_limit`, `max`. A 400, 409, 422,
   424, 429 or 503 has its own class first, as `nams_bad_request_error` (and
-  `nams_invalid_limit_error`) does.
+  `nams_invalid_limit_error`) does. The SDK's own check of an argument, before
+  any request, stops with a `nams_validation_error`.
 - **R has no `NotSupported` class.** The REST transport's unsupported route
   stops with a plain error. A REST-only method on the bridge transport stops
-  with a condition class of its own.
+  with a `nams_rest_only_error`, before any request.
 - **The client options are `max_retries` and `max_retry_wait` (seconds).** An
   interrupt stops a request and the wait before a retry.
 - **`NAMESPACE` is kept by hand, and roxygen is not run.** Export a new public

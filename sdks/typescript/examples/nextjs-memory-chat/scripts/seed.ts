@@ -103,7 +103,7 @@ async function main(): Promise<void> {
   try {
     const conversation = await client.shortTerm.createConversation({
       userId: USER_ID,
-      metadata: { source: "nextjs-memory-chat", seeded: true },
+      metadata: { source: "nextjs-memory-chat", seeded: "true" },
     });
     // The user id comes from the environment (DEMO_USER_ID); it is not echoed.
     console.log(`Created conversation ${conversation.id} for the demo user`);

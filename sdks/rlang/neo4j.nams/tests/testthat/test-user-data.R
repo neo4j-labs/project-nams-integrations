@@ -1,7 +1,8 @@
 # User data crosses the REST transport with its keys as written, in both
-# directions: metadata, Cypher params and rows, and tool-call arguments.
+# directions: metadata, Cypher params and rows, and tool-call arguments and
+# result, which REST sends as their JSON text.
 
-METADATA <- list(source_app = "web", traceId = "t-1", nested = list(inner_key = list(deepKey = "v")))
+METADATA <- list(source_app = "web", traceId = "t-1")
 
 # A webfakes process that answers every request with status and body. GET
 # /__sent returns the body of the last other request.
@@ -71,13 +72,14 @@ test_that("Cypher params and rows keep their keys", {
   expect_equal(result$rows, list(list(entityName = "Alice", entity_type = "PERSON")))
 })
 
-test_that("tool-call arguments keep their keys", {
+test_that("tool-call arguments and result are sent as their JSON text", {
   stub <- echo_stub(201L, json(list(id = "t1", stepId = "s1", toolName = "search", status = "success")))
   client <- MemoryClient$new(endpoint = stub$url("/v1"), api_key = "nams_test_key")
 
-  client$reasoning$record_tool_call("s1", "search", list(city_name = "Zermatt", maxResults = 3L),
+  client$reasoning$record_tool_call("s1", "search",
+                                    list(city_name = "Zermatt", maxResults = 3L, filter = "stars>=4"),
                                     result = list(hotel_count = 3L))
 
-  expect_equal(stub_sent(stub)$arguments, list(city_name = "Zermatt", maxResults = 3L))
-  expect_equal(stub_sent(stub)$result, list(hotel_count = 3L))
+  expect_equal(stub_sent(stub)$input, '{"city_name":"Zermatt","maxResults":3,"filter":"stars>=4"}')
+  expect_equal(stub_sent(stub)$output, '{"hotel_count":3}')
 })

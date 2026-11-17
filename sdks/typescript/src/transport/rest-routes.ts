@@ -130,13 +130,12 @@ const SESSION: FieldMap = {
   updated_at: "updatedAt",
 };
 
-// NAMS sends no window; it names the source messages in `sourceMsgIds`.
+// NAMS sends no window; it names the source messages instead.
 const OBSERVATION: FieldMap = {
   id: "id",
   conversation_id: "conversationId",
   content: "content",
-  window_start: "windowStart",
-  window_end: "windowEnd",
+  source_msg_ids: "sourceMsgIds",
   created_at: "createdAt",
 };
 
@@ -144,6 +143,8 @@ const REFLECTION: FieldMap = {
   id: "id",
   conversation_id: "conversationId",
   content: "content",
+  source_obs_ids: "sourceObsIds",
+  superseded_by_id: "supersededById",
   created_at: "createdAt",
 };
 
@@ -180,16 +181,14 @@ const RELATIONSHIP: FieldMap = {
   predicate: "predicate",
 };
 
-// NAMS names the mention time `createdAt`.
 const MENTION: FieldMap = {
   conversation_id: "conversationId",
   message_id: "messageId",
   content: "content",
-  timestamp: "timestamp",
+  timestamp: "createdAt",
 };
 
-// NAMS names the endpoints `sourceId` and `targetId`.
-const GRAPH_EDGE: FieldMap = { id: "id", source: "source", target: "target", type: "type" };
+const GRAPH_EDGE: FieldMap = { id: "id", source: "sourceId", target: "targetId", type: "type" };
 
 const EXPANDED_EDGE: FieldMap = {
   id: "id",
@@ -225,12 +224,23 @@ const TOOL_CALL: FieldMap = {
 const API_KEY: FieldMap = {
   id: "id",
   label: "label",
+  category: "category",
   scopes: "scopes",
   workspace_id: "workspaceId",
   created_at: "createdAt",
   expires_at: "expiresAt",
+  revoked_at: "revokedAt",
   key: "key",
 };
+
+/** NAMS sends a key's scopes as one comma-separated string. */
+function apiKey(raw: unknown): Record<string, unknown> {
+  const key = read(raw, API_KEY);
+  if (typeof key["scopes"] === "string") {
+    key["scopes"] = key["scopes"].split(",").map((s) => s.trim()).filter((s) => s !== "");
+  }
+  return key;
+}
 
 const MESSAGE_INPUT: FieldMap = { role: "role", content: "content", metadata: "metadata" };
 
@@ -346,13 +356,10 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   record_tool_call: {
     method: "POST",
     path: "/reasoning/tool-calls",
-    // NAMS declares no `arguments` or `result`.
     body: {
       step_id: "stepId",
       tool_name: "toolName",
-      arguments: "arguments",
       input: "input",
-      result: "result",
       output: "output",
       status: "status",
       duration_ms: "durationMs",
@@ -550,14 +557,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   list_api_keys: {
     method: "GET",
     path: "/auth/api-keys",
-    query: { workspace_id: "workspace_id" },
-    result: listOf("keys", API_KEY),
+    result: (raw) => (isRecord(raw) && Array.isArray(raw["keys"]) ? raw["keys"].map(apiKey) : []),
   },
   create_api_key: {
     method: "POST",
     path: "/auth/api-keys",
-    body: { label: "label", scopes: "scopes", workspace_id: "workspaceId" },
-    result: API_KEY,
+    body: { label: "label", category: "category", workspace_id: "workspaceId", allow_provision: "allowProvision" },
+    result: apiKey,
   },
   revoke_api_key: {
     method: "DELETE",
@@ -568,21 +574,19 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "GET",
     path: "/auth/api-keys/{id}/reveal",
     pathParams: { key_id: "id" },
-    query: { workspace_id: "workspace_id" },
-    result: API_KEY,
+    result: apiKey,
   },
   rotate_api_key: {
     method: "POST",
     path: "/auth/api-keys/{id}/rotate",
     pathParams: { key_id: "id" },
-    result: API_KEY,
+    result: apiKey,
   },
   refresh_access_token: {
     method: "POST",
     path: "/auth/refresh",
-    // NAMS reads `refresh_token` and answers with `token`.
-    body: { refresh_token: "refreshToken" },
-    result: { access_token: "accessToken", refresh_token: "refresh_token", expires_in: "expiresIn" },
+    body: { refresh_token: "refresh_token" },
+    result: { access_token: "token", refresh_token: "refresh_token" },
   },
 
   // Ontologies: snake_case bodies and replies, which the namespace builds and

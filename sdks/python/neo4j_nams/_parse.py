@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from .types import (
@@ -46,6 +47,13 @@ def _g(d: dict[str, Any], *keys: str, default: Any = None) -> Any:
     return default
 
 
+def _metadata(d: dict[str, Any]) -> dict[str, str]:
+    """NAMS sends strings only, but the TCK reference bridge adds a search's similarity as a number."""
+    return {
+        k: v if isinstance(v, str) else json.dumps(v, separators=(",", ":")) for k, v in d.items()
+    }
+
+
 def parse_message(d: dict[str, Any] | None) -> Message | None:
     if d is None:
         return None
@@ -55,7 +63,7 @@ def parse_message(d: dict[str, Any] | None) -> Message | None:
         content=d.get("content", ""),
         timestamp=_g(d, "timestamp", "created_at", default=""),
         embedding=d.get("embedding"),
-        metadata=d.get("metadata") or {},
+        metadata=_metadata(d.get("metadata") or {}),
         conversation_id=d.get("conversation_id"),
     )
 
@@ -72,7 +80,7 @@ def parse_conversation(d: dict[str, Any] | None) -> Conversation | None:
         updated_at=d.get("updated_at"),
         workspace_id=d.get("workspace_id"),
         user_id=d.get("user_id"),
-        metadata=d.get("metadata"),
+        metadata=None if d.get("metadata") is None else _metadata(d["metadata"]),
         truncated=d.get("truncated"),
     )
 
@@ -108,6 +116,7 @@ def parse_observation(d: dict[str, Any]) -> Observation:
         content=d.get("content", ""),
         window_start=d.get("window_start"),
         window_end=d.get("window_end"),
+        source_msg_ids=d.get("source_msg_ids"),
         created_at=d.get("created_at", ""),
     )
 
@@ -117,6 +126,8 @@ def parse_reflection(d: dict[str, Any]) -> Reflection:
         id=d["id"],
         conversation_id=d["conversation_id"],
         content=d.get("content", ""),
+        source_obs_ids=d.get("source_obs_ids"),
+        superseded_by_id=d.get("superseded_by_id"),
         created_at=d.get("created_at", ""),
     )
 
@@ -139,6 +150,7 @@ def parse_relrefs(items: list[dict[str, Any]] | None) -> list[EntityRelationship
             target_id=x.get("target_id", ""),
             target_name=x.get("target_name"),
             properties=x.get("properties"),
+            direction=x.get("direction"),
         )
         for x in items or []
     ]
@@ -205,12 +217,14 @@ def parse_graph(d: dict[str, Any]) -> EntityGraph:
         )
     edges: list[EntityGraphEdge] = []
     for e in d.get("edges") or []:
-        # Hosted edges expose source_id/target_id and no top-level id.
-        source = str(e.get("source") or e.get("source_id") or "")
-        target = str(e.get("target") or e.get("target_id") or "")
-        edge_type = e.get("type") or e.get("predicate") or ""
-        edge_id = str(e.get("id") or f"{source}-{edge_type}-{target}")
-        edges.append(EntityGraphEdge(id=edge_id, source=source, target=target, type=edge_type))
+        edges.append(
+            EntityGraphEdge(
+                id=str(e.get("id") or ""),
+                source=str(e.get("source") or ""),
+                target=str(e.get("target") or ""),
+                type=e.get("type", ""),
+            )
+        )
     return EntityGraph(nodes=nodes, edges=edges, truncated=d.get("truncated"))
 
 
@@ -353,10 +367,12 @@ def parse_api_key(d: dict[str, Any]) -> ApiKey:
     return ApiKey(
         id=d["id"],
         label=d.get("label", ""),
-        workspace_id=d.get("workspace_id", ""),
-        created_at=d.get("created_at", ""),
+        workspace_id=d.get("workspace_id"),
+        created_at=d.get("created_at"),
         scopes=list(d.get("scopes") or []),
         expires_at=d.get("expires_at"),
+        category=d.get("category"),
+        revoked_at=d.get("revoked_at"),
         key=d.get("key"),
     )
 
@@ -365,7 +381,7 @@ def parse_token_pair(d: dict[str, Any]) -> AccessTokenPair:
     return AccessTokenPair(
         access_token=d["access_token"],
         refresh_token=d["refresh_token"],
-        expires_in=int(d.get("expires_in") or 0),
+        expires_in=d.get("expires_in"),
     )
 
 

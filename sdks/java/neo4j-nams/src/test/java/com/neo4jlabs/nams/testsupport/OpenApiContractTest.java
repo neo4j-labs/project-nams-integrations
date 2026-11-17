@@ -1,10 +1,30 @@
 package com.neo4jlabs.nams.testsupport;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.permanentRedirect;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.serviceUnavailable;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,19 +32,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.opentest4j.TestAbortedException;
-
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.util.stream.Stream;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static org.junit.jupiter.api.Named.named;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatNoException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @WireMockTest
 class OpenApiContractTest {
@@ -70,9 +77,7 @@ class OpenApiContractTest {
     private static final String SEARCH = "/v1/conversations/c-1/search";
 
     static Stream<Arguments> contracts() {
-        return Stream.of(
-                arguments(named("Swagger 2.0", SWAGGER_2)),
-                arguments(named("OpenAPI 3.0", OPENAPI_3)));
+        return Stream.of(arguments(named("Swagger 2.0", SWAGGER_2)), arguments(named("OpenAPI 3.0", OPENAPI_3)));
     }
 
     @AfterEach
@@ -82,9 +87,11 @@ class OpenApiContractTest {
 
     @Test
     void thePinnedContractIsTheRepositorysOpenApi3Spec() throws Exception {
-        assertThat(JSON.readTree(OpenApiContract.pinned()).path("openapi").asText()).startsWith("3.0.");
-        assertThat(OpenApiContract.pinned()).isEqualTo(java.nio.file.Files.readString(
-                OpenApiContract.contractDirectory().resolve("nams-openapi.json")));
+        assertThat(JSON.readTree(OpenApiContract.pinned()).path("openapi").asText())
+                .startsWith("3.0.");
+        assertThat(OpenApiContract.pinned())
+                .isEqualTo(java.nio.file.Files.readString(
+                        OpenApiContract.contractDirectory().resolve("nams-openapi.json")));
     }
 
     @Test
@@ -107,8 +114,9 @@ class OpenApiContractTest {
 
     @ParameterizedTest
     @MethodSource("undeclared")
-    void rejectsWhatThePinnedSpecDoesNotDeclare(String method, String url, String body, boolean authorized,
-            String named, WireMockRuntimeInfo server) throws Exception {
+    void rejectsWhatThePinnedSpecDoesNotDeclare(
+            String method, String url, String body, boolean authorized, String named, WireMockRuntimeInfo server)
+            throws Exception {
         send(server, method, url, body, authorized);
         var request = WireMock.getAllServeEvents().get(0).getRequest();
 
@@ -120,7 +128,8 @@ class OpenApiContractTest {
         var operation = "POST /v1/conversations/{id}/search";
         var fixture = OpenApiContract.fixture(operation);
 
-        assertThat(OpenApiContract.responseViolations(operation, fixture.status(), fixture.body())).isEmpty();
+        assertThat(OpenApiContract.responseViolations(operation, fixture.status(), fixture.body()))
+                .isEmpty();
         assertThat(String.join("\n", OpenApiContract.responseViolations(operation, 200, "{\"messages\":[{\"id\":1}]}")))
                 .contains("id");
     }
@@ -128,9 +137,9 @@ class OpenApiContractTest {
     private static void send(WireMockRuntimeInfo server, String method, String url, String body, boolean authorized)
             throws Exception {
         var builder = HttpRequest.newBuilder(URI.create(server.getHttpBaseUrl() + url))
-                .method(method, body == null
-                        ? HttpRequest.BodyPublishers.noBody()
-                        : HttpRequest.BodyPublishers.ofString(body));
+                .method(
+                        method,
+                        body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
         if (body != null) {
             builder.header("Content-Type", "application/json");
         }
@@ -182,7 +191,8 @@ class OpenApiContractTest {
         var response = OpenApiContract.response("get", MESSAGES).build();
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(JSON.readTree(response.getBody()).at("/messages/0/content").isTextual()).isTrue();
+        assertThat(JSON.readTree(response.getBody()).at("/messages/0/content").isTextual())
+                .isTrue();
     }
 
     @Test
@@ -227,10 +237,12 @@ class OpenApiContractTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "<!DOCTYPE html><html lang=\"en\"><head><meta charSet=\"utf-8\"/></head></html>",
-            "{\"message\": \"Not Found\"}",
-            "{\"openapi\": \"3.1.0\", \"info\": {\"title\": \"NAMS\", \"version\": \"3.0.0\"}, \"paths\": {}}"})
+    @ValueSource(
+            strings = {
+                "<!DOCTYPE html><html lang=\"en\"><head><meta charSet=\"utf-8\"/></head></html>",
+                "{\"message\": \"Not Found\"}",
+                "{\"openapi\": \"3.1.0\", \"info\": {\"title\": \"NAMS\", \"version\": \"3.0.0\"}, \"paths\": {}}"
+            })
     void failsADocumentThatIsNotAContract(String document) {
         assertThatThrownBy(() -> OpenApiContract.use(document))
                 .isInstanceOf(AssertionError.class)
@@ -242,7 +254,8 @@ class OpenApiContractTest {
         stubFor(get(urlEqualTo("/openapi.json")).willReturn(permanentRedirect("/v2/openapi.json")));
         stubFor(get(urlEqualTo("/v2/openapi.json")).willReturn(okJson(OpenApiContract.pinned())));
 
-        assertThatNoException().isThrownBy(() -> OpenApiContract.use(
-                OpenApiContract.published(URI.create(server.getHttpBaseUrl() + "/openapi.json"))));
+        assertThatNoException()
+                .isThrownBy(() -> OpenApiContract.use(
+                        OpenApiContract.published(URI.create(server.getHttpBaseUrl() + "/openapi.json"))));
     }
 }

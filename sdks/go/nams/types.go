@@ -11,9 +11,48 @@
 package nams
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 )
+
+// Metadata is the metadata of a conversation or a message. NAMS stores string
+// values only.
+type Metadata map[string]string
+
+// UnmarshalJSON reads a value that is not a string as its JSON text: NAMS
+// sends strings only, but the TCK reference bridge adds a search's similarity
+// as a number.
+func (m *Metadata) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return fmt.Errorf("decoding metadata: %w", err)
+	}
+	if raw == nil {
+		*m = nil
+		return nil
+	}
+	out := make(Metadata, len(raw))
+	for key, value := range raw {
+		if value[0] == '"' {
+			var s string
+			if err := json.Unmarshal(value, &s); err != nil {
+				return fmt.Errorf("decoding metadata %q: %w", key, err)
+			}
+			out[key] = s
+			continue
+		}
+		var text bytes.Buffer
+		if err := json.Compact(&text, value); err != nil {
+			return fmt.Errorf("decoding metadata %q: %w", key, err)
+		}
+		out[key] = text.String()
+	}
+	*m = out
+	return nil
+}
 
 // FlexTime is a time.Time that parses ISO 8601 timestamps with or without
 // timezone, and tolerates JSON null.
@@ -71,26 +110,26 @@ const (
 
 // Message represents a single message in a conversation.
 type Message struct {
-	ID             string         `json:"id"`
-	Role           MessageRole    `json:"role"`
-	Content        string         `json:"content"`
-	Timestamp      FlexTime       `json:"timestamp"`
-	Embedding      []float64      `json:"embedding,omitempty"`
-	Metadata       map[string]any `json:"metadata,omitempty"`
-	ConversationID string         `json:"conversation_id,omitempty"`
+	ID             string      `json:"id"`
+	Role           MessageRole `json:"role"`
+	Content        string      `json:"content"`
+	Timestamp      FlexTime    `json:"timestamp"`
+	Embedding      []float64   `json:"embedding,omitempty"`
+	Metadata       Metadata    `json:"metadata,omitempty"`
+	ConversationID string      `json:"conversation_id,omitempty"`
 }
 
 // Conversation represents a conversation session containing messages.
 type Conversation struct {
-	ID          string         `json:"id"`
-	SessionID   string         `json:"session_id"`
-	Messages    []Message      `json:"messages"`
-	Title       string         `json:"title,omitempty"`
-	CreatedAt   FlexTime       `json:"created_at"`
-	UpdatedAt   *FlexTime      `json:"updated_at,omitempty"`
-	WorkspaceID string         `json:"workspace_id,omitempty"`
-	UserID      string         `json:"user_id,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
+	ID          string    `json:"id"`
+	SessionID   string    `json:"session_id"`
+	Messages    []Message `json:"messages"`
+	Title       string    `json:"title,omitempty"`
+	CreatedAt   FlexTime  `json:"created_at"`
+	UpdatedAt   *FlexTime `json:"updated_at,omitempty"`
+	WorkspaceID string    `json:"workspace_id,omitempty"`
+	UserID      string    `json:"user_id,omitempty"`
+	Metadata    Metadata  `json:"metadata,omitempty"`
 	// Truncated is set by GetConversation over REST when NAMS returned as
 	// many messages as the limit (50 when none is given), so older messages
 	// may exist. NAMS returns only the newest 200 messages of a conversation.
@@ -113,21 +152,28 @@ type SessionInfo struct {
 	UpdatedAt    *FlexTime `json:"updated_at,omitempty"`
 }
 
-// Observation is an auto-generated message-window summary.
+// Observation is an auto-generated message-window summary. The hosted
+// service sends no window: WindowStart and WindowEnd come only from the
+// bridge, and SourceMsgIDs only from the hosted service.
 type Observation struct {
 	ID             string    `json:"id"`
 	ConversationID string    `json:"conversation_id"`
 	Content        string    `json:"content"`
 	WindowStart    *FlexTime `json:"window_start,omitempty"`
 	WindowEnd      *FlexTime `json:"window_end,omitempty"`
+	SourceMsgIDs   []string  `json:"source_msg_ids,omitempty"`
 	CreatedAt      FlexTime  `json:"created_at"`
 }
 
 // Reflection is a higher-level insight derived from observations.
+// SourceObsIDs and SupersededByID come only from the hosted service;
+// SupersededByID is empty until another reflection replaces this one.
 type Reflection struct {
 	ID             string   `json:"id"`
 	ConversationID string   `json:"conversation_id"`
 	Content        string   `json:"content"`
+	SourceObsIDs   []string `json:"source_obs_ids,omitempty"`
+	SupersededByID string   `json:"superseded_by_id,omitempty"`
 	CreatedAt      FlexTime `json:"created_at"`
 }
 
@@ -141,8 +187,11 @@ type ConversationContext struct {
 
 // EntityRelationshipRef is a relationship returned alongside an entity.
 type EntityRelationshipRef struct {
-	ID         string         `json:"id"`
-	Type       string         `json:"type"`
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	// Direction is "out" for (entity)-[Type]->(target) and "in" for
+	// (target)-[Type]->(entity); Target* always name the other entity.
+	Direction  string         `json:"direction,omitempty"`
 	TargetID   string         `json:"target_id"`
 	TargetName string         `json:"target_name,omitempty"`
 	Properties map[string]any `json:"properties,omitempty"`
@@ -162,7 +211,20 @@ type Entity[T any] struct {
 	Confidence    *float64                `json:"confidence,omitempty"`
 	SourceStage   string                  `json:"source_stage,omitempty"`
 	Relationships []EntityRelationshipRef `json:"relationships,omitempty"`
-	Extra         T                       `json:"extra,omitempty"`
+	// Resolution is set by AddEntity when NAMS merged the entity it sent onto
+	// an existing one.
+	Resolution *EntityResolution `json:"resolution,omitempty"`
+	Extra      T                 `json:"extra,omitempty"`
+}
+
+// EntityResolution is how NAMS resolved the name that AddEntity sent.
+type EntityResolution struct {
+	// Outcome is NAMS's resolution, "merged".
+	Outcome string `json:"outcome"`
+	// MergedInto is the id of the existing entity.
+	MergedInto string `json:"merged_into"`
+	// Confidence is the confidence of the match, when NAMS sends one.
+	Confidence *float64 `json:"confidence,omitempty"`
 }
 
 // BaseEntity is the common entity type without extra metadata.
@@ -344,14 +406,31 @@ type CypherResult struct {
 	NextOffset int `json:"next_offset,omitempty"`
 }
 
-// APIKey represents an API key (with optional plaintext at creation time).
+// APIKeyCategory is the kind of an API key: a workspace key is bound to one
+// workspace, and an admin key is account-wide.
+type APIKeyCategory string
+
+// The API key categories.
+const (
+	APIKeyCategoryWorkspace APIKeyCategory = "workspace"
+	APIKeyCategoryAdmin     APIKeyCategory = "admin"
+)
+
+// APIKey represents an API key. Key holds its plaintext only when the key is
+// created, rotated or revealed.
 type APIKey struct {
-	ID          string    `json:"id"`
-	Label       string    `json:"label"`
-	Scopes      []string  `json:"scopes,omitempty"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Category is set on a key that CreateAPIKey returns.
+	Category APIKeyCategory `json:"category,omitempty"`
+	// Scopes is empty for a legacy key, which NAMS treats as holding every
+	// scope.
+	Scopes []string `json:"scopes,omitempty"`
+	// WorkspaceID is empty for an admin key.
 	WorkspaceID string    `json:"workspace_id"`
 	CreatedAt   FlexTime  `json:"created_at"`
 	ExpiresAt   *FlexTime `json:"expires_at,omitempty"`
+	RevokedAt   *FlexTime `json:"revoked_at,omitempty"`
 	Key         string    `json:"key,omitempty"`
 }
 
@@ -359,5 +438,7 @@ type APIKey struct {
 type AccessTokenPair struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
-	ExpiresIn    int    `json:"expires_in"`
+	// ExpiresIn is the access token's lifetime in seconds, or nil when the
+	// service does not send it, as NAMS does not.
+	ExpiresIn *int `json:"expires_in,omitempty"`
 }

@@ -13,10 +13,32 @@ follows [Semantic Versioning](https://semver.org).
   `neo4j-agent-memory-client`, imported as `neo4j_agent_memory_client`.
 - **REST: user data keeps its keys in both directions.** The REST transport
   maps the fields of each operation by the names in the pinned spec, and no
-  longer converts every key between snake_case and camelCase. Conversation
-  and message metadata, Cypher parameters, and tool-call arguments and result
-  are sent as written, and metadata and Cypher rows come back as stored.
-  Cypher stats come back as NAMS sends them.
+  longer converts every key between snake_case and camelCase. Conversation and
+  message metadata and Cypher parameters are sent as written, and metadata and
+  Cypher rows come back as stored. Cypher stats come back as NAMS sends them.
+- **`AccessTokenPair.expires_in` is `int | None`.** NAMS sends no lifetime
+  with a refreshed token, so `refresh_access_token` returns `None` for it on
+  REST, where it returned `0`. The bridge transport still fills it.
+- **Conversation and message metadata holds strings only**, as NAMS stores
+  it; NAMS answered 400 to any other value. The `metadata` of `add_message`,
+  `create_conversation`, `BulkMessageInput`, `Message` and `Conversation` is
+  `dict[str, str]`. A value that is not a string raises `ValidationError`,
+  now exported from the package, before any request, on both transports, as
+  does one in a message dict passed to `bulk_add_messages`. A value that is
+  not a string read back, which only the TCK reference bridge sends, is its
+  JSON text (`0.87` as `"0.87"`).
+- **API keys follow the NAMS key model.** `auth.create_api_key(label,
+  category, *, workspace_id=None, allow_provision=None)` takes a required
+  `category`, `"workspace"` or `"admin"` (`ApiKeyCategory`); a workspace key
+  needs `workspace_id`, and NAMS refuses `workspace_id` and `allow_provision`
+  for an admin key. It no longer takes `scopes`: NAMS sets a key's scopes
+  from its category. `list_api_keys()` and `reveal_api_key(key_id)` no longer
+  take a workspace ID, which NAMS has no parameter for: the list holds the
+  caller's keys of every workspace. On REST, `scopes` is read from the
+  comma-separated string that NAMS sends. `ApiKey` gains `category` and
+  `revoked_at`, and its `workspace_id` and `created_at` default to `None`.
+  The key methods raise `NotSupportedError` on the bridge transport, before
+  any request: the TCK bridge protocol has no API-key methods.
 - **`short_term.list_conversations` returns one page**, a `ConversationPage`
   with `conversations` and `next_cursor`. Pass `next_cursor` as the new
   `cursor` argument to read the next page; it is None on the last one.
@@ -59,6 +81,23 @@ follows [Semantic Versioning](https://semver.org).
 - **The `max_retries` and `max_retry_wait` client options.** `max_retries`
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   task stops a request and the wait before a retry.
+- **`Entity.resolution` reports a merge by `add_entity`.** When NAMS merges
+  the name onto an existing entity, `add_entity` returns that entity, read with
+  `get_entity`, with `resolution` (an `EntityResolution`: `outcome` `"merged"`,
+  `merged_into`, `confidence`) set; when that entity is gone, the name and type
+  sent under its id. It returned an entity with only an id before.
+  `resolution` is `None` after any other answer, and on the bridge transport.
+- **`auth.rotate_api_key(key_id)`** mints a key with the label and scopes of
+  the key `key_id`, revokes that key, and returns the new key with its
+  plaintext.
+
+- **Where an observation or a reflection comes from, and a relationship's
+  direction, on REST.** `Observation.source_msg_ids` names the messages an
+  observation was made from, `Reflection.source_obs_ids` the observations a
+  reflection was made from, and `Reflection.superseded_by_id` the reflection
+  that replaced it. `EntityRelationshipRef.direction` is `"out"` or `"in"`.
+  The hosted service sends no window, so `Observation.window_start` and
+  `window_end` stay `None` on REST.
 
 ### Changed
 
@@ -66,3 +105,31 @@ follows [Semantic Versioning](https://semver.org).
   `<method> failed: HTTP <status>: <code>: <text>`, leaving out the code and
   text when the body has neither, a 401 or 403 included. `connect()` and the
   bridge transport keep their messages.
+
+### Fixed
+
+- **REST: `search_messages(threshold=...)` works against NAMS.** NAMS takes no
+  threshold and answers a search that sends one with 400 `unknown field:
+  threshold`. The REST transport no longer sends it, and drops each result
+  scored below the threshold instead; a result without a score, such as a text
+  match, is kept. The bridge transport still sends the threshold.
+- **REST: `record_tool_call` works.** It sent `arguments` and `result`, which
+  NAMS does not read, and no `input`, so NAMS refused every call with a 400.
+  It now sends the arguments as their JSON text in `input`, and `result` in
+  `output`: a string as it is, and any other value as its JSON text. The
+  bridge transport sends what it sent before.
+- **REST: `auth.refresh_access_token` works.** It sent the refresh token as
+  `refreshToken`, which NAMS refuses with a 400, and read the access token
+  from `access_token`, where NAMS sends `token`. A refresh token that NAMS
+  refuses, such as one from an MCP OAuth grant, raises
+  `AuthenticationError`.
+- **The LangGraph `MemoryCheckpointSaver` writes checkpoints on REST.** It
+  sent `checkpoint: True` in the message metadata, so NAMS refused every
+  `aput` with 400. It now sends `checkpoint: "true"`, and each LangGraph
+  metadata value that is not a string as its JSON text (`step: 3` as `"3"`).
+- **REST `add_entity` sends only the fields that NAMS declares.** It sent the
+  type a second time, as `entityType`.
+- **REST: response fields are read under the names that NAMS sends.**
+  `get_entity` relationships had an empty `type`, now read from
+  `relationshipType`, and `get_entity_history` mentions an empty `timestamp`,
+  now read from `createdAt`.

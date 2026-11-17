@@ -1,11 +1,10 @@
 package com.neo4jlabs.nams.e2e.assertions;
 
-import org.assertj.core.api.AbstractAssert;
 import com.neo4jlabs.nams.conversation.Conversation;
-
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.assertj.core.api.AbstractAssert;
 
 public final class ConversationAssert extends AbstractAssert<ConversationAssert, Conversation> {
     private ConversationAssert(Conversation actual) {
@@ -37,8 +36,7 @@ public final class ConversationAssert extends AbstractAssert<ConversationAssert,
         if (!actual.userId().equals(Optional.ofNullable(expected))) {
             failWithMessage(
                     "Expected conversation user id <%s> but was <%s>",
-                    expected,
-                    actual.userId().orElse(null));
+                    expected, actual.userId().orElse(null));
         }
         return this;
     }

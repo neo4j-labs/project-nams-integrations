@@ -13,12 +13,16 @@
 package nams_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -113,7 +117,7 @@ func e2eNewConv(t *testing.T, c *nams.Client, suffix string) *nams.Conversation 
 	t.Helper()
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   e2eUserID(suffix),
-		Metadata: tckMetadataFor(t.Name(), map[string]any{"tck_phase": "fixture"}),
+		Metadata: tckMetadataFor(t.Name(), nams.Metadata{"tck_phase": "fixture"}),
 	})
 	require.NoError(t, err)
 	tckRecordProvenanceStep(t, c, conv.ID, t.Name(), "setup", "create_conversation")
@@ -148,6 +152,26 @@ func e2eNewEntity(t *testing.T, c *nams.Client, name, entityType, description st
 
 // e2eWaitUntil asks predicate once a second until it holds, it fails, or
 // timeout passes.
+// e2eAddRelationship links two entities over HTTP, because the Go SDK does
+// not map POST /v1/relationships.
+func e2eAddRelationship(t *testing.T, sourceID, targetID, relationshipType string) {
+	t.Helper()
+	settings := e2eSettingsOrSkip(t)
+	body, err := json.Marshal(map[string]string{
+		"sourceId": sourceID, "targetId": targetID, "relationshipType": relationshipType,
+	})
+	require.NoError(t, err)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
+		strings.TrimRight(settings.Endpoint, "/")+"/relationships", bytes.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+settings.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, resp.Body.Close()) }()
+	require.Less(t, resp.StatusCode, 300, "POST /relationships answered %s", resp.Status)
+}
+
 func e2eWaitUntil(timeout time.Duration, predicate func() (bool, error)) error {
 	deadline := time.After(timeout)
 	tick := time.NewTicker(time.Second)
@@ -229,7 +253,7 @@ func TestE2ECreateReturnsIDsAndUserID(t *testing.T) {
 	uid := e2eUserID("create")
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   uid,
-		Metadata: map[string]any{"source": "e2e", "seq": "1"},
+		Metadata: nams.Metadata{"source": "e2e", "seq": "1"},
 	})
 	require.NoError(t, err)
 	e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
@@ -321,6 +345,7 @@ func TestE2EGetConversationReturnsAddedMessages(t *testing.T) {
 	seen := make([]string, 0, len(got.Messages))
 	for _, m := range got.Messages {
 		seen = append(seen, m.Content)
+		assert.False(t, m.Timestamp.IsZero(), "message %s has no time", m.ID)
 	}
 	assert.Subset(t, seen, contents)
 	assert.False(t, got.Truncated)
@@ -361,6 +386,22 @@ func TestE2ESearchMessagesReturnsArray(t *testing.T) {
 	assert.NotNil(t, results)
 }
 
+func TestE2ESearchMessagesTakesAThreshold(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
+		"Marie Curie won the Nobel Prize in Physics in 1903.")
+	require.NoError(t, err)
+
+	results, err := c.ShortTerm.SearchMessages(context.Background(), "Nobel",
+		nams.WithSessionID(conv.ID),
+		nams.WithThreshold(0.5),
+	)
+
+	require.NoError(t, err)
+	assert.NotNil(t, results)
+}
+
 func TestE2EMessageRoleRoundTrip(t *testing.T) {
 	c := e2eClient(t)
 	for _, role := range []nams.MessageRole{nams.RoleUser, nams.RoleAssistant, nams.RoleSystem} {
@@ -394,15 +435,18 @@ func TestE2EMessageContentIsPreserved(t *testing.T) {
 	}
 }
 
-func TestE2EMetadataRoundTripsWithoutError(t *testing.T) {
+func TestE2EMetadataRoundTrips(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	meta := map[string]any{"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
+	meta := nams.Metadata{"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
 
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "with-meta", nams.WithMetadata(meta))
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "with-meta", nams.WithMetadata(meta))
+	require.NoError(t, err)
+	read, err := c.ShortTerm.GetConversation(context.Background(), conv.ID)
 
 	require.NoError(t, err)
-	assert.Equal(t, "with-meta", msg.Content)
+	require.NotEmpty(t, read.Messages)
+	assert.Equal(t, meta, read.Messages[0].Metadata)
 }
 
 // ===========================================================================
@@ -510,6 +554,19 @@ func TestE2EAddEntityReturnsIDAndFields(t *testing.T) {
 	// original payload is preserved at the end of the string.
 	assert.True(t, strings.HasSuffix(e.Description, "test person"), "Description = %q", e.Description)
 	assert.Contains(t, e.Description, "tck:go")
+}
+
+func TestE2EAddEntityReportsAMerge(t *testing.T) {
+	c := e2eClient(t)
+	first := e2eNewEntity(t, c, "TCK Merge "+e2eRandomHex(6), "concept", "")
+
+	again := e2eNewEntity(t, c, first.Name, "concept", "")
+
+	require.NotNil(t, again.Resolution, "a second entity of the same name and type is merged")
+	assert.Equal(t, "merged", again.Resolution.Outcome)
+	assert.Equal(t, first.ID, again.Resolution.MergedInto)
+	assert.Equal(t, []string{first.ID, first.Name}, []string{again.ID, again.Name})
+	assert.Nil(t, first.Resolution)
 }
 
 func TestE2EListEntities(t *testing.T) {
@@ -679,6 +736,26 @@ func TestE2EEntityGraph(t *testing.T) {
 	assert.NotNil(t, graph.Edges)
 }
 
+func TestE2EARelationshipReadsBackWithItsDirectionAndEndpoints(t *testing.T) {
+	c := e2eClient(t)
+	alice := e2eNewEntity(t, c, "TCK Alice "+e2eRandomHex(6), "person", "")
+	acme := e2eNewEntity(t, c, "TCK Acme "+e2eRandomHex(6), "organization", "")
+	e2eAddRelationship(t, alice.ID, acme.ID, "WORKS_AT")
+
+	full, err := c.LongTerm.GetEntity(context.Background(), alice.ID)
+	require.NoError(t, err)
+	graph, err := c.LongTerm.GetEntityGraph(context.Background())
+	require.NoError(t, err)
+
+	idx := slices.IndexFunc(full.Relationships, func(r nams.EntityRelationshipRef) bool { return r.TargetID == acme.ID })
+	require.NotEqual(t, -1, idx, "no relationship to %s", acme.ID)
+	assert.Equal(t, "out", full.Relationships[idx].Direction)
+	assert.NotEmpty(t, full.Relationships[idx].Type)
+	assert.True(t, slices.ContainsFunc(graph.Edges, func(e nams.EntityGraphEdge) bool {
+		return e.Source == alice.ID && e.Target == acme.ID
+	}), "no graph edge from %s to %s", alice.ID, acme.ID)
+}
+
 func TestE2EReadsCutOffAtTheirLimitSaySo(t *testing.T) {
 	c := e2eClient(t)
 	e2eNewEntity(t, c, "", "", "")
@@ -782,6 +859,27 @@ func TestE2EExplainStep(t *testing.T) {
 	assert.Equal(t, step.ID, ex.ID)
 }
 
+func TestE2ERecordToolCall(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	step, err := c.Reasoning.RecordStep(context.Background(), nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: "search_hotels"})
+	require.NoError(t, err)
+
+	call, err := c.Reasoning.RecordToolCall(context.Background(), step.ID, "search_hotels",
+		map[string]any{"city": "Zermatt"}, nams.WithResult(map[string]any{"count": 3}), nams.WithDurationMs(120))
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, call.ID)
+	assert.Equal(t, []any{"search_hotels", nams.StatusSuccess}, []any{call.ToolName, call.Status})
+	ex, err := c.Reasoning.ExplainStep(context.Background(), step.ID)
+	require.NoError(t, err)
+	ids := make([]string, 0, len(ex.ToolCalls))
+	for _, tc := range ex.ToolCalls {
+		ids = append(ids, tc.ID)
+	}
+	assert.Contains(t, ids, call.ID)
+}
+
 func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
 	c := e2eClient(t)
 	cases := map[string]int{
@@ -866,23 +964,28 @@ func TestE2ECypher(t *testing.T) {
 }
 
 // ===========================================================================
-// 10. Auth API (skipped on 403)
+// 10. Auth API
 // ===========================================================================
 
-func TestE2EListApiKeys(t *testing.T) {
+func TestE2EAPIKeyMethodsRefuseAWorkspaceKey(t *testing.T) {
 	c := e2eClient(t)
-	conv := e2eNewConv(t, c, "")
-	meta, err := c.ShortTerm.GetConversationMetadata(context.Background(), conv.ID)
-	require.NoError(t, err)
-	if meta.WorkspaceID == "" {
-		t.Skip("workspace_id not exposed by service")
-	}
+	ctx := context.Background()
 
-	keys, err := c.Auth.ListAPIKeys(context.Background(), meta.WorkspaceID)
+	_, err := c.Auth.ListAPIKeys(ctx)
+	require.ErrorIs(t, err, nams.ErrForbidden)
 
-	skipIfRefused(t, err, "auth")
-	require.NoError(t, err)
-	assert.NotNil(t, keys)
+	_, err = c.Auth.RotateAPIKey(ctx, "00000000-0000-4000-8000-000000000000")
+	require.ErrorIs(t, err, nams.ErrForbidden)
+}
+
+func TestE2ERefreshAccessTokenRefusesAnUnknownToken(t *testing.T) {
+	c := e2eClient(t)
+
+	_, err := c.Auth.RefreshAccessToken(context.Background(), "nams_obviously_not_a_refresh_token")
+
+	var ae *nams.AuthenticationError
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, 401, ae.StatusCode)
 }
 
 // ===========================================================================

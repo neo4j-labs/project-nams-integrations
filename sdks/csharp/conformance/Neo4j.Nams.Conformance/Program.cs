@@ -102,6 +102,21 @@ Dictionary<string, object?>? M(Dictionary<string, JsonElement> body, string key)
     return null;
 }
 
+// Metadata holds strings only. The TCK's typed-metadata scenarios send other
+// values, and fail on this error.
+Dictionary<string, string>? Meta(JsonElement val)
+{
+    if (val.ValueKind != JsonValueKind.Object) return null;
+    var metadata = new Dictionary<string, string>();
+    foreach (var prop in val.EnumerateObject())
+    {
+        if (prop.Value.ValueKind != JsonValueKind.String)
+            throw new ArgumentException($"metadata \"{prop.Name}\" must be a string");
+        metadata[prop.Name] = prop.Value.GetString()!;
+    }
+    return metadata;
+}
+
 object? V(Dictionary<string, JsonElement> body, string key)
 {
     if (!body.TryGetValue(key, out var val)) return null;
@@ -137,7 +152,7 @@ app.MapPost("/add_message", async (HttpRequest req) =>
         S(body, "session_id"),
         Enum.Parse<MessageRole>(S(body, "role"), ignoreCase: true),
         S(body, "content"),
-        M(body, "metadata"));
+        body.TryGetValue("metadata", out var metadata) ? Meta(metadata) : null);
     return Results.Ok(msg);
 });
 
@@ -377,7 +392,8 @@ app.MapPost("/get_similar_traces", async (HttpRequest req) =>
 app.MapPost("/create_conversation", async (HttpRequest req) =>
 {
     var body = await ReadBody(req);
-    var conv = await client.ShortTerm.CreateConversationAsync(S(body, "user_id"), M(body, "metadata"));
+    var conv = await client.ShortTerm.CreateConversationAsync(S(body, "user_id"),
+        body.TryGetValue("metadata", out var metadata) ? Meta(metadata) : null);
     return Results.Ok(conv);
 });
 
@@ -423,8 +439,7 @@ app.MapPost("/bulk_add_messages", async (HttpRequest req) =>
             {
                 Role = item.TryGetProperty("role", out var r) ? r.GetString() ?? "user" : "user",
                 Content = item.TryGetProperty("content", out var c) ? c.GetString() ?? "" : "",
-                Metadata = item.TryGetProperty("metadata", out var m) && m.ValueKind == JsonValueKind.Object
-                    ? JsonSerializer.Deserialize<Dictionary<string, object?>>(m.GetRawText()) : null,
+                Metadata = item.TryGetProperty("metadata", out var m) ? Meta(m) : null,
             });
         }
     }

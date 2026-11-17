@@ -3,7 +3,9 @@ package nams
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 )
 
 // LongTermMemory provides entity, preference, fact, and graph operations.
@@ -11,7 +13,10 @@ type LongTermMemory struct {
 	transport Transport
 }
 
-// AddEntity creates an entity in the knowledge graph.
+// AddEntity creates an entity in the knowledge graph. When NAMS merges the
+// name onto an existing entity, AddEntity returns that entity, read with
+// GetEntity, with its Resolution set; when that entity is gone, it returns
+// the name and type that were sent, under the existing entity's id.
 func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string, opts ...AddEntityOption) (*BaseEntity, error) {
 	p := addEntityParams{}
 	for _, o := range opts {
@@ -25,11 +30,32 @@ func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string,
 	if p.description != "" {
 		params["description"] = p.description
 	}
-	var result BaseEntity
+	var result struct {
+		BaseEntity
+		Resolution string `json:"resolution"`
+		MergedInto string `json:"merged_into"`
+	}
 	if err := l.transport.Call(ctx, "add_entity", params, &result); err != nil {
 		return nil, err
 	}
-	return &result, nil
+	if result.Resolution != "merged" {
+		return &result.BaseEntity, nil
+	}
+
+	resolution := &EntityResolution{Outcome: result.Resolution, MergedInto: result.MergedInto, Confidence: result.Confidence}
+	if resolution.MergedInto == "" {
+		resolution.MergedInto = result.ID
+	}
+	entity, err := l.GetEntity(ctx, resolution.MergedInto)
+	var te *TransportError
+	switch {
+	case errors.As(err, &te) && te.StatusCode == http.StatusNotFound:
+		entity = &BaseEntity{ID: resolution.MergedInto, Name: name, Type: entityType}
+	case err != nil:
+		return nil, err
+	}
+	entity.Resolution = resolution
+	return entity, nil
 }
 
 // AddEntityOption sets an optional field of AddEntity.

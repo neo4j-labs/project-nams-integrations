@@ -196,10 +196,11 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `reasoning()` | `getTraceByConversation(conversationId)` | `get_trace_by_conversation` | `GET /reasoning/trace/{conversationId}` |
 | `reasoning()` | `getEntityProvenance(entityId)` | `get_entity_provenance` | `GET /reasoning/provenance/{entityId}` |
 | `query()` | `cypher(cypher[, params[, offset]])` | `cypher_query` | `POST /query` |
-| `auth()` | `listApiKeys(workspaceId)` | `list_api_keys` | `GET /auth/api-keys` |
-| `auth()` | `createApiKey(key)` | `create_api_key` | `POST /auth/api-keys` |
-| `auth()` | `revokeApiKey(keyId)` | `revoke_api_key` | `DELETE /auth/api-keys/{id}` |
-| `auth()` | `revealApiKey(keyId, workspaceId)` | `reveal_api_key` | `GET /auth/api-keys/{id}/reveal` |
+| `auth()` | `listApiKeys()` | not supported | `GET /auth/api-keys` |
+| `auth()` | `createApiKey(key)` | not supported | `POST /auth/api-keys` |
+| `auth()` | `revokeApiKey(keyId)` | not supported | `DELETE /auth/api-keys/{id}` |
+| `auth()` | `rotateApiKey(keyId)` | not supported | `POST /auth/api-keys/{id}/rotate` |
+| `auth()` | `revealApiKey(keyId)` | not supported | `GET /auth/api-keys/{id}/reveal` |
 | `auth()` | `refreshAccessToken(refreshToken)` | `refresh_access_token` | `POST /auth/refresh` |
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.

@@ -8,6 +8,10 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       private$transport <- transport
     },
 
+    # When NAMS merges the name onto an existing entity, returns that entity,
+    # read with get_entity, with `resolution` (outcome, merged_into,
+    # confidence); when that entity is gone, the name and type sent, under its
+    # id.
     add_entity = function(name, entity_type, description = NULL) {
       result <- private$transport$request("add_entity", list(
         name = name,
@@ -15,7 +19,16 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
         type = entity_type,
         description = description
       ))
-      parse_entity(result)
+      if (!identical(result$resolution, "merged")) return(parse_entity(result))
+
+      merged_into <- if (is.null(result$merged_into) || !nzchar(result$merged_into)) result$id else result$merged_into
+      resolution <- list(outcome = "merged", merged_into = merged_into, confidence = result$confidence)
+      entity <- tryCatch(self$get_entity(merged_into), nams_transport_error = function(e) {
+        if (!identical(e$status, 404L)) stop(e)
+        parse_entity(list(id = merged_into, name = name, type = entity_type))
+      })
+      entity$resolution <- resolution
+      entity
     },
 
     add_preference = function(category, preference, context = NULL) {

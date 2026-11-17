@@ -41,6 +41,18 @@ class Transport(ABC):
     async def request(self, method: str, params: dict[str, Any] | None = None) -> Any: ...
 
 
+# Methods of the hosted REST API that the TCK bridge protocol has no method for.
+_REST_ONLY = frozenset(
+    {
+        "list_api_keys",
+        "create_api_key",
+        "revoke_api_key",
+        "rotate_api_key",
+        "reveal_api_key",
+    }
+)
+
+
 class BridgeTransport(Transport):
     """TCK bridge protocol — POST {endpoint}/{snake_case_method}."""
 
@@ -66,6 +78,10 @@ class BridgeTransport(Transport):
         await self._client.aclose()
 
     async def request(self, method: str, params: dict[str, Any] | None = None) -> Any:
+        if method in _REST_ONLY:
+            raise NotSupportedError(
+                f"Method '{method}' is not supported by BridgeTransport: it is REST-only"
+            )
         url = f"{self._endpoint}/{method}"
         body = {k: v for k, v in (params or {}).items() if v is not None}
 

@@ -1,7 +1,6 @@
 package com.neo4jlabs.nams.http;
 
 import com.neo4jlabs.nams.exception.MissingJsonCodecException;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -15,10 +14,14 @@ final class JsonCodecs {
     static JsonCodec select() {
         // Use lambdas: constructor references link adapters before the guarded classpath probe.
         return select(List.of(
-                new Candidate("tools.jackson.core:jackson-databind 3.1.4+",
-                        "tools.jackson.databind.json.JsonMapper", () -> new Jackson3JsonCodec()),
-                new Candidate("com.fasterxml.jackson.core:jackson-databind 2.19.0+",
-                        "com.fasterxml.jackson.databind.json.JsonMapper", () -> new Jackson2JsonCodec())));
+                new Candidate(
+                        "tools.jackson.core:jackson-databind 3.1.4+",
+                        "tools.jackson.databind.json.JsonMapper",
+                        () -> new Jackson3JsonCodec()),
+                new Candidate(
+                        "com.fasterxml.jackson.core:jackson-databind 2.19.0+",
+                        "com.fasterxml.jackson.databind.json.JsonMapper",
+                        () -> new Jackson2JsonCodec())));
     }
 
     static JsonCodec select(List<Candidate> candidates) {
@@ -32,11 +35,8 @@ final class JsonCodecs {
             }
         }
 
-        var coordinates = candidates.stream()
-                .map(Candidate::coordinate)
-                .collect(Collectors.joining(" or "));
-        var missing = new MissingJsonCodecException(
-                "No supported JSON codec is available; add " + coordinates, null);
+        var coordinates = candidates.stream().map(Candidate::coordinate).collect(Collectors.joining(" or "));
+        var missing = new MissingJsonCodecException("No supported JSON codec is available; add " + coordinates, null);
         failures.forEach(missing::addSuppressed);
         throw missing;
     }

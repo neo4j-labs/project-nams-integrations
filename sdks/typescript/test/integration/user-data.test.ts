@@ -1,7 +1,7 @@
 /**
  * User data crosses the REST transport with its keys as written, in both
- * directions: metadata, Cypher params and rows, tool-call arguments, and
- * graph node properties.
+ * directions: metadata, Cypher params and rows, tool-call arguments and
+ * result, which REST sends as their JSON text, and graph node properties.
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-const METADATA = { source_app: "web", traceId: "t-1", nested: { inner_key: { deepKey: "v" } } };
+const METADATA = { source_app: "web", traceId: "t-1" };
 
 async function withClient<T>(call: (client: MemoryClient) => Promise<T>): Promise<T> {
   const client = new MemoryClient({ endpoint: ENDPOINT, apiKey: "nams_test_key" });
@@ -108,8 +108,8 @@ describe("Cypher", () => {
 });
 
 describe("tool calls", () => {
-  it("sends the arguments with their keys as written", async () => {
-    let sent: { arguments?: unknown; input?: unknown } = {};
+  it("sends the arguments and result as their JSON text", async () => {
+    let sent: { arguments?: unknown; input?: unknown; result?: unknown; output?: unknown } = {};
     server.use(
       http.post(`${ENDPOINT}/reasoning/tool-calls`, async ({ request }) => {
         sent = (await request.json()) as typeof sent;
@@ -117,10 +117,18 @@ describe("tool calls", () => {
       }),
     );
 
-    await withClient((c) => c.reasoning.recordToolCall("s1", "search", { city_name: "Zermatt", maxResults: 3 }));
+    await withClient((c) =>
+      c.reasoning.recordToolCall("s1", "search", { city_name: "Zermatt", maxResults: 3, filter: "stars>=4" }, {
+        result: { hotel_count: 3 },
+      }),
+    );
 
-    expect(sent.arguments).toEqual({ city_name: "Zermatt", maxResults: 3 });
-    expect(sent.input).toBe('{"city_name":"Zermatt","maxResults":3}');
+    expect(sent).toMatchObject({
+      input: '{"city_name":"Zermatt","maxResults":3,"filter":"stars>=4"}',
+      output: '{"hotel_count":3}',
+    });
+    expect(sent).not.toHaveProperty("arguments");
+    expect(sent).not.toHaveProperty("result");
   });
 });
 

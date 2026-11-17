@@ -23,6 +23,7 @@ import {
 import { MemoryClient } from "../../src/client.js";
 import {
   AuthenticationError,
+  ForbiddenError,
   NotFoundError,
   TransportError,
   ValidationError,
@@ -117,7 +118,7 @@ describeOrSkip("hosted service e2e", () => {
    * `record_step` on it so the hosted reasoning graph can trace this
    * conversation back to the originating test (client + run + sha).
    */
-  async function newConv(opts?: { userId?: string; metadata?: Record<string, unknown> }) {
+  async function newConv(opts?: { userId?: string; metadata?: Record<string, string> }) {
     const baseMeta = metadataFor(currentTestName, { tck_phase: "fixture" });
     const conv = await client.shortTerm.createConversation({
       userId: opts?.userId ?? userId(),
@@ -197,13 +198,13 @@ describeOrSkip("hosted service e2e", () => {
   // =====================================================================
 
   describe("Conversation lifecycle", () => {
-    it("create returns uuid + user_id + workspace_id", async (ctx) => {
-      ctx.skip("B2: the SDK still accepts non-string metadata (seq: 1), which NAMS rejects with 400");
+    it("create returns uuid + user_id + workspace_id + metadata", async () => {
       const uid = userId("create");
-      const conv = await newConv({ userId: uid, metadata: { source: "e2e", seq: 1 } });
+      const conv = await newConv({ userId: uid, metadata: { source: "e2e", seq: "1" } });
       expect(conv.id.length).toBeGreaterThanOrEqual(8);
       expect(conv.userId).toBe(uid);
       expect(conv.workspaceId).toBeTruthy();
+      expect(conv.metadata).toMatchObject({ source: "e2e", seq: "1" });
     });
 
     it("get_metadata round-trips user_id", async () => {
@@ -328,13 +329,12 @@ describeOrSkip("hosted service e2e", () => {
       expect(msg.content).toBe(content);
     });
 
-    it("metadata round-trips without error", async (ctx) => {
-      ctx.skip("B2: the SDK still accepts non-string metadata (count: 42, active: true), which NAMS rejects with 400");
+    it("metadata round-trips", async () => {
       const conv = await newConv();
-      const msg = await client.shortTerm.addMessage(conv.id, "user", "with-meta", {
-        metadata: { source: "tck-e2e", priority: "high", count: 42, active: true },
-      });
-      expect(msg.content).toBe("with-meta");
+      const metadata = { source: "tck-e2e", priority: "high", count: "42", active: "true" };
+      await client.shortTerm.addMessage(conv.id, "user", "with-meta", { metadata });
+      const read = await client.shortTerm.getConversation(conv.id);
+      expect(read.messages[0]!.metadata).toMatchObject(metadata);
     });
   });
 
@@ -425,6 +425,16 @@ describeOrSkip("hosted service e2e", () => {
       // original payload is preserved at the end of the string.
       expect(e.description ?? "").toMatch(/test person$/);
       expect(e.description ?? "").toContain("tck:typescript");
+    });
+
+    it("addEntity reports a merge", async () => {
+      const first = await newEntity({ name: `TCK Merge ${randomHex(6)}` });
+
+      const again = await newEntity({ name: first.name });
+
+      expect(first.resolution).toBeUndefined();
+      expect(again.resolution).toMatchObject({ outcome: "merged", mergedInto: first.id });
+      expect({ id: again.id, name: again.name }).toEqual({ id: first.id, name: first.name });
     });
 
     it("listEntities returns array", async () => {
@@ -570,6 +580,20 @@ describeOrSkip("hosted service e2e", () => {
       }
     });
 
+    it("a relationship reads back with its direction and its endpoints", async () => {
+      const alice = await newEntity({ name: `TCK Alice ${randomHex(6)}`, entityType: "person" });
+      const acme = await newEntity({ name: `TCK Acme ${randomHex(6)}`, entityType: "organization" });
+      const added = await client.longTerm.addRelationship(alice.id, acme.id, "WORKS_AT");
+      expect(added).toMatchObject({ sourceId: alice.id, targetId: acme.id });
+
+      const full = await client.longTerm.getEntity(alice.id);
+      const rel = full.relationships?.find((r) => r.targetId === acme.id);
+      expect(rel).toMatchObject({ direction: "out" });
+      expect(rel?.type).toBeTruthy();
+      const graph = await client.longTerm.getEntityGraph();
+      expect(graph.edges).toContainEqual(expect.objectContaining({ source: alice.id, target: acme.id }));
+    });
+
     it("getEntityGraph reports a graph cut off at its limit", async () => {
       await newEntity();
       const graph = await client.longTerm.getEntityGraph({ limit: 1 });
@@ -657,6 +681,23 @@ describeOrSkip("hosted service e2e", () => {
       expect(Array.isArray(explanation.toolCalls)).toBe(true);
       expect(Array.isArray(explanation.influencedEntities)).toBe(true);
     });
+
+    it("explainStep lists a tool call recorded on the step", async () => {
+      const conv = await newConv();
+      const step = await client.reasoning.recordStep({
+        conversationId: conv.id,
+        reasoning: "r",
+        actionTaken: "search_hotels",
+      });
+      const call = await client.reasoning.recordToolCall(step.id, "search_hotels", { city: "Zermatt" }, {
+        result: { count: 3 },
+        durationMs: 120,
+      });
+      expect(call.id).toBeTruthy();
+      expect(call).toMatchObject({ toolName: "search_hotels", status: "success" });
+      const explanation = await client.reasoning.explainStep(step.id);
+      expect(explanation.toolCalls.map((t) => t.id)).toContain(call.id);
+    });
   });
 
   describe("Reasoning trace", () => {
@@ -740,28 +781,21 @@ describeOrSkip("hosted service e2e", () => {
   });
 
   // =====================================================================
-  // 9. Auth API (skipped on 403)
+  // 9. Auth API
   // =====================================================================
 
   describe("Auth API keys", () => {
-    it("listApiKeys returns array (or skips on scope)", async (taskCtx) => {
-      const conv = await newConv();
-      const meta = await client.shortTerm.getConversationMetadata(conv.id);
-      const ws = meta.workspaceId;
-      if (!ws) {
-        taskCtx.skip();
-        return;
-      }
-      try {
-        const keys = await client.auth.listApiKeys(ws);
-        expect(Array.isArray(keys)).toBe(true);
-      } catch (err) {
-        if (err instanceof AuthenticationError) {
-          taskCtx.skip();
-          return;
-        }
-        throw err;
-      }
+    // The e2e job's key is a workspace key; MEMORY_WORKSPACE_ID goes with an admin key.
+    it.skipIf(WORKSPACE_ID !== undefined)("the key methods refuse a workspace key", async () => {
+      await expect(client.auth.listApiKeys()).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(client.auth.rotateApiKey(crypto.randomUUID())).rejects.toBeInstanceOf(ForbiddenError);
+    });
+
+    it("refreshAccessToken rejects an unknown refresh token with a 401", async () => {
+      const refused = client.auth.refreshAccessToken("nams_obviously_not_a_refresh_token");
+
+      await expect(refused).rejects.toBeInstanceOf(AuthenticationError);
+      await expect(refused).rejects.toMatchObject({ statusCode: 401 });
     });
   });
 

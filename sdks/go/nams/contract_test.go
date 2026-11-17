@@ -35,8 +35,9 @@ var (
 	cT1                       = "2026-08-26T09:15:30Z"
 	cCursor                   = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 	cNextCursor               = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
-	sentMetadata              = map[string]any{"trip_id": "t-1"}
-	returnedMetadata          = map[string]any{"sourceApp": "docs"}
+	sentMetadata              = Metadata{"trip_id": "t-1"}
+	sentMetadataBody          = map[string]any{"trip_id": "t-1"}
+	returnedMetadata          = Metadata{"sourceApp": "docs"}
 )
 
 type contractCase struct {
@@ -85,7 +86,7 @@ var contractCases = map[string]contractCase{
 			return c.ShortTerm.AddMessage(ctx, cConv, RoleUser, "Find hotels in Zermatt", WithMetadata(sentMetadata))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, sentMetadata, body["metadata"])
+			require.Equal(t, sentMetadataBody, body["metadata"])
 		},
 		maps: func(t testing.TB, r any) {
 			m := as[*Message](t, r)
@@ -104,11 +105,10 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, cT1, at(conv.Messages[0].Timestamp))
 			require.Equal(t, returnedMetadata, conv.Messages[0].Metadata)
 		},
-		gap: "B7",
 	},
 	"ShortTerm.SearchMessages": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSessionID(cConv), WithSearchLimit(5))
+			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSessionID(cConv), WithSearchLimit(5), WithThreshold(0.5))
 		},
 		maps: func(t testing.TB, r any) {
 			m := first[Message](t, r)
@@ -121,7 +121,7 @@ var contractCases = map[string]contractCase{
 			return c.ShortTerm.CreateConversation(ctx, CreateConversationParams{UserID: "alice", Metadata: sentMetadata})
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, sentMetadata, body["metadata"])
+			require.Equal(t, sentMetadataBody, body["metadata"])
 		},
 		maps: func(t testing.TB, r any) {
 			conv := as[*Conversation](t, r)
@@ -169,7 +169,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []string{cObs}, field(t, refl, "SourceObsIDs"))
 			require.Equal(t, []string{cMsg1, cMsg2}, field(t, obs, "SourceMsgIDs"))
 		},
-		gap: "B7",
 	},
 	"ShortTerm.BulkAddMessages": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -180,7 +179,7 @@ var contractCases = map[string]contractCase{
 		},
 		sent: func(t testing.TB, body map[string]any) {
 			sent := first[any](t, body["messages"])
-			require.Equal(t, sentMetadata, as[map[string]any](t, sent)["metadata"])
+			require.Equal(t, sentMetadataBody, as[map[string]any](t, sent)["metadata"])
 		},
 		maps: func(t testing.TB, r any) {
 			messages := as[[]Message](t, r)
@@ -198,7 +197,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []string{cObs, cConv}, []string{o.ID, o.ConversationID})
 			require.Equal(t, []string{cMsg1, cMsg2}, field(t, o, "SourceMsgIDs"))
 		},
-		gap: "B7",
 	},
 	"ShortTerm.GetReflections": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -210,7 +208,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []string{cObs}, field(t, refl, "SourceObsIDs"))
 			require.Equal(t, cRefl0, field(t, refl, "SupersededByID"))
 		},
-		gap: "B7",
 	},
 
 	// Long-term memory
@@ -221,8 +218,8 @@ var contractCases = map[string]contractCase{
 		maps: func(t testing.TB, r any) {
 			e := as[*BaseEntity](t, r)
 			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "A traveller"}, []string{e.ID, e.Name, e.Type, e.Description})
+			require.Nil(t, e.Resolution)
 		},
-		gap: "B8",
 	},
 	"LongTerm.SearchEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -254,7 +251,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []string{cRel, "VISITED", cEnt2, "Zermatt"}, []string{rel.ID, rel.Type, rel.TargetID, rel.TargetName})
 			require.Equal(t, "out", field(t, rel, "Direction"))
 		},
-		gap: "B7",
 	},
 	"LongTerm.UpdateEntity": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -288,7 +284,6 @@ var contractCases = map[string]contractCase{
 			m := first[EntityMention](t, h.Mentions)
 			require.Equal(t, []string{cConv, cMsg1, cT1}, []string{m.ConversationID, m.MessageID, at(m.Timestamp)})
 		},
-		gap: "B7",
 	},
 	"LongTerm.MergeEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -305,7 +300,6 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, EntityGraphNode{ID: cEnt1, Name: "Alice", Type: "PERSON"}, first[EntityGraphNode](t, g.Nodes))
 			require.Equal(t, EntityGraphEdge{ID: cRel, Source: cEnt1, Target: cEnt2, Type: "VISITED"}, first[EntityGraphEdge](t, g.Edges))
 		},
-		gap: "B7",
 	},
 
 	// Reasoning memory
@@ -323,11 +317,13 @@ var contractCases = map[string]contractCase{
 			return c.Reasoning.RecordToolCall(ctx, cStep, "search_hotels", map[string]any{"city": "Zermatt"},
 				WithResult(`{"count":3}`), WithDurationMs(120))
 		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, []any{`{"city":"Zermatt"}`, `{"count":3}`}, []any{body["input"], body["output"]})
+		},
 		maps: func(t testing.TB, r any) {
 			tc := as[*ToolCall](t, r)
 			require.Equal(t, []any{cTool, "search_hotels", StatusSuccess}, []any{tc.ID, tc.ToolName, tc.Status})
 		},
-		gap: "B1",
 	},
 	"Reasoning.ListSteps": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Reasoning.ListSteps(ctx, cConv) },
@@ -392,34 +388,49 @@ var contractCases = map[string]contractCase{
 
 	// Auth
 	"Auth.ListAPIKeys": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.ListAPIKeys(ctx, cWS) },
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.ListAPIKeys(ctx) },
 		maps: func(t testing.TB, r any) {
 			k := first[APIKey](t, r)
 			require.Equal(t, []string{cKey, "ci", cWS}, []string{k.ID, k.Label, k.WorkspaceID})
 			require.Equal(t, []string{"memory:read", "memory:write"}, k.Scopes)
+			require.Equal(t, cT1, at(k.CreatedAt))
+			require.NotNil(t, k.ExpiresAt)
+			require.Equal(t, "2026-11-24T09:15:30Z", at(*k.ExpiresAt))
 		},
-		gap: "B6",
 	},
 	"Auth.CreateAPIKey": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Auth.CreateAPIKey(ctx, CreateAPIKeyInput{Label: "ci", Scopes: []string{"memory:read"}, WorkspaceID: cWS})
+			return c.Auth.CreateAPIKey(ctx, CreateAPIKeyInput{
+				Label: "ci", Category: APIKeyCategoryWorkspace, WorkspaceID: cWS, AllowProvision: true,
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"label": "ci", "category": "workspace", "workspaceId": cWS, "allowProvision": true,
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			k := as[*APIKey](t, r)
 			require.Equal(t, []string{cKey, "nams_contract-created", "ci", cWS}, []string{k.ID, k.Key, k.Label, k.WorkspaceID})
+			require.Equal(t, APIKeyCategoryWorkspace, k.Category)
 		},
-		gap: "B6",
 	},
 	"Auth.RevokeAPIKey": {
 		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Auth.RevokeAPIKey(ctx, cKey) },
 	},
+	"Auth.RotateAPIKey": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.RotateAPIKey(ctx, cKey) },
+		maps: func(t testing.TB, r any) {
+			k := as[*APIKey](t, r)
+			require.Equal(t, []string{cKey, "nams_contract-rotated", "ci"}, []string{k.ID, k.Key, k.Label})
+		},
+	},
 	"Auth.RevealAPIKey": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.RevealAPIKey(ctx, cKey, cWS) },
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Auth.RevealAPIKey(ctx, cKey) },
 		maps: func(t testing.TB, r any) {
 			k := as[*APIKey](t, r)
 			require.Equal(t, []string{cKey, "nams_contract-revealed"}, []string{k.ID, k.Key})
 		},
-		gap: "B6",
 	},
 	"Auth.RefreshAccessToken": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -428,8 +439,11 @@ var contractCases = map[string]contractCase{
 		maps: func(t testing.TB, r any) {
 			p := as[*AccessTokenPair](t, r)
 			require.Equal(t, []string{"contract-access-token", "contract-refresh-token"}, []string{p.AccessToken, p.RefreshToken})
+			require.Nil(t, field(t, p, "ExpiresIn"), "NAMS sends no expiry")
 		},
-		gap: "B5",
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"refresh_token": "contract-refresh"}, body)
+		},
 	},
 }
 

@@ -27,14 +27,34 @@ follows [Semantic Versioning](https://semver.org).
   NAMS MCP server at `https://memory.neo4jlabs.com/mcp` instead.
 - **REST: user data keeps its keys in both directions.** The REST transport
   maps the fields of each operation by the names in the pinned spec, and no
-  longer converts every key between snake_case and camelCase. Conversation
-  and message metadata, Cypher parameters, and tool-call arguments and result
-  are sent as written, so a metadata key `source_app` is stored as
-  `source_app` and a query that uses `$user_id` gets its parameter. Metadata
-  and Cypher `Rows` come back as stored, so a key `traceId` reads back as
-  `traceId`, not `trace_id`. Metadata that an earlier version stored with a
-  multi-word key was stored in camelCase (`sourceApp`), and now reads back
-  that way. Cypher `Stats` come back as NAMS sends them.
+  longer converts every key between snake_case and camelCase. Conversation and
+  message metadata and Cypher parameters are sent as written, so a metadata
+  key `source_app` is stored as `source_app` and a query that uses `$user_id`
+  gets its parameter. Metadata and Cypher `Rows` come back as stored, so a key
+  `traceId` reads back as `traceId`, not `trace_id`. Metadata that an earlier
+  version stored with a multi-word key was stored in camelCase (`sourceApp`),
+  and now reads back that way. Cypher `Stats` come back as NAMS sends them.
+- **`AccessTokenPair.ExpiresIn` is an `int?`.** NAMS sends no lifetime with a
+  refreshed token, so `RefreshAccessTokenAsync` leaves it `null` on REST,
+  where it was `0`. The bridge transport still fills it.
+- **Conversation and message metadata is `Dictionary<string, string>`**, as
+  NAMS stores it; NAMS answered 400 to any other value. The `metadata` of
+  `AddMessageAsync` and `CreateConversationAsync`, and `Metadata` of
+  `BulkMessageInput`, `Message` and `Conversation`, take it. A value that is
+  not a string read back, which only the TCK reference bridge sends, is its
+  JSON text (`0.87` as `"0.87"`).
+- **API keys follow the NAMS key model.** `Auth.CreateApiKeyAsync(label,
+  category, workspaceId, allowProvision)` takes a required `ApiKeyCategory`,
+  `Workspace` or `Admin`, and no `scopes`: NAMS sets a key's scopes from its
+  category. A workspace key needs `workspaceId`; NAMS refuses `workspaceId`
+  and `allowProvision` for an admin key. `ListApiKeysAsync()` and
+  `RevealApiKeyAsync(keyId)` no longer take a workspace ID, which NAMS has no
+  parameter for: the list holds the caller's keys of every workspace. On
+  REST, `Scopes` is read from the comma-separated string that NAMS sends.
+  `ApiKey` gains `Category` and `RevokedAt`, and its `WorkspaceId` and
+  `CreatedAt` are nullable. The key methods throw `NotSupportedException` on
+  the bridge transport, before any request: the TCK bridge protocol has no
+  API-key methods.
 
 ### Added
 
@@ -70,6 +90,24 @@ follows [Semantic Versioning](https://semver.org).
 - **`MemoryClientOptions.MaxRetries` and `MaxRetryWait`.** `MaxRetries`
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   call's `CancellationToken` stops the wait before a retry.
+- **`Entity.Resolution` reports a merge by `AddEntityAsync`.** When NAMS
+  merges the name onto an existing entity, `AddEntityAsync` returns that
+  entity, read with `GetEntityAsync`, with `Resolution` (an `EntityResolution`:
+  `Outcome` `"merged"`, `MergedInto`, `Confidence`) set; when that entity is
+  gone, the name and type sent under its id. It returned an entity with only an
+  id before. `Resolution` is null after any other answer, and on the bridge
+  transport.
+- **`Auth.RotateApiKeyAsync(keyId)`** mints a key with the label and scopes
+  of the key `keyId`, revokes that key, and returns the new key with its
+  plaintext.
+
+- **Where an observation or a reflection comes from, and a relationship's
+  direction, on REST.** `Observation.SourceMsgIds` names the messages an
+  observation was made from, `Reflection.SourceObsIds` the observations a
+  reflection was made from, and `Reflection.SupersededById` the reflection
+  that replaced it. `EntityRelationshipRef.Direction` is `"out"` or `"in"`.
+  The hosted service sends no window, so `Observation.WindowStart` and
+  `WindowEnd` stay null on REST.
 
 ### Changed
 
@@ -82,3 +120,30 @@ follows [Semantic Versioning](https://semver.org).
 - **The `RestTransport` and `AuthenticationException` constructors take more
   optional parameters.** Source that calls them compiles unchanged; a library
   built against an earlier version must be rebuilt.
+
+### Fixed
+
+- **REST: `SearchMessagesAsync` with a `threshold` works against NAMS.** NAMS
+  takes no threshold and answers a search that sends one with 400 `unknown
+  field: threshold`. The REST transport no longer sends it, and drops each
+  result scored below the threshold instead; a result without a score, such
+  as a text match, is kept. The bridge transport still sends the threshold.
+- **REST: `RecordToolCallAsync` works.** It sent `arguments` and `result`,
+  which NAMS does not read, and no `input`, so NAMS refused every call with a
+  400. It now sends the arguments as their JSON text in `input`, and `result`
+  in `output`: a string as it is, and any other value as its JSON text. The
+  bridge transport sends what it sent before.
+- **REST: `Auth.RefreshAccessTokenAsync` works.** It sent the refresh token as
+  `refreshToken`, which NAMS refuses with a 400, and read the access token
+  from `access_token`, where NAMS sends `token`. A refresh token that NAMS
+  refuses, such as one from an MCP OAuth grant, throws
+  `AuthenticationException`.
+- **REST `AddEntityAsync` sends only the fields that NAMS declares.** It sent
+  the type a second time, as `entityType`.
+- **REST: response fields are read under the names that NAMS sends.** A
+  message's `Timestamp` was empty in every method that returns messages, and
+  is now read from `createdAt`. `GetEntityAsync` relationships had an empty
+  `Type`, now read from `relationshipType`. `GetEntityHistoryAsync` mentions
+  had an empty `Timestamp`, now read from `createdAt`. `GetEntityGraphAsync`
+  edges had an empty `Source` and `Target`, now read from `sourceId` and
+  `targetId`.

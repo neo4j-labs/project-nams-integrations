@@ -18,11 +18,18 @@ import java.util.Optional;
  * @param nextOffset the offset of the next page, or null when there is none or it is past
  *        the deepest row that the service serves (10,000)
  */
-public record CypherResult(List<String> columns, List<Map<String, Object>> rows, Map<String, Object> stats,
-        int offset, boolean hasMore, Integer nextOffset) {
+public record CypherResult(
+        List<String> columns,
+        List<Map<String, Object>> rows,
+        Map<String, Object> stats,
+        int offset,
+        boolean hasMore,
+        Integer nextOffset) {
     public CypherResult {
         columns = columns == null ? List.of() : List.copyOf(columns);
-        rows = rows == null ? List.of() : rows.stream().map(CypherResult::immutable).toList();
+        rows = rows == null
+                ? List.of()
+                : rows.stream().map(CypherResult::immutable).toList();
         stats = stats == null ? Map.of() : immutable(stats);
     }
 

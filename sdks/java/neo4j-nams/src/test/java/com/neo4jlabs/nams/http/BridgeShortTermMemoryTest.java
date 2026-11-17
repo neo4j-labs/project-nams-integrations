@@ -1,9 +1,21 @@
 package com.neo4jlabs.nams.http;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.noContent;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
@@ -13,21 +25,14 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.conversation.SessionInfo;
-import com.neo4jlabs.nams.exception.ResponseDecodingException;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** Short-term memory over the bridge: one Bridge Method per operation, with its snake_case body. */
 @WireMockTest
@@ -40,7 +45,8 @@ class BridgeShortTermMemoryTest {
 
     @Test
     void getConversationReadsTheSessionInInsertionOrder(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/get_conversation")).willReturn(okJson("""
+        stubFor(post(urlEqualTo("/get_conversation"))
+                .willReturn(okJson("""
                 {"id":"%s","session_id":"%s","title":"Trip","created_at":"2026-11-09T10:00:00Z",
                  "updated_at":"2026-11-09T10:05:00Z","messages":[
                    {"id":"%s","role":"user","content":"first","timestamp":"2026-11-09T10:00:00Z","metadata":{}},
@@ -62,7 +68,8 @@ class BridgeShortTermMemoryTest {
     void getConversationWithoutALimitLetsTheBridgeChoose(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/get_conversation")).willReturn(okJson("{\"messages\":[]}")));
 
-        assertThat(await(bridge(server).shortTerm().getConversation(SESSION)).messages()).isEmpty();
+        assertThat(await(bridge(server).shortTerm().getConversation(SESSION)).messages())
+                .isEmpty();
 
         verify(postRequestedFor(urlEqualTo("/get_conversation"))
                 .withRequestBody(equalToJson("{\"session_id\":\"%s\"}".formatted(SESSION))));
@@ -76,8 +83,9 @@ class BridgeShortTermMemoryTest {
 
         var sessions = await(bridge(server).shortTerm().listSessions(25));
 
-        assertThat(sessions).singleElement().isEqualTo(
-                new SessionInfo(SESSION, 3, Instant.parse("2026-11-09T10:00:00Z"), null));
+        assertThat(sessions)
+                .singleElement()
+                .isEqualTo(new SessionInfo(SESSION, 3, Instant.parse("2026-11-09T10:00:00Z"), null));
         verify(postRequestedFor(urlEqualTo("/list_sessions")).withRequestBody(equalToJson("{\"limit\":25}")));
     }
 
@@ -121,7 +129,9 @@ class BridgeShortTermMemoryTest {
 
         var found = await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", SESSION, 5, 0.5)));
 
-        assertThat(found).singleElement().usingRecursiveComparison()
+        assertThat(found)
+                .singleElement()
+                .usingRecursiveComparison()
                 .isEqualTo(new Message(FIRST, MessageRole.USER, "Python is great", Map.of("source", "tck")));
         verify(postRequestedFor(urlEqualTo("/search_messages")).withRequestBody(equalToJson("""
                 {"query":"Python","session_id":"%s","limit":5,"threshold":0.5}
@@ -136,9 +146,11 @@ class BridgeShortTermMemoryTest {
                 """.formatted(FIRST, SECOND))));
 
         assertThat(await(bridge(server).shortTerm().searchMessages("Python")))
-                .extracting(Message::content).containsExactly("kept", "below the threshold");
+                .extracting(Message::content)
+                .containsExactly("kept", "below the threshold");
         assertThat(await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", null, 10, 0.5))))
-                .extracting(Message::content).containsExactly("kept");
+                .extracting(Message::content)
+                .containsExactly("kept");
         verify(postRequestedFor(urlEqualTo("/search_messages"))
                 .withRequestBody(equalToJson("{\"query\":\"Python\",\"limit\":10}")));
     }
@@ -168,7 +180,8 @@ class BridgeShortTermMemoryTest {
     void deleteConversationClearsTheSession(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/clear_session")).willReturn(noContent()));
 
-        assertThat(await(bridge(server).shortTerm().deleteConversation(SESSION))).isNull();
+        assertThat(await(bridge(server).shortTerm().deleteConversation(SESSION)))
+                .isNull();
 
         verify(postRequestedFor(urlEqualTo("/clear_session"))
                 .withRequestBody(equalToJson("{\"session_id\":\"%s\"}".formatted(SESSION))));
@@ -181,7 +194,8 @@ class BridgeShortTermMemoryTest {
                  "user_id":"alice","metadata":{"title":"Trip"}}
                 """.formatted(UUID.randomUUID(), SESSION))));
 
-        var conversation = await(bridge(server).shortTerm()
+        var conversation = await(bridge(server)
+                .shortTerm()
                 .createConversation(new CreateConversation("alice", Map.of("title", "Trip"))));
 
         assertThat(conversation.id()).isEqualTo(SESSION);
@@ -211,7 +225,8 @@ class BridgeShortTermMemoryTest {
     void getContextReadsTheThreeTiers(WireMockRuntimeInfo server) {
         var reflection = UUID.randomUUID();
         var observation = UUID.randomUUID();
-        stubFor(post(urlEqualTo("/get_context")).willReturn(okJson("""
+        stubFor(post(urlEqualTo("/get_context"))
+                .willReturn(okJson("""
                 {"reflections":[{"id":"%s","conversation_id":"%s","content":"reflected"}],
                  "observations":[{"id":"%s","conversation_id":"%s","content":"observed"}],
                  "recent_messages":[{"id":"%s","role":"user","content":"hello"}]}
@@ -233,8 +248,13 @@ class BridgeShortTermMemoryTest {
                  {"id":"%s","role":"assistant","content":"hi"}]
                 """.formatted(FIRST, SECOND))));
 
-        var added = await(bridge(server).shortTerm().bulkAddMessages(SESSION, List.of(
-                new NewMessage(MessageRole.USER, "hello", Map.of("source", "tck")), NewMessage.assistant("hi"))));
+        var added = await(bridge(server)
+                .shortTerm()
+                .bulkAddMessages(
+                        SESSION,
+                        List.of(
+                                new NewMessage(MessageRole.USER, "hello", Map.of("source", "tck")),
+                                NewMessage.assistant("hi"))));
 
         assertThat(added).extracting(Message::id).containsExactly(FIRST, SECOND);
         verify(postRequestedFor(urlEqualTo("/bulk_add_messages")).withRequestBody(equalToJson("""
@@ -274,16 +294,42 @@ class BridgeShortTermMemoryTest {
     }
 
     @Test
-    void aMetadataValueThatIsNotAStringFailsTheRead(WireMockRuntimeInfo server) {
+    void aMessageMetadataValueThatIsNotAStringIsReadAsItsJsonText(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/search_messages")).willReturn(okJson("""
-                [{"id":"%s","role":"user","content":"I love Python","metadata":{"similarity":0.899}}]
+                [{"id":"%s","role":"user","content":"I love Python",
+                  "metadata":{"source":"tck","similarity":0.899,"active":true,"nested":{"a":1}}}]
                 """.formatted(FIRST))));
 
-        assertThatThrownBy(() -> await(bridge(server).shortTerm().searchMessages("Python")))
-                .isInstanceOf(ResponseDecodingException.class);
+        assertThat(await(bridge(server).shortTerm().searchMessages("Python")))
+                .singleElement()
+                .extracting(Message::metadata)
+                .isEqualTo(Map.of("source", "tck", "similarity", "0.899", "active", "true", "nested", "{\"a\":1}"));
+    }
+
+    @Test
+    void aConversationMetadataValueThatIsNotAStringIsReadAsItsJsonText(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/list_conversations")).willReturn(okJson("""
+                [{"session_id":"%s","metadata":{"source":"tck","count":42},
+                  "messages":[{"id":"%s","role":"user","content":"hi","metadata":{"num":99}}]}]
+                """.formatted(SESSION, FIRST))));
+        stubFor(post(urlEqualTo("/get_conversation")).willReturn(okJson("""
+                {"messages":[{"id":"%s","role":"user","content":"hi","metadata":{"num":99}}]}
+                """.formatted(FIRST))));
+
+        assertThat(await(bridge(server).shortTerm().listConversations(new ListConversations(25)))
+                        .conversations())
+                .singleElement()
+                .extracting(Conversation::metadata)
+                .isEqualTo(Map.of("source", "tck", "count", "42"));
+        assertThat(await(bridge(server).shortTerm().getConversation(SESSION)).messages())
+                .singleElement()
+                .extracting(Message::metadata)
+                .isEqualTo(Map.of("num", "99"));
     }
 
     static MemoryClient bridge(WireMockRuntimeInfo server) {
-        return MemoryClient.create(MemoryClientConfiguration.builder().baseUrl(server.getHttpBaseUrl()).build());
+        return MemoryClient.create(MemoryClientConfiguration.builder()
+                .baseUrl(server.getHttpBaseUrl())
+                .build());
     }
 }

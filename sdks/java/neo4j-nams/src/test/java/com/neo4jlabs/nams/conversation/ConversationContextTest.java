@@ -1,13 +1,12 @@
 package com.neo4jlabs.nams.conversation;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.Test;
 
 class ConversationContextTest {
     @Test
@@ -27,7 +26,6 @@ class ConversationContextTest {
         source.clear();
 
         assertThat(context.reflections()).hasSize(1);
-        assertThatThrownBy(() -> context.reflections().clear())
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> context.reflections().clear()).isInstanceOf(UnsupportedOperationException.class);
     }
 }

@@ -1,3 +1,15 @@
+# Metadata holds strings only, as NAMS stores it: a value that is not a single
+# string is refused before any request.
+string_metadata <- function(method, metadata) {
+  for (key in names(metadata)) {
+    value <- metadata[[key]]
+    if (!is.character(value) || length(value) != 1L || is.na(value)) {
+      stop(nams_condition(sprintf('%s: metadata "%s" must be a string', method, key), "nams_validation_error"))
+    }
+  }
+  metadata
+}
+
 #' @title Short-Term Memory Client
 #' @description Manages conversation history: messages, sessions, search.
 #' @export
@@ -12,7 +24,7 @@ ShortTermMemory <- R6::R6Class("ShortTermMemory",
         session_id = session_id,
         role = role,
         content = content,
-        metadata = metadata
+        metadata = string_metadata("add_message", metadata)
       ))
       parse_message(result)
     },
@@ -61,7 +73,7 @@ ShortTermMemory <- R6::R6Class("ShortTermMemory",
     create_conversation = function(user_id, metadata = NULL) {
       result <- private$transport$request("create_conversation", list(
         user_id = user_id,
-        metadata = metadata
+        metadata = string_metadata("create_conversation", metadata)
       ))
       parse_conversation(result)
     },
@@ -99,6 +111,7 @@ ShortTermMemory <- R6::R6Class("ShortTermMemory",
 
     bulk_add_messages = function(conversation_id, messages) {
       if (length(messages) > 100) stop("bulk_add_messages: max 100 messages")
+      for (message in messages) string_metadata("bulk_add_messages", message$metadata)
       result <- private$transport$request("bulk_add_messages", list(
         conversation_id = as.character(conversation_id),
         messages = messages

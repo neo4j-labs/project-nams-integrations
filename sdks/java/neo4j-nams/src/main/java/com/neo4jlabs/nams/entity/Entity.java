@@ -14,6 +14,8 @@ import java.util.UUID;
  * @param description its description, or null
  * @param createdAt its creation time, or null when the response has none
  * @param relationships its relationships when the response lists them; empty otherwise
+ * @param resolution how the service resolved the name that {@code addEntity} sent, when it merged
+ *     the Entity onto an existing one; null otherwise
  */
 public record Entity(
         UUID id,
@@ -21,13 +23,24 @@ public record Entity(
         String type,
         String description,
         Instant createdAt,
-        List<EntityRelationship> relationships) {
+        List<EntityRelationship> relationships,
+        EntityResolution resolution) {
     public Entity {
         relationships = relationships == null ? List.of() : List.copyOf(relationships);
     }
 
+    public Entity(
+            UUID id,
+            String name,
+            String type,
+            String description,
+            Instant createdAt,
+            List<EntityRelationship> relationships) {
+        this(id, name, type, description, createdAt, relationships, null);
+    }
+
     public Entity(UUID id, String name, String type, String description) {
-        this(id, name, type, description, null, null);
+        this(id, name, type, description, null, null, null);
     }
 
     public Optional<String> getDescription() {
@@ -38,11 +51,13 @@ public record Entity(
         return Optional.ofNullable(createdAt);
     }
 
+    public Optional<EntityResolution> getResolution() {
+        return Optional.ofNullable(resolution);
+    }
+
     @Override
     public boolean equals(Object other) {
-        return this == other
-                || other instanceof Entity that
-                        && java.util.Objects.equals(id, that.id);
+        return this == other || (other instanceof Entity that && java.util.Objects.equals(id, that.id));
     }
 
     @Override

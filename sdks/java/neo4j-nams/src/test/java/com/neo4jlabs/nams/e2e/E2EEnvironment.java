@@ -9,8 +9,7 @@ import java.util.function.Function;
  * skip instead.
  */
 public final class E2EEnvironment {
-    private E2EEnvironment() {
-    }
+    private E2EEnvironment() {}
 
     public static Optional<String> skipReason(Function<String, String> getenv) {
         var missing = new ArrayList<String>();

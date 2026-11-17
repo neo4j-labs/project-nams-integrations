@@ -190,6 +190,24 @@ func anyMap(m map[string]any, key string) map[string]any {
 	return v
 }
 
+// metadata reads m[key] as metadata, which holds strings only. The TCK's
+// typed-metadata scenarios send other values, and fail on this error.
+func metadata(m map[string]any, key string) (nams.Metadata, error) {
+	raw := anyMap(m, key)
+	if raw == nil {
+		return nil, nil
+	}
+	out := make(nams.Metadata, len(raw))
+	for k, v := range raw {
+		text, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("metadata %q must be a string", k)
+		}
+		out[k] = text
+	}
+	return out, nil
+}
+
 // --- Handlers ---
 
 func handleSetup(_ context.Context, _ map[string]any) (any, error) {
@@ -205,9 +223,13 @@ func handleClearAllData(ctx context.Context, _ map[string]any) (any, error) {
 }
 
 func handleAddMessage(ctx context.Context, body map[string]any) (any, error) {
+	meta, err := metadata(body, "metadata")
+	if err != nil {
+		return nil, err
+	}
 	opts := []nams.AddMessageOption{}
-	if m, ok := body["metadata"].(map[string]any); ok {
-		opts = append(opts, nams.WithMetadata(m))
+	if meta != nil {
+		opts = append(opts, nams.WithMetadata(meta))
 	}
 	return client.ShortTerm.AddMessage(ctx, s(body, "session_id"), nams.MessageRole(s(body, "role")), s(body, "content"), opts...)
 }
@@ -386,9 +408,13 @@ func handleGetSimilarTraces(ctx context.Context, body map[string]any) (any, erro
 // ---- Volume 5 / Platinum -----------------------------------------------
 
 func handleCreateConversation(ctx context.Context, body map[string]any) (any, error) {
+	meta, err := metadata(body, "metadata")
+	if err != nil {
+		return nil, err
+	}
 	return client.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{
 		UserID:   s(body, "user_id"),
-		Metadata: anyMap(body, "metadata"),
+		Metadata: meta,
 	})
 }
 
@@ -420,10 +446,14 @@ func handleBulkAddMessages(ctx context.Context, body map[string]any) (any, error
 		if m == nil {
 			continue
 		}
+		meta, err := metadata(m, "metadata")
+		if err != nil {
+			return nil, err
+		}
 		msgs = append(msgs, nams.BulkMessageInput{
 			Role:     nams.MessageRole(s(m, "role")),
 			Content:  s(m, "content"),
-			Metadata: anyMap(m, "metadata"),
+			Metadata: meta,
 		})
 	}
 	return client.ShortTerm.BulkAddMessages(ctx, s(body, "conversation_id"), msgs)

@@ -62,7 +62,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     {
         var conv = await Client.ShortTerm.CreateConversationAsync(
             _fx.UserId(suffix),
-            metadata: TckProvenance.MetadataFor(callerTest, new Dictionary<string, object?>
+            metadata: TckProvenance.MetadataFor(callerTest, new Dictionary<string, string>
             {
                 ["tck_phase"] = "fixture",
             }));
@@ -71,9 +71,9 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         return conv;
     }
 
-    private async Task<Conversation> NewConvAsync(string userId, Dictionary<string, object?>? metadata, [System.Runtime.CompilerServices.CallerMemberName] string callerTest = "")
+    private async Task<Conversation> NewConvAsync(string userId, Dictionary<string, string>? metadata, [System.Runtime.CompilerServices.CallerMemberName] string callerTest = "")
     {
-        var merged = TckProvenance.MetadataFor(callerTest, new Dictionary<string, object?>
+        var merged = TckProvenance.MetadataFor(callerTest, new Dictionary<string, string>
         {
             ["tck_phase"] = "fixture",
         });
@@ -166,7 +166,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     public async Task Create_ReturnsIdAndUserAndWorkspace()
     {
         var uid = _fx.UserId("create");
-        var conv = await NewConvAsync(uid, new Dictionary<string, object?> { ["source"] = "e2e", ["seq"] = "1" });
+        var conv = await NewConvAsync(uid, new Dictionary<string, string> { ["source"] = "e2e", ["seq"] = "1" });
         Assert.True(conv.Id.Length >= 8);
         Assert.Equal(uid, conv.UserId);
         Assert.False(string.IsNullOrEmpty(conv.WorkspaceId));
@@ -239,6 +239,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         var got = await Client.ShortTerm.GetConversationAsync(conv.Id);
         var seen = got.Messages.Select(m => m.Content).ToHashSet();
         foreach (var c in contents) Assert.Contains(c, seen);
+        Assert.All(got.Messages, m => Assert.False(string.IsNullOrEmpty(m.Timestamp), $"message {m.Id} has no time"));
         Assert.False(got.Truncated);
     }
 
@@ -263,6 +264,17 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
             "Marie Curie won the Nobel Prize in Physics in 1903.");
         var results = await Client.ShortTerm.SearchMessagesAsync(
             "Nobel", conv.Id, limit: 5);
+        Assert.NotNull(results);
+    }
+
+    [SkippableFact]
+    public async Task SearchMessages_TakesAThreshold()
+    {
+        var conv = await NewConvAsync();
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User,
+            "Marie Curie won the Nobel Prize in Physics in 1903.");
+        var results = await Client.ShortTerm.SearchMessagesAsync(
+            "Nobel", conv.Id, threshold: 0.5);
         Assert.NotNull(results);
     }
 
@@ -305,18 +317,19 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
-    public async Task Metadata_RoundTripsWithoutError()
+    public async Task Metadata_RoundTrips()
     {
         var conv = await NewConvAsync();
-        var meta = new Dictionary<string, object?>
+        var meta = new Dictionary<string, string>
         {
             ["source"] = "tck-e2e",
             ["priority"] = "high",
             ["count"] = "42",
             ["active"] = "true"
         };
-        var msg = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "with-meta", meta);
-        Assert.Equal("with-meta", msg.Content);
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "with-meta", meta);
+        var read = await Client.ShortTerm.GetConversationAsync(conv.Id);
+        Assert.Equal(meta, Assert.Single(read.Messages).Metadata);
     }
 
     // ====================================================================
@@ -408,6 +421,19 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.NotNull(e.Description);
         Assert.EndsWith("test person", e.Description);
         Assert.Contains("tck:csharp", e.Description);
+    }
+
+    [SkippableFact]
+    public async Task AddEntity_ReportsAMerge()
+    {
+        var first = await NewEntityAsync(name: $"TCK Merge {RandomHex(6)}");
+
+        var again = await NewEntityAsync(name: first.Name);
+
+        Assert.Null(first.Resolution);
+        Assert.NotNull(again.Resolution);
+        Assert.Equal(("merged", first.Id), (again.Resolution!.Outcome, again.Resolution.MergedInto));
+        Assert.Equal((first.Id, first.Name), (again.Id, again.Name));
     }
 
     [SkippableFact]
@@ -536,6 +562,22 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task Relationship_ReadsBackWithItsDirectionAndEndpoints()
+    {
+        var alice = await NewEntityAsync(name: $"TCK Alice {RandomHex(6)}", entityType: "person");
+        var acme = await NewEntityAsync(name: $"TCK Acme {RandomHex(6)}", entityType: "organization");
+        await _fx.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT");
+
+        var full = await Client.LongTerm.GetEntityAsync(alice.Id);
+        var graph = await Client.LongTerm.GetEntityGraphAsync();
+
+        var rel = Assert.Single(full.Relationships ?? new(), r => r.TargetId == acme.Id);
+        Assert.Equal("out", rel.Direction);
+        Assert.False(string.IsNullOrEmpty(rel.Type));
+        Assert.Contains(graph.Edges, e => e.Source == alice.Id && e.Target == acme.Id);
+    }
+
+    [SkippableFact]
     public async Task GetEntityGraph_ReportsAGraphCutOffAtItsLimit()
     {
         await NewEntityAsync();
@@ -608,6 +650,20 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.Equal(step.Id, explanation.Id);
         Assert.NotNull(explanation.ToolCalls);
         Assert.NotNull(explanation.InfluencedEntities);
+    }
+
+    [SkippableFact]
+    public async Task RecordToolCall_IsListedOnItsStep()
+    {
+        var conv = await NewConvAsync();
+        var step = await Client.Reasoning.RecordStepAsync(conv.Id, reasoning: "r", actionTaken: "search_hotels");
+        var call = await Client.Reasoning.RecordToolCallAsync(step.Id, "search_hotels",
+            new Dictionary<string, object?> { ["city"] = "Zermatt" },
+            result: new Dictionary<string, object?> { ["count"] = 3 }, durationMs: 120);
+        Assert.False(string.IsNullOrEmpty(call.Id));
+        Assert.Equal(("search_hotels", ToolCallStatus.Success), (call.ToolName, call.Status));
+        var explanation = await Client.Reasoning.ExplainStepAsync(step.Id);
+        Assert.Contains(call.Id, explanation.ToolCalls.Select(t => t.Id));
     }
 
     [SkippableFact]
@@ -691,24 +747,22 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     // ====================================================================
-    // 9. Auth API (skipped on 403)
+    // 9. Auth API
     // ====================================================================
 
     [SkippableFact]
-    public async Task ListApiKeys_ReturnsArrayOrSkips()
+    public async Task ApiKeyMethods_RefuseAWorkspaceKey()
     {
-        var conv = await NewConvAsync();
-        var meta = await Client.ShortTerm.GetConversationMetadataAsync(conv.Id);
-        Skip.If(string.IsNullOrEmpty(meta.WorkspaceId), "workspace_id not exposed by service");
-        try
-        {
-            var keys = await Client.Auth.ListApiKeysAsync(meta.WorkspaceId!);
-            Assert.NotNull(keys);
-        }
-        catch (AuthenticationException e)
-        {
-            throw new SkipException($"API key lacks auth scope: {e.Message}");
-        }
+        await Assert.ThrowsAsync<ForbiddenException>(() => Client.Auth.ListApiKeysAsync());
+        await Assert.ThrowsAsync<ForbiddenException>(() => Client.Auth.RotateApiKeyAsync(Guid.NewGuid().ToString()));
+    }
+
+    [SkippableFact]
+    public async Task RefreshAccessToken_RefusesAnUnknownToken()
+    {
+        var refused = await Assert.ThrowsAsync<AuthenticationException>(
+            () => Client.Auth.RefreshAccessTokenAsync("nams_obviously_not_a_refresh_token"));
+        Assert.Equal(401, refused.StatusCode);
     }
 
     // ====================================================================
@@ -807,6 +861,7 @@ public class HostedServiceFixture : IAsyncLifetime
 {
     private static readonly object _envLock = new();
     public string Endpoint { get; private set; } = "";
+    private string _apiKey = "";
     public MemoryClient? Client { get; private set; }
     public string SkipReason { get; private set; } = "";
 
@@ -823,6 +878,7 @@ public class HostedServiceFixture : IAsyncLifetime
             return Task.CompletedTask;
         }
         Endpoint = settings.Endpoint;
+        _apiKey = settings.ApiKey;
 
         Client = new MemoryClient(new MemoryClientOptions
         {
@@ -835,6 +891,27 @@ public class HostedServiceFixture : IAsyncLifetime
     public async Task DisposeAsync()
     {
         if (Client != null) await Client.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Links two entities over HTTP, because the C# SDK does not map
+    /// <c>POST /v1/relationships</c>.
+    /// </summary>
+    public async Task AddRelationshipAsync(string sourceId, string targetId, string relationshipType)
+    {
+        using var http = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint.TrimEnd('/') + "/relationships")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(new Dictionary<string, string>
+            {
+                ["sourceId"] = sourceId,
+                ["targetId"] = targetId,
+                ["relationshipType"] = relationshipType,
+            }),
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _apiKey);
+        using var response = await http.SendAsync(request);
+        Assert.True(response.IsSuccessStatusCode, $"POST /relationships answered {(int)response.StatusCode}");
     }
 
     public string UserId(string suffix = "")

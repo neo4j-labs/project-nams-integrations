@@ -33,7 +33,7 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
 				return c.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{
 					UserID:   "alice",
-					Metadata: map[string]any{"source": "test"},
+					Metadata: nams.Metadata{"source": "test"},
 				})
 			},
 			method: http.MethodPost,
@@ -90,6 +90,23 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 			path:   "/v1/conversations/conv-1/search",
 			body:   `{"query":"nobel","limit":10}`,
 		},
+		"SearchMessages keeps the results at or above the threshold, and those without a score": {
+			reply: reply{status: 200, body: `{"messages":[{"id":"m1","score":0.9},{"id":"m2","score":0.2},{"id":"m3","score":0.5},{"id":"m4"}]}`},
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.ShortTerm.SearchMessages(ctx, "nobel", nams.WithSessionID("conv-1"), nams.WithThreshold(0.5))
+			},
+			method: http.MethodPost,
+			path:   "/v1/conversations/conv-1/search",
+			body:   `{"query":"nobel","limit":10}`,
+			check: func(t *testing.T, result any) {
+				messages := as[[]nams.Message](t, result)
+				ids := make([]string, 0, len(messages))
+				for _, m := range messages {
+					ids = append(ids, m.ID)
+				}
+				assert.Equal(t, []string{"m1", "m3", "m4"}, ids)
+			},
+		},
 		"SetEntityFeedback": {
 			reply: reply{status: 200, body: `{"id":"e1","updated":true}`},
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
@@ -127,6 +144,62 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 	}
 }
 
+func TestAddEntityReportsHowNAMSResolvedTheName(t *testing.T) {
+	confidence := 0.93
+	merged := reply{status: 200, body: `{"id":"e1","resolution":"merged","merged_into":"e1","confidence":0.93}`}
+	cases := map[string]struct {
+		replies []reply
+		// paths are the requests that AddEntity sends.
+		paths []string
+		want  nams.BaseEntity
+	}{
+		"a merged answer returns the existing entity": {
+			replies: []reply{merged, {status: 200, body: `{"id":"e1","name":"Alice","type":"person","description":"A traveller"}`}},
+			paths:   []string{"POST /v1/entities", "GET /v1/entities/e1"},
+			want: nams.BaseEntity{ID: "e1", Name: "Alice", Type: "person", Description: "A traveller",
+				Resolution: &nams.EntityResolution{Outcome: "merged", MergedInto: "e1", Confidence: &confidence}},
+		},
+		"a merged answer whose entity is gone returns what was sent": {
+			replies: []reply{merged, {status: 404, body: `{"error":"entity not found"}`}},
+			paths:   []string{"POST /v1/entities", "GET /v1/entities/e1"},
+			want: nams.BaseEntity{ID: "e1", Name: "Alice Smith", Type: "PERSON",
+				Resolution: &nams.EntityResolution{Outcome: "merged", MergedInto: "e1", Confidence: &confidence}},
+		},
+		"a created answer has no resolution": {
+			replies: []reply{{status: 201, body: `{"id":"e2","name":"Alice Smith","type":"PERSON","resolution":"review_pending","duplicate_of":"e1"}`}},
+			paths:   []string{"POST /v1/entities"},
+			want:    nams.BaseEntity{ID: "e2", Name: "Alice Smith", Type: "PERSON"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, stub := newRESTClient(t, nil, tc.replies...)
+
+			e, err := c.LongTerm.AddEntity(context.Background(), "Alice Smith", "PERSON")
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, *e)
+			sent := make([]string, 0, len(tc.paths))
+			for _, r := range stub.received() {
+				sent = append(sent, r.method+" "+r.path)
+			}
+			assert.Equal(t, tc.paths, sent)
+		})
+	}
+}
+
+func TestAddEntityFailsWhenTheMergedEntityCannotBeRead(t *testing.T) {
+	c, _ := newRESTClient(t, []nams.Option{nams.WithMaxRetries(0)},
+		reply{status: 200, body: `{"id":"e1","resolution":"merged","merged_into":"e1"}`},
+		reply{status: 500, body: `{"error":"internal"}`})
+
+	_, err := c.LongTerm.AddEntity(context.Background(), "Alice Smith", "PERSON")
+
+	var te *nams.TransportError
+	require.ErrorAs(t, err, &te)
+	assert.Equal(t, 500, te.StatusCode)
+}
+
 func TestAMethodWithNoRESTRouteIsNotSupported(t *testing.T) {
 	c, err := nams.New(nams.WithEndpoint("https://example.com/v1"), nams.WithAPIKey("k"))
 	require.NoError(t, err)
@@ -161,6 +234,11 @@ func TestATokenProviderIsAskedForEachRequest(t *testing.T) {
 
 func TestTimestampsAreTimes(t *testing.T) {
 	updated := time.Date(2026, 8, 26, 9, 16, 0, 0, time.UTC)
+	onlyKey := func(t *testing.T, r any) nams.APIKey {
+		keys := as[[]nams.APIKey](t, r)
+		require.Len(t, keys, 1)
+		return keys[0]
+	}
 	when := func(ft *nams.FlexTime) time.Time {
 		if ft == nil {
 			return time.Time{}
@@ -199,18 +277,18 @@ func TestTimestampsAreTimes(t *testing.T) {
 			read: func(t *testing.T, r any) time.Time { return when(as[*nams.BaseEntity](t, r).UpdatedAt) },
 		},
 		"the creation time of an API key": {
-			reply: `{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:16:00Z"}`,
+			reply: `{"keys":[{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:16:00Z"}]}`,
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
-				return c.Auth.RevealAPIKey(ctx, "k1", "ws")
+				return c.Auth.ListAPIKeys(ctx)
 			},
-			read: func(t *testing.T, r any) time.Time { return as[*nams.APIKey](t, r).CreatedAt.Time },
+			read: func(t *testing.T, r any) time.Time { return onlyKey(t, r).CreatedAt.Time },
 		},
 		"the expiry of an API key": {
-			reply: `{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:15:30Z","expiresAt":"2026-08-26T09:16:00Z"}`,
+			reply: `{"keys":[{"id":"k1","label":"ci","workspaceId":"ws","createdAt":"2026-08-26T09:15:30Z","expiresAt":"2026-08-26T09:16:00Z"}]}`,
 			call: func(ctx context.Context, c *nams.Client) (any, error) {
-				return c.Auth.RevealAPIKey(ctx, "k1", "ws")
+				return c.Auth.ListAPIKeys(ctx)
 			},
-			read: func(t *testing.T, r any) time.Time { return when(as[*nams.APIKey](t, r).ExpiresAt) },
+			read: func(t *testing.T, r any) time.Time { return when(onlyKey(t, r).ExpiresAt) },
 		},
 		"the window of an observation, on the bridge": {
 			mode:  nams.TransportBridge,
@@ -321,6 +399,41 @@ func TestEachRequestSendsTheHeadersGivenToNew(t *testing.T) {
 			sent := stub.last(t).header
 			assert.Equal(t, "given", sent.Get("X-Trace"))
 			assert.Empty(t, sent.Get("X-Added"))
+		})
+	}
+}
+
+func TestAPIKeyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
+	calls := map[string]func(context.Context, *nams.Client) error{
+		"ListAPIKeys": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Auth.ListAPIKeys(ctx)
+			return err
+		},
+		"CreateAPIKey": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Auth.CreateAPIKey(ctx, nams.CreateAPIKeyInput{Label: "ci", Category: nams.APIKeyCategoryAdmin})
+			return err
+		},
+		"RevokeAPIKey": func(ctx context.Context, c *nams.Client) error {
+			return c.Auth.RevokeAPIKey(ctx, "k1")
+		},
+		"RotateAPIKey": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Auth.RotateAPIKey(ctx, "k1")
+			return err
+		},
+		"RevealAPIKey": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Auth.RevealAPIKey(ctx, "k1")
+			return err
+		},
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			c, stub := newRESTClient(t, []nams.Option{nams.WithTransportMode(nams.TransportBridge)}, reply{status: 200, body: "{}"})
+
+			err := call(context.Background(), c)
+
+			var notSupported *nams.NotSupportedError
+			require.ErrorAs(t, err, &notSupported)
+			assert.Zero(t, stub.count())
 		})
 	}
 }

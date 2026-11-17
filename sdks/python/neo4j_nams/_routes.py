@@ -9,14 +9,33 @@ arguments) keeps its keys.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Union
 
+
+@dataclass(frozen=True)
+class JsonText:
+    """A NAMS field that holds JSON as a string. A string param is sent as it
+    is, and any other value as its JSON text."""
+
+    name: str
+
+
 # Pairs of an SDK name and a NAMS name. A request sends each SDK param under
 # its NAMS name, and a result reads each NAMS field into its SDK name. A pair
 # ``(name, fields)`` maps an object, or each object of a list, by ``fields``.
-FieldMap = Mapping[str, Union[str, "tuple[str, FieldMap]"]]
+# A ``JsonText`` sends a param as its JSON text.
+FieldMap = Mapping[str, Union[str, JsonText, "tuple[str, FieldMap]"]]
+
+
+def _entry(to: Any) -> tuple[str, FieldMap | None]:
+    if isinstance(to, str):
+        return to, None
+    if isinstance(to, JsonText):
+        return to.name, None
+    return to
 
 
 def _each(value: Any, fields: FieldMap, map_one: Callable[[Any, FieldMap], Any]) -> Any:
@@ -31,10 +50,12 @@ def send(params: Mapping[str, Any], fields: FieldMap) -> dict[str, Any]:
     """The NAMS fields for ``params``; an absent or None param is left out."""
     out: dict[str, Any] = {}
     for sdk, to in fields.items():
-        nams, nested = (to, None) if isinstance(to, str) else to
+        nams, nested = _entry(to)
         value = params.get(sdk)
         if value is None:
             continue
+        if isinstance(to, JsonText) and not isinstance(value, str):
+            value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         out[nams] = _each(value, nested, send) if nested else value
     return out
 
@@ -45,7 +66,7 @@ def read(raw: Any, fields: FieldMap) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return out
     for sdk, to in fields.items():
-        nams, nested = (to, None) if isinstance(to, str) else to
+        nams, nested = _entry(to)
         if nams not in raw:
             continue
         value = raw[nams]
@@ -115,13 +136,12 @@ SESSION: FieldMap = {
     "updated_at": "updatedAt",
 }
 
-# NAMS sends no window; it names the source messages in ``sourceMsgIds``.
+# NAMS sends no window; it names the source messages instead.
 OBSERVATION: FieldMap = {
     "id": "id",
     "conversation_id": "conversationId",
     "content": "content",
-    "window_start": "windowStart",
-    "window_end": "windowEnd",
+    "source_msg_ids": "sourceMsgIds",
     "created_at": "createdAt",
 }
 
@@ -129,13 +149,15 @@ REFLECTION: FieldMap = {
     "id": "id",
     "conversation_id": "conversationId",
     "content": "content",
+    "source_obs_ids": "sourceObsIds",
+    "superseded_by_id": "supersededById",
     "created_at": "createdAt",
 }
 
-# NAMS names the relationship type ``relationshipType``.
 RELATIONSHIP_REF: FieldMap = {
     "id": "id",
-    "type": "type",
+    "type": "relationshipType",
+    "direction": "direction",
     "target_id": "targetId",
     "target_name": "targetName",
 }
@@ -152,20 +174,18 @@ ENTITY: FieldMap = {
     "relationships": ("relationships", RELATIONSHIP_REF),
 }
 
-# NAMS names the mention time ``createdAt``.
 MENTION: FieldMap = {
     "conversation_id": "conversationId",
     "message_id": "messageId",
     "content": "content",
-    "timestamp": "timestamp",
+    "timestamp": "createdAt",
 }
 
 GRAPH_EDGE: FieldMap = {
     "id": "id",
-    "source_id": "sourceId",
-    "target_id": "targetId",
+    "source": "sourceId",
+    "target": "targetId",
     "type": "type",
-    "predicate": "predicate",
 }
 
 STEP: FieldMap = {
@@ -189,12 +209,28 @@ TOOL_CALL: FieldMap = {
 API_KEY: FieldMap = {
     "id": "id",
     "label": "label",
+    "category": "category",
     "scopes": "scopes",
     "workspace_id": "workspaceId",
     "created_at": "createdAt",
     "expires_at": "expiresAt",
+    "revoked_at": "revokedAt",
     "key": "key",
 }
+
+
+def _api_key(raw: Any, _: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """NAMS sends a key's scopes as one comma-separated string."""
+    key = read(raw, API_KEY)
+    if isinstance(key.get("scopes"), str):
+        key["scopes"] = [s.strip() for s in key["scopes"].split(",") if s.strip()]
+    return key
+
+
+def _api_keys(raw: Any, _: Mapping[str, Any]) -> list[dict[str, Any]]:
+    items = raw.get("keys") if isinstance(raw, dict) else None
+    return [_api_key(item) for item in items] if isinstance(items, list) else []
+
 
 MESSAGE_INPUT: FieldMap = {"role": "role", "content": "content", "metadata": "metadata"}
 
@@ -238,6 +274,24 @@ def _entity_graph(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _messages_at_or_above_threshold(raw: Any, params: Mapping[str, Any]) -> list[Any]:
+    """The search results scored at or above the threshold param.
+
+    NAMS takes no threshold, and a result without a score, such as a text
+    match, is kept.
+    """
+    threshold = params.get("threshold")
+    items = raw.get("messages") if isinstance(raw, dict) else None
+    if threshold is not None and isinstance(items, list):
+        items = [m for m in items if not _scored_below(m, threshold)]
+    return list_of("messages", MESSAGE)({"messages": items}, params)
+
+
+def _scored_below(message: Any, threshold: float) -> bool:
+    score = message.get("score") if isinstance(message, dict) else None
+    return isinstance(score, (int, float)) and score < threshold
+
+
 ROUTES: dict[str, Route] = {
     "setup": NOOP,
     "teardown": NOOP,
@@ -268,9 +322,8 @@ ROUTES: dict[str, Route] = {
         "POST",
         "/conversations/{id}/search",
         path_params={"session_id": "id"},
-        # NAMS declares no threshold.
-        body={"query": "query", "limit": "limit", "threshold": "threshold"},
-        result=list_of("messages", MESSAGE),
+        body={"query": "query", "limit": "limit"},
+        result=_messages_at_or_above_threshold,
     ),
     "clear_session": Route(
         "DELETE", "/conversations/{id}", path_params={"session_id": "id"}
@@ -280,14 +333,9 @@ ROUTES: dict[str, Route] = {
     "add_entity": Route(
         "POST",
         "/entities",
-        # NAMS declares no entityType.
-        body={
-            "name": "name",
-            "entity_type": "entityType",
-            "type": "type",
-            "description": "description",
-        },
-        result=ENTITY,
+        body={"name": "name", "type": "type", "description": "description"},
+        # A merged answer is id, resolution, merged_into and confidence.
+        result={**ENTITY, "resolution": "resolution", "merged_into": "merged_into"},
     ),
     "search_entities": Route(
         "POST",
@@ -308,12 +356,11 @@ ROUTES: dict[str, Route] = {
     "record_tool_call": Route(
         "POST",
         "/reasoning/tool-calls",
-        # NAMS declares no arguments or result; it requires input.
         body={
             "step_id": "stepId",
             "tool_name": "toolName",
-            "arguments": "arguments",
-            "result": "result",
+            "arguments": JsonText("input"),
+            "result": JsonText("output"),
             "status": "status",
             "duration_ms": "durationMs",
             "error": "error",
@@ -480,37 +527,37 @@ ROUTES: dict[str, Route] = {
         },
     ),
     # Auth
-    "list_api_keys": Route(
-        "GET",
-        "/auth/api-keys",
-        query={"workspace_id": "workspace_id"},
-        result=list_of("keys", API_KEY),
-    ),
+    "list_api_keys": Route("GET", "/auth/api-keys", result=_api_keys),
     "create_api_key": Route(
         "POST",
         "/auth/api-keys",
-        body={"label": "label", "scopes": "scopes", "workspace_id": "workspaceId"},
-        result=API_KEY,
+        body={
+            "label": "label",
+            "category": "category",
+            "workspace_id": "workspaceId",
+            "allow_provision": "allowProvision",
+        },
+        result=_api_key,
     ),
     "revoke_api_key": Route(
         "DELETE", "/auth/api-keys/{id}", path_params={"key_id": "id"}
+    ),
+    "rotate_api_key": Route(
+        "POST",
+        "/auth/api-keys/{id}/rotate",
+        path_params={"key_id": "id"},
+        result=_api_key,
     ),
     "reveal_api_key": Route(
         "GET",
         "/auth/api-keys/{id}/reveal",
         path_params={"key_id": "id"},
-        query={"workspace_id": "workspace_id"},
-        result=API_KEY,
+        result=_api_key,
     ),
     "refresh_access_token": Route(
         "POST",
         "/auth/refresh",
-        # NAMS reads refresh_token and answers with token.
-        body={"refresh_token": "refreshToken"},
-        result={
-            "access_token": "accessToken",
-            "refresh_token": "refresh_token",
-            "expires_in": "expiresIn",
-        },
+        body={"refresh_token": "refresh_token"},
+        result={"access_token": "token", "refresh_token": "refresh_token"},
     ),
 }

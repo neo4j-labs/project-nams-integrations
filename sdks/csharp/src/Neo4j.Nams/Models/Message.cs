@@ -22,7 +22,8 @@ public class Message
     public double[]? Embedding { get; set; }
 
     [JsonPropertyName("metadata")]
-    public Dictionary<string, object?>? Metadata { get; set; }
+    [JsonConverter(typeof(StringMetadataConverter))]
+    public Dictionary<string, string>? Metadata { get; set; }
 
     [JsonPropertyName("conversation_id")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -62,7 +63,8 @@ public class Conversation
 
     [JsonPropertyName("metadata")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, object?>? Metadata { get; set; }
+    [JsonConverter(typeof(StringMetadataConverter))]
+    public Dictionary<string, string>? Metadata { get; set; }
 
     /// <summary>
     /// <c>GetConversationAsync</c> over REST: NAMS returned as many messages as
@@ -104,7 +106,11 @@ public class SessionInfo
     public string? UpdatedAt { get; set; }
 }
 
-/// <summary>An auto-generated message-window summary.</summary>
+/// <summary>
+/// An auto-generated message-window summary. The hosted service sends no
+/// window: <see cref="WindowStart"/> and <see cref="WindowEnd"/> come only from
+/// the bridge, and <see cref="SourceMsgIds"/> only from the hosted service.
+/// </summary>
 public class Observation
 {
     [JsonPropertyName("id")]
@@ -124,6 +130,11 @@ public class Observation
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? WindowEnd { get; set; }
 
+    /// <summary>The messages the observation was made from.</summary>
+    [JsonPropertyName("source_msg_ids")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? SourceMsgIds { get; set; }
+
     [JsonPropertyName("created_at")]
     public string CreatedAt { get; set; } = "";
 }
@@ -139,6 +150,16 @@ public class Reflection
 
     [JsonPropertyName("content")]
     public string Content { get; set; } = "";
+
+    /// <summary>The observations the reflection was made from.</summary>
+    [JsonPropertyName("source_obs_ids")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? SourceObsIds { get; set; }
+
+    /// <summary>The reflection that replaced this one, or null while none has.</summary>
+    [JsonPropertyName("superseded_by_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SupersededById { get; set; }
 
     [JsonPropertyName("created_at")]
     public string CreatedAt { get; set; } = "";
@@ -168,5 +189,6 @@ public class BulkMessageInput
 
     [JsonPropertyName("metadata")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, object?>? Metadata { get; set; }
+    [JsonConverter(typeof(StringMetadataConverter))]
+    public Dictionary<string, string>? Metadata { get; set; }
 }

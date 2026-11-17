@@ -3,7 +3,6 @@ package com.neo4jlabs.nams.http;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
-
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -33,8 +32,14 @@ final class RestCalls {
         this(endpoint, apiKey, transport, jsonCodec, logging, DEFAULT_MAX_RETRIES, DEFAULT_MAX_RETRY_WAIT);
     }
 
-    RestCalls(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging,
-            int maxRetries, Duration maxRetryWait) {
+    RestCalls(
+            URI endpoint,
+            String apiKey,
+            HttpTransport transport,
+            JsonCodec jsonCodec,
+            ClientLogging logging,
+            int maxRetries,
+            Duration maxRetryWait) {
         this.endpoint = endpoint;
         this.apiKey = apiKey;
         this.exchange = new JsonExchange(transport, jsonCodec, new RestFailures(jsonCodec)::of);
@@ -43,43 +48,110 @@ final class RestCalls {
         this.maxRetryWait = maxRetryWait;
     }
 
-    <W, T> CompletableFuture<T> get(String operation, String path, Map<String, Object> variables,
-            Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> retrying("GET", () -> exchange.send(
-                operation, HttpCall.get(uriTemplate(path), variables, headers()), wireType, transform, log)));
+    <W, T> CompletableFuture<T> get(
+            String operation, String path, Map<String, Object> variables, Class<W> wireType, Function<W, T> transform) {
+        return logging.call(
+                operation,
+                log -> retrying(
+                        "GET",
+                        () -> exchange.send(
+                                operation,
+                                HttpCall.get(uriTemplate(path), variables, headers()),
+                                wireType,
+                                transform,
+                                log)));
     }
 
-    <W, T> CompletableFuture<T> post(String operation, String path, Map<String, Object> variables,
-            Object wireRequest, Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> retrying("POST", () -> exchange.post(
-                operation, uriTemplate(path), variables, headers(), () -> wireRequest, wireType, transform, log)));
+    <W, T> CompletableFuture<T> post(
+            String operation,
+            String path,
+            Map<String, Object> variables,
+            Object wireRequest,
+            Class<W> wireType,
+            Function<W, T> transform) {
+        return logging.call(
+                operation,
+                log -> retrying(
+                        "POST",
+                        () -> exchange.post(
+                                operation,
+                                uriTemplate(path),
+                                variables,
+                                headers(),
+                                () -> wireRequest,
+                                wireType,
+                                transform,
+                                log)));
     }
 
-    <W, T> CompletableFuture<T> put(String operation, String path, Map<String, Object> variables,
-            Object wireRequest, Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> retrying("PUT", () -> exchange.put(
-                operation, uriTemplate(path), variables, headers(), () -> wireRequest, wireType, transform, log)));
+    <W, T> CompletableFuture<T> postWithoutBody(
+            String operation, String path, Map<String, Object> variables, Class<W> wireType, Function<W, T> transform) {
+        return logging.call(
+                operation,
+                log -> retrying(
+                        "POST",
+                        () -> exchange.send(
+                                operation,
+                                HttpCall.post(uriTemplate(path), variables, headers(), new HttpCall.NoBody()),
+                                wireType,
+                                transform,
+                                log)));
     }
 
-    <W, T> CompletableFuture<T> delete(String operation, String path, Map<String, Object> variables,
-            Class<W> wireType, Function<W, T> transform) {
-        return logging.call(operation, log -> retrying("DELETE", () -> exchange.send(
-                operation, HttpCall.delete(uriTemplate(path), variables, headers()), wireType, transform, log)));
+    <W, T> CompletableFuture<T> put(
+            String operation,
+            String path,
+            Map<String, Object> variables,
+            Object wireRequest,
+            Class<W> wireType,
+            Function<W, T> transform) {
+        return logging.call(
+                operation,
+                log -> retrying(
+                        "PUT",
+                        () -> exchange.put(
+                                operation,
+                                uriTemplate(path),
+                                variables,
+                                headers(),
+                                () -> wireRequest,
+                                wireType,
+                                transform,
+                                log)));
+    }
+
+    <W, T> CompletableFuture<T> delete(
+            String operation, String path, Map<String, Object> variables, Class<W> wireType, Function<W, T> transform) {
+        return logging.call(
+                operation,
+                log -> retrying(
+                        "DELETE",
+                        () -> exchange.send(
+                                operation,
+                                HttpCall.delete(uriTemplate(path), variables, headers()),
+                                wireType,
+                                transform,
+                                log)));
     }
 
     /**
      * Sends a GET and ignores its body, failing only on a status that {@code fails} accepts.
      */
     CompletableFuture<Void> probe(String operation, String path, Map<String, Object> variables, IntPredicate fails) {
-        return logging.call(operation, log -> exchange.<Void, Void>send(operation,
-                HttpCall.get(uriTemplate(path), variables, headers()), null, ignored -> null, log)
-                .exceptionally(failure -> tolerate(failure, fails)));
+        return logging.call(
+                operation,
+                log -> exchange.<Void, Void>send(
+                                operation,
+                                HttpCall.get(uriTemplate(path), variables, headers()),
+                                null,
+                                ignored -> null,
+                                log)
+                        .exceptionally(failure -> tolerate(failure, fails)));
     }
 
     /** Completes a probe unless the failure is a service response whose status {@code fails} accepts. */
     static Void tolerate(Throwable failure, IntPredicate fails) {
-        var cause = failure instanceof CompletionException && failure.getCause() != null
-                ? failure.getCause() : failure;
+        var cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
         if (cause instanceof MemoryServiceException service && !fails.test(service.statusCode())) {
             return null;
         }
@@ -87,7 +159,7 @@ final class RestCalls {
     }
 
     static final int DEFAULT_MAX_RETRIES = 2;
-    static final Duration DEFAULT_MAX_RETRY_WAIT = Duration.ofSeconds(120);
+    static final Duration DEFAULT_MAX_RETRY_WAIT = Duration.ofMinutes(2);
 
     // Codes NAMS refuses with before it acts, by status, so a request refused with one and a Retry-After is
     // safe to send again.
@@ -106,21 +178,33 @@ final class RestCalls {
         return result;
     }
 
-    private <T> void attempt(CompletableFuture<T> result, String httpMethod, Supplier<CompletableFuture<T>> send,
-            int retries) {
-        if (result.isDone()) return;
-        send.get().whenComplete((value, failure) -> {
-            if (failure == null) {
-                result.complete(value);
-                return;
+    private <T> void attempt(
+            CompletableFuture<T> result, String httpMethod, Supplier<CompletableFuture<T>> send, int retries) {
+        if (result.isDone()) {
+            return;
+        }
+        var unusedAttempt = send.get().whenComplete((value, failure) -> {
+            try {
+                if (failure == null) {
+                    result.complete(value);
+                    return;
+                }
+                var wait = retryWait(failure, httpMethod, retries);
+                if (wait == null) {
+                    result.completeExceptionally(failure);
+                    return;
+                }
+                CompletableFuture.delayedExecutor(wait.toNanos(), TimeUnit.NANOSECONDS)
+                        .execute(() -> {
+                            try {
+                                attempt(result, httpMethod, send, retries + 1);
+                            } catch (RuntimeException thrown) {
+                                result.completeExceptionally(thrown);
+                            }
+                        });
+            } catch (RuntimeException thrown) {
+                result.completeExceptionally(thrown);
             }
-            var wait = retryWait(failure, httpMethod, retries);
-            if (wait == null) {
-                result.completeExceptionally(failure);
-                return;
-            }
-            CompletableFuture.delayedExecutor(wait.toNanos(), TimeUnit.NANOSECONDS)
-                    .execute(() -> attempt(result, httpMethod, send, retries + 1));
         });
     }
 
@@ -130,15 +214,19 @@ final class RestCalls {
      * 0.5s and then 1s; a POST is not.
      */
     private Duration retryWait(Throwable failure, String httpMethod, int retries) {
-        if (retries >= maxRetries) return null;
-        var cause = failure instanceof CompletionException && failure.getCause() != null
-                ? failure.getCause() : failure;
+        if (retries >= maxRetries) {
+            return null;
+        }
+        var cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
         if (cause.getClass() == MemoryClientException.class && unknownOutcome(cause)) {
             return "POST".equals(httpMethod) ? null : Duration.ofMillis(500L << retries);
         }
-        if (cause instanceof MemoryServiceException service && service.retryAfter().isPresent()
-                && service.code().filter(REFUSALS.getOrDefault(service.statusCode(), Set.of())::contains).isPresent()) {
-            var wait = service.retryAfter().get();
+        if (cause instanceof MemoryServiceException service
+                && service.retryAfter().isPresent()
+                && service.code()
+                        .filter(REFUSALS.getOrDefault(service.statusCode(), Set.of())::contains)
+                        .isPresent()) {
+            var wait = service.retryAfter().orElseThrow();
             return wait.compareTo(maxRetryWait) <= 0 ? wait : null;
         }
         return null;
@@ -147,7 +235,9 @@ final class RestCalls {
     /** Whether a transport failure is an I/O error or a timeout, after which the outcome is unknown. */
     private static boolean unknownOutcome(Throwable failure) {
         for (var cause = failure.getCause(); cause != null; cause = cause.getCause()) {
-            if (cause instanceof IOException || cause instanceof TimeoutException) return true;
+            if (cause instanceof IOException || cause instanceof TimeoutException) {
+                return true;
+            }
         }
         return false;
     }
@@ -163,8 +253,8 @@ final class RestCalls {
     }
 
     <T> CompletableFuture<T> notSupported(String operation, String message) {
-        return logging.call(operation, log -> CompletableFuture.failedFuture(
-                new NotSupportedException(operation, message)));
+        return logging.call(
+                operation, log -> CompletableFuture.failedFuture(new NotSupportedException(operation, message)));
     }
 
     private String uriTemplate(String path) {

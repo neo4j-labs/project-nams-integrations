@@ -22,6 +22,16 @@ public enum ToolCallStatus
     Cancelled
 }
 
+/// <summary>
+/// The kind of an API key: a workspace key is bound to one workspace, and an
+/// admin key is account-wide.
+/// </summary>
+public enum ApiKeyCategory
+{
+    Workspace,
+    Admin
+}
+
 /// <summary>JSON converter that serializes enums as lowercase strings.</summary>
 public class LowercaseEnumConverter<T> : JsonConverter<T> where T : struct, Enum
 {

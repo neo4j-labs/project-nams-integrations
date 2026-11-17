@@ -219,7 +219,9 @@ public final class MemoryClientConfiguration {
          * @throws IllegalArgumentException if maxRetries is negative
          */
         public Builder maxRetries(int maxRetries) {
-            if (maxRetries < 0) throw new IllegalArgumentException("maxRetries must not be negative");
+            if (maxRetries < 0) {
+                throw new IllegalArgumentException("maxRetries must not be negative");
+            }
             this.maxRetries = maxRetries;
             return this;
         }
@@ -234,7 +236,9 @@ public final class MemoryClientConfiguration {
          */
         public Builder maxRetryWait(Duration maxRetryWait) {
             Objects.requireNonNull(maxRetryWait, "maxRetryWait");
-            if (maxRetryWait.isNegative()) throw new IllegalArgumentException("maxRetryWait must not be negative");
+            if (maxRetryWait.isNegative()) {
+                throw new IllegalArgumentException("maxRetryWait must not be negative");
+            }
             this.maxRetryWait = maxRetryWait;
             return this;
         }
@@ -253,7 +257,6 @@ public final class MemoryClientConfiguration {
          *         absolute HTTP(S) URL with a host and no user info, query, or fragment
          */
         public MemoryClientConfiguration build() {
-            var resolvedKey = apiKey != null ? apiKey : System.getenv("MEMORY_API_KEY");
             var resolvedUrl = baseUrl != null ? baseUrl : System.getenv("MEMORY_ENDPOINT");
             var defaultUrl = baseUrl == null && (resolvedUrl == null || resolvedUrl.isBlank());
             if (defaultUrl) {
@@ -276,6 +279,7 @@ public final class MemoryClientConfiguration {
                 throw invalidBaseUrl();
             }
             var resolvedMode = transportMode == TransportMode.AUTO ? modeFor(url) : transportMode;
+            var resolvedKey = apiKey != null ? apiKey : System.getenv("MEMORY_API_KEY");
             if (resolvedKey == null || resolvedKey.isBlank()) {
                 if (resolvedMode == TransportMode.REST || apiKey != null) {
                     throw new IllegalArgumentException("apiKey must not be blank");

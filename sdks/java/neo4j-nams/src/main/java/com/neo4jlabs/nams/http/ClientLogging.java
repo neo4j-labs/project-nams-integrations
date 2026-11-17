@@ -6,7 +6,11 @@ import com.neo4jlabs.nams.reasoning.ConversationTrace;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.*;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
@@ -55,7 +59,9 @@ final class ClientLogging {
 
     private void emit(System.Logger.Level level, Supplier<String> message) {
         try {
-            if (logger.isLoggable(level)) logger.log(level, message);
+            if (logger.isLoggable(level)) {
+                logger.log(level, message);
+            }
         } catch (RuntimeException ignored) {
             // Logging has no effect on the operation's result.
         }
@@ -88,21 +94,29 @@ final class ClientLogging {
         }
 
         private void finish(Object value, Throwable failure) {
-            if (!terminal.compareAndSet(false, true)) return;
+            if (!terminal.compareAndSet(false, true)) {
+                return;
+            }
             long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
             var metadata = response;
             var lastPhase = phase;
             emit(System.Logger.Level.DEBUG, () -> {
                 var cause = failure;
                 while ((cause instanceof CompletionException || cause instanceof ExecutionException)
-                        && cause.getCause() != null) cause = cause.getCause();
+                        && cause.getCause() != null) {
+                    cause = cause.getCause();
+                }
                 var outcome =
                         cause == null ? "success" : cause instanceof CancellationException ? "cancelled" : "failure";
                 var text = "event=operation.completed operation=" + operation
                         + " callId=" + callId + " outcome=" + outcome
                         + " durationMs=" + Math.max(0, durationMs);
-                if (metadata.status() != null) text += " status=" + metadata.status();
-                if (metadata.requestId() != null) text += " requestId=" + metadata.requestId();
+                if (metadata.status() != null) {
+                    text += " status=" + metadata.status();
+                }
+                if (metadata.requestId() != null) {
+                    text += " requestId=" + metadata.requestId();
+                }
                 if (cause != null) {
                     return text + " phase=" + lastPhase.name().toLowerCase(Locale.ROOT) + " errorType="
                             + cause.getClass().getSimpleName();
@@ -115,7 +129,9 @@ final class ClientLogging {
     private record ResponseInfo(Integer status, String requestId) {}
 
     private static String counts(Object value) {
-        if (value instanceof List<?> list) return " resultCount=" + list.size();
+        if (value instanceof List<?> list) {
+            return " resultCount=" + list.size();
+        }
         if (value instanceof ConversationContext context) {
             return " reflectionCount=" + context.reflections().size()
                     + " observationCount=" + context.observations().size()

@@ -6,7 +6,9 @@ import static com.neo4jlabs.nams.conversation.MessageRole.USER;
 import static com.neo4jlabs.nams.conversation.NewMessage.assistant;
 import static com.neo4jlabs.nams.conversation.NewMessage.user;
 import static java.util.concurrent.TimeUnit.SECONDS;
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.neo4jlabs.nams.MemoryClient;

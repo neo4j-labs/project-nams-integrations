@@ -166,7 +166,9 @@ final class RestCalls {
 
     private <T> void attempt(
             CompletableFuture<T> result, String httpMethod, Supplier<CompletableFuture<T>> send, int retries) {
-        if (result.isDone()) return;
+        if (result.isDone()) {
+            return;
+        }
         var unusedAttempt = send.get().whenComplete((value, failure) -> {
             try {
                 if (failure == null) {
@@ -198,7 +200,9 @@ final class RestCalls {
      * 0.5s and then 1s; a POST is not.
      */
     private Duration retryWait(Throwable failure, String httpMethod, int retries) {
-        if (retries >= maxRetries) return null;
+        if (retries >= maxRetries) {
+            return null;
+        }
         var cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
         if (cause.getClass() == MemoryClientException.class && unknownOutcome(cause)) {
             return "POST".equals(httpMethod) ? null : Duration.ofMillis(500L << retries);
@@ -217,7 +221,9 @@ final class RestCalls {
     /** Whether a transport failure is an I/O error or a timeout, after which the outcome is unknown. */
     private static boolean unknownOutcome(Throwable failure) {
         for (var cause = failure.getCause(); cause != null; cause = cause.getCause()) {
-            if (cause instanceof IOException || cause instanceof TimeoutException) return true;
+            if (cause instanceof IOException || cause instanceof TimeoutException) {
+                return true;
+            }
         }
         return false;
     }

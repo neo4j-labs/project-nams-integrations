@@ -74,8 +74,12 @@ final class RestFailures {
     /** {@code <operation> failed: HTTP <status>}, then the code and the text where present, without repeating one. */
     private static String message(String operation, int status, String code, String said) {
         var message = new StringBuilder(operation).append(" failed: HTTP ").append(status);
-        if (code != null) message.append(": ").append(code);
-        if (said != null && !said.equals(code)) message.append(": ").append(said);
+        if (code != null) {
+            message.append(": ").append(code);
+        }
+        if (said != null && !said.equals(code)) {
+            message.append(": ").append(said);
+        }
         return message.toString();
     }
 

@@ -84,7 +84,9 @@ final class BridgeCalls {
 
     private Map<String, String> headers() {
         var headers = new LinkedHashMap<String, String>();
-        if (apiKey != null) headers.put("Authorization", "Bearer " + apiKey);
+        if (apiKey != null) {
+            headers.put("Authorization", "Bearer " + apiKey);
+        }
         headers.put("Accept", "application/json");
         headers.put("Content-Type", "application/json");
         return headers;
@@ -94,7 +96,9 @@ final class BridgeCalls {
 
     /** Parses an ISO 8601 date-time; one without an offset is read as UTC. */
     static Instant instant(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || value.isBlank()) {
+            return null;
+        }
         var parsed = DateTimeFormatter.ISO_DATE_TIME.parse(value);
         return parsed.isSupported(ChronoField.OFFSET_SECONDS)
                 ? Instant.from(parsed)

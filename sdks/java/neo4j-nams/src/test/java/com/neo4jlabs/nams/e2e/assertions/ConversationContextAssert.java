@@ -16,22 +16,28 @@ public final class ConversationContextAssert extends AbstractAssert<Conversation
 
     public ConversationContextAssert hasThreeTiers() {
         isNotNull();
-        if (actual.reflections() == null) failWithMessage("Expected conversation context to have a reflections list");
-        if (actual.observations() == null)
+        if (actual.reflections() == null) {
+            failWithMessage("Expected conversation context to have a reflections list");
+        }
+        if (actual.observations() == null) {
             failWithMessage("Expected conversation context to have an observations list");
-        if (actual.recentMessages() == null)
+        }
+        if (actual.recentMessages() == null) {
             failWithMessage("Expected conversation context to have a recent messages list");
+        }
         return this;
     }
 
     public ConversationContextAssert containsRecentMessages(UUID... expectedIds) {
         isNotNull();
-        if (actual.recentMessages() == null)
+        if (actual.recentMessages() == null) {
             failWithMessage("Expected conversation context to have a recent messages list");
+        }
         var actualIds = actual.recentMessages().stream().map(Message::id).toList();
         for (var expectedId : expectedIds) {
-            if (!actualIds.contains(expectedId))
+            if (!actualIds.contains(expectedId)) {
                 failWithMessage("Expected recent messages to contain id <%s> but ids were <%s>", expectedId, actualIds);
+            }
         }
         return this;
     }

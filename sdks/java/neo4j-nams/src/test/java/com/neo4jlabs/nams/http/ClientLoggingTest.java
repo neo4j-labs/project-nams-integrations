@@ -153,8 +153,11 @@ class ClientLoggingTest {
             });
             var events = sink.awaitEvents(2);
             var message = events.get(1).message();
-            if (expected.get(index).isEmpty()) assertThat(message).doesNotContain("requestId=");
-            else assertThat(message).contains("requestId=" + expected.get(index));
+            if (expected.get(index).isEmpty()) {
+                assertThat(message).doesNotContain("requestId=");
+            } else {
+                assertThat(message).contains("requestId=" + expected.get(index));
+            }
             assertSafe(events);
         }
     }
@@ -222,7 +225,9 @@ class ClientLoggingTest {
 
             @Override
             public boolean isLoggable(Level level) {
-                if (throwsOnCheck) throw new IllegalStateException("logger-failure");
+                if (throwsOnCheck) {
+                    throw new IllegalStateException("logger-failure");
+                }
                 return true;
             }
 

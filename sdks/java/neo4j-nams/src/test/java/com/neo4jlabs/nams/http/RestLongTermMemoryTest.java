@@ -1,13 +1,34 @@
 package com.neo4jlabs.nams.http;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.delete;
+import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.notFound;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import com.neo4jlabs.nams.entity.*;
+import com.neo4jlabs.nams.entity.Entity;
+import com.neo4jlabs.nams.entity.EntityGraph;
+import com.neo4jlabs.nams.entity.EntityGraphEdge;
+import com.neo4jlabs.nams.entity.EntityGraphNode;
+import com.neo4jlabs.nams.entity.EntityHistory;
+import com.neo4jlabs.nams.entity.EntityMention;
+import com.neo4jlabs.nams.entity.EntityMergeResult;
+import com.neo4jlabs.nams.entity.EntityRelationship;
+import com.neo4jlabs.nams.entity.ListEntities;
+import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.Relationship;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

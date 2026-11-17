@@ -1,8 +1,19 @@
 package com.neo4jlabs.nams.http;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.delete;
+import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
@@ -90,8 +101,11 @@ class MemoryClientLoggingTest {
         var sink = new RecordingClientLogger(System.Logger.Level.valueOf(threshold));
         assertThat(await(client(server, sink).shortTerm().listConversations(new ListConversations(20))))
                 .isEmpty();
-        if (threshold.equals("DEBUG")) terminal(sink, "listConversations", "resultCount=0", "status=200");
-        else assertThat(sink.entries()).hasSize(1);
+        if (threshold.equals("DEBUG")) {
+            terminal(sink, "listConversations", "resultCount=0", "status=200");
+        } else {
+            assertThat(sink.entries()).hasSize(1);
+        }
         assertContract();
     }
 
@@ -494,7 +508,9 @@ class MemoryClientLoggingTest {
             assertThat(process.exitValue()).as(output).isZero();
             return output;
         } finally {
-            if (process.isAlive()) process.destroyForcibly();
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
     }
 

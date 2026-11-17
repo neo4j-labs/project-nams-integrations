@@ -1,7 +1,22 @@
 package com.neo4jlabs.nams.http;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.neo4jlabs.nams.entity.*;
+import com.neo4jlabs.nams.entity.Entity;
+import com.neo4jlabs.nams.entity.EntityFeedbackResult;
+import com.neo4jlabs.nams.entity.EntityGraph;
+import com.neo4jlabs.nams.entity.EntityHistory;
+import com.neo4jlabs.nams.entity.EntityMention;
+import com.neo4jlabs.nams.entity.EntityMergeResult;
+import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.Fact;
+import com.neo4jlabs.nams.entity.ListEntities;
+import com.neo4jlabs.nams.entity.LongTermMemory;
+import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.NewPreference;
+import com.neo4jlabs.nams.entity.Preference;
+import com.neo4jlabs.nams.entity.PreferenceSearch;
+import com.neo4jlabs.nams.entity.Relationship;
 import com.neo4jlabs.nams.http.EntityWire.BridgeEntity;
 import java.util.List;
 import java.util.Map;

@@ -90,7 +90,9 @@ final class EntityWire {
 
     private static String firstNonBlank(String... values) {
         for (var value : values) {
-            if (value != null && !value.isBlank()) return value;
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
         }
         return null;
     }

@@ -3,7 +3,11 @@ package com.neo4jlabs.nams;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import java.time.Duration;
 import java.util.Objects;
-import java.util.concurrent.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 final class AwaitSupport {
     private static final String ENV = "NAMS_AWAIT_TIMEOUT_SECONDS";
@@ -37,8 +41,12 @@ final class AwaitSupport {
                 && failure.getCause() != null) {
             failure = failure.getCause();
         }
-        if (failure instanceof RuntimeException runtime) return runtime;
-        if (failure instanceof Error error) throw error;
+        if (failure instanceof RuntimeException runtime) {
+            return runtime;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
         return new MemoryClientException("Asynchronous operation failed", failure);
     }
 

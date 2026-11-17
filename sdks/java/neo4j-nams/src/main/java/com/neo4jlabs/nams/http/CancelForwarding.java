@@ -25,7 +25,9 @@ final class CancelForwarding {
     /** Returns {@code operation}, whose cancel cancels every call tracked so far or later. */
     <T> CompletableFuture<T> of(CompletableFuture<T> operation) {
         var unusedForwarding = operation.whenComplete((value, failure) -> {
-            if (operation.isCancelled()) cancelAll();
+            if (operation.isCancelled()) {
+                cancelAll();
+            }
         });
         return operation;
     }

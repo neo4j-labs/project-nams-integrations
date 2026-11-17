@@ -110,7 +110,9 @@ final class JsonExchange {
             if (!result.isSuccess()) {
                 throw serviceFailure.of(operation, result, excerpt(result.body()));
             }
-            if (wireType == null) return transform.apply(null);
+            if (wireType == null) {
+                return transform.apply(null);
+            }
             log.phase(ClientLogging.Phase.DECODE);
             try {
                 return transform.apply(jsonCodec.decode(result.body(), wireType));

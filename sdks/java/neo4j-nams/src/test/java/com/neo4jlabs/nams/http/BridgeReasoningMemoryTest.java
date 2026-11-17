@@ -1,13 +1,29 @@
 package com.neo4jlabs.nams.http;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import com.neo4jlabs.nams.reasoning.*;
+import com.neo4jlabs.nams.reasoning.AgentStep;
+import com.neo4jlabs.nams.reasoning.ListTraces;
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ReasoningStep;
+import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.ToolCall;
+import com.neo4jlabs.nams.reasoning.ToolCallStatus;
+import com.neo4jlabs.nams.reasoning.ToolStats;
+import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;

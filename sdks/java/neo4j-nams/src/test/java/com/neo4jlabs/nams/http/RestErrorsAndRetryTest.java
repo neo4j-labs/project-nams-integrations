@@ -1,6 +1,14 @@
 package com.neo4jlabs.nams.http;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.put;
+import static com.github.tomakehurst.wiremock.client.WireMock.request;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -433,7 +441,9 @@ class RestErrorsAndRetryTest {
 
     /** Waits until {@code count} requests have arrived, for at most two seconds. */
     private static void awaitRequests(String method, String url, int count) throws InterruptedException {
-        for (int i = 0; i < 200 && requests(method, url) < count; i++) Thread.sleep(10);
+        for (int i = 0; i < 200 && requests(method, url) < count; i++) {
+            Thread.sleep(10);
+        }
         assertThat(requests(method, url)).isEqualTo(count);
     }
 

@@ -59,6 +59,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -78,18 +79,19 @@ class PinnedContractTest {
         return UUID.fromString(String.format("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n));
     }
 
-    private static final UUID CONV = id(1),
-            MSG1 = id(2),
-            MSG2 = id(3),
-            ENT1 = id(11),
-            ENT2 = id(12),
-            STEP = id(21),
-            TOOL = id(22),
-            OBS = id(31),
-            REFL = id(32),
-            REFL0 = id(33),
-            REL = id(61);
-    private static final String KEY = id(41).toString(), WS = id(71).toString();
+    private static final UUID CONV = id(1);
+    private static final UUID MSG1 = id(2);
+    private static final UUID MSG2 = id(3);
+    private static final UUID ENT1 = id(11);
+    private static final UUID ENT2 = id(12);
+    private static final UUID STEP = id(21);
+    private static final UUID TOOL = id(22);
+    private static final UUID OBS = id(31);
+    private static final UUID REFL = id(32);
+    private static final UUID REFL0 = id(33);
+    private static final UUID REL = id(61);
+    private static final String KEY = id(41).toString();
+    private static final String WS = id(71).toString();
     private static final Instant T1 = Instant.parse("2026-08-26T09:15:30Z");
 
     /** User data that the client sends, and that NAMS returns, with its keys as written. */
@@ -102,7 +104,7 @@ class PinnedContractTest {
             Consumer<Object> maps,
             Consumer<JsonNode> sent,
             String gap) {
-        static Case of(Function<MemoryClient, CompletableFuture<?>> call, Consumer<Object> maps) {
+        static Case of(Function<MemoryClient, CompletableFuture<?>> call, ThrowingConsumer<Object> maps) {
             return new Case(call, maps, null, null);
         }
 
@@ -136,22 +138,6 @@ class PinnedContractTest {
                 .as("%s has no component %s", record.getClass().getSimpleName(), name)
                 .isPresent();
         return accessor.get().getAccessor().invoke(record);
-    }
-
-    private static Consumer<Object> unchecked(ThrowingConsumer check) {
-        return value -> {
-            try {
-                check.accept(value);
-            } catch (RuntimeException | Error e) {
-                throw e;
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        };
-    }
-
-    private interface ThrowingConsumer {
-        void accept(Object value) throws Exception;
     }
 
     private static final Map<String, Case> CASES = Map.ofEntries(
@@ -227,7 +213,7 @@ class PinnedContractTest {
                     "shortTerm().deleteConversation", Case.of(c -> c.shortTerm().deleteConversation(CONV), r -> {})),
             Map.entry(
                     "shortTerm().getContext",
-                    Case.of(c -> c.shortTerm().getContext(CONV), unchecked(r -> {
+                    Case.of(c -> c.shortTerm().getContext(CONV), r -> {
                                 ConversationContext ctx = as(r, ConversationContext.class);
                                 assertThat(ctx.recentMessages().get(0).id()).isEqualTo(MSG2);
                                 assertThat(ctx.reflections().get(0).id()).isEqualTo(REFL);
@@ -235,7 +221,7 @@ class PinnedContractTest {
                                         .isEqualTo(List.of(OBS));
                                 assertThat(component(ctx.observations().get(0), "sourceMsgIds"))
                                         .isEqualTo(List.of(MSG1, MSG2));
-                            }))
+                            })
                             .gap("B7")),
             Map.entry(
                     "shortTerm().bulkAddMessages",
@@ -261,23 +247,23 @@ class PinnedContractTest {
                                     .isEqualTo(SENT_METADATA))),
             Map.entry(
                     "shortTerm().getObservations",
-                    Case.of(c -> c.shortTerm().getObservations(CONV, 10), unchecked(r -> {
+                    Case.of(c -> c.shortTerm().getObservations(CONV, 10), r -> {
                                 List<Observation> list = listOf(r, Observation.class);
                                 assertThat(list.get(0).id()).isEqualTo(OBS);
                                 assertThat(component(list.get(0), "sourceMsgIds"))
                                         .isEqualTo(List.of(MSG1, MSG2));
-                            }))
+                            })
                             .gap("B7")),
             Map.entry(
                     "shortTerm().getReflections",
-                    Case.of(c -> c.shortTerm().getReflections(CONV), unchecked(r -> {
+                    Case.of(c -> c.shortTerm().getReflections(CONV), r -> {
                                 List<Reflection> list = listOf(r, Reflection.class);
                                 assertThat(list.get(0).id()).isEqualTo(REFL);
                                 assertThat(component(list.get(0), "sourceObsIds"))
                                         .isEqualTo(List.of(OBS));
                                 assertThat(component(list.get(0), "supersededById"))
                                         .isEqualTo(REFL0);
-                            }))
+                            })
                             .gap("B7")),
             Map.entry("deleteUserMemory", Case.of(c -> c.deleteUserMemory("alice"), r -> {
                 UserMemoryDeletion d = as(r, UserMemoryDeletion.class);
@@ -320,14 +306,14 @@ class PinnedContractTest {
             })),
             Map.entry(
                     "longTerm().getEntity",
-                    Case.of(c -> c.longTerm().getEntity(ENT1), unchecked(r -> {
+                    Case.of(c -> c.longTerm().getEntity(ENT1), r -> {
                                 Entity e = as(r, Entity.class);
                                 assertThat(e.name()).isEqualTo("Alice");
                                 var rel = e.relationships().get(0);
                                 assertThat(List.of(rel.id(), rel.type(), rel.targetId(), rel.targetName()))
                                         .containsExactly(REL.toString(), "VISITED", ENT2, "Zermatt");
                                 assertThat(component(rel, "direction")).isEqualTo("out");
-                            }))
+                            })
                             .gap("B7")),
             Map.entry("longTerm().getEntityHistory", Case.of(c -> c.longTerm().getEntityHistory(ENT1), r -> {
                 EntityHistory h = as(r, EntityHistory.class);
@@ -546,7 +532,7 @@ class PinnedContractTest {
                 .baseUrl(WIRE_MOCK.baseUrl() + "/v1")
                 .apiKey("nams_contract-test")
                 .build());
-        var result = await(c.call().apply(client));
+        final var result = await(c.call().apply(client));
 
         var requests = WireMock.getAllServeEvents().stream()
                 .map(e -> e.getRequest())

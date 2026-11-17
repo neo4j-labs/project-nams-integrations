@@ -4,7 +4,19 @@ import static com.neo4jlabs.nams.http.BridgeCalls.instant;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.conversation.*;
+import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.ConversationContext;
+import com.neo4jlabs.nams.conversation.ConversationHistory;
+import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ListConversations;
+import com.neo4jlabs.nams.conversation.Message;
+import com.neo4jlabs.nams.conversation.MessageRole;
+import com.neo4jlabs.nams.conversation.MessageSearch;
+import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.conversation.Observation;
+import com.neo4jlabs.nams.conversation.Reflection;
+import com.neo4jlabs.nams.conversation.SessionInfo;
+import com.neo4jlabs.nams.conversation.ShortTermMemory;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -212,7 +224,9 @@ final class BridgeShortTermMemory implements ShortTermMemory {
      */
     private Conversation conversation(ConversationResponse response, UUID requested) {
         var id = response.sessionId() != null ? response.sessionId() : response.id();
-        if (id == null && requested != null) id = requested.toString();
+        if (id == null && requested != null) {
+            id = requested.toString();
+        }
         return new Conversation(
                 client,
                 UUID.fromString(Objects.requireNonNull(id, "session_id is required")),

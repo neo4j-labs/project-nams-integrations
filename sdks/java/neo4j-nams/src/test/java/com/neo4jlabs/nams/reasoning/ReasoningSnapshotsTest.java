@@ -21,7 +21,7 @@ class ReasoningSnapshotsTest {
         var step = step();
         var call = new ToolCall(CALL_ID, STEP_ID, "search", "{}", "[]", ToolCallStatus.SUCCESS, null, null);
         var source = new ArrayList<>(List.of(step));
-        var trace = new ConversationTrace(CONVERSATION_ID, source, List.of(call));
+        final var trace = new ConversationTrace(CONVERSATION_ID, source, List.of(call));
 
         source.clear();
 

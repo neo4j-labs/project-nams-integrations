@@ -14,7 +14,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.ResourceBundle;
-import java.util.concurrent.*;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -163,8 +168,11 @@ class MemoryClientAwaitTest {
                         Probe.class.getName(),
                         mode)
                 .redirectErrorStream(true);
-        if (setting == null) command.environment().remove("NAMS_AWAIT_TIMEOUT_SECONDS");
-        else command.environment().put("NAMS_AWAIT_TIMEOUT_SECONDS", setting);
+        if (setting == null) {
+            command.environment().remove("NAMS_AWAIT_TIMEOUT_SECONDS");
+        } else {
+            command.environment().put("NAMS_AWAIT_TIMEOUT_SECONDS", setting);
+        }
         var process = command.start();
         try {
             assertThat(process.waitFor(5, TimeUnit.SECONDS)).isTrue();
@@ -172,7 +180,9 @@ class MemoryClientAwaitTest {
             assertThat(process.exitValue()).as(output).isZero();
             return output;
         } finally {
-            if (process.isAlive()) process.destroyForcibly();
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
     }
 
@@ -183,7 +193,9 @@ class MemoryClientAwaitTest {
                     await(new CompletableFuture<>());
                     throw new AssertionError("expected a timed wait");
                 } catch (MemoryClientException failure) {
-                    if (!(failure.getCause() instanceof TimeoutException)) throw failure;
+                    if (!(failure.getCause() instanceof TimeoutException)) {
+                        throw failure;
+                    }
                     System.out.println("timed out");
                 }
                 return;
@@ -191,7 +203,9 @@ class MemoryClientAwaitTest {
             IntStream.range(0, 16).parallel().forEach(index -> {
                 var future = CompletableFuture.completedFuture("ready");
                 var value = args[0].equals("explicit") ? await(future, SECOND) : await(future);
-                if (!value.equals("ready")) throw new AssertionError(value);
+                if (!value.equals("ready")) {
+                    throw new AssertionError(value);
+                }
             });
         }
     }

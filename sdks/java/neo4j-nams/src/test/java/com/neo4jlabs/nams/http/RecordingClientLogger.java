@@ -45,7 +45,9 @@ final class RecordingClientLogger implements System.Logger {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (captured.size() < count) {
             long remaining = deadline - System.nanoTime();
-            if (remaining <= 0) throw new AssertionError("Missing log events: " + captured);
+            if (remaining <= 0) {
+                throw new AssertionError("Missing log events: " + captured);
+            }
             TimeUnit.NANOSECONDS.timedWait(this, remaining);
         }
         return List.copyOf(captured);

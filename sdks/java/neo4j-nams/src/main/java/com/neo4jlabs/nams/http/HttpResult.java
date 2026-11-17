@@ -1,6 +1,10 @@
 package com.neo4jlabs.nams.http;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * An uninterpreted HTTP response with case-insensitive headers.

@@ -1,6 +1,21 @@
 package com.neo4jlabs.nams.http.integrations;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -150,9 +165,6 @@ class MemoryClientHttpTransportTest {
 
     @Test
     void omitsAbsentRecordValuesFromRequests(WireMockRuntimeInfo wireMock) {
-        var conversationId = UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
-        var stepId = UUID.fromString("673139d8-dd48-48eb-a5a9-cc84e6e938e3");
-        var callId = UUID.fromString("15c63f73-f00f-45de-b62e-851ea483a552");
         stubFor(post(urlEqualTo("/v1/conversations"))
                 .willReturn(aResponse()
                         .withHeader("Content-Type", "application/json")
@@ -187,7 +199,8 @@ class MemoryClientHttpTransportTest {
 
         var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
         var step = await(conversation.recordStep(new NewAgentStep("reason", "act")));
-        var call = await(step.recordToolCall(NewToolCall.builder("search", "{}").build()));
+        final var call =
+                await(step.recordToolCall(NewToolCall.builder("search", "{}").build()));
 
         verify(1, postRequestedFor(urlEqualTo("/v1/conversations")).withRequestBody(equalToJson("{}")));
         verify(1, postRequestedFor(urlEqualTo("/v1/reasoning/steps")).withRequestBody(equalToJson("""
@@ -206,8 +219,11 @@ class MemoryClientHttpTransportTest {
                         }
                         """)));
 
+        var conversationId = UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
         assertThat(conversation.id()).isEqualTo(conversationId);
+        var stepId = UUID.fromString("673139d8-dd48-48eb-a5a9-cc84e6e938e3");
         assertThat(step.id()).isEqualTo(stepId);
+        var callId = UUID.fromString("15c63f73-f00f-45de-b62e-851ea483a552");
         assertThat(call.id()).isEqualTo(callId);
     }
 

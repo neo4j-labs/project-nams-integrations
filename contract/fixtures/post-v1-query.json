@@ -10,9 +10,9 @@
         "entityName": "Alice"
       }
     ],
-    "offset": 0,
-    "hasMore": false,
-    "nextOffset": 0,
+    "offset": 1000,
+    "hasMore": true,
+    "nextOffset": 1001,
     "stats": {}
   }
 }

@@ -237,6 +237,17 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.NotNull(results);
     }
 
+    [SkippableFact]
+    public async Task SearchMessages_TakesAThreshold()
+    {
+        var conv = await NewConvAsync();
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User,
+            "Marie Curie won the Nobel Prize in Physics in 1903.");
+        var results = await Client.ShortTerm.SearchMessagesAsync(
+            "Nobel", conv.Id, threshold: 0.5);
+        Assert.NotNull(results);
+    }
+
     [SkippableTheory]
     [InlineData(MessageRole.User, "user")]
     [InlineData(MessageRole.Assistant, "assistant")]
@@ -557,6 +568,20 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.Equal(step.Id, explanation.Id);
         Assert.NotNull(explanation.ToolCalls);
         Assert.NotNull(explanation.InfluencedEntities);
+    }
+
+    [SkippableFact]
+    public async Task RecordToolCall_IsListedOnItsStep()
+    {
+        var conv = await NewConvAsync();
+        var step = await Client.Reasoning.RecordStepAsync(conv.Id, reasoning: "r", actionTaken: "search_hotels");
+        var call = await Client.Reasoning.RecordToolCallAsync(step.Id, "search_hotels",
+            new Dictionary<string, object?> { ["city"] = "Zermatt" },
+            result: new Dictionary<string, object?> { ["count"] = 3 }, durationMs: 120);
+        Assert.False(string.IsNullOrEmpty(call.Id));
+        Assert.Equal(("search_hotels", ToolCallStatus.Success), (call.ToolName, call.Status));
+        var explanation = await Client.Reasoning.ExplainStepAsync(step.Id);
+        Assert.Contains(call.Id, explanation.ToolCalls.Select(t => t.Id));
     }
 
     [SkippableFact]

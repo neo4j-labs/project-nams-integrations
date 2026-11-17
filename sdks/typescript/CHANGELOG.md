@@ -101,6 +101,12 @@ appear in minor versions with a callout in this file.
 
 ### Fixed
 
+- **REST: `recordToolCall` sends only the fields that NAMS declares.** It
+  also sent `arguments` and `result`, which NAMS does not read, and sent
+  `output` only when `result` was a string. It now sends `input` and
+  `output` alone, with a `result` that is not a string as its JSON text. The
+  bridge transport also sends that `output`. _Code:_ `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
 - **REST: `auth.refreshAccessToken` works.** It sent the refresh token as
   `refreshToken`, which NAMS refuses with a 400, and read the access token
   from `access_token`, where NAMS sends `token`. A refresh token that NAMS

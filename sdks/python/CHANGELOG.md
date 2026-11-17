@@ -17,6 +17,14 @@ follows [Semantic Versioning](https://semver.org).
   and message metadata, Cypher parameters, and tool-call arguments and result
   are sent as written, and metadata and Cypher rows come back as stored.
   Cypher stats come back as NAMS sends them.
+- **Conversation and message metadata holds strings only**, as NAMS stores
+  it; NAMS answered 400 to any other value. The `metadata` of `add_message`,
+  `create_conversation`, `BulkMessageInput`, `Message` and `Conversation` is
+  `dict[str, str]`. A value that is not a string raises `ValidationError`,
+  now exported from the package, before any request, on both transports, as
+  does one in a message dict passed to `bulk_add_messages`. A value that is
+  not a string read back, which only the TCK reference bridge sends, is its
+  JSON text (`0.87` as `"0.87"`).
 
 ### Added
 
@@ -49,3 +57,10 @@ follows [Semantic Versioning](https://semver.org).
   `<method> failed: HTTP <status>: <code>: <text>`, leaving out the code and
   text when the body has neither, a 401 or 403 included. `connect()` and the
   bridge transport keep their messages.
+
+### Fixed
+
+- **The LangGraph `MemoryCheckpointSaver` writes checkpoints on REST.** It
+  sent `checkpoint: True` in the message metadata, so NAMS refused every
+  `aput` with 400. It now sends `checkpoint: "true"`, and each LangGraph
+  metadata value that is not a string as its JSON text (`step: 3` as `"3"`).

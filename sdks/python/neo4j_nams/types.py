@@ -16,7 +16,7 @@ class Message:
     content: str
     timestamp: str = ""
     embedding: list[float] | None = None
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, str] = field(default_factory=dict)
     conversation_id: str | None = None
 
 
@@ -30,7 +30,7 @@ class Conversation:
     updated_at: str | None = None
     workspace_id: str | None = None
     user_id: str | None = None
-    metadata: dict[str, Any] | None = None
+    metadata: dict[str, str] | None = None
 
 
 @dataclass
@@ -70,7 +70,7 @@ class ConversationContext:
 class BulkMessageInput:
     role: str
     content: str
-    metadata: dict[str, Any] | None = None
+    metadata: dict[str, str] | None = None
 
 
 @dataclass

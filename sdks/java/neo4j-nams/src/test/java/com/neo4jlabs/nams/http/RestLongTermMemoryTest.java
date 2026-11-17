@@ -53,6 +53,7 @@ class RestLongTermMemoryTest {
 
         assertThat(entity.id()).isEqualTo(ENTITY);
         assertThat(entity.name()).isEqualTo("Acme");
+        assertThat(entity.getResolution()).contains(new EntityResolution("merged", ENTITY, 0.97));
     }
 
     @Test
@@ -64,8 +65,21 @@ class RestLongTermMemoryTest {
 
         var entity = await(rest(server).longTerm().addEntity(new NewEntity("ACME Inc", "Organization")));
 
-        assertThat(entity).usingRecursiveComparison()
-                .isEqualTo(new Entity(ENTITY, "ACME Inc", "organization", null, null, null));
+        assertThat(entity).usingRecursiveComparison().isEqualTo(new Entity(ENTITY, "ACME Inc", "Organization",
+                null, null, null, new EntityResolution("merged", ENTITY, null)));
+    }
+
+    @Test
+    void addEntityReportsNoResolutionForACreatedAnswer(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/entities")).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody("""
+                        {"id":"%s","name":"Acme","type":"organization","resolution":"review_pending","duplicate_of":"%s"}
+                        """.formatted(ENTITY, OTHER))));
+
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("Acme", "organization")));
+
+        assertThat(entity.getResolution()).isEmpty();
+        verify(0, getRequestedFor(urlEqualTo("/v1/entities/" + OTHER)));
     }
 
     @Test

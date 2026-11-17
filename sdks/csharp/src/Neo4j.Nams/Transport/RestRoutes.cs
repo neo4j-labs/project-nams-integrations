@@ -36,9 +36,11 @@ internal static class RestRoutes
     /// <param name="PathParams">The SDK param that fills each placeholder.</param>
     /// <param name="Body">Null for a route that sends no body.</param>
     /// <param name="Result">Builds the value the SDK model reads; null keeps the NAMS body as it is.</param>
+    /// <param name="MinTimeout">The shortest timeout of the request; a longer client timeout wins.</param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
-        Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null);
+        Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
+        TimeSpan? MinTimeout = null);
 
     internal static readonly Route Noop = new("NOOP", "");
     internal static readonly Route Unsupported = new("UNSUPPORTED", "");
@@ -258,8 +260,9 @@ internal static class RestRoutes
     {
         ["setup"] = Noop,
         ["teardown"] = Noop,
+        // NAMS starts delete batches for 30 s and answers within its 55 s deadline.
         ["clear_all_data"] = new("DELETE", "/memory/all",
-            Result: ReadObject(new() { ["status"] = "status" })),
+            Result: ReadObject(new() { ["status"] = "status" }), MinTimeout: TimeSpan.FromSeconds(60)),
 
         // Short-term: the bridge's session id is the conversation id.
         ["add_message"] = new("POST", "/conversations/{id}/messages",

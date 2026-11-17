@@ -88,7 +88,10 @@ public class MemoryClient : IAsyncDisposable, IDisposable
     /// </summary>
     /// <remarks>
     /// NAMS deletes in batches and answers <c>incomplete</c> when it runs out of
-    /// time, so the call is sent again until NAMS answers <c>deleted</c>.
+    /// time, so the call is sent again until NAMS answers <c>deleted</c>. Each
+    /// round can take up to about a minute, so on REST its request times out
+    /// after 60 seconds, or after <see cref="MemoryClientOptions.Timeout"/> when
+    /// that is longer.
     /// </remarks>
     public async Task ClearAllDataAsync(CancellationToken ct = default)
     {

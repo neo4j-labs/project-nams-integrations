@@ -149,7 +149,7 @@ transport never retries.
 
 | Method | Description |
 |--------|-------------|
-| `AddEntity(ctx, name, entityType, opts...)` | Create entity |
+| `AddEntity(ctx, name, entityType, opts...)` | Create entity; after a merge, the existing entity with `Resolution` set |
 | `AddPreference(ctx, category, preference, opts...)` | Store preference |
 | `AddFact(ctx, subject, predicate, obj)` | Store fact |
 | `SearchEntities(ctx, query, limit)` | Search entities |

@@ -272,9 +272,9 @@ var restRoutes = map[string]*restRoute{
 
 	// Long-term
 	"add_entity": {method: http.MethodPost, path: "/entities",
-		// NAMS declares no entityType.
-		body:   fieldMap{"name": "name", "entity_type": "entityType", "type": "type", "description": "description"},
-		result: object(entityFields)},
+		body: fieldMap{"name": "name", "type": "type", "description": "description"},
+		// A merged answer is id, resolution, merged_into and confidence.
+		result: object(merge(entityFields, fieldMap{"resolution": "resolution", "merged_into": "merged_into"}))},
 	"search_entities": {method: http.MethodPost, path: "/entities/search",
 		body:   fieldMap{"query": "query", "limit": "limit"},
 		result: listOf("entities", entityFields)},

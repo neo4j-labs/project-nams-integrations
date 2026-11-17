@@ -214,8 +214,8 @@ var contractCases = map[string]contractCase{
 		maps: func(t testing.TB, r any) {
 			e := as[*BaseEntity](t, r)
 			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "A traveller"}, []string{e.ID, e.Name, e.Type, e.Description})
+			require.Nil(t, e.Resolution)
 		},
-		gap: "B8",
 	},
 	"LongTerm.SearchEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {

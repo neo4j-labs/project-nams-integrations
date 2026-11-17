@@ -313,11 +313,13 @@ var contractCases = map[string]contractCase{
 			return c.Reasoning.RecordToolCall(ctx, cStep, "search_hotels", map[string]any{"city": "Zermatt"},
 				WithResult(`{"count":3}`), WithDurationMs(120))
 		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, []any{`{"city":"Zermatt"}`, `{"count":3}`}, []any{body["input"], body["output"]})
+		},
 		maps: func(t testing.TB, r any) {
 			tc := as[*ToolCall](t, r)
 			require.Equal(t, []any{cTool, "search_hotels", StatusSuccess}, []any{tc.ID, tc.ToolName, tc.Status})
 		},
-		gap: "B1",
 	},
 	"Reasoning.ListSteps": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Reasoning.ListSteps(ctx, cConv) },

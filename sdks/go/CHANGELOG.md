@@ -21,14 +21,13 @@ follows [Semantic Versioning](https://semver.org).
   `AuthenticationError{MemoryError: MemoryError{...}}`.
 - **REST: user data keeps its keys in both directions.** The REST transport
   maps the fields of each operation by the names in the pinned spec, and no
-  longer converts every key between snake_case and camelCase. Conversation
-  and message metadata, Cypher `Params`, and tool-call arguments and result
-  are sent as written, so a metadata key `source_app` is stored as
-  `source_app` and a query that uses `$user_id` gets its parameter. Metadata
-  and Cypher `Rows` come back as stored, so a key `traceId` reads back as
-  `traceId`, not `trace_id`. Metadata that an earlier version stored with a
-  multi-word key was stored in camelCase (`sourceApp`), and now reads back
-  that way. Cypher `Stats` come back as NAMS sends them.
+  longer converts every key between snake_case and camelCase. Conversation and
+  message metadata and Cypher `Params` are sent as written, so a metadata key
+  `source_app` is stored as `source_app` and a query that uses `$user_id` gets
+  its parameter. Metadata and Cypher `Rows` come back as stored, so a key
+  `traceId` reads back as `traceId`, not `trace_id`. Metadata that an earlier
+  version stored with a multi-word key was stored in camelCase (`sourceApp`),
+  and now reads back that way. Cypher `Stats` come back as NAMS sends them.
 - **Each method with options takes an option type of its own.** The params
   structs had no exported fields and are unexported, and each `With…` option
   returns a named type:
@@ -103,6 +102,11 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- **REST: `RecordToolCall` works.** It sent `arguments` and `result`, which
+  NAMS does not read, and no `input`, so NAMS refused every call with a 400.
+  It now sends the arguments as their JSON text in `input`, and the
+  `WithResult` value in `output`: a string as it is, and any other value as
+  its JSON text. The bridge transport sends what it sent before.
 - **`WithHeaders` copies the map it is given.** The client kept the
   caller's map, so a change to it after `New` changed the headers of later
   requests, and a change during a call was a data race.

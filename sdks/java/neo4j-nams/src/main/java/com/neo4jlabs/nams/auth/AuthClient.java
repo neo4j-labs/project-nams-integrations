@@ -5,10 +5,9 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * API-key management and token refresh. Obtained from {@link MemoryClient#auth()}. The
- * hosted key routes accept a user token or an admin key; a workspace key gets HTTP 403. The
- * key operations are hosted-only: on the bridge transport they fail with
- * {@link com.neo4jlabs.nams.exception.NotSupportedException} before any request.
+ * API-key management and token refresh. Obtained from {@link MemoryClient#auth()}. The hosted key routes accept a user
+ * token or an admin key; a workspace key gets HTTP 403. The key operations are hosted-only: on the bridge transport
+ * they fail with {@link com.neo4jlabs.nams.exception.NotSupportedException} before any request.
  */
 public interface AuthClient {
     /**
@@ -19,8 +18,7 @@ public interface AuthClient {
     CompletableFuture<List<ApiKey>> listApiKeys();
 
     /**
-     * Creates an API key. The service sets its scopes from its category. Its plaintext is
-     * returned only here.
+     * Creates an API key. The service sets its scopes from its category. Its plaintext is returned only here.
      *
      * @param key the label, category, workspace, and {@code allowProvision}
      * @return a future containing the new key with its plaintext

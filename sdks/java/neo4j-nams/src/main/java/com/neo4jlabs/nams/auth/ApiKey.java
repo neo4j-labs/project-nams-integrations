@@ -5,14 +5,14 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * A stored API key. Its plaintext is present only when the key is created, rotated or
- * revealed, and {@link #toString()} never includes it.
+ * A stored API key. Its plaintext is present only when the key is created, rotated or revealed, and {@link #toString()}
+ * never includes it.
  *
  * @param id the key's identity
  * @param label its label
  * @param category its category, or null when the response has none
- * @param scopes an immutable list of its scopes, empty for a legacy key, which the service
- *     treats as holding every scope
+ * @param scopes an immutable list of its scopes, empty for a legacy key, which the service treats as holding every
+ *     scope
  * @param workspaceId the workspace it is bound to, or null
  * @param createdAt its creation time, or null when the response has none
  * @param expiresAt its expiry, or null

@@ -28,7 +28,9 @@ public enum ApiKeyCategory {
      */
     public static ApiKeyCategory fromWireValue(String wireValue) {
         for (var category : values()) {
-            if (category.wireValue.equals(wireValue)) return category;
+            if (category.wireValue.equals(wireValue)) {
+                return category;
+            }
         }
         return null;
     }

@@ -3,9 +3,8 @@ package com.neo4jlabs.nams.auth;
 import java.util.Objects;
 
 /**
- * API key creation input. The hosted service sets a key's scopes from its category. A
- * workspace key needs a workspace; the service refuses a workspace and
- * {@code allowProvision} for an admin key.
+ * API key creation input. The hosted service sets a key's scopes from its category. A workspace key needs a workspace;
+ * the service refuses a workspace and {@code allowProvision} for an admin key.
  *
  * @param label the key's label
  * @param category the key's category

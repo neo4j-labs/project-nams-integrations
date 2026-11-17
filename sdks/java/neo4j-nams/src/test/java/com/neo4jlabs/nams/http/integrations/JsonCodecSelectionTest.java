@@ -3,7 +3,6 @@ package com.neo4jlabs.nams.http.integrations;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import dev.langchain4j.http.client.jdk.JdkHttpClient;
 import io.github.netmikey.logunit.api.LogCapturer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -15,7 +14,6 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 
 import java.util.UUID;
-import java.util.concurrent.Executors;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,22 +39,16 @@ class JsonCodecSelectionTest {
 
     @Test
     @Tag("jackson2-only")
-    void jackson2OnlyWithLangChain4j(WireMockRuntimeInfo server) throws Exception {
+    void jackson2Only(WireMockRuntimeInfo server) throws Exception {
         assertThat(Class.forName("com.fasterxml.jackson.databind.json.JsonMapper")).isNotNull();
         assertClassAbsent("tools.jackson.databind.json.JsonMapper");
         assertClassAbsent("tools.jackson.core.JsonFactory");
         var id = stubReadAndWrite();
-        var executor = Executors.newSingleThreadExecutor();
-        try {
-            var client = MemoryClient.create(configuration(server)
-                    .langChain4jHttpClient(JdkHttpClient.builder().build(), executor).build());
+        var client = MemoryClient.create(configuration(server).build());
 
-            assertReadAndWrite(client, id);
+        assertReadAndWrite(client, id);
 
-            logs.assertContains("event=client.initialized transport=langchain4j-http json=jackson2");
-        } finally {
-            executor.shutdownNow();
-        }
+        logs.assertContains("event=client.initialized transport=jdk-http json=jackson2");
     }
 
     @Test

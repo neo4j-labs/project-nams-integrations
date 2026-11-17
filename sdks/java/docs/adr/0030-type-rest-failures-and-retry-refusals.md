@@ -9,6 +9,9 @@ status: accepted
 > [ADR 0005](0005-use-jdk-http-without-a-transport-extension.md) made and
 > [ADR 0024](0024-reuse-application-http-clients.md) kept. The bridge transport keeps both earlier decisions.
 
+> Amended by [ADR 0031](0031-send-put-through-the-transport-seam.md): the REST transport sends PUT, which rule 2
+> retries as it does GET and DELETE.
+
 NAMS gives its failure statuses stable meanings, shared by the other SDKs in this repository: a 403 is a valid key
 that may not do something, a 409 a conflict with current state, a 424 a failure of the workspace's own database, and a
 409 `database_busy`, a 429 `rate_limited`, or a 503 `writes_paused` or `user_partition_not_ready` with a
@@ -32,9 +35,9 @@ The REST client sends a request again, at most `maxRetries` times (default 2; 0 
    long, unless it is longer than `maxRetryWait` (default 120 seconds), in which case the operation fails at once with
    the refusal. This applies to POST too: ADR 0005 declined retries because a lost response leaves a write's outcome
    unknown, and a refusal is a response saying the write was not done.
-2. A GET or DELETE failed in the transport with an I/O error or a timeout, found as an `IOException` or
+2. A GET, PUT or DELETE failed in the transport with an I/O error or a timeout, found as an `IOException` or
    `TimeoutException` in the cause chain. Its outcome is unknown, but sending it again does no harm. The client waits
-   0.5 seconds, then 1 second. A POST is never sent again after such a failure. There is no PUT call.
+   0.5 seconds, then 1 second. A POST is never sent again after such a failure.
 
 Nothing else is retried: not a 5xx, not a 429 with another code, and not a refusal without `Retry-After`. Retry lives
 in the REST calls, not in `JsonExchange`, which the bridge shares; a custom `HttpTransport` still performs no retries,

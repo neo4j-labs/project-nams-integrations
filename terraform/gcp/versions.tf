@@ -8,6 +8,10 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 8.9"
     }
+    http = {
+      source  = "hashicorp/http"
+      version = "~> 3.6"
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.7"

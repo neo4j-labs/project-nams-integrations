@@ -1,0 +1,385 @@
+#' @title REST routes — the field mapping of each REST operation
+#'
+#' @description
+#' The REST route of each bridge method: how its params become the NAMS
+#' request, and how the NAMS reply becomes the list that the parse helpers
+#' read. Field names are written as the pinned spec spells them, and NAMS
+#' mixes camelCase and snake_case (`next_cursor`, `refresh_token`). Values are
+#' copied as they are, so user data (metadata, Cypher params and rows,
+#' tool-call arguments) keeps its keys.
+#'
+#' A field map is a named list that pairs an SDK name with a NAMS name. A
+#' request sends each SDK param under its NAMS name, and a result reads each
+#' NAMS field into its SDK name. A `rest_nest()` value maps an object, or each
+#' object of a list, by its own field map.
+#' @name rest_routes
+#' @keywords internal
+NULL
+
+rest_nest <- function(name, fields) {
+  structure(list(name = name, fields = fields), class = "rest_nest")
+}
+
+rest_nams_name <- function(to) if (inherits(to, "rest_nest")) to$name else to
+
+rest_is_object <- function(x) is.list(x) && !is.null(names(x)) && all(nzchar(names(x)))
+
+rest_each <- function(value, map_one) {
+  if (rest_is_object(value)) return(map_one(value))
+  if (is.list(value)) return(lapply(value, function(item) if (rest_is_object(item)) map_one(item) else item))
+  value
+}
+
+# The NAMS fields for params; an absent or NULL param is left out.
+rest_send <- function(params, fields) {
+  out <- structure(list(), names = character(0))
+  for (sdk in names(fields)) {
+    value <- params[[sdk]]
+    if (is.null(value)) next
+    to <- fields[[sdk]]
+    if (inherits(to, "rest_nest")) value <- rest_each(value, function(m) rest_send(m, to$fields))
+    out[[rest_nams_name(to)]] <- value
+  }
+  out
+}
+
+# The SDK fields read from a NAMS object, in the order NAMS sent them; a field
+# NAMS left out is left out.
+rest_read <- function(raw, fields) {
+  out <- structure(list(), names = character(0))
+  if (!rest_is_object(raw)) return(out)
+  nams_names <- vapply(fields, rest_nams_name, character(1))
+  for (name in names(raw)) {
+    for (sdk in names(fields)[nams_names == name]) {
+      value <- raw[[name]]
+      to <- fields[[sdk]]
+      if (inherits(to, "rest_nest")) value <- rest_each(value, function(m) rest_read(m, to$fields))
+      out[sdk] <- list(value)
+    }
+  }
+  out
+}
+
+# Reads a NAMS object by fields.
+rest_object <- function(fields) {
+  function(raw, params) if (rest_is_object(raw)) rest_read(raw, fields) else raw
+}
+
+# Reads the list under key of a NAMS envelope, each item by fields.
+rest_list_of <- function(key, fields) {
+  function(raw, params) {
+    items <- if (rest_is_object(raw)) raw[[key]] else NULL
+    if (!is.list(items)) return(list())
+    lapply(items, function(item) rest_read(item, fields))
+  }
+}
+
+# ---- Results -------------------------------------------------------------------
+
+rest_message <- list(
+  id = "id",
+  conversation_id = "conversationId",
+  role = "role",
+  content = "content",
+  metadata = "metadata",
+  created_at = "createdAt"
+)
+
+rest_conversation <- list(
+  id = "id",
+  user_id = "userId",
+  workspace_id = "workspaceId",
+  title = "title",
+  metadata = "metadata",
+  created_at = "createdAt",
+  updated_at = "updatedAt"
+)
+
+rest_session <- list(
+  session_id = "id",
+  message_count = "messageCount",
+  created_at = "createdAt",
+  updated_at = "updatedAt"
+)
+
+# NAMS sends no window; it names the source messages in sourceMsgIds.
+rest_observation <- list(
+  id = "id",
+  conversation_id = "conversationId",
+  content = "content",
+  window_start = "windowStart",
+  window_end = "windowEnd",
+  created_at = "createdAt"
+)
+
+rest_reflection <- list(
+  id = "id",
+  conversation_id = "conversationId",
+  content = "content",
+  created_at = "createdAt"
+)
+
+# get_entity returns each relationship as NAMS sends it.
+rest_relationship_ref <- list(
+  id = "id",
+  relationship_type = "relationshipType",
+  rel_type = "relType",
+  direction = "direction",
+  target_id = "targetId",
+  target_name = "targetName",
+  target_type = "targetType",
+  confidence = "confidence",
+  predicate = "predicate"
+)
+
+rest_entity <- list(
+  id = "id",
+  name = "name",
+  type = "type",
+  description = "description",
+  confidence = "confidence",
+  source_stage = "sourceStage",
+  created_at = "createdAt",
+  updated_at = "updatedAt",
+  relationships = rest_nest("relationships", rest_relationship_ref)
+)
+
+rest_named_entity <- list(id = "id", name = "name", type = "type")
+
+# get_entity_graph returns each edge as NAMS sends it.
+rest_graph_edge <- list(
+  id = "id",
+  source_id = "sourceId",
+  target_id = "targetId",
+  type = "type",
+  predicate = "predicate",
+  confidence = "confidence",
+  legacy_type = "legacyType",
+  method = "method",
+  source_message_count = "sourceMessageCount"
+)
+
+rest_step <- list(
+  id = "id",
+  conversation_id = "conversationId",
+  reasoning = "reasoning",
+  action_taken = "actionTaken",
+  result = "result",
+  created_at = "createdAt"
+)
+
+rest_tool_call <- list(
+  id = "id",
+  tool_name = "toolName",
+  status = "status",
+  duration_ms = "durationMs",
+  error = "error"
+)
+
+rest_message_input <- list(role = "role", content = "content", metadata = "metadata")
+
+# A page of messages as a conversation. The service lists newest first; the
+# bridge contract is insertion order.
+rest_conversation_messages <- function(raw, params) {
+  messages <- rest_list_of("messages", rest_message)(raw, params)
+  list(id = params$session_id, session_id = params$session_id, messages = rev(messages))
+}
+
+rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL) {
+  list(method = method, path = path, path_params = path_params, query = query, body = body, result = result)
+}
+
+rest_routes <- list(
+  setup = list(kind = "noop"),
+  teardown = list(kind = "noop"),
+  # NAMS has no workspace-wide delete.
+  clear_all_data = list(kind = "noop"),
+
+  # Short-term: the bridge's session id is the conversation id.
+  add_message = rest_route("POST", "/conversations/{id}/messages",
+    path_params = list(session_id = "id"),
+    body = rest_message_input,
+    result = rest_object(rest_message)),
+  get_conversation = rest_route("GET", "/conversations/{id}/messages",
+    path_params = list(session_id = "id"),
+    query = list(limit = "limit"),
+    result = rest_conversation_messages),
+  list_sessions = rest_route("GET", "/conversations",
+    query = list(limit = "limit"),
+    result = rest_list_of("conversations", rest_session)),
+  search_messages = rest_route("POST", "/conversations/{id}/search",
+    path_params = list(session_id = "id"),
+    # NAMS declares no threshold.
+    body = list(query = "query", limit = "limit", threshold = "threshold"),
+    result = rest_list_of("messages", rest_message)),
+  clear_session = rest_route("DELETE", "/conversations/{id}",
+    path_params = list(session_id = "id")),
+  delete_message = list(kind = "unsupported"),
+
+  # Long-term
+  add_entity = rest_route("POST", "/entities",
+    # NAMS declares no entityType.
+    body = list(name = "name", entity_type = "entityType", type = "type", description = "description"),
+    result = rest_object(rest_entity)),
+  search_entities = rest_route("POST", "/entities/search",
+    body = list(query = "query", limit = "limit", type = "type"),
+    result = rest_list_of("entities", rest_entity)),
+  add_preference = list(kind = "unsupported"),
+  add_fact = list(kind = "unsupported"),
+  search_preferences = list(kind = "unsupported"),
+  get_entity_by_name = list(kind = "unsupported"),
+  get_related_entities = list(kind = "unsupported"),
+  add_relationship = list(kind = "unsupported"),
+  merge_duplicate_entities = list(kind = "unsupported"),
+
+  # Reasoning
+  start_trace = list(kind = "unsupported"),
+  add_step = list(kind = "unsupported"),
+  record_tool_call = rest_route("POST", "/reasoning/tool-calls",
+    # NAMS declares no arguments or result; it requires input.
+    body = list(
+      step_id = "stepId",
+      tool_name = "toolName",
+      arguments = "arguments",
+      result = "result",
+      status = "status",
+      duration_ms = "durationMs",
+      error = "error"
+    ),
+    result = rest_object(rest_tool_call)),
+  complete_trace = list(kind = "unsupported"),
+  get_trace_with_steps = list(kind = "unsupported"),
+  list_traces = list(kind = "unsupported"),
+  get_tool_stats = list(kind = "unsupported"),
+  get_similar_traces = list(kind = "unsupported"),
+
+  # ---- Hosted-native ---------------------------------------------------------
+  create_conversation = rest_route("POST", "/conversations",
+    body = list(user_id = "userId", metadata = "metadata"),
+    result = rest_object(rest_conversation)),
+  list_conversations = rest_route("GET", "/conversations",
+    query = list(limit = "limit"),
+    result = rest_list_of("conversations", rest_conversation)),
+  get_conversation_metadata = rest_route("GET", "/conversations/{id}",
+    path_params = list(conversation_id = "id"),
+    result = rest_object(rest_conversation)),
+  delete_conversation = rest_route("DELETE", "/conversations/{id}",
+    path_params = list(conversation_id = "id")),
+  get_context = rest_route("GET", "/conversations/{id}/context",
+    path_params = list(conversation_id = "id"),
+    result = rest_object(list(
+      reflections = rest_nest("reflections", rest_reflection),
+      observations = rest_nest("observations", rest_observation),
+      recent_messages = rest_nest("recentMessages", rest_message)
+    ))),
+  bulk_add_messages = rest_route("POST", "/conversations/{id}/messages/bulk",
+    path_params = list(conversation_id = "id"),
+    body = list(messages = rest_nest("messages", rest_message_input)),
+    result = rest_list_of("messages", rest_message)),
+  get_observations = rest_route("GET", "/conversations/{id}/observations",
+    path_params = list(conversation_id = "id"),
+    query = list(limit = "limit"),
+    result = rest_list_of("observations", rest_observation)),
+  get_reflections = rest_route("GET", "/conversations/{id}/reflections",
+    path_params = list(conversation_id = "id"),
+    result = rest_list_of("reflections", rest_reflection)),
+  list_entities = rest_route("GET", "/entities",
+    query = list(type = "type", limit = "limit"),
+    result = rest_list_of("entities", rest_entity)),
+  get_entity = rest_route("GET", "/entities/{id}",
+    path_params = list(entity_id = "id"),
+    result = rest_object(rest_entity)),
+  # NAMS answers {status}, so update_entity reads the entity back.
+  update_entity = rest_route("PUT", "/entities/{id}",
+    path_params = list(entity_id = "id"),
+    body = list(name = "name", description = "description")),
+  delete_entity = rest_route("DELETE", "/entities/{id}",
+    path_params = list(entity_id = "id")),
+  set_entity_feedback = rest_route("PUT", "/entities/{id}/feedback",
+    path_params = list(entity_id = "id"),
+    body = list(user_score = "userScore", confirmed = "confirmed"),
+    result = rest_object(list(id = "id", updated = "updated"))),
+  get_entity_history = rest_route("GET", "/entities/{id}/history",
+    path_params = list(entity_id = "id"),
+    # get_entity_history returns each mention as NAMS sends it.
+    result = rest_object(list(
+      entity_id = "entityId",
+      mentions = rest_nest("mentions", list(
+        conversation_id = "conversationId",
+        message_id = "messageId",
+        content = "content",
+        created_at = "createdAt"
+      ))
+    ))),
+  merge_entities = rest_route("POST", "/entities/{id}/merge",
+    path_params = list(source_id = "id"),
+    body = list(target_id = "targetId"),
+    result = rest_object(list(source_id = "sourceId", target_id = "targetId", status = "status"))),
+  get_entity_graph = rest_route("GET", "/entities/graph",
+    result = rest_object(list(
+      nodes = rest_nest("nodes", rest_named_entity),
+      edges = rest_nest("edges", rest_graph_edge)
+    ))),
+  explain_step = rest_route("GET", "/reasoning/explain/{stepId}",
+    path_params = list(step_id = "stepId"),
+    result = rest_object(c(rest_step, list(
+      tool_calls = rest_nest("toolCalls", rest_tool_call),
+      influenced_entities = rest_nest("influencedEntities", rest_named_entity)
+    )))),
+  get_trace_by_conversation = rest_route("GET", "/reasoning/trace/{conversationId}",
+    path_params = list(conversation_id = "conversationId"),
+    result = rest_object(list(
+      conversation_id = "conversationId",
+      steps = rest_nest("steps", rest_step),
+      tool_calls = rest_nest("toolCalls", rest_tool_call)
+    ))),
+  get_entity_provenance = rest_route("GET", "/reasoning/provenance/{entityId}",
+    path_params = list(entity_id = "entityId"),
+    result = rest_object(list(entity_id = "entityId", steps = rest_nest("steps", rest_step)))),
+  record_step = rest_route("POST", "/reasoning/steps",
+    body = list(
+      conversation_id = "conversationId",
+      reasoning = "reasoning",
+      action_taken = "actionTaken",
+      result = "result"
+    ),
+    result = rest_object(rest_step)),
+  list_steps = rest_route("GET", "/reasoning/steps",
+    query = list(conversation_id = "conversation_id"),
+    result = rest_list_of("steps", rest_step)),
+  cypher_query = rest_route("POST", "/query",
+    body = list(cypher = "cypher", params = "params"),
+    result = rest_object(list(columns = "columns", rows = "rows", stats = "stats"))),
+
+  # Auth: each key is returned as NAMS sends it.
+  list_api_keys = rest_route("GET", "/auth/api-keys",
+    query = list(workspace_id = "workspace_id"),
+    result = rest_list_of("keys", list(
+      id = "id",
+      label = "label",
+      scopes = "scopes",
+      workspace_id = "workspaceId",
+      created_at = "createdAt",
+      expires_at = "expiresAt",
+      revoked_at = "revokedAt"
+    ))),
+  create_api_key = rest_route("POST", "/auth/api-keys",
+    body = list(label = "label", scopes = "scopes", workspace_id = "workspaceId"),
+    result = rest_object(list(
+      id = "id",
+      key = "key",
+      label = "label",
+      category = "category",
+      workspace_id = "workspaceId"
+    ))),
+  revoke_api_key = rest_route("DELETE", "/auth/api-keys/{id}",
+    path_params = list(key_id = "id")),
+  reveal_api_key = rest_route("GET", "/auth/api-keys/{id}/reveal",
+    path_params = list(key_id = "id"),
+    query = list(workspace_id = "workspace_id"),
+    result = rest_object(list(id = "id", key = "key"))),
+  refresh_access_token = rest_route("POST", "/auth/refresh",
+    # NAMS reads refresh_token.
+    body = list(refresh_token = "refreshToken"),
+    result = rest_object(list(token = "token", refresh_token = "refresh_token")))
+)

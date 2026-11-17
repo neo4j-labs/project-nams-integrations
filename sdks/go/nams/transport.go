@@ -13,7 +13,8 @@ import (
 //   - bridgeTransport speaks the TCK bridge protocol
 //     (POST {endpoint}/{snake_case_method}, snake_case JSON).
 //   - restTransport speaks the hosted REST API at
-//     https://memory.neo4jlabs.com/v1 (camelCase JSON, REST topology).
+//     https://memory.neo4jlabs.com/v1, with the fields of each route mapped
+//     by name.
 //
 // Users may also supply a custom Transport via WithTransport for testing or
 // for adapting to a different backend.

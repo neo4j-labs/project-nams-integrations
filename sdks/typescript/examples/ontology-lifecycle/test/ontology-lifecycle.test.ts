@@ -2,8 +2,9 @@
  * Runs the whole ontology lifecycle offline: no API key, no network, no Neo4j.
  *
  * `fetch` is stubbed with `FakeNams`, so the real `RestTransport` route table
- * (and its snake/camel body handling for the ontology sub-API) is exercised —
- * a renamed route or a dropped `snakeBody` flag fails here.
+ * (and its snake_case bodies for the ontology sub-API) is exercised — a
+ * renamed route or a body that is not sent as the namespace built it fails
+ * here.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

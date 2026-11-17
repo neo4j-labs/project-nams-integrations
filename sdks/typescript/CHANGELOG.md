@@ -22,6 +22,16 @@ appear in minor versions with a callout in this file.
   tools. Connect agents to the hosted NAMS MCP server at
   `https://memory.neo4jlabs.com/mcp` instead. `@modelcontextprotocol/sdk` and
   `zod` are no longer peer dependencies, and `examples/mcp` is removed.
+- **REST: user data keeps its keys in both directions.** The REST transport
+  maps the fields of each operation by the names in the pinned spec, and no
+  longer converts every key between snake_case and camelCase. Values pass as
+  written: Cypher `params` are sent with their keys, so a query that uses
+  `$user_id` gets its parameter, and Cypher `rows` come back with the keys
+  that `columns` names (`entityName`, where it was `entity_name`). Tool-call
+  `arguments` are sent with their keys. Metadata and properties already kept
+  theirs. Cypher `stats` come back as NAMS sends them. _Code:_
+  `transport/rest-routes.ts`, `transport/rest.ts`; `transport/casing.ts` is
+  removed.
 
 ### Added
 

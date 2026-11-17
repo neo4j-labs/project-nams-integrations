@@ -20,7 +20,7 @@ resource "google_monitoring_alert_policy" "lb_5xx" {
   conditions {
     display_name = "More than 25 5xx responses in 5 minutes"
     condition_threshold {
-      filter          = "resource.type = \"https_lb_rule\" AND metric.type = \"loadbalancing.googleapis.com/https/request_count\" AND metric.labels.response_code_class = 500 AND resource.labels.forwarding_rule_name = \"${google_compute_global_forwarding_rule.https.name}\""
+      filter          = "resource.type = \"${local.internal ? "internal_http_lb_rule" : "https_lb_rule"}\" AND metric.type = \"loadbalancing.googleapis.com/https/${local.internal ? "internal/" : ""}request_count\" AND metric.labels.response_code_class = 500 AND resource.labels.forwarding_rule_name = \"${one(concat(google_compute_global_forwarding_rule.https[*].name, google_compute_forwarding_rule.internal_https[*].name))}\""
       comparison      = "COMPARISON_GT"
       threshold_value = 25
       duration        = "0s"

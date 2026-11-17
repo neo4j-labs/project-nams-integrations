@@ -1,0 +1,585 @@
+/**
+ * The REST route of each bridge method: how its params become the NAMS
+ * request, and how the NAMS reply becomes the result the SDK reads.
+ *
+ * Field names are written as the pinned spec spells them, and NAMS mixes
+ * camelCase and snake_case (`next_cursor`, `refresh_token`). Values are copied
+ * as they are, so user data (metadata, properties, Cypher params and rows,
+ * tool-call arguments) keeps its keys.
+ */
+
+export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+
+export type Params = Record<string, unknown>;
+
+/**
+ * Pairs of an SDK name and a NAMS name. A request sends each SDK param under
+ * its NAMS name, and a result reads each NAMS field into its SDK name. A pair
+ * `[name, fields]` maps an object, or each object of a list, by `fields`.
+ */
+export interface FieldMap {
+  readonly [sdk: string]: string | readonly [string, FieldMap];
+}
+
+export interface RestRoute {
+  method: HttpMethod;
+  /** Path below `/v1`, with the placeholders the spec names. */
+  path: string;
+  /** The SDK param that fills each path placeholder. */
+  pathParams?: FieldMap;
+  query?: FieldMap;
+  /** The request body; a route without one sends no body. */
+  body?: FieldMap | ((params: Params) => unknown);
+  /** The SDK result; a route without one returns the NAMS body as it is. */
+  result?: FieldMap | ((raw: unknown, params: Params) => unknown);
+  /**
+   * The service's bounds for the `limit` query param: an absent `limit` is
+   * sent as `default`, a larger one is clamped to `max` (the service answers
+   * a `limit` above it with 400 `invalid_limit`).
+   */
+  pageLimit?: { default: number; max: number };
+  /**
+   * Collect up to `limit` (default `defaultTotal`) items by following the
+   * service's `next_cursor`, at most `pageSize` per request. `items` names the
+   * array in each page's envelope; the result sees `{ [items]: allItems }`.
+   */
+  paginate?: { items: string; pageSize: number; defaultTotal: number };
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function entry(to: FieldMap[string]): [string, FieldMap | undefined] {
+  return typeof to === "string" ? [to, undefined] : [to[0], to[1]];
+}
+
+function eachRecord(value: unknown, map: (item: Record<string, unknown>) => unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => (isRecord(item) ? map(item) : item));
+  return isRecord(value) ? map(value) : value;
+}
+
+/** The NAMS fields for `params`; an absent or null param is left out. */
+export function send(params: Params, fields: FieldMap): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [sdk, to] of Object.entries(fields)) {
+    const [nams, nested] = entry(to);
+    const value = params[sdk];
+    if (value === undefined || value === null) continue;
+    out[nams] = nested ? eachRecord(value, (item) => send(item, nested)) : value;
+  }
+  return out;
+}
+
+/** The SDK fields read from a NAMS object; a field NAMS left out is left out. */
+export function read(raw: unknown, fields: FieldMap): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!isRecord(raw)) return out;
+  for (const [sdk, to] of Object.entries(fields)) {
+    const [nams, nested] = entry(to);
+    if (!(nams in raw)) continue;
+    const value = raw[nams];
+    out[sdk] = nested ? eachRecord(value, (item) => read(item, nested)) : value;
+  }
+  return out;
+}
+
+/** Reads the list under `key` of a NAMS envelope, each item by `fields`. */
+function listOf(key: string, fields: FieldMap): (raw: unknown) => unknown[] {
+  return (raw) => {
+    const items = isRecord(raw) ? raw[key] : undefined;
+    return Array.isArray(items) ? items.map((item) => read(item, fields)) : [];
+  };
+}
+
+// ---- Results -----------------------------------------------------------------
+
+const MESSAGE: FieldMap = {
+  id: "id",
+  conversation_id: "conversationId",
+  role: "role",
+  content: "content",
+  metadata: "metadata",
+  created_at: "createdAt",
+  score: "score",
+};
+
+const CONVERSATION: FieldMap = {
+  id: "id",
+  user_id: "userId",
+  workspace_id: "workspaceId",
+  title: "title",
+  message_count: "messageCount",
+  metadata: "metadata",
+  created_at: "createdAt",
+  updated_at: "updatedAt",
+};
+
+const SESSION: FieldMap = {
+  session_id: "id",
+  message_count: "messageCount",
+  created_at: "createdAt",
+  updated_at: "updatedAt",
+};
+
+// NAMS sends no window; it names the source messages in `sourceMsgIds`.
+const OBSERVATION: FieldMap = {
+  id: "id",
+  conversation_id: "conversationId",
+  content: "content",
+  window_start: "windowStart",
+  window_end: "windowEnd",
+  created_at: "createdAt",
+};
+
+const REFLECTION: FieldMap = {
+  id: "id",
+  conversation_id: "conversationId",
+  content: "content",
+  created_at: "createdAt",
+};
+
+const RELATIONSHIP_REF: FieldMap = {
+  id: "id",
+  relationship_type: "relationshipType",
+  rel_type: "relType",
+  direction: "direction",
+  target_id: "targetId",
+  target_name: "targetName",
+  target_type: "targetType",
+  confidence: "confidence",
+  predicate: "predicate",
+};
+
+const ENTITY: FieldMap = {
+  id: "id",
+  name: "name",
+  type: "type",
+  description: "description",
+  confidence: "confidence",
+  source_stage: "sourceStage",
+  user_id: "userId",
+  created_at: "createdAt",
+  updated_at: "updatedAt",
+  relationships: ["relationships", RELATIONSHIP_REF],
+};
+
+const RELATIONSHIP: FieldMap = {
+  id: "id",
+  source_id: "sourceId",
+  target_id: "targetId",
+  relationship_type: "relationshipType",
+  predicate: "predicate",
+};
+
+// NAMS names the mention time `createdAt`.
+const MENTION: FieldMap = {
+  conversation_id: "conversationId",
+  message_id: "messageId",
+  content: "content",
+  timestamp: "timestamp",
+};
+
+// NAMS names the endpoints `sourceId` and `targetId`.
+const GRAPH_EDGE: FieldMap = { id: "id", source: "source", target: "target", type: "type" };
+
+const EXPANDED_EDGE: FieldMap = {
+  id: "id",
+  source_id: "sourceId",
+  target_id: "targetId",
+  type: "type",
+  predicate: "predicate",
+  confidence: "confidence",
+  legacy_type: "legacyType",
+  method: "method",
+  source_message_count: "sourceMessageCount",
+};
+
+const STEP: FieldMap = {
+  id: "id",
+  conversation_id: "conversationId",
+  reasoning: "reasoning",
+  action_taken: "actionTaken",
+  result: "result",
+  created_at: "createdAt",
+};
+
+const TOOL_CALL: FieldMap = {
+  id: "id",
+  tool_name: "toolName",
+  input: "input",
+  output: "output",
+  status: "status",
+  duration_ms: "durationMs",
+  error: "error",
+};
+
+const API_KEY: FieldMap = {
+  id: "id",
+  label: "label",
+  scopes: "scopes",
+  workspace_id: "workspaceId",
+  created_at: "createdAt",
+  expires_at: "expiresAt",
+  key: "key",
+};
+
+const MESSAGE_INPUT: FieldMap = { role: "role", content: "content", metadata: "metadata" };
+
+/** The ontology namespace builds NAMS's snake_case body itself. */
+const prebuiltBody = (params: Params): unknown => params["body"] ?? {};
+
+/** `GET /conversations` and `GET /conversations/{id}/messages` accept `limit` 1..200. */
+const REST_PAGE_LIMIT = 200;
+
+/**
+ * Bridge method → REST route. `noop` methods send nothing; `unsupported`
+ * methods have no REST equivalent.
+ */
+export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
+  // Lifecycle ----------------------------------------------------------------
+  setup: "noop",
+  teardown: "noop",
+  // NAMS has no workspace-wide delete.
+  clear_all_data: "noop",
+
+  // Short-term: the bridge's session id is the conversation id.
+  add_message: {
+    method: "POST",
+    path: "/conversations/{id}/messages",
+    pathParams: { session_id: "id" },
+    body: MESSAGE_INPUT,
+    result: MESSAGE,
+  },
+  get_conversation: {
+    method: "GET",
+    path: "/conversations/{id}/messages",
+    pathParams: { session_id: "id" },
+    query: { limit: "limit" },
+    // The service returns at most the newest 200 messages (default 50).
+    pageLimit: { default: REST_PAGE_LIMIT, max: REST_PAGE_LIMIT },
+    result: (raw, p) => ({
+      id: p["session_id"],
+      session_id: p["session_id"],
+      // The service lists newest first; conversations are returned oldest first.
+      messages: listOf("messages", MESSAGE)(raw).reverse(),
+      created_at: null,
+    }),
+  },
+  list_sessions: {
+    method: "GET",
+    path: "/conversations",
+    query: { limit: "limit", cursor: "cursor" },
+    paginate: { items: "conversations", pageSize: REST_PAGE_LIMIT, defaultTotal: 100 },
+    result: listOf("conversations", SESSION),
+  },
+  search_messages: {
+    method: "POST",
+    path: "/conversations/{id}/search",
+    pathParams: { session_id: "id" },
+    // NAMS refuses a threshold; the namespace applies it to the scores.
+    body: { query: "query", limit: "limit" },
+    result: listOf("messages", MESSAGE),
+  },
+  clear_session: {
+    method: "DELETE",
+    path: "/conversations/{id}",
+    pathParams: { session_id: "id" },
+  },
+  delete_message: "unsupported",
+
+  // Long-term
+  add_entity: {
+    method: "POST",
+    path: "/entities",
+    body: { name: "name", type: "type", description: "description", userId: "userId" },
+    // A create that NAMS merges answers with the resolution and no name.
+    result: { ...ENTITY, resolution: "resolution", merged_into: "merged_into" },
+  },
+  search_entities: {
+    method: "POST",
+    path: "/entities/search",
+    body: { query: "query", type: "type", limit: "limit", userId: "userId" },
+    result: listOf("entities", ENTITY),
+  },
+  get_entity_by_name: {
+    method: "GET",
+    path: "/entities/by-name",
+    query: { name: "name", type: "type", userId: "userId" },
+    // Matches come best first; an empty list means no match.
+    result: (raw) => listOf("entities", ENTITY)(raw)[0] ?? null,
+  },
+  add_relationship: {
+    method: "POST",
+    path: "/relationships",
+    body: {
+      source_id: "sourceId",
+      target_id: "targetId",
+      relationship_type: "relationshipType",
+      properties: "properties",
+      userId: "userId",
+    },
+    result: RELATIONSHIP,
+  },
+  add_preference: "unsupported",
+  add_fact: "unsupported",
+  search_preferences: "unsupported",
+  get_related_entities: "unsupported",
+  merge_duplicate_entities: "unsupported",
+
+  // Reasoning
+  start_trace: "unsupported",
+  add_step: "unsupported",
+  record_tool_call: {
+    method: "POST",
+    path: "/reasoning/tool-calls",
+    // NAMS declares no `arguments` or `result`.
+    body: {
+      step_id: "stepId",
+      tool_name: "toolName",
+      arguments: "arguments",
+      input: "input",
+      result: "result",
+      output: "output",
+      status: "status",
+      duration_ms: "durationMs",
+      error: "error",
+    },
+    result: TOOL_CALL,
+  },
+  complete_trace: "unsupported",
+  get_trace_with_steps: "unsupported",
+  list_traces: "unsupported",
+  get_tool_stats: "unsupported",
+  get_similar_traces: "unsupported",
+
+  // ---- Hosted-native methods ----------------------------------------------
+  create_conversation: {
+    method: "POST",
+    path: "/conversations",
+    body: { user_id: "userId", metadata: "metadata" },
+    result: CONVERSATION,
+  },
+  list_conversations: {
+    method: "GET",
+    path: "/conversations",
+    query: { limit: "limit", userId: "userId", cursor: "cursor" },
+    paginate: { items: "conversations", pageSize: REST_PAGE_LIMIT, defaultTotal: 100 },
+    result: listOf("conversations", CONVERSATION),
+  },
+  get_conversation_metadata: {
+    method: "GET",
+    path: "/conversations/{id}",
+    pathParams: { conversation_id: "id" },
+    result: CONVERSATION,
+  },
+  delete_conversation: {
+    method: "DELETE",
+    path: "/conversations/{id}",
+    pathParams: { conversation_id: "id" },
+  },
+  get_context: {
+    method: "GET",
+    path: "/conversations/{id}/context",
+    pathParams: { conversation_id: "id" },
+    result: {
+      reflections: ["reflections", REFLECTION],
+      observations: ["observations", OBSERVATION],
+      recent_messages: ["recentMessages", MESSAGE],
+    },
+  },
+  bulk_add_messages: {
+    method: "POST",
+    path: "/conversations/{id}/messages/bulk",
+    pathParams: { conversation_id: "id" },
+    body: { messages: ["messages", MESSAGE_INPUT] },
+    result: listOf("messages", MESSAGE),
+  },
+  get_observations: {
+    method: "GET",
+    path: "/conversations/{id}/observations",
+    pathParams: { conversation_id: "id" },
+    query: { limit: "limit" },
+    result: listOf("observations", OBSERVATION),
+  },
+  get_reflections: {
+    method: "GET",
+    path: "/conversations/{id}/reflections",
+    pathParams: { conversation_id: "id" },
+    result: listOf("reflections", REFLECTION),
+  },
+  list_entities: {
+    method: "GET",
+    path: "/entities",
+    query: { type: "type", limit: "limit" },
+    result: listOf("entities", ENTITY),
+  },
+  get_entity: {
+    method: "GET",
+    path: "/entities/{id}",
+    pathParams: { entity_id: "id" },
+    query: { userId: "userId" },
+    result: ENTITY,
+  },
+  update_entity: {
+    method: "PUT",
+    path: "/entities/{id}",
+    pathParams: { entity_id: "id" },
+    body: { name: "name", description: "description" },
+    // NAMS answers `{status}`, so the namespace reads the entity back.
+  },
+  delete_entity: {
+    method: "DELETE",
+    path: "/entities/{id}",
+    pathParams: { entity_id: "id" },
+  },
+  set_entity_feedback: {
+    method: "PUT",
+    path: "/entities/{id}/feedback",
+    pathParams: { entity_id: "id" },
+    body: { user_score: "userScore", confirmed: "confirmed" },
+    result: { id: "id", updated: "updated" },
+  },
+  get_entity_history: {
+    method: "GET",
+    path: "/entities/{id}/history",
+    pathParams: { entity_id: "id" },
+    result: { entity_id: "entityId", mentions: ["mentions", MENTION] },
+  },
+  merge_entities: {
+    method: "POST",
+    path: "/entities/{id}/merge",
+    pathParams: { source_id: "id" },
+    body: { target_id: "targetId" },
+    result: { source_id: "sourceId", target_id: "targetId", status: "status" },
+  },
+  get_entity_graph: {
+    method: "GET",
+    path: "/entities/graph",
+    result: {
+      nodes: ["nodes", { id: "id", name: "name", type: "type" }],
+      edges: ["edges", GRAPH_EDGE],
+    },
+  },
+  expand_graph: {
+    method: "POST",
+    path: "/graph/expand",
+    body: (p) => send(p["body"] as Params, { nodeId: "nodeId", loadedIds: "loadedIds" }),
+    result: {
+      nodes: ["nodes", { id: "id", labels: "labels", properties: "properties" }],
+      edges: ["edges", EXPANDED_EDGE],
+    },
+  },
+  explain_step: {
+    method: "GET",
+    path: "/reasoning/explain/{stepId}",
+    pathParams: { step_id: "stepId" },
+    result: {
+      ...STEP,
+      tool_calls: ["toolCalls", TOOL_CALL],
+      influenced_entities: ["influencedEntities", { id: "id", name: "name", type: "type" }],
+    },
+  },
+  get_trace_by_conversation: {
+    method: "GET",
+    path: "/reasoning/trace/{conversationId}",
+    pathParams: { conversation_id: "conversationId" },
+    result: {
+      conversation_id: "conversationId",
+      steps: ["steps", STEP],
+      tool_calls: ["toolCalls", TOOL_CALL],
+    },
+  },
+  get_entity_provenance: {
+    method: "GET",
+    path: "/reasoning/provenance/{entityId}",
+    pathParams: { entity_id: "entityId" },
+    result: { entity_id: "entityId", steps: ["steps", STEP] },
+  },
+  record_step: {
+    method: "POST",
+    path: "/reasoning/steps",
+    body: {
+      conversation_id: "conversationId",
+      reasoning: "reasoning",
+      action_taken: "actionTaken",
+      result: "result",
+    },
+    result: STEP,
+  },
+  list_steps: {
+    method: "GET",
+    path: "/reasoning/steps",
+    query: { conversation_id: "conversation_id" },
+    result: listOf("steps", STEP),
+  },
+  cypher_query: {
+    method: "POST",
+    path: "/query",
+    body: { cypher: "cypher", params: "params" },
+    result: { columns: "columns", rows: "rows", stats: "stats" },
+  },
+
+  // Auth
+  list_api_keys: {
+    method: "GET",
+    path: "/auth/api-keys",
+    query: { workspace_id: "workspace_id" },
+    result: listOf("keys", API_KEY),
+  },
+  create_api_key: {
+    method: "POST",
+    path: "/auth/api-keys",
+    body: { label: "label", scopes: "scopes", workspace_id: "workspaceId" },
+    result: API_KEY,
+  },
+  revoke_api_key: {
+    method: "DELETE",
+    path: "/auth/api-keys/{id}",
+    pathParams: { key_id: "id" },
+  },
+  reveal_api_key: {
+    method: "GET",
+    path: "/auth/api-keys/{id}/reveal",
+    pathParams: { key_id: "id" },
+    query: { workspace_id: "workspace_id" },
+    result: API_KEY,
+  },
+  rotate_api_key: {
+    method: "POST",
+    path: "/auth/api-keys/{id}/rotate",
+    pathParams: { key_id: "id" },
+    result: API_KEY,
+  },
+  refresh_access_token: {
+    method: "POST",
+    path: "/auth/refresh",
+    // NAMS reads `refresh_token` and answers with `token`.
+    body: { refresh_token: "refreshToken" },
+    result: { access_token: "accessToken", refresh_token: "refresh_token", expires_in: "expiresIn" },
+  },
+
+  // Ontologies: snake_case bodies and replies, which the namespace builds and
+  // reads itself.
+  list_ontologies: { method: "GET", path: "/ontologies" },
+  get_ontology: { method: "GET", path: "/ontologies/{id}", pathParams: { id: "id" } },
+  get_active_ontology: { method: "GET", path: "/ontologies/active" },
+  clone_ontology: { method: "POST", path: "/ontologies/{id}/clone", pathParams: { name: "id" } },
+  create_ontology: { method: "POST", path: "/ontologies", body: prebuiltBody },
+  update_ontology: { method: "PUT", path: "/ontologies/{id}", pathParams: { id: "id" }, body: prebuiltBody },
+  activate_ontology: { method: "POST", path: "/ontologies/active", body: prebuiltBody },
+  delete_ontology: { method: "DELETE", path: "/ontologies/{id}", pathParams: { id: "id" } },
+  import_ontology: { method: "POST", path: "/ontologies/import", body: prebuiltBody },
+  diff_ontology: {
+    method: "GET",
+    path: "/ontologies/{id}/diff",
+    pathParams: { id: "id" },
+    query: { from: "from", to: "to" },
+  },
+  migrate_ontology: { method: "POST", path: "/ontologies/{id}/migrate", pathParams: { id: "id" }, body: prebuiltBody },
+  get_ontology_migration: {
+    method: "GET",
+    path: "/ontologies/migrations/{job_id}",
+    pathParams: { jobId: "job_id" },
+  },
+};

@@ -3,11 +3,13 @@ package com.neo4jlabs.nams.http;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * One memory request: a method, an absolute URI template with UUID, Integer, or String
+ * One memory request: a method ({@code GET}, {@code POST}, {@code PUT}, or
+ * {@code DELETE}), an absolute URI template with UUID, Integer, or String
  * variables, the memory headers, and a body. String variables are UTF-8
  * percent-encoded, leaving only RFC 3986 unreserved characters literal.
  */
@@ -42,6 +44,11 @@ public sealed interface HttpCall permits HttpCallRecord {
         return new HttpCallRecord("POST", uriTemplate, uriVariables, headers, body);
     }
 
+    static HttpCall put(String uriTemplate, Map<String, Object> uriVariables,
+                               Map<String, String> headers, Body body) {
+        return new HttpCallRecord("PUT", uriTemplate, uriVariables, headers, body);
+    }
+
     static HttpCall delete(String uriTemplate, Map<String, Object> uriVariables,
                                   Map<String, String> headers) {
         return new HttpCallRecord("DELETE", uriTemplate, uriVariables, headers, new NoBody());
@@ -52,9 +59,10 @@ public sealed interface HttpCall permits HttpCallRecord {
 record HttpCallRecord(String method, String uriTemplate, Map<String, Object> uriVariables,
         Map<String, String> headers, Body body) implements HttpCall{
     private static final Pattern VARIABLE = Pattern.compile("\\{([^{}]+)\\}");
+    private static final Set<String> METHODS = Set.of("GET", "POST", "PUT", "DELETE");
 
     HttpCallRecord {
-        if (!"GET".equals(method) && !"POST".equals(method) && !"DELETE".equals(method)) {
+        if (!METHODS.contains(method)) {
             throw new IllegalArgumentException("unsupported HTTP method: " + method);
         }
         uriVariables.forEach((name, value) -> {

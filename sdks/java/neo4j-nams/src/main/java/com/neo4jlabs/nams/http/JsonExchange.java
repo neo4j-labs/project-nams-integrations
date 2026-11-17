@@ -49,6 +49,27 @@ final class JsonExchange {
     <W, T> CompletableFuture<T> post(String operation, String uriTemplate, Map<String, Object> variables,
             Map<String, String> headers, Supplier<?> wireRequest, Class<W> wireType, Function<W, T> transform,
             ClientLogging.Operation log) {
+        return sendEncoded(operation, HttpCall::post, uriTemplate, variables, headers, wireRequest, wireType,
+                transform, log);
+    }
+
+    /** As {@link #post}, with a PUT. */
+    <W, T> CompletableFuture<T> put(String operation, String uriTemplate, Map<String, Object> variables,
+            Map<String, String> headers, Supplier<?> wireRequest, Class<W> wireType, Function<W, T> transform,
+            ClientLogging.Operation log) {
+        return sendEncoded(operation, HttpCall::put, uriTemplate, variables, headers, wireRequest, wireType,
+                transform, log);
+    }
+
+    @FunctionalInterface
+    private interface CallWithBody {
+        HttpCall of(String uriTemplate, Map<String, Object> variables, Map<String, String> headers,
+                HttpCall.Body body);
+    }
+
+    private <W, T> CompletableFuture<T> sendEncoded(String operation, CallWithBody method, String uriTemplate,
+            Map<String, Object> variables, Map<String, String> headers, Supplier<?> wireRequest, Class<W> wireType,
+            Function<W, T> transform, ClientLogging.Operation log) {
         log.phase(ClientLogging.Phase.ENCODE);
         final byte[] body;
         try {
@@ -58,7 +79,7 @@ final class JsonExchange {
                     operation + " could not encode request JSON", failure));
         }
         log.phase(ClientLogging.Phase.REQUEST);
-        var call = HttpCall.post(uriTemplate, variables, headers, new HttpCall.ByteArrayBody(body));
+        var call = method.of(uriTemplate, variables, headers, new HttpCall.ByteArrayBody(body));
         return send(operation, call, wireType, transform, log);
     }
 

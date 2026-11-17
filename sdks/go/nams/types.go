@@ -6,9 +6,8 @@
 //     (POST {endpoint}/{snake_case_method}).
 //   - REST — the hosted service at https://memory.neo4jlabs.com/v1.
 //
-// All types use snake_case JSON tags so they round-trip through both
-// transports unchanged (the REST transport translates camelCase ↔ snake_case
-// at the wire layer).
+// All types use the bridge's snake_case JSON tags; the REST transport maps
+// each NAMS field to them by name (rest_routes.go).
 package nams
 
 import (

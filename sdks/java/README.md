@@ -1,6 +1,6 @@
 # Neo4j Agent Memory Java client
 
-A non-opinionated Java client for the hosted Neo4j Agent Memory Service. The core artifact is `com.neo4jlabs:neo4j-nams:<version>`. Releases up to `java-v0.1.1` were released as `org.neo4j:agent-memory-client`. It uses the JDK HTTP client by default and can reuse an application's Spring `RestClient` or `WebClient`, its LangChain4j `HttpClient`, or any other client wrapped in a custom transport. The framework dependencies are optional. The client uses whichever Jackson major the application provides at runtime, preferring Jackson 3 when both are usable.
+A non-opinionated Java client for the hosted Neo4j Agent Memory Service. The core artifact is `com.neo4jlabs:neo4j-nams:<version>`. Releases up to `java-v0.1.1` were released as `org.neo4j:agent-memory-client`. It uses the JDK HTTP client by default and can reuse an application's Spring `RestClient` or `WebClient`, or any other client wrapped in a custom transport. The framework dependencies are optional. The client uses whichever Jackson major the application provides at runtime, preferring Jackson 3 when both are usable.
 
 The minimum version of Java is Java 17 (to align with the minimal requirement for Langchain4j or Spring Framework).
 
@@ -176,9 +176,9 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `longTerm()` | `mergeDuplicateEntities(sourceId, targetId[, canonicalName])` | `merge_duplicate_entities` | not supported |
 | `longTerm()` | `listEntities([request])` | `list_entities` | `GET /entities` |
 | `longTerm()` | `getEntity(entityId)` | `get_entity` | `GET /entities/{id}` |
-| `longTerm()` | `updateEntity(entityId, update)` | `update_entity` | not supported: the route is a PUT |
+| `longTerm()` | `updateEntity(entityId, update)` | `update_entity` | `PUT /entities/{id}`, then `GET /entities/{id}`, because NAMS answers the PUT with a status |
 | `longTerm()` | `deleteEntity(entityId)` | `delete_entity` | `DELETE /entities/{id}` |
-| `longTerm()` | `setEntityFeedback(entityId, userScore, confirmed)` | `set_entity_feedback` | not supported: the route is a PUT |
+| `longTerm()` | `setEntityFeedback(entityId, userScore, confirmed)` | `set_entity_feedback` | `PUT /entities/{id}/feedback` |
 | `longTerm()` | `getEntityHistory(entityId)` | `get_entity_history` | `GET /entities/{id}/history` |
 | `longTerm()` | `mergeEntities(sourceId, targetId)` | `merge_entities` | `POST /entities/{sourceId}/merge` |
 | `longTerm()` | `getEntityGraph()` | `get_entity_graph` | `GET /entities/graph` |
@@ -265,33 +265,16 @@ The client is used as configured, as a RestClient is. Its filters, observation r
 
 Response bodies are buffered through the client's codecs, so its in-memory buffer limit bounds memory responses: 256 KB by default, or `spring.codec.max-in-memory-size` in Spring Boot. A larger response, such as a long message history, fails with `MemoryClientException` caused by `DataBufferLimitException`. Raise the limit if you read large histories.
 
-#### Using a LangChain4j HttpClient
+#### In a LangChain4j application
 
-Supply an application-built LangChain4j HTTP client and an executor for its blocking exchanges:
-
-```java
-import dev.langchain4j.http.client.HttpClientBuilderLoader;
-import java.time.Duration;
-
-var httpClient = HttpClientBuilderLoader.loadHttpClientBuilder()
-        .connectTimeout(Duration.ofSeconds(5))
-        .readTimeout(Duration.ofSeconds(30))
-        .build();
-var client = MemoryClient.create(MemoryClientConfiguration.builder()
-        .langChain4jHttpClient(httpClient, executor)
-        .build());
-```
-
-The client is used as configured, including its logging and network settings.  LangChain4j 1.0 or later is required; the application supplies `dev.langchain4j:langchain4j-http-client` and an implementation such as `dev.langchain4j:langchain4j-http-client-jdk`.
-
-LangChain4j discards headers on non-2xx responses. Service exceptions retain the status and body excerpt but have no response headers or content type, and operation events omit `requestId`. Use a Spring client when those diagnostics matter.
+There is no setter for a LangChain4j `HttpClient`. Its `HttpMethod` has no PUT, which `updateEntity` and `setEntityFeedback` send, and it drops the headers of a non-2xx response, including `Retry-After`. Supply a JDK `HttpClient` through `jdkHttpClient(...)`, or a Spring client, instead.
 
 #### Bringing your own HTTP transport
 
 To use an HTTP client without a built-in setter, such as OkHttp, Apache  HttpClient, or Vert.x, wrap it in an implementation of `com.neo4jlabs.nams.http.HttpTransport` and pass it to
 `MemoryClientConfiguration.Builder.httpTransport(...)`. The `com.neo4jlabs.nams.http` package is the extension point: `HttpTransport`, the `HttpCall` it receives, and the `HttpResult` it returns. `HttpMemoryClient`, in the same package, is the memory client's implementation and not part of the extension point.
 
-The memory client keeps routes, authentication, JSON, failure mapping, and logging; a transport only moves bytes. Each memory request reaches `send(HttpCall)` as a method, an absolute URI, the memory headers, and a body. `uri()` gives the expanded URI; `uriTemplate()` and `uriVariables()` give the route template for clients that tag requests by route. The transport sends the request through the wrapped client and completes the returned future with the response's status, headers, and body bytes.
+The memory client keeps routes, authentication, JSON, failure mapping, and logging; a transport only moves bytes. Each memory request reaches `send(HttpCall)` as a method (`GET`, `POST`, `PUT` or `DELETE`), an absolute URI, the memory headers, and a body. A `POST` or `PUT` has a `ByteArrayBody`; a `GET` or `DELETE` has `NoBody`. `uri()` gives the expanded URI; `uriTemplate()` and `uriVariables()` give the route template for clients that tag requests by route. The transport sends the request through the wrapped client and completes the returned future with the response's status, headers, and body bytes.
 
 A transport must:
 
@@ -335,7 +318,7 @@ Any other status, 404 included, stays a `MemoryServiceException`; the bridge tra
 The REST client sends a request again, at most `maxRetries` times (default 2; `maxRetries(0)` turns it off), in two cases:
 
 - NAMS refused it before acting and said when to try again: a 409 `database_busy`, a 429 `rate_limited`, or a 503 `writes_paused` or `user_partition_not_ready`, each with `Retry-After`. The client waits that long, unless it is longer than `maxRetryWait` (default 120 seconds), in which case the operation fails at once with `retryAfter()` set. This applies to POST too.
-- A GET or DELETE failed in the transport with an I/O error or a timeout. The client waits 0.5 seconds, then 1 second. A POST is not sent again, because NAMS may have applied it.
+- A GET, PUT or DELETE failed in the transport with an I/O error or a timeout. The client waits 0.5 seconds, then 1 second. A POST is not sent again, because NAMS may have applied it.
 
 Nothing else is retried: not a 5xx, not a 429 with another code, and not a refusal without `Retry-After`. Waits hold no thread. Cancelling an operation's future stops any wait and further attempt, but does not abort an exchange already in flight. One `operation.completed` event covers every attempt.
 
@@ -392,7 +375,7 @@ The client uses JDK `System.Logger`. To capture these events with Logback, add t
 ```
 
 The log entries are structured and follow the example below: `event=client.initialized transport=jdk-http json=jackson3 baseUrl=https://memory.neo4jlabs.com/v1`.
-The `transport` is `jdk-http`, `spring-rest-client`, `spring-web-client`, `langchain4j-http`, or a custom transport's name, depending on the configured HTTP client. The `json` field is `jackson3` or `jackson2`, depending on the usable codecs on the classpath. 
+The `transport` is `jdk-http`, `spring-rest-client`, `spring-web-client`, or a custom transport's name, depending on the configured HTTP client. The `json` field is `jackson3` or `jackson2`, depending on the usable codecs on the classpath. 
 
 Additionally, at DEBUG the client can emit these diagnostic summaries (values are illustrative):
 

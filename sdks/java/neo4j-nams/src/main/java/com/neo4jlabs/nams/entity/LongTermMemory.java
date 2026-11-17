@@ -89,10 +89,9 @@ public interface LongTermMemory {
     CompletableFuture<Void> deleteEntity(UUID entityId);
 
     /**
-     * Changes an Entity's name or description and reads it back; the bridge reads
-     * the Entity again when its answer is not one. The hosted route is a PUT, which
-     * the HTTP transport seam does not send, so on REST the future fails with
-     * {@link com.neo4jlabs.nams.exception.NotSupportedException}.
+     * Changes an Entity's name or description and reads it back. NAMS answers the
+     * REST call with only a status, so the Entity is always read afterwards; the
+     * bridge reads it again when its answer is not one.
      *
      * @param entityId the Entity to change
      * @param update the new name or description
@@ -101,9 +100,7 @@ public interface LongTermMemory {
     CompletableFuture<Entity> updateEntity(UUID entityId, EntityUpdate update);
 
     /**
-     * Scores an Entity from 0 to 1 and marks whether a person confirmed it. The
-     * hosted route is a PUT, which the HTTP transport seam does not send, so on
-     * REST the future fails with {@link com.neo4jlabs.nams.exception.NotSupportedException}.
+     * Scores an Entity from 0 to 1 and marks whether a person confirmed it.
      *
      * @param entityId the Entity to score
      * @param userScore the score, from 0 to 1

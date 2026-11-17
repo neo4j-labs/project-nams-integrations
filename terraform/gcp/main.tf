@@ -3,7 +3,7 @@ data "google_project" "this" {
 }
 
 locals {
-  apis = toset([
+  apis = setunion(toset([
     "aiplatform.googleapis.com",
     "compute.googleapis.com",
     "logging.googleapis.com",
@@ -13,7 +13,7 @@ locals {
     "run.googleapis.com",
     "secretmanager.googleapis.com",
     "serviceconsumermanagement.googleapis.com",
-  ])
+  ]), var.load_balancer == "internal" ? ["certificatemanager.googleapis.com"] : [])
 
   origin = "https://${var.hostname}"
 

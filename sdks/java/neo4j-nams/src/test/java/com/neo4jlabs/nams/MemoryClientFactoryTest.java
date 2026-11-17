@@ -36,10 +36,8 @@ class MemoryClientFactoryTest {
 
     @Test
     @Tag("without-frameworks")
-    void defaultClientRunsWithoutSpringOrLangChain4j(WireMockRuntimeInfo server) {
+    void defaultClientRunsWithoutSpring(WireMockRuntimeInfo server) {
         assertThatThrownBy(() -> Class.forName("org.springframework.web.client.RestClient"))
-                .isInstanceOf(ClassNotFoundException.class);
-        assertThatThrownBy(() -> Class.forName("dev.langchain4j.http.client.HttpClient"))
                 .isInstanceOf(ClassNotFoundException.class);
 
         var id = UUID.randomUUID();

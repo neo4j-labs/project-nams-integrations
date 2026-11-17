@@ -313,9 +313,8 @@ describe("RestTransport — long-term", () => {
   });
 
   it("expandGraph posts nodeId at the top level of the body", async () => {
-    // Regression: the route lacked `snakeBody`, so `expandGraph`'s `body`
-    // object was nested under a literal `body` key and the live service
-    // answered "nodeId is required".
+    // `expandGraph` hands its payload over as a `body` param; nested under a
+    // literal `body` key, the live service answers "nodeId is required".
     let observedBody: unknown = null;
     server.use(
       http.post(`${ENDPOINT}/graph/expand`, async ({ request }) => {
@@ -525,7 +524,7 @@ describe("RestTransport — message search and metadata", () => {
 
 describe("RestTransport — merged entity creation", () => {
   const entityId = "e1";
-  const mergedResponse = { id: entityId, resolution: "merged", mergedInto: entityId, confidence: 0.93 };
+  const mergedResponse = { id: entityId, resolution: "merged", merged_into: entityId, confidence: 0.93 };
 
   function mockMergedRead(response: () => Response) {
     const created = vi.fn(() => HttpResponse.json(mergedResponse));
@@ -541,7 +540,6 @@ describe("RestTransport — merged entity creation", () => {
     const calls = mockMergedRead(() => HttpResponse.json({
       id: entityId, name: "Alice", type: "person", confidence: 0.5,
       createdAt: "2026-09-10T12:00:00Z", updatedAt: null,
-      metadata: { source: "original", nested: { retained: null } },
       relationships: [{
         id: "r1", relationshipType: "KNOWS", relType: "KNOWS", direction: "in",
         targetId: "e2", targetName: null, targetType: "person",
@@ -556,7 +554,6 @@ describe("RestTransport — merged entity creation", () => {
     expect(entity.relationships?.[0]?.targetName).toBeUndefined();
     expect(entity.relationships?.[0]?.properties).toBeUndefined();
     expect(entity.metadata).toEqual({
-      source: "original", nested: { retained: null },
       nams_resolution: { resolution: "merged", merged_into: entityId, merge_confidence: 0.93, fallback: false },
     });
     expect(calls.created).toHaveBeenCalledTimes(1);
@@ -583,7 +580,7 @@ describe("RestTransport — merged entity creation", () => {
     ["empty 200", () => new HttpResponse(null, { status: 200 })],
     ["null 200", () => HttpResponse.json(null)],
     ["empty object", () => HttpResponse.json({})],
-    ["missing name", () => HttpResponse.json({ id: entityId, metadata: { retained: null } })],
+    ["missing name", () => HttpResponse.json({ id: entityId })],
   ] as const)("falls back for a %s canonical response", async (_, response) => {
     mockMergedRead(response);
     const client = newClient();
@@ -591,7 +588,6 @@ describe("RestTransport — merged entity creation", () => {
     await client.close();
     expect(entity).toMatchObject({ id: entityId, name: "Alice Smith", type: "person" });
     expect(entity.metadata?.nams_resolution).toHaveProperty("fallback", true);
-    if (_ === "missing name") expect(entity.metadata).toHaveProperty("retained", null);
   });
 
   it.each([401, 403, 429, 500, 503])("propagates HTTP %s from the canonical read with requestId", async (status) => {

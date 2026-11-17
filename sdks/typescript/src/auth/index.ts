@@ -21,7 +21,7 @@ interface WireApiKey {
 interface WireTokenPair {
   access_token: string;
   refresh_token: string;
-  expires_in: number;
+  expires_in?: number;
 }
 
 function toApiKey(w: WireApiKey): ApiKey {
@@ -77,7 +77,11 @@ export class AuthClient {
     return toApiKey(wire);
   }
 
-  /** Exchange a refresh token for a fresh access/refresh pair. */
+  /**
+   * Exchange a refresh token for a fresh access/refresh pair. A refresh token
+   * that NAMS refuses, such as one from an MCP OAuth grant, rejects with an
+   * `AuthenticationError`.
+   */
   async refreshAccessToken(refreshToken: string): Promise<AccessTokenPair> {
     const wire = await this.transport.request<WireTokenPair>("refresh_access_token", {
       refresh_token: refreshToken,

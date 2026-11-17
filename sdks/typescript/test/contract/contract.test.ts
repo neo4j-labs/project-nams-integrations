@@ -252,8 +252,8 @@ const cases: Record<string, Case> = {
   },
   "auth.refreshAccessToken": {
     call: (c) => c.auth.refreshAccessToken("contract-refresh"),
-    maps: (t) => expect(t).toMatchObject({ accessToken: "contract-access-token", refreshToken: "contract-refresh-token" }),
-    gap: "B5",
+    maps: (t) => expect(t).toEqual({ accessToken: "contract-access-token", refreshToken: "contract-refresh-token" }),
+    sent: (body) => expect(body).toEqual({ refresh_token: "contract-refresh" }),
   },
 
   // Ontologies

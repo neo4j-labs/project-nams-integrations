@@ -554,9 +554,8 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   refresh_access_token: {
     method: "POST",
     path: "/auth/refresh",
-    // NAMS reads `refresh_token` and answers with `token`.
-    body: { refresh_token: "refreshToken" },
-    result: { access_token: "accessToken", refresh_token: "refresh_token", expires_in: "expiresIn" },
+    body: { refresh_token: "refresh_token" },
+    result: { access_token: "token", refresh_token: "refresh_token" },
   },
 
   // Ontologies: snake_case bodies and replies, which the namespace builds and

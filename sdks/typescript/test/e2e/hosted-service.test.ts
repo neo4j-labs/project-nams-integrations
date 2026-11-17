@@ -702,6 +702,13 @@ describeOrSkip("hosted service e2e", () => {
         throw err;
       }
     });
+
+    it("refreshAccessToken rejects an unknown refresh token with a 401", async () => {
+      const refused = client.auth.refreshAccessToken("nams_obviously_not_a_refresh_token");
+
+      await expect(refused).rejects.toBeInstanceOf(AuthenticationError);
+      await expect(refused).rejects.toMatchObject({ statusCode: 401 });
+    });
   });
 
   // =====================================================================

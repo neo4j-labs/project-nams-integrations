@@ -25,6 +25,11 @@ import type {
   ToolStats,
 } from "../types.js";
 
+/** NAMS takes tool-call input and output as JSON text: a string as it is, any other value encoded. */
+function jsonText(value: unknown): string | undefined {
+  return value === undefined || typeof value === "string" ? value : JSON.stringify(value);
+}
+
 interface WireToolCall {
   id: string;
   tool_name?: string;
@@ -204,9 +209,9 @@ export class ReasoningMemory {
       step_id: stepId,
       tool_name: toolName,
       arguments: args,
-      input: typeof args === "string" ? args : JSON.stringify(args),
+      input: jsonText(args),
       result: options?.result,
-      output: typeof options?.result === "string" ? options.result : undefined,
+      output: jsonText(options?.result),
       status: options?.status ?? "success",
       duration_ms: options?.durationMs,
       error: options?.error,

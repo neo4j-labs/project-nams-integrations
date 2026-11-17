@@ -9,7 +9,8 @@ namespace Neo4j.Nams.Tests.Integration;
 
 /// <summary>
 /// User data crosses the REST transport with its keys as written, in both
-/// directions: metadata, Cypher params and rows, and tool-call arguments.
+/// directions: metadata, Cypher params and rows, and tool-call arguments and
+/// result, which REST sends as their JSON text.
 /// </summary>
 [Trait("Category", "Integration")]
 public class UserDataTests
@@ -66,18 +67,19 @@ public class UserDataTests
     }
 
     [Fact]
-    public async Task ToolCallArgumentsKeepTheirKeys()
+    public async Task ToolCallArgumentsAndResultAreSentAsTheirJsonText()
     {
         using var server = new OneReplyServer(201,
             """{"id":"t1","stepId":"s1","toolName":"search","status":"success"}""");
         using var client = server.Client();
 
         await client.Reasoning.RecordToolCallAsync("s1", "search",
-            new Dictionary<string, object?> { ["city_name"] = "Zermatt", ["maxResults"] = 3 },
+            new Dictionary<string, object?> { ["city_name"] = "Zermatt", ["maxResults"] = 3, ["filter"] = "stars>=4" },
             result: new Dictionary<string, object?> { ["hotel_count"] = 3 });
 
-        AssertSameJson("""{"city_name":"Zermatt","maxResults":3}""", server.Sent!.Value.GetProperty("arguments"));
-        AssertSameJson("""{"hotel_count":3}""", server.Sent!.Value.GetProperty("result"));
+        Assert.Equal("""{"city_name":"Zermatt","maxResults":3,"filter":"stars>=4"}""",
+            server.Sent!.Value.GetProperty("input").GetString());
+        Assert.Equal("""{"hotel_count":3}""", server.Sent!.Value.GetProperty("output").GetString());
     }
 
     private static void AssertSameJson(string expected, object? actual) =>

@@ -68,7 +68,8 @@ func WithObservation(o string) AddStepOption {
 	return func(p *addStepParams) { p.observation = o }
 }
 
-// RecordToolCall records a tool call within a reasoning step.
+// RecordToolCall records a tool call within a reasoning step. The REST
+// transport sends arguments as their JSON text, in input.
 func (r *ReasoningMemory) RecordToolCall(ctx context.Context, stepID, toolName string, arguments map[string]any, opts ...RecordToolCallOption) (*ToolCall, error) {
 	p := recordToolCallParams{status: StatusSuccess}
 	for _, o := range opts {
@@ -106,7 +107,8 @@ type recordToolCallParams struct {
 	errMsg     string
 }
 
-// WithResult sets the tool call result.
+// WithResult sets the tool call result. The REST transport sends it in output:
+// a string as it is, and any other value as its JSON text.
 func WithResult(r any) RecordToolCallOption {
 	return func(p *recordToolCallParams) { p.result = r }
 }

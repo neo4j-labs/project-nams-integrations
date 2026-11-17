@@ -186,6 +186,19 @@ public class RestTransportTests
     }
 
     [Fact]
+    public async Task SearchMessages_KeepsResultsAtOrAboveTheThresholdAndThoseWithoutAScore()
+    {
+        var (handler, client) = NewClient(new StubResponse(HttpStatusCode.OK,
+            "{\"messages\":[{\"id\":\"m1\",\"score\":0.9},{\"id\":\"m2\",\"score\":0.2},"
+            + "{\"id\":\"m3\",\"score\":0.5},{\"id\":\"m4\"}]}"));
+
+        var found = await client.ShortTerm.SearchMessagesAsync("nobel", sessionId: "conv-1", threshold: 0.5);
+
+        Assert.Equal(new[] { "m1", "m3", "m4" }, found.Select(m => m.Id).ToArray());
+        Assert.DoesNotContain("threshold", handler.LastBody);
+    }
+
+    [Fact]
     public async Task Status401_RaisesAuthenticationError()
     {
         var (_, client) = NewClient(new StubResponse(

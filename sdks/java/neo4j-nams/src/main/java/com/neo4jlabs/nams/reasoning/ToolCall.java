@@ -20,8 +20,15 @@ public record ToolCall(
         Duration duration,
         Instant createdAt,
         String error) {
-    public ToolCall(UUID id, UUID stepId, String toolName, String input, String output, ToolCallStatus status,
-            Duration duration, Instant createdAt) {
+    public ToolCall(
+            UUID id,
+            UUID stepId,
+            String toolName,
+            String input,
+            String output,
+            ToolCallStatus status,
+            Duration duration,
+            Instant createdAt) {
         this(id, stepId, toolName, input, output, status, duration, createdAt, null);
     }
 
@@ -43,9 +50,7 @@ public record ToolCall(
 
     @Override
     public boolean equals(Object other) {
-        return this == other
-                || other instanceof ToolCall that
-                        && java.util.Objects.equals(id, that.id);
+        return this == other || (other instanceof ToolCall that && java.util.Objects.equals(id, that.id));
     }
 
     @Override

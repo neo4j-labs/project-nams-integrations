@@ -204,3 +204,22 @@ account. The templates need NAMS 2.3.0 or later. Each template's README and
 
 No template deploys Neo4j: the ops database and the workspace databases are the
 operator's.
+
+## Contributing
+
+The repository's commit hooks run with [pre-commit](https://pre-commit.com).
+Install pre-commit, then install the hooks once in each clone:
+
+```sh
+pre-commit install
+```
+
+The hooks are in [`.pre-commit-config.yaml`](.pre-commit-config.yaml). When a
+commit stages a Go file under `sdks/go`, the Go lint hook runs what the
+`go-tests` job of [Client Tests](.github/workflows/client-tests.yml) runs
+before its tests: gofmt, `go vet ./...` and golangci-lint with
+`sdks/go/.golangci.yml`, and reports only what it finds in the staged files
+and any compile error. It prints nothing when the code is clean; otherwise it
+prints one line per issue, with the fix, and blocks the commit. It needs Go,
+Node and golangci-lint at the version that the `go-tests` job pins, and blocks
+the commit with the install command when that version is missing.

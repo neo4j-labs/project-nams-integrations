@@ -29,7 +29,12 @@ public record Entity(
         relationships = relationships == null ? List.of() : List.copyOf(relationships);
     }
 
-    public Entity(UUID id, String name, String type, String description, Instant createdAt,
+    public Entity(
+            UUID id,
+            String name,
+            String type,
+            String description,
+            Instant createdAt,
             List<EntityRelationship> relationships) {
         this(id, name, type, description, createdAt, relationships, null);
     }
@@ -52,9 +57,7 @@ public record Entity(
 
     @Override
     public boolean equals(Object other) {
-        return this == other
-                || other instanceof Entity that
-                        && java.util.Objects.equals(id, that.id);
+        return this == other || (other instanceof Entity that && java.util.Objects.equals(id, that.id));
     }
 
     @Override

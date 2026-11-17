@@ -1,10 +1,30 @@
 package com.neo4jlabs.nams.http;
 
-import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.entity.*;
+import static com.neo4jlabs.nams.http.RestCalls.instant;
+import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.neo4jlabs.nams.entity.Entity;
+import com.neo4jlabs.nams.entity.EntityFeedbackResult;
+import com.neo4jlabs.nams.entity.EntityGraph;
+import com.neo4jlabs.nams.entity.EntityGraphEdge;
+import com.neo4jlabs.nams.entity.EntityGraphNode;
+import com.neo4jlabs.nams.entity.EntityHistory;
+import com.neo4jlabs.nams.entity.EntityMention;
+import com.neo4jlabs.nams.entity.EntityMergeResult;
+import com.neo4jlabs.nams.entity.EntityResolution;
+import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.Fact;
+import com.neo4jlabs.nams.entity.ListEntities;
+import com.neo4jlabs.nams.entity.LongTermMemory;
+import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.NewPreference;
+import com.neo4jlabs.nams.entity.Preference;
+import com.neo4jlabs.nams.entity.PreferenceSearch;
+import com.neo4jlabs.nams.entity.Relationship;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.http.EntityWire.RestEntity;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,23 +34,23 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
-import static com.neo4jlabs.nams.http.RestCalls.instant;
-import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
-
 /** Long-term memory over the hosted REST API. */
 final class RestLongTermMemory implements LongTermMemory {
-    private final MemoryClient client;
     private final RestCalls rest;
 
-    RestLongTermMemory(MemoryClient client, RestCalls rest) {
-        this.client = client;
+    RestLongTermMemory(RestCalls rest) {
         this.rest = rest;
     }
 
     @Override
     public CompletableFuture<List<Entity>> searchEntities(EntitySearch search) {
         var body = new SearchEntitiesRequest(search.query(), search.limit(), search.type());
-        return rest.post("searchEntities", "/entities/search", Map.of(), body, EntitiesResponse.class,
+        return rest.post(
+                "searchEntities",
+                "/entities/search",
+                Map.of(),
+                body,
+                EntitiesResponse.class,
                 response -> EntityWire.entities(response.entities()));
     }
 
@@ -41,31 +61,50 @@ final class RestLongTermMemory implements LongTermMemory {
     @Override
     public CompletableFuture<Entity> addEntity(NewEntity entity) {
         var calls = new CancelForwarding();
-        return calls.of(calls.track(rest.post("addEntity", "/entities", Map.of(),
-                new AddEntityRequest(entity.name(), entity.type(), entity.description()), CreatedEntity.class,
-                created -> created)).thenCompose(created -> {
+        return calls.of(calls.track(rest.post(
+                        "addEntity",
+                        "/entities",
+                        Map.of(),
+                        new AddEntityRequest(entity.name(), entity.type(), entity.description()),
+                        CreatedEntity.class,
+                        created -> created))
+                .thenCompose(created -> {
                     if (!"merged".equals(created.resolution())) {
-                        return CompletableFuture.completedFuture(new RestEntity(created.id(), created.name(),
-                                created.type(), created.description(), created.createdAt(), null).entity());
+                        return CompletableFuture.completedFuture(new RestEntity(
+                                        created.id(),
+                                        created.name(),
+                                        created.type(),
+                                        created.description(),
+                                        created.createdAt(),
+                                        null)
+                                .entity());
                     }
-                    var merged = created.merged_into() != null ? created.merged_into() : created.id();
+                    var merged = created.mergedInto() != null ? created.mergedInto() : created.id();
                     var resolution = new EntityResolution(created.resolution(), merged, created.confidence());
-                    return calls.track(getEntity(merged)).exceptionally(failure -> {
-                        var cause = failure instanceof CompletionException && failure.getCause() != null
-                                ? failure.getCause() : failure;
-                        if (cause instanceof MemoryServiceException service && service.statusCode() == 404) {
-                            return new Entity(merged, entity.name(), entity.type(), null);
-                        }
-                        throw failure instanceof CompletionException completion ? completion
-                                : new CompletionException(failure);
-                    }).thenApply(found -> withResolution(found, resolution));
+                    return calls.track(getEntity(merged))
+                            .exceptionally(failure -> {
+                                var cause = failure instanceof CompletionException && failure.getCause() != null
+                                        ? failure.getCause()
+                                        : failure;
+                                if (cause instanceof MemoryServiceException service && service.statusCode() == 404) {
+                                    return new Entity(merged, entity.name(), entity.type(), null);
+                                }
+                                throw failure instanceof CompletionException completion
+                                        ? completion
+                                        : new CompletionException(failure);
+                            })
+                            .thenApply(found -> withResolution(found, resolution));
                 }));
     }
 
     @Override
     public CompletableFuture<Optional<Entity>> getEntityByName(String name) {
-        return rest.get("getEntityByName", "/entities/by-name?name={name}", Map.of("name", name),
-                EntitiesResponse.class, response -> EntityWire.entities(response.entities()).stream().findFirst());
+        return rest.get(
+                "getEntityByName",
+                "/entities/by-name?name={name}",
+                Map.of("name", name),
+                EntitiesResponse.class,
+                response -> EntityWire.entities(response.entities()).stream().findFirst());
     }
 
     @Override
@@ -81,81 +120,123 @@ final class RestLongTermMemory implements LongTermMemory {
             variables.put("limit", request.limit());
         }
         var path = "/entities" + (query.isEmpty() ? "" : "?" + query.substring(1));
-        return rest.get("listEntities", path, variables, EntitiesResponse.class,
+        return rest.get(
+                "listEntities",
+                path,
+                variables,
+                EntitiesResponse.class,
                 response -> EntityWire.entities(response.entities()));
     }
 
     @Override
     public CompletableFuture<Entity> getEntity(UUID entityId) {
-        return rest.get("getEntity", "/entities/{entityId}", Map.of("entityId", entityId), RestEntity.class,
+        return rest.get(
+                "getEntity",
+                "/entities/{entityId}",
+                Map.of("entityId", entityId),
+                RestEntity.class,
                 RestEntity::entity);
     }
 
     @Override
     public CompletableFuture<Void> deleteEntity(UUID entityId) {
-        return rest.delete("deleteEntity", "/entities/{entityId}", Map.of("entityId", entityId), null,
-                ignored -> null);
+        return rest.delete("deleteEntity", "/entities/{entityId}", Map.of("entityId", entityId), null, ignored -> null);
     }
 
     /** NAMS answers the PUT with only a status, so the Entity is read afterwards. */
     @Override
     public CompletableFuture<Entity> updateEntity(UUID entityId, EntityUpdate update) {
         var calls = new CancelForwarding();
-        return calls.of(calls.track(rest.put("updateEntity", "/entities/{entityId}", Map.of("entityId", entityId),
-                new UpdateEntityRequest(update.name(), update.description()), null, ignored -> null))
+        return calls.of(calls.track(rest.put(
+                        "updateEntity",
+                        "/entities/{entityId}",
+                        Map.of("entityId", entityId),
+                        new UpdateEntityRequest(update.name(), update.description()),
+                        null,
+                        ignored -> null))
                 .thenCompose(ignored -> calls.track(getEntity(entityId))));
     }
 
     @Override
-    public CompletableFuture<EntityFeedbackResult> setEntityFeedback(UUID entityId, double userScore,
-            boolean confirmed) {
-        return rest.put("setEntityFeedback", "/entities/{entityId}/feedback", Map.of("entityId", entityId),
-                new FeedbackRequest(userScore, confirmed), FeedbackResponse.class,
-                response -> new EntityFeedbackResult(response.id(),
-                        Objects.requireNonNull(response.updated(), "updated is required")));
+    public CompletableFuture<EntityFeedbackResult> setEntityFeedback(
+            UUID entityId, double userScore, boolean confirmed) {
+        return rest.put(
+                "setEntityFeedback",
+                "/entities/{entityId}/feedback",
+                Map.of("entityId", entityId),
+                new FeedbackRequest(userScore, confirmed),
+                FeedbackResponse.class,
+                response -> new EntityFeedbackResult(
+                        response.id(), Objects.requireNonNull(response.updated(), "updated is required")));
     }
 
     /** The service sends each mention's time as {@code createdAt}. */
     @Override
     public CompletableFuture<EntityHistory> getEntityHistory(UUID entityId) {
-        return rest.get("getEntityHistory", "/entities/{entityId}/history", Map.of("entityId", entityId),
-                HistoryResponse.class, response -> new EntityHistory(response.entityId(),
-                        nullToEmpty(response.mentions()).stream().map(mention -> new EntityMention(
-                                mention.conversationId(), mention.messageId(), mention.content(),
-                                instant(mention.createdAt() != null ? mention.createdAt() : mention.timestamp())))
+        return rest.get(
+                "getEntityHistory",
+                "/entities/{entityId}/history",
+                Map.of("entityId", entityId),
+                HistoryResponse.class,
+                response -> new EntityHistory(
+                        response.entityId(),
+                        nullToEmpty(response.mentions()).stream()
+                                .map(mention -> new EntityMention(
+                                        mention.conversationId(),
+                                        mention.messageId(),
+                                        mention.content(),
+                                        instant(
+                                                mention.createdAt() != null
+                                                        ? mention.createdAt()
+                                                        : mention.timestamp())))
                                 .toList()));
     }
 
     @Override
     public CompletableFuture<EntityMergeResult> mergeEntities(UUID sourceId, UUID targetId) {
-        return rest.post("mergeEntities", "/entities/{sourceId}/merge", Map.of("sourceId", sourceId),
-                new MergeRequest(targetId), MergeResponse.class,
+        return rest.post(
+                "mergeEntities",
+                "/entities/{sourceId}/merge",
+                Map.of("sourceId", sourceId),
+                new MergeRequest(targetId),
+                MergeResponse.class,
                 response -> new EntityMergeResult(response.sourceId(), response.targetId(), response.status()));
     }
 
     /** The service names an edge's endpoints {@code sourceId} and {@code targetId}. */
     @Override
     public CompletableFuture<EntityGraph> getEntityGraph() {
-        return rest.get("getEntityGraph", "/entities/graph", Map.of(), GraphResponse.class,
+        return rest.get(
+                "getEntityGraph",
+                "/entities/graph",
+                Map.of(),
+                GraphResponse.class,
                 response -> new EntityGraph(
                         nullToEmpty(response.nodes()).stream()
-                                .map(node -> new EntityGraphNode(node.id(), node.name(), node.type())).toList(),
+                                .map(node -> new EntityGraphNode(node.id(), node.name(), node.type()))
+                                .toList(),
                         nullToEmpty(response.edges()).stream()
-                                .map(edge -> new EntityGraphEdge(edge.id(),
+                                .map(edge -> new EntityGraphEdge(
+                                        edge.id(),
                                         edge.sourceId() != null ? edge.sourceId() : edge.source(),
-                                        edge.targetId() != null ? edge.targetId() : edge.target(), edge.type()))
+                                        edge.targetId() != null ? edge.targetId() : edge.target(),
+                                        edge.type()))
                                 .toList()));
     }
 
     @Override
-    public CompletableFuture<Relationship> addRelationship(UUID sourceId, UUID targetId, String relationshipType,
-            Map<String, ?> properties) {
+    public CompletableFuture<Relationship> addRelationship(
+            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties) {
         Objects.requireNonNull(properties, "properties");
-        return rest.post("addRelationship", "/relationships", Map.of(),
-                new AddRelationshipRequest(sourceId, targetId, relationshipType,
-                        properties.isEmpty() ? null : properties), RelationshipResponse.class,
-                response -> new Relationship(response.id(), response.sourceId(), response.targetId(),
-                        response.relationshipType()));
+        return rest.post(
+                "addRelationship",
+                "/relationships",
+                Map.of(),
+                new AddRelationshipRequest(
+                        sourceId, targetId, relationshipType, properties.isEmpty() ? null : properties),
+                RelationshipResponse.class,
+                response -> new Relationship(
+                        response.id(), response.sourceId(), response.targetId(), response.relationshipType()));
     }
 
     @Override
@@ -195,8 +276,8 @@ final class RestLongTermMemory implements LongTermMemory {
 
     private record FeedbackResponse(UUID id, Boolean updated) {}
 
-    private record MentionResponse(UUID conversationId, UUID messageId, String content, String createdAt,
-            String timestamp) {}
+    private record MentionResponse(
+            UUID conversationId, UUID messageId, String content, String createdAt, String timestamp) {}
 
     private record HistoryResponse(UUID entityId, List<MentionResponse> mentions) {}
 
@@ -210,16 +291,29 @@ final class RestLongTermMemory implements LongTermMemory {
 
     private record GraphResponse(List<NodeResponse> nodes, List<EdgeResponse> edges) {}
 
-    private record AddRelationshipRequest(UUID sourceId, UUID targetId, String relationshipType,
-            Map<String, ?> properties) {}
+    private record AddRelationshipRequest(
+            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties) {}
 
     private record RelationshipResponse(String id, UUID sourceId, UUID targetId, String relationshipType) {}
 
     private static Entity withResolution(Entity found, EntityResolution resolution) {
-        return new Entity(found.id(), found.name(), found.type(), found.description(), found.createdAt(),
-                found.relationships(), resolution);
+        return new Entity(
+                found.id(),
+                found.name(),
+                found.type(),
+                found.description(),
+                found.createdAt(),
+                found.relationships(),
+                resolution);
     }
 
-    private record CreatedEntity(UUID id, String name, String type, String description, String createdAt,
-            String resolution, UUID merged_into, Double confidence) {}
+    private record CreatedEntity(
+            UUID id,
+            String name,
+            String type,
+            String description,
+            String createdAt,
+            String resolution,
+            @JsonProperty("merged_into") UUID mergedInto,
+            Double confidence) {}
 }

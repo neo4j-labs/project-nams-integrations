@@ -3,7 +3,6 @@ package com.neo4jlabs.nams.reasoning;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
-
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

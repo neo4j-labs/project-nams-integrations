@@ -325,7 +325,8 @@ export interface ApiKey {
 export interface AccessTokenPair {
   accessToken: string;
   refreshToken: string;
-  expiresIn: number;
+  /** The access token's lifetime in seconds. NAMS does not send it. */
+  expiresIn?: number;
 }
 
 // ---------------------------------------------------------------------------

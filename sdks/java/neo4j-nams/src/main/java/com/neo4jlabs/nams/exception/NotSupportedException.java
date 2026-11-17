@@ -5,6 +5,8 @@ package com.neo4jlabs.nams.exception;
  * completes the operation's future with it before sending any request.
  */
 public final class NotSupportedException extends MemoryClientException {
+    private static final long serialVersionUID = 1L;
+
     private final String operation;
 
     public NotSupportedException(String operation, String message) {
@@ -12,6 +14,7 @@ public final class NotSupportedException extends MemoryClientException {
         this.operation = operation;
     }
 
+    /** The name of the operation that the transport cannot carry. */
     public String operation() {
         return operation;
     }

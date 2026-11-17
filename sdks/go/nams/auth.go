@@ -58,6 +58,8 @@ func (a *AuthClient) RevealAPIKey(ctx context.Context, keyID, workspaceID string
 }
 
 // RefreshAccessToken exchanges a refresh token for a fresh access/refresh pair.
+// A refresh token that NAMS refuses, such as one from an MCP OAuth grant, fails
+// with an *AuthenticationError.
 func (a *AuthClient) RefreshAccessToken(ctx context.Context, refreshToken string) (*AccessTokenPair, error) {
 	var result AccessTokenPair
 	if err := a.transport.Call(ctx, "refresh_access_token", map[string]any{

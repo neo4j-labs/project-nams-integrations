@@ -27,6 +27,7 @@ from neo4j_nams import (
 )
 from neo4j_nams.errors import (
     AuthenticationError,
+    ForbiddenError,
     NotFoundError,
     TransportError,
 )
@@ -620,22 +621,16 @@ class TestCypherConsole:
 
 
 # ===========================================================================
-# 9. Auth API (skipped on 403)
+# 9. Auth API
 # ===========================================================================
 
 
 class TestAuthApiKeys:
-    async def test_list_api_keys(self, client: MemoryClient, conv):
-        # We need the workspace_id of *this* api key to list keys.
-        meta = await client.short_term.get_conversation_metadata(conv.id)
-        ws = meta.workspace_id
-        if not ws:
-            pytest.skip("workspace_id not exposed by service")
-        try:
-            keys = await client.auth.list_api_keys(ws)
-        except AuthenticationError as e:
-            pytest.skip(f"API key lacks auth scope: {e}")
-        assert isinstance(keys, list)
+    async def test_the_key_methods_refuse_a_workspace_key(self, client: MemoryClient):
+        with pytest.raises(ForbiddenError):
+            await client.auth.list_api_keys()
+        with pytest.raises(ForbiddenError):
+            await client.auth.rotate_api_key(str(uuid.uuid4()))
 
 
 # ===========================================================================

@@ -17,6 +17,18 @@ follows [Semantic Versioning](https://semver.org).
   and message metadata, Cypher parameters, and tool-call arguments and result
   are sent as written, and metadata and Cypher rows come back as stored.
   Cypher stats come back as NAMS sends them.
+- **API keys follow the NAMS key model.** `auth.create_api_key(label,
+  category, *, workspace_id=None, allow_provision=None)` takes a required
+  `category`, `"workspace"` or `"admin"` (`ApiKeyCategory`); a workspace key
+  needs `workspace_id`, and NAMS refuses `workspace_id` and `allow_provision`
+  for an admin key. It no longer takes `scopes`: NAMS sets a key's scopes
+  from its category. `list_api_keys()` and `reveal_api_key(key_id)` no longer
+  take a workspace ID, which NAMS has no parameter for: the list holds the
+  caller's keys of every workspace. On REST, `scopes` is read from the
+  comma-separated string that NAMS sends. `ApiKey` gains `category` and
+  `revoked_at`, and its `workspace_id` and `created_at` default to `None`.
+  The key methods raise `NotSupportedError` on the bridge transport, before
+  any request: the TCK bridge protocol has no API-key methods.
 
 ### Added
 
@@ -42,6 +54,9 @@ follows [Semantic Versioning](https://semver.org).
 - **The `max_retries` and `max_retry_wait` client options.** `max_retries`
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   task stops a request and the wait before a retry.
+- **`auth.rotate_api_key(key_id)`** mints a key with the label and scopes of
+  the key `key_id`, revokes that key, and returns the new key with its
+  plaintext.
 
 ### Changed
 

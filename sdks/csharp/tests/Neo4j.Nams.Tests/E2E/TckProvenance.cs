@@ -26,14 +26,14 @@ public static class TckProvenance
 {
     public const string ClientName = "csharp";
 
-    private static readonly Lazy<Dictionary<string, object?>> _runInfo =
+    private static readonly Lazy<Dictionary<string, string>> _runInfo =
         new(() =>
         {
             var sha = Environment.GetEnvironmentVariable("GITHUB_SHA") ?? "local";
             if (sha.Length > 7) sha = sha[..7];
             var host = Environment.GetEnvironmentVariable("RUNNER_NAME")
                 ?? Environment.MachineName;
-            return new Dictionary<string, object?>
+            return new Dictionary<string, string>
             {
                 ["tck_client"] = ClientName,
                 ["tck_run_id"] = Environment.GetEnvironmentVariable("GITHUB_RUN_ID") ?? "local",
@@ -46,11 +46,11 @@ public static class TckProvenance
             };
         });
 
-    public static IReadOnlyDictionary<string, object?> RunInfo => _runInfo.Value;
+    public static IReadOnlyDictionary<string, string> RunInfo => _runInfo.Value;
 
-    public static Dictionary<string, object?> MetadataFor(string testName, IDictionary<string, object?>? extra = null)
+    public static Dictionary<string, string> MetadataFor(string testName, IDictionary<string, string>? extra = null)
     {
-        var output = new Dictionary<string, object?>(_runInfo.Value);
+        var output = new Dictionary<string, string>(_runInfo.Value);
         output["tck_test"] = testName;
         if (extra != null)
         {
@@ -73,7 +73,7 @@ public static class TckProvenance
                $"sha={info["tck_sha"]}, branch={info["tck_branch"]}]";
     }
 
-    public static string ResultJson(string testName, IDictionary<string, object?>? extra = null)
+    public static string ResultJson(string testName, IDictionary<string, string>? extra = null)
     {
         return JsonSerializer.Serialize(MetadataFor(testName, extra));
     }
@@ -92,7 +92,7 @@ public static class TckProvenance
                 conversationId,
                 reasoning: ReasoningText(testName, phase),
                 actionTaken: action,
-                result: ResultJson(testName, new Dictionary<string, object?>
+                result: ResultJson(testName, new Dictionary<string, string>
                 {
                     ["conversation_id"] = conversationId,
                 }));

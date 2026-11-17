@@ -32,7 +32,7 @@ export interface Message {
   content: string;
   timestamp: string;
   embedding?: number[];
-  metadata: Record<string, unknown>;
+  metadata: Record<string, string>;
   score?: number;
   conversationId?: string;
 }
@@ -51,7 +51,7 @@ export interface Conversation {
   workspaceId?: string;
   /** Hosted service: user the conversation belongs to. */
   userId?: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, string>;
 }
 
 export interface SessionInfo {
@@ -396,7 +396,8 @@ export interface MemoryClientOptions {
 // ---------------------------------------------------------------------------
 
 export interface AddMessageOptions {
-  metadata?: Record<string, unknown>;
+  /** String values only: any other value is refused with `ValidationError`. */
+  metadata?: Record<string, string>;
   /** Alias for the positional `sessionId` (NAMS is conversation-scoped). */
   conversationId?: string;
 }
@@ -500,7 +501,8 @@ export interface GetSimilarTracesOptions {
 
 export interface CreateConversationOptions {
   userId: string;
-  metadata?: Record<string, unknown>;
+  /** String values only: any other value is refused with `ValidationError`. */
+  metadata?: Record<string, string>;
 }
 
 export interface ListConversationsOptions {
@@ -511,7 +513,8 @@ export interface ListConversationsOptions {
 export interface BulkMessageInput {
   role: MessageRole;
   content: string;
-  metadata?: Record<string, unknown>;
+  /** String values only: any other value is refused with `ValidationError`. */
+  metadata?: Record<string, string>;
 }
 
 export interface ListEntitiesOptions {

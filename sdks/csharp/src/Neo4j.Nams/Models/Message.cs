@@ -22,7 +22,8 @@ public class Message
     public double[]? Embedding { get; set; }
 
     [JsonPropertyName("metadata")]
-    public Dictionary<string, object?>? Metadata { get; set; }
+    [JsonConverter(typeof(StringMetadataConverter))]
+    public Dictionary<string, string>? Metadata { get; set; }
 
     [JsonPropertyName("conversation_id")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -62,7 +63,8 @@ public class Conversation
 
     [JsonPropertyName("metadata")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, object?>? Metadata { get; set; }
+    [JsonConverter(typeof(StringMetadataConverter))]
+    public Dictionary<string, string>? Metadata { get; set; }
 }
 
 /// <summary>Summary information about a session.</summary>
@@ -165,5 +167,6 @@ public class BulkMessageInput
 
     [JsonPropertyName("metadata")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, object?>? Metadata { get; set; }
+    [JsonConverter(typeof(StringMetadataConverter))]
+    public Dictionary<string, string>? Metadata { get; set; }
 }

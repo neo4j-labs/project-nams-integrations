@@ -45,6 +45,28 @@ function resolveConversationId(
   return resolved;
 }
 
+function requireStringMetadata(
+  method: string,
+  metadata: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  for (const [key, value] of Object.entries(metadata ?? {})) {
+    if (typeof value !== "string" && value !== undefined) {
+      throw new ValidationError(`${method}: metadata "${key}" must be a string`);
+    }
+  }
+  return metadata;
+}
+
+/** NAMS sends strings only, but the TCK reference bridge adds a search's similarity as a number. */
+function readMetadata(metadata: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(metadata).map(([key, value]) => [
+      key,
+      typeof value === "string" ? value : JSON.stringify(value),
+    ]),
+  );
+}
+
 /** Wire format from the bridge protocol (snake_case). */
 interface WireMessage {
   id: string;
@@ -112,7 +134,7 @@ function toMessage(w: WireMessage): Message {
     content: w.content,
     timestamp: w.timestamp ?? w.created_at ?? "",
     embedding: w.embedding,
-    metadata: w.metadata ?? {},
+    metadata: readMetadata(w.metadata ?? {}),
     conversationId: w.conversation_id,
     ...(typeof w.score === "number" ? { score: w.score } : {}),
   };
@@ -129,7 +151,7 @@ function toConversation(w: WireConversation): Conversation {
     updatedAt: w.updated_at,
     workspaceId: w.workspace_id,
     userId: w.user_id,
-    metadata: w.metadata,
+    ...(w.metadata != null ? { metadata: readMetadata(w.metadata) } : {}),
   };
 }
 
@@ -181,7 +203,7 @@ export class ShortTermMemory {
       session_id: conv,
       role,
       content,
-      metadata: options?.metadata,
+      metadata: requireStringMetadata("addMessage", options?.metadata),
     });
     return toMessage(wire);
   }
@@ -245,7 +267,7 @@ export class ShortTermMemory {
   async createConversation(options: CreateConversationOptions): Promise<Conversation> {
     const wire = await this.transport.request<WireConversation>("create_conversation", {
       user_id: options.userId,
-      metadata: options.metadata,
+      metadata: requireStringMetadata("createConversation", options.metadata),
     });
     return toConversation(wire);
   }
@@ -295,6 +317,7 @@ export class ShortTermMemory {
     if (messages.length > 100) {
       throw new Error("bulkAddMessages accepts a maximum of 100 messages per call.");
     }
+    for (const message of messages) requireStringMetadata("bulkAddMessages", message.metadata);
     const wire = await this.transport.request<WireMessage[]>("bulk_add_messages", {
       conversation_id: conversationId,
       messages,

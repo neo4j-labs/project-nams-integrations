@@ -18,7 +18,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-const METADATA = { source_app: "web", traceId: "t-1", nested: { inner_key: { deepKey: "v" } } };
+const METADATA = { source_app: "web", traceId: "t-1" };
 
 async function withClient<T>(call: (client: MemoryClient) => Promise<T>): Promise<T> {
   const client = new MemoryClient({ endpoint: ENDPOINT, apiKey: "nams_test_key" });

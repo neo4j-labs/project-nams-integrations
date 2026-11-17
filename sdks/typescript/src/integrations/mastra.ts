@@ -46,7 +46,7 @@ export interface MastraThread {
   id: string;
   resourceId: string;
   title?: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, string>;
 }
 
 export interface MastraMemoryMessage {
@@ -67,11 +67,11 @@ export class Neo4jMastraMemory {
   async createThread(input: {
     resourceId: string;
     title?: string;
-    metadata?: Record<string, unknown>;
+    metadata?: Record<string, string>;
   }): Promise<MastraThread> {
     // Only fold the title in when there is one — writing `mastraTitle:
     // undefined` would put an explicit null-ish key on the conversation.
-    const metadata: Record<string, unknown> = { ...input.metadata };
+    const metadata: Record<string, string> = { ...input.metadata };
     if (input.title !== undefined) metadata[TITLE_KEY] = input.title;
 
     try {
@@ -134,7 +134,7 @@ export class Neo4jMastraMemory {
     threadId: string;
     role: "user" | "assistant" | "system";
     content: string;
-    metadata?: Record<string, unknown>;
+    metadata?: Record<string, string>;
   }): Promise<MastraMemoryMessage> {
     const m = await this.client.shortTerm.addMessage(input.threadId, input.role, input.content, {
       metadata: input.metadata,

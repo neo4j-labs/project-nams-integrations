@@ -117,7 +117,7 @@ describeOrSkip("hosted service e2e", () => {
    * `record_step` on it so the hosted reasoning graph can trace this
    * conversation back to the originating test (client + run + sha).
    */
-  async function newConv(opts?: { userId?: string; metadata?: Record<string, unknown> }) {
+  async function newConv(opts?: { userId?: string; metadata?: Record<string, string> }) {
     const baseMeta = metadataFor(currentTestName, { tck_phase: "fixture" });
     const conv = await client.shortTerm.createConversation({
       userId: opts?.userId ?? userId(),
@@ -197,13 +197,13 @@ describeOrSkip("hosted service e2e", () => {
   // =====================================================================
 
   describe("Conversation lifecycle", () => {
-    it("create returns uuid + user_id + workspace_id", async (ctx) => {
-      ctx.skip("B2: the SDK still accepts non-string metadata (seq: 1), which NAMS rejects with 400");
+    it("create returns uuid + user_id + workspace_id + metadata", async () => {
       const uid = userId("create");
-      const conv = await newConv({ userId: uid, metadata: { source: "e2e", seq: 1 } });
+      const conv = await newConv({ userId: uid, metadata: { source: "e2e", seq: "1" } });
       expect(conv.id.length).toBeGreaterThanOrEqual(8);
       expect(conv.userId).toBe(uid);
       expect(conv.workspaceId).toBeTruthy();
+      expect(conv.metadata).toMatchObject({ source: "e2e", seq: "1" });
     });
 
     it("get_metadata round-trips user_id", async () => {
@@ -302,13 +302,12 @@ describeOrSkip("hosted service e2e", () => {
       expect(msg.content).toBe(content);
     });
 
-    it("metadata round-trips without error", async (ctx) => {
-      ctx.skip("B2: the SDK still accepts non-string metadata (count: 42, active: true), which NAMS rejects with 400");
+    it("metadata round-trips", async () => {
       const conv = await newConv();
-      const msg = await client.shortTerm.addMessage(conv.id, "user", "with-meta", {
-        metadata: { source: "tck-e2e", priority: "high", count: 42, active: true },
-      });
-      expect(msg.content).toBe("with-meta");
+      const metadata = { source: "tck-e2e", priority: "high", count: "42", active: "true" };
+      await client.shortTerm.addMessage(conv.id, "user", "with-meta", { metadata });
+      const read = await client.shortTerm.getConversation(conv.id);
+      expect(read.messages[0]!.metadata).toMatchObject(metadata);
     });
   });
 

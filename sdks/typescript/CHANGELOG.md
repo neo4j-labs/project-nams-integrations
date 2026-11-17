@@ -68,11 +68,16 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
-- **`MemoryClient.clearAllData()`** deletes all memory data on a bridge
-  backend, such as the TCK reference bridge, as `clear_all_data` does in the Go,
-  C#, Python and R clients. On the REST transport it sends nothing and deletes
-  nothing, because hosted NAMS has no workspace-wide delete. The TCK
-  conformance server calls it before each scenario. _Code:_ `client.ts`.
+- **`MemoryClient.clearAllData()`** deletes all memory of the whole
+  workspace, for every user: conversations and their messages, reasoning
+  traces, steps and tool calls, entities with their aliases, relationships and
+  feedback, and skills. The ontology, settings, members and API keys stay. On
+  REST it sends `DELETE /v1/memory/all`, again while NAMS answers
+  `incomplete`, until NAMS answers `deleted`. Each round can take up to about
+  a minute, so its request times out after 60 seconds, or after the client's
+  `timeout` when that is longer. On the bridge it sends
+  `clear_all_data`, which the TCK conformance server calls before each
+  scenario. _Code:_ `client.ts`, `transport/rest-routes.ts`.
 - **`TransportError.code`** is the NAMS error code, such as `database_busy`.
   It is read from a body's `code` field, or from `error` when there is no
   `code`. _Code:_ `errors.ts`, `transport/rest.ts`.

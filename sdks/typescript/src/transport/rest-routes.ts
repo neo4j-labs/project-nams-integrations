@@ -44,6 +44,8 @@ export interface RestRoute {
    * array in each page's envelope; the result sees `{ [items]: allItems }`.
    */
   paginate?: { items: string; pageSize: number; defaultTotal: number };
+  /** The shortest timeout of the request, in milliseconds; a longer client timeout wins. */
+  minTimeout?: number;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -250,8 +252,8 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   // Lifecycle ----------------------------------------------------------------
   setup: "noop",
   teardown: "noop",
-  // NAMS has no workspace-wide delete.
-  clear_all_data: "noop",
+  // NAMS starts delete batches for 30 s and answers within its 55 s deadline.
+  clear_all_data: { method: "DELETE", path: "/memory/all", result: { status: "status" }, minTimeout: 60_000 },
 
   // Short-term: the bridge's session id is the conversation id.
   add_message: {

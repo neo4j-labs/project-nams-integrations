@@ -186,6 +186,13 @@ jobs:
       - name: E2E
         run: npx vitest run test/e2e --reporter=verbose
 
+      # Vitest runs test files in parallel, and this test deletes the memory of
+      # the whole workspace.
+      - name: Clear all data e2e
+        env:
+          RUN_WORKSPACE_CLEAR_TESTS: '1'
+        run: npx vitest run test/e2e/clear-all-data.test.ts --reporter=verbose
+
   vercel-ai-provider:
     name: Vercel AI provider
     needs: mint

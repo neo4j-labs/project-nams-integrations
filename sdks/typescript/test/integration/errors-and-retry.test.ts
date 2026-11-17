@@ -365,6 +365,21 @@ describe("REST retry", () => {
 
     expect(conversations).toEqual([]);
   });
+  it("waits up to 60 seconds for clearAllData, longer than the client timeout", async () => {
+    const replies = sequence(() => HttpResponse.json({ status: "deleted", deleted: {} }));
+    server.use(
+      http.delete(`${ENDPOINT}/memory/all`, async () => {
+        await delay(300);
+        return replies.handler();
+      }),
+    );
+    const client = new MemoryClient({ endpoint: ENDPOINT, apiKey: "nams_test_key", timeout: 100, maxRetries: 0 });
+
+    await client.clearAllData();
+    await client.close();
+
+    expect(replies.count()).toBe(1);
+  });
   it("sends once when maxRetries is 0", async () => {
     const replies = sequence(refusal(503, "writes_paused", "0"), () => HttpResponse.json(MESSAGE, { status: 201 }));
     server.use(http.post(`${ENDPOINT}/conversations/${CONVERSATION}/messages`, replies.handler));

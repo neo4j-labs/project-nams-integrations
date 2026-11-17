@@ -57,6 +57,17 @@ while (!deletion.complete()) {
 }
 ```
 
+`clearAllData()` deletes the memory of the whole workspace, for every user:
+Conversations and their messages, reasoning traces, steps and tool calls,
+entities with their aliases, relationships and feedback, and skills. It asks for
+no confirmation. The ontology, settings, members and API keys stay. The key
+needs the `memory:write` and `entities:write` scopes. The service deletes in
+batches, and on REST the client sends `DELETE /memory/all` again until the
+service answers `deleted`. Each round can take up to about a minute. The client
+sets no request timeout of its own, so an HTTP client that you supply needs a
+request timeout of at least 60 seconds for this call, and a wait on its future
+needs room for every round.
+
 `MemoryClient.create()` uses the default configuration, that resolves environment settings: for the hosted REST API, `MEMORY_API_KEY` must contain a nonblank Workspace API key. `MEMORY_ENDPOINT` is optional: when absent or blank, the client uses `https://memory.neo4jlabs.com/v1` and emits a WARN identifying the default URL on each successful build. Explicit builder settings take precedence over environment settings. The default JDK http transport is used.
 
 The client expects a **Workspace API key** bound to the target workspace. It does not yet support an Admin key combined with an explicitly provided workspace ID.
@@ -149,7 +160,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | --- | --- | --- | --- |
 | client | `connect()` | `setup` | `GET /conversations?limit=1` |
 | client | `close()` | none | none |
-| client | `clearAllData()` | `clear_all_data` | none: the service has no workspace-wide delete |
+| client | `clearAllData()` | `clear_all_data` | `DELETE /memory/all`, again until the service answers `deleted` |
 | client | `deleteUserMemory(userId)` | not supported | `DELETE /memory?userId=` |
 | `shortTerm()` | `addMessage(sessionId, message)` | `add_message` | `POST /conversations/{id}/messages` |
 | `shortTerm()` | `getConversation(sessionId[, limit])` | `get_conversation` | `GET /conversations/{id}/messages`, with `?limit=` when given |

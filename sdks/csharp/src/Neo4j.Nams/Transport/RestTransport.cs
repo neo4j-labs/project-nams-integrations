@@ -26,6 +26,7 @@ public class RestTransport : ITransport, IDisposable
     private readonly string? _apiKey;
     private readonly TokenProvider? _tokenProvider;
     private readonly HttpClient _httpClient;
+    private readonly TimeSpan _timeout;
     private readonly int _maxRetries;
     private readonly TimeSpan _maxRetryWait;
 
@@ -43,7 +44,11 @@ public class RestTransport : ITransport, IDisposable
         _maxRetryWait = maxRetryWait ?? DefaultMaxRetryWait;
         _apiKey = apiKey;
         _tokenProvider = tokenProvider;
-        _httpClient = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(30) };
+        _timeout = timeout ?? TimeSpan.FromSeconds(30);
+        if (_timeout <= TimeSpan.Zero && _timeout != Timeout.InfiniteTimeSpan)
+            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "The timeout must be positive or infinite.");
+        // Each request times out on its own token, so that a route can wait longer than the others.
+        _httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         if (headers != null)
         {
             foreach (var kv in headers)
@@ -73,7 +78,7 @@ public class RestTransport : ITransport, IDisposable
         await ApplyHeadersAsync(req, hasBody: false, ct);
         try
         {
-            using var resp = await _httpClient.SendAsync(req, ct);
+            using var resp = await SendAsync(req, _timeout, ct);
             if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
             {
                 var status = (int)resp.StatusCode;
@@ -170,7 +175,7 @@ public class RestTransport : ITransport, IDisposable
         HttpResponseMessage resp;
         try
         {
-            resp = await _httpClient.SendAsync(req, ct);
+            resp = await SendAsync(req, TimeoutFor(route), ct);
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
@@ -199,6 +204,17 @@ public class RestTransport : ITransport, IDisposable
         if (string.IsNullOrEmpty(body2)) return (true, null);
 
         return (true, FromJson(JsonSerializer.Deserialize<JsonElement>(body2)));
+    }
+
+    private TimeSpan TimeoutFor(Route route) =>
+        route.MinTimeout is { } min && _timeout != Timeout.InfiniteTimeSpan && min > _timeout ? min : _timeout;
+
+    /// <summary>Sends <paramref name="req"/>, cancelling it after <paramref name="timeout"/> or on <paramref name="ct"/>.</summary>
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, TimeSpan timeout, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeout);
+        return await _httpClient.SendAsync(req, cts.Token);
     }
 
     private static TransportException RestError(string method, int status, string body, TimeSpan? retryAfter)

@@ -356,3 +356,35 @@ async def test_transport_auto_selection():
 
     await rest_client.close()
     await bridge_client.close()
+
+
+def _memory_all(status: str) -> httpx.Response:
+    return httpx.Response(200, json={"status": status, "deleted": {"conversations": 1}})
+
+
+@pytest.mark.integration
+@respx.mock
+async def test_clear_all_data_deletes_again_while_nams_answers_incomplete(
+    client: MemoryClient,
+):
+    route = respx.delete(f"{ENDPOINT}/memory/all").mock(
+        side_effect=[
+            _memory_all("incomplete"),
+            _memory_all("incomplete"),
+            _memory_all("deleted"),
+        ]
+    )
+
+    assert await client.clear_all_data() is None
+    assert route.call_count == 3
+
+
+@pytest.mark.integration
+@respx.mock
+async def test_clear_all_data_raises_when_nams_refuses(client: MemoryClient):
+    respx.delete(f"{ENDPOINT}/memory/all").mock(
+        return_value=httpx.Response(403, json={"error": "insufficient scope"})
+    )
+
+    with pytest.raises(AuthenticationError):
+        await client.clear_all_data()

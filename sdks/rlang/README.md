@@ -39,6 +39,17 @@ mem$reasoning$record_tool_call(step$id, "lm", list(formula = "y ~ x"))
 mem$reasoning$complete_trace(trace$id, outcome = "Analysis complete", success = TRUE)
 ```
 
+### Deleting all memory
+
+`mem$clear_all_data()` deletes the memory of the whole workspace, for every
+user: conversations and their messages, reasoning traces, steps and tool
+calls, entities with their aliases, relationships and feedback, and skills. It
+asks for no confirmation. The ontology, settings, members and API keys stay.
+The key needs the `memory:write` and `entities:write` scopes. NAMS deletes in
+batches, and the client sends `DELETE /v1/memory/all` again until NAMS answers
+`deleted`. Each round can take up to about a minute, so its request times out
+after 60 seconds, or after the client's `timeout` when that is longer.
+
 ## Errors and retries
 
 A failed REST call raises a condition of class `nams_error`. A 401 is a

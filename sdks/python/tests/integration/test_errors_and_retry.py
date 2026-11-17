@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import threading
+import time
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 import pytest
@@ -380,6 +385,55 @@ async def test_sends_a_get_again_after_it_times_out(client: MemoryClient):
     )
 
     assert await list_conversations(client) == []
+
+
+class _SlowDelete(BaseHTTPRequestHandler):
+    """Answers each DELETE with deleted, 0.3 seconds after it arrives."""
+
+    sent = 0
+
+    def do_DELETE(self) -> None:
+        type(self).sent += 1
+        time.sleep(0.3)
+        body = json.dumps({"status": "deleted", "deleted": {}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
+@pytest.fixture
+def slow_delete_endpoint() -> Iterator[str]:
+    _SlowDelete.sent = 0
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _SlowDelete)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}/v1"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.integration
+async def test_clear_all_data_waits_longer_than_the_client_timeout(
+    slow_delete_endpoint: str,
+):
+    c = MemoryClient(
+        endpoint=slow_delete_endpoint,
+        api_key="nams_test_key",
+        timeout=0.1,
+        max_retries=0,
+    )
+
+    try:
+        await c.clear_all_data()
+    finally:
+        await c.close()
+
+    assert _SlowDelete.sent == 1
 
 
 @pytest.mark.integration

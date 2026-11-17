@@ -133,6 +133,10 @@ class PinnedContractTest {
     }
 
     private static final Map<String, Case> CASES = Map.ofEntries(
+            Map.entry(
+                    "clearAllData",
+                    Case.of(MemoryClient::clearAllData, r -> assertThat(r).isNull())),
+
             // Short-term memory
             Map.entry(
                     "shortTerm().addMessage",

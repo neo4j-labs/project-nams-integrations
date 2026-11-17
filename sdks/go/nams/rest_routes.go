@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The REST route of each bridge method: how its params become the NAMS
@@ -161,6 +162,9 @@ type restRoute struct {
 	// result builds the value the SDK type decodes; nil keeps the NAMS body
 	// as it is.
 	result func(raw any, params map[string]any) any
+	// minTimeout is the shortest timeout of the request; a longer client
+	// timeout wins.
+	minTimeout time.Duration
 }
 
 var (
@@ -324,8 +328,9 @@ func messagesAtOrAboveThreshold(raw any, p map[string]any) any {
 var restRoutes = map[string]*restRoute{
 	"setup":    noopRoute,
 	"teardown": noopRoute,
-	// NAMS has no workspace-wide delete.
-	"clear_all_data": noopRoute,
+	// NAMS starts delete batches for 30 s and answers within its 55 s deadline.
+	"clear_all_data": {method: http.MethodDelete, path: "/memory/all",
+		result: object(fieldMap{"status": "status"}), minTimeout: time.Minute},
 
 	// Short-term: the bridge's session id is the conversation id.
 	"add_message": {method: http.MethodPost, path: "/conversations/{id}/messages",

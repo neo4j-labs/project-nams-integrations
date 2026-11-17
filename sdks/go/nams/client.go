@@ -66,7 +66,26 @@ func (c *Client) Close(ctx context.Context) error {
 	return c.transport.Close(ctx)
 }
 
-// ClearAllData deletes all data. Used for test isolation.
+// ClearAllData deletes all memory of the whole workspace, for every user:
+// conversations and their messages, reasoning traces, steps and tool calls,
+// entities with their aliases, relationships and feedback, and skills. The
+// ontology, settings, members and API keys stay. NAMS requires the
+// memory:write and entities:write scopes.
+//
+// NAMS deletes in batches and answers incomplete when it runs out of time, so
+// ClearAllData sends the call again until NAMS answers deleted. Each round
+// can take up to about a minute, so on REST its request times out after a
+// minute, or after the WithTimeout timeout when that is longer.
 func (c *Client) ClearAllData(ctx context.Context) error {
-	return c.transport.Call(ctx, "clear_all_data", nil, nil)
+	for {
+		var reply struct {
+			Status string `json:"status"`
+		}
+		if err := c.transport.Call(ctx, "clear_all_data", nil, &reply); err != nil {
+			return err
+		}
+		if reply.Status != "incomplete" {
+			return nil
+		}
+	}
 }

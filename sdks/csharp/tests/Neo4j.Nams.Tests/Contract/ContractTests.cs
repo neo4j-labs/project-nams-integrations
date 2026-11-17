@@ -70,6 +70,9 @@ public class ContractTests
 
     private static readonly Dictionary<string, Case> Cases = new()
     {
+        ["ClearAllDataAsync"] = new(
+            async c => { await c.ClearAllDataAsync(); return null; }),
+
         // Short-term memory
         ["ShortTerm.AddMessageAsync"] = new(
             async c => await c.ShortTerm.AddMessageAsync(Conv, MessageRole.User, "Find hotels in Zermatt", SentMetadata()),

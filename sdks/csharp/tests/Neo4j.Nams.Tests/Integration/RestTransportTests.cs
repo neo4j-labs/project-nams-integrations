@@ -228,6 +228,29 @@ public class RestTransportTests
     }
 
     [Fact]
+    public async Task ClearAllData_DeletesAgainWhileNamsAnswersIncomplete()
+    {
+        var statuses = new Queue<string>(["incomplete", "incomplete", "deleted"]);
+        var sent = new List<string>();
+        var handler = new RecordingHandler(req =>
+        {
+            sent.Add($"{req.Method} {req.RequestUri!.AbsolutePath}");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    $"{{\"status\":\"{statuses.Dequeue()}\",\"deleted\":{{\"conversations\":1}}}}",
+                    Encoding.UTF8, "application/json"),
+            };
+        });
+        var http = new HttpClient(handler) { BaseAddress = new Uri(Endpoint) };
+        var client = new MemoryClient(new RestTransportWithHttpClient(Endpoint, ApiKey, http));
+
+        await client.ClearAllDataAsync();
+
+        Assert.Equal(Enumerable.Repeat("DELETE /v1/memory/all", 3), sent);
+    }
+
+    [Fact]
     public async Task TokenProvider_CalledPerRequest()
     {
         var calls = 0;

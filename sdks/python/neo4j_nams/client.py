@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 from typing import Any
 
@@ -654,10 +655,28 @@ class MemoryClient:
         await self._transport.close()
 
     async def clear_all_data(self) -> None:
-        try:
-            await self._transport.request("clear_all_data")
-        except Exception:
-            pass
+        """Delete all memory of the whole workspace, for every user.
+
+        NAMS deletes the conversations and their messages, the reasoning
+        traces, steps and tool calls, the entities with their aliases,
+        relationships and feedback, and the skills. The ontology, settings,
+        members and API keys stay. NAMS requires the ``memory:write`` and
+        ``entities:write`` scopes.
+
+        NAMS deletes in batches and answers ``incomplete`` when it runs out of
+        time, so the call is sent again until NAMS answers ``deleted``. Each
+        round can take up to about a minute, so on REST its request times out
+        after 60 seconds, or after the client's ``timeout`` when that is
+        longer. On the bridge transport a failure is ignored.
+        """
+        if not isinstance(self._transport, RestTransport):
+            with contextlib.suppress(Exception):
+                await self._transport.request("clear_all_data")
+            return
+        while True:
+            reply = await self._transport.request("clear_all_data")
+            if not (isinstance(reply, dict) and reply.get("status") == "incomplete"):
+                return
 
     async def __aenter__(self) -> "MemoryClient":
         await self.connect()

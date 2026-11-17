@@ -1,16 +1,20 @@
 package com.neo4jlabs.nams.http;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.delete;
+import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.noContent;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
 import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
@@ -40,10 +44,26 @@ class ClientLifecycleTest {
     }
 
     @Test
-    void clearAllDataSendsNothingOverRestBecauseTheServiceCannotClearAWorkspace(WireMockRuntimeInfo server) {
+    void clearAllDataOverRestDeletesAgainWhileTheServiceAnswersIncomplete(WireMockRuntimeInfo server) {
+        stubFor(delete(urlEqualTo("/v1/memory/all"))
+                .inScenario("clear")
+                .whenScenarioStateIs(STARTED)
+                .willReturn(okJson("{\"status\":\"incomplete\",\"deleted\":{\"conversations\":1}}"))
+                .willSetStateTo("second"));
+        stubFor(delete(urlEqualTo("/v1/memory/all"))
+                .inScenario("clear")
+                .whenScenarioStateIs("second")
+                .willReturn(okJson("{\"status\":\"incomplete\",\"deleted\":{\"conversations\":1}}"))
+                .willSetStateTo("third"));
+        stubFor(delete(urlEqualTo("/v1/memory/all"))
+                .inScenario("clear")
+                .whenScenarioStateIs("third")
+                .willReturn(okJson("{\"status\":\"deleted\",\"deleted\":{\"conversations\":0}}")));
+
         assertThat(await(rest(server).clearAllData())).isNull();
 
-        assertThat(getAllServeEvents()).isEmpty();
+        verify(3, deleteRequestedFor(urlEqualTo("/v1/memory/all")));
+        assertThat(getAllServeEvents()).hasSize(3);
     }
 
     @ParameterizedTest

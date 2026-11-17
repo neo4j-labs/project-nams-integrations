@@ -102,6 +102,8 @@ class Route:
     body: Body | None = None
     # The parsed result; a route without one returns the NAMS body as it is.
     result: Result | None = None
+    # The shortest timeout of the request, in seconds; a longer client timeout wins.
+    min_timeout: float | None = None
 
 
 NOOP = Route("NOOP", "")
@@ -266,8 +268,10 @@ def _scored_below(message: Any, threshold: float) -> bool:
 ROUTES: dict[str, Route] = {
     "setup": NOOP,
     "teardown": NOOP,
-    # NAMS has no workspace-wide delete.
-    "clear_all_data": NOOP,
+    # NAMS starts delete batches for 30 s and answers within its 55 s deadline.
+    "clear_all_data": Route(
+        "DELETE", "/memory/all", result={"status": "status"}, min_timeout=60.0
+    ),
     # Short-term: the bridge's session id is the conversation id.
     "add_message": Route(
         "POST",

@@ -75,7 +75,7 @@ RestTransport <- R6::R6Class("RestTransport",
       url <- paste0(private$endpoint, path, qs)
       req <- httr2::request(url) |>
         httr2::req_method(route$method) |>
-        httr2::req_timeout(private$timeout)
+        httr2::req_timeout(max(private$timeout, route$min_timeout))
 
       if (!is.null(route$body)) {
         req <- req |>

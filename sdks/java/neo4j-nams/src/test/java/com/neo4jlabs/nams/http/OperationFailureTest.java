@@ -81,6 +81,7 @@ class OperationFailureTest {
                 operation("searchMessages", client -> client.shortTerm().searchMessages("q")),
                 operation("addMessage", client -> client.shortTerm().addMessage(ID, NewMessage.user("hi"))),
                 operation("getConversation", client -> client.shortTerm().getConversation(ID)),
+                operation("clearAllData", MemoryClient::clearAllData),
                 operation("listSessions", client -> client.shortTerm().listSessions()),
                 operation("clearSession", client -> client.shortTerm().clearSession(ID)),
                 operation(
@@ -131,7 +132,6 @@ class OperationFailureTest {
                                 client -> client.longTerm().updateEntity(ID, new EntityUpdate("Acme", null))),
                         operation(
                                 "setEntityFeedback", client -> client.longTerm().setEntityFeedback(ID, 0.5, true)),
-                        operation("clearAllData", MemoryClient::clearAllData),
                         operation("deleteMessage", client -> client.shortTerm().deleteMessage(ID)),
                         operation(
                                 "addPreference",

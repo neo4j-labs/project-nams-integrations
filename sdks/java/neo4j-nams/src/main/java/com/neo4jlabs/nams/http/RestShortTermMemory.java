@@ -3,6 +3,7 @@ package com.neo4jlabs.nams.http;
 import static com.neo4jlabs.nams.http.RestCalls.instant;
 import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
@@ -55,7 +56,7 @@ final class RestShortTermMemory implements ShortTermMemory {
         var calls = new CancelForwarding();
         return calls.of(calls.track(listPage("listConversations", request.limit(), request.userId(), request.cursor()))
                 .thenApply(page -> new ConversationPage(
-                        page.conversations().stream().map(this::conversation).toList(), page.next_cursor())));
+                        page.conversations().stream().map(this::conversation).toList(), page.nextCursor())));
     }
 
     @Override
@@ -277,7 +278,7 @@ final class RestShortTermMemory implements ShortTermMemory {
     /** A page of Conversations as the service sends it; operation logging counts its Conversations. */
     record ConversationsResponse(
             List<ConversationResponse> conversations,
-            String next_cursor) {}
+            @JsonProperty("next_cursor") String nextCursor) {}
 
     private record MessagesResponse(List<Message> messages) {}
 

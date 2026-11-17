@@ -127,18 +127,39 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 	}
 }
 
-func TestClearAllDataDeletesAgainWhileNAMSAnswersIncomplete(t *testing.T) {
+func TestClearAllDataDeletesTheWorkspacesMemory(t *testing.T) {
 	incomplete := reply{status: 200, body: `{"status":"incomplete","deleted":{"conversations":1}}`}
 	deleted := reply{status: 200, body: `{"status":"deleted","deleted":{"conversations":0}}`}
-	c, stub := newRESTClient(t, nil, incomplete, incomplete, deleted)
+	slowlyDeleted := deleted
+	slowlyDeleted.delay = 300 * time.Millisecond
+	cases := map[string]struct {
+		opts    []nams.Option
+		replies []reply
+		sent    int
+	}{
+		"again while NAMS answers incomplete": {
+			replies: []reply{incomplete, incomplete, deleted},
+			sent:    3,
+		},
+		"waiting longer than the client timeout": {
+			opts:    []nams.Option{nams.WithTimeout(100 * time.Millisecond), nams.WithMaxRetries(0)},
+			replies: []reply{slowlyDeleted},
+			sent:    1,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, stub := newRESTClient(t, tc.opts, tc.replies...)
 
-	require.NoError(t, c.ClearAllData(context.Background()))
+			require.NoError(t, c.ClearAllData(context.Background()))
 
-	requests := stub.received()
-	require.Len(t, requests, 3)
-	for _, sent := range requests {
-		assert.Equal(t, http.MethodDelete+" /v1/memory/all", sent.method+" "+sent.path)
-		assert.Empty(t, sent.body)
+			requests := stub.received()
+			require.Len(t, requests, tc.sent)
+			for _, sent := range requests {
+				assert.Equal(t, http.MethodDelete+" /v1/memory/all", sent.method+" "+sent.path)
+				assert.Empty(t, sent.body)
+			}
+		})
 	}
 }
 

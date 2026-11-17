@@ -73,7 +73,9 @@ func (c *Client) Close(ctx context.Context) error {
 // memory:write and entities:write scopes.
 //
 // NAMS deletes in batches and answers incomplete when it runs out of time, so
-// ClearAllData sends the call again until NAMS answers deleted.
+// ClearAllData sends the call again until NAMS answers deleted. Each round
+// can take up to about a minute, so on REST its request times out after a
+// minute, or after the WithTimeout timeout when that is longer.
 func (c *Client) ClearAllData(ctx context.Context) error {
 	for {
 		var reply struct {

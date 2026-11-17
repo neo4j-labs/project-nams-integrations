@@ -25,6 +25,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
+	"github.com/stretchr/testify/require"
 )
 
 var contractDir = filepath.Join("..", "..", "..", "contract")
@@ -56,27 +57,20 @@ type contract struct {
 	templates []contractTemplate
 }
 
-var (
-	pinnedOnce sync.Once
-	pinned     *contract
-	pinnedErr  error
-)
+var pinnedContract = sync.OnceValues(func() (*contract, error) {
+	data, err := os.ReadFile(filepath.Join(contractDir, "nams-openapi.json"))
+	if err != nil {
+		return nil, err
+	}
+	return newContract(data)
+})
 
 // loadContract returns the pinned spec, loaded once per test binary.
 func loadContract(t *testing.T) *contract {
 	t.Helper()
-	pinnedOnce.Do(func() {
-		data, err := os.ReadFile(filepath.Join(contractDir, "nams-openapi.json"))
-		if err != nil {
-			pinnedErr = err
-			return
-		}
-		pinned, pinnedErr = newContract(data)
-	})
-	if pinnedErr != nil {
-		t.Fatalf("load the pinned spec: %v", pinnedErr)
-	}
-	return pinned
+	c, err := pinnedContract()
+	require.NoError(t, err, "load the pinned spec")
+	return c
 }
 
 func newContract(data []byte) (*contract, error) {
@@ -275,7 +269,7 @@ func (c *contract) validateRequest(req capturedRequest) []string {
 		errs = append(errs, route.Method+" "+template+" declares no request body")
 	}
 
-	httpReq, err := c.httpRequest(req)
+	httpReq, err := httpRequest(req)
 	if err != nil {
 		return append(errs, err.Error())
 	}
@@ -300,7 +294,7 @@ func (c *contract) validateRequest(req capturedRequest) []string {
 	return errs
 }
 
-func (c *contract) httpRequest(req capturedRequest) (*http.Request, error) {
+func httpRequest(req capturedRequest) (*http.Request, error) {
 	u := url.URL{Scheme: "https", Host: "memory.neo4jlabs.com", Path: req.Path}
 	q := url.Values{}
 	for k, v := range req.Query {
@@ -366,7 +360,7 @@ func (c *contract) validateResponse(operation string, status int, body []byte) [
 func flatten(err error) []string {
 	var multi openapi3.MultiError
 	if errors.As(err, &multi) {
-		var out []string
+		out := make([]string, 0, len(multi))
 		for _, e := range multi {
 			out = append(out, flatten(e)...)
 		}
@@ -384,9 +378,7 @@ func fixtureName(operation string) string {
 func loadFixture(t *testing.T, operation string) contractFixture {
 	t.Helper()
 	f, err := readFixture(operation)
-	if err != nil {
-		t.Fatalf("fixture for %s: %v", operation, err)
-	}
+	require.NoErrorf(t, err, "fixture for %s", operation)
 	return f
 }
 
@@ -406,13 +398,9 @@ func readFixture(operation string) (contractFixture, error) {
 func contractCoverage(t *testing.T, language string) map[string]string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(contractDir, "coverage.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	var manifest map[string]map[string]string
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(data, &manifest))
 	byMethod := map[string][]string{}
 	for operation, entry := range manifest {
 		if m, ok := entry[language]; ok && m != "pending" {

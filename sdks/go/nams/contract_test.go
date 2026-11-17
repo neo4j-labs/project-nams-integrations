@@ -487,8 +487,8 @@ func (g *gapT) record(msg string) {
 	g.failed = append(g.failed, msg)
 }
 
-func (g *gapT) Helper() {}
-func (g *gapT) Fail()   { g.record("failed") }
+func (*gapT) Helper() {}
+func (g *gapT) Fail() { g.record("failed") }
 func (g *gapT) Failed() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()

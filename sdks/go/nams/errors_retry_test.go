@@ -152,7 +152,7 @@ func TestAFailureNamesItsKindStatusAndText(t *testing.T) {
 
 			require.EqualError(t, err, tc.message)
 			for _, kind := range tc.kinds {
-				assert.ErrorIs(t, err, kind)
+				require.ErrorIs(t, err, kind)
 			}
 			if tc.auth {
 				var ae *nams.AuthenticationError

@@ -312,10 +312,7 @@ func (r *ReasoningMemory) GetTraceByConversation(ctx context.Context, conversati
 }
 
 // GetEntityProvenance returns the reasoning chain that influenced an entity.
-//
-// The hosted REST API returns the chain under the `provenance` key while
-// the bridge protocol uses `steps`. Decode into a permissive intermediate
-// struct and accept either.
+// It reads the chain from steps, or from provenance when steps is empty.
 func (r *ReasoningMemory) GetEntityProvenance(ctx context.Context, entityID string) (*EntityProvenance, error) {
 	var raw struct {
 		EntityID   string      `json:"entity_id"`

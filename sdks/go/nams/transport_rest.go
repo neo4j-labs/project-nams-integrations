@@ -2,6 +2,7 @@ package nams
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -129,7 +130,7 @@ func (t *restTransport) Connect(ctx context.Context) error {
 	return nil
 }
 
-func (t *restTransport) Close(_ context.Context) error { return nil }
+func (*restTransport) Close(context.Context) error { return nil }
 
 func (t *restTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
 	if t.invalidErr != nil {
@@ -319,8 +320,8 @@ func readErrorBody(body []byte) errorBody {
 		return errorBody{}
 	}
 	return errorBody{
-		code: firstNonEmpty(fields.Code, fields.Error),
-		said: firstNonEmpty(fields.Message, fields.Error),
+		code: cmp.Or(fields.Code, fields.Error),
+		said: cmp.Or(fields.Message, fields.Error),
 		max:  fields.Max,
 	}
 }
@@ -336,15 +337,6 @@ func failedMessage(method string, status int, code, said string) string {
 		message += ": " + said
 	}
 	return message
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // wholeNumber returns v as an int when it is a JSON number, else 0.

@@ -1,6 +1,7 @@
 package nams
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 )
@@ -111,12 +112,10 @@ func listOf(key string, fields fieldMap) func(any, map[string]any) any {
 }
 
 // merge returns a fieldMap with the entries of all maps.
-func merge(maps ...fieldMap) fieldMap {
+func merge(fieldMaps ...fieldMap) fieldMap {
 	out := fieldMap{}
-	for _, m := range maps {
-		for k, v := range m {
-			out[k] = v
-		}
+	for _, fm := range fieldMaps {
+		maps.Copy(out, fm)
 	}
 	return out
 }

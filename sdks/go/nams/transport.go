@@ -2,6 +2,8 @@ package nams
 
 import (
 	"context"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -31,6 +33,7 @@ type TokenProvider func(ctx context.Context) (string, error)
 // REST when the endpoint contains a /v1 path component.
 type TransportMode string
 
+// The transport modes.
 const (
 	TransportAuto   TransportMode = "auto"
 	TransportBridge TransportMode = "bridge"
@@ -58,21 +61,9 @@ func newTransport(cfg config) Transport {
 	}
 }
 
+// versionSegment is a path segment that names an API version, such as v1.
+var versionSegment = regexp.MustCompile(`^v[0-9]+$`)
+
 func isRestEndpoint(endpoint string) bool {
-	for _, segment := range strings.Split(endpoint, "/") {
-		if len(segment) >= 2 && segment[0] == 'v' {
-			rest := segment[1:]
-			allDigits := true
-			for _, r := range rest {
-				if r < '0' || r > '9' {
-					allDigits = false
-					break
-				}
-			}
-			if allDigits && len(rest) > 0 {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(strings.Split(endpoint, "/"), versionSegment.MatchString)
 }

@@ -151,8 +151,9 @@ func TestATokenProviderIsAskedForEachRequest(t *testing.T) {
 	}
 
 	assert.Equal(t, 2, calls)
-	var sent []string
-	for _, r := range stub.received() {
+	received := stub.received()
+	sent := make([]string, 0, len(received))
+	for _, r := range received {
 		sent = append(sent, r.header.Get("Authorization"))
 	}
 	assert.Equal(t, []string{"Bearer token-1", "Bearer token-2"}, sent)
@@ -255,7 +256,7 @@ func TestTimestampsAreTimes(t *testing.T) {
 
 func TestAnInvalidRESTEndpointFailsEachCall(t *testing.T) {
 	const notAURL = "https://example.com:port/v1"
-	_, parseErr := url.Parse(notAURL)
+	_, parseErr := url.Parse(notAURL) //nolint:staticcheck // SA1007: the case needs a URL that does not parse
 	require.Error(t, parseErr)
 	cases := map[string]struct {
 		endpoint string

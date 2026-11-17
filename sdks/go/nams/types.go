@@ -21,6 +21,8 @@ type FlexTime struct {
 	time.Time
 }
 
+// UnmarshalJSON reads RFC 3339, or an ISO 8601 time without a zone, as UTC.
+// null and "" leave ft unchanged.
 func (ft *FlexTime) UnmarshalJSON(data []byte) error {
 	s := strings.Trim(string(data), `"`)
 	if s == "null" || s == "" {
@@ -47,6 +49,7 @@ func (ft *FlexTime) UnmarshalJSON(data []byte) error {
 // MessageRole represents the role of a message sender.
 type MessageRole string
 
+// The roles of a message sender.
 const (
 	RoleUser      MessageRole = "user"
 	RoleAssistant MessageRole = "assistant"
@@ -56,6 +59,7 @@ const (
 // ToolCallStatus represents the status of a tool invocation.
 type ToolCallStatus string
 
+// The statuses of a tool call.
 const (
 	StatusPending   ToolCallStatus = "pending"
 	StatusSuccess   ToolCallStatus = "success"
@@ -166,13 +170,14 @@ type EntityMention struct {
 	Timestamp      FlexTime `json:"timestamp"`
 }
 
-// EntityGraphNode / EntityGraphEdge / EntityGraph represent the full graph view.
+// EntityGraphNode is an entity in an EntityGraph.
 type EntityGraphNode struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Type string `json:"type"`
 }
 
+// EntityGraphEdge is a relationship between two nodes of an EntityGraph.
 type EntityGraphEdge struct {
 	ID     string `json:"id"`
 	Source string `json:"source"`
@@ -180,6 +185,7 @@ type EntityGraphEdge struct {
 	Type   string `json:"type"`
 }
 
+// EntityGraph is the full graph view: its entities and their relationships.
 type EntityGraph struct {
 	Nodes []EntityGraphNode `json:"nodes"`
 	Edges []EntityGraphEdge `json:"edges"`

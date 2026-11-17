@@ -39,6 +39,12 @@
   may have acted on it.
 * `MemoryClient$new()` and `RestTransport$new()` take `max_retries` (default
   2; 0 turns retry off) and `max_retry_wait`.
+* `long_term$add_entity()` reports a merge. When NAMS merges the name onto an
+  existing entity, it returns that entity, read with `get_entity()`, with a
+  `resolution` element (`outcome` `"merged"`, `merged_into`, `confidence`);
+  when that entity is gone, the name and type sent under its id. It returned
+  an entity with only an id before. The entity has no `resolution` after any
+  other answer, or on the bridge transport.
 
 ## Minor improvements
 
@@ -48,3 +54,8 @@
   neither. A 401 or 403 from a call reads the same way instead of
   `Authentication failed: <status>`; `connect()` and the bridge transport keep
   their messages.
+
+## Bug fixes
+
+* REST `long_term$add_entity()` sends only the fields that NAMS declares. It
+  sent the type a second time, as `entityType`.

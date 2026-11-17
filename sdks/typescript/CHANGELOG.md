@@ -96,6 +96,15 @@ appear in minor versions with a callout in this file.
   way instead of `Authentication failed: <status> <statusText>`; `connect()`
   and the bridge transport keep their messages. _Code:_ `transport/rest.ts`.
 
+### Fixed
+
+- **REST: `recordToolCall` sends only the fields that NAMS declares.** It
+  also sent `arguments` and `result`, which NAMS does not read, and sent
+  `output` only when `result` was a string. It now sends `input` and
+  `output` alone, with a `result` that is not a string as its JSON text. The
+  bridge transport also sends that `output`. _Code:_ `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
+
 ## 0.6.0 — 2026-10-22
 
 Each entry below names the problem it fixes and the code that changed; the

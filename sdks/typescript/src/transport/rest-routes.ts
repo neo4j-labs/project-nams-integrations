@@ -333,13 +333,10 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   record_tool_call: {
     method: "POST",
     path: "/reasoning/tool-calls",
-    // NAMS declares no `arguments` or `result`.
     body: {
       step_id: "stepId",
       tool_name: "toolName",
-      arguments: "arguments",
       input: "input",
-      result: "result",
       output: "output",
       status: "status",
       duration_ms: "durationMs",

@@ -1,0 +1,41 @@
+# R SDK
+
+The rules for every SDK are in the root [`AGENTS.md`](../../AGENTS.md).
+
+R package `neo4j.nams`. Classes are R6, and HTTP is httr2.
+
+CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
+`rlang` in E2E.
+
+## Public API
+
+- **`MemoryClient` holds the namespaces** (`short_term`, `long_term`,
+  `reasoning`, `query`, `auth`), reached with `$`. Methods are snake_case.
+- **Optional arguments are named, with a `NULL` default.** An absent value is
+  `NULL`.
+- **A read keeps the order in which NAMS sent the fields.**
+- **A failure is a condition of class `nams_error`**, matched by class. A 401
+  is a `nams_authentication_error`, and a 403 a `nams_forbidden_error`, which
+  is also a `nams_authentication_error`; both carry `status` and `body`. Any
+  other status is a `nams_transport_error`, with `status`, `body`, `code`,
+  `retry_after` (seconds) and, for `invalid_limit`, `max`. A 400, 409, 422,
+  424, 429 or 503 has its own class first, as `nams_bad_request_error` (and
+  `nams_invalid_limit_error`) does.
+- **R has no `NotSupported` class.** The REST transport's unsupported route
+  stops with a plain error. A REST-only method on the bridge transport stops
+  with a condition class of its own.
+- **The client options are `max_retries` and `max_retry_wait` (seconds).** An
+  interrupt stops a request and the wait before a retry.
+- **`NAMESPACE` is kept by hand, and roxygen is not run.** Export a new public
+  name there, and give it the `@export` tag that the others have.
+
+## Tests
+
+- **`rlang-tests` runs a test file only when its name is in the job's
+  filter.** Add each new test file there, or it never runs in CI.
+- **The E2E job runs only the `e2e-hosted` tests**, and `rlang-conformance`
+  the integration test, which needs a bridge server.
+- **The tests source the package code without installing it**, so they do
+  not catch a missing export.
+
+The changelog is the package's NEWS file, under the development version.

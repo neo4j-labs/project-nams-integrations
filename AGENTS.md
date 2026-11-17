@@ -1,8 +1,8 @@
 # AGENTS.md - project-nams-integrations
 
-Instructions for AI agents when working in this repository. A template with
-constraints of its own keeps them in its `AGENTS.md`; read it before you change
-the template.
+Instructions for AI agents when working in this repository. A template or an
+SDK with constraints of its own keeps them in its `AGENTS.md`; read it before
+you change that template or SDK.
 
 ## Source Comments
 
@@ -33,3 +33,145 @@ the template.
   passwords are ephemeral variables, and `for_each` runs over secret names,
   never values. The credential encryption key is written once: a new value
   makes every stored workspace-database password unreadable.
+
+## SDKs
+
+Each of the six SDKs has a REST transport for NAMS and a bridge transport for
+the TCK, `neo4j-labs/agent-memory-tck`, which you do not change. A client uses
+the REST transport when its endpoint has a version path segment such as `v1`,
+and the bridge transport otherwise. The terms are those of
+[`CONTEXT.md`](CONTEXT.md), and the sync design is
+[ADR-0001](docs/adr/0001-sync-the-sdks-with-nams-through-a-pinned-spec.md).
+
+- **Read the SDK's `AGENTS.md` before you change that SDK:**
+  [TypeScript](sdks/typescript/AGENTS.md), [Python](sdks/python/AGENTS.md),
+  [Go](sdks/go/AGENTS.md), [C#](sdks/csharp/AGENTS.md),
+  [R](sdks/rlang/AGENTS.md), [Java](sdks/java/AGENTS.md).
+- **A PR that changes a rule updates the `AGENTS.md` that records it.** The
+  density of these files is not a model for source comments.
+- **The SDK's CI jobs are the source of truth for its commands.** Each SDK's
+  `AGENTS.md` names them; run what they run.
+
+### Contract
+
+- **The pinned spec, `contract/nams-openapi.json`, is the wire contract.** The
+  bot PR updates it, with the production host as its server, and the record of
+  its NAMS source; do not edit either by hand.
+- **The coverage manifest, `contract/coverage.json`, has one entry per
+  operation of the pinned spec**, keyed `METHOD /path` as the spec writes the
+  path: `excluded` with a reason, or for each language `pending` or the method
+  that sends the operation, as a caller writes it. The Contract check enforces
+  this and the manifest's canonical form, and lists the `pending` operations
+  without failing.
+- **The bot PR adds each new operation as `pending`**, and removes a removed
+  operation that no SDK maps. A PR that changes what an SDK sends updates the
+  coverage manifest.
+- **Each operation that an SDK maps has one fixture**: a success response,
+  named after the operation, shared by the six SDKs and valid against the
+  pinned spec.
+
+### Every SDK change
+
+- **One PR changes all six SDKs**, with one commit per SDK.
+- **Red first.** For a change on the wire, the first failing test is the
+  method's contract test case, with the operation's fixture. Watch it fail,
+  then change the code. If you have written implementation before a failing
+  test exists, stop and start again from a test.
+- **Each SDK has one contract test case per method that the coverage manifest
+  maps for its language**, and a test that fails when the two differ. A case
+  calls the method, checks the mapped result and, when the body carries user
+  data, what was sent.
+- **A known gap is an expected failure that names the plan item that fixes
+  it.** A marked test that passes fails the build, so the PR that fixes the gap
+  removes the marker.
+- **Each REST route maps its fields explicitly**: path, query, body and result,
+  each named as the pinned spec spells it. NAMS mixes camelCase and snake_case,
+  and no SDK converts case on the REST transport. A result reads only the
+  fields that the pinned spec declares.
+- **User data passes unchanged** in both directions: `metadata`, `properties`,
+  Cypher `params`, `rows` and `stats`, and tool-call `arguments`, `result`,
+  `input` and `output`. A route copies these values and never maps the keys
+  inside them.
+- **An operation has one namespace and method name in every SDK**, each in
+  that SDK's casing; an operation that an SDK maps already keeps its names.
+  A route table is keyed by the bridge method name in snake_case: the TCK
+  bridge protocol's name when the protocol has one.
+- **A REST-only operation fails with the SDK's `NotSupported` error on the
+  bridge transport, before any request.** An operation is REST-only when the
+  TCK bridge protocol, at the pinned TCK commit, has no bridge method for it.
+  Java's bridge not-supported check is the model. A PR applies this rule to
+  the methods that it maps.
+- **Do not reformat code that a change does not touch.**
+
+### Errors and retry
+
+The six REST transports fail and retry alike, and a new error kind goes into
+all six SDKs. Each SDK's `AGENTS.md` names its error types, and spells the
+client options.
+
+- **A REST failure has the SDK's error kind for its status:** 400, 400
+  `invalid_limit` (with the service's `max`), 401, 403 (a kind of 401), 409,
+  422, 424, 429 and 503. Another status keeps the error type it has. Each
+  carries the status and the body. The base REST error
+  type, and each under it, also carries the NAMS code (the body's `code`, else
+  its `error`) and the retry delay (`Retry-After` in seconds; an HTTP date
+  counts as absent).
+- **The message reads `<method> failed: HTTP <status>: <code>: <text>`**,
+  without the code and text when the body has neither. Connecting and the
+  bridge transport keep their own messages.
+- **The REST transport retries at most `maxRetries` times** (default 2; 0
+  turns it off), and only:
+  - a refusal that carries `Retry-After`, for any HTTP method: 409
+    `database_busy`, 429 `rate_limited`, 503 `writes_paused` or
+    `user_partition_not_ready`, checked as code and header together. It waits
+    the delay; a delay above `maxRetryWait` (default 120 seconds) fails the
+    call at once;
+  - an unknown outcome (a timeout or a lost connection) on GET, PUT or DELETE,
+    after 0.5 seconds and then 1 second. A POST is never sent again after one.
+- **Cancelling a call stops the wait and any further attempt.** The bridge
+  transport never retries.
+
+### Conformance and e2e
+
+- **The TCK Tests workflow runs the TCK Bronze suite against each SDK's
+  conformance server**, with the TCK at a pinned commit that the TCK Pin
+  workflow moves in a PR. To run a conformance server, do what its SDK's
+  conformance job does.
+- **E2E tests run against the NAMS dev environment.** They read
+  `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, skip when either is missing, and
+  never fall back to production. The E2E workflow runs an SDK's tests on a PR
+  that changes the SDK or the contract, on a push to `main`, and each night.
+- **Each e2e test job has its own workspace, and a workspace key that the mint
+  job creates for the run and the revoke job revokes.** A test job never holds
+  the admin key: only mint and revoke get it, and they run nothing but the
+  checkout and the e2e workspace script. Wire a new test job as the others
+  are; the script tests check it.
+
+### Release
+
+- **The six SDKs have one version.** A version PR sets it in every SDK with
+  the release version script, before the `vX.Y.Z` tag; a feature PR does not
+  change it. The Release workflow checks it, publishes all six, and stops when
+  the coverage manifest maps an operation that production does not serve.
+- **Every user-visible change has an entry in the changelog of each SDK it
+  changes**, under the unreleased heading.
+
+### Definition of done for a new operation
+
+A PR that maps an operation includes:
+
+- the operation's fixture, unless it exists;
+- its coverage manifest entry, with the method for each language;
+
+and in each of the six SDKs:
+
+- the method's contract test case, seen failing first;
+- a route that maps its fields explicitly by the pinned spec's names;
+- the public method, in the namespace and with the name that every SDK uses,
+  with its public types exported;
+- its bridge behaviour: it sends the bridge method when the TCK bridge
+  protocol has one, and fails with `NotSupported` otherwise;
+- the method in the README's method list, where the README has one;
+- a changelog entry.
+
+The SDK CI jobs and the Contract check pass on it.

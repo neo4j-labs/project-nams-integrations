@@ -495,7 +495,7 @@ describe("RestTransport — message search and metadata", () => {
   });
 
   it("sends and reads message metadata keys as written", async () => {
-    const metadata = { namsKind: "tool-call", source_app: "web", nested: { innerKey: 1 } };
+    const metadata = { namsKind: "tool-call", source_app: "web" };
     let observedBody: { metadata?: unknown } = {};
     server.use(
       http.post(`${ENDPOINT}/conversations/c1/messages`, async ({ request }) => {

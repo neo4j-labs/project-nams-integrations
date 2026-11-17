@@ -37,7 +37,7 @@ import (
 
 const tckClientName = "go"
 
-var runInfo = sync.OnceValue(func() map[string]any {
+var runInfo = sync.OnceValue(func() nams.Metadata {
 	sha := os.Getenv("GITHUB_SHA")
 	if sha == "" {
 		sha = "local"
@@ -50,7 +50,7 @@ var runInfo = sync.OnceValue(func() map[string]any {
 		// The tag only describes the run, so it may be empty.
 		host, _ = os.Hostname()
 	}
-	return map[string]any{
+	return nams.Metadata{
 		"tck_client":      tckClientName,
 		"tck_run_id":      defaultEnv("GITHUB_RUN_ID", "local"),
 		"tck_run_attempt": defaultEnv("GITHUB_RUN_ATTEMPT", "1"),
@@ -63,7 +63,7 @@ var runInfo = sync.OnceValue(func() map[string]any {
 })
 
 // tckRunInfo returns a copy of the run's provenance, for the caller to add to.
-func tckRunInfo() map[string]any {
+func tckRunInfo() nams.Metadata {
 	return maps.Clone(runInfo())
 }
 
@@ -75,7 +75,7 @@ func defaultEnv(name, fallback string) string {
 }
 
 // tckMetadataFor returns the per-test metadata bundle.
-func tckMetadataFor(testName string, extra map[string]any) map[string]any {
+func tckMetadataFor(testName string, extra nams.Metadata) nams.Metadata {
 	out := tckRunInfo()
 	out["tck_test"] = testName
 	for k, v := range extra {
@@ -99,7 +99,7 @@ func tckProvenanceReasoning(testName, phase string) string {
 		info["tck_client"], info["tck_run_id"], info["tck_sha"], info["tck_branch"])
 }
 
-func tckProvenanceResult(t *testing.T, testName string, extra map[string]any) string {
+func tckProvenanceResult(t *testing.T, testName string, extra nams.Metadata) string {
 	t.Helper()
 	buf, err := json.Marshal(tckMetadataFor(testName, extra))
 	require.NoError(t, err)
@@ -116,7 +116,7 @@ func tckRecordProvenanceStep(t *testing.T, c *nams.Client, conversationID, testN
 		ConversationID: conversationID,
 		Reasoning:      tckProvenanceReasoning(testName, phase),
 		ActionTaken:    action,
-		Result:         tckProvenanceResult(t, testName, map[string]any{"conversation_id": conversationID}),
+		Result:         tckProvenanceResult(t, testName, nams.Metadata{"conversation_id": conversationID}),
 	})
 	if err != nil {
 		t.Logf("record the provenance step of %s: %v", conversationID, err)

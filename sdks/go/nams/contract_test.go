@@ -33,8 +33,9 @@ var (
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
 	cT1                       = "2026-08-26T09:15:30Z"
-	sentMetadata              = map[string]any{"trip_id": "t-1"}
-	returnedMetadata          = map[string]any{"sourceApp": "docs"}
+	sentMetadata              = Metadata{"trip_id": "t-1"}
+	sentMetadataBody          = map[string]any{"trip_id": "t-1"}
+	returnedMetadata          = Metadata{"sourceApp": "docs"}
 )
 
 type contractCase struct {
@@ -81,7 +82,7 @@ var contractCases = map[string]contractCase{
 			return c.ShortTerm.AddMessage(ctx, cConv, RoleUser, "Find hotels in Zermatt", WithMetadata(sentMetadata))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, sentMetadata, body["metadata"])
+			require.Equal(t, sentMetadataBody, body["metadata"])
 		},
 		maps: func(t testing.TB, r any) {
 			m := as[*Message](t, r)
@@ -117,7 +118,7 @@ var contractCases = map[string]contractCase{
 			return c.ShortTerm.CreateConversation(ctx, CreateConversationParams{UserID: "alice", Metadata: sentMetadata})
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, sentMetadata, body["metadata"])
+			require.Equal(t, sentMetadataBody, body["metadata"])
 		},
 		maps: func(t testing.TB, r any) {
 			conv := as[*Conversation](t, r)
@@ -173,7 +174,7 @@ var contractCases = map[string]contractCase{
 		},
 		sent: func(t testing.TB, body map[string]any) {
 			sent := first[any](t, body["messages"])
-			require.Equal(t, sentMetadata, as[map[string]any](t, sent)["metadata"])
+			require.Equal(t, sentMetadataBody, as[map[string]any](t, sent)["metadata"])
 		},
 		maps: func(t testing.TB, r any) {
 			messages := as[[]Message](t, r)

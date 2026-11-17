@@ -113,7 +113,7 @@ func e2eNewConv(t *testing.T, c *nams.Client, suffix string) *nams.Conversation 
 	t.Helper()
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   e2eUserID(suffix),
-		Metadata: tckMetadataFor(t.Name(), map[string]any{"tck_phase": "fixture"}),
+		Metadata: tckMetadataFor(t.Name(), nams.Metadata{"tck_phase": "fixture"}),
 	})
 	require.NoError(t, err)
 	tckRecordProvenanceStep(t, c, conv.ID, t.Name(), "setup", "create_conversation")
@@ -229,7 +229,7 @@ func TestE2ECreateReturnsIDsAndUserID(t *testing.T) {
 	uid := e2eUserID("create")
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{
 		UserID:   uid,
-		Metadata: map[string]any{"source": "e2e", "seq": "1"},
+		Metadata: nams.Metadata{"source": "e2e", "seq": "1"},
 	})
 	require.NoError(t, err)
 	e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
@@ -374,15 +374,18 @@ func TestE2EMessageContentIsPreserved(t *testing.T) {
 	}
 }
 
-func TestE2EMetadataRoundTripsWithoutError(t *testing.T) {
+func TestE2EMetadataRoundTrips(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
-	meta := map[string]any{"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
+	meta := nams.Metadata{"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
 
-	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "with-meta", nams.WithMetadata(meta))
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "with-meta", nams.WithMetadata(meta))
+	require.NoError(t, err)
+	read, err := c.ShortTerm.GetConversation(context.Background(), conv.ID)
 
 	require.NoError(t, err)
-	assert.Equal(t, "with-meta", msg.Content)
+	require.NotEmpty(t, read.Messages)
+	assert.Equal(t, meta, read.Messages[0].Metadata)
 }
 
 // ===========================================================================

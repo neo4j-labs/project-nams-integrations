@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from .types import (
@@ -44,6 +45,13 @@ def _g(d: dict[str, Any], *keys: str, default: Any = None) -> Any:
     return default
 
 
+def _metadata(d: dict[str, Any]) -> dict[str, str]:
+    """NAMS sends strings only, but the TCK reference bridge adds a search's similarity as a number."""
+    return {
+        k: v if isinstance(v, str) else json.dumps(v, separators=(",", ":")) for k, v in d.items()
+    }
+
+
 def parse_message(d: dict[str, Any] | None) -> Message | None:
     if d is None:
         return None
@@ -53,7 +61,7 @@ def parse_message(d: dict[str, Any] | None) -> Message | None:
         content=d.get("content", ""),
         timestamp=_g(d, "timestamp", "created_at", default=""),
         embedding=d.get("embedding"),
-        metadata=d.get("metadata") or {},
+        metadata=_metadata(d.get("metadata") or {}),
         conversation_id=d.get("conversation_id"),
     )
 
@@ -70,7 +78,7 @@ def parse_conversation(d: dict[str, Any] | None) -> Conversation | None:
         updated_at=d.get("updated_at"),
         workspace_id=d.get("workspace_id"),
         user_id=d.get("user_id"),
-        metadata=d.get("metadata"),
+        metadata=None if d.get("metadata") is None else _metadata(d["metadata"]),
     )
 
 

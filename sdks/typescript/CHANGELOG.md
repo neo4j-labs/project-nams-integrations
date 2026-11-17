@@ -35,6 +35,16 @@ appear in minor versions with a callout in this file.
 - **`AccessTokenPair.expiresIn` is optional.** NAMS sends no lifetime with a
   refreshed token, so `refreshAccessToken` leaves it `undefined` on REST. The
   bridge transport still fills it.
+- **Conversation and message metadata holds strings only**, as NAMS stores
+  it; NAMS answered 400 to any other value. `AddMessageOptions.metadata`,
+  `CreateConversationOptions.metadata`, `BulkMessageInput.metadata`,
+  `Message.metadata` and `Conversation.metadata` are `Record<string, string>`.
+  A value that is not a string is refused with `ValidationError` before any
+  request, on both transports; an `undefined` value is left out. A value that
+  is not a string read back, which only the TCK reference bridge sends, is its
+  JSON text (`0.87` as `"0.87"`). The Mastra adapter's `MastraThread.metadata`
+  and the metadata of `createThread` and `saveMessage` are
+  `Record<string, string>` too.
 - **`addEntity` reports a merge in `entity.resolution`, not in
   `metadata.nams_resolution`.** When NAMS merges the name onto an existing
   entity, the entity that `addEntity` returns has `resolution` (an

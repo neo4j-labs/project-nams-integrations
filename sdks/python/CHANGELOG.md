@@ -19,6 +19,14 @@ follows [Semantic Versioning](https://semver.org).
 - **`AccessTokenPair.expires_in` is `int | None`.** NAMS sends no lifetime
   with a refreshed token, so `refresh_access_token` returns `None` for it on
   REST, where it returned `0`. The bridge transport still fills it.
+- **Conversation and message metadata holds strings only**, as NAMS stores
+  it; NAMS answered 400 to any other value. The `metadata` of `add_message`,
+  `create_conversation`, `BulkMessageInput`, `Message` and `Conversation` is
+  `dict[str, str]`. A value that is not a string raises `ValidationError`,
+  now exported from the package, before any request, on both transports, as
+  does one in a message dict passed to `bulk_add_messages`. A value that is
+  not a string read back, which only the TCK reference bridge sends, is its
+  JSON text (`0.87` as `"0.87"`).
 
 ### Added
 
@@ -75,5 +83,9 @@ follows [Semantic Versioning](https://semver.org).
   from `access_token`, where NAMS sends `token`. A refresh token that NAMS
   refuses, such as one from an MCP OAuth grant, raises
   `AuthenticationError`.
+- **The LangGraph `MemoryCheckpointSaver` writes checkpoints on REST.** It
+  sent `checkpoint: True` in the message metadata, so NAMS refused every
+  `aput` with 400. It now sends `checkpoint: "true"`, and each LangGraph
+  metadata value that is not a string as its JSON text (`step: 3` as `"3"`).
 - **REST `add_entity` sends only the fields that NAMS declares.** It sent the
   type a second time, as `entityType`.

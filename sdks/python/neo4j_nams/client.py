@@ -42,12 +42,19 @@ from .types import Observation as Observation
 _REST_ENDPOINT_RE = re.compile(r"/v\d+(?:/|$)")
 
 
+def _string_metadata(method: str, metadata: dict[str, str] | None) -> dict[str, str] | None:
+    for key, value in (metadata or {}).items():
+        if not isinstance(value, str):
+            raise ValidationError(f'{method}: metadata "{key}" must be a string')
+    return metadata
+
+
 class _ShortTerm:
     def __init__(self, transport: Transport):
         self._t = transport
 
     async def add_message(
-        self, session_id: str, role: str, content: str, *, metadata: dict[str, Any] | None = None
+        self, session_id: str, role: str, content: str, *, metadata: dict[str, str] | None = None
     ) -> Message:
         d = await self._t.request(
             "add_message",
@@ -55,7 +62,7 @@ class _ShortTerm:
                 "session_id": session_id,
                 "role": role,
                 "content": content,
-                "metadata": metadata,
+                "metadata": _string_metadata("add_message", metadata),
             },
         )
         return P.parse_message(d)  # type: ignore[return-value]
@@ -103,13 +110,13 @@ class _ShortTerm:
     # ---- Volume 5 / hosted-native -----------------------------------------
 
     async def create_conversation(
-        self, *, user_id: str, metadata: dict[str, Any] | None = None
+        self, *, user_id: str, metadata: dict[str, str] | None = None
     ) -> Conversation:
         d = await self._t.request(
             "create_conversation",
             {
                 "user_id": user_id,
-                "metadata": metadata,
+                "metadata": _string_metadata("create_conversation", metadata),
             },
         )
         return P.parse_conversation(d)  # type: ignore[return-value]
@@ -146,6 +153,8 @@ class _ShortTerm:
             )
             for m in messages
         ]
+        for m in payload:
+            _string_metadata("bulk_add_messages", m.get("metadata"))
         d = await self._t.request(
             "bulk_add_messages",
             {

@@ -62,7 +62,7 @@ export type {
 } from "./types.js";
 
 // Types — query / auth
-export type { CypherResult, ApiKey, AccessTokenPair } from "./types.js";
+export type { CypherResult, ApiKey, ApiKeyCategory, AccessTokenPair } from "./types.js";
 
 // Options
 export type {

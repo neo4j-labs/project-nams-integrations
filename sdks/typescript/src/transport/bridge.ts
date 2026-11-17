@@ -6,7 +6,7 @@
  * fetch-capable runtime (Node 22+, Bun, Deno, Workers, Edge).
  */
 
-import { AuthenticationError, ConnectionError, TransportError } from "../errors.js";
+import { AuthenticationError, ConnectionError, NotSupportedError, TransportError } from "../errors.js";
 import {
   defaultUserAgent,
   extractRequestId,
@@ -28,6 +28,15 @@ function nowMs(): number {
   }
   return Date.now();
 }
+
+/** Methods of the hosted REST API that the TCK bridge protocol has no method for. */
+const REST_ONLY = new Set([
+  "list_api_keys",
+  "create_api_key",
+  "revoke_api_key",
+  "rotate_api_key",
+  "reveal_api_key",
+]);
 
 export interface BridgeTransportOptions {
   /** Base URL of the bridge endpoint (no trailing /v1). */
@@ -123,6 +132,9 @@ export class BridgeTransport implements Transport {
   async close(): Promise<void> {}
 
   async request<T>(method: string, params: Record<string, unknown>): Promise<T> {
+    if (REST_ONLY.has(method)) {
+      throw new NotSupportedError(`Method '${method}' is not supported by BridgeTransport: it is REST-only.`);
+    }
     const url = `${this.endpoint}/${method}`;
 
     const body: Record<string, unknown> = {};

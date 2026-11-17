@@ -300,14 +300,22 @@ export interface CypherResult {
 // Auth / API Keys (hosted service)
 // ---------------------------------------------------------------------------
 
+/** A workspace key is bound to one workspace; an admin key is account-wide. */
+export type ApiKeyCategory = "workspace" | "admin";
+
 export interface ApiKey {
   id: string;
   label: string;
+  /** Present on a key that `createApiKey` returns. */
+  category?: ApiKeyCategory;
+  /** Empty for a legacy key, which NAMS treats as holding every scope. */
   scopes: string[];
-  workspaceId: string;
-  createdAt: string;
+  /** The workspace a workspace key is bound to; absent or empty for an admin key. */
+  workspaceId?: string;
+  createdAt?: string;
   expiresAt?: string;
-  /** Plaintext key — only present at creation time. */
+  revokedAt?: string;
+  /** Plaintext key: present only when the key is created, rotated or revealed. */
   key?: string;
 }
 
@@ -529,6 +537,12 @@ export interface RecordStepInput {
 
 export interface CreateApiKeyInput {
   label: string;
-  scopes: string[];
-  workspaceId: string;
+  category: ApiKeyCategory;
+  /** Required for a workspace key; NAMS refuses it for an admin key. */
+  workspaceId?: string;
+  /**
+   * Lets a workspace key provision its workspace's managed database. NAMS
+   * refuses it for an admin key, which can already.
+   */
+  allowProvision?: boolean;
 }

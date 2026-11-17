@@ -217,12 +217,23 @@ const TOOL_CALL: FieldMap = {
 const API_KEY: FieldMap = {
   id: "id",
   label: "label",
+  category: "category",
   scopes: "scopes",
   workspace_id: "workspaceId",
   created_at: "createdAt",
   expires_at: "expiresAt",
+  revoked_at: "revokedAt",
   key: "key",
 };
+
+/** NAMS sends a key's scopes as one comma-separated string. */
+function apiKey(raw: unknown): Record<string, unknown> {
+  const key = read(raw, API_KEY);
+  if (typeof key["scopes"] === "string") {
+    key["scopes"] = key["scopes"].split(",").map((s) => s.trim()).filter((s) => s !== "");
+  }
+  return key;
+}
 
 const MESSAGE_INPUT: FieldMap = { role: "role", content: "content", metadata: "metadata" };
 
@@ -524,14 +535,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   list_api_keys: {
     method: "GET",
     path: "/auth/api-keys",
-    query: { workspace_id: "workspace_id" },
-    result: listOf("keys", API_KEY),
+    result: (raw) => (isRecord(raw) && Array.isArray(raw["keys"]) ? raw["keys"].map(apiKey) : []),
   },
   create_api_key: {
     method: "POST",
     path: "/auth/api-keys",
-    body: { label: "label", scopes: "scopes", workspace_id: "workspaceId" },
-    result: API_KEY,
+    body: { label: "label", category: "category", workspace_id: "workspaceId", allow_provision: "allowProvision" },
+    result: apiKey,
   },
   revoke_api_key: {
     method: "DELETE",
@@ -542,14 +552,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "GET",
     path: "/auth/api-keys/{id}/reveal",
     pathParams: { key_id: "id" },
-    query: { workspace_id: "workspace_id" },
-    result: API_KEY,
+    result: apiKey,
   },
   rotate_api_key: {
     method: "POST",
     path: "/auth/api-keys/{id}/rotate",
     pathParams: { key_id: "id" },
-    result: API_KEY,
+    result: apiKey,
   },
   refresh_access_token: {
     method: "POST",

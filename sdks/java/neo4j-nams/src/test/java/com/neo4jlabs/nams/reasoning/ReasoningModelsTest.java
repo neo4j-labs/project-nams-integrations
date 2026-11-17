@@ -1,18 +1,15 @@
 package com.neo4jlabs.nams.reasoning;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.Test;
 
 class ReasoningModelsTest {
-    private static final UUID ID =
-            UUID.fromString("15c63f73-f00f-45de-b62e-851ea483a552");
-    private static final UUID STEP_ID =
-            UUID.fromString("673139d8-dd48-48eb-a5a9-cc84e6e938e3");
+    private static final UUID ID = UUID.fromString("15c63f73-f00f-45de-b62e-851ea483a552");
+    private static final UUID STEP_ID = UUID.fromString("673139d8-dd48-48eb-a5a9-cc84e6e938e3");
 
     @Test
     void supportsReasoningStepsWithAndWithoutResult() {
@@ -43,12 +40,16 @@ class ReasoningModelsTest {
 
     @Test
     void toolCallsCompareByUuid() {
-        var first = new ToolCall(
-                ID, STEP_ID, "first", "{}", (String) null,
-                ToolCallStatus.SUCCESS, null, null);
+        var first = new ToolCall(ID, STEP_ID, "first", "{}", (String) null, ToolCallStatus.SUCCESS, null, null);
         var second = new ToolCall(
-                ID, STEP_ID, "renamed", "{\"changed\":true}", "failed",
-                ToolCallStatus.ERROR, Duration.ofMillis(1), Instant.EPOCH);
+                ID,
+                STEP_ID,
+                "renamed",
+                "{\"changed\":true}",
+                "failed",
+                ToolCallStatus.ERROR,
+                Duration.ofMillis(1),
+                Instant.EPOCH);
 
         assertThat(ToolCall.class.isRecord()).isTrue();
         assertThat(first.output()).isNull();

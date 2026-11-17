@@ -16,7 +16,9 @@ import java.util.Map;
 public record CypherResult(List<String> columns, List<Map<String, Object>> rows, Map<String, Object> stats) {
     public CypherResult {
         columns = columns == null ? List.of() : List.copyOf(columns);
-        rows = rows == null ? List.of() : rows.stream().map(CypherResult::immutable).toList();
+        rows = rows == null
+                ? List.of()
+                : rows.stream().map(CypherResult::immutable).toList();
         stats = stats == null ? Map.of() : immutable(stats);
     }
 

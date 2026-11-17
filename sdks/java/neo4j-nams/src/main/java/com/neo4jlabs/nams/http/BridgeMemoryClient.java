@@ -9,7 +9,6 @@ import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
-
 import java.net.URI;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -32,20 +31,25 @@ public final class BridgeMemoryClient implements MemoryClient {
     private final QueryConsole query;
     private final AuthClient auth;
 
-    BridgeMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec,
-            ClientLogging logging) {
+    BridgeMemoryClient(
+            URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
         this.bridge = new BridgeCalls(endpoint, apiKey, transport, jsonCodec, logging);
         this.shortTerm = new BridgeShortTermMemory(this, bridge);
-        this.longTerm = new BridgeLongTermMemory(this, bridge);
+        this.longTerm = new BridgeLongTermMemory(bridge);
         this.reasoning = new BridgeReasoningMemory(this, bridge);
         this.query = new BridgeQueryConsole(bridge);
         this.auth = new BridgeAuthClient(bridge);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
 
+    /** Creates a bridge client from the configuration. Performs no I/O: the endpoint is only logged. */
     public static MemoryClient create(MemoryClientConfiguration configuration) {
-        return new BridgeMemoryClient(configuration.baseUrl(), configuration.apiKey(),
-                configuration.httpTransport(), JsonCodecs.select(), new ClientLogging());
+        return new BridgeMemoryClient(
+                configuration.baseUrl(),
+                configuration.apiKey(),
+                configuration.httpTransport(),
+                JsonCodecs.select(),
+                new ClientLogging());
     }
 
     @Override

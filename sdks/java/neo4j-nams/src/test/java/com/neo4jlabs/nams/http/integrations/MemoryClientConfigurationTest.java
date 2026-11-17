@@ -1,21 +1,20 @@
 package com.neo4jlabs.nams.http.integrations;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.neo4jlabs.nams.MemoryClientConfiguration;
 import io.github.netmikey.logunit.api.LogCapturer;
+import java.net.URI;
+import java.net.http.HttpClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.neo4jlabs.nams.MemoryClientConfiguration;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 import org.junitpioneer.jupiter.SetEnvironmentVariable;
 import org.slf4j.event.Level;
-
-import java.net.URI;
-import java.net.http.HttpClient;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @ClearEnvironmentVariable(key = "MEMORY_API_KEY")
 @ClearEnvironmentVariable(key = "MEMORY_ENDPOINT")
@@ -29,66 +28,101 @@ class MemoryClientConfigurationTest {
         var executor = HttpClientUnderTest.TEST_EXECUTOR;
         var webClient = org.springframework.web.reactive.function.client.WebClient.create();
         var transport = com.neo4jlabs.nams.http.internal.HttpTransports.select(HttpClient.newHttpClient());
-        var builder = MemoryClientConfiguration.builder().baseUrl("https://memory.test/v1").apiKey("key");
-        assertThat(builder.jdkHttpClient(HttpClient.newHttpClient()).restClient(restClient, executor)
-                .build().httpTransport().name()).isEqualTo("spring-rest-client");
-        assertThat(builder.restClient(restClient, executor).jdkHttpClient(HttpClient.newHttpClient())
-                .build().httpTransport().name()).isEqualTo("jdk-http");
-        assertThat(builder.restClient(restClient, executor).webClient(webClient)
-                .build().httpTransport().name()).isEqualTo("spring-web-client");
-        assertThat(builder.webClient(webClient).httpTransport(transport)
-                .build().httpTransport()).isSameAs(transport);
-        assertThat(builder.httpTransport(transport).jdkHttpClient(HttpClient.newHttpClient())
-                .build().httpTransport().name()).isEqualTo("jdk-http");
+        var builder = MemoryClientConfiguration.builder()
+                .baseUrl("https://memory.test/v1")
+                .apiKey("key");
+        assertThat(builder.jdkHttpClient(HttpClient.newHttpClient())
+                        .restClient(restClient, executor)
+                        .build()
+                        .httpTransport()
+                        .name())
+                .isEqualTo("spring-rest-client");
+        assertThat(builder.restClient(restClient, executor)
+                        .jdkHttpClient(HttpClient.newHttpClient())
+                        .build()
+                        .httpTransport()
+                        .name())
+                .isEqualTo("jdk-http");
+        assertThat(builder.restClient(restClient, executor)
+                        .webClient(webClient)
+                        .build()
+                        .httpTransport()
+                        .name())
+                .isEqualTo("spring-web-client");
+        assertThat(builder.webClient(webClient).httpTransport(transport).build().httpTransport())
+                .isSameAs(transport);
+        assertThat(builder.httpTransport(transport)
+                        .jdkHttpClient(HttpClient.newHttpClient())
+                        .build()
+                        .httpTransport()
+                        .name())
+                .isEqualTo("jdk-http");
     }
 
     @Test
     void rejectsNullWebClient() {
         assertThatThrownBy(() -> MemoryClientConfiguration.builder().webClient(null))
-                .isInstanceOf(NullPointerException.class).hasMessage("webClient");
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("webClient");
     }
 
     @Test
     void rejectsNullHttpTransport() {
         assertThatThrownBy(() -> MemoryClientConfiguration.builder().httpTransport(null))
-                .isInstanceOf(NullPointerException.class).hasMessage("httpTransport");
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("httpTransport");
     }
 
     @Test
     void rejectsNullRestClientArguments() {
+        assertThatThrownBy(
+                        () -> MemoryClientConfiguration.builder().restClient(null, HttpClientUnderTest.TEST_EXECUTOR))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("restClient");
         assertThatThrownBy(() -> MemoryClientConfiguration.builder()
-                .restClient(null, HttpClientUnderTest.TEST_EXECUTOR))
-                .isInstanceOf(NullPointerException.class).hasMessage("restClient");
-        assertThatThrownBy(() -> MemoryClientConfiguration.builder()
-                .restClient(org.springframework.web.client.RestClient.create(), null))
-                .isInstanceOf(NullPointerException.class).hasMessage("executor");
+                        .restClient(org.springframework.web.client.RestClient.create(), null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("executor");
     }
 
     @Test
     void rejectsNullJdkHttpClient() {
         assertThatThrownBy(() -> MemoryClientConfiguration.builder().jdkHttpClient(null))
-                .isInstanceOf(NullPointerException.class).hasMessage("httpClient");
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("httpClient");
     }
 
     @Test
     void configurationWithoutHttpClientDefaultsToJdkTransport() {
-        assertThat(MemoryClientConfiguration.builder().baseUrl("https://memory.test/v1")
-                .apiKey("key").build().httpTransport().name()).isEqualTo("jdk-http");
+        assertThat(MemoryClientConfiguration.builder()
+                        .baseUrl("https://memory.test/v1")
+                        .apiKey("key")
+                        .build()
+                        .httpTransport()
+                        .name())
+                .isEqualTo("jdk-http");
     }
 
     @Test
     void jdkHttpClientSelectsJdkTransport() {
-        assertThat(MemoryClientConfiguration.builder().baseUrl("https://memory.test/v1")
-                .apiKey("key").jdkHttpClient(HttpClient.newHttpClient())
-                .build().httpTransport().name()).isEqualTo("jdk-http");
+        assertThat(MemoryClientConfiguration.builder()
+                        .baseUrl("https://memory.test/v1")
+                        .apiKey("key")
+                        .jdkHttpClient(HttpClient.newHttpClient())
+                        .build()
+                        .httpTransport()
+                        .name())
+                .isEqualTo("jdk-http");
     }
 
     @Test
     void rejectsNullOverridesInSetters() {
         assertThatThrownBy(() -> MemoryClientConfiguration.builder().apiKey(null))
-                .isInstanceOf(NullPointerException.class).hasMessage("apiKey");
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("apiKey");
         assertThatThrownBy(() -> MemoryClientConfiguration.builder().baseUrl(null))
-                .isInstanceOf(NullPointerException.class).hasMessage("baseUrl");
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("baseUrl");
     }
 
     @Test
@@ -108,7 +142,9 @@ class MemoryClientConfigurationTest {
     @EmptySource
     @ValueSource(strings = {" ", "\t"})
     void rejectsBlankKeyWhenBuilding(String apiKey) {
-        var builder = MemoryClientConfiguration.builder().baseUrl("https://memory.test/v1").apiKey(apiKey);
+        var builder = MemoryClientConfiguration.builder()
+                .baseUrl("https://memory.test/v1")
+                .apiKey(apiKey);
         assertThatThrownBy(builder::build)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("apiKey must not be blank");
@@ -116,11 +152,20 @@ class MemoryClientConfigurationTest {
 
     @ParameterizedTest
     @EmptySource
-    @ValueSource(strings = {" ", "not a URL", "/v1", "ftp://memory.test/v1", "https:///v1",
-            "https://user:password@memory.test/v1", "https://memory.test/v1?key=secret",
-            "https://memory.test/v1#fragment"})
+    @ValueSource(
+            strings = {
+                " ",
+                "not a URL",
+                "/v1",
+                "ftp://memory.test/v1",
+                "https:///v1",
+                "https://user:password@memory.test/v1",
+                "https://memory.test/v1?key=secret",
+                "https://memory.test/v1#fragment"
+            })
     void rejectsInvalidBaseUrlWhenBuilding(String baseUrl) {
-        var builder = MemoryClientConfiguration.builder().apiKey("workspace-key").baseUrl(baseUrl);
+        var builder =
+                MemoryClientConfiguration.builder().apiKey("workspace-key").baseUrl(baseUrl);
         assertThatThrownBy(builder::build)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("baseUrl must be an absolute HTTP(S) URL without user info, query, or fragment");
@@ -179,10 +224,10 @@ class MemoryClientConfigurationTest {
 
     @Test
     void builtConfigurationDoesNotChangeWhenBuilderIsReused() {
-        var builder = MemoryClientConfiguration.builder()
-                .apiKey("first-key").baseUrl("https://first.test/v1");
+        var builder = MemoryClientConfiguration.builder().apiKey("first-key").baseUrl("https://first.test/v1");
         var first = builder.build();
-        var second = builder.apiKey("second-key").baseUrl("https://second.test/v1").build();
+        var second =
+                builder.apiKey("second-key").baseUrl("https://second.test/v1").build();
 
         assertThat(first.apiKey()).isEqualTo("first-key");
         assertThat(first.baseUrl()).isEqualTo(URI.create("https://first.test/v1"));
@@ -198,7 +243,8 @@ class MemoryClientConfigurationTest {
         assertThat(logs.getEvents()).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
             assertThat(event.getMessage())
-                    .contains("MEMORY_ENDPOINT is absent or blank; using default base URL",
+                    .contains(
+                            "MEMORY_ENDPOINT is absent or blank; using default base URL",
                             "https://memory.neo4jlabs.com/v1")
                     .doesNotContain("environment-key");
         });

@@ -13,7 +13,7 @@ import java.util.UUID;
 public record Fact(UUID id, String subject, String predicate, String object) {
     @Override
     public boolean equals(Object other) {
-        return this == other || other instanceof Fact that && java.util.Objects.equals(id, that.id);
+        return this == other || (other instanceof Fact that && java.util.Objects.equals(id, that.id));
     }
 
     @Override

@@ -1,7 +1,6 @@
 package com.neo4jlabs.nams.exception;
 
-record ResponseDiagnostics(
-        String operation,
-        int statusCode,
-        String contentType,
-        String responseBodyExcerpt) {}
+import java.io.Serializable;
+
+record ResponseDiagnostics(String operation, int statusCode, String contentType, String responseBodyExcerpt)
+        implements Serializable {}

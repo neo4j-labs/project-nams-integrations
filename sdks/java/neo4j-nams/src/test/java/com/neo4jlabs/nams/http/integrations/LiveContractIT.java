@@ -1,14 +1,14 @@
 package com.neo4jlabs.nams.http.integrations;
 
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.e2e.E2EEnvironment;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.opentest4j.TestAbortedException;
-
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Reruns every {@link MemoryClientContractTest} operation against the contract the configured

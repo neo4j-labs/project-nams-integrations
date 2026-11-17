@@ -1,46 +1,48 @@
 package com.neo4jlabs.nams.http;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.conversation.Conversation;
-import com.neo4jlabs.nams.conversation.CreateConversation;
-import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.NewMessage;
-import com.neo4jlabs.nams.entity.Entity;
-import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
-import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
-
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
-import java.util.stream.Stream;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @WireMockTest
 @ClearEnvironmentVariable(key = "MEMORY_API_KEY")
@@ -57,10 +59,12 @@ class BridgeTransportTest {
                  "embedding":null,"metadata":{"source":"bridge"}}
                 """.formatted(MESSAGE))));
 
-        var message = await(bridge(server).shortTerm().addMessage(CONVERSATION,
-                new NewMessage(MessageRole.USER, "hello", Map.of("source", "test"))));
+        var message = await(bridge(server)
+                .shortTerm()
+                .addMessage(CONVERSATION, new NewMessage(MessageRole.USER, "hello", Map.of("source", "test"))));
 
-        assertThat(message).usingRecursiveComparison()
+        assertThat(message)
+                .usingRecursiveComparison()
                 .isEqualTo(new Message(MESSAGE, MessageRole.USER, "hello", Map.of("source", "bridge")));
         verify(postRequestedFor(urlEqualTo("/add_message"))
                 .withHeader("Content-Type", equalTo("application/json"))
@@ -71,7 +75,8 @@ class BridgeTransportTest {
 
     @Test
     void theConversationHandleReadsTheBridgeConversationNewestFirst(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/get_conversation")).willReturn(okJson("""
+        stubFor(post(urlEqualTo("/get_conversation"))
+                .willReturn(okJson("""
                 {"id":"%s","session_id":"%s","title":null,"created_at":"2026-11-09T10:00:00Z",
                  "updated_at":null,"messages":[
                    {"id":"%s","role":"user","content":"first","timestamp":"2026-11-09T10:00:00Z","metadata":{}},
@@ -108,11 +113,27 @@ class BridgeTransportTest {
                  "status":"failure","duration_ms":150,"error":null}
                 """.formatted(call))));
 
-        var recorded = await(bridge(server).reasoning().recordToolCall(step, NewToolCall.builder("weather", "{\"city\":\"Paris\"}")
-                .output("{\"temp\":21}").status(ToolCallStatus.FAILURE).duration(Duration.ofMillis(150)).build()));
+        var recorded = await(bridge(server)
+                .reasoning()
+                .recordToolCall(
+                        step,
+                        NewToolCall.builder("weather", "{\"city\":\"Paris\"}")
+                                .output("{\"temp\":21}")
+                                .status(ToolCallStatus.FAILURE)
+                                .duration(Duration.ofMillis(150))
+                                .build()));
 
-        assertThat(recorded).usingRecursiveComparison().isEqualTo(new ToolCall(call, step, "weather",
-                "{\"city\":\"Paris\"}", "{\"temp\":21}", ToolCallStatus.FAILURE, Duration.ofMillis(150), null));
+        assertThat(recorded)
+                .usingRecursiveComparison()
+                .isEqualTo(new ToolCall(
+                        call,
+                        step,
+                        "weather",
+                        "{\"city\":\"Paris\"}",
+                        "{\"temp\":21}",
+                        ToolCallStatus.FAILURE,
+                        Duration.ofMillis(150),
+                        null));
         verify(postRequestedFor(urlEqualTo("/record_tool_call")).withRequestBody(equalToJson("""
                 {"step_id":"%s","tool_name":"weather","arguments":{"city":"Paris"},"result":{"temp":21},
                  "status":"failure","duration_ms":150}
@@ -122,9 +143,13 @@ class BridgeTransportTest {
     @ParameterizedTest
     @ValueSource(strings = {"not json", "[\"a\"]", "42"})
     void recordToolCallNeedsAJsonObjectInputForTheBridgeArguments(String input, WireMockRuntimeInfo server) {
-        var future = bridge(server).reasoning().recordToolCall(UUID.randomUUID(), NewToolCall.builder("weather", input).build());
+        var future = bridge(server)
+                .reasoning()
+                .recordToolCall(
+                        UUID.randomUUID(), NewToolCall.builder("weather", input).build());
 
-        assertThatThrownBy(() -> await(future)).isExactlyInstanceOf(MemoryClientException.class)
+        assertThatThrownBy(() -> await(future))
+                .isExactlyInstanceOf(MemoryClientException.class)
                 .hasMessage("recordToolCall could not encode request JSON");
         assertThat(getAllServeEvents()).isEmpty();
     }
@@ -132,8 +157,11 @@ class BridgeTransportTest {
     @ParameterizedTest
     @ValueSource(ints = {401, 501})
     void bridgeErrorsKeepTheirStatusAndMessage(int status, WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/add_message")).willReturn(aResponse().withStatus(status)
-                .withHeader("Content-Type", "application/json").withBody("{\"error\":\"KeyError: 'role'\"}")));
+        stubFor(post(urlEqualTo("/add_message"))
+                .willReturn(aResponse()
+                        .withStatus(status)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":\"KeyError: 'role'\"}")));
 
         var future = bridge(server).shortTerm().addMessage(CONVERSATION, NewMessage.user("hello"));
 
@@ -164,8 +192,8 @@ class BridgeTransportTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("hostedOnlyOperations")
-    void hostedOnlyOperationsFailWithoutARequest(String operation, Function<MemoryClient, CompletableFuture<?>> call,
-            WireMockRuntimeInfo server) {
+    void hostedOnlyOperationsFailWithoutARequest(
+            String operation, Function<MemoryClient, CompletableFuture<?>> call, WireMockRuntimeInfo server) {
         var future = call.apply(bridge(server));
 
         assertThatThrownBy(() -> await(future)).isInstanceOfSatisfying(NotSupportedException.class, failure -> {
@@ -176,22 +204,24 @@ class BridgeTransportTest {
     }
 
     static Stream<Arguments> hostedOnlyOperations() {
-        var step = UUID.randomUUID();
-        return Stream.of(
-                operation("deleteUserMemory", client -> client.deleteUserMemory("alice")));
+        return Stream.of(operation("deleteUserMemory", client -> client.deleteUserMemory("alice")));
     }
 
     @Test
     void hostedOnlyOperationsKeepTheirDocumentedArgumentChecks(WireMockRuntimeInfo server) {
         var client = bridge(server);
 
-        assertThatThrownBy(() -> client.shortTerm().bulkAddMessages(CONVERSATION, null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> client.shortTerm().bulkAddMessages(CONVERSATION, Arrays.asList(NewMessage.user("hi"), null)))
+        assertThatThrownBy(() -> client.shortTerm().bulkAddMessages(CONVERSATION, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() ->
+                        client.shortTerm().bulkAddMessages(CONVERSATION, Arrays.asList(NewMessage.user("hi"), null)))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> client.deleteUserMemory(null))
-                .isInstanceOf(NullPointerException.class).hasMessage("userId");
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("userId");
         assertThatThrownBy(() -> client.deleteUserMemory(" "))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("userId must not be blank");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
         assertThat(getAllServeEvents()).isEmpty();
     }
 
@@ -201,6 +231,7 @@ class BridgeTransportTest {
 
     private static MemoryClient bridge(WireMockRuntimeInfo server) {
         return MemoryClient.create(MemoryClientConfiguration.builder()
-                .baseUrl(server.getHttpBaseUrl()).build());
+                .baseUrl(server.getHttpBaseUrl())
+                .build());
     }
 }

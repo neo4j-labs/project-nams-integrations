@@ -1,14 +1,25 @@
 package com.neo4jlabs.nams.conversation;
 
 import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ConversationTrace;
-
+import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * A handle on one remote Conversation, bound to the client that produced it.
+ *
+ * <p>It carries the identity and the response details supplied when it was built, and
+ * delegates each operation to that client. Two handles are equal when their ids are equal.
+ */
 public final class Conversation {
     private final MemoryClient client;
     private final UUID id;
@@ -34,9 +45,16 @@ public final class Conversation {
      * to a client. Construction performs no remote operation and does not
      * verify that the remote identity exists.
      */
-    public Conversation(MemoryClient client, UUID id, String userId,
-            Map<String, String> metadata, Instant createdAt, Instant updatedAt,
-            String title, String firstMessageSnippet, Long messageCount) {
+    public Conversation(
+            MemoryClient client,
+            UUID id,
+            String userId,
+            Map<String, String> metadata,
+            Instant createdAt,
+            Instant updatedAt,
+            String title,
+            String firstMessageSnippet,
+            Long messageCount) {
         this.client = client;
         this.id = id;
         this.userId = normalizeUserId(userId);
@@ -48,10 +66,15 @@ public final class Conversation {
         this.messageCount = messageCount;
     }
 
+    /** The stable identity of this Conversation. */
     public UUID id() {
         return id;
     }
 
+    /**
+     * The user this Conversation is associated with; empty when none was supplied or the
+     * supplied value is blank. A supplied value is trimmed.
+     */
     public Optional<String> userId() {
         return Optional.ofNullable(userId);
     }
@@ -95,6 +118,8 @@ public final class Conversation {
     }
 
     /**
+     * Adds a message to this conversation.
+     *
      * @see ShortTermMemory#addMessage(UUID, NewMessage)
      */
     public CompletableFuture<Message> addMessage(NewMessage message) {
@@ -102,6 +127,8 @@ public final class Conversation {
     }
 
     /**
+     * Adds several messages to this conversation at once.
+     *
      * @see ShortTermMemory#bulkAddMessages(UUID, List)
      */
     public CompletableFuture<List<Message>> addMessages(List<NewMessage> messages) {
@@ -134,6 +161,8 @@ public final class Conversation {
     }
 
     /**
+     * Returns the context of this conversation.
+     *
      * @see ShortTermMemory#getContext(UUID)
      */
     public CompletableFuture<ConversationContext> context() {
@@ -141,6 +170,8 @@ public final class Conversation {
     }
 
     /**
+     * Records an Agent Step in this conversation.
+     *
      * @see com.neo4jlabs.nams.reasoning.ReasoningMemory#recordStep(UUID, NewAgentStep)
      */
     public CompletableFuture<AgentStep> recordStep(NewAgentStep step) {
@@ -148,6 +179,8 @@ public final class Conversation {
     }
 
     /**
+     * Returns the Conversation Trace of this conversation.
+     *
      * @see com.neo4jlabs.nams.reasoning.ReasoningMemory#getTraceByConversation(UUID)
      */
     public CompletableFuture<ConversationTrace> trace() {
@@ -155,6 +188,8 @@ public final class Conversation {
     }
 
     /**
+     * Deletes this conversation.
+     *
      * @see ShortTermMemory#deleteConversation(UUID)
      */
     public CompletableFuture<Void> delete() {
@@ -163,9 +198,7 @@ public final class Conversation {
 
     @Override
     public boolean equals(Object other) {
-        return this == other
-                || other instanceof Conversation that
-                        && Objects.equals(id, that.id);
+        return this == other || (other instanceof Conversation that && Objects.equals(id, that.id));
     }
 
     @Override

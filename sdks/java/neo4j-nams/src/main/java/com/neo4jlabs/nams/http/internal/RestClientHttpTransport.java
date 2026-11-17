@@ -3,14 +3,13 @@ package com.neo4jlabs.nams.http.internal;
 import com.neo4jlabs.nams.http.HttpCall;
 import com.neo4jlabs.nams.http.HttpResult;
 import com.neo4jlabs.nams.http.HttpTransport;
-import org.springframework.http.HttpMethod;
-import org.springframework.web.client.RestClient;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.client.RestClient;
 
 /**
  * Sends blocking exchanges through an application-owned Spring client. The
@@ -33,21 +32,25 @@ final class RestClientHttpTransport implements HttpTransport {
 
     @Override
     public CompletableFuture<HttpResult> send(HttpCall call) {
-        return CompletableFuture.supplyAsync(() -> {
-            var uriSpec = restClient.method(HttpMethod.valueOf(call.method()));
-            var request = call.uriVariables().values().stream().anyMatch(String.class::isInstance)
-                    ? uriSpec.uri(call.uriTemplate(), builder -> call.uri())
-                    : uriSpec.uri(call.uriTemplate(), call.uriVariables());
-            request.headers(headers -> call.headers().forEach(headers::set));
-            if (!(call.body() instanceof HttpCall.NoBody)) {
-                request.body(call.body().body());
-            }
-            return request.exchange((sentRequest, response) -> {
-                var headers = new LinkedHashMap<String, List<String>>();
-                response.getHeaders().forEach(headers::put);
-                return new HttpResult(response.getStatusCode().value(), headers,
-                        response.getBody().readAllBytes());
-            });
-        }, executor);
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    var uriSpec = restClient.method(HttpMethod.valueOf(call.method()));
+                    var request = call.uriVariables().values().stream().anyMatch(String.class::isInstance)
+                            ? uriSpec.uri(call.uriTemplate(), builder -> call.uri())
+                            : uriSpec.uri(call.uriTemplate(), call.uriVariables());
+                    request.headers(headers -> call.headers().forEach(headers::set));
+                    if (!(call.body() instanceof HttpCall.NoBody)) {
+                        request.body(call.body().body());
+                    }
+                    return request.exchange((sentRequest, response) -> {
+                        var headers = new LinkedHashMap<String, List<String>>();
+                        response.getHeaders().forEach(headers::put);
+                        return new HttpResult(
+                                response.getStatusCode().value(),
+                                headers,
+                                response.getBody().readAllBytes());
+                    });
+                },
+                executor);
     }
 }

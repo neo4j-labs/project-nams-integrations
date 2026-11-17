@@ -1,7 +1,6 @@
 package com.neo4jlabs.nams.entity;
 
 import com.neo4jlabs.nams.MemoryClient;
-
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -156,8 +155,8 @@ public interface LongTermMemory {
      * @return a future containing the relationship
      * @throws NullPointerException synchronously when properties is null
      */
-    CompletableFuture<Relationship> addRelationship(UUID sourceId, UUID targetId, String relationshipType,
-            Map<String, ?> properties);
+    CompletableFuture<Relationship> addRelationship(
+            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties);
 
     /**
      * Reads the Entities one hop from an Entity, of any relationship type.

@@ -1,6 +1,8 @@
 package nams
 
 import (
+	"bytes"
+	"encoding/json"
 	"maps"
 	"net/http"
 	"slices"
@@ -17,7 +19,8 @@ import (
 // fieldMap pairs an SDK name with a NAMS name. A request sends each SDK param
 // under its NAMS name, and a result reads each NAMS field into its SDK name,
 // the json name of the SDK type. A nest value maps an object, or each object
-// of a list, by its own fieldMap.
+// of a list, by its own fieldMap. A jsonText value sends a param as its JSON
+// text.
 type fieldMap map[string]any
 
 type nest struct {
@@ -25,15 +28,35 @@ type nest struct {
 	fields fieldMap
 }
 
+// jsonText names a NAMS field that holds JSON as a string. A string param is
+// sent as it is, and any other value as its JSON text.
+type jsonText string
+
 // entry returns the NAMS name of an SDK field, and the fieldMap of its
 // objects when it nests.
 func (fm fieldMap) entry(sdk string) (string, fieldMap) {
-	if n, ok := fm[sdk].(nest); ok {
-		return n.name, n.fields
+	switch to := fm[sdk].(type) {
+	case nest:
+		return to.name, to.fields
+	case jsonText:
+		return string(to), nil
 	}
-	// A fieldMap holds only names and nests.
+	// A fieldMap holds only names, nests and jsonText names.
 	name, _ := fm[sdk].(string)
 	return name, nil
+}
+
+// encodedJSON marshals as the JSON text of its value, as a JSON string.
+type encodedJSON struct{ value any }
+
+func (e encodedJSON) MarshalJSON() ([]byte, error) {
+	var text bytes.Buffer
+	enc := json.NewEncoder(&text)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(e.value); err != nil {
+		return nil, err
+	}
+	return json.Marshal(string(bytes.TrimSuffix(text.Bytes(), []byte("\n"))))
 }
 
 func eachObject(value any, mapOne func(map[string]any) map[string]any) any {
@@ -66,6 +89,11 @@ func send(params map[string]any, fields fieldMap) map[string]any {
 		name, nested := fields.entry(sdk)
 		if nested != nil {
 			v = eachObject(v, func(m map[string]any) map[string]any { return send(m, nested) })
+		}
+		if _, ok := fields[sdk].(jsonText); ok {
+			if _, isString := v.(string); !isString {
+				v = encodedJSON{v}
+			}
 		}
 		out[name] = v
 	}
@@ -307,12 +335,11 @@ var restRoutes = map[string]*restRoute{
 	"start_trace": unsupportedRoute,
 	"add_step":    unsupportedRoute,
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
-		// NAMS declares no arguments or result; it requires input.
 		body: fieldMap{
 			"step_id":     "stepId",
 			"tool_name":   "toolName",
-			"arguments":   "arguments",
-			"result":      "result",
+			"arguments":   jsonText("input"),
+			"result":      jsonText("output"),
 			"status":      "status",
 			"duration_ms": "durationMs",
 			"error":       "error",

@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Neo4j.Nams.Transport;
@@ -6,7 +7,8 @@ namespace Neo4j.Nams.Transport;
 /// Pairs of an SDK name and a NAMS name. A request sends each SDK param under
 /// its NAMS name, and a result reads each NAMS field into its SDK name, the
 /// JSON name of the SDK model. A <see cref="Nest"/> value maps an object, or
-/// each object of a list, by its own fields.
+/// each object of a list, by its own fields. A <see cref="JsonText"/> value
+/// sends a param as its JSON text.
 /// </summary>
 internal sealed class FieldMap : Dictionary<string, object>
 {
@@ -21,6 +23,12 @@ internal sealed class FieldMap : Dictionary<string, object>
 }
 
 internal sealed record Nest(string Name, FieldMap Fields);
+
+/// <summary>
+/// A NAMS field that holds JSON as a string. A string param is sent as it is,
+/// and any other value as its JSON text.
+/// </summary>
+internal sealed record JsonText(string Name);
 
 /// <summary>
 /// The REST route of each bridge method: how its params become the NAMS
@@ -43,8 +51,17 @@ internal static class RestRoutes
     internal static readonly Route Noop = new("NOOP", "");
     internal static readonly Route Unsupported = new("UNSUPPORTED", "");
 
-    private static (string Name, FieldMap? Nested) Entry(object to) =>
-        to is Nest nest ? (nest.Name, nest.Fields) : ((string)to, null);
+    private static readonly JsonSerializerOptions JsonTextOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private static (string Name, FieldMap? Nested) Entry(object to) => to switch
+    {
+        Nest nest => (nest.Name, nest.Fields),
+        JsonText text => (text.Name, null),
+        _ => ((string)to, null),
+    };
 
     private static object? EachObject(object? value, Func<IReadOnlyDictionary<string, object?>, object?> mapOne) =>
         value switch
@@ -62,6 +79,8 @@ internal static class RestRoutes
         {
             if (!parameters.TryGetValue(sdk, out var value) || value == null) continue;
             var (name, nested) = Entry(to);
+            if (to is JsonText)
+                value = value as string ?? JsonSerializer.Serialize(value, JsonTextOptions);
             body[name] = nested == null ? value : EachObject(value, item => Send(item, nested));
         }
         return body;
@@ -319,13 +338,12 @@ internal static class RestRoutes
         ["start_trace"] = Unsupported,
         ["add_step"] = Unsupported,
         ["record_tool_call"] = new("POST", "/reasoning/tool-calls",
-            // NAMS declares no arguments or result; it requires input.
             Body: new()
             {
                 ["step_id"] = "stepId",
                 ["tool_name"] = "toolName",
-                ["arguments"] = "arguments",
-                ["result"] = "result",
+                ["arguments"] = new JsonText("input"),
+                ["result"] = new JsonText("output"),
                 ["status"] = "status",
                 ["duration_ms"] = "durationMs",
                 ["error"] = "error",

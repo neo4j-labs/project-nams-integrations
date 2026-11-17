@@ -578,6 +578,24 @@ class TestReasoningSteps:
         assert s1.id in ids
         assert s2.id in ids
 
+    async def test_record_tool_call_is_listed_on_its_step(
+        self, client: MemoryClient, conv
+    ):
+        step = await client.reasoning.record_step(
+            conversation_id=conv.id, reasoning="r", action_taken="search_hotels"
+        )
+        call = await client.reasoning.record_tool_call(
+            step.id,
+            "search_hotels",
+            {"city": "Zermatt"},
+            result={"count": 3},
+            duration_ms=120,
+        )
+        assert call.id
+        assert (call.tool_name, call.status) == ("search_hotels", "success")
+        explanation = await client.reasoning.explain_step(step.id)
+        assert call.id in {t.id for t in explanation.tool_calls}
+
 
 class TestReasoningExplain:
     async def test_explain_step_returns_tool_calls_and_entities(self, client: MemoryClient, conv):

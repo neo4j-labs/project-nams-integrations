@@ -285,9 +285,10 @@ CASES: dict[str, Case] = {
             result='{"count":3}',
             duration_ms=120,
         ),
-        sent=lambda body: _has_key(body, "input", '{"city": "Zermatt"}'),
+        sent=lambda body: _has_keys(
+            body, input='{"city":"Zermatt"}', output='{"count":3}'
+        ),
         maps=lambda t: _has(t, id=TOOL, tool_name="search_hotels", status="success"),
-        gap="B1",
     ),
     "reasoning.list_steps": Case(
         call=lambda c: c.reasoning.list_steps(CONV),
@@ -354,6 +355,10 @@ CASES: dict[str, Case] = {
 
 def _has_key(body: Any, key: str, expected: Any) -> None:
     assert body[key] == expected
+
+
+def _has_keys(body: Any, **expected: Any) -> None:
+    assert {key: body.get(key) for key in expected} == expected
 
 
 def _equals(body: Any, expected: Any) -> None:

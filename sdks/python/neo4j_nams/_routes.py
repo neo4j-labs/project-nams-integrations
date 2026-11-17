@@ -9,14 +9,33 @@ arguments) keeps its keys.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Union
 
+
+@dataclass(frozen=True)
+class JsonText:
+    """A NAMS field that holds JSON as a string. A string param is sent as it
+    is, and any other value as its JSON text."""
+
+    name: str
+
+
 # Pairs of an SDK name and a NAMS name. A request sends each SDK param under
 # its NAMS name, and a result reads each NAMS field into its SDK name. A pair
 # ``(name, fields)`` maps an object, or each object of a list, by ``fields``.
-FieldMap = Mapping[str, Union[str, "tuple[str, FieldMap]"]]
+# A ``JsonText`` sends a param as its JSON text.
+FieldMap = Mapping[str, Union[str, JsonText, "tuple[str, FieldMap]"]]
+
+
+def _entry(to: Any) -> tuple[str, FieldMap | None]:
+    if isinstance(to, str):
+        return to, None
+    if isinstance(to, JsonText):
+        return to.name, None
+    return to
 
 
 def _each(value: Any, fields: FieldMap, map_one: Callable[[Any, FieldMap], Any]) -> Any:
@@ -31,10 +50,12 @@ def send(params: Mapping[str, Any], fields: FieldMap) -> dict[str, Any]:
     """The NAMS fields for ``params``; an absent or None param is left out."""
     out: dict[str, Any] = {}
     for sdk, to in fields.items():
-        nams, nested = (to, None) if isinstance(to, str) else to
+        nams, nested = _entry(to)
         value = params.get(sdk)
         if value is None:
             continue
+        if isinstance(to, JsonText) and not isinstance(value, str):
+            value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         out[nams] = _each(value, nested, send) if nested else value
     return out
 
@@ -45,7 +66,7 @@ def read(raw: Any, fields: FieldMap) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return out
     for sdk, to in fields.items():
-        nams, nested = (to, None) if isinstance(to, str) else to
+        nams, nested = _entry(to)
         if nams not in raw:
             continue
         value = raw[nams]
@@ -296,12 +317,11 @@ ROUTES: dict[str, Route] = {
     "record_tool_call": Route(
         "POST",
         "/reasoning/tool-calls",
-        # NAMS declares no arguments or result; it requires input.
         body={
             "step_id": "stepId",
             "tool_name": "toolName",
-            "arguments": "arguments",
-            "result": "result",
+            "arguments": JsonText("input"),
+            "result": JsonText("output"),
             "status": "status",
             "duration_ms": "durationMs",
             "error": "error",

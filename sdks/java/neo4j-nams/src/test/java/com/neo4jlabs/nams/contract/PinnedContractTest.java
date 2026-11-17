@@ -329,7 +329,8 @@ class PinnedContractTest {
                     r -> {
                         ToolCall t = as(r);
                         assertThat(List.of(t.id(), t.toolName())).containsExactly(TOOL, "search_hotels");
-                    })),
+                    }).sent(body -> assertThat(List.of(body.path("input").asText(), body.path("output").asText()))
+                            .containsExactly("{\"city\":\"Zermatt\"}", "{\"count\":3}"))),
             Map.entry("reasoning().listSteps", Case.of(
                     c -> c.reasoning().listSteps(CONV),
                     r -> {

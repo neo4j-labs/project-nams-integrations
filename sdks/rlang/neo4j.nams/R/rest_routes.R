@@ -5,13 +5,14 @@
 #' request, and how the NAMS reply becomes the list that the parse helpers
 #' read. Field names are written as the pinned spec spells them, and NAMS
 #' mixes camelCase and snake_case (`next_cursor`, `refresh_token`). Values are
-#' copied as they are, so user data (metadata, Cypher params and rows,
-#' tool-call arguments) keeps its keys.
+#' copied as they are, so user data (metadata, Cypher params and rows) keeps
+#' its keys, and tool-call arguments and result go as their JSON text.
 #'
 #' A field map is a named list that pairs an SDK name with a NAMS name. A
 #' request sends each SDK param under its NAMS name, and a result reads each
 #' NAMS field into its SDK name. A `rest_nest()` value maps an object, or each
-#' object of a list, by its own field map.
+#' object of a list, by its own field map. A `rest_json_text()` value sends a
+#' param as its JSON text.
 #' @name rest_routes
 #' @keywords internal
 NULL
@@ -20,7 +21,16 @@ rest_nest <- function(name, fields) {
   structure(list(name = name, fields = fields), class = "rest_nest")
 }
 
-rest_nams_name <- function(to) if (inherits(to, "rest_nest")) to$name else to
+# A NAMS field that holds JSON as a string: a string param is sent as it is,
+# and any other value as its JSON text.
+rest_json_text <- function(name) structure(list(name = name), class = "rest_json_text")
+
+rest_nams_name <- function(to) if (inherits(to, c("rest_nest", "rest_json_text"))) to$name else to
+
+rest_encode_json <- function(value) {
+  if (is.character(value) && length(value) == 1L) return(value)
+  as.character(jsonlite::toJSON(value, auto_unbox = TRUE, digits = NA, null = "null"))
+}
 
 rest_is_object <- function(x) is.list(x) && !is.null(names(x)) && all(nzchar(names(x)))
 
@@ -38,6 +48,7 @@ rest_send <- function(params, fields) {
     if (is.null(value)) next
     to <- fields[[sdk]]
     if (inherits(to, "rest_nest")) value <- rest_each(value, function(m) rest_send(m, to$fields))
+    if (inherits(to, "rest_json_text")) value <- rest_encode_json(value)
     out[[rest_nams_name(to)]] <- value
   }
   out
@@ -247,12 +258,11 @@ rest_routes <- list(
   start_trace = list(kind = "unsupported"),
   add_step = list(kind = "unsupported"),
   record_tool_call = rest_route("POST", "/reasoning/tool-calls",
-    # NAMS declares no arguments or result; it requires input.
     body = list(
       step_id = "stepId",
       tool_name = "toolName",
-      arguments = "arguments",
-      result = "result",
+      arguments = rest_json_text("input"),
+      result = rest_json_text("output"),
       status = "status",
       duration_ms = "durationMs",
       error = "error"

@@ -101,6 +101,9 @@ and the bridge transport otherwise. The terms are those of
   Cypher `params`, `rows` and `stats`, and tool-call `arguments`, `result`,
   `input` and `output`. A route copies these values and never maps the keys
   inside them.
+- **Tool-call arguments and result go to NAMS as JSON text**, in `input` and
+  `output`: a string as it is, any other value as its JSON encoding, written
+  as TypeScript's `JSON.stringify` writes it.
 - **An operation has one namespace and method name in every SDK**, each in
   that SDK's casing; an operation that an SDK maps already keeps its names.
   A route table is keyed by the bridge method name in snake_case: the TCK

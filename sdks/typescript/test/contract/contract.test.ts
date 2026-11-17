@@ -186,9 +186,8 @@ const cases: Record<string, Case> = {
   },
   "reasoning.recordToolCall": {
     call: (c) => c.reasoning.recordToolCall(STEP, "search_hotels", { city: "Zermatt" }, { result: '{"count":3}', durationMs: 120 }),
-    sent: (body) => expect(body.input).toBe('{"city":"Zermatt"}'),
+    sent: (body) => expect(body).toMatchObject({ input: '{"city":"Zermatt"}', output: '{"count":3}' }),
     maps: (t) => expect(t).toMatchObject({ id: TOOL, toolName: "search_hotels", status: "success" }),
-    gap: "B1",
   },
   "reasoning.listSteps": {
     call: (c) => c.reasoning.listSteps(CONV),

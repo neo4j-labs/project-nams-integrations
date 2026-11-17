@@ -38,4 +38,4 @@ For logging configuration, severity, or events: [application-owned JDK logging (
 
 For client changes, run `mvn -f sdks/java/pom.xml -pl neo4j-nams -am test` from the repository root.
 
-For hosted verification or source delivery, follow [README.md](README.md#dependency-and-source-delivery); report skipped hosted checks separately from passing tests.
+For hosted verification or source delivery, follow [AGENTS.md](AGENTS.md#commands); report skipped hosted checks separately from passing tests.

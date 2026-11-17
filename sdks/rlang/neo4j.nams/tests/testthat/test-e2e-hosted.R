@@ -516,25 +516,14 @@ test_that("e2e: cypher parameterised query", {
 })
 
 # ===========================================================================
-# 10. Auth API (skipped on 403)
+# 10. Auth API
 # ===========================================================================
 
-test_that("e2e: listApiKeys returns array (or skips)", {
+test_that("e2e: the API-key methods refuse a workspace key", {
   client <- new_e2e_client()
-  conv <- new_conv(client); on.exit(cleanup(conv))
-  meta <- client$short_term$get_conversation_metadata(conv$id)
-  ws <- meta$workspace_id
-  if (is.null(ws) || !nzchar(ws)) skip("workspace_id not exposed")
-  keys <- tryCatch(
-    client$auth$list_api_keys(ws),
-    error = function(e) {
-      if (grepl("[Aa]uthentication|403", conditionMessage(e))) {
-        skip(paste("API key lacks auth scope:", conditionMessage(e)))
-      }
-      stop(e)
-    }
-  )
-  expect_true(is.list(keys))
+  expect_error(client$auth$list_api_keys(), class = "nams_forbidden_error")
+  expect_error(client$auth$rotate_api_key("00000000-0000-4000-8000-000000000000"),
+               class = "nams_forbidden_error")
 })
 
 # ===========================================================================

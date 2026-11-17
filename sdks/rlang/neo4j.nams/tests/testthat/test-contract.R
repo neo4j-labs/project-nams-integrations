@@ -205,25 +205,33 @@ cases <- list(
 
   # Auth
   "auth$list_api_keys" = contract_case(
-    function(c) c$auth$list_api_keys(WS),
+    function(c) c$auth$list_api_keys(),
     maps = function(keys) {
-      expect_equal(keys[[1]][c("id", "label", "workspace_id")], list(id = KEY, label = "ci", workspace_id = WS))
+      expect_equal(keys[[1]][c("id", "label", "workspace_id", "created_at", "expires_at")],
+                   list(id = KEY, label = "ci", workspace_id = WS, created_at = T1,
+                        expires_at = "2026-11-24T09:15:30Z"))
       expect_equal(keys[[1]]$scopes, list("memory:read", "memory:write"))
-    },
-    gap = "B6"),
+    }),
   "auth$create_api_key" = contract_case(
-    function(c) c$auth$create_api_key("ci", list("memory:read"), WS),
+    function(c) c$auth$create_api_key("ci", "workspace", workspace_id = WS, allow_provision = TRUE),
     maps = function(k) {
-      expect_equal(k[c("id", "key", "label", "workspace_id")],
-                   list(id = KEY, key = "nams_contract-created", label = "ci", workspace_id = WS))
+      expect_equal(k[c("id", "key", "label", "category", "workspace_id")],
+                   list(id = KEY, key = "nams_contract-created", label = "ci", category = "workspace",
+                        workspace_id = WS))
     },
-    gap = "B6"),
+    sent = function(body) {
+      expect_equal(body, list(label = "ci", category = "workspace", workspaceId = WS, allowProvision = TRUE))
+    }),
   "auth$revoke_api_key" = contract_case(
     function(c) c$auth$revoke_api_key(KEY)),
+  "auth$rotate_api_key" = contract_case(
+    function(c) c$auth$rotate_api_key(KEY),
+    maps = function(k) {
+      expect_equal(k[c("id", "key", "label")], list(id = KEY, key = "nams_contract-rotated", label = "ci"))
+    }),
   "auth$reveal_api_key" = contract_case(
-    function(c) c$auth$reveal_api_key(KEY, WS),
-    maps = function(k) expect_equal(k[c("id", "key")], list(id = KEY, key = "nams_contract-revealed")),
-    gap = "B6"),
+    function(c) c$auth$reveal_api_key(KEY),
+    maps = function(k) expect_equal(k[c("id", "key")], list(id = KEY, key = "nams_contract-revealed"))),
   "auth$refresh_access_token" = contract_case(
     function(c) c$auth$refresh_access_token("contract-refresh"),
     maps = function(t) {

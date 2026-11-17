@@ -18,6 +18,17 @@
   that way. Cypher `stats` come back as NAMS sends them.
 * `snake_to_camel()` and `camel_to_snake()` are removed. The REST transport
   no longer uses them.
+* API keys follow the NAMS key model. `auth$create_api_key(label, category,
+  workspace_id = NULL, allow_provision = NULL)` takes a required `category`,
+  `"workspace"` or `"admin"`, and no `scopes`: NAMS sets a key's scopes from
+  its category. A workspace key needs `workspace_id`; NAMS refuses
+  `workspace_id` and `allow_provision` for an admin key. `list_api_keys()` and
+  `reveal_api_key(key_id)` no longer take a workspace ID, which NAMS has no
+  parameter for: the list holds the caller's keys of every workspace. On
+  REST, `scopes` is read from the comma-separated string that NAMS sends, and
+  a key has `category` and `revoked_at` when NAMS sends them. The key methods
+  stop with a `nams_rest_only_error` on the bridge transport, before any
+  request: the TCK bridge protocol has no API-key methods.
 
 ## New features
 
@@ -39,6 +50,8 @@
   may have acted on it.
 * `MemoryClient$new()` and `RestTransport$new()` take `max_retries` (default
   2; 0 turns retry off) and `max_retry_wait`.
+* `auth$rotate_api_key(key_id)` mints a key with the label and scopes of the
+  key `key_id`, revokes that key, and returns the new key with its plaintext.
 
 ## Minor improvements
 

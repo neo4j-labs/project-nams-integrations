@@ -1,3 +1,7 @@
+# Methods of the hosted REST API that the TCK bridge protocol has no method for.
+bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key",
+  "reveal_api_key")
+
 #' @title BridgeTransport — TCK bridge protocol HTTP transport
 #'
 #' @description
@@ -27,6 +31,11 @@ BridgeTransport <- R6::R6Class("BridgeTransport",
     },
 
     request = function(method, params = list()) {
+      if (method %in% bridge_rest_only) {
+        stop(nams_condition(
+          sprintf("Method '%s' is not supported by BridgeTransport: it is REST-only", method),
+          "nams_rest_only_error", method = method))
+      }
       params <- params[!vapply(params, is.null, logical(1))]
 
       url <- paste0(private$endpoint, "/", method)

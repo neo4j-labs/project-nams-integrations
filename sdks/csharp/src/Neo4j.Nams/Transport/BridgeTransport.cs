@@ -12,6 +12,12 @@ namespace Neo4j.Nams.Transport;
 /// </summary>
 public class BridgeTransport : ITransport, IDisposable
 {
+    /// <summary>Methods of the hosted REST API that the TCK bridge protocol has no method for.</summary>
+    private static readonly HashSet<string> RestOnly = new()
+    {
+        "list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key", "reveal_api_key",
+    };
+
     private readonly string _endpoint;
     private readonly HttpClient _httpClient;
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -62,6 +68,8 @@ public class BridgeTransport : ITransport, IDisposable
 
     private async Task<HttpResponseMessage> SendAsync(string method, Dictionary<string, object?>? parameters, CancellationToken ct)
     {
+        if (RestOnly.Contains(method))
+            throw new NotSupportedException($"Method '{method}' is not supported by BridgeTransport: it is REST-only.");
         var url = $"{_endpoint}/{method}";
 
         Dictionary<string, object?>? cleanParams = null;

@@ -23,6 +23,18 @@ follows [Semantic Versioning](https://semver.org).
   `traceId`, not `trace_id`. Metadata that an earlier version stored with a
   multi-word key was stored in camelCase (`sourceApp`), and now reads back
   that way. Cypher `Stats` come back as NAMS sends them.
+- **API keys follow the NAMS key model.** `Auth.CreateApiKeyAsync(label,
+  category, workspaceId, allowProvision)` takes a required `ApiKeyCategory`,
+  `Workspace` or `Admin`, and no `scopes`: NAMS sets a key's scopes from its
+  category. A workspace key needs `workspaceId`; NAMS refuses `workspaceId`
+  and `allowProvision` for an admin key. `ListApiKeysAsync()` and
+  `RevealApiKeyAsync(keyId)` no longer take a workspace ID, which NAMS has no
+  parameter for: the list holds the caller's keys of every workspace. On
+  REST, `Scopes` is read from the comma-separated string that NAMS sends.
+  `ApiKey` gains `Category` and `RevokedAt`, and its `WorkspaceId` and
+  `CreatedAt` are nullable. The key methods throw `NotSupportedException` on
+  the bridge transport, before any request: the TCK bridge protocol has no
+  API-key methods.
 
 ### Added
 
@@ -49,6 +61,9 @@ follows [Semantic Versioning](https://semver.org).
 - **`MemoryClientOptions.MaxRetries` and `MaxRetryWait`.** `MaxRetries`
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   call's `CancellationToken` stops the wait before a retry.
+- **`Auth.RotateApiKeyAsync(keyId)`** mints a key with the label and scopes
+  of the key `keyId`, revokes that key, and returns the new key with its
+  plaintext.
 
 ### Changed
 

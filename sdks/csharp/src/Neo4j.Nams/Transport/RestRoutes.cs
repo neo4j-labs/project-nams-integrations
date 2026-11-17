@@ -231,12 +231,30 @@ internal static class RestRoutes
     {
         ["id"] = "id",
         ["label"] = "label",
+        ["category"] = "category",
         ["scopes"] = "scopes",
         ["workspace_id"] = "workspaceId",
         ["created_at"] = "createdAt",
         ["expires_at"] = "expiresAt",
+        ["revoked_at"] = "revokedAt",
         ["key"] = "key",
     };
+
+    /// <summary>Reads a NAMS API key, whose scopes NAMS sends as one comma-separated string.</summary>
+    private static object? ApiKeyResult(object? raw, IReadOnlyDictionary<string, object?> _)
+    {
+        if (raw is not IReadOnlyDictionary<string, object?> m) return raw;
+        var key = Read(m, ApiKey);
+        if (key.TryGetValue("scopes", out var scopes) && scopes is string list)
+            key["scopes"] = list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Cast<object?>().ToList();
+        return key;
+    }
+
+    private static object? ApiKeyList(object? raw, IReadOnlyDictionary<string, object?> parameters) =>
+        raw is IReadOnlyDictionary<string, object?> m && m.TryGetValue("keys", out var items) && items is List<object?> list
+            ? list.Select(item => ApiKeyResult(item, parameters)).ToList()
+            : new List<object?>();
 
     /// <summary>
     /// A page of messages as a conversation. The service lists newest first;
@@ -416,18 +434,24 @@ internal static class RestRoutes
             Result: ReadObject(new() { ["columns"] = "columns", ["rows"] = "rows", ["stats"] = "stats" })),
 
         // Auth
-        ["list_api_keys"] = new("GET", "/auth/api-keys",
-            Query: new() { ["workspace_id"] = "workspace_id" },
-            Result: ListOf("keys", ApiKey)),
+        ["list_api_keys"] = new("GET", "/auth/api-keys", Result: ApiKeyList),
         ["create_api_key"] = new("POST", "/auth/api-keys",
-            Body: new() { ["label"] = "label", ["scopes"] = "scopes", ["workspace_id"] = "workspaceId" },
-            Result: ReadObject(ApiKey)),
+            Body: new()
+            {
+                ["label"] = "label",
+                ["category"] = "category",
+                ["workspace_id"] = "workspaceId",
+                ["allow_provision"] = "allowProvision",
+            },
+            Result: ApiKeyResult),
         ["revoke_api_key"] = new("DELETE", "/auth/api-keys/{id}",
             PathParams: new() { ["key_id"] = "id" }),
+        ["rotate_api_key"] = new("POST", "/auth/api-keys/{id}/rotate",
+            PathParams: new() { ["key_id"] = "id" },
+            Result: ApiKeyResult),
         ["reveal_api_key"] = new("GET", "/auth/api-keys/{id}/reveal",
             PathParams: new() { ["key_id"] = "id" },
-            Query: new() { ["workspace_id"] = "workspace_id" },
-            Result: ReadObject(ApiKey)),
+            Result: ApiKeyResult),
         ["refresh_access_token"] = new("POST", "/auth/refresh",
             // NAMS reads refresh_token and answers with token.
             Body: new() { ["refresh_token"] = "refreshToken" },

@@ -183,4 +183,11 @@ internal static class EnumExtensions
         ToolCallStatus.Cancelled => "cancelled",
         _ => throw new ArgumentOutOfRangeException(nameof(status))
     };
+
+    public static string ToWireString(this ApiKeyCategory category) => category switch
+    {
+        ApiKeyCategory.Workspace => "workspace",
+        ApiKeyCategory.Admin => "admin",
+        _ => throw new ArgumentOutOfRangeException(nameof(category))
+    };
 }

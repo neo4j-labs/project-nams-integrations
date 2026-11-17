@@ -2,6 +2,7 @@ package com.neo4jlabs.nams.http;
 
 import static com.neo4jlabs.nams.http.BridgeCalls.instant;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.auth.AccessTokenPair;
 import com.neo4jlabs.nams.auth.ApiKey;
 import com.neo4jlabs.nams.auth.AuthClient;
@@ -63,30 +64,39 @@ final class BridgeAuthClient implements AuthClient {
                 "refresh_access_token",
                 () -> new RefreshRequest(refreshToken),
                 TokenResponse.class,
-                response ->
-                        new AccessTokenPair(response.access_token(), response.refresh_token(), response.expires_in()));
+                response -> new AccessTokenPair(response.accessToken(), response.refreshToken(), response.expiresIn()));
     }
 
-    private record WorkspaceRequest(String workspace_id) {}
+    private record WorkspaceRequest(
+            @JsonProperty("workspace_id") String workspaceId) {}
 
-    private record CreateKeyRequest(String label, List<String> scopes, String workspace_id) {}
+    private record CreateKeyRequest(
+            String label,
+            List<String> scopes,
+            @JsonProperty("workspace_id") String workspaceId) {}
 
-    private record KeyRequest(String key_id, String workspace_id) {}
+    private record KeyRequest(
+            @JsonProperty("key_id") String keyId,
+            @JsonProperty("workspace_id") String workspaceId) {}
 
-    private record RefreshRequest(String refresh_token) {}
+    private record RefreshRequest(
+            @JsonProperty("refresh_token") String refreshToken) {}
 
-    private record TokenResponse(String access_token, String refresh_token, Long expires_in) {}
+    private record TokenResponse(
+            @JsonProperty("access_token") String accessToken,
+            @JsonProperty("refresh_token") String refreshToken,
+            @JsonProperty("expires_in") Long expiresIn) {}
 
     private record KeyResponse(
             String id,
             String label,
             List<String> scopes,
-            String workspace_id,
-            String created_at,
-            String expires_at,
+            @JsonProperty("workspace_id") String workspaceId,
+            @JsonProperty("created_at") String createdAt,
+            @JsonProperty("expires_at") String expiresAt,
             String key) {
         ApiKey apiKey() {
-            return new ApiKey(id, label, scopes, workspace_id, instant(created_at), instant(expires_at), key);
+            return new ApiKey(id, label, scopes, workspaceId, instant(createdAt), instant(expiresAt), key);
         }
     }
 }

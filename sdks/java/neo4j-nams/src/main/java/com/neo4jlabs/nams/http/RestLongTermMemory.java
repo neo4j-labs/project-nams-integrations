@@ -3,6 +3,7 @@ package com.neo4jlabs.nams.http;
 import static com.neo4jlabs.nams.http.RestCalls.instant;
 import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.entity.*;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.http.EntityWire.RestEntity;
@@ -58,7 +59,7 @@ final class RestLongTermMemory implements LongTermMemory {
                                         null)
                                 .entity());
                     }
-                    var merged = created.merged_into() != null ? created.merged_into() : created.id();
+                    var merged = created.mergedInto() != null ? created.mergedInto() : created.id();
                     return calls.track(getEntity(merged)).exceptionally(failure -> {
                         var cause = failure instanceof CompletionException && failure.getCause() != null
                                 ? failure.getCause()
@@ -280,5 +281,5 @@ final class RestLongTermMemory implements LongTermMemory {
             String description,
             String createdAt,
             String resolution,
-            UUID merged_into) {}
+            @JsonProperty("merged_into") UUID mergedInto) {}
 }

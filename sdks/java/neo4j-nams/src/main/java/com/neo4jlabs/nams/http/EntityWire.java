@@ -1,5 +1,6 @@
 package com.neo4jlabs.nams.http;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityRelationship;
 import java.util.List;
@@ -41,9 +42,14 @@ final class EntityWire {
         }
     }
 
-    record BridgeRelationship(String id, String type, String relationship_type, UUID target_id, String target_name) {
+    record BridgeRelationship(
+            String id,
+            String type,
+            @JsonProperty("relationship_type") String relationshipType,
+            @JsonProperty("target_id") UUID targetId,
+            @JsonProperty("target_name") String targetName) {
         EntityRelationship relationship() {
-            return new EntityRelationship(id, firstNonBlank(type, relationship_type), target_id, target_name);
+            return new EntityRelationship(id, firstNonBlank(type, relationshipType), targetId, targetName);
         }
     }
 
@@ -52,7 +58,7 @@ final class EntityWire {
             String name,
             String type,
             String description,
-            String created_at,
+            @JsonProperty("created_at") String createdAt,
             List<BridgeRelationship> relationships) {
         Entity entity() {
             return new Entity(
@@ -60,7 +66,7 @@ final class EntityWire {
                     name,
                     type,
                     description,
-                    BridgeCalls.instant(created_at),
+                    BridgeCalls.instant(createdAt),
                     relationships == null
                             ? null
                             : relationships.stream()

@@ -3,6 +3,7 @@ package com.neo4jlabs.nams.http;
 import static com.neo4jlabs.nams.http.BridgeCalls.instant;
 import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.http.EntityWire.BridgeEntity;
 import com.neo4jlabs.nams.reasoning.*;
@@ -81,11 +82,11 @@ final class BridgeReasoningMemory implements ReasoningMemory {
                 response -> Arrays.stream(response)
                         .map(stats -> new ToolStats(
                                 stats.name(),
-                                orZero(stats.total_calls()),
-                                orZero(stats.successful_calls()),
-                                orZero(stats.failed_calls()),
-                                stats.success_rate() == null ? 0 : stats.success_rate(),
-                                stats.avg_duration_ms()))
+                                orZero(stats.totalCalls()),
+                                orZero(stats.successfulCalls()),
+                                orZero(stats.failedCalls()),
+                                stats.successRate() == null ? 0 : stats.successRate(),
+                                stats.avgDurationMs()))
                         .toList());
     }
 
@@ -148,11 +149,11 @@ final class BridgeReasoningMemory implements ReasoningMemory {
                 () -> new ConversationRequest(conversationId),
                 ConversationTraceResponse.class,
                 response -> new ConversationTrace(
-                        response.conversation_id() == null ? conversationId : response.conversation_id(),
+                        response.conversationId() == null ? conversationId : response.conversationId(),
                         nullToEmpty(response.steps()).stream()
                                 .map(this::agentStep)
                                 .toList(),
-                        nullToEmpty(response.tool_calls()).stream()
+                        nullToEmpty(response.toolCalls()).stream()
                                 .map(call -> toolCall(call, null))
                                 .toList()));
     }
@@ -168,15 +169,15 @@ final class BridgeReasoningMemory implements ReasoningMemory {
                         new AgentStep(
                                 client,
                                 response.id(),
-                                response.conversation_id(),
+                                response.conversationId(),
                                 response.reasoning(),
-                                response.action_taken(),
+                                response.actionTaken(),
                                 response.result(),
-                                instant(response.created_at())),
-                        nullToEmpty(response.tool_calls()).stream()
+                                instant(response.createdAt())),
+                        nullToEmpty(response.toolCalls()).stream()
                                 .map(call -> toolCall(call, response.id()))
                                 .toList(),
-                        nullToEmpty(response.influenced_entities()).stream()
+                        nullToEmpty(response.influencedEntities()).stream()
                                 .map(BridgeEntity::entity)
                                 .toList()));
     }
@@ -190,7 +191,7 @@ final class BridgeReasoningMemory implements ReasoningMemory {
                 () -> new EntityRequest(entityId),
                 ProvenanceResponse.class,
                 response -> new EntityProvenance(
-                        response.entity_id() == null ? entityId : response.entity_id(),
+                        response.entityId() == null ? entityId : response.entityId(),
                         nullToEmpty(response.steps() != null ? response.steps() : response.provenance()).stream()
                                 .map(this::agentStep)
                                 .toList()));
@@ -211,24 +212,24 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     private ReasoningTrace trace(TraceResponse trace) {
         return new ReasoningTrace(
                 trace.id(),
-                trace.session_id(),
+                trace.sessionId(),
                 trace.task(),
                 nullToEmpty(trace.steps()).stream().map(this::step).toList(),
                 trace.outcome(),
                 trace.success(),
-                instant(trace.started_at()),
-                instant(trace.completed_at()));
+                instant(trace.startedAt()),
+                instant(trace.completedAt()));
     }
 
     private ReasoningStep step(StepResponse step) {
         return new ReasoningStep(
                 step.id(),
-                step.trace_id(),
-                step.step_number() == null ? 0 : step.step_number(),
+                step.traceId(),
+                step.stepNumber() == null ? 0 : step.stepNumber(),
                 step.thought(),
                 step.action(),
                 step.observation(),
-                nullToEmpty(step.tool_calls()).stream()
+                nullToEmpty(step.toolCalls()).stream()
                         .map(call -> toolCall(call, step.id()))
                         .toList());
     }
@@ -238,11 +239,11 @@ final class BridgeReasoningMemory implements ReasoningMemory {
         return new AgentStep(
                 client,
                 step.id(),
-                step.conversation_id(),
+                step.conversationId(),
                 step.reasoning(),
-                step.action_taken(),
+                step.actionTaken(),
                 step.result(),
-                instant(step.created_at()));
+                instant(step.createdAt()));
     }
 
     /** The TCK sends no step ID on a Tool Call inside a step, so the step's own ID is used. */
@@ -250,12 +251,12 @@ final class BridgeReasoningMemory implements ReasoningMemory {
         Objects.requireNonNull(call, "tool call");
         return new ToolCall(
                 call.id(),
-                call.step_id() != null ? call.step_id() : stepId,
-                call.tool_name(),
+                call.stepId() != null ? call.stepId() : stepId,
+                call.toolName(),
                 call.arguments() == null ? null : bridge.text(call.arguments()),
                 call.result() == null ? null : bridge.text(call.result()),
                 call.status(),
-                call.duration_ms() == null ? null : Duration.ofMillis(call.duration_ms()),
+                call.durationMs() == null ? null : Duration.ofMillis(call.durationMs()),
                 null,
                 call.error());
     }
@@ -264,90 +265,110 @@ final class BridgeReasoningMemory implements ReasoningMemory {
         return value == null ? 0 : value;
     }
 
-    private record StartTrace(UUID session_id, String task) {}
+    private record StartTrace(@JsonProperty("session_id") UUID sessionId, String task) {}
 
-    private record AddStep(UUID trace_id, String thought, String action, String observation) {}
+    private record AddStep(@JsonProperty("trace_id") UUID traceId, String thought, String action, String observation) {}
 
-    private record CompleteTrace(UUID trace_id, String outcome, Boolean success) {}
+    private record CompleteTrace(@JsonProperty("trace_id") UUID traceId, String outcome, Boolean success) {}
 
-    private record TraceRequest(UUID trace_id) {}
+    private record TraceRequest(@JsonProperty("trace_id") UUID traceId) {}
 
-    private record ListTracesRequest(UUID session_id, int limit) {}
+    private record ListTracesRequest(
+            @JsonProperty("session_id") UUID sessionId, int limit) {}
 
-    private record ToolStatsRequest(String tool_name) {}
+    private record ToolStatsRequest(
+            @JsonProperty("tool_name") String toolName) {}
 
-    private record SimilarTraces(String task, int limit, boolean success_only) {}
+    private record SimilarTraces(
+            String task,
+            int limit,
+            @JsonProperty("success_only") boolean successOnly) {}
 
-    private record RecordStep(UUID conversation_id, String reasoning, String action_taken, String result) {}
+    private record RecordStep(
+            @JsonProperty("conversation_id") UUID conversationId,
+            String reasoning,
+            @JsonProperty("action_taken") String actionTaken,
+            String result) {}
 
-    private record ConversationRequest(UUID conversation_id) {}
+    private record ConversationRequest(
+            @JsonProperty("conversation_id") UUID conversationId) {}
 
-    private record StepRequest(UUID step_id) {}
+    private record StepRequest(@JsonProperty("step_id") UUID stepId) {}
 
-    private record EntityRequest(UUID entity_id) {}
+    private record EntityRequest(@JsonProperty("entity_id") UUID entityId) {}
 
     private record RecordToolCall(
-            UUID step_id,
-            String tool_name,
+            @JsonProperty("step_id") UUID stepId,
+            @JsonProperty("tool_name") String toolName,
             Object arguments,
             Object result,
             ToolCallStatus status,
-            Long duration_ms,
+            @JsonProperty("duration_ms") Long durationMs,
             String error) {}
 
     private record ToolCallResponse(
             UUID id,
-            UUID step_id,
-            String tool_name,
+            @JsonProperty("step_id") UUID stepId,
+            @JsonProperty("tool_name") String toolName,
             Object arguments,
             Object result,
             ToolCallStatus status,
-            Long duration_ms,
+            @JsonProperty("duration_ms") Long durationMs,
             String error) {}
 
     private record StepResponse(
             UUID id,
-            UUID trace_id,
-            Integer step_number,
+            @JsonProperty("trace_id") UUID traceId,
+            @JsonProperty("step_number") Integer stepNumber,
             String thought,
             String action,
             String observation,
-            List<ToolCallResponse> tool_calls) {}
+            @JsonProperty("tool_calls") List<ToolCallResponse> toolCalls) {}
 
     private record TraceResponse(
             UUID id,
-            UUID session_id,
+            @JsonProperty("session_id") UUID sessionId,
             String task,
             List<StepResponse> steps,
             String outcome,
             Boolean success,
-            String started_at,
-            String completed_at) {}
+            @JsonProperty("started_at") String startedAt,
+            @JsonProperty("completed_at") String completedAt) {}
 
     private record ToolStatsResponse(
             String name,
-            Long total_calls,
-            Long successful_calls,
-            Long failed_calls,
-            Double success_rate,
-            Double avg_duration_ms) {}
+            @JsonProperty("total_calls") Long totalCalls,
+            @JsonProperty("successful_calls") Long successfulCalls,
+            @JsonProperty("failed_calls") Long failedCalls,
+            @JsonProperty("success_rate") Double successRate,
+            @JsonProperty("avg_duration_ms") Double avgDurationMs) {}
 
     private record AgentStepResponse(
-            UUID id, UUID conversation_id, String reasoning, String action_taken, String result, String created_at) {}
+            UUID id,
+            @JsonProperty("conversation_id") UUID conversationId,
+            String reasoning,
+            @JsonProperty("action_taken") String actionTaken,
+            String result,
+            @JsonProperty("created_at") String createdAt) {}
 
     private record ConversationTraceResponse(
-            UUID conversation_id, List<AgentStepResponse> steps, List<ToolCallResponse> tool_calls) {}
+            @JsonProperty("conversation_id") UUID conversationId,
+            List<AgentStepResponse> steps,
+            @JsonProperty("tool_calls") List<ToolCallResponse> toolCalls) {}
 
     private record ExplanationResponse(
             UUID id,
-            UUID conversation_id,
+            @JsonProperty("conversation_id") UUID conversationId,
             String reasoning,
-            String action_taken,
+            @JsonProperty("action_taken") String actionTaken,
             String result,
-            String created_at,
-            List<ToolCallResponse> tool_calls,
-            List<BridgeEntity> influenced_entities) {}
+            @JsonProperty("created_at") String createdAt,
+
+            @JsonProperty("tool_calls") List<ToolCallResponse> toolCalls,
+            @JsonProperty("influenced_entities") List<BridgeEntity> influencedEntities) {}
 
     private record ProvenanceResponse(
-            UUID entity_id, List<AgentStepResponse> steps, List<AgentStepResponse> provenance) {}
+            @JsonProperty("entity_id") UUID entityId,
+            List<AgentStepResponse> steps,
+            List<AgentStepResponse> provenance) {}
 }

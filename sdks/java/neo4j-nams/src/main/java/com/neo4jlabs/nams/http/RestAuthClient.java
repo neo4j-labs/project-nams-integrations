@@ -3,6 +3,7 @@ package com.neo4jlabs.nams.http;
 import static com.neo4jlabs.nams.http.RestCalls.instant;
 import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.auth.AccessTokenPair;
 import com.neo4jlabs.nams.auth.ApiKey;
 import com.neo4jlabs.nams.auth.AuthClient;
@@ -68,14 +69,16 @@ final class RestAuthClient implements AuthClient {
                 Map.of(),
                 new RefreshRequest(refreshToken),
                 RefreshResponse.class,
-                response -> new AccessTokenPair(response.token(), response.refresh_token(), null));
+                response -> new AccessTokenPair(response.token(), response.refreshToken(), null));
     }
 
     private record CreateKeyRequest(String label, String workspaceId) {}
 
-    private record RefreshRequest(String refresh_token) {}
+    private record RefreshRequest(
+            @JsonProperty("refresh_token") String refreshToken) {}
 
-    private record RefreshResponse(String token, String refresh_token) {}
+    private record RefreshResponse(
+            String token, @JsonProperty("refresh_token") String refreshToken) {}
 
     private record KeysResponse(List<KeyResponse> keys) {}
 

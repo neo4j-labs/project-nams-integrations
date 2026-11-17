@@ -5,6 +5,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.NewMessage;
@@ -45,6 +46,19 @@ class JsonCodecTest {
 
         assertThat((Object) codec.decode(json, Map.class)).isEqualTo(Map.of("output", "", "durationMs", 0));
     }
+
+    @Test
+    void snakeCaseWireNamesRoundTripExactly() {
+        var json = codec.encode(new SnakeCaseFixture("s1", "person"));
+        Object fields = codec.decode(json, Map.class);
+
+        assertThat(fields).isEqualTo(Map.of("session_id", "s1", "entity_type", "person"));
+        assertThat(codec.decode(json, SnakeCaseFixture.class)).isEqualTo(new SnakeCaseFixture("s1", "person"));
+    }
+
+    private record SnakeCaseFixture(
+            @JsonProperty("session_id") String sessionId,
+            @JsonProperty("entity_type") String entityType) {}
 
     private record OptionalRequestFixture(String result, String output, Long durationMs) {}
 

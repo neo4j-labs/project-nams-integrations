@@ -1,5 +1,6 @@
 package com.neo4jlabs.nams.http;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.entity.*;
 import com.neo4jlabs.nams.http.EntityWire.BridgeEntity;
 import java.util.List;
@@ -103,13 +104,13 @@ final class BridgeLongTermMemory implements LongTermMemory {
                 () -> new EntityRequest(entityId),
                 HistoryResponse.class,
                 response -> new EntityHistory(
-                        response.entity_id(),
+                        response.entityId(),
                         response.mentions() == null
                                 ? null
                                 : response.mentions().stream()
                                         .map(mention -> new EntityMention(
-                                                mention.conversation_id(),
-                                                mention.message_id(),
+                                                mention.conversationId(),
+                                                mention.messageId(),
                                                 mention.content(),
                                                 BridgeCalls.instant(mention.timestamp())))
                                         .toList()));
@@ -122,7 +123,7 @@ final class BridgeLongTermMemory implements LongTermMemory {
                 "merge_entities",
                 () -> new SourceAndTarget(sourceId, targetId),
                 MergeResponse.class,
-                response -> new EntityMergeResult(response.source_id(), response.target_id(), response.status()));
+                response -> new EntityMergeResult(response.sourceId(), response.targetId(), response.status()));
     }
 
     @Override
@@ -140,7 +141,7 @@ final class BridgeLongTermMemory implements LongTermMemory {
                 () -> new AddRelationship(sourceId, targetId, relationshipType, nullIfEmpty(properties)),
                 RelationshipResponse.class,
                 response -> new Relationship(
-                        response.id(), response.source_id(), response.target_id(), response.relationship_type()));
+                        response.id(), response.sourceId(), response.targetId(), response.relationshipType()));
     }
 
     @Override
@@ -196,42 +197,69 @@ final class BridgeLongTermMemory implements LongTermMemory {
 
     private record SearchEntities(String query, String type, int limit) {}
 
-    private record AddEntity(String name, String entity_type, String type, String description) {}
+    private record AddEntity(
+            String name, @JsonProperty("entity_type") String entityType, String type, String description) {}
 
     private record EntityName(String name) {}
 
     private record ListEntitiesRequest(String type, Integer limit) {}
 
-    private record EntityRequest(UUID entity_id) {}
+    private record EntityRequest(@JsonProperty("entity_id") UUID entityId) {}
 
-    private record UpdateEntity(UUID entity_id, String name, String description) {}
+    private record UpdateEntity(@JsonProperty("entity_id") UUID entityId, String name, String description) {}
 
-    private record EntityFeedback(UUID entity_id, double user_score, boolean confirmed) {}
+    private record EntityFeedback(
+            @JsonProperty("entity_id") UUID entityId,
+            @JsonProperty("user_score") double userScore,
+            boolean confirmed) {}
 
     private record FeedbackResponse(UUID id, Boolean updated) {}
 
-    private record MentionResponse(UUID conversation_id, UUID message_id, String content, String timestamp) {}
+    private record MentionResponse(
+            @JsonProperty("conversation_id") UUID conversationId,
+            @JsonProperty("message_id") UUID messageId,
+            String content,
+            String timestamp) {}
 
-    private record HistoryResponse(UUID entity_id, List<MentionResponse> mentions) {}
+    private record HistoryResponse(
+            @JsonProperty("entity_id") UUID entityId, List<MentionResponse> mentions) {}
 
-    private record SourceAndTarget(UUID source_id, UUID target_id) {}
+    private record SourceAndTarget(
+            @JsonProperty("source_id") UUID sourceId,
+            @JsonProperty("target_id") UUID targetId) {}
 
-    private record MergeResponse(UUID source_id, UUID target_id, String status) {}
+    private record MergeResponse(
+            @JsonProperty("source_id") UUID sourceId,
+            @JsonProperty("target_id") UUID targetId,
+            String status) {}
 
     private record Empty() {}
 
     private record AddRelationship(
-            UUID source_id, UUID target_id, String relationship_type, Map<String, ?> properties) {}
+            @JsonProperty("source_id") UUID sourceId,
+            @JsonProperty("target_id") UUID targetId,
+            @JsonProperty("relationship_type") String relationshipType,
+            Map<String, ?> properties) {}
 
-    private record MergeDuplicates(UUID source_id, UUID target_id, String canonical_name) {}
+    private record MergeDuplicates(
+            @JsonProperty("source_id") UUID sourceId,
+            @JsonProperty("target_id") UUID targetId,
+            @JsonProperty("canonical_name") String canonicalName) {}
 
     private static Map<String, ?> nullIfEmpty(Map<String, ?> properties) {
         return properties.isEmpty() ? null : properties;
     }
 
-    private record RelationshipResponse(String id, UUID source_id, UUID target_id, String relationship_type) {}
+    private record RelationshipResponse(
+            String id,
+            @JsonProperty("source_id") UUID sourceId,
+            @JsonProperty("target_id") UUID targetId,
+            @JsonProperty("relationship_type") String relationshipType) {}
 
-    private record RelatedEntities(UUID entity_id, String relationship_type, int depth) {}
+    private record RelatedEntities(
+            @JsonProperty("entity_id") UUID entityId,
+            @JsonProperty("relationship_type") String relationshipType,
+            int depth) {}
 
     private record AddPreference(String category, String preference, String context) {}
 

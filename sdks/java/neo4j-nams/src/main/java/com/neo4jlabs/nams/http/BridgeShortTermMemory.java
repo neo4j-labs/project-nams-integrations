@@ -2,6 +2,7 @@ package com.neo4jlabs.nams.http;
 
 import static com.neo4jlabs.nams.http.BridgeCalls.instant;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.conversation.*;
 import java.util.Arrays;
@@ -51,10 +52,10 @@ final class BridgeShortTermMemory implements ShortTermMemory {
                 SessionResponse[].class,
                 response -> Arrays.stream(response)
                         .map(session -> new SessionInfo(
-                                UUID.fromString(Objects.requireNonNull(session.session_id(), "session_id is required")),
-                                session.message_count() == null ? 0 : session.message_count(),
-                                instant(session.created_at()),
-                                instant(session.updated_at())))
+                                UUID.fromString(Objects.requireNonNull(session.sessionId(), "session_id is required")),
+                                session.messageCount() == null ? 0 : session.messageCount(),
+                                instant(session.createdAt()),
+                                instant(session.updatedAt())))
                         .toList());
     }
 
@@ -178,7 +179,7 @@ final class BridgeShortTermMemory implements ShortTermMemory {
                 () -> new ConversationRequest(conversationId),
                 ContextResponse.class,
                 response -> new ConversationContext(
-                        response.reflections(), response.observations(), response.recent_messages()));
+                        response.reflections(), response.observations(), response.recentMessages()));
     }
 
     private CompletableFuture<ConversationHistory> readHistory(GetConversation request) {
@@ -190,11 +191,11 @@ final class BridgeShortTermMemory implements ShortTermMemory {
                 response -> new ConversationHistory(
                         new Conversation(
                                 client,
-                                request.session_id(),
+                                request.sessionId(),
                                 null,
                                 null,
-                                instant(response.created_at()),
-                                instant(response.updated_at()),
+                                instant(response.createdAt()),
+                                instant(response.updatedAt()),
                                 response.title(),
                                 null,
                                 null),
@@ -210,59 +211,75 @@ final class BridgeShortTermMemory implements ShortTermMemory {
      * identified by its ID, and one with neither by {@code requested}.
      */
     private Conversation conversation(ConversationResponse response, UUID requested) {
-        var id = response.session_id() != null ? response.session_id() : response.id();
+        var id = response.sessionId() != null ? response.sessionId() : response.id();
         if (id == null && requested != null) id = requested.toString();
         return new Conversation(
                 client,
                 UUID.fromString(Objects.requireNonNull(id, "session_id is required")),
-                response.user_id(),
+                response.userId(),
                 response.metadata(),
-                instant(response.created_at()),
-                instant(response.updated_at()),
+                instant(response.createdAt()),
+                instant(response.updatedAt()),
                 response.title(),
                 null,
-                response.message_count());
+                response.messageCount());
     }
 
-    private record AddMessage(UUID session_id, MessageRole role, String content, Map<String, String> metadata) {}
+    private record AddMessage(
+            @JsonProperty("session_id") UUID sessionId,
+            MessageRole role,
+            String content,
+            Map<String, String> metadata) {}
 
-    private record GetConversation(UUID session_id, Integer limit) {}
+    private record GetConversation(
+            @JsonProperty("session_id") UUID sessionId, Integer limit) {}
 
     private record ConversationResponse(
             String id,
-            String session_id,
+            @JsonProperty("session_id") String sessionId,
             List<Message> messages,
             String title,
-            String created_at,
-            String updated_at,
-            String user_id,
+            @JsonProperty("created_at") String createdAt,
+            @JsonProperty("updated_at") String updatedAt,
+            @JsonProperty("user_id") String userId,
             Map<String, String> metadata,
-            Long message_count) {}
+            @JsonProperty("message_count") Long messageCount) {}
 
     private record ListSessions(int limit) {}
 
-    private record SessionResponse(String session_id, Long message_count, String created_at, String updated_at) {}
+    private record SessionResponse(
+            @JsonProperty("session_id") String sessionId,
+            @JsonProperty("message_count") Long messageCount,
+            @JsonProperty("created_at") String createdAt,
+            @JsonProperty("updated_at") String updatedAt) {}
 
     private record ListConversationsRequest(int limit, String userId) {}
 
-    private record ClearSession(UUID session_id) {}
+    private record ClearSession(@JsonProperty("session_id") UUID sessionId) {}
 
-    private record ConversationRequest(UUID conversation_id) {}
+    private record ConversationRequest(
+            @JsonProperty("conversation_id") UUID conversationId) {}
 
-    private record CreateConversationRequest(String user_id, Map<String, String> metadata) {}
+    private record CreateConversationRequest(
+            @JsonProperty("user_id") String userId, Map<String, String> metadata) {}
 
     private record BulkMessage(MessageRole role, String content, Map<String, String> metadata) {}
 
-    private record BulkAddMessages(UUID conversation_id, List<BulkMessage> messages) {}
+    private record BulkAddMessages(
+            @JsonProperty("conversation_id") UUID conversationId, List<BulkMessage> messages) {}
 
-    private record GetObservations(UUID conversation_id, Integer limit) {}
+    private record GetObservations(
+            @JsonProperty("conversation_id") UUID conversationId, Integer limit) {}
 
     private record ContextResponse(
-            List<Reflection> reflections, List<Observation> observations, List<Message> recent_messages) {}
+            List<Reflection> reflections,
+            List<Observation> observations,
+            @JsonProperty("recent_messages") List<Message> recentMessages) {}
 
-    private record SearchMessages(String query, UUID session_id, int limit, Double threshold) {}
+    private record SearchMessages(
+            String query, @JsonProperty("session_id") UUID sessionId, int limit, Double threshold) {}
 
-    private record DeleteMessage(UUID message_id) {}
+    private record DeleteMessage(@JsonProperty("message_id") UUID messageId) {}
 
     private record Deleted(Boolean deleted) {}
 }

@@ -76,7 +76,7 @@ func validateRestEndpoint(endpoint string) (*url.URL, error) {
 	return u, nil
 }
 
-func newRestTransport(cfg Config, timeout time.Duration) Transport {
+func newRestTransport(cfg Config, timeout time.Duration) *restTransport {
 	// Validate at construction time. Errors here surface through the first
 	// Call invocation as ConnectionError, matching the existing pattern.
 	baseURL, err := validateRestEndpoint(cfg.Endpoint)

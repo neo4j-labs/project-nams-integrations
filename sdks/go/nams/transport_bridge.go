@@ -19,7 +19,7 @@ type bridgeTransport struct {
 	httpClient *http.Client
 }
 
-func newBridgeTransport(cfg Config, timeout time.Duration) Transport {
+func newBridgeTransport(cfg Config, timeout time.Duration) *bridgeTransport {
 	return &bridgeTransport{
 		endpoint:   strings.TrimRight(cfg.Endpoint, "/"),
 		apiKey:     cfg.APIKey,

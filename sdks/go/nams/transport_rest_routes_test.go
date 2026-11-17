@@ -43,8 +43,7 @@ func TestRestRouteTable(t *testing.T) {
 }
 
 func TestRestTransportRefusesAMethodItHasNoRouteFor(t *testing.T) {
-	rt, ok := newRestTransport(Config{Endpoint: "https://example.com/v1", APIKey: "k"}, 0).(*restTransport)
-	require.True(t, ok)
+	rt := newRestTransport(Config{Endpoint: "https://example.com/v1", APIKey: "k"}, 0)
 
 	err := rt.Call(context.Background(), "not_a_real_method", nil, nil)
 

@@ -90,6 +90,23 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 			path:   "/v1/conversations/conv-1/search",
 			body:   `{"query":"nobel","limit":10}`,
 		},
+		"SearchMessages keeps the results at or above the threshold, and those without a score": {
+			reply: reply{status: 200, body: `{"messages":[{"id":"m1","score":0.9},{"id":"m2","score":0.2},{"id":"m3","score":0.5},{"id":"m4"}]}`},
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.ShortTerm.SearchMessages(ctx, "nobel", nams.WithSessionID("conv-1"), nams.WithThreshold(0.5))
+			},
+			method: http.MethodPost,
+			path:   "/v1/conversations/conv-1/search",
+			body:   `{"query":"nobel","limit":10}`,
+			check: func(t *testing.T, result any) {
+				messages := as[[]nams.Message](t, result)
+				ids := make([]string, 0, len(messages))
+				for _, m := range messages {
+					ids = append(ids, m.ID)
+				}
+				assert.Equal(t, []string{"m1", "m3", "m4"}, ids)
+			},
+		},
 		"SetEntityFeedback": {
 			reply: reply{status: 200, body: `{"id":"e1","updated":true}`},
 			call: func(ctx context.Context, c *nams.Client) (any, error) {

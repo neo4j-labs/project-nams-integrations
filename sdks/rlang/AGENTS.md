@@ -20,7 +20,8 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
   other status is a `nams_transport_error`, with `status`, `body`, `code`,
   `retry_after` (seconds) and, for `invalid_limit`, `max`. A 400, 409, 422,
   424, 429 or 503 has its own class first, as `nams_bad_request_error` (and
-  `nams_invalid_limit_error`) does.
+  `nams_invalid_limit_error`) does. The SDK's own check of an argument, before
+  any request, stops with a `nams_validation_error`.
 - **R has no `NotSupported` class.** The REST transport's unsupported route
   stops with a plain error. A REST-only method on the bridge transport stops
   with a `nams_rest_only_error`, before any request.

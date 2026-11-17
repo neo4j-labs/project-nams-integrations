@@ -270,9 +270,9 @@ rest_routes <- list(
 
   # Long-term
   add_entity = rest_route("POST", "/entities",
-    # NAMS declares no entityType.
-    body = list(name = "name", entity_type = "entityType", type = "type", description = "description"),
-    result = rest_object(rest_entity)),
+    body = list(name = "name", type = "type", description = "description"),
+    # A merged answer is id, resolution, merged_into and confidence.
+    result = rest_object(c(rest_entity, list(resolution = "resolution", merged_into = "merged_into")))),
   search_entities = rest_route("POST", "/entities/search",
     body = list(query = "query", limit = "limit", type = "type"),
     result = rest_list_of("entities", rest_entity)),

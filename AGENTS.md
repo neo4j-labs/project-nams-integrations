@@ -104,6 +104,11 @@ and the bridge transport otherwise. The terms are those of
 - **Tool-call arguments and result go to NAMS as JSON text**, in `input` and
   `output`: a string as it is, any other value as its JSON encoding, written
   as TypeScript's `JSON.stringify` writes it.
+- **Conversation and message metadata holds strings only**, as NAMS stores it
+  ([ADR-0002](docs/adr/0002-metadata-holds-strings-only.md)). The public type
+  is a map of strings; where a caller can still pass another value, the SDK's
+  validation error refuses it before any request, on both transports. A value
+  that is not a string read back is its JSON text.
 - **An operation has one namespace and method name in every SDK**, each in
   that SDK's casing; an operation that an SDK maps already keeps its names.
   A route table is keyed by the bridge method name in snake_case: the TCK
@@ -148,7 +153,8 @@ client options.
 - **The TCK Tests workflow runs the TCK Bronze suite against each SDK's
   conformance server**, with the TCK at a pinned commit that the TCK Pin
   workflow moves in a PR. To run a conformance server, do what its SDK's
-  conformance job does.
+  conformance job does. The workflow deselects, in `TCK_DESELECT`, the
+  scenarios that test what NAMS does not do, and names the ADR for each.
 - **E2E tests run against the NAMS dev environment.** They read
   `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, skip when either is missing, and
   never fall back to production. The E2E workflow runs an SDK's tests on a PR

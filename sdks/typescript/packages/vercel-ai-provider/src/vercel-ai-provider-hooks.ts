@@ -120,8 +120,8 @@ const auditTurn = (
   content: `[${kind}] ${part.toolName ?? 'unknown'}: ${stringify(payload)}`.slice(0, 4000),
   metadata: {
     [AUDIT_KIND_KEY]: kind,
-    toolName: part.toolName,
-    toolCallId: part.toolCallId,
+    ...(part.toolName === undefined ? {} : { toolName: part.toolName }),
+    ...(part.toolCallId === undefined ? {} : { toolCallId: part.toolCallId }),
   },
 });
 

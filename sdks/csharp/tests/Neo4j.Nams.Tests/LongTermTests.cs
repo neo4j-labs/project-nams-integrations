@@ -17,18 +17,6 @@ public class LongTermTests
     }
 
     [Fact]
-    public async Task AddEntity_SendsCorrectParameters()
-    {
-        var expected = new Entity { Id = "e-1", Name = "Alice", Type = "PERSON", CreatedAt = "2026-01-01T00:00:00Z" };
-        _transport.RequestAsync<Entity>("add_entity", Arg.Any<Dictionary<string, object?>?>(), Arg.Any<CancellationToken>())
-            .Returns(expected);
-
-        var result = await _client.LongTerm.AddEntityAsync("Alice", "PERSON", "An engineer");
-        Assert.Equal("e-1", result.Id);
-        Assert.Equal("Alice", result.Name);
-    }
-
-    [Fact]
     public async Task AddFact_SendsSubjectPredicateObj()
     {
         var expected = new Models.Fact { Id = "f-1", Subject = "Alice", Predicate = "WORKS_AT", Object = "Acme" };

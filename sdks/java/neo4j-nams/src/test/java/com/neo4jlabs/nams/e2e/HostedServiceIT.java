@@ -252,6 +252,23 @@ class HostedServiceIT {
     }
 
     @Test
+    void reportsAnEntityThatTheServiceMerged() {
+        var longTerm = client().longTerm();
+        var first = await(longTerm.addEntity(new NewEntity("TCK Merge " + UUID.randomUUID(), "concept")));
+        try {
+            var again = await(longTerm.addEntity(new NewEntity(first.name(), "concept")));
+
+            assertThat(first.getResolution()).isEmpty();
+            assertThat(again.getResolution())
+                    .hasValueSatisfying(resolution -> assertThat(List.of(resolution.outcome(), resolution.mergedInto()))
+                            .containsExactly("merged", first.id()));
+            assertThat(List.of(again.id(), again.name())).containsExactly(first.id(), first.name());
+        } finally {
+            await(longTerm.deleteEntity(first.id()));
+        }
+    }
+
+    @Test
     void listsAConversationsAgentStepsAndRunsCypher() {
         var client = client();
         var conversation = await(client.shortTerm().createConversation(new CreateConversation()));

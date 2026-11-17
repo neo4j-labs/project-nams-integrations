@@ -338,9 +338,9 @@ internal static class RestRoutes
 
         // Long-term
         ["add_entity"] = new("POST", "/entities",
-            // NAMS declares no entityType.
-            Body: new() { ["name"] = "name", ["entity_type"] = "entityType", ["type"] = "type", ["description"] = "description" },
-            Result: ReadObject(Entity)),
+            Body: new() { ["name"] = "name", ["type"] = "type", ["description"] = "description" },
+            // A merged answer is id, resolution, merged_into and confidence.
+            Result: ReadObject(new(Entity, new() { ["outcome"] = "resolution", ["merged_into"] = "merged_into" }))),
         ["search_entities"] = new("POST", "/entities/search",
             Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type" },
             Result: ListOf("entities", Entity)),

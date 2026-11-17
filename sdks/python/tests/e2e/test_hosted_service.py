@@ -15,6 +15,7 @@ test failure.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import time
 import uuid
@@ -31,6 +32,7 @@ from neo4j_nams.errors import (
     NotFoundError,
     TransportError,
 )
+from neo4j_nams.integrations.langgraph import MemoryCheckpointSaver
 
 from tests.e2e._settings import read_e2e_settings
 from tests.e2e._tck_provenance import (
@@ -345,10 +347,9 @@ class TestMessageContentFidelity:
 
     async def test_metadata_round_trips(self, client: MemoryClient, conv):
         meta = {"source": "tck-e2e", "priority": "high", "count": "42", "active": "true"}
-        msg = await client.short_term.add_message(conv.id, "user", "with-meta", metadata=meta)
-        # Some hosted setups echo metadata back, others store but don't echo.
-        # We only require no error + same content.
-        assert msg.content == "with-meta"
+        await client.short_term.add_message(conv.id, "user", "with-meta", metadata=meta)
+        read = await client.short_term.get_conversation(conv.id)
+        assert read.messages[0].metadata == meta
 
 
 # ===========================================================================
@@ -423,6 +424,16 @@ class TestEntityCRUD:
         # the original payload is preserved at the end of the string.
         assert e.description and e.description.endswith("test person")
         assert "tck:python" in (e.description or "")
+
+    async def test_add_entity_reports_a_merge(self, entity_factory):
+        first = await entity_factory(name=f"TCK Merge {uuid.uuid4().hex[:6]}")
+
+        again = await entity_factory(name=first.name)
+
+        assert first.resolution is None
+        assert again.resolution is not None, "a second entity of the same name and type is merged"
+        assert (again.resolution.outcome, again.resolution.merged_into) == ("merged", first.id)
+        assert (again.id, again.name) == (first.id, first.name)
 
     async def test_list_entities_returns_array(self, client: MemoryClient):
         ents = await client.long_term.list_entities(limit=5)
@@ -726,6 +737,23 @@ class TestAgentWorkflow:
         ctx = await client.short_term.get_context(conv.id)
         contents = " ".join(m.content for m in ctx.recent_messages)
         assert "Tokyo" in contents or "Tsukiji" in contents
+
+
+class TestLangGraphSaver:
+    async def test_aput_then_aget_returns_the_checkpoint(self, client: MemoryClient):
+        thread_id = _user_id("langgraph")
+        saver = MemoryCheckpointSaver(client)
+        config = {"configurable": {"thread_id": thread_id}}
+        try:
+            await saver.aput(config, {"id": "cp1"}, {"source": "loop", "step": 1, "writes": {}})
+            await saver.aput(config, {"id": "cp2"}, {"source": "loop", "step": 2, "writes": {}})
+
+            assert await saver.aget(config) == {"id": "cp2"}
+        finally:
+            for c in await client.short_term.list_conversations(limit=100):
+                if c.user_id == thread_id:
+                    with contextlib.suppress(Exception):
+                        await client.short_term.delete_conversation(c.id)
 
 
 # ===========================================================================

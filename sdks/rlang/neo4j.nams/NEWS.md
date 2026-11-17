@@ -20,6 +20,12 @@
 * On the REST transport, `auth$refresh_access_token()` returns the access
   token as `access_token`, where it returned `token`, as the bridge transport
   does. NAMS sends no lifetime, so `expires_in` is `NULL` on REST.
+* Conversation and message metadata holds strings only, as NAMS stores it;
+  NAMS answered 400 to any other value. A metadata value of `add_message()`,
+  `create_conversation()` or `bulk_add_messages()` that is not a single
+  string stops with a `nams_validation_error` before any request, on both
+  transports. A value that is not a string read back, which only the TCK
+  reference bridge sends, is its JSON text (`0.87` as `"0.87"`).
 * API keys follow the NAMS key model. `auth$create_api_key(label, category,
   workspace_id = NULL, allow_provision = NULL)` takes a required `category`,
   `"workspace"` or `"admin"`, and no `scopes`: NAMS sets a key's scopes from
@@ -52,6 +58,12 @@
   may have acted on it.
 * `MemoryClient$new()` and `RestTransport$new()` take `max_retries` (default
   2; 0 turns retry off) and `max_retry_wait`.
+* `long_term$add_entity()` reports a merge. When NAMS merges the name onto an
+  existing entity, it returns that entity, read with `get_entity()`, with a
+  `resolution` element (`outcome` `"merged"`, `merged_into`, `confidence`);
+  when that entity is gone, the name and type sent under its id. It returned
+  an entity with only an id before. The entity has no `resolution` after any
+  other answer, or on the bridge transport.
 * `auth$rotate_api_key(key_id)` mints a key with the label and scopes of the
   key `key_id`, revokes that key, and returns the new key with its plaintext.
 
@@ -81,3 +93,5 @@
   refresh token as `refreshToken`, which NAMS refuses with a 400. A refresh
   token that NAMS refuses, such as one from an MCP OAuth grant, signals a
   `nams_authentication_error`.
+* REST `long_term$add_entity()` sends only the fields that NAMS declares. It
+  sent the type a second time, as `entityType`.

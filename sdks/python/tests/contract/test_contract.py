@@ -214,9 +214,13 @@ CASES: dict[str, Case] = {
             "Alice", "PERSON", description="A traveller"
         ),
         maps=lambda e: _has(
-            e, id=ENT1, name="Alice", type="PERSON", description="A traveller"
+            e,
+            id=ENT1,
+            name="Alice",
+            type="PERSON",
+            description="A traveller",
+            resolution=None,
         ),
-        gap="B8",
     ),
     "long_term.search_entities": Case(
         call=lambda c: c.long_term.search_entities("Alice", limit=5),

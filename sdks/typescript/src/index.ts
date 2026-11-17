@@ -35,6 +35,7 @@ export type {
   EntityType,
   HostedEntityType,
   EntityRelationshipRef,
+  EntityResolution,
   EntityHistory,
   EntityMention,
   EntityGraph,

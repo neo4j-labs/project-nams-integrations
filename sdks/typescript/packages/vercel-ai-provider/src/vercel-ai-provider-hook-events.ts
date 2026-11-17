@@ -17,7 +17,8 @@ export type NamsHookEvent =
 export interface SessionTurn {
   role: 'user' | 'assistant';
   content: string;
-  metadata?: Record<string, unknown>;
+  /** String values only, as NAMS stores them. */
+  metadata?: Record<string, string>;
 }
 
 // Inputs

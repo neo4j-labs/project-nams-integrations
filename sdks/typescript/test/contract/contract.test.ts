@@ -112,7 +112,10 @@ const cases: Record<string, Case> = {
   // Long-term memory
   "longTerm.addEntity": {
     call: (c) => c.longTerm.addEntity("Alice", "PERSON", { description: "A traveller", userId: "alice" }),
-    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" }),
+    maps: (e) => {
+      expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" });
+      expect(e.resolution).toBeUndefined();
+    },
   },
   "longTerm.searchEntities": {
     call: (c) => c.longTerm.searchEntities("Alice", { limit: 5, userId: "alice" }),

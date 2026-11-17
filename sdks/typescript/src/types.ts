@@ -32,7 +32,7 @@ export interface Message {
   content: string;
   timestamp: string;
   embedding?: number[];
-  metadata: Record<string, unknown>;
+  metadata: Record<string, string>;
   score?: number;
   conversationId?: string;
 }
@@ -51,7 +51,7 @@ export interface Conversation {
   workspaceId?: string;
   /** Hosted service: user the conversation belongs to. */
   userId?: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, string>;
 }
 
 export interface SessionInfo {
@@ -119,8 +119,19 @@ export interface Entity {
   relationships?: EntityRelationshipRef[];
   /** Hosted service: the user whose memory holds the entity; absent when shared. */
   userId?: string;
-  /** Entity metadata; hosted merge provenance is stored under `nams_resolution`. */
   metadata?: Record<string, unknown>;
+  /** Hosted service: set by addEntity when NAMS merged the entity it sent onto an existing one. */
+  resolution?: EntityResolution;
+}
+
+/** How NAMS resolved the name that addEntity sent. */
+export interface EntityResolution {
+  /** NAMS's resolution, `"merged"`. */
+  outcome: string;
+  /** The id of the existing entity. */
+  mergedInto: string;
+  /** The confidence of the match, when NAMS sends one. */
+  confidence?: number;
 }
 
 export interface EntityRelationshipRef {
@@ -396,7 +407,8 @@ export interface MemoryClientOptions {
 // ---------------------------------------------------------------------------
 
 export interface AddMessageOptions {
-  metadata?: Record<string, unknown>;
+  /** String values only: any other value is refused with `ValidationError`. */
+  metadata?: Record<string, string>;
   /** Alias for the positional `sessionId` (NAMS is conversation-scoped). */
   conversationId?: string;
 }
@@ -500,7 +512,8 @@ export interface GetSimilarTracesOptions {
 
 export interface CreateConversationOptions {
   userId: string;
-  metadata?: Record<string, unknown>;
+  /** String values only: any other value is refused with `ValidationError`. */
+  metadata?: Record<string, string>;
 }
 
 export interface ListConversationsOptions {
@@ -511,7 +524,8 @@ export interface ListConversationsOptions {
 export interface BulkMessageInput {
   role: MessageRole;
   content: string;
-  metadata?: Record<string, unknown>;
+  /** String values only: any other value is refused with `ValidationError`. */
+  metadata?: Record<string, string>;
 }
 
 export interface ListEntitiesOptions {

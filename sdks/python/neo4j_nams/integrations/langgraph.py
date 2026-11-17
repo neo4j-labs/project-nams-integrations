@@ -53,7 +53,13 @@ class MemoryCheckpointSaver:
             conv_id,
             "system",
             f"{self._prefix}:{json.dumps(checkpoint)}",
-            metadata={"checkpoint": True, **(metadata or {})},
+            metadata={
+                "checkpoint": "true",
+                **{
+                    k: v if isinstance(v, str) else json.dumps(v, separators=(",", ":"))
+                    for k, v in (metadata or {}).items()
+                },
+            },
         )
         return config
 

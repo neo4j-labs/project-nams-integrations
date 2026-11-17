@@ -103,8 +103,8 @@ cases <- list(
     maps = function(e) {
       expect_equal(e[c("id", "name", "type", "description")],
                    list(id = ENT1, name = "Alice", type = "PERSON", description = "A traveller"))
-    },
-    gap = "B8"),
+      expect_null(e$resolution)
+    }),
   "long_term$search_entities" = contract_case(
     function(c) c$long_term$search_entities("Alice", limit = 5L),
     maps = function(es) {

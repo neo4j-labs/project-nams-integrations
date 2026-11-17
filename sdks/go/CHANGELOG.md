@@ -65,6 +65,12 @@ follows [Semantic Versioning](https://semver.org).
 - **`AccessTokenPair.ExpiresIn` is an `*int`.** NAMS sends no lifetime with a
   refreshed token, so `RefreshAccessToken` leaves it nil on REST, where it was
   `0`. The bridge transport still fills it.
+- **Conversation and message metadata is `Metadata`, a `map[string]string`**,
+  as NAMS stores it; NAMS answered 400 to any other value. `WithMetadata`,
+  `CreateConversationParams.Metadata`, `BulkMessageInput.Metadata`,
+  `Message.Metadata` and `Conversation.Metadata` take it, and a map literal
+  of strings converts to it. A value that is not a string read back, which
+  only the TCK reference bridge sends, is its JSON text (`0.87` as `"0.87"`).
 - **API keys follow the NAMS key model.** `CreateAPIKeyInput` has a
   `Category`, `APIKeyCategoryWorkspace` or `APIKeyCategoryAdmin`, and an
   `AllowProvision` field, and no `Scopes`: NAMS sets a key's scopes from its
@@ -102,6 +108,12 @@ follows [Semantic Versioning](https://semver.org).
 - **`WithMaxRetries` and `WithMaxRetryWait`.** `MaxRetries` (default 2) bounds
   the retries above, and 0 turns them off. Cancelling the call's context stops
   the wait before a retry.
+- **`Entity.Resolution` reports a merge by `AddEntity`.** When NAMS merges
+  the name onto an existing entity, `AddEntity` returns that entity, read with
+  `GetEntity`, with `Resolution` (`Outcome` `"merged"`, `MergedInto`,
+  `Confidence`) set; when that entity is gone, the name and type sent under its
+  id. It returned an entity with only an id before. `Resolution` is nil after
+  any other answer, and on the bridge transport.
 - **`Auth.RotateAPIKey(ctx, keyID)`** mints a key with the label and scopes
   of the key `keyID`, revokes that key, and returns the new key with its
   plaintext.
@@ -129,6 +141,8 @@ follows [Semantic Versioning](https://semver.org).
   It now sends the arguments as their JSON text in `input`, and the
   `WithResult` value in `output`: a string as it is, and any other value as
   its JSON text. The bridge transport sends what it sent before.
+- **REST `AddEntity` sends only the fields that NAMS declares.** It sent the
+  type a second time, as `entityType`.
 - **`WithHeaders` copies the map it is given.** The client kept the
   caller's map, so a change to it after `New` changed the headers of later
   requests, and a change during a call was a data race.

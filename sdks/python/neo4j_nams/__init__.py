@@ -23,6 +23,7 @@ from .errors import (
     ServiceUnavailableError,
     TransportError,
     UnprocessableEntityError,
+    ValidationError,
 )
 from .types import (
     AccessTokenPair,
@@ -41,6 +42,7 @@ from .types import (
     EntityHistory,
     EntityMergeResult,
     EntityProvenance,
+    EntityResolution,
     Fact,
     Message,
     MessageRole,
@@ -72,6 +74,7 @@ __all__ = [
     "ForbiddenError",
     "MemoryConnectionError",
     "NotSupportedError",
+    "ValidationError",
     "AccessTokenPair",
     "AgentStep",
     "AgentStepExplanation",
@@ -88,6 +91,7 @@ __all__ = [
     "EntityHistory",
     "EntityMergeResult",
     "EntityProvenance",
+    "EntityResolution",
     "Fact",
     "Message",
     "MessageRole",

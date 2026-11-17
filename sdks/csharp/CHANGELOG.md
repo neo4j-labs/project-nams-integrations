@@ -25,6 +25,12 @@ follows [Semantic Versioning](https://semver.org).
 - **`AccessTokenPair.ExpiresIn` is an `int?`.** NAMS sends no lifetime with a
   refreshed token, so `RefreshAccessTokenAsync` leaves it `null` on REST,
   where it was `0`. The bridge transport still fills it.
+- **Conversation and message metadata is `Dictionary<string, string>`**, as
+  NAMS stores it; NAMS answered 400 to any other value. The `metadata` of
+  `AddMessageAsync` and `CreateConversationAsync`, and `Metadata` of
+  `BulkMessageInput`, `Message` and `Conversation`, take it. A value that is
+  not a string read back, which only the TCK reference bridge sends, is its
+  JSON text (`0.87` as `"0.87"`).
 - **API keys follow the NAMS key model.** `Auth.CreateApiKeyAsync(label,
   category, workspaceId, allowProvision)` takes a required `ApiKeyCategory`,
   `Workspace` or `Admin`, and no `scopes`: NAMS sets a key's scopes from its
@@ -63,6 +69,13 @@ follows [Semantic Versioning](https://semver.org).
 - **`MemoryClientOptions.MaxRetries` and `MaxRetryWait`.** `MaxRetries`
   (default 2) bounds the retries above, and 0 turns them off. Cancelling the
   call's `CancellationToken` stops the wait before a retry.
+- **`Entity.Resolution` reports a merge by `AddEntityAsync`.** When NAMS
+  merges the name onto an existing entity, `AddEntityAsync` returns that
+  entity, read with `GetEntityAsync`, with `Resolution` (an `EntityResolution`:
+  `Outcome` `"merged"`, `MergedInto`, `Confidence`) set; when that entity is
+  gone, the name and type sent under its id. It returned an entity with only an
+  id before. `Resolution` is null after any other answer, and on the bridge
+  transport.
 - **`Auth.RotateApiKeyAsync(keyId)`** mints a key with the label and scopes
   of the key `keyId`, revokes that key, and returns the new key with its
   plaintext.
@@ -96,3 +109,5 @@ follows [Semantic Versioning](https://semver.org).
   from `access_token`, where NAMS sends `token`. A refresh token that NAMS
   refuses, such as one from an MCP OAuth grant, throws
   `AuthenticationException`.
+- **REST `AddEntityAsync` sends only the fields that NAMS declares.** It sent
+  the type a second time, as `entityType`.

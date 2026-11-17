@@ -34,11 +34,11 @@ func (s *ShortTermMemory) AddMessage(ctx context.Context, sessionID string, role
 type AddMessageOption func(*addMessageParams)
 
 type addMessageParams struct {
-	metadata map[string]any
+	metadata Metadata
 }
 
 // WithMetadata attaches metadata to a message.
-func WithMetadata(m map[string]any) AddMessageOption {
+func WithMetadata(m Metadata) AddMessageOption {
 	return func(p *addMessageParams) { p.metadata = m }
 }
 
@@ -189,7 +189,7 @@ func (s *ShortTermMemory) ClearSession(ctx context.Context, sessionID string) er
 // CreateConversationParams configures CreateConversation.
 type CreateConversationParams struct {
 	UserID   string
-	Metadata map[string]any
+	Metadata Metadata
 }
 
 // CreateConversation creates a new conversation (hosted service).
@@ -255,9 +255,9 @@ func (s *ShortTermMemory) GetContext(ctx context.Context, conversationID string)
 
 // BulkMessageInput is one message inside a bulk add.
 type BulkMessageInput struct {
-	Role     MessageRole    `json:"role"`
-	Content  string         `json:"content"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Role     MessageRole `json:"role"`
+	Content  string      `json:"content"`
+	Metadata Metadata    `json:"metadata,omitempty"`
 }
 
 // BulkAddMessages bulk-adds up to 100 messages in one request.

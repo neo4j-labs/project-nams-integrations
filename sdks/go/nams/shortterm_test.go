@@ -108,7 +108,7 @@ func TestAddMessage(t *testing.T) {
 
 	t.Run("SPEC-2.1.5 preserves metadata", func(t *testing.T) {
 		clean(t, c)
-		meta := map[string]any{"source": "test", "priority": "high"}
+		meta := nams.Metadata{"source": "test", "priority": "high"}
 		msg, err := c.ShortTerm.AddMessage(ctx, sessionA, nams.RoleUser, "With meta", nams.WithMetadata(meta))
 		require.NoError(t, err)
 		assert.Equal(t, "test", msg.Metadata["source"])

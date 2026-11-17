@@ -59,7 +59,7 @@ function createHandlers(client: MemoryClient): Record<string, Handler> {
         body["session_id"] as string,
         body["role"] as "user" | "assistant" | "system",
         body["content"] as string,
-        { metadata: body["metadata"] as Record<string, unknown> | undefined },
+        { metadata: body["metadata"] as Record<string, string> | undefined },
       ),
 
     get_conversation: async (body) =>
@@ -192,7 +192,7 @@ function createHandlers(client: MemoryClient): Record<string, Handler> {
     create_conversation: async (body) =>
       client.shortTerm.createConversation({
         userId: body["user_id"] as string,
-        metadata: body["metadata"] as Record<string, unknown> | undefined,
+        metadata: body["metadata"] as Record<string, string> | undefined,
       }),
     list_conversations: async (body) =>
       client.shortTerm.listConversations({ limit: body["limit"] as number | undefined }),

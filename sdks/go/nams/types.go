@@ -11,9 +11,48 @@
 package nams
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 )
+
+// Metadata is the metadata of a conversation or a message. NAMS stores string
+// values only.
+type Metadata map[string]string
+
+// UnmarshalJSON reads a value that is not a string as its JSON text: NAMS
+// sends strings only, but the TCK reference bridge adds a search's similarity
+// as a number.
+func (m *Metadata) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return fmt.Errorf("decoding metadata: %w", err)
+	}
+	if raw == nil {
+		*m = nil
+		return nil
+	}
+	out := make(Metadata, len(raw))
+	for key, value := range raw {
+		if value[0] == '"' {
+			var s string
+			if err := json.Unmarshal(value, &s); err != nil {
+				return fmt.Errorf("decoding metadata %q: %w", key, err)
+			}
+			out[key] = s
+			continue
+		}
+		var text bytes.Buffer
+		if err := json.Compact(&text, value); err != nil {
+			return fmt.Errorf("decoding metadata %q: %w", key, err)
+		}
+		out[key] = text.String()
+	}
+	*m = out
+	return nil
+}
 
 // FlexTime is a time.Time that parses ISO 8601 timestamps with or without
 // timezone, and tolerates JSON null.
@@ -71,26 +110,26 @@ const (
 
 // Message represents a single message in a conversation.
 type Message struct {
-	ID             string         `json:"id"`
-	Role           MessageRole    `json:"role"`
-	Content        string         `json:"content"`
-	Timestamp      FlexTime       `json:"timestamp"`
-	Embedding      []float64      `json:"embedding,omitempty"`
-	Metadata       map[string]any `json:"metadata,omitempty"`
-	ConversationID string         `json:"conversation_id,omitempty"`
+	ID             string      `json:"id"`
+	Role           MessageRole `json:"role"`
+	Content        string      `json:"content"`
+	Timestamp      FlexTime    `json:"timestamp"`
+	Embedding      []float64   `json:"embedding,omitempty"`
+	Metadata       Metadata    `json:"metadata,omitempty"`
+	ConversationID string      `json:"conversation_id,omitempty"`
 }
 
 // Conversation represents a conversation session containing messages.
 type Conversation struct {
-	ID          string         `json:"id"`
-	SessionID   string         `json:"session_id"`
-	Messages    []Message      `json:"messages"`
-	Title       string         `json:"title,omitempty"`
-	CreatedAt   FlexTime       `json:"created_at"`
-	UpdatedAt   *FlexTime      `json:"updated_at,omitempty"`
-	WorkspaceID string         `json:"workspace_id,omitempty"`
-	UserID      string         `json:"user_id,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
+	ID          string    `json:"id"`
+	SessionID   string    `json:"session_id"`
+	Messages    []Message `json:"messages"`
+	Title       string    `json:"title,omitempty"`
+	CreatedAt   FlexTime  `json:"created_at"`
+	UpdatedAt   *FlexTime `json:"updated_at,omitempty"`
+	WorkspaceID string    `json:"workspace_id,omitempty"`
+	UserID      string    `json:"user_id,omitempty"`
+	Metadata    Metadata  `json:"metadata,omitempty"`
 }
 
 // SessionInfo provides summary information about a session.
@@ -150,7 +189,20 @@ type Entity[T any] struct {
 	Confidence    *float64                `json:"confidence,omitempty"`
 	SourceStage   string                  `json:"source_stage,omitempty"`
 	Relationships []EntityRelationshipRef `json:"relationships,omitempty"`
-	Extra         T                       `json:"extra,omitempty"`
+	// Resolution is set by AddEntity when NAMS merged the entity it sent onto
+	// an existing one.
+	Resolution *EntityResolution `json:"resolution,omitempty"`
+	Extra      T                 `json:"extra,omitempty"`
+}
+
+// EntityResolution is how NAMS resolved the name that AddEntity sent.
+type EntityResolution struct {
+	// Outcome is NAMS's resolution, "merged".
+	Outcome string `json:"outcome"`
+	// MergedInto is the id of the existing entity.
+	MergedInto string `json:"merged_into"`
+	// Confidence is the confidence of the match, when NAMS sends one.
+	Confidence *float64 `json:"confidence,omitempty"`
 }
 
 // BaseEntity is the common entity type without extra metadata.

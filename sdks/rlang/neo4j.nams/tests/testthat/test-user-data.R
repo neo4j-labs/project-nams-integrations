@@ -2,7 +2,7 @@
 # directions: metadata, Cypher params and rows, and tool-call arguments and
 # result, which REST sends as their JSON text.
 
-METADATA <- list(source_app = "web", traceId = "t-1", nested = list(inner_key = list(deepKey = "v")))
+METADATA <- list(source_app = "web", traceId = "t-1")
 
 # A webfakes process that answers every request with status and body. GET
 # /__sent returns the body of the last other request.

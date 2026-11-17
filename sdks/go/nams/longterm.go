@@ -8,8 +8,8 @@ type LongTermMemory struct {
 }
 
 // AddEntity creates an entity in the knowledge graph.
-func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string, opts ...func(*AddEntityParams)) (*BaseEntity, error) {
-	p := AddEntityParams{}
+func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string, opts ...AddEntityOption) (*BaseEntity, error) {
+	p := addEntityParams{}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -28,16 +28,19 @@ func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string,
 	return &result, nil
 }
 
-type AddEntityParams struct{ description string }
+// AddEntityOption sets an optional field of AddEntity.
+type AddEntityOption func(*addEntityParams)
+
+type addEntityParams struct{ description string }
 
 // WithDescription sets the entity description.
-func WithDescription(d string) func(*AddEntityParams) {
-	return func(p *AddEntityParams) { p.description = d }
+func WithDescription(d string) AddEntityOption {
+	return func(p *addEntityParams) { p.description = d }
 }
 
 // AddPreference stores a user preference.
-func (l *LongTermMemory) AddPreference(ctx context.Context, category, preference string, opts ...func(*AddPreferenceParams)) (*Preference, error) {
-	p := AddPreferenceParams{}
+func (l *LongTermMemory) AddPreference(ctx context.Context, category, preference string, opts ...AddPreferenceOption) (*Preference, error) {
+	p := addPreferenceParams{}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -55,11 +58,14 @@ func (l *LongTermMemory) AddPreference(ctx context.Context, category, preference
 	return &result, nil
 }
 
-type AddPreferenceParams struct{ prefContext string }
+// AddPreferenceOption sets an optional field of AddPreference.
+type AddPreferenceOption func(*addPreferenceParams)
+
+type addPreferenceParams struct{ prefContext string }
 
 // WithContext sets the preference context.
-func WithContext(c string) func(*AddPreferenceParams) {
-	return func(p *AddPreferenceParams) { p.prefContext = c }
+func WithContext(c string) AddPreferenceOption {
+	return func(p *addPreferenceParams) { p.prefContext = c }
 }
 
 // AddFact stores a subject-predicate-object fact triple.
@@ -91,8 +97,8 @@ func (l *LongTermMemory) SearchEntities(ctx context.Context, query string, limit
 }
 
 // SearchPreferences searches preferences by semantic similarity.
-func (l *LongTermMemory) SearchPreferences(ctx context.Context, query string, opts ...func(*SearchPrefsParams)) ([]Preference, error) {
-	p := SearchPrefsParams{limit: 10}
+func (l *LongTermMemory) SearchPreferences(ctx context.Context, query string, opts ...SearchPreferencesOption) ([]Preference, error) {
+	p := searchPreferencesParams{limit: 10}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -113,19 +119,22 @@ func (l *LongTermMemory) SearchPreferences(ctx context.Context, query string, op
 	return result, nil
 }
 
-type SearchPrefsParams struct {
+// SearchPreferencesOption sets an optional field of SearchPreferences.
+type SearchPreferencesOption func(*searchPreferencesParams)
+
+type searchPreferencesParams struct {
 	category string
 	limit    int
 }
 
 // WithCategory filters preferences by category.
-func WithCategory(c string) func(*SearchPrefsParams) {
-	return func(p *SearchPrefsParams) { p.category = c }
+func WithCategory(c string) SearchPreferencesOption {
+	return func(p *searchPreferencesParams) { p.category = c }
 }
 
 // WithPrefsLimit sets the preference search limit.
-func WithPrefsLimit(n int) func(*SearchPrefsParams) {
-	return func(p *SearchPrefsParams) { p.limit = n }
+func WithPrefsLimit(n int) SearchPreferencesOption {
+	return func(p *searchPreferencesParams) { p.limit = n }
 }
 
 // GetEntityByName looks up an entity by exact name.
@@ -140,8 +149,8 @@ func (l *LongTermMemory) GetEntityByName(ctx context.Context, name string) (*Bas
 }
 
 // GetRelatedEntities retrieves entities related to the given entity.
-func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string, opts ...func(*RelatedParams)) ([]BaseEntity, error) {
-	p := RelatedParams{depth: 1}
+func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string, opts ...GetRelatedEntitiesOption) ([]BaseEntity, error) {
+	p := getRelatedEntitiesParams{depth: 1}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -162,19 +171,22 @@ func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string
 	return result, nil
 }
 
-type RelatedParams struct {
+// GetRelatedEntitiesOption sets an optional field of GetRelatedEntities.
+type GetRelatedEntitiesOption func(*getRelatedEntitiesParams)
+
+type getRelatedEntitiesParams struct {
 	relationshipType string
 	depth            int
 }
 
 // WithRelType filters related entities by relationship type.
-func WithRelType(t string) func(*RelatedParams) {
-	return func(p *RelatedParams) { p.relationshipType = t }
+func WithRelType(t string) GetRelatedEntitiesOption {
+	return func(p *getRelatedEntitiesParams) { p.relationshipType = t }
 }
 
 // WithDepth sets the traversal depth.
-func WithDepth(d int) func(*RelatedParams) {
-	return func(p *RelatedParams) { p.depth = d }
+func WithDepth(d int) GetRelatedEntitiesOption {
+	return func(p *getRelatedEntitiesParams) { p.depth = d }
 }
 
 // AddRelationship creates a typed relationship between two entities.

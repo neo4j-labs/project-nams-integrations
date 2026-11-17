@@ -8,8 +8,8 @@ type ShortTermMemory struct {
 }
 
 // AddMessage adds a message to a conversation session.
-func (s *ShortTermMemory) AddMessage(ctx context.Context, sessionID string, role MessageRole, content string, opts ...func(*AddMessageParams)) (*Message, error) {
-	p := AddMessageParams{}
+func (s *ShortTermMemory) AddMessage(ctx context.Context, sessionID string, role MessageRole, content string, opts ...AddMessageOption) (*Message, error) {
+	p := addMessageParams{}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -30,18 +30,21 @@ func (s *ShortTermMemory) AddMessage(ctx context.Context, sessionID string, role
 	return &result, nil
 }
 
-type AddMessageParams struct {
+// AddMessageOption sets an optional field of AddMessage.
+type AddMessageOption func(*addMessageParams)
+
+type addMessageParams struct {
 	metadata map[string]any
 }
 
 // WithMetadata attaches metadata to a message.
-func WithMetadata(m map[string]any) func(*AddMessageParams) {
-	return func(p *AddMessageParams) { p.metadata = m }
+func WithMetadata(m map[string]any) AddMessageOption {
+	return func(p *addMessageParams) { p.metadata = m }
 }
 
 // GetConversation retrieves a conversation by session ID.
-func (s *ShortTermMemory) GetConversation(ctx context.Context, sessionID string, opts ...func(*GetConversationParams)) (*Conversation, error) {
-	p := GetConversationParams{}
+func (s *ShortTermMemory) GetConversation(ctx context.Context, sessionID string, opts ...GetConversationOption) (*Conversation, error) {
+	p := getConversationParams{}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -60,18 +63,21 @@ func (s *ShortTermMemory) GetConversation(ctx context.Context, sessionID string,
 	return &result, nil
 }
 
-type GetConversationParams struct {
+// GetConversationOption sets an optional field of GetConversation.
+type GetConversationOption func(*getConversationParams)
+
+type getConversationParams struct {
 	limit *int
 }
 
 // WithLimit sets the maximum number of messages to return.
-func WithLimit(n int) func(*GetConversationParams) {
-	return func(p *GetConversationParams) { p.limit = &n }
+func WithLimit(n int) GetConversationOption {
+	return func(p *getConversationParams) { p.limit = &n }
 }
 
 // SearchMessages searches messages by semantic similarity.
-func (s *ShortTermMemory) SearchMessages(ctx context.Context, query string, opts ...func(*SearchMessagesParams)) ([]Message, error) {
-	p := SearchMessagesParams{limit: 10}
+func (s *ShortTermMemory) SearchMessages(ctx context.Context, query string, opts ...SearchMessagesOption) ([]Message, error) {
+	p := searchMessagesParams{limit: 10}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -97,31 +103,34 @@ func (s *ShortTermMemory) SearchMessages(ctx context.Context, query string, opts
 	return result, nil
 }
 
-type SearchMessagesParams struct {
+// SearchMessagesOption sets an optional field of SearchMessages.
+type SearchMessagesOption func(*searchMessagesParams)
+
+type searchMessagesParams struct {
 	sessionID string
 	limit     int
 	threshold *float64
 }
 
 // WithSessionID filters search results by session.
-func WithSessionID(id string) func(*SearchMessagesParams) {
-	return func(p *SearchMessagesParams) { p.sessionID = id }
+func WithSessionID(id string) SearchMessagesOption {
+	return func(p *searchMessagesParams) { p.sessionID = id }
 }
 
 // WithSearchLimit sets the maximum number of search results.
-func WithSearchLimit(n int) func(*SearchMessagesParams) {
-	return func(p *SearchMessagesParams) { p.limit = n }
+func WithSearchLimit(n int) SearchMessagesOption {
+	return func(p *searchMessagesParams) { p.limit = n }
 }
 
 // WithThreshold sets the similarity threshold for search. Without it, the
 // backend applies its default.
-func WithThreshold(t float64) func(*SearchMessagesParams) {
-	return func(p *SearchMessagesParams) { p.threshold = &t }
+func WithThreshold(t float64) SearchMessagesOption {
+	return func(p *searchMessagesParams) { p.threshold = &t }
 }
 
 // ListSessions lists all active sessions.
-func (s *ShortTermMemory) ListSessions(ctx context.Context, opts ...func(*ListSessionsParams)) ([]SessionInfo, error) {
-	p := ListSessionsParams{limit: 100}
+func (s *ShortTermMemory) ListSessions(ctx context.Context, opts ...ListSessionsOption) ([]SessionInfo, error) {
+	p := listSessionsParams{limit: 100}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -140,13 +149,16 @@ func (s *ShortTermMemory) ListSessions(ctx context.Context, opts ...func(*ListSe
 	return result, nil
 }
 
-type ListSessionsParams struct {
+// ListSessionsOption sets an optional field of ListSessions.
+type ListSessionsOption func(*listSessionsParams)
+
+type listSessionsParams struct {
 	limit int
 }
 
 // WithListLimit sets the maximum number of sessions to return.
-func WithListLimit(n int) func(*ListSessionsParams) {
-	return func(p *ListSessionsParams) { p.limit = n }
+func WithListLimit(n int) ListSessionsOption {
+	return func(p *listSessionsParams) { p.limit = n }
 }
 
 // DeleteMessage deletes a message by ID. Returns true if deleted.

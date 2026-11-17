@@ -29,6 +29,28 @@ follows [Semantic Versioning](https://semver.org).
   `traceId`, not `trace_id`. Metadata that an earlier version stored with a
   multi-word key was stored in camelCase (`sourceApp`), and now reads back
   that way. Cypher `Stats` come back as NAMS sends them.
+- **Each method with options takes an option type of its own.** The params
+  structs had no exported fields and are unexported, and each `With…` option
+  returns a named type:
+
+  | Removed type | Option type | Options |
+  | --- | --- | --- |
+  | `AddMessageParams` | `AddMessageOption` | `WithMetadata` |
+  | `GetConversationParams` | `GetConversationOption` | `WithLimit` |
+  | `SearchMessagesParams` | `SearchMessagesOption` | `WithSessionID`, `WithSearchLimit`, `WithThreshold` |
+  | `ListSessionsParams` | `ListSessionsOption` | `WithListLimit` |
+  | `AddEntityParams` | `AddEntityOption` | `WithDescription` |
+  | `AddPreferenceParams` | `AddPreferenceOption` | `WithContext` |
+  | `SearchPrefsParams` | `SearchPreferencesOption` | `WithCategory`, `WithPrefsLimit` |
+  | `RelatedParams` | `GetRelatedEntitiesOption` | `WithRelType`, `WithDepth` |
+  | `AddStepParams` | `AddStepOption` | `WithThought`, `WithAction`, `WithObservation` |
+  | `RecordToolCallParams` | `RecordToolCallOption` | `WithResult`, `WithStatus`, `WithDurationMs`, `WithError` |
+  | `CompleteTraceParams` | `CompleteTraceOption` | `WithOutcome`, `WithSuccess` |
+  | `ListTracesParams` | `ListTracesOption` | `WithTraceSessionID`, `WithTracesLimit` |
+
+  A call such as `AddMessage(ctx, id, role, text, nams.WithMetadata(m))`
+  compiles as before. Code that names the type, such as
+  `[]func(*nams.AddMessageParams)`, names the option: `[]nams.AddMessageOption`.
 
 ### Added
 

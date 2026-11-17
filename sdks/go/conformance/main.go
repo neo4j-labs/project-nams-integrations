@@ -198,7 +198,7 @@ func handleClearAllData(ctx context.Context, _ map[string]any) (any, error) {
 }
 
 func handleAddMessage(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.AddMessageParams){}
+	opts := []nams.AddMessageOption{}
 	if m, ok := body["metadata"].(map[string]any); ok {
 		opts = append(opts, nams.WithMetadata(m))
 	}
@@ -206,7 +206,7 @@ func handleAddMessage(ctx context.Context, body map[string]any) (any, error) {
 }
 
 func handleGetConversation(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.GetConversationParams){}
+	opts := []nams.GetConversationOption{}
 	if _, ok := body["limit"]; ok {
 		opts = append(opts, nams.WithLimit(i(body, "limit", 0)))
 	}
@@ -214,7 +214,7 @@ func handleGetConversation(ctx context.Context, body map[string]any) (any, error
 }
 
 func handleSearchMessages(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.SearchMessagesParams){
+	opts := []nams.SearchMessagesOption{
 		nams.WithSearchLimit(i(body, "limit", 10)),
 	}
 	if _, ok := body["threshold"]; ok {
@@ -240,7 +240,7 @@ func handleClearSession(ctx context.Context, body map[string]any) (any, error) {
 }
 
 func handleAddEntity(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.AddEntityParams){}
+	opts := []nams.AddEntityOption{}
 	if d := s(body, "description"); d != "" {
 		opts = append(opts, nams.WithDescription(d))
 	}
@@ -252,7 +252,7 @@ func handleAddEntity(ctx context.Context, body map[string]any) (any, error) {
 }
 
 func handleAddPreference(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.AddPreferenceParams){}
+	opts := []nams.AddPreferenceOption{}
 	if c := s(body, "context"); c != "" {
 		opts = append(opts, nams.WithContext(c))
 	}
@@ -268,7 +268,7 @@ func handleSearchEntities(ctx context.Context, body map[string]any) (any, error)
 }
 
 func handleSearchPreferences(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.SearchPrefsParams){
+	opts := []nams.SearchPreferencesOption{
 		nams.WithPrefsLimit(i(body, "limit", 10)),
 	}
 	if c := s(body, "category"); c != "" {
@@ -282,7 +282,7 @@ func handleGetEntityByName(ctx context.Context, body map[string]any) (any, error
 }
 
 func handleGetRelatedEntities(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.RelatedParams){}
+	opts := []nams.GetRelatedEntitiesOption{}
 	if t := s(body, "relationship_type"); t != "" {
 		opts = append(opts, nams.WithRelType(t))
 	}
@@ -297,7 +297,7 @@ func handleStartTrace(ctx context.Context, body map[string]any) (any, error) {
 }
 
 func handleAddStep(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.AddStepParams){}
+	opts := []nams.AddStepOption{}
 	if t := s(body, "thought"); t != "" {
 		opts = append(opts, nams.WithThought(t))
 	}
@@ -315,7 +315,7 @@ func handleRecordToolCall(ctx context.Context, body map[string]any) (any, error)
 	if args == nil {
 		args = map[string]any{}
 	}
-	opts := []func(*nams.RecordToolCallParams){}
+	opts := []nams.RecordToolCallOption{}
 	if st := s(body, "status"); st != "" {
 		opts = append(opts, nams.WithStatus(nams.ToolCallStatus(st)))
 	}
@@ -332,7 +332,7 @@ func handleRecordToolCall(ctx context.Context, body map[string]any) (any, error)
 }
 
 func handleCompleteTrace(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.CompleteTraceParams){}
+	opts := []nams.CompleteTraceOption{}
 	if o := s(body, "outcome"); o != "" {
 		opts = append(opts, nams.WithOutcome(o))
 	}
@@ -347,7 +347,7 @@ func handleGetTraceWithSteps(ctx context.Context, body map[string]any) (any, err
 }
 
 func handleListTraces(ctx context.Context, body map[string]any) (any, error) {
-	opts := []func(*nams.ListTracesParams){
+	opts := []nams.ListTracesOption{
 		nams.WithTracesLimit(i(body, "limit", 100)),
 	}
 	if sid := s(body, "session_id"); sid != "" {

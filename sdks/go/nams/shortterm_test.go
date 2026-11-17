@@ -57,7 +57,7 @@ func add(t *testing.T, c *nams.Client, session string, contents ...string) []*na
 }
 
 // messages returns the messages of session.
-func messages(t *testing.T, c *nams.Client, session string, opts ...func(*nams.GetConversationParams)) []nams.Message {
+func messages(t *testing.T, c *nams.Client, session string, opts ...nams.GetConversationOption) []nams.Message {
 	t.Helper()
 	conv, err := c.ShortTerm.GetConversation(context.Background(), session, opts...)
 	require.NoError(t, err)
@@ -251,7 +251,7 @@ func TestListSessions(t *testing.T) {
 	c := newBridgeClient(t)
 	ctx := context.Background()
 
-	sessionIDs := func(t *testing.T, opts ...func(*nams.ListSessionsParams)) map[string]int {
+	sessionIDs := func(t *testing.T, opts ...nams.ListSessionsOption) map[string]int {
 		t.Helper()
 		sessions, err := c.ShortTerm.ListSessions(ctx, opts...)
 		require.NoError(t, err)

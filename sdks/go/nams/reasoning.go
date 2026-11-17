@@ -20,8 +20,8 @@ func (r *ReasoningMemory) StartTrace(ctx context.Context, sessionID, task string
 }
 
 // AddStep adds a reasoning step to a trace.
-func (r *ReasoningMemory) AddStep(ctx context.Context, traceID string, opts ...func(*AddStepParams)) (*ReasoningStep, error) {
-	p := AddStepParams{}
+func (r *ReasoningMemory) AddStep(ctx context.Context, traceID string, opts ...AddStepOption) (*ReasoningStep, error) {
+	p := addStepParams{}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -44,30 +44,33 @@ func (r *ReasoningMemory) AddStep(ctx context.Context, traceID string, opts ...f
 	return &result, nil
 }
 
-type AddStepParams struct {
+// AddStepOption sets an optional field of AddStep.
+type AddStepOption func(*addStepParams)
+
+type addStepParams struct {
 	thought     string
 	action      string
 	observation string
 }
 
 // WithThought sets the reasoning step thought.
-func WithThought(t string) func(*AddStepParams) {
-	return func(p *AddStepParams) { p.thought = t }
+func WithThought(t string) AddStepOption {
+	return func(p *addStepParams) { p.thought = t }
 }
 
 // WithAction sets the reasoning step action.
-func WithAction(a string) func(*AddStepParams) {
-	return func(p *AddStepParams) { p.action = a }
+func WithAction(a string) AddStepOption {
+	return func(p *addStepParams) { p.action = a }
 }
 
 // WithObservation sets the reasoning step observation.
-func WithObservation(o string) func(*AddStepParams) {
-	return func(p *AddStepParams) { p.observation = o }
+func WithObservation(o string) AddStepOption {
+	return func(p *addStepParams) { p.observation = o }
 }
 
 // RecordToolCall records a tool call within a reasoning step.
-func (r *ReasoningMemory) RecordToolCall(ctx context.Context, stepID, toolName string, arguments map[string]any, opts ...func(*RecordToolCallParams)) (*ToolCall, error) {
-	p := RecordToolCallParams{status: StatusSuccess}
+func (r *ReasoningMemory) RecordToolCall(ctx context.Context, stepID, toolName string, arguments map[string]any, opts ...RecordToolCallOption) (*ToolCall, error) {
+	p := recordToolCallParams{status: StatusSuccess}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -93,7 +96,10 @@ func (r *ReasoningMemory) RecordToolCall(ctx context.Context, stepID, toolName s
 	return &result, nil
 }
 
-type RecordToolCallParams struct {
+// RecordToolCallOption sets an optional field of RecordToolCall.
+type RecordToolCallOption func(*recordToolCallParams)
+
+type recordToolCallParams struct {
 	result     any
 	status     ToolCallStatus
 	durationMs *int
@@ -101,28 +107,28 @@ type RecordToolCallParams struct {
 }
 
 // WithResult sets the tool call result.
-func WithResult(r any) func(*RecordToolCallParams) {
-	return func(p *RecordToolCallParams) { p.result = r }
+func WithResult(r any) RecordToolCallOption {
+	return func(p *recordToolCallParams) { p.result = r }
 }
 
 // WithStatus sets the tool call status.
-func WithStatus(s ToolCallStatus) func(*RecordToolCallParams) {
-	return func(p *RecordToolCallParams) { p.status = s }
+func WithStatus(s ToolCallStatus) RecordToolCallOption {
+	return func(p *recordToolCallParams) { p.status = s }
 }
 
 // WithDurationMs sets the tool call duration.
-func WithDurationMs(ms int) func(*RecordToolCallParams) {
-	return func(p *RecordToolCallParams) { p.durationMs = &ms }
+func WithDurationMs(ms int) RecordToolCallOption {
+	return func(p *recordToolCallParams) { p.durationMs = &ms }
 }
 
 // WithError sets the tool call error message.
-func WithError(e string) func(*RecordToolCallParams) {
-	return func(p *RecordToolCallParams) { p.errMsg = e }
+func WithError(e string) RecordToolCallOption {
+	return func(p *recordToolCallParams) { p.errMsg = e }
 }
 
 // CompleteTrace completes a reasoning trace with outcome.
-func (r *ReasoningMemory) CompleteTrace(ctx context.Context, traceID string, opts ...func(*CompleteTraceParams)) (*ReasoningTrace, error) {
-	p := CompleteTraceParams{}
+func (r *ReasoningMemory) CompleteTrace(ctx context.Context, traceID string, opts ...CompleteTraceOption) (*ReasoningTrace, error) {
+	p := completeTraceParams{}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -142,19 +148,22 @@ func (r *ReasoningMemory) CompleteTrace(ctx context.Context, traceID string, opt
 	return &result, nil
 }
 
-type CompleteTraceParams struct {
+// CompleteTraceOption sets an optional field of CompleteTrace.
+type CompleteTraceOption func(*completeTraceParams)
+
+type completeTraceParams struct {
 	outcome string
 	success *bool
 }
 
 // WithOutcome sets the trace outcome.
-func WithOutcome(o string) func(*CompleteTraceParams) {
-	return func(p *CompleteTraceParams) { p.outcome = o }
+func WithOutcome(o string) CompleteTraceOption {
+	return func(p *completeTraceParams) { p.outcome = o }
 }
 
 // WithSuccess sets whether the trace succeeded.
-func WithSuccess(s bool) func(*CompleteTraceParams) {
-	return func(p *CompleteTraceParams) { p.success = &s }
+func WithSuccess(s bool) CompleteTraceOption {
+	return func(p *completeTraceParams) { p.success = &s }
 }
 
 // GetTraceWithSteps retrieves a full trace including steps and tool calls.
@@ -169,8 +178,8 @@ func (r *ReasoningMemory) GetTraceWithSteps(ctx context.Context, traceID string)
 }
 
 // ListTraces lists reasoning traces.
-func (r *ReasoningMemory) ListTraces(ctx context.Context, opts ...func(*ListTracesParams)) ([]ReasoningTrace, error) {
-	p := ListTracesParams{limit: 100}
+func (r *ReasoningMemory) ListTraces(ctx context.Context, opts ...ListTracesOption) ([]ReasoningTrace, error) {
+	p := listTracesParams{limit: 100}
 	for _, o := range opts {
 		o(&p)
 	}
@@ -190,19 +199,22 @@ func (r *ReasoningMemory) ListTraces(ctx context.Context, opts ...func(*ListTrac
 	return result, nil
 }
 
-type ListTracesParams struct {
+// ListTracesOption sets an optional field of ListTraces.
+type ListTracesOption func(*listTracesParams)
+
+type listTracesParams struct {
 	sessionID string
 	limit     int
 }
 
 // WithTraceSessionID filters traces by session.
-func WithTraceSessionID(id string) func(*ListTracesParams) {
-	return func(p *ListTracesParams) { p.sessionID = id }
+func WithTraceSessionID(id string) ListTracesOption {
+	return func(p *listTracesParams) { p.sessionID = id }
 }
 
 // WithTracesLimit sets the maximum number of traces to return.
-func WithTracesLimit(n int) func(*ListTracesParams) {
-	return func(p *ListTracesParams) { p.limit = n }
+func WithTracesLimit(n int) ListTracesOption {
+	return func(p *listTracesParams) { p.limit = n }
 }
 
 // GetToolStats returns aggregated tool usage statistics.

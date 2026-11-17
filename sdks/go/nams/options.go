@@ -1,6 +1,9 @@
 package nams
 
-import "time"
+import (
+	"maps"
+	"time"
+)
 
 // config holds what the options set for a Client.
 type config struct {
@@ -61,8 +64,10 @@ func WithTransportMode(m TransportMode) Option {
 	return func(c *config) { c.transportMode = m }
 }
 
-// WithHeaders adds headers to every outgoing request.
+// WithHeaders adds headers to every outgoing request. The client keeps a copy
+// of h.
 func WithHeaders(h map[string]string) Option {
+	h = maps.Clone(h)
 	return func(c *config) { c.headers = h }
 }
 

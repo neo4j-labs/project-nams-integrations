@@ -306,3 +306,20 @@ func TestNewNeedsAnEndpoint(t *testing.T) {
 	require.ErrorAs(t, err, &me)
 	assert.EqualError(t, err, "endpoint is required")
 }
+
+func TestEachRequestSendsTheHeadersGivenToNew(t *testing.T) {
+	for _, mode := range []nams.TransportMode{nams.TransportREST, nams.TransportBridge} {
+		t.Run(string(mode), func(t *testing.T) {
+			headers := map[string]string{"X-Trace": "given"}
+			c, stub := newRESTClient(t, []nams.Option{nams.WithHeaders(headers), nams.WithTransportMode(mode)}, reply{status: 204})
+			headers["X-Trace"] = "changed"
+			headers["X-Added"] = "later"
+
+			require.NoError(t, c.ShortTerm.DeleteConversation(context.Background(), "c1"))
+
+			sent := stub.last(t).header
+			assert.Equal(t, "given", sent.Get("X-Trace"))
+			assert.Empty(t, sent.Get("X-Added"))
+		})
+	}
+}

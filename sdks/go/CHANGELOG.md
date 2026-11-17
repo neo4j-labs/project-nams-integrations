@@ -100,3 +100,9 @@ follows [Semantic Versioning](https://semver.org).
   `<method> failed: HTTP <status>`. A 401 or 403 from a call reads the same way
   instead of `auth failed: <status>`; `Connect` and the bridge transport keep
   their messages.
+
+### Fixed
+
+- **`WithHeaders` copies the map it is given.** The client kept the
+  caller's map, so a change to it after `New` changed the headers of later
+  requests, and a change during a call was a data race.

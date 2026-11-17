@@ -91,6 +91,18 @@ type Conversation struct {
 	WorkspaceID string         `json:"workspace_id,omitempty"`
 	UserID      string         `json:"user_id,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
+	// Truncated is set by GetConversation over REST when NAMS returned as
+	// many messages as the limit (50 when none is given), so older messages
+	// may exist. NAMS returns only the newest 200 messages of a conversation.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// ConversationPage is one page of ListConversations.
+type ConversationPage struct {
+	Conversations []Conversation `json:"conversations"`
+	// NextCursor reads the next page through WithCursor; it is empty when
+	// there are no more.
+	NextCursor string `json:"next_cursor,omitempty"`
 }
 
 // SessionInfo provides summary information about a session.
@@ -189,6 +201,18 @@ type EntityGraphEdge struct {
 type EntityGraph struct {
 	Nodes []EntityGraphNode `json:"nodes"`
 	Edges []EntityGraphEdge `json:"edges"`
+	// Truncated is set over REST when NAMS returned as many nodes as the
+	// limit (250 when none is given), so the graph may have more.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// EntityList is the result of ListEntities.
+type EntityList struct {
+	Entities []BaseEntity `json:"entities"`
+	// Truncated is set over REST when NAMS returned as many entities as the
+	// limit (50 when none is given), so there may be more. NAMS has no cursor
+	// for this list.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // EntityFeedbackResult is returned by SetEntityFeedback.
@@ -311,6 +335,13 @@ type CypherResult struct {
 	Columns []string         `json:"columns"`
 	Rows    []map[string]any `json:"rows"`
 	Stats   map[string]any   `json:"stats,omitempty"`
+	// Offset is the offset of this page's first row.
+	Offset int `json:"offset,omitempty"`
+	// HasMore reports rows past this page.
+	HasMore bool `json:"has_more,omitempty"`
+	// NextOffset is where the next page starts; 0 when there is none, or when
+	// it is past the deepest row that NAMS serves (10,000).
+	NextOffset int `json:"next_offset,omitempty"`
 }
 
 // APIKey represents an API key (with optional plaintext at creation time).

@@ -63,7 +63,7 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 			path:   "/v1/conversations",
 			query:  "limit=10",
 			check: func(t *testing.T, result any) {
-				conversations := as[[]nams.Conversation](t, result)
+				conversations := as[*nams.ConversationPage](t, result).Conversations
 				require.Len(t, conversations, 2)
 				assert.Equal(t, "c1", conversations[0].ID)
 			},

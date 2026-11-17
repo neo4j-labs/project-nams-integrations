@@ -1,6 +1,10 @@
 package nams
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+)
 
 // LongTermMemory provides entity, preference, fact, and graph operations.
 type LongTermMemory struct {
@@ -218,8 +222,11 @@ func (l *LongTermMemory) MergeDuplicateEntities(ctx context.Context, sourceID, t
 // Volume 5 / hosted-native methods
 // ============================================================================
 
-// ListEntities lists entities, optionally filtered by type.
-func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, limit int) ([]BaseEntity, error) {
+// ListEntities lists entities, most recently updated first, optionally
+// filtered by type. NAMS returns at most limit of them (0 leaves its default
+// of 50; it takes at most 200) and has no cursor; Truncated reports that there
+// may be more.
+func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, limit int) (*EntityList, error) {
 	params := map[string]any{}
 	if entityType != "" {
 		params["type"] = entityType
@@ -227,11 +234,15 @@ func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, li
 	if limit > 0 {
 		params["limit"] = limit
 	}
-	var result []BaseEntity
-	if err := l.transport.Call(ctx, "list_entities", params, &result); err != nil {
+	var raw json.RawMessage
+	if err := l.transport.Call(ctx, "list_entities", params, &raw); err != nil {
 		return nil, err
 	}
-	return result, nil
+	list := EntityList{}
+	if err := decodePage(raw, &list.Entities, &list); err != nil {
+		return nil, fmt.Errorf("decoding list_entities: %w", err)
+	}
+	return &list, nil
 }
 
 // GetEntity fetches one entity (with relationships) by id.
@@ -321,11 +332,33 @@ func (l *LongTermMemory) MergeEntities(ctx context.Context, sourceID, targetID s
 	return &result, nil
 }
 
-// GetEntityGraph returns a full-graph view (nodes + edges).
-func (l *LongTermMemory) GetEntityGraph(ctx context.Context) (*EntityGraph, error) {
+// GetEntityGraph returns the graph view of the entities and their edges. NAMS
+// returns at most 250 nodes, or the limit of WithGraphLimit (at most 1000);
+// Truncated reports that the graph may have more.
+func (l *LongTermMemory) GetEntityGraph(ctx context.Context, opts ...GetEntityGraphOption) (*EntityGraph, error) {
+	p := getEntityGraphParams{}
+	for _, o := range opts {
+		o(&p)
+	}
+	var params map[string]any
+	if p.limit > 0 {
+		params = map[string]any{"limit": p.limit}
+	}
 	var result EntityGraph
-	if err := l.transport.Call(ctx, "get_entity_graph", nil, &result); err != nil {
+	if err := l.transport.Call(ctx, "get_entity_graph", params, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
+}
+
+// GetEntityGraphOption sets an optional field of GetEntityGraph.
+type GetEntityGraphOption func(*getEntityGraphParams)
+
+type getEntityGraphParams struct {
+	limit int
+}
+
+// WithGraphLimit sets the maximum number of nodes, 1 to 1000.
+func WithGraphLimit(n int) GetEntityGraphOption {
+	return func(p *getEntityGraphParams) { p.limit = n }
 }

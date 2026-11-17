@@ -234,13 +234,54 @@ var (
 	namedEntityFields = fieldMap{"id": "id", "name": "name", "type": "type"}
 )
 
+// filled reports whether NAMS may have cut a list off: it returns at most
+// limit items, or namsDefault when no limit is sent, so a full list may have
+// more.
+func filled(items []any, p map[string]any, namsDefault int) bool {
+	limit, ok := p["limit"].(int)
+	if !ok {
+		limit = namsDefault
+	}
+	return len(items) >= limit
+}
+
 // conversationMessages reads a page of messages into a conversation. The
 // service lists newest first; the bridge contract is insertion order.
 func conversationMessages(raw any, p map[string]any) any {
 	// listOf always returns a list.
 	messages, _ := listOf("messages", messageFields)(raw, p).([]any)
 	slices.Reverse(messages)
-	return map[string]any{"id": p["session_id"], "session_id": p["session_id"], "messages": messages}
+	return map[string]any{
+		"id":         p["session_id"],
+		"session_id": p["session_id"],
+		"messages":   messages,
+		"truncated":  filled(messages, p, 50),
+	}
+}
+
+func conversationPage(raw any, p map[string]any) any {
+	// A reply that is not an object has no cursor.
+	m, _ := raw.(map[string]any)
+	return map[string]any{
+		"conversations": listOf("conversations", conversationFields)(raw, p),
+		"next_cursor":   m["next_cursor"],
+	}
+}
+
+func entityList(raw any, p map[string]any) any {
+	// listOf always returns a list.
+	entities, _ := listOf("entities", entityFields)(raw, p).([]any)
+	return map[string]any{"entities": entities, "truncated": filled(entities, p, 50)}
+}
+
+func entityGraph(raw any, p map[string]any) any {
+	// listOf always returns a list.
+	nodes, _ := listOf("nodes", namedEntityFields)(raw, p).([]any)
+	return map[string]any{
+		"nodes":     nodes,
+		"edges":     listOf("edges", graphEdgeFields)(raw, p),
+		"truncated": filled(nodes, p, 250),
+	}
 }
 
 var restRoutes = map[string]*restRoute{
@@ -312,8 +353,8 @@ var restRoutes = map[string]*restRoute{
 		body:   fieldMap{"user_id": "userId", "metadata": "metadata"},
 		result: object(conversationFields)},
 	"list_conversations": {method: http.MethodGet, path: "/conversations",
-		query:  fieldMap{"limit": "limit"},
-		result: listOf("conversations", conversationFields)},
+		query:  fieldMap{"limit": "limit", "cursor": "cursor"},
+		result: conversationPage},
 	"get_conversation_metadata": {method: http.MethodGet, path: "/conversations/{id}",
 		pathParams: fieldMap{"conversation_id": "id"},
 		result:     object(conversationFields)},
@@ -340,7 +381,7 @@ var restRoutes = map[string]*restRoute{
 		result:     listOf("reflections", reflectionFields)},
 	"list_entities": {method: http.MethodGet, path: "/entities",
 		query:  fieldMap{"type": "type", "limit": "limit"},
-		result: listOf("entities", entityFields)},
+		result: entityList},
 	"get_entity": {method: http.MethodGet, path: "/entities/{id}",
 		pathParams: fieldMap{"entity_id": "id"},
 		result:     object(entityFields)},
@@ -362,10 +403,8 @@ var restRoutes = map[string]*restRoute{
 		body:       fieldMap{"target_id": "targetId"},
 		result:     object(fieldMap{"source_id": "sourceId", "target_id": "targetId", "status": "status"})},
 	"get_entity_graph": {method: http.MethodGet, path: "/entities/graph",
-		result: object(fieldMap{
-			"nodes": nest{"nodes", namedEntityFields},
-			"edges": nest{"edges", graphEdgeFields},
-		})},
+		query:  fieldMap{"limit": "limit"},
+		result: entityGraph},
 	"explain_step": {method: http.MethodGet, path: "/reasoning/explain/{stepId}",
 		pathParams: fieldMap{"step_id": "stepId"},
 		result: object(merge(stepFields, fieldMap{
@@ -394,8 +433,15 @@ var restRoutes = map[string]*restRoute{
 		query:  fieldMap{"conversation_id": "conversation_id"},
 		result: listOf("steps", stepFields)},
 	"cypher_query": {method: http.MethodPost, path: "/query",
-		body:   fieldMap{"cypher": "cypher", "params": "params"},
-		result: object(fieldMap{"columns": "columns", "rows": "rows", "stats": "stats"})},
+		body: fieldMap{"cypher": "cypher", "params": "params", "offset": "offset"},
+		result: object(fieldMap{
+			"columns":     "columns",
+			"rows":        "rows",
+			"stats":       "stats",
+			"offset":      "offset",
+			"has_more":    "hasMore",
+			"next_offset": "nextOffset",
+		})},
 
 	// Auth
 	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys",

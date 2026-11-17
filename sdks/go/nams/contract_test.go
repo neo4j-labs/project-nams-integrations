@@ -33,6 +33,8 @@ var (
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
 	cT1                       = "2026-08-26T09:15:30Z"
+	cCursor                   = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
+	cNextCursor               = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 	sentMetadata              = map[string]any{"trip_id": "t-1"}
 	returnedMetadata          = map[string]any{"sourceApp": "docs"}
 )
@@ -43,7 +45,9 @@ type contractCase struct {
 	maps func(t testing.TB, result any)
 	// sent asserts on the body of the first request, beyond the spec.
 	sent func(t testing.TB, body map[string]any)
-	gap  string
+	// query asserts on the query of the first request, beyond the spec.
+	query map[string]string
+	gap   string
 }
 
 // as returns v as a T, and fails the test when it is not one.
@@ -127,12 +131,15 @@ var contractCases = map[string]contractCase{
 	},
 	"ShortTerm.ListConversations": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.ShortTerm.ListConversations(ctx, 25)
+			return c.ShortTerm.ListConversations(ctx, 1, WithCursor(cCursor))
 		},
+		query: map[string]string{"limit": "1", "cursor": cCursor},
 		maps: func(t testing.TB, r any) {
-			conv := first[Conversation](t, r)
+			page := as[*ConversationPage](t, r)
+			conv := first[Conversation](t, page.Conversations)
 			require.Equal(t, []string{cConv, "alice", "Trip to Zermatt"}, []string{conv.ID, conv.UserID, conv.Title})
 			require.Equal(t, returnedMetadata, conv.Metadata)
+			require.Equal(t, cNextCursor, page.NextCursor)
 		},
 	},
 	"ShortTerm.GetConversationMetadata": {
@@ -228,11 +235,14 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.ListEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.ListEntities(ctx, "PERSON", 10)
+			return c.LongTerm.ListEntities(ctx, "PERSON", 1)
 		},
+		query: map[string]string{"type": "PERSON", "limit": "1"},
 		maps: func(t testing.TB, r any) {
-			e := first[BaseEntity](t, r)
+			list := as[*EntityList](t, r)
+			e := first[BaseEntity](t, list.Entities)
 			require.Equal(t, []string{cEnt1, "Alice", cT1, "extraction"}, []string{e.ID, e.Name, at(e.CreatedAt), e.SourceStage})
+			require.True(t, list.Truncated)
 		},
 	},
 	"LongTerm.GetEntity": {
@@ -363,17 +373,20 @@ var contractCases = map[string]contractCase{
 	"Query.Cypher": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Query.Cypher(ctx, CypherInput{
-				Cypher: "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName",
+				Cypher: "MATCH (e:Entity {userId: $user_id}) RETURN e.name AS entityName ORDER BY entityName",
 				Params: map[string]any{"user_id": "alice"},
+				Offset: 1000,
 			})
 		},
 		sent: func(t testing.TB, body map[string]any) {
 			require.Equal(t, map[string]any{"user_id": "alice"}, body["params"])
+			require.InDelta(t, 1000, body["offset"], 0)
 		},
 		maps: func(t testing.TB, r any) {
 			res := as[*CypherResult](t, r)
 			require.Equal(t, []string{"entityName"}, res.Columns)
 			require.Equal(t, map[string]any{"entityName": "Alice"}, first[map[string]any](t, res.Rows))
+			require.Equal(t, []any{1000, true, 1001}, []any{res.Offset, res.HasMore, res.NextOffset})
 		},
 	},
 
@@ -465,6 +478,9 @@ func checkContract(t testing.TB, c *contract, operation string, cc contractCase)
 	if cc.sent != nil {
 		cc.sent(t, as[map[string]any](t, requests[0].Body))
 	}
+	if cc.query != nil {
+		require.Equal(t, cc.query, requests[0].Query)
+	}
 	f, err := readFixture(operation)
 	require.NoError(t, err)
 	require.Empty(t, c.validateResponse(operation, f.Status, f.Body), "the fixture does not match the spec")
@@ -532,4 +548,72 @@ func gapReason(failure string) string {
 		return failure[:200] + "..."
 	}
 	return failure
+}
+
+// The reads that NAMS cuts off at a limit, or at its default when none is
+// sent, report that they may have been cut off.
+func TestTruncatedReads(t *testing.T) {
+	c := loadContract(t)
+	tests := map[string]struct {
+		call          func(ctx context.Context, client *Client) (any, error)
+		wantQuery     map[string]string
+		wantTruncated bool
+	}{
+		"GetConversation at its limit": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.ShortTerm.GetConversation(ctx, cConv, WithLimit(2))
+			},
+			wantQuery:     map[string]string{"limit": "2"},
+			wantTruncated: true,
+		},
+		"GetConversation below NAMS's default of 50": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.ShortTerm.GetConversation(ctx, cConv)
+			},
+			wantQuery: map[string]string{},
+		},
+		"GetEntityGraph at its limit": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.LongTerm.GetEntityGraph(ctx, WithGraphLimit(2))
+			},
+			wantQuery:     map[string]string{"limit": "2"},
+			wantTruncated: true,
+		},
+		"GetEntityGraph below NAMS's default of 250": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.LongTerm.GetEntityGraph(ctx)
+			},
+			wantQuery: map[string]string{},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			result, err := tt.call(context.Background(), client)
+
+			require.NoError(t, err)
+			requests := stub.captured()
+			require.Len(t, requests, 1)
+			require.Empty(t, c.validateRequest(requests[0]))
+			assert.Equal(t, tt.wantQuery, requests[0].Query)
+			assert.Equal(t, tt.wantTruncated, field(t, result, "Truncated"))
+		})
+	}
+}
+
+func TestListConversationsReadsOnePage(t *testing.T) {
+	stub := startContractStub(t, loadContract(t))
+	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+	require.NoError(t, err)
+
+	page, err := client.ShortTerm.ListConversations(context.Background(), 0)
+
+	require.NoError(t, err)
+	requests := stub.captured()
+	require.Len(t, requests, 1)
+	assert.Empty(t, requests[0].Query)
+	assert.Len(t, page.Conversations, 1)
 }

@@ -1,13 +1,12 @@
 package com.neo4jlabs.nams.http;
 
-import org.junit.jupiter.api.Test;
-import com.neo4jlabs.nams.exception.MissingJsonCodecException;
-
-import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.neo4jlabs.nams.exception.MissingJsonCodecException;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
 
 class JsonCodecsTest {
     @Test
@@ -40,10 +39,10 @@ class JsonCodecsTest {
             throw linkageFailure;
         });
 
-        var failure = assertThrows(MissingJsonCodecException.class,
-                () -> JsonCodecs.select(List.of(absent, broken)));
+        var failure = assertThrows(MissingJsonCodecException.class, () -> JsonCodecs.select(List.of(absent, broken)));
 
-        assertThat(failure).hasMessage("No supported JSON codec is available; add a:x 1+ or b:y 2+")
+        assertThat(failure)
+                .hasMessage("No supported JSON codec is available; add a:x 1+ or b:y 2+")
                 .hasNoCause();
         assertThat(failure.getSuppressed()).hasSize(2);
         assertThat(failure.getSuppressed()[0]).isInstanceOf(ClassNotFoundException.class);
@@ -62,8 +61,8 @@ class JsonCodecsTest {
             return stub("second");
         });
 
-        assertThat(assertThrows(IllegalStateException.class,
-                () -> JsonCodecs.select(List.of(first, second)))).isSameAs(unexpected);
+        assertThat(assertThrows(IllegalStateException.class, () -> JsonCodecs.select(List.of(first, second))))
+                .isSameAs(unexpected);
         assertThat(triedSecond).isFalse();
     }
 

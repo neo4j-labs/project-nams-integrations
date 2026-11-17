@@ -1,6 +1,8 @@
 package nams
 
 import (
+	"bytes"
+	"encoding/json"
 	"maps"
 	"net/http"
 	"slices"
@@ -17,7 +19,8 @@ import (
 // fieldMap pairs an SDK name with a NAMS name. A request sends each SDK param
 // under its NAMS name, and a result reads each NAMS field into its SDK name,
 // the json name of the SDK type. A nest value maps an object, or each object
-// of a list, by its own fieldMap.
+// of a list, by its own fieldMap. A jsonText value sends a param as its JSON
+// text.
 type fieldMap map[string]any
 
 type nest struct {
@@ -25,15 +28,35 @@ type nest struct {
 	fields fieldMap
 }
 
+// jsonText names a NAMS field that holds JSON as a string. A string param is
+// sent as it is, and any other value as its JSON text.
+type jsonText string
+
 // entry returns the NAMS name of an SDK field, and the fieldMap of its
 // objects when it nests.
 func (fm fieldMap) entry(sdk string) (string, fieldMap) {
-	if n, ok := fm[sdk].(nest); ok {
-		return n.name, n.fields
+	switch to := fm[sdk].(type) {
+	case nest:
+		return to.name, to.fields
+	case jsonText:
+		return string(to), nil
 	}
-	// A fieldMap holds only names and nests.
+	// A fieldMap holds only names, nests and jsonText names.
 	name, _ := fm[sdk].(string)
 	return name, nil
+}
+
+// encodedJSON marshals as the JSON text of its value, as a JSON string.
+type encodedJSON struct{ value any }
+
+func (e encodedJSON) MarshalJSON() ([]byte, error) {
+	var text bytes.Buffer
+	enc := json.NewEncoder(&text)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(e.value); err != nil {
+		return nil, err
+	}
+	return json.Marshal(string(bytes.TrimSuffix(text.Bytes(), []byte("\n"))))
 }
 
 func eachObject(value any, mapOne func(map[string]any) map[string]any) any {
@@ -66,6 +89,11 @@ func send(params map[string]any, fields fieldMap) map[string]any {
 		name, nested := fields.entry(sdk)
 		if nested != nil {
 			v = eachObject(v, func(m map[string]any) map[string]any { return send(m, nested) })
+		}
+		if _, ok := fields[sdk].(jsonText); ok {
+			if _, isString := v.(string); !isString {
+				v = encodedJSON{v}
+			}
 		}
 		out[name] = v
 	}
@@ -241,6 +269,24 @@ func conversationMessages(raw any, p map[string]any) any {
 	return map[string]any{"id": p["session_id"], "session_id": p["session_id"], "messages": messages}
 }
 
+// messagesAtOrAboveThreshold reads the search results and keeps those scored
+// at or above the threshold param. NAMS takes no threshold, and a result
+// without a score, such as a text match, is kept.
+func messagesAtOrAboveThreshold(raw any, p map[string]any) any {
+	// A reply that is not an object has no messages, and an item that is not
+	// an object has no score.
+	m, _ := raw.(map[string]any)
+	items, _ := m["messages"].([]any)
+	if threshold, ok := p["threshold"].(float64); ok {
+		items = slices.DeleteFunc(items, func(item any) bool {
+			msg, _ := item.(map[string]any)
+			score, scored := msg["score"].(float64)
+			return scored && score < threshold
+		})
+	}
+	return listOf("messages", messageFields)(map[string]any{"messages": items}, p)
+}
+
 var restRoutes = map[string]*restRoute{
 	"setup":    noopRoute,
 	"teardown": noopRoute,
@@ -261,9 +307,8 @@ var restRoutes = map[string]*restRoute{
 		result: listOf("conversations", sessionFields)},
 	"search_messages": {method: http.MethodPost, path: "/conversations/{id}/search",
 		pathParams: fieldMap{"session_id": "id"},
-		// NAMS declares no threshold.
-		body:   fieldMap{"query": "query", "limit": "limit", "threshold": "threshold"},
-		result: listOf("messages", messageFields)},
+		body:       fieldMap{"query": "query", "limit": "limit"},
+		result:     messagesAtOrAboveThreshold},
 	"clear_session": {method: http.MethodDelete, path: "/conversations/{id}",
 		pathParams: fieldMap{"session_id": "id"}},
 	"delete_message": unsupportedRoute,
@@ -288,12 +333,11 @@ var restRoutes = map[string]*restRoute{
 	"start_trace": unsupportedRoute,
 	"add_step":    unsupportedRoute,
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
-		// NAMS declares no arguments or result; it requires input.
 		body: fieldMap{
 			"step_id":     "stepId",
 			"tool_name":   "toolName",
-			"arguments":   "arguments",
-			"result":      "result",
+			"arguments":   jsonText("input"),
+			"result":      jsonText("output"),
 			"status":      "status",
 			"duration_ms": "durationMs",
 			"error":       "error",
@@ -409,11 +453,9 @@ var restRoutes = map[string]*restRoute{
 		query:      fieldMap{"workspace_id": "workspace_id"},
 		result:     object(apiKeyFields)},
 	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh",
-		// NAMS reads refresh_token and answers with token.
-		body: fieldMap{"refresh_token": "refreshToken"},
+		body: fieldMap{"refresh_token": "refresh_token"},
 		result: object(fieldMap{
-			"access_token":  "accessToken",
+			"access_token":  "token",
 			"refresh_token": "refresh_token",
-			"expires_in":    "expiresIn",
 		})},
 }

@@ -4,10 +4,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * An observation that the hosted service made from a conversation's messages.
+ * A memory observation derived from a Conversation. Two observations are equal when their ids are equal.
  *
- * @param id the observation's identity
- * @param content the observation
+ * @param id the identity of the observation
+ * @param content the text of the observation
  * @param sourceMsgIds the messages it was made from; empty when the service names none
  */
 public record Observation(UUID id, String content, List<UUID> sourceMsgIds) {
@@ -21,9 +21,7 @@ public record Observation(UUID id, String content, List<UUID> sourceMsgIds) {
 
     @Override
     public boolean equals(Object other) {
-        return this == other
-                || other instanceof Observation that
-                        && java.util.Objects.equals(id, that.id);
+        return this == other || (other instanceof Observation that && java.util.Objects.equals(id, that.id));
     }
 
     @Override

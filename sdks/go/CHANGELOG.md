@@ -21,14 +21,13 @@ follows [Semantic Versioning](https://semver.org).
   `AuthenticationError{MemoryError: MemoryError{...}}`.
 - **REST: user data keeps its keys in both directions.** The REST transport
   maps the fields of each operation by the names in the pinned spec, and no
-  longer converts every key between snake_case and camelCase. Conversation
-  and message metadata, Cypher `Params`, and tool-call arguments and result
-  are sent as written, so a metadata key `source_app` is stored as
-  `source_app` and a query that uses `$user_id` gets its parameter. Metadata
-  and Cypher `Rows` come back as stored, so a key `traceId` reads back as
-  `traceId`, not `trace_id`. Metadata that an earlier version stored with a
-  multi-word key was stored in camelCase (`sourceApp`), and now reads back
-  that way. Cypher `Stats` come back as NAMS sends them.
+  longer converts every key between snake_case and camelCase. Conversation and
+  message metadata and Cypher `Params` are sent as written, so a metadata key
+  `source_app` is stored as `source_app` and a query that uses `$user_id` gets
+  its parameter. Metadata and Cypher `Rows` come back as stored, so a key
+  `traceId` reads back as `traceId`, not `trace_id`. Metadata that an earlier
+  version stored with a multi-word key was stored in camelCase (`sourceApp`),
+  and now reads back that way. Cypher `Stats` come back as NAMS sends them.
 - **Each method with options takes an option type of its own.** The params
   structs had no exported fields and are unexported, and each `With…` option
   returns a named type:
@@ -63,6 +62,9 @@ follows [Semantic Versioning](https://semver.org).
   `Observation.WindowStart`, `Observation.WindowEnd` and `APIKey.ExpiresAt`
   are `*FlexTime`, nil when the service sends none. Read the time with
   `.Time`, such as `conv.UpdatedAt.Time.Format(time.RFC3339)`.
+- **`AccessTokenPair.ExpiresIn` is an `*int`.** NAMS sends no lifetime with a
+  refreshed token, so `RefreshAccessToken` leaves it nil on REST, where it was
+  `0`. The bridge transport still fills it.
 
 ### Added
 
@@ -111,6 +113,16 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- **REST: `SearchMessages` with `WithThreshold` works against NAMS.** NAMS
+  takes no threshold and answers a search that sends one with 400 `unknown
+  field: threshold`. The REST transport no longer sends it, and drops each
+  result scored below the threshold instead; a result without a score, such
+  as a text match, is kept. The bridge transport still sends the threshold.
+- **REST: `RecordToolCall` works.** It sent `arguments` and `result`, which
+  NAMS does not read, and no `input`, so NAMS refused every call with a 400.
+  It now sends the arguments as their JSON text in `input`, and the
+  `WithResult` value in `output`: a string as it is, and any other value as
+  its JSON text. The bridge transport sends what it sent before.
 - **REST: response fields are read under the names that NAMS sends.** A
   message's `Timestamp` was zero in every method that returns messages, and is
   now read from `createdAt`. `GetEntity` relationships had an empty `Type`,
@@ -120,3 +132,8 @@ follows [Semantic Versioning](https://semver.org).
 - **`WithHeaders` copies the map it is given.** The client kept the
   caller's map, so a change to it after `New` changed the headers of later
   requests, and a change during a call was a data race.
+- **REST: `Auth.RefreshAccessToken` works.** It sent the refresh token as
+  `refreshToken`, which NAMS refuses with a 400, and read the access token
+  from `access_token`, where NAMS sends `token`. A refresh token that NAMS
+  refuses, such as one from an MCP OAuth grant, fails with an
+  `*AuthenticationError`.

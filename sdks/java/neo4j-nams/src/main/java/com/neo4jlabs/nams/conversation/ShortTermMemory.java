@@ -2,7 +2,6 @@ package com.neo4jlabs.nams.conversation;
 
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
-
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;

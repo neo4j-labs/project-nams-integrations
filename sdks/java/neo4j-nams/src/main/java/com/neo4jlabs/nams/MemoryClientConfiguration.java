@@ -2,15 +2,14 @@ package com.neo4jlabs.nams;
 
 import com.neo4jlabs.nams.http.HttpTransport;
 import com.neo4jlabs.nams.http.internal.HttpTransports;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.reactive.function.client.WebClient;
-
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * Immutable settings for constructing a memory client.
@@ -28,8 +27,13 @@ public final class MemoryClientConfiguration {
     private final int maxRetries;
     private final Duration maxRetryWait;
 
-    private MemoryClientConfiguration(URI baseUrl, String apiKey, HttpTransport httpTransport,
-            TransportMode transportMode, int maxRetries, Duration maxRetryWait) {
+    private MemoryClientConfiguration(
+            URI baseUrl,
+            String apiKey,
+            HttpTransport httpTransport,
+            TransportMode transportMode,
+            int maxRetries,
+            Duration maxRetryWait) {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.httpTransport = httpTransport;
@@ -90,7 +94,7 @@ public final class MemoryClientConfiguration {
     public static final class Builder {
         private String baseUrl;
         private int maxRetries = 2;
-        private Duration maxRetryWait = Duration.ofSeconds(120);
+        private Duration maxRetryWait = Duration.ofMinutes(2);
         private String apiKey;
         private HttpTransport httpTransport;
         private TransportMode transportMode = TransportMode.AUTO;
@@ -215,7 +219,9 @@ public final class MemoryClientConfiguration {
          * @throws IllegalArgumentException if maxRetries is negative
          */
         public Builder maxRetries(int maxRetries) {
-            if (maxRetries < 0) throw new IllegalArgumentException("maxRetries must not be negative");
+            if (maxRetries < 0) {
+                throw new IllegalArgumentException("maxRetries must not be negative");
+            }
             this.maxRetries = maxRetries;
             return this;
         }
@@ -230,7 +236,9 @@ public final class MemoryClientConfiguration {
          */
         public Builder maxRetryWait(Duration maxRetryWait) {
             Objects.requireNonNull(maxRetryWait, "maxRetryWait");
-            if (maxRetryWait.isNegative()) throw new IllegalArgumentException("maxRetryWait must not be negative");
+            if (maxRetryWait.isNegative()) {
+                throw new IllegalArgumentException("maxRetryWait must not be negative");
+            }
             this.maxRetryWait = maxRetryWait;
             return this;
         }
@@ -249,7 +257,6 @@ public final class MemoryClientConfiguration {
          *         absolute HTTP(S) URL with a host and no user info, query, or fragment
          */
         public MemoryClientConfiguration build() {
-            var resolvedKey = apiKey != null ? apiKey : System.getenv("MEMORY_API_KEY");
             var resolvedUrl = baseUrl != null ? baseUrl : System.getenv("MEMORY_ENDPOINT");
             var defaultUrl = baseUrl == null && (resolvedUrl == null || resolvedUrl.isBlank());
             if (defaultUrl) {
@@ -266,10 +273,13 @@ public final class MemoryClientConfiguration {
             }
             if (url.getHost() == null
                     || !("https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme()))
-                    || url.getRawUserInfo() != null || url.getRawQuery() != null || url.getRawFragment() != null) {
+                    || url.getRawUserInfo() != null
+                    || url.getRawQuery() != null
+                    || url.getRawFragment() != null) {
                 throw invalidBaseUrl();
             }
             var resolvedMode = transportMode == TransportMode.AUTO ? modeFor(url) : transportMode;
+            var resolvedKey = apiKey != null ? apiKey : System.getenv("MEMORY_API_KEY");
             if (resolvedKey == null || resolvedKey.isBlank()) {
                 if (resolvedMode == TransportMode.REST || apiKey != null) {
                     throw new IllegalArgumentException("apiKey must not be blank");
@@ -280,9 +290,10 @@ public final class MemoryClientConfiguration {
                 logDefaultBaseUrl();
             }
 
-            var resolvedHttpTransport = httpTransport != null? httpTransport : HttpTransports.select(HttpClient.newHttpClient());
-            return new MemoryClientConfiguration(url, resolvedKey, resolvedHttpTransport, resolvedMode,
-                    maxRetries, maxRetryWait);
+            var resolvedHttpTransport =
+                    httpTransport != null ? httpTransport : HttpTransports.select(HttpClient.newHttpClient());
+            return new MemoryClientConfiguration(
+                    url, resolvedKey, resolvedHttpTransport, resolvedMode, maxRetries, maxRetryWait);
         }
 
         private static TransportMode modeFor(URI url) {
@@ -297,8 +308,10 @@ public final class MemoryClientConfiguration {
 
         private static void logDefaultBaseUrl() {
             try {
-                System.getLogger(MemoryClientConfiguration.class.getName()).log(System.Logger.Level.WARNING,
-                        "MEMORY_ENDPOINT is absent or blank; using default base URL " + DEFAULT_BASE_URL);
+                System.getLogger(MemoryClientConfiguration.class.getName())
+                        .log(
+                                System.Logger.Level.WARNING,
+                                "MEMORY_ENDPOINT is absent or blank; using default base URL " + DEFAULT_BASE_URL);
             } catch (RuntimeException ignored) {
                 // Logging has no effect on configuration validation.
             }

@@ -1,25 +1,34 @@
 package com.neo4jlabs.nams.conversation;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.created;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.neo4jlabs.nams.conversation.MessageRole.USER;
+import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.EnumSource;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static org.assertj.core.api.Assertions.*;
-import static com.neo4jlabs.nams.conversation.MessageRole.USER;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
 
 @WireMockTest
 @ParameterizedClass
@@ -42,8 +51,9 @@ class MessageMetadataTest {
 
     @Test
     void sendsSnapshotAndReturnsServiceMetadata(WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo(PATH)).willReturn(created().withHeader("Content-Type", "application/json")
-                .withBody("""
+        stubFor(post(urlEqualTo(PATH))
+                .willReturn(
+                        created().withHeader("Content-Type", "application/json").withBody("""
                     {"id":"3b3af5b6-2bff-41fc-bdb2-c72e63822d47","role":"user","content":"hello",
                      "metadata":{"source":"test","priority":"high","stored":"yes"}}
                     """)));
@@ -56,17 +66,17 @@ class MessageMetadataTest {
         verify(postRequestedFor(urlEqualTo(PATH)).withRequestBody(equalToJson("""
                 {"role":"user","content":"hello","metadata":{"source":"test","priority":"high"}}
                 """)));
-        assertThat(message.metadata()).containsExactlyInAnyOrderEntriesOf(
-                Map.of("source", "test", "priority", "high", "stored", "yes"));
-        assertThatThrownBy(() -> request.metadata().put("x", "y"))
-                .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> message.metadata().put("x", "y"))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(message.metadata())
+                .containsExactlyInAnyOrderEntriesOf(Map.of("source", "test", "priority", "high", "stored", "yes"));
+        assertThatThrownBy(() -> request.metadata().put("x", "y")).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> message.metadata().put("x", "y")).isInstanceOf(UnsupportedOperationException.class);
     }
 
     private MemoryClient client(WireMockRuntimeInfo server) {
         return codec.client(MemoryClientConfiguration.builder()
-                .baseUrl(server.getHttpBaseUrl() + "/v1").apiKey("key").build());
+                .baseUrl(server.getHttpBaseUrl() + "/v1")
+                .apiKey("key")
+                .build());
     }
 
     @Test
@@ -74,16 +84,24 @@ class MessageMetadataTest {
         var response = """
                 {"id":"3b3af5b6-2bff-41fc-bdb2-c72e63822d47","role":"user","content":"hello"}
                 """;
-        stubFor(post(urlEqualTo(PATH)).willReturn(created().withHeader("Content-Type", "application/json")
-                .withBody(response)));
-        stubFor(post(urlEqualTo(PATH + "/bulk")).willReturn(created()
-                .withHeader("Content-Type", "application/json").withBody("{\"messages\":[" + response + "]}")));
+        stubFor(post(urlEqualTo(PATH))
+                .willReturn(
+                        created().withHeader("Content-Type", "application/json").withBody(response)));
+        stubFor(post(urlEqualTo(PATH + "/bulk"))
+                .willReturn(created()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"messages\":[" + response + "]}")));
         var client = client(server);
-        for (var request : List.of(NewMessage.user("hello"), new NewMessage(USER, "hello", null),
+        for (var request : List.of(
+                NewMessage.user("hello"),
+                new NewMessage(USER, "hello", null),
                 new NewMessage(USER, "hello", Map.of()))) {
-            assertThat(await(client.shortTerm().addMessage(CONVERSATION_ID, request)).metadata()).isEmpty();
+            assertThat(await(client.shortTerm().addMessage(CONVERSATION_ID, request))
+                            .metadata())
+                    .isEmpty();
             assertThat(await(client.shortTerm().bulkAddMessages(CONVERSATION_ID, List.of(request))))
-                    .singleElement().satisfies(message -> assertThat(message.metadata()).isEmpty());
+                    .singleElement()
+                    .satisfies(message -> assertThat(message.metadata()).isEmpty());
         }
 
         verify(3, postRequestedFor(urlEqualTo(PATH)).withRequestBody(equalToJson("""
@@ -103,13 +121,15 @@ class MessageMetadataTest {
                   {"id":"00000000-0000-0000-0000-000000000002","role":"assistant","content":"hi"}
                 ]}
                 """;
-        stubFor(post(urlEqualTo(PATH + "/bulk")).willReturn(created()
-                .withHeader("Content-Type", "application/json").withBody(response)));
+        stubFor(post(urlEqualTo(PATH + "/bulk"))
+                .willReturn(
+                        created().withHeader("Content-Type", "application/json").withBody(response)));
         stubFor(get(urlPathEqualTo(PATH)).willReturn(okJson(response)));
         var client = client(server);
         var metadata = Map.of("source", "test", "literal", "42", "unicode", "世界");
-        var added = await(client.shortTerm().bulkAddMessages(CONVERSATION_ID, List.of(
-                new NewMessage(USER, "hello", metadata), NewMessage.assistant("hi"))));
+        var added = await(client.shortTerm()
+                .bulkAddMessages(
+                        CONVERSATION_ID, List.of(new NewMessage(USER, "hello", metadata), NewMessage.assistant("hi"))));
 
         verify(postRequestedFor(urlEqualTo(PATH + "/bulk")).withRequestBody(equalToJson("""
                 {"messages":[

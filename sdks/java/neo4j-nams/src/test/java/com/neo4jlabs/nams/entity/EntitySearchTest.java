@@ -1,14 +1,12 @@
 package com.neo4jlabs.nams.entity;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
 class EntitySearchTest {
-    private static final UUID ID =
-            UUID.fromString("2bdc3216-d03b-44ca-a335-6dfad86390d8");
+    private static final UUID ID = UUID.fromString("2bdc3216-d03b-44ca-a335-6dfad86390d8");
 
     @Test
     void offersTypedAndUntypedSearchConstructors() {

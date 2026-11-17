@@ -122,8 +122,9 @@ func WithSearchLimit(n int) SearchMessagesOption {
 	return func(p *searchMessagesParams) { p.limit = n }
 }
 
-// WithThreshold sets the similarity threshold for search. Without it, the
-// backend applies its default.
+// WithThreshold keeps only the results scored at or above t. NAMS takes no
+// threshold, so the REST transport drops each result scored below it and
+// keeps a result without a score; the bridge transport sends it.
 func WithThreshold(t float64) SearchMessagesOption {
 	return func(p *searchMessagesParams) { p.threshold = &t }
 }

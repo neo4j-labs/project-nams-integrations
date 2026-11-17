@@ -631,6 +631,23 @@ describeOrSkip("hosted service e2e", () => {
       expect(Array.isArray(explanation.toolCalls)).toBe(true);
       expect(Array.isArray(explanation.influencedEntities)).toBe(true);
     });
+
+    it("explainStep lists a tool call recorded on the step", async () => {
+      const conv = await newConv();
+      const step = await client.reasoning.recordStep({
+        conversationId: conv.id,
+        reasoning: "r",
+        actionTaken: "search_hotels",
+      });
+      const call = await client.reasoning.recordToolCall(step.id, "search_hotels", { city: "Zermatt" }, {
+        result: { count: 3 },
+        durationMs: 120,
+      });
+      expect(call.id).toBeTruthy();
+      expect(call).toMatchObject({ toolName: "search_hotels", status: "success" });
+      const explanation = await client.reasoning.explainStep(step.id);
+      expect(explanation.toolCalls.map((t) => t.id)).toContain(call.id);
+    });
   });
 
   describe("Reasoning trace", () => {
@@ -715,6 +732,13 @@ describeOrSkip("hosted service e2e", () => {
         }
         throw err;
       }
+    });
+
+    it("refreshAccessToken rejects an unknown refresh token with a 401", async () => {
+      const refused = client.auth.refreshAccessToken("nams_obviously_not_a_refresh_token");
+
+      await expect(refused).rejects.toBeInstanceOf(AuthenticationError);
+      await expect(refused).rejects.toMatchObject({ statusCode: 401 });
     });
   });
 

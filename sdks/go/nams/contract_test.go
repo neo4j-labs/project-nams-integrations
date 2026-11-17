@@ -103,7 +103,7 @@ var contractCases = map[string]contractCase{
 	},
 	"ShortTerm.SearchMessages": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSessionID(cConv), WithSearchLimit(5))
+			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSessionID(cConv), WithSearchLimit(5), WithThreshold(0.5))
 		},
 		maps: func(t testing.TB, r any) {
 			m := first[Message](t, r)
@@ -306,11 +306,13 @@ var contractCases = map[string]contractCase{
 			return c.Reasoning.RecordToolCall(ctx, cStep, "search_hotels", map[string]any{"city": "Zermatt"},
 				WithResult(`{"count":3}`), WithDurationMs(120))
 		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, []any{`{"city":"Zermatt"}`, `{"count":3}`}, []any{body["input"], body["output"]})
+		},
 		maps: func(t testing.TB, r any) {
 			tc := as[*ToolCall](t, r)
 			require.Equal(t, []any{cTool, "search_hotels", StatusSuccess}, []any{tc.ID, tc.ToolName, tc.Status})
 		},
-		gap: "B1",
 	},
 	"Reasoning.ListSteps": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Reasoning.ListSteps(ctx, cConv) },
@@ -408,8 +410,11 @@ var contractCases = map[string]contractCase{
 		maps: func(t testing.TB, r any) {
 			p := as[*AccessTokenPair](t, r)
 			require.Equal(t, []string{"contract-access-token", "contract-refresh-token"}, []string{p.AccessToken, p.RefreshToken})
+			require.Nil(t, field(t, p, "ExpiresIn"), "NAMS sends no expiry")
 		},
-		gap: "B5",
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"refresh_token": "contract-refresh"}, body)
+		},
 	},
 }
 

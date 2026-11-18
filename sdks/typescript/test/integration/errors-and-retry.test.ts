@@ -320,7 +320,7 @@ describe("REST retry", () => {
       verb: "PUT",
       route: http.put,
       path: `/entities/${ENTITY}`,
-      success: () => HttpResponse.json({ id: ENTITY, name: "Alice Smith", type: "person" }),
+      success: () => HttpResponse.json({ status: "updated", entity: { id: ENTITY, name: "Alice Smith", type: "person" } }),
       call: (client: MemoryClient) => client.longTerm.updateEntity(ENTITY, { name: "Alice Smith" }),
     },
     {

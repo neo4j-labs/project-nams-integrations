@@ -122,6 +122,16 @@ public class RestTransport : ITransport, IDisposable
             bodyJson = JsonSerializer.Serialize(Send(args, route.Body), JsonOptions);
 
         var url = $"{_endpoint}{path}{qs}";
+        var (success, result) = await SendWithRetriesAsync(method, route, url, bodyJson, args, ct);
+        if (route.FollowedBy?.Invoke(args, result) is var (next, nextParams))
+            return await ExecuteAsync(next, nextParams, ct);
+        return (success, result);
+    }
+
+    /// <summary>Sends one request of <paramref name="route"/>, with its retries, and reads the reply.</summary>
+    private async Task<(bool, object?)> SendWithRetriesAsync(string method, Route route, string url, string? bodyJson,
+        IReadOnlyDictionary<string, object?> args, CancellationToken ct)
+    {
         for (var retries = 0; ; retries++)
         {
             try

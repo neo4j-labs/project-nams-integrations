@@ -46,10 +46,17 @@ internal static class RestRoutes
     /// <param name="Result">Builds the value the SDK model reads; null keeps the NAMS body as it is.</param>
     /// <param name="MinTimeout">The shortest timeout of the request; a longer client timeout wins.</param>
     /// <param name="Unscoped">The route of a call that sends none of the path params.</param>
+    /// <param name="FollowedBy">
+    /// The method and params of the request that follows this one, from the
+    /// call's params and this request's result, or null for none. The call
+    /// returns the result of the last request, and fails with the error of the
+    /// first that fails.
+    /// </param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
         Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
-        TimeSpan? MinTimeout = null, Route? Unscoped = null)
+        TimeSpan? MinTimeout = null, Route? Unscoped = null,
+        Func<IReadOnlyDictionary<string, object?>, object?, (string Method, Dictionary<string, object?> Params)?>? FollowedBy = null)
     {
         /// <summary>The route that serves <paramref name="args"/>: the unscoped one when they fill no path param.</summary>
         internal Route Scoped(IReadOnlyDictionary<string, object?> args)
@@ -115,6 +122,23 @@ internal static class RestRoutes
     /// <summary>Reads a NAMS object by <paramref name="fields"/>.</summary>
     private static Func<object?, IReadOnlyDictionary<string, object?>, object?> ReadObject(FieldMap fields) =>
         (raw, _) => raw is IReadOnlyDictionary<string, object?> m ? Read(m, fields) : raw;
+
+    /// <summary>Reads the object under <paramref name="key"/> of a NAMS envelope by <paramref name="fields"/>.</summary>
+    private static Func<object?, IReadOnlyDictionary<string, object?>, object?> ObjectOf(string key, FieldMap fields) =>
+        (raw, _) => raw is IReadOnlyDictionary<string, object?> m && m.TryGetValue(key, out var item)
+            && item is IReadOnlyDictionary<string, object?> one
+            ? Read(one, fields)
+            : new Dictionary<string, object?>();
+
+    // NAMS has no name in a merge. The entity it returns is the one that
+    // remains, which may not be the target: the PUT names that one.
+    private static (string, Dictionary<string, object?>)? NameTheEntityThatRemains(
+        IReadOnlyDictionary<string, object?> parameters, object? entity)
+    {
+        if (!parameters.TryGetValue("canonical_name", out var name) || name == null) return null;
+        var id = entity is IReadOnlyDictionary<string, object?> e && e.TryGetValue("id", out var v) ? v : null;
+        return ("update_entity", new() { ["entity_id"] = id, ["name"] = name });
+    }
 
     /// <summary>Reads the list under <paramref name="key"/> of a NAMS envelope, each item by <paramref name="fields"/>.</summary>
     private static Func<object?, IReadOnlyDictionary<string, object?>, object?> ListOf(string key, FieldMap fields) =>
@@ -447,7 +471,6 @@ internal static class RestRoutes
         ["add_fact"] = Unsupported,
         ["search_preferences"] = Unsupported,
         ["get_related_entities"] = Unsupported,
-        ["merge_duplicate_entities"] = Unsupported,
 
         // Reasoning
         ["start_trace"] = new("POST", "/reasoning/traces",
@@ -512,10 +535,10 @@ internal static class RestRoutes
         ["get_entity"] = new("GET", "/entities/{id}",
             PathParams: new() { ["entity_id"] = "id" },
             Result: ReadObject(Entity)),
-        // NAMS answers {status}, so UpdateEntityAsync reads the entity back.
         ["update_entity"] = new("PUT", "/entities/{id}",
             PathParams: new() { ["entity_id"] = "id" },
-            Body: new() { ["name"] = "name", ["description"] = "description" }),
+            Body: new() { ["name"] = "name", ["description"] = "description" },
+            Result: ObjectOf("entity", Entity)),
         ["delete_entity"] = new("DELETE", "/entities/{id}",
             PathParams: new() { ["entity_id"] = "id" }),
         ["set_entity_feedback"] = new("PUT", "/entities/{id}/feedback",
@@ -525,6 +548,11 @@ internal static class RestRoutes
         ["get_entity_history"] = new("GET", "/entities/{id}/history",
             PathParams: new() { ["entity_id"] = "id" },
             Result: ReadObject(new() { ["entity_id"] = "entityId", ["mentions"] = new Nest("mentions", Mention) })),
+        ["merge_duplicate_entities"] = new("POST", "/entities/{id}/merge",
+            PathParams: new() { ["source_id"] = "id" },
+            Body: new() { ["target_id"] = "targetId" },
+            Result: ObjectOf("entity", Entity),
+            FollowedBy: NameTheEntityThatRemains),
         ["merge_entities"] = new("POST", "/entities/{id}/merge",
             PathParams: new() { ["source_id"] = "id" },
             Body: new() { ["target_id"] = "targetId" },

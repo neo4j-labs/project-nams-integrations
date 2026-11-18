@@ -322,6 +322,13 @@ class _LongTerm:
     async def merge_duplicate_entities(
         self, source_id: str, target_id: str, *, canonical_name: str | None = None
     ) -> Entity:
+        """Merge ``source_id`` into ``target_id``, and return the entity that remains.
+
+        On the REST transport this is two requests when ``canonical_name`` is
+        given: the merge, then a PUT that names the entity that remains. NAMS
+        may resolve the target to its canonical entity, which is then the
+        entity that remains and gets the name. When the PUT fails, the merge has
+        happened, and the call raises the error of the PUT."""
         d = await self._t.request(
             "merge_duplicate_entities",
             {
@@ -350,11 +357,8 @@ class _LongTerm:
     async def update_entity(
         self, entity_id: str, *, name: str | None = None, description: str | None = None
     ) -> Entity:
-        # The hosted PUT /v1/entities/{id} returns {"status": "updated"} on
-        # success rather than the full entity. To keep the SDK contract —
-        # "update returns the updated Entity" — we follow the PUT with a
-        # GET. Bridge transports return the entity directly, so we tolerate
-        # both shapes.
+        """Update an entity's name or description, and return it as it is after
+        the update."""
         d = await self._t.request(
             "update_entity",
             {
@@ -363,9 +367,7 @@ class _LongTerm:
                 "description": description,
             },
         )
-        if isinstance(d, dict) and "id" in d:
-            return P.parse_entity(d)  # type: ignore[return-value]
-        return await self.get_entity(entity_id)
+        return P.parse_entity(d)  # type: ignore[return-value]
 
     async def delete_entity(self, entity_id: str) -> None:
         await self._t.request("delete_entity", {"entity_id": entity_id})

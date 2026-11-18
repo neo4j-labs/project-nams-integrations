@@ -5,7 +5,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
-import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.request;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
@@ -24,7 +23,6 @@ import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.NewMessage;
-import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.BadRequestException;
@@ -203,6 +201,7 @@ class RestErrorsAndRetryTest {
     }
 
     private static final UUID ENTITY = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    private static final UUID OTHER = UUID.fromString("55555555-5555-5555-5555-555555555555");
     private static final String FEEDBACK = "/v1/entities/" + ENTITY + "/feedback";
 
     private static ResponseDefinitionBuilder feedbackStored() {
@@ -555,21 +554,25 @@ class RestErrorsAndRetryTest {
     }
 
     @Test
-    void cancellingUpdateEntityStopsTheWaitBeforeReadingTheEntityAgain(WireMockRuntimeInfo server) throws Exception {
+    void cancellingMergeDuplicateEntitiesStopsTheWaitBeforeNamingTheEntity(WireMockRuntimeInfo server)
+            throws Exception {
         var entityUrl = "/v1/entities/" + ENTITY;
-        stubFor(put(urlEqualTo(entityUrl)).willReturn(OpenApiContract.response("put", "/v1/entities/{id}")));
+        stubFor(post(urlEqualTo("/v1/entities/" + OTHER + "/merge"))
+                .willReturn(okJson("""
+                        {"status":"merged","sourceId":"%s","targetId":"%s","entity":{"id":"%s","name":"Alice"}}
+                        """.formatted(OTHER, ENTITY, ENTITY))));
         replies(
-                "GET",
+                "PUT",
                 entityUrl,
                 refusal(503, "writes_paused", "1"),
-                OpenApiContract.response("get", "/v1/entities/{id}"));
-        var future = client(server).longTerm().updateEntity(ENTITY, new EntityUpdate("Alice", null));
-        awaitRequests("GET", entityUrl, 1);
+                OpenApiContract.response("put", "/v1/entities/{id}"));
+        var future = client(server).longTerm().mergeDuplicateEntities(OTHER, ENTITY, "Alice Smith");
+        awaitRequests("PUT", entityUrl, 1);
 
         future.cancel(true);
         Thread.sleep(1500);
 
-        assertThat(requests("GET", entityUrl)).isEqualTo(1);
+        assertThat(requests("PUT", entityUrl)).isEqualTo(1);
     }
 
     @Test

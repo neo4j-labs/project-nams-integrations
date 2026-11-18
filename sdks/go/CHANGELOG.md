@@ -107,6 +107,14 @@ follows [Semantic Versioning](https://semver.org).
   them: `Predicate` is the type as written when NAMS stored the relationship
   under its fallback type, and `Created` is false when NAMS re-asserted one
   that already existed. The bridge transport leaves the three unset.
+- **REST: `LongTerm.MergeDuplicateEntities`** sends `POST
+  /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
+  have resolved from the target. With the new `WithCanonicalName` option it
+  then names that entity with `PUT /v1/entities/{id}`. On the bridge the
+  option sends `canonical_name`. It is two requests, not one transaction: when
+  the PUT fails, the merge has happened, and the call returns the PUT's error.
+  It needs NAMS 2.4.1, which returns the entity from both requests. It
+  returned a `*NotSupportedError` on REST.
 - **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
   `GetConversation`) and `EntityGraph.Truncated` are true when NAMS returned
   as many items as the limit, so there may be more. NAMS returns only the
@@ -169,6 +177,9 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- **REST: `LongTerm.UpdateEntity` returns the entity of NAMS's answer** to
+  `PUT /v1/entities/{id}`, and no longer reads it with a GET afterwards. It
+  needs NAMS 2.4.1.
 - **REST: `ClearAllData` deletes all memory of the workspace.** It sends
   `DELETE /v1/memory/all`, again while NAMS answers `incomplete`, until NAMS
   answers `deleted`. Each round can take up to about a minute, so its request

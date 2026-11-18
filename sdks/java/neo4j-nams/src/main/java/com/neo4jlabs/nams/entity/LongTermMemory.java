@@ -90,9 +90,8 @@ public interface LongTermMemory {
     CompletableFuture<Void> deleteEntity(UUID entityId);
 
     /**
-     * Changes an Entity's name or description and reads it back. NAMS answers the
-     * REST call with only a status, so the Entity is always read afterwards; the
-     * bridge reads it again when its answer is not one.
+     * Changes an Entity's name or description and returns it as it is after the change. The bridge reads it again
+     * when its answer is not one.
      *
      * @param entityId the Entity to change
      * @param update the new name or description
@@ -194,10 +193,8 @@ public interface LongTermMemory {
     CompletableFuture<List<Entity>> getRelatedEntities(UUID entityId, String relationshipType, int depth);
 
     /**
-     * Merges a duplicate Entity into another and returns the one that remains. The
-     * hosted REST API has no route for this yet, so on REST the future fails with
-     * {@link com.neo4jlabs.nams.exception.NotSupportedException}; use
-     * {@link #mergeEntities(UUID, UUID)} there.
+     * Merges a duplicate Entity into another and returns the one that remains. NAMS may resolve the target to the
+     * Entity it was merged into, which is then the one that remains.
      *
      * @param sourceId the duplicate to merge away
      * @param targetId the Entity that remains
@@ -208,7 +205,9 @@ public interface LongTermMemory {
     }
 
     /**
-     * As {@link #mergeDuplicateEntities(UUID, UUID)}, naming the Entity that remains.
+     * As {@link #mergeDuplicateEntities(UUID, UUID)}, naming the Entity that remains. On REST this is two requests,
+     * the merge and then an update of the name; when the update fails, the merge has happened and the future fails
+     * with the update's error.
      *
      * @param sourceId the duplicate to merge away
      * @param targetId the Entity that remains

@@ -326,16 +326,20 @@ class PinnedContractTest {
             Map.entry("longTerm().deleteEntity", Case.of(c -> c.longTerm().deleteEntity(ENT1), r -> {})),
             Map.entry(
                     "longTerm().updateEntity",
-                    Case.of(c -> c.longTerm().updateEntity(ENT1, new EntityUpdate("Alice", "A traveller")), r -> {
-                                Entity e = as(r, Entity.class);
-                                assertThat(List.of(e.id(), e.name(), e.description()))
-                                        .containsExactly(ENT1, "Alice", "A traveller");
-                                assertThat(e.createdAt()).isEqualTo(T1);
-                            })
+                    Case.of(
+                                    c -> c.longTerm()
+                                            .updateEntity(
+                                                    ENT1, new EntityUpdate("Alice Smith", "A frequent traveller")),
+                                    r -> {
+                                        Entity e = as(r, Entity.class);
+                                        assertThat(List.of(e.id(), e.name(), e.description()))
+                                                .containsExactly(ENT1, "Alice Smith", "A frequent traveller");
+                                        assertThat(e.createdAt()).isEqualTo(T1);
+                                    })
                             .sent(body -> assertThat(body)
                                     .isEqualTo(JSON.createObjectNode()
-                                            .put("name", "Alice")
-                                            .put("description", "A traveller")))),
+                                            .put("name", "Alice Smith")
+                                            .put("description", "A frequent traveller")))),
             Map.entry(
                     "longTerm().setEntityFeedback",
                     Case.of(
@@ -636,6 +640,44 @@ class PinnedContractTest {
                 .singleElement()
                 .satisfies(r -> assertThat(r.getQueryParams()).isEmpty());
         assertThat(history.truncated()).isFalse();
+    }
+
+    @Test
+    void mergeDuplicateEntitiesMergesAndReturnsTheEntityThatRemains() throws Exception {
+        var entity = await(restClient().longTerm().mergeDuplicateEntities(ENT2, ENT1));
+
+        assertThat(requests()).singleElement().satisfies(r -> {
+            assertThat(OpenApiContract.operationOf(r)).isEqualTo("POST /v1/entities/{id}/merge");
+            assertThat(r.getUrl()).isEqualTo("/v1/entities/" + ENT2 + "/merge");
+            assertThat(JSON.readTree(r.getBodyAsString()))
+                    .isEqualTo(JSON.createObjectNode().put("targetId", ENT1.toString()));
+            assertThat(OpenApiContract.violations(r)).isEmpty();
+        });
+        assertThat(List.of(entity.id(), entity.name(), entity.type())).containsExactly(ENT1, "Alice", "PERSON");
+    }
+
+    /** NAMS may resolve the target to its canonical entity: the PUT names that one. */
+    @Test
+    void mergeDuplicateEntitiesNamesTheEntityThatRemainsWithAPut() throws Exception {
+        var target = id(13);
+
+        var entity = await(restClient().longTerm().mergeDuplicateEntities(ENT2, target, "Alice Smith"));
+
+        var sent = WireMock.getAllServeEvents().stream()
+                .map(e -> e.getRequest())
+                .sorted(java.util.Comparator.comparing(r -> r.getLoggedDate()))
+                .toList();
+        assertThat(sent)
+                .extracting(OpenApiContract::operationOf)
+                .containsExactly("POST /v1/entities/{id}/merge", "PUT /v1/entities/{id}");
+        assertThat(JSON.readTree(sent.get(0).getBodyAsString()))
+                .isEqualTo(JSON.createObjectNode().put("targetId", target.toString()));
+        assertThat(sent.get(1).getUrl()).isEqualTo("/v1/entities/" + ENT1);
+        assertThat(JSON.readTree(sent.get(1).getBodyAsString()))
+                .isEqualTo(JSON.createObjectNode().put("name", "Alice Smith"));
+        assertThat(sent)
+                .allSatisfy(r -> assertThat(OpenApiContract.violations(r)).isEmpty());
+        assertThat(List.of(entity.id(), entity.name())).containsExactly(ENT1, "Alice Smith");
     }
 
     @Test

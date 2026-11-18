@@ -76,6 +76,11 @@ rest_object <- function(fields) {
   function(raw, params) if (rest_is_object(raw)) rest_read(raw, fields) else raw
 }
 
+# Reads the object under key of a NAMS envelope by fields.
+rest_object_of <- function(key, fields) {
+  function(raw, params) rest_read(if (rest_is_object(raw)) raw[[key]] else NULL, fields)
+}
+
 # Reads the list under key of a NAMS envelope, each item by fields.
 rest_list_of <- function(key, fields) {
   function(raw, params) {
@@ -302,10 +307,14 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 # min_timeout is the shortest timeout of the request, in seconds; a longer
 # client timeout wins.
 # `unscoped` is the route of a call that sends none of the path params.
+# followed_by returns the method and params of the request that follows this
+# one, from the call's params and this request's result, or NULL for none. The
+# call returns the result of the last request, and fails with the error of the
+# first that fails.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
-                       min_timeout = NULL, unscoped = NULL) {
+                       min_timeout = NULL, unscoped = NULL, followed_by = NULL) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
-    min_timeout = min_timeout, unscoped = unscoped)
+    min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by)
 }
 
 rest_absent <- function(v) is.null(v) || (is.character(v) && nchar(v) == 0)
@@ -315,6 +324,13 @@ rest_scoped <- function(route, params) {
   if (is.null(route$unscoped)) return(route)
   fills <- any(!vapply(names(route$path_params), function(p) rest_absent(params[[p]]), logical(1)))
   if (fills) route else route$unscoped
+}
+
+# NAMS has no name in a merge. The entity it returns is the one that remains,
+# which may not be the target: the PUT names that one.
+rest_name_the_entity_that_remains <- function(params, entity) {
+  if (is.null(params$canonical_name)) return(NULL)
+  list(method = "update_entity", params = list(entity_id = entity$id, name = params$canonical_name))
 }
 
 rest_routes <- list(
@@ -366,7 +382,6 @@ rest_routes <- list(
   add_fact = list(kind = "unsupported"),
   search_preferences = list(kind = "unsupported"),
   get_related_entities = list(kind = "unsupported"),
-  merge_duplicate_entities = list(kind = "unsupported"),
 
   # Reasoning
   start_trace = rest_route("POST", "/reasoning/traces",
@@ -428,10 +443,10 @@ rest_routes <- list(
   get_entity = rest_route("GET", "/entities/{id}",
     path_params = list(entity_id = "id"),
     result = rest_object(rest_entity)),
-  # NAMS answers {status}, so update_entity reads the entity back.
   update_entity = rest_route("PUT", "/entities/{id}",
     path_params = list(entity_id = "id"),
-    body = list(name = "name", description = "description")),
+    body = list(name = "name", description = "description"),
+    result = rest_object_of("entity", rest_entity)),
   delete_entity = rest_route("DELETE", "/entities/{id}",
     path_params = list(entity_id = "id")),
   set_entity_feedback = rest_route("PUT", "/entities/{id}/feedback",
@@ -449,6 +464,11 @@ rest_routes <- list(
         timestamp = "createdAt"
       ))
     ))),
+  merge_duplicate_entities = rest_route("POST", "/entities/{id}/merge",
+    path_params = list(source_id = "id"),
+    body = list(target_id = "targetId"),
+    result = rest_object_of("entity", rest_entity),
+    followed_by = rest_name_the_entity_that_remains),
   merge_entities = rest_route("POST", "/entities/{id}/merge",
     path_params = list(source_id = "id"),
     body = list(target_id = "targetId"),

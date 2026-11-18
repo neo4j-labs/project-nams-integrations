@@ -107,7 +107,9 @@ class OperationFailureTest {
                 operation("getEntity", client -> client.longTerm().getEntity(ID)),
                 operation("deleteEntity", client -> client.longTerm().deleteEntity(ID)),
                 operation("getEntityHistory", client -> client.longTerm().getEntityHistory(ID)),
+                operation("updateEntity", client -> client.longTerm().updateEntity(ID, new EntityUpdate("Acme", null))),
                 operation("mergeEntities", client -> client.longTerm().mergeEntities(ID, ID)),
+                operation("mergeDuplicateEntities", client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
                 operation("getEntityGraph", client -> client.longTerm().getEntityGraph()),
                 operation("startTrace", client -> client.reasoning().startTrace(ID, "task")),
                 operation("recordStep", client -> client.reasoning().recordStep(ID, new NewAgentStep("why", "act"))),
@@ -129,9 +131,6 @@ class OperationFailureTest {
                 sharedOperations(),
                 Stream.of(
                         operation(
-                                "updateEntity",
-                                client -> client.longTerm().updateEntity(ID, new EntityUpdate("Acme", null))),
-                        operation(
                                 "setEntityFeedback", client -> client.longTerm().setEntityFeedback(ID, 0.5, true)),
                         operation("deleteMessage", client -> client.shortTerm().deleteMessage(ID)),
                         operation(
@@ -143,9 +142,6 @@ class OperationFailureTest {
                         operation(
                                 "getRelatedEntities",
                                 client -> client.longTerm().getRelatedEntities(ID)),
-                        operation(
-                                "mergeDuplicateEntities",
-                                client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
                         operation(
                                 "addStep",
                                 client -> client.reasoning().addStep(ID, new NewReasoningStep("t", null, null))),

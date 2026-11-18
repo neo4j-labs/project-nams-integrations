@@ -208,6 +208,21 @@ public class ErrorsAndRetryTests
     }
 
     [Fact]
+    public async Task ARefusedPutAfterAMergeIsSentAgainWithoutTheMerge()
+    {
+        var merged = new Reply(200,
+            """{"status":"merged","sourceId":"e2","targetId":"e1","entity":{"id":"e1","name":"Alice","type":"PERSON"}}""");
+        var paused = Refusal(503, "writes_paused", "0");
+        using var server = new ReplyServer(merged, paused, paused, paused);
+        using var client = server.Client();
+
+        await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
+            client.LongTerm.MergeDuplicateEntitiesAsync("e2", "e1", "Alice Smith"));
+
+        Assert.Equal(4, server.Count);
+    }
+
+    [Fact]
     public async Task GivesUpAfterTwoRetriesByDefault()
     {
         var busy = Refusal(409, "database_busy", "0");
@@ -290,7 +305,7 @@ public class ErrorsAndRetryTests
     }
 
     [Theory]
-    [InlineData("PUT", 200, """{"id":"33333333-3333-3333-3333-333333333333","name":"Alice Smith","type":"person"}""")]
+    [InlineData("PUT", 200, """{"status":"updated","entity":{"id":"33333333-3333-3333-3333-333333333333","name":"Alice Smith","type":"person"}}""")]
     [InlineData("DELETE", 204, null)]
     public async Task SendsAPutOrDeleteAgainAfterADroppedConnection(string verb, int status, string? body)
     {

@@ -517,6 +517,19 @@ test_that("e2e: get_entity_graph reports a graph cut off at its limit", {
   expect_true(graph$truncated)
 })
 
+test_that("e2e: merge_duplicate_entities names the entity that remains", {
+  client <- new_e2e_client()
+  source <- new_entity(client, name = paste0("DupA-", random_hex(6))); on.exit(cleanup(source))
+  target <- new_entity(client, name = paste0("DupB-", random_hex(6))); on.exit(cleanup(target), add = TRUE)
+  name <- paste0("Canonical-", random_hex(6))
+
+  remaining <- client$long_term$merge_duplicate_entities(source$id, target$id, canonical_name = name)
+
+  expect_equal(remaining$id, target$id)
+  expect_equal(remaining$name, name)
+  expect_equal(client$long_term$get_entity(target$id)$name, name)
+})
+
 test_that("e2e: mergeEntities returns status (or skips)", {
   client <- new_e2e_client()
   a <- new_entity(client, name = paste0("MergeA-", random_hex(6))); on.exit(cleanup(a))

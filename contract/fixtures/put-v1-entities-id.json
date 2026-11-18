@@ -2,6 +2,17 @@
   "operation": "PUT /v1/entities/{id}",
   "status": 200,
   "body": {
-    "status": "updated"
+    "status": "updated",
+    "entity": {
+      "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+      "name": "Alice Smith",
+      "type": "PERSON",
+      "description": "A frequent traveller",
+      "confidence": 0.9,
+      "sourceStage": "extraction",
+      "userId": "alice",
+      "createdAt": "2026-08-26T09:15:30Z",
+      "updatedAt": "2026-08-26T09:17:00Z"
+    }
   }
 }

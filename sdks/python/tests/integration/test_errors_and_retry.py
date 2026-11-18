@@ -348,7 +348,7 @@ async def update_entity(c: MemoryClient):
     [
         pytest.param(
             "PUT", f"{ENDPOINT}/entities/{ENTITY}",
-            httpx.Response(200, json={"id": ENTITY, "name": "Alice Smith", "type": "person"}),
+            httpx.Response(200, json={"status": "updated", "entity": {"id": ENTITY, "name": "Alice Smith", "type": "person"}}),
             update_entity, id="PUT",
         ),
         pytest.param(

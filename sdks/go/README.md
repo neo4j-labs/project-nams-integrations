@@ -166,6 +166,7 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `GetEntityByName(ctx, name)` | Best match for a name, or nil |
 | `GetRelatedEntities(ctx, entityID, opts...)` | Traverse relationships |
 | `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities |
+| `MergeDuplicateEntities(ctx, sourceID, targetID, opts...)` | Merge a duplicate and return the entity that remains; `WithCanonicalName` names it |
 
 ### Reasoning
 

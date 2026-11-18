@@ -175,6 +175,20 @@ public class RestTransportTests
     }
 
     [Fact]
+    public async Task MergeDuplicateEntities_FailsWithThePutsErrorAndUndoesNothing()
+    {
+        var (sent, client) = NewClient(
+            (HttpStatusCode.OK, "{\"status\":\"merged\",\"sourceId\":\"e2\",\"targetId\":\"e1\",\"entity\":{\"id\":\"e1\",\"name\":\"Alice\",\"type\":\"PERSON\"}}"),
+            ((HttpStatusCode)424, "{\"error\":\"external_db_error\"}"));
+
+        var ex = await Assert.ThrowsAsync<ExternalDatabaseException>(() =>
+            client.LongTerm.MergeDuplicateEntitiesAsync("e2", "e1", "Alice Smith"));
+
+        Assert.Equal((424, "external_db_error"), (ex.StatusCode, ex.Code));
+        Assert.Equal(new[] { "POST /v1/entities/e2/merge", "PUT /v1/entities/e1" }, sent);
+    }
+
+    [Fact]
     public async Task CypherQuery_SendsParams()
     {
         var (handler, client) = NewClient(new StubResponse(

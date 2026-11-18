@@ -625,6 +625,21 @@ class TestEntityGraph:
 
 
 class TestEntityMerge:
+    async def test_merge_duplicate_entities_names_the_entity_that_remains(
+        self, client: MemoryClient, entity_factory
+    ):
+        source = await entity_factory(name=f"DupA-{uuid.uuid4().hex[:6]}")
+        target = await entity_factory(name=f"DupB-{uuid.uuid4().hex[:6]}")
+        name = f"Canonical-{uuid.uuid4().hex[:6]}"
+
+        remaining = await client.long_term.merge_duplicate_entities(
+            source.id, target.id, canonical_name=name
+        )
+
+        assert remaining.id == target.id
+        assert remaining.name == name
+        assert (await client.long_term.get_entity(target.id)).name == name
+
     async def test_merge_two_entities(self, client: MemoryClient, entity_factory):
         a = await entity_factory(name=f"MergeA-{uuid.uuid4().hex[:6]}")
         b = await entity_factory(name=f"MergeB-{uuid.uuid4().hex[:6]}")

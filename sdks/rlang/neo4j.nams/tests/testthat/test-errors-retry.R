@@ -233,7 +233,7 @@ test_that("a GET is sent again after it times out, after 0.5 seconds", {
 
 for (case in list(
   list(verb = "PUT", reply = list(status = 200L,
-    body = '{"id":"33333333-3333-3333-3333-333333333333","name":"Alice Smith","type":"person"}')),
+    body = '{"status":"updated","entity":{"id":"33333333-3333-3333-3333-333333333333","name":"Alice Smith","type":"person"}}')),
   list(verb = "DELETE", reply = list(status = 204L))
 )) {
   test_that(paste("a", case$verb, "is sent again after it times out"), {
@@ -316,4 +316,18 @@ test_that("an interrupt stops a request in flight without sending it again", {
   expect_true(interrupted(client$short_term$list_conversations()))
   expect_lt(as.numeric(Sys.time() - started, units = "secs"), 1.5)
   expect_equal(stub_count(stub), 1)
+})
+
+test_that("merge_duplicate_entities fails with the PUT's error after the merge, and undoes nothing", {
+  stub <- reply_stub(
+    list(status = 200L,
+      body = '{"status":"merged","sourceId":"e2","targetId":"e1","entity":{"id":"e1","name":"Alice","type":"PERSON"}}'),
+    list(status = 424L, body = '{"error":"external_db_error"}'))
+  client <- stub_client(stub)
+
+  err <- caught(client$long_term$merge_duplicate_entities("e2", "e1", canonical_name = "Alice Smith"))
+
+  expect_s3_class(err, "nams_external_database_error")
+  expect_equal(err$code, "external_db_error")
+  expect_equal(stub_count(stub), 2)
 })

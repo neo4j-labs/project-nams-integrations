@@ -47,6 +47,13 @@ export interface RestRoute {
   minTimeout?: number;
   /** The route of a call that sends none of the path params. */
   unscoped?: RestRoute;
+  /**
+   * The method and params of the request that follows this one, from the
+   * call's params and this request's result, or undefined for none. The call
+   * returns the result of the last request, and fails with the error of the
+   * first that fails.
+   */
+  followedBy?: (params: Params, result: unknown) => [method: string, params: Params] | undefined;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -93,6 +100,11 @@ function listOf(key: string, fields: FieldMap): (raw: unknown) => unknown[] {
     const items = isRecord(raw) ? raw[key] : undefined;
     return Array.isArray(items) ? items.map((item) => read(item, fields)) : [];
   };
+}
+
+/** Reads the object under `key` of a NAMS envelope by `fields`. */
+function objectOf(key: string, fields: FieldMap): (raw: unknown) => Record<string, unknown> {
+  return (raw) => read(isRecord(raw) ? raw[key] : undefined, fields);
 }
 
 /**
@@ -392,7 +404,20 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   add_fact: "unsupported",
   search_preferences: "unsupported",
   get_related_entities: "unsupported",
-  merge_duplicate_entities: "unsupported",
+  merge_duplicate_entities: {
+    method: "POST",
+    path: "/entities/{id}/merge",
+    pathParams: { source_id: "id" },
+    body: { target_id: "targetId" },
+    result: objectOf("entity", ENTITY),
+    // NAMS has no name in a merge. The entity it returns is the one that
+    // remains, which may not be the target: the PUT names that one.
+    followedBy: (params, entity) => {
+      const name = params["canonical_name"];
+      if (name === undefined || name === null) return undefined;
+      return ["update_entity", { entity_id: (entity as Params)["id"], name }];
+    },
+  },
 
   // Reasoning
   start_trace: {
@@ -505,7 +530,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     path: "/entities/{id}",
     pathParams: { entity_id: "id" },
     body: { name: "name", description: "description" },
-    // NAMS answers `{status}`, so the namespace reads the entity back.
+    result: objectOf("entity", ENTITY),
   },
   delete_entity: {
     method: "DELETE",

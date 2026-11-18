@@ -188,11 +188,15 @@ class RestTransport(Transport):
                     raise
             await asyncio.sleep(wait)
             retries += 1
-        if raw is None or route.result is None:
-            return raw
-        if callable(route.result):
-            return route.result(raw, params)
-        return read(raw, route.result) if isinstance(raw, dict) else raw
+        result = raw
+        if raw is not None and callable(route.result):
+            result = route.result(raw, params)
+        elif isinstance(raw, dict) and route.result is not None:
+            result = read(raw, route.result)
+        follow_up = route.followed_by(params, result) if route.followed_by else None
+        if follow_up is None:
+            return result
+        return await self.request(*follow_up)
 
     async def _attempt(self, method: str, route: Route, url: str, body_obj: Any) -> Any:
         timeout = (

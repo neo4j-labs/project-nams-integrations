@@ -136,6 +136,18 @@ public class LongTermMemory
         return result!;
     }
 
+    /// <summary>
+    /// Merges <paramref name="sourceId"/> into <paramref name="targetId"/>, and
+    /// returns the entity that remains.
+    /// </summary>
+    /// <remarks>
+    /// On the REST transport this is two requests when
+    /// <paramref name="canonicalName"/> is given: the merge, then a PUT that
+    /// names the entity that remains. NAMS may resolve the target to its
+    /// canonical entity, which is then the entity that remains and gets the
+    /// name. When the PUT fails, the merge has happened, and the call throws
+    /// the error of the PUT.
+    /// </remarks>
     public async Task<Entity> MergeDuplicateEntitiesAsync(string sourceId, string targetId, string? canonicalName = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<Entity>("merge_duplicate_entities", new()
@@ -176,14 +188,7 @@ public class LongTermMemory
         return result!;
     }
 
-    /// <summary>Update an entity's name and/or description.
-    ///
-    /// The hosted PUT /v1/entities/{id} returns {"status": "updated"}
-    /// rather than the full entity, so when the response is missing an
-    /// id we fall back to a follow-up GET to keep the public contract —
-    /// "update returns the updated Entity". Bridge transports return the
-    /// entity directly.
-    /// </summary>
+    /// <summary>Updates an entity's name and/or description, and returns it as it is after the update.</summary>
     public async Task<Entity> UpdateEntityAsync(string entityId, string? name = null, string? description = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<Entity>("update_entity", new()
@@ -192,11 +197,7 @@ public class LongTermMemory
             ["name"] = name,
             ["description"] = description
         }, ct);
-        if (result != null && !string.IsNullOrEmpty(result.Id))
-        {
-            return result;
-        }
-        return await GetEntityAsync(entityId, ct);
+        return result!;
     }
 
     public async Task DeleteEntityAsync(string entityId, CancellationToken ct = default)

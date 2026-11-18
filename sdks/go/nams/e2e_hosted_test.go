@@ -829,6 +829,23 @@ func TestE2EMergeEntities(t *testing.T) {
 	assert.NotEmpty(t, res.Status)
 }
 
+func TestE2EMergeDuplicateEntitiesNamesTheEntityThatRemains(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	source := e2eNewEntity(t, c, "DupA-"+e2eRandomHex(6), "", "")
+	target := e2eNewEntity(t, c, "DupB-"+e2eRandomHex(6), "", "")
+	name := "Canonical-" + e2eRandomHex(6)
+
+	remaining, err := c.LongTerm.MergeDuplicateEntities(ctx, source.ID, target.ID, nams.WithCanonicalName(name))
+
+	require.NoError(t, err)
+	assert.Equal(t, target.ID, remaining.ID)
+	assert.Equal(t, name, remaining.Name)
+	read, err := c.LongTerm.GetEntity(ctx, target.ID)
+	require.NoError(t, err)
+	assert.Equal(t, name, read.Name)
+}
+
 // ===========================================================================
 // 8. Reasoning: steps + explain + trace
 // ===========================================================================

@@ -160,7 +160,7 @@ const cases: Record<string, Case> = {
   "longTerm.updateEntity": {
     call: (c) => c.longTerm.updateEntity(ENT1, { name: "Alice Smith", description: "A frequent traveller" }),
     sent: (body) => expect(body).toEqual({ name: "Alice Smith", description: "A frequent traveller" }),
-    maps: (e) => expect(e).toMatchObject({ id: ENT1 }),
+    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice Smith", description: "A frequent traveller" }),
   },
   "longTerm.deleteEntity": {
     call: (c) => c.longTerm.deleteEntity(ENT1),
@@ -466,5 +466,31 @@ describe("Reads that NAMS cuts off", () => {
     expect(stub.requests).toHaveLength(1);
     expect(stub.requests[0]!.query).toEqual({});
     expect(page.conversations).toHaveLength(1);
+  });
+});
+
+describe("mergeDuplicateEntities, which sends more than one operation", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+  const ENT3 = id(13);
+
+  it("merges and returns the entity that remains", async () => {
+    stub.reset();
+    const entity = await client().longTerm.mergeDuplicateEntities(ENT2, ENT1);
+    expect(stub.requests.map((r) => contract.operationOf(r))).toEqual(["POST /v1/entities/{id}/merge"]);
+    expect(stub.requests[0]!.path).toBe(`/v1/entities/${ENT2}/merge`);
+    expect(stub.requests[0]!.body).toEqual({ targetId: ENT1 });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+    expect(entity).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON" });
+  });
+
+  it("names the entity that remains, which NAMS may have resolved from the target, with a PUT", async () => {
+    stub.reset();
+    const entity = await client().longTerm.mergeDuplicateEntities(ENT2, ENT3, { canonicalName: "Alice Smith" });
+    expect(stub.requests.map((r) => contract.operationOf(r))).toEqual(["POST /v1/entities/{id}/merge", "PUT /v1/entities/{id}"]);
+    expect(stub.requests[0]!.body).toEqual({ targetId: ENT3 });
+    expect(stub.requests[1]!.path).toBe(`/v1/entities/${ENT1}`);
+    expect(stub.requests[1]!.body).toEqual({ name: "Alice Smith" });
+    for (const request of stub.requests) expect(contract.validateRequest(request)).toEqual([]);
+    expect(entity).toMatchObject({ id: ENT1, name: "Alice Smith" });
   });
 });

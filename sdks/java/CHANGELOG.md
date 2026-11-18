@@ -67,6 +67,14 @@ follows [Semantic Versioning](https://semver.org).
   has an `Optional` view (`getPredicate()`, `getConfidence()`,
   `getCreated()`). The bridge transport leaves the three null. The canonical
   constructor takes seven arguments; the four-argument constructor remains.
+- **REST: `longTerm().mergeDuplicateEntities`** sends `POST
+  /entities/{sourceId}/merge` and returns the Entity that remains, which NAMS
+  may have resolved from the target. With a canonical name it then names that
+  Entity with `PUT /entities/{id}`. It is two requests, not one transaction:
+  when the PUT fails, the merge has happened, and the call fails with the
+  PUT's error. It needs NAMS 2.4.1, which returns the entity from both
+  requests. It failed with `NotSupportedException` on REST ([ADR
+  0040](docs/adr/0040-merge-duplicate-entities-over-rest.md)).
 - **REST: reads that NAMS cuts off say so.** `ConversationHistory.truncated()`,
   `EntityList.truncated()` and `EntityGraph.truncated()` are true when NAMS
   returned as many items as the limit, or its default when none is sent (50
@@ -134,6 +142,9 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- **REST: `longTerm().updateEntity` returns the Entity of NAMS's answer** to
+  `PUT /entities/{id}`, and no longer reads it with a GET afterwards. It needs
+  NAMS 2.4.1.
 - **REST: `clearAllData()` deletes all memory of the workspace.** It sends
   `DELETE /memory/all`, again while the service answers `incomplete`, until it
   answers `deleted`. Each round can take up to about a minute, so a request

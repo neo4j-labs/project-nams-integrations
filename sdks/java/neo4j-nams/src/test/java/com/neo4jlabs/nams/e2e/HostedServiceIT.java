@@ -381,6 +381,27 @@ class HostedServiceIT {
     }
 
     @Test
+    void mergesADuplicateAndNamesTheEntityThatRemains() {
+        var longTerm = client().longTerm();
+        var source = await(longTerm.addEntity(new NewEntity("DupA " + UUID.randomUUID(), "organization")));
+        var target = await(longTerm.addEntity(new NewEntity("DupB " + UUID.randomUUID(), "organization")));
+        try {
+            assertThat(target.id())
+                    .as("addEntity created a second entity, which NAMS entity resolution did not merge into the first")
+                    .isNotEqualTo(source.id());
+            var canonical = "Canonical " + UUID.randomUUID();
+
+            var remaining = await(longTerm.mergeDuplicateEntities(source.id(), target.id(), canonical));
+
+            assertThat(List.of(remaining.id(), remaining.name())).containsExactly(target.id(), canonical);
+            assertThat(await(longTerm.getEntity(target.id())).name()).isEqualTo(canonical);
+        } finally {
+            // When the precondition fails both ids name one entity, and a second delete would hide the failure.
+            List.of(source.id(), target.id()).stream().distinct().forEach(id -> await(longTerm.deleteEntity(id)));
+        }
+    }
+
+    @Test
     void listsAConversationsAgentStepsAndRunsCypher() {
         var client = client();
         var conversation = await(client.shortTerm().createConversation(new CreateConversation()));

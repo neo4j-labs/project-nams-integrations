@@ -630,6 +630,19 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task MergeDuplicateEntities_NamesTheEntityThatRemains()
+    {
+        var source = await NewEntityAsync(name: $"DupA-{RandomHex(6)}");
+        var target = await NewEntityAsync(name: $"DupB-{RandomHex(6)}");
+        var name = $"Canonical-{RandomHex(6)}";
+
+        var remaining = await Client.LongTerm.MergeDuplicateEntitiesAsync(source.Id, target.Id, name);
+
+        Assert.Equal((target.Id, name), (remaining.Id, remaining.Name));
+        Assert.Equal(name, (await Client.LongTerm.GetEntityAsync(target.Id)).Name);
+    }
+
+    [SkippableFact]
     public async Task MergeEntities_ReturnsStatus()
     {
         var a = await NewEntityAsync(name: $"MergeA-{RandomHex(6)}");

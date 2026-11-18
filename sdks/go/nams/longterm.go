@@ -253,13 +253,38 @@ func WithProperties(props map[string]any) AddRelationshipOption {
 	return func(p *addRelationshipParams) { p.properties = props }
 }
 
-// MergeDuplicateEntities merges two duplicate entities.
-func (l *LongTermMemory) MergeDuplicateEntities(ctx context.Context, sourceID, targetID string) (*BaseEntity, error) {
-	var result BaseEntity
-	if err := l.transport.Call(ctx, "merge_duplicate_entities", map[string]any{
+// MergeDuplicateEntitiesOption sets an optional field of MergeDuplicateEntities.
+type MergeDuplicateEntitiesOption func(*mergeDuplicateEntitiesParams)
+
+type mergeDuplicateEntitiesParams struct{ canonicalName string }
+
+// WithCanonicalName names the entity that remains after the merge.
+func WithCanonicalName(name string) MergeDuplicateEntitiesOption {
+	return func(p *mergeDuplicateEntitiesParams) { p.canonicalName = name }
+}
+
+// MergeDuplicateEntities merges sourceID into targetID, and returns the entity
+// that remains.
+//
+// On the REST transport this is two requests with WithCanonicalName: the
+// merge, then a PUT that names the entity that remains. NAMS may resolve the
+// target to its canonical entity, which is then the entity that remains and
+// gets the name. When the PUT fails, the merge has happened, and the call
+// returns the error of the PUT.
+func (l *LongTermMemory) MergeDuplicateEntities(ctx context.Context, sourceID, targetID string, opts ...MergeDuplicateEntitiesOption) (*BaseEntity, error) {
+	p := mergeDuplicateEntitiesParams{}
+	for _, o := range opts {
+		o(&p)
+	}
+	params := map[string]any{
 		"source_id": sourceID,
 		"target_id": targetID,
-	}, &result); err != nil {
+	}
+	if p.canonicalName != "" {
+		params["canonical_name"] = p.canonicalName
+	}
+	var result BaseEntity
+	if err := l.transport.Call(ctx, "merge_duplicate_entities", params, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -309,13 +334,8 @@ type UpdateEntityParams struct {
 	Description string
 }
 
-// UpdateEntity updates an existing entity's name and/or description.
-//
-// The hosted PUT /v1/entities/{id} returns {"status": "updated"} rather
-// than the full entity, so when the response lacks an "id" we fall back to
-// a follow-up GET to keep the public contract — "update returns the
-// updated entity". Bridge transports return the entity directly, so the
-// raw-decode path also works.
+// UpdateEntity updates an existing entity's name and/or description, and
+// returns it as it is after the update.
 func (l *LongTermMemory) UpdateEntity(ctx context.Context, entityID string, p UpdateEntityParams) (*BaseEntity, error) {
 	params := map[string]any{
 		"entity_id": entityID,
@@ -329,9 +349,6 @@ func (l *LongTermMemory) UpdateEntity(ctx context.Context, entityID string, p Up
 	var result BaseEntity
 	if err := l.transport.Call(ctx, "update_entity", params, &result); err != nil {
 		return nil, err
-	}
-	if result.ID == "" {
-		return l.GetEntity(ctx, entityID)
 	}
 	return &result, nil
 }

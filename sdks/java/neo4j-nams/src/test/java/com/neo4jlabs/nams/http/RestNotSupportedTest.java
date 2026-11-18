@@ -48,7 +48,6 @@ class RestNotSupportedTest {
                 operation("addFact", client -> client.longTerm().addFact("Alice", "KNOWS", "Bob")),
                 operation("searchPreferences", client -> client.longTerm().searchPreferences("pizza")),
                 operation("getRelatedEntities", client -> client.longTerm().getRelatedEntities(ID)),
-                operation("mergeDuplicateEntities", client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
                 operation(
                         "addStep", client -> client.reasoning().addStep(ID, new NewReasoningStep("think", null, null))),
                 operation("completeTrace", client -> client.reasoning().completeTrace(ID)),

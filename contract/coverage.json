@@ -586,9 +586,6 @@
   "POST /v1/auth/exchange": {
     "excluded": "OIDC token exchange: the console signs in with it; SDKs authenticate with an API key."
   },
-  "POST /v1/auth/oauth/callback": {
-    "excluded": "OAuth2 callback of the console sign-in; NAMS answers 501."
-  },
   "POST /v1/auth/refresh": {
     "typescript": "auth.refreshAccessToken",
     "python": "auth.refresh_access_token",

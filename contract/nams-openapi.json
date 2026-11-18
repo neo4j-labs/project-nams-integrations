@@ -447,6 +447,9 @@
       },
       "handlers.CreateConversationResponse": {
         "properties": {
+          "createdAt": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -455,6 +458,9 @@
               "type": "string"
             },
             "type": "object"
+          },
+          "updatedAt": {
+            "type": "string"
           },
           "userId": {
             "type": "string"
@@ -986,6 +992,9 @@
       },
       "handlers.MergeEntitiesResponse": {
         "properties": {
+          "entity": {
+            "$ref": "#/components/schemas/handlers.Entity"
+          },
           "sourceId": {
             "type": "string"
           },
@@ -1613,6 +1622,7 @@
           "error": {
             "enum": [
               "database_unavailable",
+              "database_not_connected",
               "external_database_error",
               "db_unreachable",
               "cypher_error",
@@ -1639,6 +1649,7 @@
           "error": {
             "enum": [
               "database_unavailable",
+              "database_not_connected",
               "external_database_error",
               "db_unreachable",
               "cypher_error",
@@ -1939,6 +1950,18 @@
             "type": "string"
           },
           "toolName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.UpdateEntityResponse": {
+        "properties": {
+          "entity": {
+            "$ref": "#/components/schemas/handlers.Entity"
+          },
+          "status": {
+            "example": "updated",
             "type": "string"
           }
         },
@@ -3476,22 +3499,6 @@
         ],
         "type": "object"
       },
-      "handlers.oauthCallbackRequest": {
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "provider": {
-            "description": "\"github\" or \"google\"",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "provider"
-        ],
-        "type": "object"
-      },
       "handlers.queryRequest": {
         "properties": {
           "cypher": {
@@ -4449,7 +4456,7 @@
       "name": "Apache 2.0"
     },
     "title": "NAMS Memory API",
-    "version": "2.2.0"
+    "version": "2.4.1"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -5069,50 +5076,6 @@
         ]
       }
     },
-    "/v1/auth/oauth/callback": {
-      "post": {
-        "description": "**Auth service base URL:** `https://memory.neo4jlabs.com`\n\nHandles OAuth2 authorization code flow. Exchanges the provider code for user info and returns a NAMS JWT. Currently returns 501 - implementation pending.",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/handlers.oauthCallbackRequest"
-              }
-            }
-          },
-          "description": "OAuth provider and authorization code",
-          "required": true,
-          "x-originalParamName": "body"
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
-                }
-              }
-            },
-            "description": "JWT token (when implemented)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
-                }
-              }
-            },
-            "description": "Not implemented"
-          }
-        },
-        "summary": "OAuth2 callback (not yet implemented)",
-        "tags": [
-          "Auth"
-        ]
-      }
-    },
     "/v1/auth/refresh": {
       "post": {
         "description": "**Auth service base URL:** `https://memory.neo4jlabs.com`\n\nExchange a refresh token for a new access token and rotated refresh token.",
@@ -5330,7 +5293,7 @@
                 }
               }
             },
-            "description": "Returns id, workspaceId, userId, metadata"
+            "description": "Returns id, workspaceId, userId, metadata, createdAt, updatedAt"
           },
           "400": {
             "content": {
@@ -7170,7 +7133,7 @@
         ]
       },
       "put": {
-        "description": "Update an entity's name or description.",
+        "description": "Update an entity's name or description. Returns the entity as it is after the update.",
         "parameters": [
           {
             "description": "Entity ID",
@@ -7199,11 +7162,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.StatusResponse"
+                  "$ref": "#/components/schemas/handlers.UpdateEntityResponse"
                 }
               }
             },
-            "description": "Returns status: updated"
+            "description": "Returns status: updated, and the entity"
           },
           "400": {
             "content": {
@@ -7214,6 +7177,16 @@
               }
             },
             "description": "Invalid request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "Entity not found"
           },
           "409": {
             "content": {
@@ -7453,7 +7426,7 @@
     },
     "/v1/entities/{id}/merge": {
       "post": {
-        "description": "Merge the source entity into a target entity. All relationships are transferred to the target. A SAME_AS relationship is created for provenance. The source entity is not deleted but becomes inert. Both entities must belong to the same user's memory (or both be shared); otherwise 422 cross_user_merge. While the workspace's existing memory is still being assigned to users, merges answer 503 user_partition_not_ready with Retry-After.",
+        "description": "Merge the source entity into a target entity. All relationships are transferred to the target. A SAME_AS relationship is created for provenance. The source entity is not deleted but becomes inert. Both entities must belong to the same user's memory (or both be shared); otherwise 422 cross_user_merge. A target that was itself merged away is resolved to the entity it was merged into: targetId and entity are the entity that remains. While the workspace's existing memory is still being assigned to users, merges answer 503 user_partition_not_ready with Retry-After.",
         "parameters": [
           {
             "description": "Source entity ID",
@@ -7486,7 +7459,7 @@
                 }
               }
             },
-            "description": "Returns status: merged, sourceId, targetId"
+            "description": "Returns status: merged, sourceId, targetId, and the entity that remains"
           },
           "400": {
             "content": {
@@ -7904,7 +7877,7 @@
     },
     "/v1/logs": {
       "post": {
-        "description": "OTLP/HTTP logs endpoint for instrumentations that capture message content as the gen_ai.client.inference.operation.details event rather than on the span (the EVENT_ONLY and SPAN_AND_EVENT content-capture modes). Each event carries the trace and span id of its model call and lands on the same reasoning step the traces endpoint creates, filling in its text and the conversation's messages. Every other log record is ignored. Same encodings, limits, scopes and gate as POST /v1/traces.",
+        "description": "OTLP/HTTP logs endpoint for instrumentations that capture message content as the gen_ai.client.inference.operation.details event rather than on the span (the EVENT_ONLY and SPAN_AND_EVENT content-capture modes). Each event carries the trace and span id of its model call and lands on the same reasoning step the traces endpoint creates, filling in its text and the conversation's messages. Every other log record is ignored. Same encodings, limits and scopes as POST /v1/traces.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7998,16 +7971,6 @@
               }
             },
             "description": "Internal error (not retried by exporters)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
-                }
-              }
-            },
-            "description": "Feature disabled"
           },
           "503": {
             "content": {
@@ -9237,7 +9200,7 @@
     },
     "/v1/otel/status": {
       "get": {
-        "description": "Reports whether OTel ingest is enabled, its limits, and the workspace's cumulative counters: batches, spans, GenAI spans, spans that carried content, ignored and rejected spans, nodes written, dialects seen, the last batch time and the last rejection reason. A workspace whose GenAI spans never carry content has its instrumentation's content capture off.",
+        "description": "Reports the OTel ingest endpoint, its limits, and the workspace's cumulative counters: batches, spans, GenAI spans, spans that carried content, ignored and rejected spans, nodes written, dialects seen, the last batch time and the last rejection reason. A workspace whose GenAI spans never carry content has its instrumentation's content capture off.",
         "responses": {
           "200": {
             "content": {
@@ -13158,7 +13121,7 @@
     },
     "/v1/traces": {
       "post": {
-        "description": "OTLP/HTTP traces endpoint. Point an OpenTelemetry exporter at this path (protobuf or JSON body, optionally gzip-compressed) and each trace with GenAI spans becomes one reasoning trace, with its reasoning steps, tool calls and messages, in the workspace's memory graph; other spans are ignored. Nodes are keyed by span identity, so a retried export converges on the same nodes. Requires memory:write and reasoning:write. Disabled deployments answer 501 feature_disabled.",
+        "description": "OTLP/HTTP traces endpoint. Point an OpenTelemetry exporter at this path (protobuf or JSON body, optionally gzip-compressed) and each trace with GenAI spans becomes one reasoning trace, with its reasoning steps, tool calls and messages, in the workspace's memory graph; other spans are ignored. Nodes are keyed by span identity, so a retried export converges on the same nodes. Requires memory:write and reasoning:write.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -13252,16 +13215,6 @@
               }
             },
             "description": "Internal error (not retried by exporters)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
-                }
-              }
-            },
-            "description": "Feature disabled"
           },
           "503": {
             "content": {
@@ -15121,7 +15074,7 @@
       "name": "Users"
     },
     {
-      "description": "OTLP/HTTP receivers for the OpenTelemetry exporter of an agent framework: each trace becomes a reasoning trace with its steps, tool calls and messages. Off unless the deployment sets OTEL_INGEST_ENABLED.",
+      "description": "OTLP/HTTP receivers for the OpenTelemetry exporter of an agent framework: each trace becomes a reasoning trace with its steps, tool calls and messages.",
       "name": "OTel Ingest"
     },
     {

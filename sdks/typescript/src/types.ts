@@ -557,7 +557,9 @@ export interface GetEntityByNameOptions {
 }
 
 export interface GetSimilarTracesOptions {
+  /** Maximum traces, 5 when left out. On REST, NAMS takes 1 to 20 and refuses another with `InvalidLimitError`. */
   limit?: number;
+  /** Only traces completed with `success: true`; true when left out. */
   successOnly?: boolean;
 }
 

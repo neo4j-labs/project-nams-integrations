@@ -83,6 +83,14 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **REST: `reasoning.getSimilarTraces(task, options?)`** sends
+  `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
+  and `successOnly`, and reads the traces NAMS finds, each with its steps and
+  their tool calls. It threw `NotSupportedError` on REST. NAMS takes a `limit`
+  of 1 to 20 and refuses another with `InvalidLimitError`. A tool call read
+  from a search has no `result`: NAMS sends a tool call's output only with
+  the trace itself. The bridge still sends `get_similar_traces`. _Code:_
+  `types.ts`, `transport/rest-routes.ts`.
 - **`reasoning.startTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedError` before.

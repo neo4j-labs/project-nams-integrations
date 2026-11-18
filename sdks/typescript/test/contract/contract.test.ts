@@ -242,6 +242,33 @@ const cases: Record<string, Case> = {
         },
       ]),
   },
+  "reasoning.getSimilarTraces": {
+    call: (c) => c.reasoning.getSimilarTraces("Find a hotel in Zermatt", { limit: 3, successOnly: false }),
+    sent: (body) => expect(body).toEqual({ query: "Find a hotel in Zermatt", limit: 3, successOnly: false }),
+    maps: (traces) =>
+      expect(traces).toEqual([
+        {
+          id: TRACE,
+          sessionId: CONV,
+          task: "Find a hotel in Zermatt",
+          outcome: "Booked the Hotel Matterhorn",
+          success: true,
+          startedAt: T1,
+          completedAt: "2026-08-26T09:20:00Z",
+          steps: [
+            {
+              id: STEP,
+              traceId: TRACE,
+              stepNumber: 1,
+              thought: "Look up hotels",
+              action: "search_hotels",
+              observation: "Found 3 hotels",
+              toolCalls: [{ id: TOOL, toolName: "search_hotels", arguments: { city: "Zermatt" }, status: "success", durationMs: 120 }],
+            },
+          ],
+        },
+      ]),
+  },
   "reasoning.listSteps": {
     call: (c) => c.reasoning.listSteps(CONV),
     maps: (list) => expect(list[0]).toMatchObject({ id: STEP, reasoning: "Look up hotels", actionTaken: "search_hotels" }),

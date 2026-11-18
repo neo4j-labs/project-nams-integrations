@@ -63,14 +63,7 @@ final class RestReasoningMemory implements ReasoningMemory {
                 Map.of(),
                 new AddStepRequest(traceId, step.thought(), step.action(), step.observation()),
                 TraceStepResponse.class,
-                response -> new ReasoningStep(
-                        response.id(),
-                        response.traceId(),
-                        response.stepNumber() == null ? 0 : response.stepNumber(),
-                        response.reasoning(),
-                        response.actionTaken(),
-                        response.result(),
-                        List.of()));
+                RestReasoningMemory::traceStep);
     }
 
     private static void requireText(String value, String part) {
@@ -356,9 +349,6 @@ final class RestReasoningMemory implements ReasoningMemory {
             List<ToolCallResponse> toolCalls) {}
 
     private record AddStepRequest(UUID traceId, String reasoning, String actionTaken, String result) {}
-
-    private record TraceStepResponse(
-            UUID id, UUID traceId, Integer stepNumber, String reasoning, String actionTaken, String result) {}
 
     private record RecordStepRequest(UUID conversationId, String reasoning, String actionTaken, String result) {}
 

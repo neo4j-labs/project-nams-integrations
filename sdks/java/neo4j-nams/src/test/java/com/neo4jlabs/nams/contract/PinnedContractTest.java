@@ -724,7 +724,16 @@ class PinnedContractTest {
         assertThat(step)
                 .usingRecursiveComparison()
                 .isEqualTo(new ReasoningStep(
-                        STEP, TRACE, 1, "Look up hotels", "search_hotels", "Found 3 hotels", List.of()));
+                        STEP,
+                        TRACE,
+                        1,
+                        "Look up hotels",
+                        "search_hotels",
+                        "Found 3 hotels",
+                        List.of(),
+                        CONV,
+                        null,
+                        null));
     }
 
     @Test

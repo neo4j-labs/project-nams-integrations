@@ -431,7 +431,8 @@ test_that("add_step sends the step under its trace and reads the step", {
                list(traceId = TRACE, reasoning = "Look up hotels", actionTaken = "search_hotels",
                     result = "Found 3 hotels"))
   expect_equal(step, list(id = STEP, trace_id = TRACE, step_number = 1L, thought = "Look up hotels",
-                          action = "search_hotels", observation = "Found 3 hotels", tool_calls = list()))
+                          action = "search_hotels", observation = "Found 3 hotels", tool_calls = list(),
+                          session_id = CONV, metadata = NULL, created_at = NULL))
 })
 
 test_that("add_step refuses a step with no thought or action, which NAMS requires, before any request", {

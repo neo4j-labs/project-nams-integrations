@@ -586,6 +586,7 @@ describe("addStep, which sends the operation that coverage.json maps to reasonin
     expect(step).toEqual({
       id: STEP,
       traceId: TRACE,
+      sessionId: CONV,
       stepNumber: 1,
       thought: "Look up hotels",
       action: "search_hotels",

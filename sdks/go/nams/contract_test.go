@@ -858,6 +858,7 @@ func TestAddStepSendsTheStepUnderItsTrace(t *testing.T) {
 	assert.Equal(t, &ReasoningStep{
 		ID:          cStep,
 		TraceID:     cTrace,
+		SessionID:   cConv,
 		StepNumber:  1,
 		Thought:     "Look up hotels",
 		Action:      "search_hotels",

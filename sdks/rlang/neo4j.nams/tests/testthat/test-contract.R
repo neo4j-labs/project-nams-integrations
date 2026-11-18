@@ -222,6 +222,26 @@ cases <- list(
         success_rate = 0.6667, avg_duration_ms = 120.5, last_used_at = T1
       ))
     }),
+  "reasoning$get_similar_traces" = contract_case(
+    function(c) c$reasoning$get_similar_traces("Find a hotel in Zermatt", limit = 3L, success_only = FALSE),
+    sent = function(body) {
+      expect_equal(body, list(query = "Find a hotel in Zermatt", limit = 3L, successOnly = FALSE))
+    },
+    maps = function(traces) {
+      expect_equal(traces, list(list(
+        id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt",
+        steps = list(list(
+          id = STEP, trace_id = TRACE, step_number = 1L,
+          thought = "Look up hotels", action = "search_hotels", observation = "Found 3 hotels",
+          tool_calls = list(list(
+            id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
+            status = "success", duration_ms = 120L, error = NULL
+          ))
+        )),
+        outcome = "Booked the Hotel Matterhorn", success = TRUE,
+        started_at = T1, completed_at = "2026-08-26T09:20:00Z"
+      )))
+    }),
   "reasoning$list_steps" = contract_case(
     function(c) c$reasoning$list_steps(CONV),
     maps = function(steps) {

@@ -636,6 +636,27 @@ test_that("e2e: start_trace starts a trace under the conversation", {
   expect_null(trace$completed_at)
 })
 
+test_that("e2e: get_similar_traces finds a started trace by its task", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  task <- paste0("TCK e2e: book a chalet in Zermatt ", random_hex(8))
+  started <- client$reasoning$start_trace(conv$id, task)
+
+  found <- NULL
+  seen <- wait_until(function() {
+    traces <- client$reasoning$get_similar_traces(task, success_only = FALSE)
+    found <<- Find(function(t) identical(t$id, started$id), traces)
+    !is.null(found)
+  })
+
+  expect_true(seen)
+  expect_equal(found[c("session_id", "task", "steps")], list(session_id = conv$id, task = task, steps = list()))
+  expect_null(found$success)
+
+  successful <- client$reasoning$get_similar_traces(task)
+  expect_false(started$id %in% vapply(successful, function(t) t$id, character(1)))
+})
+
 test_that("e2e: getTraceByConversation empty conv", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))

@@ -1,6 +1,7 @@
 package com.neo4jlabs.nams.reasoning;
 
 import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.exception.InvalidLimitException;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import java.util.List;
@@ -111,13 +112,15 @@ public interface ReasoningMemory {
     }
 
     /**
-     * Finds TCK reasoning traces for tasks like this one. On REST the future fails with
-     * {@link NotSupportedException}.
+     * Finds Reasoning Traces for tasks like this one, each with its Reasoning Steps and their Tool Calls. On
+     * REST the service ranks the traces by similarity when its embedding service answers, and otherwise matches
+     * the task as text; it takes a limit of 1 to 20 and fails the future with {@link InvalidLimitException} for
+     * another, and a Tool Call that it returns from a search has no output.
      *
      * @param task the task
      * @param limit the maximum number of traces
      * @param successOnly whether to keep only successful traces
-     * @return a future containing an immutable list of traces, most similar first
+     * @return a future containing an immutable list of traces, most similar first when ranked by similarity
      */
     CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly);
 

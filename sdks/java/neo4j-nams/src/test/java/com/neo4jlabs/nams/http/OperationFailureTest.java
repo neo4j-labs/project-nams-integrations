@@ -123,6 +123,7 @@ class OperationFailureTest {
                 operation("getTraceByConversation", client -> client.reasoning().getTraceByConversation(ID)),
                 operation("getEntityProvenance", client -> client.reasoning().getEntityProvenance(ID)),
                 operation("getToolStats", client -> client.reasoning().getToolStats()),
+                operation("getSimilarTraces", client -> client.reasoning().getSimilarTraces("task")),
                 operation("cypher", client -> client.query().cypher("RETURN 1")));
     }
 
@@ -149,9 +150,7 @@ class OperationFailureTest {
                         operation(
                                 "getTraceWithSteps",
                                 client -> client.reasoning().getTraceWithSteps(ID)),
-                        operation("listTraces", client -> client.reasoning().listTraces()),
-                        operation(
-                                "getSimilarTraces", client -> client.reasoning().getSimilarTraces("task"))));
+                        operation("listTraces", client -> client.reasoning().listTraces())));
     }
 
     static Stream<Arguments> restOperations() {

@@ -88,9 +88,18 @@ final class RestReasoningMemory implements ReasoningMemory {
                         .toList());
     }
 
+    /** The service takes the task as {@code query}. */
     @Override
     public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly) {
-        return rest.notSupported("getSimilarTraces");
+        return rest.post(
+                "getSimilarTraces",
+                "/reasoning/traces/similar",
+                Map.of(),
+                new SimilarTracesRequest(task, limit, successOnly),
+                SimilarTracesResponse.class,
+                response -> nullToEmpty(response.traces()).stream()
+                        .map(RestReasoningMemory::trace)
+                        .toList());
     }
 
     /** The service lists steps without their Conversation, so each step takes the requested one. */
@@ -246,11 +255,26 @@ final class RestReasoningMemory implements ReasoningMemory {
                 response.id(),
                 response.conversationId(),
                 response.task(),
-                List.of(),
+                nullToEmpty(response.steps()).stream()
+                        .map(RestReasoningMemory::traceStep)
+                        .toList(),
                 response.outcome(),
                 response.success(),
                 instant(response.startedAt()),
                 instant(response.completedAt()));
+    }
+
+    private static ReasoningStep traceStep(TraceStepResponse response) {
+        return new ReasoningStep(
+                response.id(),
+                response.traceId(),
+                response.stepNumber(),
+                response.reasoning(),
+                response.actionTaken(),
+                response.result(),
+                nullToEmpty(response.toolCalls()).stream()
+                        .map(RestReasoningMemory::toolCall)
+                        .toList());
     }
 
     private static ToolCall toolCall(ToolCallResponse response) {
@@ -271,10 +295,24 @@ final class RestReasoningMemory implements ReasoningMemory {
             UUID id,
             UUID conversationId,
             String task,
+            List<TraceStepResponse> steps,
             String outcome,
             Boolean success,
             String startedAt,
             String completedAt) {}
+
+    private record TraceStepResponse(
+            UUID id,
+            UUID traceId,
+            int stepNumber,
+            String reasoning,
+            String actionTaken,
+            String result,
+            List<ToolCallResponse> toolCalls) {}
+
+    private record SimilarTracesRequest(String query, int limit, boolean successOnly) {}
+
+    private record SimilarTracesResponse(List<TraceResponse> traces) {}
 
     private record RecordStepRequest(UUID conversationId, String reasoning, String actionTaken, String result) {}
 

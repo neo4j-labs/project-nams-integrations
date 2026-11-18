@@ -90,6 +90,11 @@ and the bridge transport otherwise. The terms are those of
   maps for its language**, and a test that fails when the two differ. A case
   calls the method, checks the mapped result and, when the body carries user
   data, what was sent.
+- **The coverage manifest names one method per operation and language.** A
+  method that sends an operation that the manifest maps to another method has
+  its own contract test beside the manifest's cases: it checks each request
+  that the method sends against the pinned spec, and what the method reads
+  from the operation's fixture.
 - **A known gap is an expected failure that names the plan item that fixes
   it.** A marked test that passes fails the build, so the PR that fixes the gap
   removes the marker.
@@ -123,6 +128,10 @@ and the bridge transport otherwise. The terms are those of
   TCK bridge protocol, at the pinned TCK commit, has no bridge method for it.
   Java's bridge not-supported check is the model. A PR applies this rule to
   the methods that it maps.
+- **When NAMS requires a value that the SDK method takes as optional**, the
+  REST transport refuses a call without it, or with it empty, with the SDK's
+  validation error, before any request. The bridge transport sends the call as
+  it is.
 - **Do not reformat code that a change does not touch.**
 
 ### Errors and retry

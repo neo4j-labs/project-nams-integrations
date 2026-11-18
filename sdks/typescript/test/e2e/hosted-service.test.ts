@@ -819,6 +819,37 @@ describeOrSkip("hosted service e2e", () => {
       expect(await client.reasoning.getTraceWithSteps(crypto.randomUUID())).toBeNull();
     });
 
+    it("listTraces pages a conversation's traces, with their steps and tool calls but no tool output", async () => {
+      const conv = await newConv();
+      const first = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      const step = await client.reasoning.addStep(first.id, { thought: "Look up hotels", action: "search_hotels" });
+      const call = await client.reasoning.recordToolCall(step.id, "search_hotels", { city: "Zermatt" }, {
+        result: { count: 3 },
+      });
+      const second = await client.reasoning.startTrace(conv.id, "TCK e2e: book the hotel");
+
+      const page = await client.reasoning.listTraces({ sessionId: conv.id, limit: 1 });
+      const next = await client.reasoning.listTraces({ sessionId: conv.id, limit: 1, offset: 1 });
+      expect(page.hasMore).toBe(true);
+      expect(next.hasMore).toBe(false);
+      const traces = [...page.traces, ...next.traces];
+      expect(traces.map((t) => t.id).sort()).toEqual([first.id, second.id].sort());
+      const listed = traces.find((t) => t.id === first.id)!;
+      expect(listed).toMatchObject({
+        sessionId: conv.id,
+        task: "TCK e2e: find a hotel in Zermatt",
+        steps: [
+          {
+            id: step.id,
+            thought: "Look up hotels",
+            action: "search_hotels",
+            toolCalls: [{ id: call.id, toolName: "search_hotels", input: '{"city":"Zermatt"}' }],
+          },
+        ],
+      });
+      expect(listed.steps[0]!.toolCalls[0]!.output).toBeUndefined();
+    });
+
     it("getTraceByConversation works for empty conversation", async () => {
       const conv = await newConv();
       const trace = await client.reasoning.getTraceByConversation(conv.id);

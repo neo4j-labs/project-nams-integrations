@@ -44,6 +44,7 @@ import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
+import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import java.time.Duration;
 import java.util.Arrays;
@@ -466,6 +467,18 @@ class MemoryClientContractTest {
         assertThat(await(client.reasoning().startTrace(sessionId, "plan a trip"))
                         .id())
                 .isNotNull();
+    }
+
+    @Test
+    void completeTrace() {
+        var traceId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/traces/" + traceId + "/complete"))
+                .withRequestBody(equalToJson("{\"outcome\":\"booked\",\"success\":true}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces/{traceId}/complete")));
+
+        assertThat(await(client.reasoning().completeTrace(traceId, new TraceCompletion("booked", true)))
+                        .getCompletedAt())
+                .isPresent();
     }
 
     @Test

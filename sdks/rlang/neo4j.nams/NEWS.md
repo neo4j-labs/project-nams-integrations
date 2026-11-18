@@ -86,6 +86,11 @@
   their tool calls; it stopped with an error before. NAMS takes a `limit` of 1
   to 20 and refuses another with a `nams_invalid_limit_error`. The bridge
   transport still sends `get_similar_traces`.
+* `reasoning$complete_trace()` works on the REST transport. It sends
+  `POST /v1/reasoning/traces/{traceId}/complete` with the `outcome` and
+  `success` that it is given, and reads the completed trace NAMS returns; it
+  stopped with an error before. Without either it still marks the trace
+  complete. The bridge transport still sends `complete_trace`.
 * `reasoning$start_trace()` works on the REST transport. It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it stopped with an error before. The

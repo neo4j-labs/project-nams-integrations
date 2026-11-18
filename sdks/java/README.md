@@ -196,7 +196,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `reasoning()` | `startTrace(sessionId, task)` | `start_trace` | `POST /reasoning/traces`, with the session as `conversationId` |
 | `reasoning()` | `addStep(traceId, step)` | `add_step` | `POST /reasoning/steps`, with the trace as `traceId`; the thought and the action are required |
 | `reasoning()` | `recordToolCall(stepId, call)` | `record_tool_call` | `POST /reasoning/tool-calls` |
-| `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | not supported |
+| `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | `POST /reasoning/traces/{traceId}/complete` |
 | `reasoning()` | `getTraceWithSteps(traceId)` | `get_trace_with_steps` | `GET /reasoning/traces/{traceId}`; empty on a 404 |
 | `reasoning()` | `listTraces([request])` | `list_traces` | not supported |
 | `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | `GET /reasoning/tools/stats`, with `?toolName=` when given |

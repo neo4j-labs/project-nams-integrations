@@ -1,0 +1,15 @@
+{
+  "operation": "POST /v1/reasoning/traces/{traceId}/complete",
+  "status": 200,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000023",
+    "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+    "userId": "alice",
+    "task": "Find a hotel in Zermatt",
+    "outcome": "Booked the Hotel Matterhorn",
+    "success": true,
+    "startedAt": "2026-08-26T09:15:30Z",
+    "completedAt": "2026-08-26T09:16:00Z",
+    "updatedAt": "2026-08-26T09:16:00Z"
+  }
+}

@@ -43,6 +43,7 @@ public class ContractTests
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
         Tool = Id(22), Trace = Id(23), Tool2 = Id(24), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71);
     private const string T1 = "2026-08-26T09:15:30Z";
+    private const string T2 = "2026-08-26T09:16:00Z";
     private const string Cursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
     private const string NextCursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 
@@ -291,6 +292,16 @@ public class ContractTests
             },
             body => Assert.Equal(new Dictionary<string, string?> { ["conversationId"] = Conv, ["task"] = "Find a hotel in Zermatt" },
                 Strings(body))),
+        ["Reasoning.CompleteTraceAsync"] = new(
+            async c => await c.Reasoning.CompleteTraceAsync(Trace, "Booked the Hotel Matterhorn", true),
+            r =>
+            {
+                var t = (ReasoningTrace)r!;
+                Assert.Equal((Trace, Conv, "Find a hotel in Zermatt", T1), (t.Id, t.SessionId, t.Task, t.StartedAt));
+                Assert.Empty(t.Steps);
+                Assert.Equal(("Booked the Hotel Matterhorn", true, T2), (t.Outcome, t.Success, t.CompletedAt));
+            },
+            body => Assert.Equal("""{"outcome":"Booked the Hotel Matterhorn","success":true}""", body!.ToJsonString())),
         ["Reasoning.GetTraceWithStepsAsync"] = new(
             async c => await c.Reasoning.GetTraceWithStepsAsync(Trace),
             r => Assert.Equivalent(new ReasoningTrace

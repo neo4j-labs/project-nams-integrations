@@ -54,6 +54,7 @@ import com.neo4jlabs.nams.reasoning.ReasoningTrace;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
+import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.time.Duration;
@@ -101,6 +102,7 @@ class PinnedContractTest {
     private static final String KEY = id(41).toString();
     private static final String WS = id(71).toString();
     private static final Instant T1 = Instant.parse("2026-08-26T09:15:30Z");
+    private static final Instant T2 = Instant.parse("2026-08-26T09:16:00Z");
     private static final String CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
     private static final String NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 
@@ -407,6 +409,33 @@ class PinnedContractTest {
                                     .isEqualTo(JSON.createObjectNode()
                                             .put("conversationId", CONV.toString())
                                             .put("task", "Find a hotel in Zermatt")))),
+            Map.entry(
+                    "reasoning().completeTrace",
+                    Case.of(
+                                    c -> c.reasoning()
+                                            .completeTrace(
+                                                    TRACE, new TraceCompletion("Booked the Hotel Matterhorn", true)),
+                                    r -> assertThat(as(r, ReasoningTrace.class))
+                                            .usingRecursiveComparison()
+                                            .isEqualTo(new ReasoningTrace(
+                                                    TRACE,
+                                                    CONV,
+                                                    "Find a hotel in Zermatt",
+                                                    List.of(),
+                                                    "Booked the Hotel Matterhorn",
+                                                    true,
+                                                    T1,
+                                                    T2,
+                                                    "alice",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    T2)))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("outcome", "Booked the Hotel Matterhorn")
+                                            .put("success", true)))),
             Map.entry(
                     "reasoning().getTraceWithSteps",
                     Case.of(

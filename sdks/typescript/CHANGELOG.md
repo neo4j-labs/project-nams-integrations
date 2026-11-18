@@ -122,6 +122,12 @@ appear in minor versions with a callout in this file.
   from a search has no `result`: NAMS sends a tool call's output only with
   the trace itself. The bridge still sends `get_similar_traces`. _Code:_
   `types.ts`, `transport/rest-routes.ts`.
+- **`reasoning.completeTrace` works on REST.** It sends
+  `POST /v1/reasoning/traces/{traceId}/complete` with the `outcome` and
+  `success` that it is given, and reads the completed trace NAMS returns; it
+  threw `NotSupportedError` before. Without either it still marks the trace
+  complete. The bridge still sends `complete_trace`. _Code:_
+  `transport/rest-routes.ts`.
 - **`reasoning.startTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedError` before.

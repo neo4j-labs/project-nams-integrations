@@ -761,6 +761,22 @@ describeOrSkip("hosted service e2e", () => {
       expect(trace.completedAt).toBeUndefined();
     });
 
+    it("getSimilarTraces finds a started trace by its task, and leaves it out of the successful ones", async () => {
+      const conv = await newConv();
+      const task = `TCK e2e: book a chalet in Zermatt ${randomHex(8)}`;
+      const trace = await client.reasoning.startTrace(conv.id, task);
+
+      const found = await waitUntil(async () => {
+        const traces = await client.reasoning.getSimilarTraces(task, { successOnly: false });
+        return traces.find((t) => t.id === trace.id) ?? null;
+      });
+      expect(found).toMatchObject({ id: trace.id, sessionId: conv.id, task, steps: [] });
+      expect(found!.success).toBeUndefined();
+
+      const successful = await client.reasoning.getSimilarTraces(task);
+      expect(successful.map((t) => t.id)).not.toContain(trace.id);
+    });
+
     it("addStep adds numbered steps to the trace", async () => {
       const conv = await newConv();
       const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");

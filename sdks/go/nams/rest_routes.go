@@ -566,7 +566,9 @@ var restRoutes = map[string]*restRoute{
 	"get_tool_stats": {method: http.MethodGet, path: "/reasoning/tools/stats",
 		query:  fieldMap{"tool_name": "toolName"},
 		result: listOf("tools", toolStatsFields)},
-	"get_similar_traces": unsupportedRoute,
+	"get_similar_traces": {method: http.MethodPost, path: "/reasoning/traces/similar",
+		body:   fieldMap{"task": "query", "limit": "limit", "success_only": "successOnly"},
+		result: listOf("traces", traceWithStepsFields)},
 
 	// ---- Hosted-native routes -------------------------------------------
 	"create_conversation": {method: http.MethodPost, path: "/conversations",

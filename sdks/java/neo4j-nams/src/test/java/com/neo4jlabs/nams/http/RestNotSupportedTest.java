@@ -48,8 +48,7 @@ class RestNotSupportedTest {
                 operation("searchPreferences", client -> client.longTerm().searchPreferences("pizza")),
                 operation("getRelatedEntities", client -> client.longTerm().getRelatedEntities(ID)),
                 operation("completeTrace", client -> client.reasoning().completeTrace(ID)),
-                operation("listTraces", client -> client.reasoning().listTraces()),
-                operation("getSimilarTraces", client -> client.reasoning().getSimilarTraces("task")));
+                operation("listTraces", client -> client.reasoning().listTraces()));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

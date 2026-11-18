@@ -80,6 +80,12 @@
   before. NAMS requires a thought and an action, so on REST a step without
   either, or with either empty, stops with a `nams_validation_error` before
   any request. The bridge transport still sends `add_step` as it is.
+* `reasoning$get_similar_traces()` works on the REST transport. It sends
+  `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
+  and `successOnly`, and reads the traces NAMS finds, each with its steps and
+  their tool calls; it stopped with an error before. NAMS takes a `limit` of 1
+  to 20 and refuses another with a `nams_invalid_limit_error`. The bridge
+  transport still sends `get_similar_traces`.
 * `reasoning$start_trace()` works on the REST transport. It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it stopped with an error before. The

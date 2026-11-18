@@ -497,7 +497,12 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     query: { tool_name: "toolName" },
     result: listOf("tools", TOOL_STATS),
   },
-  get_similar_traces: "unsupported",
+  get_similar_traces: {
+    method: "POST",
+    path: "/reasoning/traces/similar",
+    body: { task: "query", limit: "limit", success_only: "successOnly" },
+    result: listOf("traces", TRACE_WITH_STEPS),
+  },
 
   // ---- Hosted-native methods ----------------------------------------------
   create_conversation: {

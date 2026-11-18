@@ -31,9 +31,11 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ReasoningTrace;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -382,6 +384,28 @@ class HostedServiceIT {
     }
 
     @Test
+    void findsAStartedTraceByItsTask() throws InterruptedException {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var task = "TCK e2e: book a chalet in Zermatt "
+                + UUID.randomUUID().toString().substring(0, 8);
+        var started = await(client.reasoning().startTrace(conversation.id(), task));
+
+        var found = similarTrace(client, task, started.id());
+
+        assertThat(found).hasValueSatisfying(trace -> {
+            assertThat(List.of(trace.sessionId(), trace.task())).containsExactly(conversation.id(), task);
+            assertThat(trace.steps()).isEmpty();
+            assertThat(trace.getSuccess()).isEmpty();
+        });
+        assertThat(await(client.reasoning().getSimilarTraces(task)))
+                .extracting(ReasoningTrace::id)
+                .doesNotContain(started.id());
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
     void addsNumberedStepsToATrace() {
         var client = client();
         var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
@@ -500,5 +524,20 @@ class HostedServiceIT {
 
     private static String uniqueUserId() {
         return "tck-e2e-java-" + UUID.randomUUID();
+    }
+
+    /** The trace among those like the task, asked for once a second until it is found or 12 seconds pass. */
+    private static Optional<ReasoningTrace> similarTrace(MemoryClient client, String task, UUID traceId)
+            throws InterruptedException {
+        var deadline = Instant.now().plusSeconds(12);
+        while (true) {
+            var found = await(client.reasoning().getSimilarTraces(task, 5, false)).stream()
+                    .filter(trace -> trace.id().equals(traceId))
+                    .findFirst();
+            if (found.isPresent() || Instant.now().isAfter(deadline)) {
+                return found;
+            }
+            Thread.sleep(1000);
+        }
     }
 }

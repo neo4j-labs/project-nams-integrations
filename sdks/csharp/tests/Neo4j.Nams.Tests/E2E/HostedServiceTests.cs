@@ -757,6 +757,29 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task GetSimilarTraces_FindsAStartedTraceByItsTask()
+    {
+        var conv = await NewConvAsync();
+        var task = $"TCK e2e: book a chalet in Zermatt {RandomHex(8)}";
+        var started = await Client.Reasoning.StartTraceAsync(conv.Id, task);
+
+        ReasoningTrace? found = null;
+        var seen = await WaitUntilAsync(async () =>
+        {
+            var traces = await Client.Reasoning.GetSimilarTracesAsync(task, successOnly: false);
+            found = traces.FirstOrDefault(t => t.Id == started.Id);
+            return found != null;
+        }, TimeSpan.FromSeconds(12));
+
+        Assert.True(seen, $"trace {started.Id} not found by its task");
+        Assert.Equal((conv.Id, task, (bool?)null), (found!.SessionId, found.Task, found.Success));
+        Assert.Empty(found.Steps);
+
+        var successful = await Client.Reasoning.GetSimilarTracesAsync(task);
+        Assert.DoesNotContain(successful, t => t.Id == started.Id);
+    }
+
+    [SkippableFact]
     public async Task AddStep_AddsNumberedStepsToTheTrace()
     {
         var conv = await NewConvAsync();

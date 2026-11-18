@@ -1,0 +1,43 @@
+{
+  "operation": "POST /v1/reasoning/traces/similar",
+  "status": 200,
+  "body": {
+    "searchType": "vector",
+    "traces": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000023",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "userId": "alice",
+        "task": "Find a hotel in Zermatt",
+        "outcome": "Booked the Hotel Matterhorn",
+        "success": true,
+        "score": 0.92,
+        "startedAt": "2026-08-26T09:15:30Z",
+        "completedAt": "2026-08-26T09:20:00Z",
+        "updatedAt": "2026-08-26T09:20:00Z",
+        "steps": [
+          {
+            "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000021",
+            "traceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000023",
+            "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+            "stepNumber": 1,
+            "reasoning": "Look up hotels",
+            "actionTaken": "search_hotels",
+            "result": "Found 3 hotels",
+            "createdAt": "2026-08-26T09:15:30Z",
+            "toolCalls": [
+              {
+                "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000022",
+                "toolName": "search_hotels",
+                "input": "{\"city\":\"Zermatt\"}",
+                "status": "success",
+                "durationMs": 120,
+                "createdAt": "2026-08-26T09:15:30Z"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

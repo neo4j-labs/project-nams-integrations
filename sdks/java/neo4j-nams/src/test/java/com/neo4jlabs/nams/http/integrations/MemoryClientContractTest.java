@@ -577,6 +577,21 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void getSimilarTraces() {
+        stubFor(post(urlEqualTo("/v1/reasoning/traces/similar"))
+                .withRequestBody(equalToJson("{\"query\":\"plan a trip\",\"limit\":5,\"successOnly\":true}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces/similar")));
+
+        var traces = await(client.reasoning().getSimilarTraces("plan a trip"));
+
+        assertThat(traces)
+                .singleElement()
+                .satisfies(trace -> assertThat(trace.steps())
+                        .singleElement()
+                        .satisfies(step -> assertThat(step.toolCalls()).hasSize(1)));
+    }
+
+    @Test
     void getEntityProvenance() {
         var entityId = UUID.randomUUID();
         stubFor(get(urlEqualTo("/v1/reasoning/provenance/" + entityId))

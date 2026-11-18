@@ -79,6 +79,13 @@ follows [Semantic Versioning](https://semver.org).
   without either, or with either empty, throws `IllegalArgumentException`
   before any request. The bridge still posts `add_step` as it is. ADR 0041
   records this.
+- **REST: `reasoning().getSimilarTraces`** sends
+  `POST /reasoning/traces/similar` with the task as `query`, and `limit` and
+  `successOnly`, and reads the traces the service finds, each with its steps
+  and their Tool Calls; it failed with `NotSupportedException` before. The
+  service takes a limit of 1 to 20 and refuses another with
+  `InvalidLimitException`, and a Tool Call read from a search has no output.
+  The bridge still posts `get_similar_traces`. ADR 0045 records this.
 - **`reasoning().startTrace` works on REST.** It sends
   `POST /reasoning/traces` with the session as `conversationId` and the task,
   and reads the trace the service returns; it failed with

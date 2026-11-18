@@ -760,6 +760,24 @@ class TestReasoningTrace:
         assert trace.success is None
         assert trace.completed_at is None
 
+    async def test_get_similar_traces_finds_a_started_trace(
+        self, client: MemoryClient, conv
+    ):
+        task = f"TCK e2e: book a chalet in Zermatt {uuid.uuid4().hex[:8]}"
+        trace = await client.reasoning.start_trace(conv.id, task)
+
+        async def found():
+            traces = await client.reasoning.get_similar_traces(task, success_only=False)
+            return next((t for t in traces if t.id == trace.id), None)
+
+        similar = await _wait_until(found, timeout=12.0, interval=1.0)
+        assert similar is not None
+        assert (similar.session_id, similar.task, similar.steps) == (conv.id, task, [])
+        assert similar.success is None
+
+        successful = await client.reasoning.get_similar_traces(task)
+        assert trace.id not in [t.id for t in successful]
+
     async def test_add_step_adds_numbered_steps_to_the_trace(
         self, client: MemoryClient, conv
     ):

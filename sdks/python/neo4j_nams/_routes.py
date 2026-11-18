@@ -537,7 +537,12 @@ ROUTES: dict[str, Route] = {
         query={"tool_name": "toolName"},
         result=list_of("tools", TOOL_STATS),
     ),
-    "get_similar_traces": UNSUPPORTED,
+    "get_similar_traces": Route(
+        "POST",
+        "/reasoning/traces/similar",
+        body={"task": "query", "limit": "limit", "success_only": "successOnly"},
+        result=list_of("traces", TRACE_WITH_STEPS),
+    ),
     # ---- Hosted-native -------------------------------------------------------
     "create_conversation": Route(
         "POST",

@@ -498,6 +498,51 @@ class PinnedContractTest {
                                             .containsExactly(
                                                     new ToolStats("search_hotels", 3, 2, 1, 0.6667, 120.5, T1)))
                             .query(Map.of("toolName", "search_hotels"))),
+            Map.entry(
+                    "reasoning().getSimilarTraces",
+                    Case.of(
+                                    c -> c.reasoning().getSimilarTraces("Find a hotel in Zermatt", 3, false),
+                                    r -> assertThat(listOf(r, ReasoningTrace.class))
+                                            .usingRecursiveFieldByFieldElementComparator()
+                                            .containsExactly(new ReasoningTrace(
+                                                    TRACE,
+                                                    CONV,
+                                                    "Find a hotel in Zermatt",
+                                                    List.of(new ReasoningStep(
+                                                            STEP,
+                                                            TRACE,
+                                                            1,
+                                                            "Look up hotels",
+                                                            "search_hotels",
+                                                            "Found 3 hotels",
+                                                            List.of(new ToolCall(
+                                                                    TOOL,
+                                                                    null,
+                                                                    "search_hotels",
+                                                                    "{\"city\":\"Zermatt\"}",
+                                                                    null,
+                                                                    ToolCallStatus.SUCCESS,
+                                                                    Duration.ofMillis(120),
+                                                                    T1,
+                                                                    null)),
+                                                            CONV,
+                                                            null,
+                                                            T1)),
+                                                    "Booked the Hotel Matterhorn",
+                                                    true,
+                                                    T1,
+                                                    Instant.parse("2026-08-26T09:20:00Z"),
+                                                    "alice",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    0.92,
+                                                    Instant.parse("2026-08-26T09:20:00Z"))))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("query", "Find a hotel in Zermatt")
+                                            .put("limit", 3)
+                                            .put("successOnly", false)))),
             Map.entry("reasoning().listSteps", Case.of(c -> c.reasoning().listSteps(CONV), r -> {
                 List<AgentStep> steps = listOf(r, AgentStep.class);
                 assertThat(List.of(steps.get(0).id(), steps.get(0).reasoning()))

@@ -112,9 +112,18 @@ final class RestReasoningMemory implements ReasoningMemory {
                         .toList());
     }
 
+    /** The service takes the task as {@code query}. */
     @Override
     public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly) {
-        return rest.notSupported("getSimilarTraces");
+        return rest.post(
+                "getSimilarTraces",
+                "/reasoning/traces/similar",
+                Map.of(),
+                new SimilarTracesRequest(task, limit, successOnly),
+                SimilarTracesResponse.class,
+                response -> nullToEmpty(response.traces()).stream()
+                        .map(RestReasoningMemory::trace)
+                        .toList());
     }
 
     /** The service lists steps without their Conversation, so each step takes the requested one. */
@@ -349,6 +358,10 @@ final class RestReasoningMemory implements ReasoningMemory {
             List<ToolCallResponse> toolCalls) {}
 
     private record AddStepRequest(UUID traceId, String reasoning, String actionTaken, String result) {}
+
+    private record SimilarTracesRequest(String query, int limit, boolean successOnly) {}
+
+    private record SimilarTracesResponse(List<TraceResponse> traces) {}
 
     private record RecordStepRequest(UUID conversationId, String reasoning, String actionTaken, String result) {}
 

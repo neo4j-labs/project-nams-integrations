@@ -545,7 +545,9 @@ internal static class RestRoutes
         ["get_tool_stats"] = new("GET", "/reasoning/tools/stats",
             Query: new() { ["tool_name"] = "toolName" },
             Result: ListOf("tools", ToolStats)),
-        ["get_similar_traces"] = Unsupported,
+        ["get_similar_traces"] = new("POST", "/reasoning/traces/similar",
+            Body: new() { ["task"] = "query", ["limit"] = "limit", ["success_only"] = "successOnly" },
+            Result: ListOf("traces", TraceWithSteps)),
 
         // ---- Hosted-native ------------------------------------------------
         ["create_conversation"] = new("POST", "/conversations",

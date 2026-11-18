@@ -179,6 +179,7 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `GetTraceWithSteps(ctx, traceID)` | The trace with its steps and their tool calls, or nil when there is none |
 | `ListTraces(ctx, opts...)` | List traces |
 | `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
+| `GetSimilarTraces(ctx, task, limit, successOnly)` | Traces whose task is like `task`, each with its steps; a `limit` of 0 asks for 5 |
 
 ## TCK Compliance
 

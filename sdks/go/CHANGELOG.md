@@ -122,6 +122,12 @@ follows [Semantic Versioning](https://semver.org).
   or `WithAction`, or with either empty, fails with the new
   `*ValidationError` before any request. The bridge still sends `add_step` as
   it is.
+- **REST: `Reasoning.GetSimilarTraces`** sends
+  `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
+  and `successOnly`, and reads the traces NAMS finds, each with its steps and
+  their tool calls. It returned a `*NotSupportedError` on REST. NAMS takes a
+  `limit` of 1 to 20 and refuses another with `ErrInvalidLimit`. The bridge
+  still sends `get_similar_traces`.
 - **`Reasoning.StartTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it returned a `*NotSupportedError`

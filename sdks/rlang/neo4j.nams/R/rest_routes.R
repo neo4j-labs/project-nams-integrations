@@ -448,7 +448,9 @@ rest_routes <- list(
   get_tool_stats = rest_route("GET", "/reasoning/tools/stats",
     query = list(tool_name = "toolName"),
     result = rest_list_of("tools", rest_tool_stats)),
-  get_similar_traces = list(kind = "unsupported"),
+  get_similar_traces = rest_route("POST", "/reasoning/traces/similar",
+    body = list(task = "query", limit = "limit", success_only = "successOnly"),
+    result = rest_list_of("traces", rest_trace_with_steps)),
 
   # ---- Hosted-native ---------------------------------------------------------
   create_conversation = rest_route("POST", "/conversations",

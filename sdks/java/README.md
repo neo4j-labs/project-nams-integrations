@@ -200,7 +200,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `reasoning()` | `getTraceWithSteps(traceId)` | `get_trace_with_steps` | `GET /reasoning/traces/{traceId}`; empty on a 404 |
 | `reasoning()` | `listTraces([request])` | `list_traces` | not supported |
 | `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | `GET /reasoning/tools/stats`, with `?toolName=` when given |
-| `reasoning()` | `getSimilarTraces(task[, limit, successOnly])` | `get_similar_traces` | not supported |
+| `reasoning()` | `getSimilarTraces(task[, limit, successOnly])` | `get_similar_traces` | `POST /reasoning/traces/similar`, with the task as `query` |
 | `reasoning()` | `recordStep(conversationId, step)` | `record_step` | `POST /reasoning/steps` |
 | `reasoning()` | `listSteps(conversationId)` | `list_steps` | `GET /reasoning/steps?conversation_id=` |
 | `reasoning()` | `explainStep(stepId)` | `explain_step` | `GET /reasoning/explain/{stepId}` |

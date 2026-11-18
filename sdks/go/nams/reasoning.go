@@ -237,7 +237,9 @@ func (r *ReasoningMemory) GetToolStats(ctx context.Context, toolName string) ([]
 	return result, nil
 }
 
-// GetSimilarTraces returns reasoning traces similar to the given task.
+// GetSimilarTraces returns reasoning traces similar to the given task, each
+// with its steps. A limit of 0 or less asks for 5; on REST, NAMS takes 1 to 20
+// and refuses another with ErrInvalidLimit.
 func (r *ReasoningMemory) GetSimilarTraces(ctx context.Context, task string, limit int, successOnly bool) ([]ReasoningTrace, error) {
 	if limit <= 0 {
 		limit = 5

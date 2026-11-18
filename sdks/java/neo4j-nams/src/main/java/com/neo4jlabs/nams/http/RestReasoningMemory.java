@@ -37,9 +37,16 @@ final class RestReasoningMemory implements ReasoningMemory {
         this.rest = rest;
     }
 
+    /** The service's Conversation is the TCK trace's Session. */
     @Override
     public CompletableFuture<ReasoningTrace> startTrace(UUID sessionId, String task) {
-        return rest.notSupported("startTrace");
+        return rest.post(
+                "startTrace",
+                "/reasoning/traces",
+                Map.of(),
+                new StartTraceRequest(sessionId, task),
+                TraceResponse.class,
+                RestReasoningMemory::trace);
     }
 
     @Override
@@ -234,6 +241,18 @@ final class RestReasoningMemory implements ReasoningMemory {
         return new AgentStepExplanation(step, calls, entities);
     }
 
+    private static ReasoningTrace trace(TraceResponse response) {
+        return new ReasoningTrace(
+                response.id(),
+                response.conversationId(),
+                response.task(),
+                List.of(),
+                response.outcome(),
+                response.success(),
+                instant(response.startedAt()),
+                instant(response.completedAt()));
+    }
+
     private static ToolCall toolCall(ToolCallResponse response) {
         return new ToolCall(
                 response.id(),
@@ -245,6 +264,17 @@ final class RestReasoningMemory implements ReasoningMemory {
                 response.durationMs() == null ? null : Duration.ofMillis(response.durationMs()),
                 instant(response.createdAt()));
     }
+
+    private record StartTraceRequest(UUID conversationId, String task) {}
+
+    private record TraceResponse(
+            UUID id,
+            UUID conversationId,
+            String task,
+            String outcome,
+            Boolean success,
+            String startedAt,
+            String completedAt) {}
 
     private record RecordStepRequest(UUID conversationId, String reasoning, String actionTaken, String result) {}
 

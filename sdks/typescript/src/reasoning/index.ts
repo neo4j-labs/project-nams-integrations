@@ -60,10 +60,10 @@ interface WireTrace {
   session_id?: string;
   task?: string;
   steps?: WireStep[];
-  outcome?: string;
-  success?: boolean;
+  outcome?: string | null;
+  success?: boolean | null;
   started_at?: string;
-  completed_at?: string;
+  completed_at?: string | null;
 }
 
 interface WireToolStats {
@@ -145,10 +145,10 @@ function toTrace(w: WireTrace): ReasoningTrace {
     sessionId: w.session_id ?? "",
     task: w.task ?? "",
     steps: (w.steps ?? []).map(toStep),
-    outcome: w.outcome,
-    success: w.success,
+    outcome: w.outcome ?? undefined,
+    success: w.success ?? undefined,
     startedAt: w.started_at ?? "",
-    completedAt: w.completed_at,
+    completedAt: w.completed_at ?? undefined,
   };
 }
 

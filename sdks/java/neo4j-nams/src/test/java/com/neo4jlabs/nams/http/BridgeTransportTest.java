@@ -214,7 +214,8 @@ class BridgeTransportTest {
                         client -> client.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.ADMIN))),
                 operation("revokeApiKey", client -> client.auth().revokeApiKey("key-1")),
                 operation("rotateApiKey", client -> client.auth().rotateApiKey("key-1")),
-                operation("revealApiKey", client -> client.auth().revealApiKey("key-1")));
+                operation("revealApiKey", client -> client.auth().revealApiKey("key-1")),
+                operation("refreshAccessToken", client -> client.auth().refreshAccessToken("refresh-1")));
     }
 
     @Test

@@ -49,6 +49,7 @@ _REST_ONLY = frozenset(
         "revoke_api_key",
         "rotate_api_key",
         "reveal_api_key",
+        "refresh_access_token",
     }
 )
 
@@ -153,6 +154,7 @@ class RestTransport(Transport):
             raise NotSupportedError(f"Method '{method}' has no equivalent in the hosted REST API")
 
         params = params or {}
+        route = route.scoped(params)
         path = route.path
         for param, placeholder in route.path_params.items():
             v = params.get(param)

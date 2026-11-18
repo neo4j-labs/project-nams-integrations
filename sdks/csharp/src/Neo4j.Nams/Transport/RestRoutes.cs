@@ -45,10 +45,21 @@ internal static class RestRoutes
     /// <param name="Body">Null for a route that sends no body.</param>
     /// <param name="Result">Builds the value the SDK model reads; null keeps the NAMS body as it is.</param>
     /// <param name="MinTimeout">The shortest timeout of the request; a longer client timeout wins.</param>
+    /// <param name="Unscoped">The route of a call that sends none of the path params.</param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
         Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
-        TimeSpan? MinTimeout = null);
+        TimeSpan? MinTimeout = null, Route? Unscoped = null)
+    {
+        /// <summary>The route that serves <paramref name="args"/>: the unscoped one when they fill no path param.</summary>
+        internal Route Scoped(IReadOnlyDictionary<string, object?> args)
+        {
+            if (Unscoped == null) return this;
+            var fills = (PathParams ?? new FieldMap()).Keys.Any(param =>
+                args.TryGetValue(param, out var v) && v != null && !(v is string s && s.Length == 0));
+            return fills ? this : Unscoped;
+        }
+    }
 
     internal static readonly Route Noop = new("NOOP", "");
     internal static readonly Route Unsupported = new("UNSUPPORTED", "");
@@ -257,6 +268,18 @@ internal static class RestRoutes
         ["last_used_at"] = "lastUsedAt",
     };
 
+    /// <summary>A trace as the bridge names its fields: NAMS's conversation is the bridge's session.</summary>
+    private static readonly FieldMap Trace = new()
+    {
+        ["id"] = "id",
+        ["session_id"] = "conversationId",
+        ["task"] = "task",
+        ["outcome"] = "outcome",
+        ["success"] = "success",
+        ["started_at"] = "startedAt",
+        ["completed_at"] = "completedAt",
+    };
+
     private static readonly FieldMap ApiKey = new()
     {
         ["id"] = "id",
@@ -377,7 +400,10 @@ internal static class RestRoutes
         ["search_messages"] = new("POST", "/conversations/{id}/search",
             PathParams: new() { ["session_id"] = "id" },
             Body: new() { ["query"] = "query", ["limit"] = "limit" },
-            Result: MessagesAtOrAboveThreshold),
+            Result: MessagesAtOrAboveThreshold,
+            Unscoped: new("POST", "/messages/search",
+                Body: new() { ["query"] = "query", ["limit"] = "limit" },
+                Result: MessagesAtOrAboveThreshold)),
         ["clear_session"] = new("DELETE", "/conversations/{id}",
             PathParams: new() { ["session_id"] = "id" }),
         ["delete_message"] = Unsupported,
@@ -399,7 +425,9 @@ internal static class RestRoutes
         ["merge_duplicate_entities"] = Unsupported,
 
         // Reasoning
-        ["start_trace"] = Unsupported,
+        ["start_trace"] = new("POST", "/reasoning/traces",
+            Body: new() { ["session_id"] = "conversationId", ["task"] = "task" },
+            Result: ReadObject(Trace)),
         ["add_step"] = Unsupported,
         ["record_tool_call"] = new("POST", "/reasoning/tool-calls",
             Body: new()

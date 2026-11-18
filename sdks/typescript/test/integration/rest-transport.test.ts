@@ -627,6 +627,39 @@ describe("RestTransport — reasoning", () => {
   });
 });
 
+describe("RestTransport — reasoning traces", () => {
+  it("startTrace reads the null outcome, success and completedAt of a started trace as absent", async () => {
+    server.use(
+      http.post(`${ENDPOINT}/reasoning/traces`, () =>
+        HttpResponse.json(
+          {
+            id: "trace-1",
+            conversationId: "conv-1",
+            task: "Find a hotel",
+            outcome: null,
+            success: null,
+            startedAt: "2026-08-26T09:15:30Z",
+            completedAt: null,
+          },
+          { status: 201 },
+        ),
+      ),
+    );
+
+    const client = newClient();
+    const trace = await client.reasoning.startTrace("conv-1", "Find a hotel");
+    await client.close();
+
+    expect(trace).toEqual({
+      id: "trace-1",
+      sessionId: "conv-1",
+      task: "Find a hotel",
+      steps: [],
+      startedAt: "2026-08-26T09:15:30Z",
+    });
+  });
+});
+
 describe("RestTransport — error handling", () => {
   it("returns AuthenticationError on 401", async () => {
     server.use(

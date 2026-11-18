@@ -14,11 +14,12 @@ import (
 // restOnly holds the methods of the hosted REST API that the TCK bridge
 // protocol has no method for.
 var restOnly = map[string]bool{
-	"list_api_keys":  true,
-	"create_api_key": true,
-	"revoke_api_key": true,
-	"rotate_api_key": true,
-	"reveal_api_key": true,
+	"list_api_keys":        true,
+	"create_api_key":       true,
+	"revoke_api_key":       true,
+	"rotate_api_key":       true,
+	"reveal_api_key":       true,
+	"refresh_access_token": true,
 }
 
 // bridgeTransport speaks the TCK bridge protocol.

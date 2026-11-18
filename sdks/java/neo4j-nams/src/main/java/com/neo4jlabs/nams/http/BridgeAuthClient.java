@@ -1,14 +1,17 @@
 package com.neo4jlabs.nams.http;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.neo4jlabs.nams.auth.AccessTokenPair;
 import com.neo4jlabs.nams.auth.ApiKey;
 import com.neo4jlabs.nams.auth.AuthClient;
 import com.neo4jlabs.nams.auth.NewApiKey;
+import com.neo4jlabs.nams.exception.NotSupportedException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-/** Token refresh over the TCK bridge protocol, which has no API-key methods. */
+/**
+ * The auth namespace over the TCK bridge protocol, which has no API-key or token refresh method: each operation fails
+ * with {@link NotSupportedException} before any request.
+ */
 final class BridgeAuthClient implements AuthClient {
     private final BridgeCalls bridge;
 
@@ -43,19 +46,6 @@ final class BridgeAuthClient implements AuthClient {
 
     @Override
     public CompletableFuture<AccessTokenPair> refreshAccessToken(String refreshToken) {
-        return bridge.call(
-                "refreshAccessToken",
-                "refresh_access_token",
-                () -> new RefreshRequest(refreshToken),
-                TokenResponse.class,
-                response -> new AccessTokenPair(response.accessToken(), response.refreshToken(), response.expiresIn()));
+        return bridge.notSupported("refreshAccessToken");
     }
-
-    private record RefreshRequest(
-            @JsonProperty("refresh_token") String refreshToken) {}
-
-    private record TokenResponse(
-            @JsonProperty("access_token") String accessToken,
-            @JsonProperty("refresh_token") String refreshToken,
-            @JsonProperty("expires_in") Long expiresIn) {}
 }

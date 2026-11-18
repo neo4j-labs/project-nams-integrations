@@ -438,6 +438,18 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void startTrace() {
+        var sessionId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/traces"))
+                .withRequestBody(equalToJson("{\"conversationId\":\"" + sessionId + "\",\"task\":\"plan a trip\"}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces")));
+
+        assertThat(await(client.reasoning().startTrace(sessionId, "plan a trip"))
+                        .id())
+                .isNotNull();
+    }
+
+    @Test
     void recordStep() {
         stubFor(post(urlEqualTo("/v1/reasoning/steps"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));

@@ -9,7 +9,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
-import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -23,11 +22,16 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import io.github.netmikey.logunit.api.LogCapturer;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+// The tagged executions run this class alone in a fresh JVM, so its first exchange carries the class loading of the
+// client and WireMock, and its time depends on the machine's load; the limit only stops a hung exchange.
 @WireMockTest
+@Timeout(value = 2, unit = TimeUnit.MINUTES)
 class JsonCodecSelectionTest {
     @RegisterExtension
     final LogCapturer logs = LogCapturer.create().captureForType(MemoryClient.class);
@@ -99,9 +103,9 @@ class JsonCodecSelectionTest {
         return id;
     }
 
-    private static void assertReadAndWrite(MemoryClient client, UUID id) {
-        var conversation = await(client.shortTerm().getConversationMetadata(id));
-        var message = await(conversation.addMessage(NewMessage.user("zażółć")));
+    private static void assertReadAndWrite(MemoryClient client, UUID id) throws Exception {
+        var conversation = client.shortTerm().getConversationMetadata(id).get();
+        var message = conversation.addMessage(NewMessage.user("zażółć")).get();
         assertThat(conversation.id()).isEqualTo(id);
         assertThat(message.role()).isEqualTo(MessageRole.USER);
 

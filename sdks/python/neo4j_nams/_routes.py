@@ -104,6 +104,17 @@ class Route:
     result: Result | None = None
     # The shortest timeout of the request, in seconds; a longer client timeout wins.
     min_timeout: float | None = None
+    # The route of a call that sends none of the path params.
+    unscoped: Route | None = None
+
+    def scoped(self, params: Mapping[str, Any]) -> Route:
+        """The route that serves ``params``: the unscoped one when they fill
+        no path param."""
+        if self.unscoped is None or any(
+            params.get(param) not in (None, "") for param in self.path_params
+        ):
+            return self
+        return self.unscoped
 
 
 NOOP = Route("NOOP", "")
@@ -216,6 +227,17 @@ TOOL_STATS: FieldMap = {
     "success_rate": "successRate",
     "avg_duration_ms": "avgDurationMs",
     "last_used_at": "lastUsedAt",
+}
+
+# A trace as the bridge names its fields: NAMS's conversation is the bridge's session.
+TRACE: FieldMap = {
+    "id": "id",
+    "session_id": "conversationId",
+    "task": "task",
+    "outcome": "outcome",
+    "success": "success",
+    "started_at": "startedAt",
+    "completed_at": "completedAt",
 }
 
 API_KEY: FieldMap = {
@@ -338,6 +360,12 @@ ROUTES: dict[str, Route] = {
         path_params={"session_id": "id"},
         body={"query": "query", "limit": "limit"},
         result=_messages_at_or_above_threshold,
+        unscoped=Route(
+            "POST",
+            "/messages/search",
+            body={"query": "query", "limit": "limit"},
+            result=_messages_at_or_above_threshold,
+        ),
     ),
     "clear_session": Route(
         "DELETE", "/conversations/{id}", path_params={"session_id": "id"}
@@ -365,7 +393,12 @@ ROUTES: dict[str, Route] = {
     "add_relationship": UNSUPPORTED,
     "merge_duplicate_entities": UNSUPPORTED,
     # Reasoning
-    "start_trace": UNSUPPORTED,
+    "start_trace": Route(
+        "POST",
+        "/reasoning/traces",
+        body={"session_id": "conversationId", "task": "task"},
+        result=TRACE,
+    ),
     "add_step": UNSUPPORTED,
     "record_tool_call": Route(
         "POST",

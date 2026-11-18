@@ -294,6 +294,18 @@ describeOrSkip("hosted service e2e", () => {
       });
       expect(Array.isArray(results)).toBe(true);
     });
+
+    it("searchMessages without a session searches every conversation", async () => {
+      const conv = await newConv();
+      await client.shortTerm.addMessage(
+        conv.id,
+        "user",
+        "Marie Curie won the Nobel Prize in Physics in 1903.",
+      );
+      const results = await client.shortTerm.searchMessages("Nobel", { limit: 5 });
+      expect(results.length).toBeLessThanOrEqual(5);
+      for (const m of results) expect(m.conversationId).toBeTruthy();
+    });
   });
 
   describe("Message roles", () => {
@@ -726,6 +738,17 @@ describeOrSkip("hosted service e2e", () => {
   });
 
   describe("Reasoning trace", () => {
+    it("startTrace starts a trace under the conversation", async () => {
+      const conv = await newConv();
+      const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      expect(trace.id).toBeTruthy();
+      expect(trace).toMatchObject({ sessionId: conv.id, task: "TCK e2e: find a hotel in Zermatt", steps: [] });
+      expect(trace.startedAt).toBeTruthy();
+      expect(trace.outcome).toBeUndefined();
+      expect(trace.success).toBeUndefined();
+      expect(trace.completedAt).toBeUndefined();
+    });
+
     it("getTraceByConversation works for empty conversation", async () => {
       const conv = await newConv();
       const trace = await client.reasoning.getTraceByConversation(conv.id);

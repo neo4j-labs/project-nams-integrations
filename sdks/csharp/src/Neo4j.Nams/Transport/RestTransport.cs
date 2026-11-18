@@ -102,6 +102,7 @@ public class RestTransport : ITransport, IDisposable
             throw new NotSupportedException($"Method '{method}' has no equivalent in the hosted REST API.");
 
         IReadOnlyDictionary<string, object?> args = parameters ?? new Dictionary<string, object?>();
+        route = route.Scoped(args);
 
         var path = route.Path;
         foreach (var (param, placeholder) in route.PathParams ?? new FieldMap())

@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -554,6 +555,9 @@ class NamsChatMemoryTest {
     void nativeInterruptAndTransportFailuresPropagateAndCleanup() throws Exception {
         try (var fixture = new Fixture()) {
             fixture.liveToolTurn();
+            // get() on a completed future ignores the interrupt, so the context stays unanswered until the await.
+            var context = new CountDownLatch(1);
+            fixture.nams.contextGate = context;
             Thread.currentThread().interrupt();
             try {
                 assertInstanceOf(InterruptedException.class,
@@ -561,6 +565,8 @@ class NamsChatMemoryTest {
                 assertTrue(Thread.currentThread().isInterrupted());
             } finally {
                 Thread.interrupted();
+                fixture.nams.contextGate = null;
+                context.countDown();
             }
             assertNoToolMessages(fixture.memory.messages());
             fixture.nams.close();

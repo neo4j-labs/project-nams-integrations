@@ -58,6 +58,12 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.AddRelationshipAsync` sends `POST /v1/relationships`.**
+  It threw `NotSupportedException` on REST. `Relationship` has `Predicate`,
+  `Confidence` and `Created`, as NAMS returns them: `Predicate` is the type as
+  written when NAMS stored the relationship under its fallback type, and
+  `Created` is false when NAMS re-asserted one that already existed. The
+  bridge transport leaves the three null.
 - **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
   `GetConversationAsync`) and `EntityGraph.Truncated` are true when NAMS
   returned as many items as the limit, so there may be more; they are null on

@@ -20,7 +20,6 @@ import os
 import time
 import uuid
 
-import httpx
 import pytest
 
 from neo4j_nams import (
@@ -189,21 +188,6 @@ async def entity_factory(client: MemoryClient, _test_name: str):
             pass
 
 
-async def _add_relationship(source_id: str, target_id: str, relationship_type: str) -> None:
-    """Link two entities over HTTP: the Python SDK does not map POST /v1/relationships."""
-    async with httpx.AsyncClient() as http:
-        response = await http.post(
-            f"{SETTINGS.endpoint.rstrip('/')}/relationships",
-            headers={"Authorization": f"Bearer {SETTINGS.api_key}"},
-            json={
-                "sourceId": source_id,
-                "targetId": target_id,
-                "relationshipType": relationship_type,
-            },
-        )
-    response.raise_for_status()
-
-
 async def _wait_until(predicate, *, timeout: float = 8.0, interval: float = 0.5):
     """Poll until predicate() returns truthy or timeout. Returns last value."""
     deadline = time.monotonic() + timeout
@@ -357,6 +341,16 @@ class TestMessageBasics:
             "Nobel", session_id=conv.id, threshold=0.5
         )
         assert isinstance(results, list)
+
+    async def test_search_messages_without_a_session_searches_every_conversation(
+        self, client: MemoryClient, conv
+    ):
+        await client.short_term.add_message(
+            conv.id, "user", "Marie Curie won the Nobel Prize in Physics in 1903."
+        )
+        results = await client.short_term.search_messages("Nobel", limit=5)
+        assert len(results) <= 5
+        assert all(m.conversation_id for m in results)
 
 
 class TestMessageRoles:
@@ -606,7 +600,12 @@ class TestEntityGraph:
         acme = await entity_factory(
             name=f"TCK Acme {uuid.uuid4().hex[:6]}", entity_type="organization"
         )
-        await _add_relationship(alice.id, acme.id, "WORKS_AT")
+        added = await client.long_term.add_relationship(
+            alice.id, acme.id, "WORKS_AT", properties={"since_year": 2024}
+        )
+        assert (added.source_id, added.target_id) == (alice.id, acme.id)
+        assert added.created is True
+        assert added.confidence == 1.0
 
         full = await client.long_term.get_entity(alice.id)
         graph = await client.long_term.get_entity_graph()

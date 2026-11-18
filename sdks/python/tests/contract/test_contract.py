@@ -161,11 +161,18 @@ CASES: dict[str, Case] = {
         query=lambda q: _equals(q, {"limit": "2"}),
         maps=_maps_get_conversation,
     ),
-    "short_term.search_messages": Case(
+    "short_term.search_messages (POST /v1/conversations/{id}/search)": Case(
         call=lambda c: c.short_term.search_messages(
             "hotels", session_id=CONV, limit=5, threshold=0.5
         ),
         maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
+    ),
+    "short_term.search_messages (POST /v1/messages/search)": Case(
+        call=lambda c: c.short_term.search_messages("hotels", limit=5, threshold=0.5),
+        sent=lambda body: _equals(body, {"query": "hotels", "limit": 5}),
+        maps=lambda messages: _has(
+            messages[0], id=MSG1, conversation_id=CONV, metadata=RETURNED_METADATA
+        ),
     ),
     "short_term.create_conversation": Case(
         call=lambda c: c.short_term.create_conversation(
@@ -291,6 +298,22 @@ CASES: dict[str, Case] = {
         call=lambda c: c.long_term.get_entity_graph(limit=2),
         query=lambda q: _equals(q, {"limit": "2"}),
         maps=_maps_graph,
+    ),
+    "long_term.add_relationship": Case(
+        call=lambda c: c.long_term.add_relationship(
+            ENT1, ENT2, "VISITED", properties=SENT_METADATA
+        ),
+        sent=lambda body: _has_key(body, "properties", SENT_METADATA),
+        maps=lambda r: _has(
+            r,
+            id=REL,
+            source_id=ENT1,
+            target_id=ENT2,
+            relationship_type="VISITED",
+            predicate="visited",
+            confidence=0.8,
+            created=True,
+        ),
     ),
     # Reasoning memory
     "reasoning.start_trace": Case(

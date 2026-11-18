@@ -90,6 +90,11 @@ appear in minor versions with a callout in this file.
   `completedAt` are absent until the trace is completed, where they were
   `null` when the service sent `null`. _Code:_ `reasoning/index.ts`,
   `transport/rest-routes.ts`.
+- **`longTerm.addRelationship` returns `confidence` and `created`**, as
+  NAMS sends them on REST: `created` is false when NAMS re-asserted a
+  relationship that already existed. The bridge transport leaves both
+  absent. _Code:_ `types.ts`, `long-term/index.ts`,
+  `transport/rest-routes.ts`.
 - **`MemoryClient.clearAllData()`** deletes all memory of the whole
   workspace, for every user: conversations and their messages, reasoning
   traces, steps and tool calls, entities with their aliases, relationships and
@@ -193,6 +198,11 @@ appear in minor versions with a callout in this file.
 - **REST: `getEntityHistory` mentions have their time.** `timestamp` was
   always unset; the transport now reads the mention's `createdAt`. _Code:_
   `transport/rest-routes.ts`.
+- **REST: `searchMessages` without a session searches every conversation.**
+  It failed with a missing path parameter before any request; it now sends
+  `POST /v1/messages/search` with the query and limit, and keeps the results
+  at or above the threshold, as a search of one conversation does. _Code:_
+  `transport/rest-routes.ts`, `transport/rest.ts`.
 
 ## 0.6.0 — 2026-10-22
 

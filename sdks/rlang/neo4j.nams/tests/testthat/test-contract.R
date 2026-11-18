@@ -43,12 +43,19 @@ cases <- list(
       expect_true(conv$truncated)
     },
     query = list(limit = "2")),
-  "short_term$search_messages" = contract_case(
+  "short_term$search_messages (POST /v1/conversations/{id}/search)" = contract_case(
     function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L, threshold = 0.5),
     maps = function(messages) {
       expect_equal(messages[[1]]$id, MSG1)
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
     }),
+  "short_term$search_messages (POST /v1/messages/search)" = contract_case(
+    function(c) c$short_term$search_messages("hotels", limit = 5L, threshold = 0.5),
+    maps = function(messages) {
+      expect_equal(messages[[1]][c("id", "conversation_id")], list(id = MSG1, conversation_id = CONV))
+      expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
+    },
+    sent = function(body) expect_equal(body, list(query = "hotels", limit = 5L))),
   "short_term$create_conversation" = contract_case(
     function(c) c$short_term$create_conversation("alice", metadata = SENT_METADATA),
     maps = function(conv) {
@@ -168,6 +175,14 @@ cases <- list(
       expect_true(g$truncated)
     },
     query = list(limit = "2")),
+  "long_term$add_relationship" = contract_case(
+    function(c) c$long_term$add_relationship(ENT1, ENT2, "VISITED", properties = SENT_METADATA),
+    maps = function(r) {
+      expect_equal(r[c("id", "source_id", "target_id", "relationship_type", "predicate", "confidence", "created")],
+                   list(id = REL, source_id = ENT1, target_id = ENT2, relationship_type = "VISITED",
+                        predicate = "visited", confidence = 0.8, created = TRUE))
+    },
+    sent = function(body) expect_equal(body$properties, SENT_METADATA)),
 
   # Reasoning memory
   "reasoning$start_trace" = contract_case(

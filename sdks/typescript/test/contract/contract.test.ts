@@ -64,9 +64,15 @@ const cases: Record<string, Case> = {
       expect(conv.truncated).toBe(true);
     },
   },
-  "shortTerm.searchMessages": {
+  "shortTerm.searchMessages (POST /v1/conversations/{id}/search)": {
     call: (c) => c.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5, threshold: 0.5 }),
     maps: (messages) => expect(messages[0]).toMatchObject({ id: MSG1, score: 0.92, metadata: RETURNED_METADATA }),
+  },
+  "shortTerm.searchMessages (POST /v1/messages/search)": {
+    call: (c) => c.shortTerm.searchMessages("hotels", { limit: 5, threshold: 0.5 }),
+    sent: (body) => expect(body).toEqual({ query: "hotels", limit: 5 }),
+    maps: (messages) =>
+      expect(messages[0]).toMatchObject({ id: MSG1, conversationId: CONV, score: 0.92, metadata: RETURNED_METADATA }),
   },
   "shortTerm.createConversation": {
     call: (c) => c.shortTerm.createConversation({ userId: "alice", metadata: SENT_METADATA }),
@@ -184,7 +190,16 @@ const cases: Record<string, Case> = {
   "longTerm.addRelationship": {
     call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA }),
     sent: (body) => expect(body.properties).toEqual(SENT_METADATA),
-    maps: (r) => expect(r).toMatchObject({ id: REL, sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED" }),
+    maps: (r) =>
+      expect(r).toMatchObject({
+        id: REL,
+        sourceId: ENT1,
+        targetId: ENT2,
+        relationshipType: "VISITED",
+        predicate: "visited",
+        confidence: 0.8,
+        created: true,
+      }),
   },
   "longTerm.expandGraph": {
     call: (c) => c.longTerm.expandGraph(ENT1, [ENT2]),

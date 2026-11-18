@@ -45,6 +45,8 @@ export interface RestRoute {
   paginate?: { items: string; pageSize: number; defaultTotal: number };
   /** The shortest timeout of the request, in milliseconds; a longer client timeout wins. */
   minTimeout?: number;
+  /** The route of a call that sends none of the path params. */
+  unscoped?: RestRoute;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -100,6 +102,17 @@ function listOf(key: string, fields: FieldMap): (raw: unknown) => unknown[] {
 function filled(items: unknown[], params: Params, namsDefault: number): boolean {
   const limit = params["limit"];
   return items.length >= (typeof limit === "number" ? limit : namsDefault);
+}
+
+function absent(value: unknown): boolean {
+  return value === undefined || value === null || value === "";
+}
+
+/** The route that serves `params`: its unscoped route when they fill no path param. */
+export function scoped(route: RestRoute, params: Params): RestRoute {
+  if (!route.unscoped) return route;
+  const fills = Object.keys(route.pathParams ?? {}).some((param) => !absent(params[param]));
+  return fills ? route : route.unscoped;
 }
 
 // ---- Results -----------------------------------------------------------------
@@ -181,6 +194,8 @@ const RELATIONSHIP: FieldMap = {
   target_id: "targetId",
   relationship_type: "relationshipType",
   predicate: "predicate",
+  confidence: "confidence",
+  created: "created",
 };
 
 const MENTION: FieldMap = {
@@ -316,6 +331,12 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     // NAMS refuses a threshold; the namespace applies it to the scores.
     body: { query: "query", limit: "limit" },
     result: listOf("messages", MESSAGE),
+    unscoped: {
+      method: "POST",
+      path: "/messages/search",
+      body: { query: "query", limit: "limit" },
+      result: listOf("messages", MESSAGE),
+    },
   },
   clear_session: {
     method: "DELETE",

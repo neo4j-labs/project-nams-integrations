@@ -14,9 +14,7 @@ import com.example.service.EmbeddingService;
 import com.example.tools.TravelTools;
 import com.sun.net.httpserver.HttpServer;
 import io.opentelemetry.api.OpenTelemetry;
-import java.net.ConnectException;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -26,6 +24,7 @@ import java.sql.Connection;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +38,9 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.server.context.WebServerInitializedEvent;
+import org.springframework.context.ApplicationListener;
+import org.springframework.core.Ordered;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 
@@ -55,7 +57,11 @@ import static org.mockito.Mockito.when;
 
 public class DuckDbApplicationStartupTest {
     public static ServletWebServerApplicationContext start(int port, EmbeddingService embeddings, URI memoryEndpoint, Object... extra) {
-        return (ServletWebServerApplicationContext) application(embeddings, memoryEndpoint, extra).run(
+        return run(application(embeddings, memoryEndpoint, extra), port);
+    }
+
+    private static ServletWebServerApplicationContext run(SpringApplication app, int port) {
+        return (ServletWebServerApplicationContext) app.run(
             "--server.port=" + port, "--spring.ai.openai.api-key=startup-test",
             "--spring.ai.openai.base-url=http://127.0.0.1:1/v1");
     }
@@ -104,35 +110,35 @@ public class DuckDbApplicationStartupTest {
         EmbeddingService embeddings = mock(EmbeddingService.class);
         float[] vector = new float[1536];
         vector[0] = 1;
+        var generated = new AtomicInteger();
         when(embeddings.generateEmbedding(anyString())).thenAnswer(invocation -> {
             embeddingStarted.countDown();
             assertTrue(releaseEmbedding.await(30, TimeUnit.SECONDS), "Embedding was never released");
+            generated.incrementAndGet();
             return vector;
         });
-        int port;
-        try (ServerSocket socket = new ServerSocket(0)) {
-            port = socket.getLocalPort();
-        }
+        // The server binds a random port: a port reserved before startup is free again, and another process can take it.
+        var listening = new ListeningProbe(generated);
         try (var memory = new MemoryServiceStub();
              var executor = Executors.newSingleThreadExecutor();
-             HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()) {
-            var startup = executor.submit(() -> start(port, embeddings, memory.endpoint()));
+             HttpClient client = HttpClient.newHttpClient()) {
+            var app = application(embeddings, memory.endpoint());
+            app.addListeners(listening);
+            var startup = executor.submit(() -> run(app, 0));
             try {
                 assertTrue(embeddingStarted.await(30, TimeUnit.SECONDS), "Startup did not reach embedding generation");
                 assertFalse(startup.isDone());
-                var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/conversations"))
-                        .timeout(Duration.ofSeconds(3)).GET().build();
-                assertThrows(ConnectException.class,
-                        () -> client.send(request, HttpResponse.BodyHandlers.ofString()),
-                        "HTTP must not accept requests while catalog initialization is incomplete");
+                assertFalse(listening.catalog.isDone(), "HTTP must not accept requests while catalog initialization is incomplete");
             } finally {
                 releaseEmbedding.countDown();
             }
             try (var context = startup.get(30, TimeUnit.SECONDS)) {
             var server = context;
+            assertEquals(new CatalogReadiness(28, 3), listening.catalog.getNow(null),
+                    "HTTP must start listening only after the catalog embeddings and indexes are ready");
             verify(embeddings, times(28)).generateEmbedding(anyString());
             try (Connection connection = context.getBean(DataSource.class).getConnection()) {
-                assertEquals(3, scalar(connection, "SELECT count(*) FROM duckdb_indexes() WHERE sql LIKE '%HNSW%'"));
+                assertEquals(3, hnswIndexes(connection));
             }
             assertEquals("[]", get(client, server, "/api/conversations"));
             assertFalse(context.getBean(TravelTools.class).searchDestinations("mountains").isBlank());
@@ -290,6 +296,36 @@ public class DuckDbApplicationStartupTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode(), response.body());
         return response.body();
+    }
+
+    private record CatalogReadiness(int embeddings, int hnswIndexes) {}
+
+    /** Records the catalog as the server starts listening, before any other listener of that event runs. */
+    private static final class ListeningProbe implements ApplicationListener<WebServerInitializedEvent>, Ordered {
+        final CompletableFuture<CatalogReadiness> catalog = new CompletableFuture<>();
+        private final AtomicInteger generated;
+
+        ListeningProbe(AtomicInteger generated) {
+            this.generated = generated;
+        }
+
+        @Override
+        public void onApplicationEvent(WebServerInitializedEvent event) {
+            try (Connection connection = event.getApplicationContext().getBean(DataSource.class).getConnection()) {
+                catalog.complete(new CatalogReadiness(generated.get(), hnswIndexes(connection)));
+            } catch (Exception failure) {
+                catalog.completeExceptionally(failure);
+            }
+        }
+
+        @Override
+        public int getOrder() {
+            return Ordered.HIGHEST_PRECEDENCE;
+        }
+    }
+
+    private static int hnswIndexes(Connection connection) throws Exception {
+        return (int) scalar(connection, "SELECT count(*) FROM duckdb_indexes() WHERE sql LIKE '%HNSW%'");
     }
 
     private static double scalar(Connection connection, String sql) throws Exception {

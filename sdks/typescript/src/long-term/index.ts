@@ -107,6 +107,8 @@ interface WireRelationship {
   relationship_type: string;
   properties?: Record<string, unknown> | null;
   predicate?: string | null;
+  confidence?: number | null;
+  created?: boolean | null;
 }
 
 interface WireEntityHistory {
@@ -212,6 +214,8 @@ function toRelationship(w: WireRelationship): Relationship {
     relationshipType: w.relationship_type,
     properties: w.properties ?? {},
     predicate: w.predicate || undefined,
+    confidence: w.confidence ?? undefined,
+    created: w.created ?? undefined,
   };
 }
 

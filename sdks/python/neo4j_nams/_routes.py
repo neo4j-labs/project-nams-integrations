@@ -104,6 +104,17 @@ class Route:
     result: Result | None = None
     # The shortest timeout of the request, in seconds; a longer client timeout wins.
     min_timeout: float | None = None
+    # The route of a call that sends none of the path params.
+    unscoped: Route | None = None
+
+    def scoped(self, params: Mapping[str, Any]) -> Route:
+        """The route that serves ``params``: the unscoped one when they fill
+        no path param."""
+        if self.unscoped is None or any(
+            params.get(param) not in (None, "") for param in self.path_params
+        ):
+            return self
+        return self.unscoped
 
 
 NOOP = Route("NOOP", "")
@@ -181,6 +192,16 @@ MENTION: FieldMap = {
     "message_id": "messageId",
     "content": "content",
     "timestamp": "createdAt",
+}
+
+RELATIONSHIP: FieldMap = {
+    "id": "id",
+    "source_id": "sourceId",
+    "target_id": "targetId",
+    "relationship_type": "relationshipType",
+    "predicate": "predicate",
+    "confidence": "confidence",
+    "created": "created",
 }
 
 GRAPH_EDGE: FieldMap = {
@@ -345,6 +366,12 @@ ROUTES: dict[str, Route] = {
         path_params={"session_id": "id"},
         body={"query": "query", "limit": "limit"},
         result=_messages_at_or_above_threshold,
+        unscoped=Route(
+            "POST",
+            "/messages/search",
+            body={"query": "query", "limit": "limit"},
+            result=_messages_at_or_above_threshold,
+        ),
     ),
     "clear_session": Route(
         "DELETE", "/conversations/{id}", path_params={"session_id": "id"}
@@ -367,11 +394,21 @@ ROUTES: dict[str, Route] = {
     "get_entity_by_name": Route(
         "GET", "/entities/by-name", query={"name": "name"}, result=_best_match
     ),
+    "add_relationship": Route(
+        "POST",
+        "/relationships",
+        body={
+            "source_id": "sourceId",
+            "target_id": "targetId",
+            "relationship_type": "relationshipType",
+            "properties": "properties",
+        },
+        result=RELATIONSHIP,
+    ),
     "add_preference": UNSUPPORTED,
     "add_fact": UNSUPPORTED,
     "search_preferences": UNSUPPORTED,
     "get_related_entities": UNSUPPORTED,
-    "add_relationship": UNSUPPORTED,
     "merge_duplicate_entities": UNSUPPORTED,
     # Reasoning
     "start_trace": Route(

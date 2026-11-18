@@ -112,13 +112,27 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, returnedMetadata, conv.Messages[0].Metadata)
 		},
 	},
-	"ShortTerm.SearchMessages": {
+	"ShortTerm.SearchMessages (POST /v1/conversations/{id}/search)": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSessionID(cConv), WithSearchLimit(5), WithThreshold(0.5))
 		},
 		maps: func(t testing.TB, r any) {
 			m := first[Message](t, r)
 			require.Equal(t, cMsg1, m.ID)
+			require.Equal(t, returnedMetadata, m.Metadata)
+		},
+	},
+	"ShortTerm.SearchMessages (POST /v1/messages/search)": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSearchLimit(5), WithThreshold(0.5))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"query": "hotels", "limit": float64(5)}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			m := first[Message](t, r)
+			require.Equal(t, cMsg1, m.ID)
+			require.Equal(t, cConv, m.ConversationID)
 			require.Equal(t, returnedMetadata, m.Metadata)
 		},
 	},
@@ -315,6 +329,21 @@ var contractCases = map[string]contractCase{
 			g := as[*EntityGraph](t, r)
 			require.Equal(t, EntityGraphNode{ID: cEnt1, Name: "Alice", Type: "PERSON"}, first[EntityGraphNode](t, g.Nodes))
 			require.Equal(t, EntityGraphEdge{ID: cRel, Source: cEnt1, Target: cEnt2, Type: "VISITED"}, first[EntityGraphEdge](t, g.Edges))
+		},
+	},
+	"LongTerm.AddRelationship": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED", WithProperties(sentMetadataBody))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, sentMetadataBody, body["properties"])
+		},
+		maps: func(t testing.TB, r any) {
+			confidence, created := 0.8, true
+			require.Equal(t, &Relationship{
+				ID: cRel, SourceID: cEnt1, TargetID: cEnt2, RelationshipType: "VISITED",
+				Predicate: "visited", Confidence: &confidence, Created: &created,
+			}, r)
 		},
 	},
 

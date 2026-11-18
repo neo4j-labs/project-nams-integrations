@@ -61,17 +61,6 @@ e2e_user_id_with <- function(suffix = "") {
   if (nzchar(suffix)) paste0(rid, "-", suffix) else rid
 }
 
-# Links two entities over HTTP: the R SDK does not map POST /v1/relationships.
-add_relationship <- function(source_id, target_id, relationship_type) {
-  settings <- e2e_settings_or_skip()
-  httr2::request(paste0(sub("/+$", "", settings$endpoint), "/relationships")) |>
-    httr2::req_headers(Authorization = paste("Bearer", settings$api_key)) |>
-    httr2::req_body_json(list(sourceId = source_id, targetId = target_id,
-                              relationshipType = relationship_type)) |>
-    httr2::req_perform()
-  invisible(NULL)
-}
-
 wait_until <- function(predicate, timeout = 12) {
   deadline <- Sys.time() + timeout
   while (Sys.time() < deadline) {
@@ -213,6 +202,17 @@ test_that("e2e: searchMessages takes a threshold", {
   results <- client$short_term$search_messages("Nobel",
     session_id = conv$id, threshold = 0.5)
   expect_true(is.list(results))
+})
+
+test_that("e2e: searchMessages without a session searches every conversation", {
+  client <- new_e2e_client()
+  conv <- new_conv(client)
+  on.exit(cleanup(conv))
+  client$short_term$add_message(conv$id, "user",
+    "Marie Curie won the Nobel Prize in Physics in 1903.")
+  results <- client$short_term$search_messages("Nobel", limit = 5L)
+  expect_lte(length(results), 5)
+  for (m in results) expect_true(nzchar(m$conversation_id))
 })
 
 test_that("e2e: role round-trip user", {
@@ -493,7 +493,10 @@ test_that("e2e: a relationship reads back with its direction and endpoints", {
   on.exit(cleanup(alice))
   acme <- new_entity(client, name = paste0("TCK Acme ", random_hex(6)), entity_type = "organization")
   on.exit(cleanup(acme), add = TRUE)
-  add_relationship(alice$id, acme$id, "WORKS_AT")
+  added <- client$long_term$add_relationship(alice$id, acme$id, "WORKS_AT",
+                                            properties = list(since_year = 2024))
+  expect_equal(added[c("source_id", "target_id", "created", "confidence")],
+               list(source_id = alice$id, target_id = acme$id, created = TRUE, confidence = 1))
 
   full <- client$long_term$get_entity(alice$id)
   graph <- client$long_term$get_entity_graph()

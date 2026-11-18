@@ -45,10 +45,21 @@ internal static class RestRoutes
     /// <param name="Body">Null for a route that sends no body.</param>
     /// <param name="Result">Builds the value the SDK model reads; null keeps the NAMS body as it is.</param>
     /// <param name="MinTimeout">The shortest timeout of the request; a longer client timeout wins.</param>
+    /// <param name="Unscoped">The route of a call that sends none of the path params.</param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
         Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
-        TimeSpan? MinTimeout = null);
+        TimeSpan? MinTimeout = null, Route? Unscoped = null)
+    {
+        /// <summary>The route that serves <paramref name="args"/>: the unscoped one when they fill no path param.</summary>
+        internal Route Scoped(IReadOnlyDictionary<string, object?> args)
+        {
+            if (Unscoped == null) return this;
+            var fills = (PathParams ?? new FieldMap()).Keys.Any(param =>
+                args.TryGetValue(param, out var v) && v != null && !(v is string s && s.Length == 0));
+            return fills ? this : Unscoped;
+        }
+    }
 
     internal static readonly Route Noop = new("NOOP", "");
     internal static readonly Route Unsupported = new("UNSUPPORTED", "");
@@ -217,6 +228,17 @@ internal static class RestRoutes
         ["timestamp"] = "createdAt",
     };
 
+    private static readonly FieldMap Relationship = new()
+    {
+        ["id"] = "id",
+        ["source_id"] = "sourceId",
+        ["target_id"] = "targetId",
+        ["relationship_type"] = "relationshipType",
+        ["predicate"] = "predicate",
+        ["confidence"] = "confidence",
+        ["created"] = "created",
+    };
+
     private static readonly FieldMap NamedEntity = new() { ["id"] = "id", ["name"] = "name", ["type"] = "type" };
 
     private static readonly FieldMap GraphEdge = new()
@@ -382,7 +404,10 @@ internal static class RestRoutes
         ["search_messages"] = new("POST", "/conversations/{id}/search",
             PathParams: new() { ["session_id"] = "id" },
             Body: new() { ["query"] = "query", ["limit"] = "limit" },
-            Result: MessagesAtOrAboveThreshold),
+            Result: MessagesAtOrAboveThreshold,
+            Unscoped: new("POST", "/messages/search",
+                Body: new() { ["query"] = "query", ["limit"] = "limit" },
+                Result: MessagesAtOrAboveThreshold)),
         ["clear_session"] = new("DELETE", "/conversations/{id}",
             PathParams: new() { ["session_id"] = "id" }),
         ["delete_message"] = Unsupported,
@@ -398,11 +423,19 @@ internal static class RestRoutes
         ["get_entity_by_name"] = new("GET", "/entities/by-name",
             Query: new() { ["name"] = "name" },
             Result: BestMatch),
+        ["add_relationship"] = new("POST", "/relationships",
+            Body: new()
+            {
+                ["source_id"] = "sourceId",
+                ["target_id"] = "targetId",
+                ["relationship_type"] = "relationshipType",
+                ["properties"] = "properties",
+            },
+            Result: ReadObject(Relationship)),
         ["add_preference"] = Unsupported,
         ["add_fact"] = Unsupported,
         ["search_preferences"] = Unsupported,
         ["get_related_entities"] = Unsupported,
-        ["add_relationship"] = Unsupported,
         ["merge_duplicate_entities"] = Unsupported,
 
         // Reasoning

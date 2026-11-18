@@ -229,7 +229,7 @@ class BridgeLongTermMemoryTest {
                 """.formatted(ENTITY, OTHER))));
 
         assertThat(await(bridge(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS")))
-                .isEqualTo(new Relationship("rel-1", ENTITY, OTHER, "EMPLOYS"));
+                .isEqualTo(new Relationship("rel-1", ENTITY, OTHER, "EMPLOYS", null, null, null));
         verify(postRequestedFor(urlEqualTo("/add_relationship"))
                 .withRequestBody(equalToJson("""
                 {"source_id":"%s","target_id":"%s","relationship_type":"EMPLOYS"}

@@ -66,6 +66,12 @@ follows [Semantic Versioning](https://semver.org).
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedException`
   before. The bridge still sends `start_trace`.
+- **REST: `LongTerm.AddRelationshipAsync` sends `POST /v1/relationships`.**
+  It threw `NotSupportedException` on REST. `Relationship` has `Predicate`,
+  `Confidence` and `Created`, as NAMS returns them: `Predicate` is the type as
+  written when NAMS stored the relationship under its fallback type, and
+  `Created` is false when NAMS re-asserted one that already existed. The
+  bridge transport leaves the three null.
 - **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
   `GetConversationAsync`) and `EntityGraph.Truncated` are true when NAMS
   returned as many items as the limit, so there may be more; they are null on
@@ -147,6 +153,11 @@ follows [Semantic Versioning](https://semver.org).
   field: threshold`. The REST transport no longer sends it, and drops each
   result scored below the threshold instead; a result without a score, such
   as a text match, is kept. The bridge transport still sends the threshold.
+- **REST: `SearchMessagesAsync` without a `sessionId` searches every
+  conversation.** It threw a `TransportException` for the missing path param
+  before any request; it now sends `POST /v1/messages/search` with the query
+  and limit, and keeps the results at or above the threshold, as a search of
+  one conversation does.
 - **REST: `RecordToolCallAsync` works.** It sent `arguments` and `result`,
   which NAMS does not read, and no `input`, so NAMS refused every call with a
   400. It now sends the arguments as their JSON text in `input`, and `result`

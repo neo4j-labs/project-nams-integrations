@@ -365,9 +365,9 @@ class PinnedContractTest {
             Map.entry(
                     "longTerm().addRelationship",
                     Case.of(c -> c.longTerm().addRelationship(ENT1, ENT2, "VISITED", SENT_METADATA), r -> {
-                                Relationship rel = as(r, Relationship.class);
-                                assertThat(List.of(rel.id(), rel.sourceId(), rel.targetId(), rel.relationshipType()))
-                                        .containsExactly(REL.toString(), ENT1, ENT2, "VISITED");
+                                assertThat(as(r, Relationship.class))
+                                        .isEqualTo(new Relationship(
+                                                REL.toString(), ENT1, ENT2, "VISITED", "visited", 0.8, true));
                             })
                             .sent(body -> assertThat((Object) JSON.convertValue(body.get("properties"), Map.class))
                                     .isEqualTo(SENT_METADATA))),

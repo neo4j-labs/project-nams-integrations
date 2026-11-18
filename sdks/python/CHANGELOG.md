@@ -57,6 +57,12 @@ follows [Semantic Versioning](https://semver.org).
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it raised `NotSupportedError`
   before. The bridge still sends `start_trace`.
+- **REST: `long_term.add_relationship` sends `POST /v1/relationships`.** It
+  raised `NotSupportedError` on REST. `Relationship` has `predicate`,
+  `confidence` and `created`, as NAMS returns them: `predicate` is the type as
+  written when NAMS stored the relationship under its fallback type, and
+  `created` is `False` when NAMS re-asserted one that already existed. The
+  bridge transport leaves the three `None`.
 - **REST: reads that NAMS cuts off say so.** `Conversation.truncated` (from
   `get_conversation`) and `EntityGraph.truncated` are true when NAMS returned
   as many items as the limit, so there may be more; they are None on the
@@ -133,6 +139,10 @@ follows [Semantic Versioning](https://semver.org).
   threshold`. The REST transport no longer sends it, and drops each result
   scored below the threshold instead; a result without a score, such as a text
   match, is kept. The bridge transport still sends the threshold.
+- **REST: `search_messages` without a `session_id` searches every
+  conversation.** It raised a missing path param error before any request; it
+  now sends `POST /v1/messages/search` with the query and limit, and keeps the
+  results at or above the threshold, as a search of one conversation does.
 - **REST: `record_tool_call` works.** It sent `arguments` and `result`, which
   NAMS does not read, and no `input`, so NAMS refused every call with a 400.
   It now sends the arguments as their JSON text in `input`, and `result` in

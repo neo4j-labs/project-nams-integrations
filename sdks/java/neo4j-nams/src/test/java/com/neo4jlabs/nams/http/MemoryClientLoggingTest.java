@@ -35,7 +35,7 @@ import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import java.io.File;
 import java.net.URI;
 import java.net.http.HttpClient;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -44,6 +44,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -321,7 +322,9 @@ class MemoryClientLoggingTest {
         assertThat(getAllServeEvents()).isEmpty();
     }
 
+    // Each probe starts a JVM, whose start-up time depends on the machine's load; the limit only stops a hung probe.
     @Test
+    @Timeout(value = 2, unit = TimeUnit.MINUTES)
     void factoryLogsOnlySuccessfulConstruction() throws Exception {
         var classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         var success = probe(classpath, "success");
@@ -495,6 +498,8 @@ class MemoryClientLoggingTest {
     }
 
     private static String probe(String classpath, String mode) throws Exception {
+        // A file, not a pipe: reading a pipe ignores the interrupt that @Timeout sends, and an unread pipe can fill.
+        var log = Files.createTempFile("factory-probe-", ".log");
         var process = new ProcessBuilder(
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                         "-cp",
@@ -502,16 +507,18 @@ class MemoryClientLoggingTest {
                         FactoryProbe.class.getName(),
                         mode)
                 .redirectErrorStream(true)
+                .redirectOutput(log.toFile())
                 .start();
         try {
-            assertThat(process.waitFor(5, TimeUnit.SECONDS)).isTrue();
-            var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            assertThat(process.exitValue()).as(output).isZero();
+            var exitValue = process.waitFor();
+            var output = Files.readString(log);
+            assertThat(exitValue).as(output).isZero();
             return output;
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly();
             }
+            Files.deleteIfExists(log);
         }
     }
 

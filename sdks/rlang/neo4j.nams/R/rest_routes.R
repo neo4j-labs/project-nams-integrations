@@ -187,6 +187,16 @@ rest_entity <- list(
 
 rest_named_entity <- list(id = "id", name = "name", type = "type")
 
+rest_relationship <- list(
+  id = "id",
+  source_id = "sourceId",
+  target_id = "targetId",
+  relationship_type = "relationshipType",
+  predicate = "predicate",
+  confidence = "confidence",
+  created = "created"
+)
+
 rest_graph_edge <- list(
   id = "id",
   source = "sourceId",
@@ -281,10 +291,20 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 
 # min_timeout is the shortest timeout of the request, in seconds; a longer
 # client timeout wins.
+# `unscoped` is the route of a call that sends none of the path params.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
-                       min_timeout = NULL) {
+                       min_timeout = NULL, unscoped = NULL) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
-    min_timeout = min_timeout)
+    min_timeout = min_timeout, unscoped = unscoped)
+}
+
+rest_absent <- function(v) is.null(v) || (is.character(v) && nchar(v) == 0)
+
+# The route that serves `params`: the unscoped one when they fill no path param.
+rest_scoped <- function(route, params) {
+  if (is.null(route$unscoped)) return(route)
+  fills <- any(!vapply(names(route$path_params), function(p) rest_absent(params[[p]]), logical(1)))
+  if (fills) route else route$unscoped
 }
 
 rest_routes <- list(
@@ -309,7 +329,10 @@ rest_routes <- list(
   search_messages = rest_route("POST", "/conversations/{id}/search",
     path_params = list(session_id = "id"),
     body = list(query = "query", limit = "limit"),
-    result = rest_messages_at_or_above_threshold),
+    result = rest_messages_at_or_above_threshold,
+    unscoped = rest_route("POST", "/messages/search",
+      body = list(query = "query", limit = "limit"),
+      result = rest_messages_at_or_above_threshold)),
   clear_session = rest_route("DELETE", "/conversations/{id}",
     path_params = list(session_id = "id")),
   delete_message = list(kind = "unsupported"),
@@ -325,11 +348,14 @@ rest_routes <- list(
   get_entity_by_name = rest_route("GET", "/entities/by-name",
     query = list(name = "name"),
     result = rest_best_match),
+  add_relationship = rest_route("POST", "/relationships",
+    body = list(source_id = "sourceId", target_id = "targetId",
+                relationship_type = "relationshipType", properties = "properties"),
+    result = rest_object(rest_relationship)),
   add_preference = list(kind = "unsupported"),
   add_fact = list(kind = "unsupported"),
   search_preferences = list(kind = "unsupported"),
   get_related_entities = list(kind = "unsupported"),
-  add_relationship = list(kind = "unsupported"),
   merge_duplicate_entities = list(kind = "unsupported"),
 
   # Reasoning

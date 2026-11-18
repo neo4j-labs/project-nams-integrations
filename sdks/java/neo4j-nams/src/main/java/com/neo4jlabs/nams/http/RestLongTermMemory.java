@@ -250,7 +250,13 @@ final class RestLongTermMemory implements LongTermMemory {
                         sourceId, targetId, relationshipType, properties.isEmpty() ? null : properties),
                 RelationshipResponse.class,
                 response -> new Relationship(
-                        response.id(), response.sourceId(), response.targetId(), response.relationshipType()));
+                        response.id(),
+                        response.sourceId(),
+                        response.targetId(),
+                        response.relationshipType(),
+                        response.predicate() == null || response.predicate().isEmpty() ? null : response.predicate(),
+                        response.confidence(),
+                        response.created()));
     }
 
     @Override
@@ -308,7 +314,14 @@ final class RestLongTermMemory implements LongTermMemory {
     private record AddRelationshipRequest(
             UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties) {}
 
-    private record RelationshipResponse(String id, UUID sourceId, UUID targetId, String relationshipType) {}
+    private record RelationshipResponse(
+            String id,
+            UUID sourceId,
+            UUID targetId,
+            String relationshipType,
+            String predicate,
+            Double confidence,
+            Boolean created) {}
 
     private static Entity withResolution(Entity found, EntityResolution resolution) {
         return new Entity(

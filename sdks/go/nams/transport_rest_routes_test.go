@@ -34,7 +34,7 @@ func TestRestRouteTable(t *testing.T) {
 
 	for _, m := range []string{
 		"add_preference", "add_fact", "search_preferences",
-		"get_related_entities", "add_relationship", "merge_duplicate_entities",
+		"get_related_entities", "merge_duplicate_entities",
 		"add_step", "complete_trace", "get_trace_with_steps",
 		"list_traces", "get_tool_stats", "get_similar_traces", "delete_message",
 	} {

@@ -248,6 +248,13 @@ CASES: dict[str, Case] = {
             es[0], id=ENT1, name="Alice", type="PERSON", confidence=0.9
         ),
     ),
+    "long_term.get_entity_by_name": Case(
+        call=lambda c: c.long_term.get_entity_by_name("Alice"),
+        query=lambda q: _equals(q, {"name": "Alice"}),
+        maps=lambda e: _has(
+            e, id=ENT1, name="Alice", type="PERSON", source_stage="extraction"
+        ),
+    ),
     "long_term.list_entities": Case(
         call=lambda c: c.long_term.list_entities(type="PERSON", limit=1),
         maps=_maps_entity_list,

@@ -87,6 +87,11 @@ follows [Semantic Versioning](https://semver.org).
   `merged_into`, `confidence`) set; when that entity is gone, the name and type
   sent under its id. It returned an entity with only an id before.
   `resolution` is `None` after any other answer, and on the bridge transport.
+- **REST: `long_term.get_entity_by_name` works.** It sends
+  `GET /v1/entities/by-name` and returns the best of NAMS's matches, or None
+  when none matches. It raised `NotSupportedError` on REST before. NAMS
+  matches as its resolver does: case, punctuation and corporate suffixes are
+  ignored, aliases count, and one name can match entities of several types.
 - **`auth.rotate_api_key(key_id)`** mints a key with the label and scopes of
   the key `key_id`, revokes that key, and returns the new key with its
   plaintext.

@@ -1001,6 +1001,28 @@ func TestE2EStartTraceStartsATraceUnderTheConversation(t *testing.T) {
 	assert.Nil(t, tr.CompletedAt)
 }
 
+func TestE2EAddStepAddsNumberedStepsToTheTrace(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	tr, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+
+	first, err := c.Reasoning.AddStep(ctx, tr.ID,
+		nams.WithThought("Look up hotels"), nams.WithAction("search_hotels"), nams.WithObservation("Found 3 hotels"))
+	require.NoError(t, err)
+	second, err := c.Reasoning.AddStep(ctx, tr.ID, nams.WithThought("Pick the cheapest"), nams.WithAction("compare_prices"))
+	require.NoError(t, err)
+
+	assert.NotEmpty(t, first.ID)
+	assert.Equal(t, nams.ReasoningStep{
+		ID: first.ID, TraceID: tr.ID, StepNumber: 1,
+		Thought: "Look up hotels", Action: "search_hotels", Observation: "Found 3 hotels",
+	}, *first)
+	assert.Equal(t, []any{tr.ID, 2, "Pick the cheapest", "compare_prices"},
+		[]any{second.TraceID, second.StepNumber, second.Thought, second.Action})
+}
+
 // ===========================================================================
 // 9. Cypher (skipped on 403)
 // ===========================================================================

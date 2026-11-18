@@ -274,6 +274,17 @@ var (
 		"key":          "key",
 	}
 	namedEntityFields = fieldMap{"id": "id", "name": "name", "type": "type"}
+	// traceFields reads a trace as the bridge names its fields: NAMS's
+	// conversation is the bridge's session.
+	traceFields = fieldMap{
+		"id":           "id",
+		"session_id":   "conversationId",
+		"task":         "task",
+		"outcome":      "outcome",
+		"success":      "success",
+		"started_at":   "startedAt",
+		"completed_at": "completedAt",
+	}
 )
 
 // apiKey reads a NAMS API key, whose scopes NAMS sends as one comma-separated
@@ -426,8 +437,10 @@ var restRoutes = map[string]*restRoute{
 	"merge_duplicate_entities": unsupportedRoute,
 
 	// Reasoning
-	"start_trace": unsupportedRoute,
-	"add_step":    unsupportedRoute,
+	"start_trace": {method: http.MethodPost, path: "/reasoning/traces",
+		body:   fieldMap{"session_id": "conversationId", "task": "task"},
+		result: object(traceFields)},
+	"add_step": unsupportedRoute,
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
 		body: fieldMap{
 			"step_id":     "stepId",

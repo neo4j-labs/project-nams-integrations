@@ -54,6 +54,10 @@
 
 ## New features
 
+* `reasoning$start_trace()` works on the REST transport. It sends
+  `POST /v1/reasoning/traces` with the session id as `conversationId` and the
+  task, and reads the trace NAMS returns; it stopped with an error before. The
+  bridge transport still sends `start_trace`.
 * `long_term$add_relationship()` sends `POST /v1/relationships` on the REST
   transport, where it stopped with an error. Its result has `predicate`,
   `confidence` and `created`, as NAMS returns them: `predicate` is the type as

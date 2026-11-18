@@ -80,6 +80,13 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **`reasoning.startTrace` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session id as `conversationId` and the
+  task, and reads the trace NAMS returns; it threw `NotSupportedError` before.
+  The bridge still sends `start_trace`. A trace's `outcome`, `success` and
+  `completedAt` are absent until the trace is completed, where they were
+  `null` when the service sent `null`. _Code:_ `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
 - **`longTerm.addRelationship` returns `confidence` and `created`**, as
   NAMS sends them on REST: `created` is false when NAMS re-asserted a
   relationship that already existed. The bridge transport leaves both

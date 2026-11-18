@@ -193,7 +193,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `longTerm()` | `getEntityHistory(entityId)` | `get_entity_history` | `GET /entities/{id}/history` |
 | `longTerm()` | `mergeEntities(sourceId, targetId)` | `merge_entities` | `POST /entities/{sourceId}/merge` |
 | `longTerm()` | `getEntityGraph([limit])` | `get_entity_graph` | `GET /entities/graph`, with `?limit=` when given |
-| `reasoning()` | `startTrace(sessionId, task)` | `start_trace` | not supported |
+| `reasoning()` | `startTrace(sessionId, task)` | `start_trace` | `POST /reasoning/traces`, with the session as `conversationId` |
 | `reasoning()` | `addStep(traceId, step)` | `add_step` | not supported |
 | `reasoning()` | `recordToolCall(stepId, call)` | `record_tool_call` | `POST /reasoning/tool-calls` |
 | `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | not supported |

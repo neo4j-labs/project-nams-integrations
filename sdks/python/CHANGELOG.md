@@ -49,6 +49,10 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`reasoning.start_trace` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session id as `conversationId` and the
+  task, and reads the trace NAMS returns; it raised `NotSupportedError`
+  before. The bridge still sends `start_trace`.
 - **REST: `long_term.add_relationship` sends `POST /v1/relationships`.** It
   raised `NotSupportedError` on REST. `Relationship` has `predicate`,
   `confidence` and `created`, as NAMS returns them: `predicate` is the type as

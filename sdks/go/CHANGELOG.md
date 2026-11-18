@@ -92,6 +92,10 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.StartTrace` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
+  task, and reads the trace NAMS returns; it returned a `*NotSupportedError`
+  before. The bridge still sends `start_trace`.
 - **REST: `LongTerm.AddRelationship` sends `POST /v1/relationships`.** It
   failed with `NotSupportedError` on REST. A new `WithProperties` option sets
   the relationship's properties, which both transports send as they are. The

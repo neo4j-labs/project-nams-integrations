@@ -58,6 +58,10 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.StartTraceAsync` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
+  task, and reads the trace NAMS returns; it threw `NotSupportedException`
+  before. The bridge still sends `start_trace`.
 - **REST: `LongTerm.AddRelationshipAsync` sends `POST /v1/relationships`.**
   It threw `NotSupportedException` on REST. `Relationship` has `Predicate`,
   `Confidence` and `Created`, as NAMS returns them: `Predicate` is the type as

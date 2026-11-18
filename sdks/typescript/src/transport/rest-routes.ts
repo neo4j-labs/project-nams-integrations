@@ -225,6 +225,17 @@ const TOOL_CALL: FieldMap = {
   error: "error",
 };
 
+/** A trace as the bridge names its fields: NAMS's conversation is the bridge's session. */
+const TRACE: FieldMap = {
+  id: "id",
+  session_id: "conversationId",
+  task: "task",
+  outcome: "outcome",
+  success: "success",
+  started_at: "startedAt",
+  completed_at: "completedAt",
+};
+
 const API_KEY: FieldMap = {
   id: "id",
   label: "label",
@@ -355,7 +366,12 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   merge_duplicate_entities: "unsupported",
 
   // Reasoning
-  start_trace: "unsupported",
+  start_trace: {
+    method: "POST",
+    path: "/reasoning/traces",
+    body: { session_id: "conversationId", task: "task" },
+    result: TRACE,
+  },
   add_step: "unsupported",
   record_tool_call: {
     method: "POST",

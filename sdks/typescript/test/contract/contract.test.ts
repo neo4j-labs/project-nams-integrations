@@ -15,7 +15,7 @@ import { MemoryClient } from "../../src/index.js";
 import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harness.js";
 
 const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
-const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21), TOOL = id(22);
+const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21), TOOL = id(22), TRACE = id(23);
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
 const REL = id(61), WS = id(71);
 const T1 = "2026-08-26T09:15:30Z";
@@ -201,6 +201,12 @@ const cases: Record<string, Case> = {
   },
 
   // Reasoning memory
+  "reasoning.startTrace": {
+    call: (c) => c.reasoning.startTrace(CONV, "Find a hotel in Zermatt"),
+    sent: (body) => expect(body).toEqual({ conversationId: CONV, task: "Find a hotel in Zermatt" }),
+    maps: (t) =>
+      expect(t).toEqual({ id: TRACE, sessionId: CONV, task: "Find a hotel in Zermatt", steps: [], startedAt: T1 }),
+  },
   "reasoning.recordStep": {
     call: (c) =>
       c.reasoning.recordStep({ conversationId: CONV, reasoning: "Look up hotels", actionTaken: "search_hotels", result: "Found 3 hotels" }),

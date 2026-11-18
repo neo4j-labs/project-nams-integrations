@@ -713,6 +713,17 @@ describeOrSkip("hosted service e2e", () => {
   });
 
   describe("Reasoning trace", () => {
+    it("startTrace starts a trace under the conversation", async () => {
+      const conv = await newConv();
+      const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      expect(trace.id).toBeTruthy();
+      expect(trace).toMatchObject({ sessionId: conv.id, task: "TCK e2e: find a hotel in Zermatt", steps: [] });
+      expect(trace.startedAt).toBeTruthy();
+      expect(trace.outcome).toBeUndefined();
+      expect(trace.success).toBeUndefined();
+      expect(trace.completedAt).toBeUndefined();
+    });
+
     it("getTraceByConversation works for empty conversation", async () => {
       const conv = await newConv();
       const trace = await client.reasoning.getTraceByConversation(conv.id);

@@ -71,7 +71,7 @@ follows [Semantic Versioning](https://semver.org).
   `.Time`, such as `conv.UpdatedAt.Time.Format(time.RFC3339)`.
 - **`AccessTokenPair.ExpiresIn` is an `*int`.** NAMS sends no lifetime with a
   refreshed token, so `RefreshAccessToken` leaves it nil on REST, where it was
-  `0`. The bridge transport still fills it.
+  `0`.
 - **Conversation and message metadata is `Metadata`, a `map[string]string`**,
   as NAMS stores it; NAMS answered 400 to any other value. `WithMetadata`,
   `CreateConversationParams.Metadata`, `BulkMessageInput.Metadata`,
@@ -89,9 +89,17 @@ follows [Semantic Versioning](https://semver.org).
   `APIKey` gains `Category` and `RevokedAt`. The key methods return a
   `*NotSupportedError` on the bridge transport, before any request: the TCK
   bridge protocol has no API-key methods.
+- **`Auth.RefreshAccessToken` returns a `*NotSupportedError` on the bridge
+  transport, before any request.** The TCK bridge protocol has no refresh
+  method, and a bridge answered the `refresh_access_token` that it sent with
+  a 404. REST is unchanged.
 
 ### Added
 
+- **`Reasoning.StartTrace` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
+  task, and reads the trace NAMS returns; it returned a `*NotSupportedError`
+  before. The bridge still sends `start_trace`.
 - **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
   `GetConversation`) and `EntityGraph.Truncated` are true when NAMS returned
   as many items as the limit, so there may be more. NAMS returns only the

@@ -704,6 +704,19 @@ class TestReasoningExplain:
 
 
 class TestReasoningTrace:
+    async def test_start_trace(self, client: MemoryClient, conv):
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        assert trace.id
+        assert trace.session_id == conv.id
+        assert trace.task == "TCK e2e: find a hotel in Zermatt"
+        assert trace.steps == []
+        assert trace.started_at
+        assert trace.outcome is None
+        assert trace.success is None
+        assert trace.completed_at is None
+
     async def test_get_trace_for_empty_conv(self, client: MemoryClient, conv):
         trace = await client.reasoning.get_trace_by_conversation(conv.id)
         assert trace.conversation_id == conv.id

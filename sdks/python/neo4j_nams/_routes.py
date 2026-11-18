@@ -219,6 +219,17 @@ TOOL_CALL: FieldMap = {
     "error": "error",
 }
 
+# A trace as the bridge names its fields: NAMS's conversation is the bridge's session.
+TRACE: FieldMap = {
+    "id": "id",
+    "session_id": "conversationId",
+    "task": "task",
+    "outcome": "outcome",
+    "success": "success",
+    "started_at": "startedAt",
+    "completed_at": "completedAt",
+}
+
 API_KEY: FieldMap = {
     "id": "id",
     "label": "label",
@@ -372,7 +383,12 @@ ROUTES: dict[str, Route] = {
     "add_relationship": UNSUPPORTED,
     "merge_duplicate_entities": UNSUPPORTED,
     # Reasoning
-    "start_trace": UNSUPPORTED,
+    "start_trace": Route(
+        "POST",
+        "/reasoning/traces",
+        body={"session_id": "conversationId", "task": "task"},
+        result=TRACE,
+    ),
     "add_step": UNSUPPORTED,
     "record_tool_call": Route(
         "POST",

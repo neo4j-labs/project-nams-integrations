@@ -1,5 +1,7 @@
 # Java client
 
+- **Invoke the `java-guidelines` skill before you write or review Java, and
+  check your diff against it before you commit.**
 - **Implement, review, design, or document:** read [Design and implementation](CODING_STANDARDS.md#design-and-implementation).
 - **Complete changes, verify hosted behavior, or deliver source:** follow [Verification and delivery](CODING_STANDARDS.md#verification-and-delivery).
 

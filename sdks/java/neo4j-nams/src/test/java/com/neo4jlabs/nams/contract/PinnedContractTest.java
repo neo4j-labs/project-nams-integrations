@@ -48,6 +48,7 @@ import com.neo4jlabs.nams.reasoning.ConversationTrace;
 import com.neo4jlabs.nams.reasoning.EntityProvenance;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ReasoningTrace;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
@@ -87,6 +88,7 @@ class PinnedContractTest {
     private static final UUID ENT2 = id(12);
     private static final UUID STEP = id(21);
     private static final UUID TOOL = id(22);
+    private static final UUID TRACE = id(23);
     private static final UUID OBS = id(31);
     private static final UUID REFL = id(32);
     private static final UUID REFL0 = id(33);
@@ -371,6 +373,25 @@ class PinnedContractTest {
                                     .isEqualTo(SENT_METADATA))),
 
             // Reasoning memory
+            Map.entry(
+                    "reasoning().startTrace",
+                    Case.of(
+                                    c -> c.reasoning().startTrace(CONV, "Find a hotel in Zermatt"),
+                                    r -> assertThat(as(r, ReasoningTrace.class))
+                                            .usingRecursiveComparison()
+                                            .isEqualTo(new ReasoningTrace(
+                                                    TRACE,
+                                                    CONV,
+                                                    "Find a hotel in Zermatt",
+                                                    List.of(),
+                                                    null,
+                                                    null,
+                                                    T1,
+                                                    null)))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("conversationId", CONV.toString())
+                                            .put("task", "Find a hotel in Zermatt")))),
             Map.entry(
                     "reasoning().recordStep",
                     Case.of(

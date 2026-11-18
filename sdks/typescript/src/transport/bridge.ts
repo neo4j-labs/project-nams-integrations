@@ -36,6 +36,7 @@ const REST_ONLY = new Set([
   "revoke_api_key",
   "rotate_api_key",
   "reveal_api_key",
+  "refresh_access_token",
 ]);
 
 export interface BridgeTransportOptions {

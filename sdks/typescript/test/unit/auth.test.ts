@@ -18,6 +18,7 @@ describe("AuthClient", () => {
     ["revokeApiKey", (c: MemoryClient) => c.auth.revokeApiKey("key_1")],
     ["rotateApiKey", (c: MemoryClient) => c.auth.rotateApiKey("key_1")],
     ["revealApiKey", (c: MemoryClient) => c.auth.revealApiKey("key_1")],
+    ["refreshAccessToken", (c: MemoryClient) => c.auth.refreshAccessToken("refresh_1")],
   ])("%s is not supported on the bridge transport, and sends nothing", async (_, call) => {
     const fetch = vi.spyOn(globalThis, "fetch");
     try {

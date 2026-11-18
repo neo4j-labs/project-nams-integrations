@@ -109,6 +109,7 @@ class OperationFailureTest {
                 operation("getEntityHistory", client -> client.longTerm().getEntityHistory(ID)),
                 operation("mergeEntities", client -> client.longTerm().mergeEntities(ID, ID)),
                 operation("getEntityGraph", client -> client.longTerm().getEntityGraph()),
+                operation("startTrace", client -> client.reasoning().startTrace(ID, "task")),
                 operation("recordStep", client -> client.reasoning().recordStep(ID, new NewAgentStep("why", "act"))),
                 operation("listSteps", client -> client.reasoning().listSteps(ID)),
                 operation(
@@ -119,8 +120,7 @@ class OperationFailureTest {
                 operation("explainStep", client -> client.reasoning().explainStep(ID)),
                 operation("getTraceByConversation", client -> client.reasoning().getTraceByConversation(ID)),
                 operation("getEntityProvenance", client -> client.reasoning().getEntityProvenance(ID)),
-                operation("cypher", client -> client.query().cypher("RETURN 1")),
-                operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token")));
+                operation("cypher", client -> client.query().cypher("RETURN 1")));
     }
 
     static Stream<Arguments> bridgeOperations() {
@@ -145,7 +145,6 @@ class OperationFailureTest {
                         operation(
                                 "mergeDuplicateEntities",
                                 client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
-                        operation("startTrace", client -> client.reasoning().startTrace(ID, "task")),
                         operation(
                                 "addStep",
                                 client -> client.reasoning().addStep(ID, new NewReasoningStep("t", null, null))),
@@ -171,7 +170,8 @@ class OperationFailureTest {
                                 client -> client.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.ADMIN))),
                         operation("revokeApiKey", client -> client.auth().revokeApiKey("key")),
                         operation("rotateApiKey", client -> client.auth().rotateApiKey("key")),
-                        operation("revealApiKey", client -> client.auth().revealApiKey("key"))));
+                        operation("revealApiKey", client -> client.auth().revealApiKey("key")),
+                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token"))));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

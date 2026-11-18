@@ -228,7 +228,8 @@ cases <- list(
     maps = function(t) {
       expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
                            outcome = "Booked the Hotel Matterhorn", success = TRUE, started_at = T1,
-                           completed_at = T2))
+                           completed_at = T2, user_id = "alice", error_kind = NULL, metrics = NULL,
+                           metadata = NULL, score = NULL, updated_at = T2))
     }),
   "reasoning$record_step" = contract_case(
     function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels"),

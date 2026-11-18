@@ -425,6 +425,12 @@ class PinnedContractTest {
                                                     "Booked the Hotel Matterhorn",
                                                     true,
                                                     T1,
+                                                    T2,
+                                                    "alice",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null,
                                                     T2)))
                             .sent(body -> assertThat(body)
                                     .isEqualTo(JSON.createObjectNode()

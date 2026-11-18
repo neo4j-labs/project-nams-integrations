@@ -291,6 +291,8 @@ const cases: Record<string, Case> = {
         success: true,
         startedAt: T1,
         completedAt: T2,
+        userId: "alice",
+        updatedAt: T2,
       }),
   },
   "reasoning.recordStep": {

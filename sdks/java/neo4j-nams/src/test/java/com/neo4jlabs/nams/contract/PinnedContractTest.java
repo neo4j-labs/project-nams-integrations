@@ -523,10 +523,20 @@ class PinnedContractTest {
                                                                     null,
                                                                     ToolCallStatus.SUCCESS,
                                                                     Duration.ofMillis(120),
-                                                                    T1)))),
+                                                                    T1,
+                                                                    null)),
+                                                            CONV,
+                                                            null,
+                                                            T1)),
                                                     "Booked the Hotel Matterhorn",
                                                     true,
                                                     T1,
+                                                    Instant.parse("2026-08-26T09:20:00Z"),
+                                                    "alice",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    0.92,
                                                     Instant.parse("2026-08-26T09:20:00Z"))))
                             .sent(body -> assertThat(body)
                                     .isEqualTo(JSON.createObjectNode()

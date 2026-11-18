@@ -135,25 +135,32 @@ def _maps_similar_traces(traces: Any) -> None:
         ReasoningTrace(
             id=TRACE,
             session_id=CONV,
+            user_id="alice",
             task="Find a hotel in Zermatt",
             outcome="Booked the Hotel Matterhorn",
             success=True,
+            score=0.92,
             started_at=T1,
             completed_at="2026-08-26T09:20:00Z",
+            updated_at="2026-08-26T09:20:00Z",
             steps=[
                 ReasoningStep(
                     id=STEP,
                     trace_id=TRACE,
+                    session_id=CONV,
                     step_number=1,
                     thought="Look up hotels",
                     action="search_hotels",
                     observation="Found 3 hotels",
+                    created_at=T1,
                     tool_calls=[
                         ToolCall(
                             id=TOOL,
                             tool_name="search_hotels",
+                            input='{"city":"Zermatt"}',
                             status="success",
                             duration_ms=120,
+                            created_at=T1,
                         )
                     ],
                 )

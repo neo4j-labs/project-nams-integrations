@@ -489,9 +489,13 @@ var contractCases = map[string]contractCase{
 			assert.True(t, *tr.Success)
 			durationMs := 120
 			assert.Equal(t, []ReasoningStep{{
-				ID: cStep, TraceID: cTrace, StepNumber: 1,
+				ID: cStep, TraceID: cTrace, SessionID: cConv, StepNumber: 1,
 				Thought: "Look up hotels", Action: "search_hotels", Observation: "Found 3 hotels",
-				ToolCalls: []ToolCall{{ID: cTool, ToolName: "search_hotels", Status: "success", DurationMs: &durationMs}},
+				CreatedAt: flexTime(t, cT1),
+				ToolCalls: []ToolCall{{
+					ID: cTool, ToolName: "search_hotels", Input: `{"city":"Zermatt"}`, Status: "success",
+					DurationMs: &durationMs, CreatedAt: flexTime(t, cT1),
+				}},
 			}}, tr.Steps)
 		},
 	},

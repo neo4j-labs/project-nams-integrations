@@ -257,11 +257,15 @@ cases <- list(
           thought = "Look up hotels", action = "search_hotels", observation = "Found 3 hotels",
           tool_calls = list(list(
             id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
-            status = "success", duration_ms = 120L, error = NULL
-          ))
+            status = "success", duration_ms = 120L, error = NULL,
+            input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = T1
+          )),
+          session_id = CONV, metadata = NULL, created_at = T1
         )),
         outcome = "Booked the Hotel Matterhorn", success = TRUE,
-        started_at = T1, completed_at = "2026-08-26T09:20:00Z"
+        started_at = T1, completed_at = "2026-08-26T09:20:00Z", user_id = "alice",
+        error_kind = NULL, metrics = NULL, metadata = NULL, score = 0.92,
+        updated_at = "2026-08-26T09:20:00Z"
       )))
     }),
   "reasoning$list_steps" = contract_case(

@@ -129,6 +129,11 @@ follows [Semantic Versioning](https://semver.org).
   `Confidence`) set; when that entity is gone, the name and type sent under its
   id. It returned an entity with only an id before. `Resolution` is nil after
   any other answer, and on the bridge transport.
+- **REST: `LongTerm.GetEntityByName` works.** It sends
+  `GET /v1/entities/by-name` and returns the best of NAMS's matches, or nil
+  when none matches. It failed with `*NotSupportedError` on REST before. NAMS
+  matches as its resolver does: case, punctuation and corporate suffixes are
+  ignored, aliases count, and one name can match entities of several types.
 - **`Auth.RotateAPIKey(ctx, keyID)`** mints a key with the label and scopes
   of the key `keyID`, revokes that key, and returns the new key with its
   plaintext.

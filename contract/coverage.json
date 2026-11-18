@@ -190,7 +190,7 @@
   "GET /v1/entities/by-name": {
     "typescript": "longTerm.getEntityByName",
     "python": "pending",
-    "go": "pending",
+    "go": "LongTerm.GetEntityByName",
     "csharp": "pending",
     "r": "pending",
     "java": "longTerm().getEntityByName"

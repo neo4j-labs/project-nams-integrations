@@ -338,6 +338,17 @@ func entityList(raw any, p map[string]any) any {
 	return map[string]any{"entities": entities, "truncated": filled(entities, p, 50)}
 }
 
+// bestMatch reads the first of NAMS's matches, which come best first, or nil
+// when there is none.
+func bestMatch(raw any, p map[string]any) any {
+	// listOf always returns a list.
+	matches, _ := listOf("entities", entityFields)(raw, p).([]any)
+	if len(matches) == 0 {
+		return nil
+	}
+	return matches[0]
+}
+
 func entityGraph(raw any, p map[string]any) any {
 	// listOf always returns a list.
 	nodes, _ := listOf("nodes", namedEntityFields)(raw, p).([]any)
@@ -401,10 +412,12 @@ var restRoutes = map[string]*restRoute{
 	"search_entities": {method: http.MethodPost, path: "/entities/search",
 		body:   fieldMap{"query": "query", "limit": "limit"},
 		result: listOf("entities", entityFields)},
+	"get_entity_by_name": {method: http.MethodGet, path: "/entities/by-name",
+		query:  fieldMap{"name": "name"},
+		result: bestMatch},
 	"add_preference":           unsupportedRoute,
 	"add_fact":                 unsupportedRoute,
 	"search_preferences":       unsupportedRoute,
-	"get_entity_by_name":       unsupportedRoute,
 	"get_related_entities":     unsupportedRoute,
 	"add_relationship":         unsupportedRoute,
 	"merge_duplicate_entities": unsupportedRoute,

@@ -38,6 +38,10 @@ follows [Semantic Versioning](https://semver.org).
   `category` and `revokedAt`. The key operations fail with
   `NotSupportedException` on the bridge transport, before any request: the
   TCK bridge protocol has no API-key methods.
+- **`auth().refreshAccessToken` fails with `NotSupportedException` on the
+  bridge transport, before any request.** The TCK bridge protocol has no
+  refresh method, and a bridge answered the `refresh_access_token` that it
+  sent with HTTP 404. REST is unchanged.
 - **`shortTerm().listConversations` returns a `ConversationPage`**, with
   `conversations()` and `nextCursor()`. `ListConversations` takes the cursor
   as its third component; the one- and two-argument constructors stay.

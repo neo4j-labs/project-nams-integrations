@@ -133,8 +133,10 @@ class RestQueryAndAuthTest {
                 {"token":"access-fixture","refresh_token":"refresh-fixture"}
                 """)));
 
-        assertThat(await(rest(server).auth().refreshAccessToken("old-refresh-fixture")))
-                .isEqualTo(new AccessTokenPair("access-fixture", "refresh-fixture", null));
+        var pair = await(rest(server).auth().refreshAccessToken("old-refresh-fixture"));
+
+        assertThat(pair).isEqualTo(new AccessTokenPair("access-fixture", "refresh-fixture", null));
+        assertThat(pair.toString()).doesNotContain("access-fixture").doesNotContain("refresh-fixture");
         verify(postRequestedFor(urlEqualTo("/v1/auth/refresh"))
                 .withRequestBody(equalToJson("{\"refresh_token\":\"old-refresh-fixture\"}")));
     }

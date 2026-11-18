@@ -382,18 +382,22 @@ class HostedServiceIT {
 
     @Test
     void mergesADuplicateAndNamesTheEntityThatRemains() {
-        var marker = UUID.randomUUID().toString();
         var longTerm = client().longTerm();
-        var source = await(longTerm.addEntity(new NewEntity("DupA " + marker, "organization")));
-        var target = await(longTerm.addEntity(new NewEntity("DupB " + marker, "organization")));
+        var source = await(longTerm.addEntity(new NewEntity("DupA " + UUID.randomUUID(), "organization")));
+        var target = await(longTerm.addEntity(new NewEntity("DupB " + UUID.randomUUID(), "organization")));
         try {
-            var remaining = await(longTerm.mergeDuplicateEntities(source.id(), target.id(), "Canonical " + marker));
+            assertThat(target.id())
+                    .as("addEntity created a second entity, which NAMS entity resolution did not merge into the first")
+                    .isNotEqualTo(source.id());
+            var canonical = "Canonical " + UUID.randomUUID();
 
-            assertThat(List.of(remaining.id(), remaining.name())).containsExactly(target.id(), "Canonical " + marker);
-            assertThat(await(longTerm.getEntity(target.id())).name()).isEqualTo("Canonical " + marker);
+            var remaining = await(longTerm.mergeDuplicateEntities(source.id(), target.id(), canonical));
+
+            assertThat(List.of(remaining.id(), remaining.name())).containsExactly(target.id(), canonical);
+            assertThat(await(longTerm.getEntity(target.id())).name()).isEqualTo(canonical);
         } finally {
-            await(longTerm.deleteEntity(source.id()));
-            await(longTerm.deleteEntity(target.id()));
+            // When the precondition fails both ids name one entity, and a second delete would hide the failure.
+            List.of(source.id(), target.id()).stream().distinct().forEach(id -> await(longTerm.deleteEntity(id)));
         }
     }
 

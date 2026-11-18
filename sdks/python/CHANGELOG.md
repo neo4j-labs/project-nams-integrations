@@ -53,6 +53,11 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`reasoning.complete_trace` works on REST.** It sends
+  `POST /v1/reasoning/traces/{traceId}/complete` with the `outcome` and
+  `success` that it is given, and reads the completed trace NAMS returns; it
+  raised `NotSupportedError` before. Without either it still marks the trace
+  complete. The bridge still sends `complete_trace`.
 - **`reasoning.start_trace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it raised `NotSupportedError`

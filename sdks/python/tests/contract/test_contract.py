@@ -38,6 +38,7 @@ CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE = (
 )
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
 T1 = "2026-08-26T09:15:30Z"
+T2 = "2026-08-26T09:16:00Z"
 CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 ENDPOINT = "http://nams.stub/v1"
@@ -347,6 +348,25 @@ CASES: dict[str, Case] = {
             success=None,
             started_at=T1,
             completed_at=None,
+        ),
+    ),
+    "reasoning.complete_trace": Case(
+        call=lambda c: c.reasoning.complete_trace(
+            TRACE, outcome="Booked the Hotel Matterhorn", success=True
+        ),
+        sent=lambda body: _equals(
+            body, {"outcome": "Booked the Hotel Matterhorn", "success": True}
+        ),
+        maps=lambda t: _has(
+            t,
+            id=TRACE,
+            session_id=CONV,
+            task="Find a hotel in Zermatt",
+            steps=[],
+            outcome="Booked the Hotel Matterhorn",
+            success=True,
+            started_at=T1,
+            completed_at=T2,
         ),
     ),
     "reasoning.record_step": Case(

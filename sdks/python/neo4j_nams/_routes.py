@@ -478,7 +478,13 @@ ROUTES: dict[str, Route] = {
         },
         result=TOOL_CALL,
     ),
-    "complete_trace": UNSUPPORTED,
+    "complete_trace": Route(
+        "POST",
+        "/reasoning/traces/{traceId}/complete",
+        path_params={"trace_id": "traceId"},
+        body={"outcome": "outcome", "success": "success"},
+        result=TRACE,
+    ),
     "get_trace_with_steps": UNSUPPORTED,
     "list_traces": UNSUPPORTED,
     "get_tool_stats": Route(

@@ -251,7 +251,8 @@ parse_tool_stats <- function(data) {
     successful_calls = as.integer(data$successful_calls %||% 0L),
     failed_calls = as.integer(data$failed_calls %||% 0L),
     success_rate = as.double(data$success_rate %||% 0),
-    avg_duration_ms = if (!is.null(data$avg_duration_ms)) as.double(data$avg_duration_ms) else NULL
+    avg_duration_ms = if (!is.null(data$avg_duration_ms)) as.double(data$avg_duration_ms) else NULL,
+    last_used_at = data$last_used_at
   )
 }
 

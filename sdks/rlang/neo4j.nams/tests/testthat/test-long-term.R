@@ -189,6 +189,22 @@ test_that("add_entity fails when the merged entity cannot be read", {
   expect_equal(err$status, 500L)
 })
 
+test_that("get_entity_by_name on REST returns the best of NAMS's matches", {
+  stub <- reply_stub(list(status = 200L, body = paste0(
+    '{"entities":[{"id":"e1","name":"Acme Corp","matchKind":"name"},',
+    '{"id":"e2","name":"ACME","matchKind":"alias"}]}')))
+
+  e <- stub_client(stub)$long_term$get_entity_by_name("Acme Corporation")
+
+  expect_equal(e[c("id", "name")], list(id = "e1", name = "Acme Corp"))
+})
+
+test_that("get_entity_by_name on REST returns NULL when nothing matches", {
+  stub <- reply_stub(list(status = 200L, body = '{"entities":[]}'))
+
+  expect_null(stub_client(stub)$long_term$get_entity_by_name("Nobody"))
+})
+
 test_that("add_entity reports no resolution for a created answer", {
   stub <- reply_stub(list(status = 201L,
     body = '{"id":"e2","name":"Alice Smith","type":"PERSON","resolution":"review_pending","duplicate_of":"e1"}'))

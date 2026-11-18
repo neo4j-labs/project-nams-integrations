@@ -118,6 +118,13 @@ cases <- list(
       expect_equal(es[[1]][c("id", "name", "type", "confidence")],
                    list(id = ENT1, name = "Alice", type = "PERSON", confidence = 0.9))
     }),
+  "long_term$get_entity_by_name" = contract_case(
+    function(c) c$long_term$get_entity_by_name("Alice"),
+    maps = function(e) {
+      expect_equal(e[c("id", "name", "type", "source_stage")],
+                   list(id = ENT1, name = "Alice", type = "PERSON", source_stage = "extraction"))
+    },
+    query = list(name = "Alice")),
   "long_term$list_entities" = contract_case(
     function(c) c$long_term$list_entities(type = "PERSON", limit = 1L),
     maps = function(list) {

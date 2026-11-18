@@ -193,6 +193,11 @@ appear in minor versions with a callout in this file.
 - **REST: `getEntityHistory` mentions have their time.** `timestamp` was
   always unset; the transport now reads the mention's `createdAt`. _Code:_
   `transport/rest-routes.ts`.
+- **REST: `searchMessages` without a session searches every conversation.**
+  It failed with a missing path parameter before any request; it now sends
+  `POST /v1/messages/search` with the query and limit, and keeps the results
+  at or above the threshold, as a search of one conversation does. _Code:_
+  `transport/rest-routes.ts`, `transport/rest.ts`.
 
 ## 0.6.0 — 2026-10-22
 

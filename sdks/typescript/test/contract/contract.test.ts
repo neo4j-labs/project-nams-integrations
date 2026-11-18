@@ -64,9 +64,15 @@ const cases: Record<string, Case> = {
       expect(conv.truncated).toBe(true);
     },
   },
-  "shortTerm.searchMessages": {
+  "shortTerm.searchMessages (POST /v1/conversations/{id}/search)": {
     call: (c) => c.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5, threshold: 0.5 }),
     maps: (messages) => expect(messages[0]).toMatchObject({ id: MSG1, score: 0.92, metadata: RETURNED_METADATA }),
+  },
+  "shortTerm.searchMessages (POST /v1/messages/search)": {
+    call: (c) => c.shortTerm.searchMessages("hotels", { limit: 5, threshold: 0.5 }),
+    sent: (body) => expect(body).toEqual({ query: "hotels", limit: 5 }),
+    maps: (messages) =>
+      expect(messages[0]).toMatchObject({ id: MSG1, conversationId: CONV, score: 0.92, metadata: RETURNED_METADATA }),
   },
   "shortTerm.createConversation": {
     call: (c) => c.shortTerm.createConversation({ userId: "alice", metadata: SENT_METADATA }),

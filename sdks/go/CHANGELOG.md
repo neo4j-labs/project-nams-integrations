@@ -173,6 +173,11 @@ follows [Semantic Versioning](https://semver.org).
   field: threshold`. The REST transport no longer sends it, and drops each
   result scored below the threshold instead; a result without a score, such
   as a text match, is kept. The bridge transport still sends the threshold.
+- **REST: `SearchMessages` without `WithSessionID` searches every
+  conversation.** It failed with a missing path param error before any
+  request; it now sends `POST /v1/messages/search` with the query and limit,
+  and keeps the results at or above the threshold, as a search of one
+  conversation does.
 - **REST: `RecordToolCall` works.** It sent `arguments` and `result`, which
   NAMS does not read, and no `input`, so NAMS refused every call with a 400.
   It now sends the arguments as their JSON text in `input`, and the

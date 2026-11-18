@@ -64,7 +64,21 @@ final class RestReasoningMemory implements ReasoningMemory {
 
     @Override
     public CompletableFuture<List<ToolStats>> getToolStats(String toolName) {
-        return rest.notSupported("getToolStats");
+        return rest.get(
+                "getToolStats",
+                toolName == null ? "/reasoning/tools/stats" : "/reasoning/tools/stats?toolName={toolName}",
+                toolName == null ? Map.of() : Map.of("toolName", toolName),
+                ToolStatsResponse.class,
+                response -> nullToEmpty(response.tools()).stream()
+                        .map(stats -> new ToolStats(
+                                stats.name(),
+                                stats.totalCalls(),
+                                stats.successfulCalls(),
+                                stats.failedCalls(),
+                                stats.successRate(),
+                                stats.avgDurationMs(),
+                                instant(stats.lastUsedAt())))
+                        .toList());
     }
 
     @Override
@@ -276,6 +290,17 @@ final class RestReasoningMemory implements ReasoningMemory {
 
     private record ConversationTraceResponse(
             UUID conversationId, List<AgentStepResponse> steps, List<ToolCallResponse> toolCalls) {}
+
+    private record ToolStatsResponse(List<ToolStatResponse> tools) {}
+
+    private record ToolStatResponse(
+            String name,
+            long totalCalls,
+            long successfulCalls,
+            long failedCalls,
+            double successRate,
+            Double avgDurationMs,
+            String lastUsedAt) {}
 
     private record InfluencedEntityResponse(UUID id, String name, String type) {}
 

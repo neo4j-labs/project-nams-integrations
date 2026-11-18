@@ -55,7 +55,6 @@ class RestNotSupportedTest {
                 operation("completeTrace", client -> client.reasoning().completeTrace(ID)),
                 operation("getTraceWithSteps", client -> client.reasoning().getTraceWithSteps(ID)),
                 operation("listTraces", client -> client.reasoning().listTraces()),
-                operation("getToolStats", client -> client.reasoning().getToolStats()),
                 operation("getSimilarTraces", client -> client.reasoning().getSimilarTraces("task")));
     }
 

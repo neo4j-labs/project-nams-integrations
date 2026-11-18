@@ -530,7 +530,12 @@ ROUTES: dict[str, Route] = {
         result=TRACE_WITH_STEPS,
         not_found_is_none=True,
     ),
-    "list_traces": UNSUPPORTED,
+    "list_traces": Route(
+        "GET",
+        "/reasoning/traces",
+        query={"session_id": "conversationId", "limit": "limit", "offset": "offset"},
+        result={"traces": ("traces", TRACE_WITH_STEPS), "has_more": "hasMore"},
+    ),
     "get_tool_stats": Route(
         "GET",
         "/reasoning/tools/stats",

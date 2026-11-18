@@ -53,7 +53,6 @@ class TestRouteTable:
             "add_preference",
             "add_fact",
             "complete_trace",
-            "list_traces",
         ):
             assert _ROUTES[method] is _UNSUPPORTED
 

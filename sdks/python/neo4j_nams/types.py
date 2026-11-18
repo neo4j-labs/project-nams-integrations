@@ -273,6 +273,15 @@ class ReasoningTrace:
 
 
 @dataclass
+class TracePage:
+    """One page of ``reasoning.list_traces``."""
+
+    traces: list[ReasoningTrace] = field(default_factory=list)
+    # More traces follow this page, on REST; None on the bridge.
+    has_more: bool | None = None
+
+
+@dataclass
 class ToolStats:
     name: str
     total_calls: int = 0

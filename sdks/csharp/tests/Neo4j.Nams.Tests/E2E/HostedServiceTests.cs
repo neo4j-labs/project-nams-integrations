@@ -278,6 +278,17 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.NotNull(results);
     }
 
+    [SkippableFact]
+    public async Task SearchMessages_WithoutASessionSearchesEveryConversation()
+    {
+        var conv = await NewConvAsync();
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User,
+            "Marie Curie won the Nobel Prize in Physics in 1903.");
+        var results = await Client.ShortTerm.SearchMessagesAsync("Nobel", limit: 5);
+        Assert.True(results.Count <= 5);
+        Assert.All(results, m => Assert.False(string.IsNullOrEmpty(m.ConversationId)));
+    }
+
     [SkippableTheory]
     [InlineData(MessageRole.User, "user")]
     [InlineData(MessageRole.Assistant, "assistant")]

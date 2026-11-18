@@ -92,6 +92,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.AddRelationship` sends `POST /v1/relationships`.** It
+  failed with `NotSupportedError` on REST. A new `WithProperties` option sets
+  the relationship's properties, which both transports send as they are. The
+  `Relationship` has `Predicate`, `Confidence` and `Created`, as NAMS returns
+  them: `Predicate` is the type as written when NAMS stored the relationship
+  under its fallback type, and `Created` is false when NAMS re-asserted one
+  that already existed. The bridge transport leaves the three unset.
 - **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
   `GetConversation`) and `EntityGraph.Truncated` are true when NAMS returned
   as many items as the limit, so there may be more. NAMS returns only the

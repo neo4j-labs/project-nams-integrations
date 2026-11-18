@@ -315,6 +315,13 @@ type Relationship struct {
 	TargetID         string         `json:"target_id"`
 	RelationshipType string         `json:"relationship_type"`
 	Properties       map[string]any `json:"properties,omitempty"`
+	// Predicate is the type as the caller wrote it, when NAMS stored the
+	// relationship under its fallback type.
+	Predicate  string   `json:"predicate,omitempty"`
+	Confidence *float64 `json:"confidence,omitempty"`
+	// Created is false when NAMS re-asserted a relationship that already
+	// existed, and nil on the bridge transport.
+	Created *bool `json:"created,omitempty"`
 }
 
 // ReasoningTrace represents a complete reasoning trace for a task.

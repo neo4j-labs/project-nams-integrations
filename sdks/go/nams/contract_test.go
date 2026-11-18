@@ -307,6 +307,21 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, EntityGraphEdge{ID: cRel, Source: cEnt1, Target: cEnt2, Type: "VISITED"}, first[EntityGraphEdge](t, g.Edges))
 		},
 	},
+	"LongTerm.AddRelationship": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED", WithProperties(sentMetadataBody))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, sentMetadataBody, body["properties"])
+		},
+		maps: func(t testing.TB, r any) {
+			confidence, created := 0.8, true
+			require.Equal(t, &Relationship{
+				ID: cRel, SourceID: cEnt1, TargetID: cEnt2, RelationshipType: "VISITED",
+				Predicate: "visited", Confidence: &confidence, Created: &created,
+			}, r)
+		},
+	},
 
 	// Reasoning memory
 	"Reasoning.RecordStep": {

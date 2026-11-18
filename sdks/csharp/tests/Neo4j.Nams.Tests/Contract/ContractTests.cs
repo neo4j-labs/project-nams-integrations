@@ -212,7 +212,11 @@ public class ContractTests
             }),
         ["LongTerm.UpdateEntityAsync"] = new(
             async c => await c.LongTerm.UpdateEntityAsync(Ent1, "Alice Smith", "A frequent traveller"),
-            r => Assert.Equal(Ent1, ((Entity)r!).Id),
+            r =>
+            {
+                var e = (Entity)r!;
+                Assert.Equal((Ent1, "Alice Smith", "A frequent traveller"), (e.Id, e.Name, e.Description));
+            },
             body => Assert.Equal(new Dictionary<string, string?> { ["name"] = "Alice Smith", ["description"] = "A frequent traveller" }, Strings(body))),
         ["LongTerm.DeleteEntityAsync"] = new(
             async c => { await c.LongTerm.DeleteEntityAsync(Ent1); return null; }),
@@ -442,6 +446,37 @@ public class ContractTests
         var expectedQuery = limit == null ? new Dictionary<string, string>() : new() { ["limit"] = limit.ToString()! };
         Assert.Equal(expectedQuery, request.QueryValues);
         Assert.Equal(truncated, Property(result, "Truncated"));
+    }
+
+    /// <summary>
+    /// Without a canonical name the merge is one request. With one, a PUT names
+    /// the entity that remains, which NAMS may have resolved from the target.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Alice Smith")]
+    public async Task MergeDuplicateEntitiesAsyncSendsOneOperationAfterTheOther(string? canonicalName)
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+        var target = canonicalName == null ? Ent1 : Id(13);
+
+        var e = await client.LongTerm.MergeDuplicateEntitiesAsync(Ent2, target, canonicalName);
+
+        var requests = stub.Requests;
+        foreach (var request in requests)
+            Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        var expected = new List<(string?, string, string)> { ("POST /v1/entities/{id}/merge", $"/v1/entities/{Ent2}/merge", $"{{\"targetId\":\"{target}\"}}") };
+        if (canonicalName != null)
+            expected.Add(("PUT /v1/entities/{id}", $"/v1/entities/{Ent1}", "{\"name\":\"Alice Smith\"}"));
+        Assert.Equal(expected, requests.Select(r => (spec.OperationOf(r), r.Path, JsonNode.Parse(r.Body!)!.ToJsonString())).ToList());
+        Assert.Equal((Ent1, canonicalName ?? "Alice"), (e.Id, e.Name));
     }
 
     [Fact]

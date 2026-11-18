@@ -58,6 +58,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.MergeDuplicateEntitiesAsync`** sends `POST
+  /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
+  have resolved from the target. With `canonicalName` it then names that
+  entity with `PUT /v1/entities/{id}`. It is two requests, not one
+  transaction: when the PUT fails, the merge has happened, and the call throws
+  the PUT's error. It needs NAMS 2.4.1, which returns the entity from both
+  requests. It threw `NotSupportedException` on REST.
 - **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
   `GetConversationAsync`) and `EntityGraph.Truncated` are true when NAMS
   returned as many items as the limit, so there may be more; they are null on
@@ -111,6 +118,9 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- **REST: `LongTerm.UpdateEntityAsync` returns the entity of NAMS's answer**
+  to `PUT /v1/entities/{id}`, and no longer reads it with a GET afterwards. It
+  needs NAMS 2.4.1.
 - **REST: `ClearAllDataAsync` deletes all memory of the workspace.** It sends
   `DELETE /v1/memory/all`, again while NAMS answers `incomplete`, until NAMS
   answers `deleted`. Each round can take up to about a minute, so its request

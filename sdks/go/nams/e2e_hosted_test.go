@@ -907,6 +907,23 @@ func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
 	}
 }
 
+func TestE2EStartTraceStartsATraceUnderTheConversation(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+
+	tr, err := c.Reasoning.StartTrace(context.Background(), conv.ID, "TCK e2e: find a hotel in Zermatt")
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, tr.ID)
+	assert.Equal(t, conv.ID, tr.SessionID)
+	assert.Equal(t, "TCK e2e: find a hotel in Zermatt", tr.Task)
+	assert.False(t, tr.StartedAt.IsZero())
+	assert.Empty(t, tr.Steps)
+	assert.Empty(t, tr.Outcome)
+	assert.Nil(t, tr.Success)
+	assert.Nil(t, tr.CompletedAt)
+}
+
 // ===========================================================================
 // 9. Cypher (skipped on 403)
 // ===========================================================================

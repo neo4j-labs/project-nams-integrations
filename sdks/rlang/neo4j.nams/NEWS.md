@@ -54,6 +54,12 @@
 
 ## New features
 
+* `long_term$add_relationship()` sends `POST /v1/relationships` on the REST
+  transport, where it stopped with an error. Its result has `predicate`,
+  `confidence` and `created`, as NAMS returns them: `predicate` is the type as
+  written when NAMS stored the relationship under its fallback type, and
+  `created` is `FALSE` when NAMS re-asserted one that already existed. The
+  bridge transport leaves the three `NULL`.
 * REST: reads that NAMS cuts off say so. A conversation from
   `get_conversation()` and the graph from `get_entity_graph()` carry
   `truncated`, `TRUE` when NAMS returned as many items as the limit, so there

@@ -171,7 +171,13 @@ parse_relationship <- function(data) {
     source_id = data$source_id,
     target_id = data$target_id,
     relationship_type = data$relationship_type,
-    properties = if (is.null(data$properties)) list() else data$properties
+    properties = if (is.null(data$properties)) list() else data$properties,
+    # The type as the caller wrote it, when NAMS stored the relationship under
+    # its fallback type.
+    predicate = if (identical(data$predicate, "")) NULL else data$predicate,
+    confidence = data$confidence,
+    # FALSE when NAMS re-asserted a relationship that already existed.
+    created = data$created
   )
 }
 

@@ -359,6 +359,8 @@ type ToolStats struct {
 	FailedCalls     int      `json:"failed_calls"`
 	SuccessRate     float64  `json:"success_rate"`
 	AvgDurationMs   *float64 `json:"avg_duration_ms,omitempty"`
+	// LastUsedAt is nil on the bridge transport, whose protocol has no such field.
+	LastUsedAt *FlexTime `json:"last_used_at,omitempty"`
 }
 
 // AgentStep is the hosted-service flat reasoning step (per conversation, no

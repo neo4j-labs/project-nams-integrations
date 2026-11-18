@@ -140,6 +140,12 @@ follows [Semantic Versioning](https://semver.org).
   that replaced it. `EntityRelationshipRef.Direction` is `"out"` or `"in"`.
   The hosted service sends no window, so `Observation.WindowStart` and
   `WindowEnd` stay nil on REST.
+- **REST: `Reasoning.GetToolStats(ctx, toolName)`** reads each tool's
+  counters from `GET /v1/reasoning/tools/stats`, most-called first, with a
+  non-empty tool name sent as `toolName`. It returned a `*NotSupportedError`
+  on REST. The bridge still sends `get_tool_stats`.
+- **`ToolStats.LastUsedAt`** is when the tool was last called. NAMS sends
+  it; it is nil on the bridge transport.
 
 ### Changed
 

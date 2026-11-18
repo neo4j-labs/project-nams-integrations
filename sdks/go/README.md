@@ -176,7 +176,7 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `CompleteTrace(ctx, traceID, opts...)` | Complete trace |
 | `GetTraceWithSteps(ctx, traceID)` | Get full trace |
 | `ListTraces(ctx, opts...)` | List traces |
-| `GetToolStats(ctx, toolName)` | Tool statistics |
+| `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
 
 ## TCK Compliance
 

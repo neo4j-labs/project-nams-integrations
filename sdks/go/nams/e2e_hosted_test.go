@@ -880,6 +880,39 @@ func TestE2ERecordToolCall(t *testing.T) {
 	assert.Contains(t, ids, call.ID)
 }
 
+func TestE2EGetToolStatsCountsTheCallsOfOneTool(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	tool := "e2e_tool_" + e2eRandomHex(8)
+	step, err := c.Reasoning.RecordStep(ctx, nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: tool})
+	require.NoError(t, err)
+	_, err = c.Reasoning.RecordToolCall(ctx, step.ID, tool, map[string]any{"q": 1}, nams.WithDurationMs(100))
+	require.NoError(t, err)
+	_, err = c.Reasoning.RecordToolCall(ctx, step.ID, tool, map[string]any{"q": 2},
+		nams.WithStatus(nams.StatusFailure), nams.WithDurationMs(300))
+	require.NoError(t, err)
+
+	var stats []nams.ToolStats
+	err = e2eWaitUntil(10*time.Second, func() (bool, error) {
+		got, err := c.Reasoning.GetToolStats(ctx, tool)
+		stats = got
+		return len(got) == 1 && got[0].TotalCalls == 2, err
+	})
+
+	require.NoError(t, err)
+	s := stats[0]
+	assert.Equal(t, tool, s.Name)
+	assert.Equal(t, []int{2, 1, 1}, []int{s.TotalCalls, s.SuccessfulCalls, s.FailedCalls})
+	assert.InDelta(t, 0.5, s.SuccessRate, 1e-9)
+	if assert.NotNil(t, s.AvgDurationMs) {
+		assert.InDelta(t, 200, *s.AvgDurationMs, 1e-9)
+	}
+	if assert.NotNil(t, s.LastUsedAt) {
+		assert.False(t, s.LastUsedAt.IsZero())
+	}
+}
+
 func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
 	c := e2eClient(t)
 	cases := map[string]int{

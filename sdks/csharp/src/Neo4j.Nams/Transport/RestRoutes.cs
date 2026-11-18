@@ -52,14 +52,24 @@ internal static class RestRoutes
     /// returns the result of the last request, and fails with the error of the
     /// first that fails.
     /// </param>
+    /// <param name="Required">
+    /// The params that NAMS requires and the SDK method takes as optional: a
+    /// call without one, or with it empty, is refused before any request.
+    /// </param>
     /// <param name="NotFoundIsNull">A 404 answers the call with null: NAMS's not found is the method's no result.</param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
         Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
         TimeSpan? MinTimeout = null, Route? Unscoped = null,
         Func<IReadOnlyDictionary<string, object?>, object?, (string Method, Dictionary<string, object?> Params)?>? FollowedBy = null,
+        string[]? Required = null,
         bool NotFoundIsNull = false)
     {
+        /// <summary>The first required param that <paramref name="args"/> leave absent or empty, or null.</summary>
+        internal string? MissingParam(IReadOnlyDictionary<string, object?> args) =>
+            (Required ?? Array.Empty<string>()).FirstOrDefault(param =>
+                !args.TryGetValue(param, out var v) || v == null || (v is string s && s.Length == 0));
+
         /// <summary>The route that serves <paramref name="args"/>: the unscoped one when they fill no path param.</summary>
         internal Route Scoped(IReadOnlyDictionary<string, object?> args)
         {
@@ -504,7 +514,16 @@ internal static class RestRoutes
         ["start_trace"] = new("POST", "/reasoning/traces",
             Body: new() { ["session_id"] = "conversationId", ["task"] = "task" },
             Result: ReadObject(Trace)),
-        ["add_step"] = Unsupported,
+        ["add_step"] = new("POST", "/reasoning/steps",
+            Body: new()
+            {
+                ["trace_id"] = "traceId",
+                ["thought"] = "reasoning",
+                ["action"] = "actionTaken",
+                ["observation"] = "result",
+            },
+            Required: ["thought", "action"],
+            Result: ReadObject(TraceStep)),
         ["record_tool_call"] = new("POST", "/reasoning/tool-calls",
             Body: new()
             {

@@ -336,16 +336,25 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 # one, from the call's params and this request's result, or NULL for none. The
 # call returns the result of the last request, and fails with the error of the
 # first that fails.
+# `required` names the params that NAMS requires and the SDK method takes as
+# optional: a call without one, or with it empty, is refused before any request.
 # not_found_is_null answers a 404 with NULL: NAMS's not found is the method's
 # no result.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
-                       min_timeout = NULL, unscoped = NULL, followed_by = NULL, not_found_is_null = FALSE) {
+                       min_timeout = NULL, unscoped = NULL, followed_by = NULL, required = NULL,
+                       not_found_is_null = FALSE) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
-    min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by,
+    min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by, required = required,
     not_found_is_null = not_found_is_null)
 }
 
 rest_absent <- function(v) is.null(v) || (is.character(v) && nchar(v) == 0)
+
+# The first required param of `route` that `params` leave absent or empty, or NULL.
+rest_missing_param <- function(route, params) {
+  for (param in route$required) if (rest_absent(params[[param]])) return(param)
+  NULL
+}
 
 # The route that serves `params`: the unscoped one when they fill no path param.
 rest_scoped <- function(route, params) {
@@ -415,7 +424,10 @@ rest_routes <- list(
   start_trace = rest_route("POST", "/reasoning/traces",
     body = list(session_id = "conversationId", task = "task"),
     result = rest_object(rest_trace)),
-  add_step = list(kind = "unsupported"),
+  add_step = rest_route("POST", "/reasoning/steps",
+    body = list(trace_id = "traceId", thought = "reasoning", action = "actionTaken", observation = "result"),
+    required = c("thought", "action"),
+    result = rest_object(rest_trace_step)),
   record_tool_call = rest_route("POST", "/reasoning/tool-calls",
     body = list(
       step_id = "stepId",

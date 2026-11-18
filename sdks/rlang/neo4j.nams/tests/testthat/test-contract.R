@@ -418,3 +418,34 @@ test_that("merge_duplicate_entities names the entity that remains with a PUT", {
   for (req in requests) expect_equal(contract_validate_request(req), character(0))
   expect_equal(entity[c("id", "name")], list(id = ENT1, name = "Alice Smith"))
 })
+
+# The coverage manifest maps POST /v1/reasoning/steps to reasoning$record_step.
+test_that("add_step sends the step under its trace and reads the step", {
+  step <- rest_client()$reasoning$add_step(TRACE, thought = "Look up hotels", action = "search_hotels",
+                                           observation = "Found 3 hotels")
+  requests <- contract_captured(stub)
+  expect_equal(vapply(requests, function(r) contract_operation_of(r$method, r$path), character(1)),
+               "POST /v1/reasoning/steps")
+  expect_equal(contract_validate_request(requests[[1]]), character(0))
+  expect_equal(jsonlite::fromJSON(requests[[1]]$body, simplifyVector = FALSE),
+               list(traceId = TRACE, reasoning = "Look up hotels", actionTaken = "search_hotels",
+                    result = "Found 3 hotels"))
+  expect_equal(step, list(id = STEP, trace_id = TRACE, step_number = 1L, thought = "Look up hotels",
+                          action = "search_hotels", observation = "Found 3 hotels", tool_calls = list(),
+                          session_id = CONV, metadata = NULL, created_at = NULL))
+})
+
+test_that("add_step refuses a step with no thought or action, which NAMS requires, before any request", {
+  steps <- list(
+    thought = list(action = "search_hotels"),
+    thought = list(thought = "", action = "search_hotels"),
+    action = list(thought = "Look up hotels"),
+    action = list(thought = "Look up hotels", action = "")
+  )
+  for (i in seq_along(steps)) {
+    client <- rest_client()
+    expect_error(do.call(client$reasoning$add_step, c(list(TRACE), steps[[i]])),
+                 names(steps)[[i]], class = "nams_validation_error")
+    expect_length(contract_captured(stub), 0)
+  }
+})

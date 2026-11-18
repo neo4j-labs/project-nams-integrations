@@ -147,6 +147,9 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 	if route == unsupportedRoute {
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q has no equivalent in the hosted REST API", method)}}
 	}
+	if param, missing := route.scoped(params).missingParam(params); missing {
+		return &ValidationError{MemoryError{Message: fmt.Sprintf("method %q needs %q on the REST transport: NAMS requires it", method, param)}}
+	}
 	if route.followedBy == nil {
 		return t.send(ctx, method, route, params, result)
 	}

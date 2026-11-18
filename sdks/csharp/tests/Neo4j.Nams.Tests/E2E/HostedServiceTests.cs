@@ -757,6 +757,25 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task AddStep_AddsNumberedStepsToTheTrace()
+    {
+        var conv = await NewConvAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+
+        var first = await Client.Reasoning.AddStepAsync(trace.Id, thought: "Look up hotels", action: "search_hotels", observation: "Found 3 hotels");
+        var second = await Client.Reasoning.AddStepAsync(trace.Id, thought: "Pick the cheapest", action: "compare_prices");
+
+        Assert.NotEmpty(first.Id);
+        Assert.Equal(
+            (trace.Id, 1, "Look up hotels", "search_hotels", "Found 3 hotels"),
+            (first.TraceId, first.StepNumber, first.Thought, first.Action, first.Observation));
+        Assert.Empty(first.ToolCalls);
+        Assert.Equal(
+            (trace.Id, 2, "Pick the cheapest", "compare_prices"),
+            (second.TraceId, second.StepNumber, second.Thought, second.Action));
+    }
+
+    [SkippableFact]
     public async Task GetTraceWithSteps_ReadsAStartedTrace()
     {
         var conv = await NewConvAsync();

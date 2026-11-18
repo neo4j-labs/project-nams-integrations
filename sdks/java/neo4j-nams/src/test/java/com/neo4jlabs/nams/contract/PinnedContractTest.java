@@ -47,6 +47,7 @@ import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
 import com.neo4jlabs.nams.reasoning.ConversationTrace;
 import com.neo4jlabs.nams.reasoning.EntityProvenance;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningStep;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
@@ -701,6 +702,38 @@ class PinnedContractTest {
                 .singleElement()
                 .satisfies(r -> assertThat(r.getQueryParams()).isEmpty());
         assertThat(history.truncated()).isFalse();
+    }
+
+    /** The coverage manifest maps {@code POST /v1/reasoning/steps} to {@code reasoning().recordStep}. */
+    @Test
+    void addStepSendsTheStepUnderItsTrace() throws Exception {
+        var step = await(restClient()
+                .reasoning()
+                .addStep(TRACE, new NewReasoningStep("Look up hotels", "search_hotels", "Found 3 hotels")));
+
+        assertThat(requests()).singleElement().satisfies(r -> {
+            assertThat(OpenApiContract.operationOf(r)).isEqualTo("POST /v1/reasoning/steps");
+            assertThat(OpenApiContract.violations(r)).isEmpty();
+            assertThat(JSON.readTree(r.getBodyAsString()))
+                    .isEqualTo(JSON.createObjectNode()
+                            .put("traceId", TRACE.toString())
+                            .put("reasoning", "Look up hotels")
+                            .put("actionTaken", "search_hotels")
+                            .put("result", "Found 3 hotels"));
+        });
+        assertThat(step)
+                .usingRecursiveComparison()
+                .isEqualTo(new ReasoningStep(
+                        STEP,
+                        TRACE,
+                        1,
+                        "Look up hotels",
+                        "search_hotels",
+                        "Found 3 hotels",
+                        List.of(),
+                        CONV,
+                        null,
+                        null));
     }
 
     @Test

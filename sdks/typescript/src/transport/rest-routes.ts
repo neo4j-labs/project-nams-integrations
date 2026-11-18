@@ -48,6 +48,11 @@ export interface RestRoute {
   /** The route of a call that sends none of the path params. */
   unscoped?: RestRoute;
   /**
+   * The params that NAMS requires and the SDK method takes as optional: a call
+   * without one, or with it empty, is refused before any request.
+   */
+  required?: readonly string[];
+  /**
    * The method and params of the request that follows this one, from the
    * call's params and this request's result, or undefined for none. The call
    * returns the result of the last request, and fails with the error of the
@@ -120,6 +125,11 @@ function filled(items: unknown[], params: Params, namsDefault: number): boolean 
 
 function absent(value: unknown): boolean {
   return value === undefined || value === null || value === "";
+}
+
+/** The first of the route's required params that `params` leave absent or empty. */
+export function missingParam(route: RestRoute, params: Params): string | undefined {
+  return route.required?.find((param) => absent(params[param]));
 }
 
 /** The route that serves `params`: its unscoped route when they fill no path param. */
@@ -451,7 +461,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     body: { session_id: "conversationId", task: "task" },
     result: TRACE,
   },
-  add_step: "unsupported",
+  add_step: {
+    method: "POST",
+    path: "/reasoning/steps",
+    body: { trace_id: "traceId", thought: "reasoning", action: "actionTaken", observation: "result" },
+    required: ["thought", "action"],
+    result: TRACE_STEP,
+  },
   record_tool_call: {
     method: "POST",
     path: "/reasoning/tool-calls",

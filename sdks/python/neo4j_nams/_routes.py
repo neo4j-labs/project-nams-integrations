@@ -126,6 +126,13 @@ class Route:
     ) = None
     # A 404 answers the call with None: NAMS's not found is the method's no result.
     not_found_is_none: bool = False
+    # The params that NAMS requires and the SDK method takes as optional: a
+    # call without one, or with it empty, is refused before any request.
+    required: tuple[str, ...] = ()
+
+    def missing_param(self, params: Mapping[str, Any]) -> str | None:
+        """The first required param that ``params`` leave absent or empty."""
+        return next((p for p in self.required if params.get(p) in (None, "")), None)
 
     def scoped(self, params: Mapping[str, Any]) -> Route:
         """The route that serves ``params``: the unscoped one when they fill
@@ -489,7 +496,18 @@ ROUTES: dict[str, Route] = {
         body={"session_id": "conversationId", "task": "task"},
         result=TRACE,
     ),
-    "add_step": UNSUPPORTED,
+    "add_step": Route(
+        "POST",
+        "/reasoning/steps",
+        body={
+            "trace_id": "traceId",
+            "thought": "reasoning",
+            "action": "actionTaken",
+            "observation": "result",
+        },
+        required=("thought", "action"),
+        result=TRACE_STEP,
+    ),
     "record_tool_call": Route(
         "POST",
         "/reasoning/tool-calls",

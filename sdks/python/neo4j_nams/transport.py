@@ -24,6 +24,7 @@ from .errors import (
     ServiceUnavailableError,
     TransportError,
     UnprocessableEntityError,
+    ValidationError,
 )
 
 
@@ -155,6 +156,11 @@ class RestTransport(Transport):
 
         params = params or {}
         route = route.scoped(params)
+        missing = route.missing_param(params)
+        if missing is not None:
+            raise ValidationError(
+                f"Method '{method}' needs '{missing}' on the REST transport: NAMS requires it"
+            )
         path = route.path
         for param, placeholder in route.path_params.items():
             v = params.get(param)

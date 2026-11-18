@@ -105,6 +105,15 @@ appear in minor versions with a callout in this file.
   `createdAt`, on REST; the bridge transport leaves them absent. `metrics`
   and `metadata` keep their keys as written. _Code:_ `types.ts`,
   `reasoning/index.ts`, `transport/rest-routes.ts`.
+- **`reasoning.addStep` works on REST.** It sends `POST /v1/reasoning/steps`
+  with the trace id as `traceId` and the `thought`, `action` and
+  `observation` as `reasoning`, `actionTaken` and `result`, and reads the step
+  NAMS returns, numbered in its trace; it threw `NotSupportedError` before.
+  NAMS requires a thought and an action, so on REST a step without either, or
+  with either empty, is refused with `ValidationError` before any request.
+  The bridge still sends `add_step` as it is. A step's `observation` is absent
+  when the service sent `null`. _Code:_ `reasoning/index.ts`,
+  `transport/rest.ts`, `transport/rest-routes.ts`.
 - **`reasoning.startTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedError` before.

@@ -29,6 +29,7 @@ import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
@@ -376,6 +377,27 @@ class HostedServiceIT {
         assertThat(trace.getOutcome()).isEmpty();
         assertThat(trace.getSuccess()).isEmpty();
         assertThat(trace.getCompletedAt()).isEmpty();
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void addsNumberedStepsToATrace() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+
+        var first = await(client.reasoning()
+                .addStep(trace.id(), new NewReasoningStep("Look up hotels", "search_hotels", "Found 3 hotels")));
+        var second = await(client.reasoning()
+                .addStep(trace.id(), new NewReasoningStep("Pick the cheapest", "compare_prices", null)));
+
+        assertThat(first.id()).isNotNull();
+        assertThat(List.of(first.traceId(), first.stepNumber(), first.thought(), first.action(), first.observation()))
+                .containsExactly(trace.id(), 1, "Look up hotels", "search_hotels", "Found 3 hotels");
+        assertThat(first.toolCalls()).isEmpty();
+        assertThat(List.of(second.traceId(), second.stepNumber(), second.thought(), second.action()))
+                .containsExactly(trace.id(), 2, "Pick the cheapest", "compare_prices");
 
         await(client.shortTerm().deleteConversation(conversation.id()));
     }

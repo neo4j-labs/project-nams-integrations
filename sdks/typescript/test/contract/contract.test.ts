@@ -11,7 +11,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MemoryClient } from "../../src/index.js";
+import { MemoryClient, ValidationError } from "../../src/index.js";
 import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harness.js";
 
 const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
@@ -562,5 +562,49 @@ describe("mergeDuplicateEntities, which sends more than one operation", () => {
     expect(stub.requests[1]!.body).toEqual({ name: "Alice Smith" });
     for (const request of stub.requests) expect(contract.validateRequest(request)).toEqual([]);
     expect(entity).toMatchObject({ id: ENT1, name: "Alice Smith" });
+  });
+});
+
+describe("addStep, which sends the operation that coverage.json maps to reasoning.recordStep", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it("sends the step under its trace and reads the step NAMS returns", async () => {
+    stub.reset();
+    const step = await client().reasoning.addStep(TRACE, {
+      thought: "Look up hotels",
+      action: "search_hotels",
+      observation: "Found 3 hotels",
+    });
+    expect(stub.requests.map((r) => contract.operationOf(r))).toEqual(["POST /v1/reasoning/steps"]);
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+    expect(stub.requests[0]!.body).toEqual({
+      traceId: TRACE,
+      reasoning: "Look up hotels",
+      actionTaken: "search_hotels",
+      result: "Found 3 hotels",
+    });
+    expect(step).toEqual({
+      id: STEP,
+      traceId: TRACE,
+      sessionId: CONV,
+      stepNumber: 1,
+      thought: "Look up hotels",
+      action: "search_hotels",
+      observation: "Found 3 hotels",
+      toolCalls: [],
+    });
+  });
+
+  it.each([
+    ["thought", { action: "search_hotels" }],
+    ["thought", { thought: "", action: "search_hotels" }],
+    ["action", { thought: "Look up hotels" }],
+    ["action", { thought: "Look up hotels", action: "" }],
+  ])("refuses a step with no %s, which NAMS requires, before any request", async (missing, options) => {
+    stub.reset();
+    const call = client().reasoning.addStep(TRACE, options);
+    await expect(call).rejects.toBeInstanceOf(ValidationError);
+    await expect(call).rejects.toThrow(missing);
+    expect(stub.requests).toEqual([]);
   });
 });

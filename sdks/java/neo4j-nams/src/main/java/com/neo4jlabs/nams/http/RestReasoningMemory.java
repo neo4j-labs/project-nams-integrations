@@ -49,9 +49,27 @@ final class RestReasoningMemory implements ReasoningMemory {
                 RestReasoningMemory::trace);
     }
 
+    /**
+     * The service takes the thought as {@code reasoning}, the action as {@code actionTaken} and the observation as
+     * {@code result}, and requires the first two.
+     */
     @Override
     public CompletableFuture<ReasoningStep> addStep(UUID traceId, NewReasoningStep step) {
-        return rest.notSupported("addStep");
+        requireText(step.thought(), "thought");
+        requireText(step.action(), "action");
+        return rest.post(
+                "addStep",
+                "/reasoning/steps",
+                Map.of(),
+                new AddStepRequest(traceId, step.thought(), step.action(), step.observation()),
+                TraceStepResponse.class,
+                RestReasoningMemory::traceStep);
+    }
+
+    private static void requireText(String value, String part) {
+        if (value == null || value.isEmpty()) {
+            throw new IllegalArgumentException("addStep needs a " + part + " on the REST transport: NAMS requires it");
+        }
     }
 
     @Override
@@ -329,6 +347,8 @@ final class RestReasoningMemory implements ReasoningMemory {
             Map<String, String> metadata,
             String createdAt,
             List<ToolCallResponse> toolCalls) {}
+
+    private record AddStepRequest(UUID traceId, String reasoning, String actionTaken, String result) {}
 
     private record RecordStepRequest(UUID conversationId, String reasoning, String actionTaken, String result) {}
 

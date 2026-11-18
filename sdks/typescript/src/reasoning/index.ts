@@ -53,7 +53,7 @@ interface WireStep {
   step_number?: number;
   thought?: string;
   action?: string;
-  observation?: string;
+  observation?: string | null;
   metadata?: Record<string, string>;
   created_at?: string;
   tool_calls?: WireToolCall[];
@@ -134,7 +134,7 @@ function toStep(w: WireStep): ReasoningStep {
     stepNumber: w.step_number ?? 0,
     thought: w.thought,
     action: w.action,
-    observation: w.observation,
+    observation: w.observation ?? undefined,
     metadata: w.metadata,
     createdAt: w.created_at,
     toolCalls: (w.tool_calls ?? []).map(toToolCall),
@@ -196,6 +196,11 @@ export class ReasoningMemory {
     return toTrace(wire);
   }
 
+  /**
+   * Add the next step of a trace. On REST, NAMS requires `thought` and
+   * `action`: a step without either, or with either empty, is refused with
+   * `ValidationError` before any request.
+   */
   async addStep(
     traceId: string,
     options?: { thought?: string; action?: string; observation?: string },

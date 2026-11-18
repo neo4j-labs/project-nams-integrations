@@ -186,6 +186,21 @@ type restRoute struct {
 	// notFoundIsNil answers a 404 with no result: NAMS's not found is the
 	// method's nil.
 	notFoundIsNil bool
+	// required names the params that NAMS requires and the SDK method takes
+	// as optional: a call without one, or with it empty, is refused before
+	// any request.
+	required []string
+}
+
+// missingParam returns the first required param that params leave absent or
+// empty, and false when there is none.
+func (r *restRoute) missingParam(params map[string]any) (string, bool) {
+	for _, param := range r.required {
+		if v, ok := params[param]; !ok || v == nil || v == "" {
+			return param, true
+		}
+	}
+	return "", false
 }
 
 // scoped returns the route that serves params: the unscoped route when they
@@ -522,7 +537,15 @@ var restRoutes = map[string]*restRoute{
 	"start_trace": {method: http.MethodPost, path: "/reasoning/traces",
 		body:   fieldMap{"session_id": "conversationId", "task": "task"},
 		result: object(traceFields)},
-	"add_step": unsupportedRoute,
+	"add_step": {method: http.MethodPost, path: "/reasoning/steps",
+		body: fieldMap{
+			"trace_id":    "traceId",
+			"thought":     "reasoning",
+			"action":      "actionTaken",
+			"observation": "result",
+		},
+		required: []string{"thought", "action"},
+		result:   object(traceStepFields)},
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
 		body: fieldMap{
 			"step_id":     "stepId",

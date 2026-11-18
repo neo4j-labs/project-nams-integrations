@@ -70,6 +70,13 @@ follows [Semantic Versioning](https://semver.org).
   `updated_at`, and `ReasoningStep` gains `session_id`, `metadata` and
   `created_at`, on REST; the bridge transport leaves them None. `metrics` and
   `metadata` keep their keys as written.
+- **`reasoning.add_step` works on REST.** It sends `POST /v1/reasoning/steps`
+  with the trace id as `traceId` and the `thought`, `action` and
+  `observation` as `reasoning`, `actionTaken` and `result`, and reads the step
+  NAMS returns, numbered in its trace; it raised `NotSupportedError` before.
+  NAMS requires a thought and an action, so on REST a step without either, or
+  with either empty, raises `ValidationError` before any request. The bridge
+  still sends `add_step` as it is.
 - **`reasoning.start_trace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it raised `NotSupportedError`

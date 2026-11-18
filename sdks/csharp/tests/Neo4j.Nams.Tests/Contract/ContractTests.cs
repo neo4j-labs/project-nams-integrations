@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
 using Xunit;
 
@@ -579,6 +580,54 @@ public class ContractTests
             expected.Add(("PUT /v1/entities/{id}", $"/v1/entities/{Ent1}", "{\"name\":\"Alice Smith\"}"));
         Assert.Equal(expected, requests.Select(r => (spec.OperationOf(r), r.Path, JsonNode.Parse(r.Body!)!.ToJsonString())).ToList());
         Assert.Equal((Ent1, canonicalName ?? "Alice"), (e.Id, e.Name));
+    }
+
+    // The coverage manifest maps POST /v1/reasoning/steps to Reasoning.RecordStepAsync.
+    [Fact]
+    public async Task AddStepAsyncSendsTheStepUnderItsTrace()
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var step = await client.Reasoning.AddStepAsync(Trace, thought: "Look up hotels", action: "search_hotels", observation: "Found 3 hotels");
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal("POST /v1/reasoning/steps", spec.OperationOf(request));
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        Assert.Equal(
+            $"{{\"traceId\":\"{Trace}\",\"reasoning\":\"Look up hotels\",\"actionTaken\":\"search_hotels\",\"result\":\"Found 3 hotels\"}}",
+            JsonNode.Parse(request.Body!)!.ToJsonString());
+        Assert.Equal(
+            (Step, Trace, 1, "Look up hotels", "search_hotels", "Found 3 hotels"),
+            (step.Id, step.TraceId, step.StepNumber, step.Thought, step.Action, step.Observation));
+        Assert.Empty(step.ToolCalls);
+    }
+
+    [Theory]
+    [InlineData(null, "search_hotels", "thought")]
+    [InlineData("", "search_hotels", "thought")]
+    [InlineData("Look up hotels", null, "action")]
+    [InlineData("Look up hotels", "", "action")]
+    public async Task AddStepAsyncRefusesAStepWithNoThoughtOrActionBeforeAnyRequest(string? thought, string? action, string missing)
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => client.Reasoning.AddStepAsync(Trace, thought, action));
+
+        Assert.Contains(missing, error.Message);
+        Assert.Empty(stub.Requests);
     }
 
     [Fact]

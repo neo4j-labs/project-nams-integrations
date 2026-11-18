@@ -833,3 +833,62 @@ func TestMergeDuplicateEntitiesSendsOneOperationAfterTheOther(t *testing.T) {
 		})
 	}
 }
+
+// The coverage manifest maps POST /v1/reasoning/steps to Reasoning.RecordStep.
+func TestAddStepSendsTheStepUnderItsTrace(t *testing.T) {
+	c := loadContract(t)
+	stub := startContractStub(t, c)
+	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+	require.NoError(t, err)
+
+	step, err := client.Reasoning.AddStep(context.Background(), cTrace,
+		WithThought("Look up hotels"), WithAction("search_hotels"), WithObservation("Found 3 hotels"))
+
+	require.NoError(t, err)
+	requests := stub.captured()
+	require.Len(t, requests, 1)
+	assert.Equal(t, "POST /v1/reasoning/steps", c.operationOf(requests[0]))
+	require.Empty(t, c.validateRequest(requests[0]))
+	assert.Equal(t, map[string]any{
+		"traceId":     cTrace,
+		"reasoning":   "Look up hotels",
+		"actionTaken": "search_hotels",
+		"result":      "Found 3 hotels",
+	}, requests[0].Body)
+	assert.Equal(t, &ReasoningStep{
+		ID:          cStep,
+		TraceID:     cTrace,
+		SessionID:   cConv,
+		StepNumber:  1,
+		Thought:     "Look up hotels",
+		Action:      "search_hotels",
+		Observation: "Found 3 hotels",
+	}, step)
+}
+
+func TestAddStepRefusesAStepWithNoThoughtOrActionBeforeAnyRequest(t *testing.T) {
+	tests := map[string]struct {
+		opts    []AddStepOption
+		missing string
+	}{
+		"no thought":    {opts: []AddStepOption{WithAction("search_hotels")}, missing: "thought"},
+		"empty thought": {opts: []AddStepOption{WithThought(""), WithAction("search_hotels")}, missing: "thought"},
+		"no action":     {opts: []AddStepOption{WithThought("Look up hotels")}, missing: "action"},
+		"empty action":  {opts: []AddStepOption{WithThought("Look up hotels"), WithAction("")}, missing: "action"},
+	}
+	c := loadContract(t)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			_, err = client.Reasoning.AddStep(context.Background(), cTrace, tt.opts...)
+
+			var invalid *ValidationError
+			require.ErrorAs(t, err, &invalid)
+			assert.Contains(t, err.Error(), tt.missing)
+			assert.Empty(t, stub.captured())
+		})
+	}
+}

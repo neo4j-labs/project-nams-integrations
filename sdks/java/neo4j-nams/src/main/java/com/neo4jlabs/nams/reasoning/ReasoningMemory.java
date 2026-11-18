@@ -25,12 +25,13 @@ public interface ReasoningMemory {
     CompletableFuture<ReasoningTrace> startTrace(UUID sessionId, String task);
 
     /**
-     * Adds a step to a TCK reasoning trace. On REST the future fails with
-     * {@link NotSupportedException}.
+     * Adds the next step to a TCK reasoning trace. On REST the service requires the thought and the action, so a
+     * step without either, or with either empty, is refused before any request; the bridge sends the step as it is.
      *
      * @param traceId the trace
-     * @param step the optional thought, action, and observation
+     * @param step the thought and the action, which REST requires, and the optional observation
      * @return a future containing the added step
+     * @throws IllegalArgumentException on REST, when the thought or the action is null or empty
      */
     CompletableFuture<ReasoningStep> addStep(UUID traceId, NewReasoningStep step);
 

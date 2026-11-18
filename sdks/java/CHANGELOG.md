@@ -71,6 +71,14 @@ follows [Semantic Versioning](https://semver.org).
   constructors without them remain. A record pattern over either type needs
   the new components. REST Tool Calls read from `explainStep`,
   `getTraceByConversation` and `getTraceWithSteps` carry their `error`.
+- **`reasoning().addStep` works on REST.** It sends `POST /reasoning/steps`
+  with the trace as `traceId` and the thought, action and observation as
+  `reasoning`, `actionTaken` and `result`, and reads the step the service
+  returns, numbered in its trace; it failed with `NotSupportedException`
+  before. The service requires a thought and an action, so on REST a step
+  without either, or with either empty, throws `IllegalArgumentException`
+  before any request. The bridge still posts `add_step` as it is. ADR 0041
+  records this.
 - **`reasoning().startTrace` works on REST.** It sends
   `POST /reasoning/traces` with the session as `conversationId` and the task,
   and reads the trace the service returns; it failed with

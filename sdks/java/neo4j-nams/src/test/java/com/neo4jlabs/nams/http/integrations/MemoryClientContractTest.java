@@ -41,6 +41,7 @@ import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
@@ -463,6 +464,19 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces")));
 
         assertThat(await(client.reasoning().startTrace(sessionId, "plan a trip"))
+                        .id())
+                .isNotNull();
+    }
+
+    @Test
+    void addStep() {
+        var traceId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/steps"))
+                .withRequestBody(equalToJson("{\"traceId\":\"" + traceId
+                        + "\",\"reasoning\":\"why\",\"actionTaken\":\"what\",\"result\":\"done\"}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));
+
+        assertThat(await(client.reasoning().addStep(traceId, new NewReasoningStep("why", "what", "done")))
                         .id())
                 .isNotNull();
     }

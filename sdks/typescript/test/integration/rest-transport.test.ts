@@ -666,6 +666,39 @@ describe("RestTransport — reasoning traces", () => {
     });
   });
 
+  it("addStep reads a null result as no observation", async () => {
+    server.use(
+      http.post(`${ENDPOINT}/reasoning/steps`, () =>
+        HttpResponse.json(
+          {
+            id: "step-1",
+            conversationId: "conv-1",
+            traceId: "trace-1",
+            stepNumber: 1,
+            reasoning: "Look up hotels",
+            actionTaken: "search_hotels",
+            result: null,
+          },
+          { status: 201 },
+        ),
+      ),
+    );
+
+    const client = newClient();
+    const step = await client.reasoning.addStep("trace-1", { thought: "Look up hotels", action: "search_hotels" });
+    await client.close();
+
+    expect(step).toEqual({
+      id: "step-1",
+      traceId: "trace-1",
+      sessionId: "conv-1",
+      stepNumber: 1,
+      thought: "Look up hotels",
+      action: "search_hotels",
+      toolCalls: [],
+    });
+  });
+
   it("getTraceWithSteps reads a trace that NAMS does not find as null", async () => {
     server.use(
       http.get(`${ENDPOINT}/reasoning/traces/trace-1`, () =>

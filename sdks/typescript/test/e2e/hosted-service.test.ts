@@ -761,6 +761,27 @@ describeOrSkip("hosted service e2e", () => {
       expect(trace.completedAt).toBeUndefined();
     });
 
+    it("addStep adds numbered steps to the trace", async () => {
+      const conv = await newConv();
+      const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      const first = await client.reasoning.addStep(trace.id, {
+        thought: "Look up hotels",
+        action: "search_hotels",
+        observation: "Found 3 hotels",
+      });
+      const second = await client.reasoning.addStep(trace.id, { thought: "Pick the cheapest", action: "compare_prices" });
+      expect(first.id).toBeTruthy();
+      expect(first).toMatchObject({
+        traceId: trace.id,
+        stepNumber: 1,
+        thought: "Look up hotels",
+        action: "search_hotels",
+        observation: "Found 3 hotels",
+        toolCalls: [],
+      });
+      expect(second).toMatchObject({ traceId: trace.id, stepNumber: 2, thought: "Pick the cheapest", action: "compare_prices" });
+    });
+
     it("getTraceWithSteps reads a started trace", async () => {
       const conv = await newConv();
       const started = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");

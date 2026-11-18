@@ -202,6 +202,16 @@ cases <- list(
     maps = function(t) {
       expect_equal(t[c("id", "tool_name", "status")], list(id = TOOL, tool_name = "search_hotels", status = "success"))
     }),
+  "reasoning$get_tool_stats" = contract_case(
+    function(c) c$reasoning$get_tool_stats("search_hotels"),
+    query = list(toolName = "search_hotels"),
+    maps = function(stats) {
+      expect_length(stats, 1)
+      expect_equal(stats[[1]], list(
+        name = "search_hotels", total_calls = 3L, successful_calls = 2L, failed_calls = 1L,
+        success_rate = 0.6667, avg_duration_ms = 120.5, last_used_at = T1
+      ))
+    }),
   "reasoning$list_steps" = contract_case(
     function(c) c$reasoning$list_steps(CONV),
     maps = function(steps) {

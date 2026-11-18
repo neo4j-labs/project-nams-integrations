@@ -681,6 +681,34 @@ class TestReasoningSteps:
         assert call.id in {t.id for t in explanation.tool_calls}
 
 
+class TestToolStats:
+    async def test_get_tool_stats_counts_the_calls_of_one_tool(
+        self, client: MemoryClient, conv
+    ):
+        tool = f"e2e_tool_{uuid.uuid4().hex[:8]}"
+        step = await client.reasoning.record_step(
+            conversation_id=conv.id, reasoning="r", action_taken=tool
+        )
+        await client.reasoning.record_tool_call(
+            step.id, tool, {"q": 1}, duration_ms=100
+        )
+        await client.reasoning.record_tool_call(
+            step.id, tool, {"q": 2}, status="failure", duration_ms=300
+        )
+
+        async def counted():
+            stats = await client.reasoning.get_tool_stats(tool)
+            return stats if stats and stats[0].total_calls == 2 else None
+
+        stats = await _wait_until(counted)
+        assert stats is not None and len(stats) == 1
+        s = stats[0]
+        counts = (s.name, s.total_calls, s.successful_calls, s.failed_calls)
+        assert counts == (tool, 2, 1, 1)
+        assert (s.success_rate, s.avg_duration_ms) == (0.5, 200)
+        assert s.last_used_at
+
+
 class TestReasoningExplain:
     async def test_explain_step_returns_tool_calls_and_entities(self, client: MemoryClient, conv):
         step = await client.reasoning.record_step(

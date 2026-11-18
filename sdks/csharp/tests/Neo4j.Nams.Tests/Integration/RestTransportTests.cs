@@ -77,6 +77,20 @@ public class RestTransportTests
     }
 
     [Fact]
+    public async Task GetToolStats_WithoutAToolName_SendsNoFilter()
+    {
+        var (handler, client) = NewClient(new StubResponse(
+            HttpStatusCode.OK,
+            "{\"tools\":[{\"name\":\"lookup\",\"totalCalls\":1,\"successfulCalls\":1,\"failedCalls\":0,\"successRate\":1,\"avgDurationMs\":null}]}"));
+
+        var stats = await client.Reasoning.GetToolStatsAsync();
+
+        Assert.Equal("", handler.LastRequest!.RequestUri!.Query);
+        var s = Assert.Single(stats);
+        Assert.Equal(("lookup", 1, (double?)null, (string?)null), (s.Name, s.TotalCalls, s.AvgDurationMs, s.LastUsedAt));
+    }
+
+    [Fact]
     public async Task SetEntityFeedback_PutsCamelCaseBody()
     {
         var (handler, client) = NewClient(new StubResponse(

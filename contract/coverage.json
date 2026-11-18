@@ -322,12 +322,12 @@
     "java": "reasoning().listSteps"
   },
   "GET /v1/reasoning/tools/stats": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.getToolStats",
+    "python": "reasoning.get_tool_stats",
+    "go": "Reasoning.GetToolStats",
+    "csharp": "Reasoning.GetToolStatsAsync",
+    "r": "reasoning$get_tool_stats",
+    "java": "reasoning().getToolStats"
   },
   "GET /v1/reasoning/trace/{conversationId}": {
     "typescript": "reasoning.getTraceByConversation",

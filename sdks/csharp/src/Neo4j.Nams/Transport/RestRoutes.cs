@@ -268,6 +268,17 @@ internal static class RestRoutes
         ["error"] = "error",
     };
 
+    private static readonly FieldMap ToolStats = new()
+    {
+        ["name"] = "name",
+        ["total_calls"] = "totalCalls",
+        ["successful_calls"] = "successfulCalls",
+        ["failed_calls"] = "failedCalls",
+        ["success_rate"] = "successRate",
+        ["avg_duration_ms"] = "avgDurationMs",
+        ["last_used_at"] = "lastUsedAt",
+    };
+
     /// <summary>A trace as the bridge names its fields: NAMS's conversation is the bridge's session.</summary>
     private static readonly FieldMap Trace = new()
     {
@@ -452,7 +463,9 @@ internal static class RestRoutes
         ["complete_trace"] = Unsupported,
         ["get_trace_with_steps"] = Unsupported,
         ["list_traces"] = Unsupported,
-        ["get_tool_stats"] = Unsupported,
+        ["get_tool_stats"] = new("GET", "/reasoning/tools/stats",
+            Query: new() { ["tool_name"] = "toolName" },
+            Result: ListOf("tools", ToolStats)),
         ["get_similar_traces"] = Unsupported,
 
         // ---- Hosted-native ------------------------------------------------

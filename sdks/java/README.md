@@ -199,7 +199,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | not supported |
 | `reasoning()` | `getTraceWithSteps(traceId)` | `get_trace_with_steps` | not supported |
 | `reasoning()` | `listTraces([request])` | `list_traces` | not supported |
-| `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | not supported |
+| `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | `GET /reasoning/tools/stats`, with `?toolName=` when given |
 | `reasoning()` | `getSimilarTraces(task[, limit, successOnly])` | `get_similar_traces` | not supported |
 | `reasoning()` | `recordStep(conversationId, step)` | `record_step` | `POST /reasoning/steps` |
 | `reasoning()` | `listSteps(conversationId)` | `list_steps` | `GET /reasoning/steps?conversation_id=` |

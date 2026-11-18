@@ -295,6 +295,16 @@ public class ContractTests
             },
             Sent: body => Assert.Equal(("{\"city\":\"Zermatt\"}", "{\"count\":3}"),
                 (body!["input"]!.GetValue<string>(), body["output"]!.GetValue<string>()))),
+        ["Reasoning.GetToolStatsAsync"] = new(
+            async c => await c.Reasoning.GetToolStatsAsync("search_hotels"),
+            r =>
+            {
+                var s = Assert.Single((List<ToolStats>)r!);
+                Assert.Equal(("search_hotels", 3, 2, 1), (s.Name, s.TotalCalls, s.SuccessfulCalls, s.FailedCalls));
+                Assert.Equal((0.6667, (double?)120.5), (s.SuccessRate, s.AvgDurationMs));
+                Assert.Equal(T1, Property(s, "LastUsedAt"));
+            },
+            Query: new() { ["toolName"] = "search_hotels" }),
         ["Reasoning.ListStepsAsync"] = new(
             async c => await c.Reasoning.ListStepsAsync(Conv),
             r =>

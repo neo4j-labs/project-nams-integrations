@@ -69,6 +69,28 @@ test_that("clear_all_data on REST raises when NAMS refuses", {
   expect_error(client$clear_all_data(), class = "nams_forbidden_error")
 })
 
+test_that("get_tool_stats without a tool name sends no filter", {
+  client <- MemoryClient$new(endpoint = "https://memory.test/v1", api_key = "k")
+  sent <- NULL
+  httr2::local_mocked_responses(function(req) {
+    sent <<- req$url
+    httr2::response(
+      headers = list(`Content-Type` = "application/json"),
+      body = charToRaw(paste0(
+        '{"tools":[{"name":"lookup","totalCalls":1,"successfulCalls":1,',
+        '"failedCalls":0,"successRate":1,"avgDurationMs":null}]}'
+      ))
+    )
+  })
+
+  stats <- client$reasoning$get_tool_stats()
+
+  expect_equal(sent, "https://memory.test/v1/reasoning/tools/stats")
+  expect_equal(stats[[1]]$name, "lookup")
+  expect_null(stats[[1]]$avg_duration_ms)
+  expect_null(stats[[1]]$last_used_at)
+})
+
 test_that("RestTransport returns the newest-first listing in insertion order", {
   rt <- RestTransport$new("https://memory.test/v1", api_key = "k")
   httr2::local_mocked_responses(function(req) {

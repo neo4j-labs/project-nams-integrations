@@ -111,6 +111,11 @@ public class ToolStats
     [JsonPropertyName("avg_duration_ms")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? AvgDurationMs { get; set; }
+
+    /// <summary>When the tool was last called; null on the bridge transport, whose protocol has no such field.</summary>
+    [JsonPropertyName("last_used_at")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LastUsedAt { get; set; }
 }
 
 /// <summary>Hosted-service flat reasoning step (per conversation).</summary>

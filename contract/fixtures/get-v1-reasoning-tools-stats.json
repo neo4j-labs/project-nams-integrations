@@ -1,0 +1,17 @@
+{
+  "operation": "GET /v1/reasoning/tools/stats",
+  "status": 200,
+  "body": {
+    "tools": [
+      {
+        "name": "search_hotels",
+        "totalCalls": 3,
+        "successfulCalls": 2,
+        "failedCalls": 1,
+        "successRate": 0.6667,
+        "avgDurationMs": 120.5,
+        "lastUsedAt": "2026-08-26T09:15:30Z"
+      }
+    ]
+  }
+}

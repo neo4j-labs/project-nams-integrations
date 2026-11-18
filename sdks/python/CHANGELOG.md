@@ -49,6 +49,12 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `long_term.add_relationship` sends `POST /v1/relationships`.** It
+  raised `NotSupportedError` on REST. `Relationship` has `predicate`,
+  `confidence` and `created`, as NAMS returns them: `predicate` is the type as
+  written when NAMS stored the relationship under its fallback type, and
+  `created` is `False` when NAMS re-asserted one that already existed. The
+  bridge transport leaves the three `None`.
 - **REST: reads that NAMS cuts off say so.** `Conversation.truncated` (from
   `get_conversation`) and `EntityGraph.truncated` are true when NAMS returned
   as many items as the limit, so there may be more; they are None on the

@@ -680,6 +680,30 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task GetToolStats_CountsTheCallsOfOneTool()
+    {
+        var conv = await NewConvAsync();
+        var tool = $"e2e_tool_{RandomHex(8)}";
+        var step = await Client.Reasoning.RecordStepAsync(conv.Id, reasoning: "r", actionTaken: tool);
+        await Client.Reasoning.RecordToolCallAsync(step.Id, tool, new Dictionary<string, object?> { ["q"] = 1 }, durationMs: 100);
+        await Client.Reasoning.RecordToolCallAsync(step.Id, tool, new Dictionary<string, object?> { ["q"] = 2 },
+            status: ToolCallStatus.Failure, durationMs: 300);
+
+        List<ToolStats> stats = new();
+        var counted = await WaitUntilAsync(async () =>
+        {
+            stats = await Client.Reasoning.GetToolStatsAsync(tool);
+            return stats.Count == 1 && stats[0].TotalCalls == 2;
+        }, TimeSpan.FromSeconds(10));
+
+        Assert.True(counted, $"stats for {tool}: {stats.Count} tools");
+        var s = stats[0];
+        Assert.Equal((tool, 2, 1, 1), (s.Name, s.TotalCalls, s.SuccessfulCalls, s.FailedCalls));
+        Assert.Equal((0.5, (double?)200), (s.SuccessRate, s.AvgDurationMs));
+        Assert.False(string.IsNullOrEmpty(s.LastUsedAt));
+    }
+
+    [SkippableFact]
     public async Task GetTrace_EmptyConversation()
     {
         var conv = await NewConvAsync();

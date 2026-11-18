@@ -43,12 +43,19 @@ cases <- list(
       expect_true(conv$truncated)
     },
     query = list(limit = "2")),
-  "short_term$search_messages" = contract_case(
+  "short_term$search_messages (POST /v1/conversations/{id}/search)" = contract_case(
     function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L, threshold = 0.5),
     maps = function(messages) {
       expect_equal(messages[[1]]$id, MSG1)
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
     }),
+  "short_term$search_messages (POST /v1/messages/search)" = contract_case(
+    function(c) c$short_term$search_messages("hotels", limit = 5L, threshold = 0.5),
+    maps = function(messages) {
+      expect_equal(messages[[1]][c("id", "conversation_id")], list(id = MSG1, conversation_id = CONV))
+      expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
+    },
+    sent = function(body) expect_equal(body, list(query = "hotels", limit = 5L))),
   "short_term$create_conversation" = contract_case(
     function(c) c$short_term$create_conversation("alice", metadata = SENT_METADATA),
     maps = function(conv) {

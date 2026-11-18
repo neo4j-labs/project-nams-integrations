@@ -143,6 +143,10 @@ public class RestTransport : ITransport, IDisposable
             {
                 await Task.Delay(wait, ct);
             }
+            catch (NotFoundException) when (route.NotFoundIsNull)
+            {
+                return (true, null);
+            }
         }
     }
 

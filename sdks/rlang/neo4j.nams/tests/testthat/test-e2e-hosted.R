@@ -357,6 +357,20 @@ test_that("e2e: addEntity reports a merge", {
   expect_equal(again[c("id", "name")], first[c("id", "name")])
 })
 
+test_that("e2e: get_entity_by_name returns the entity, or NULL for no match", {
+  client <- new_e2e_client()
+  e <- new_entity(client, name = paste0("TCK ByName ", random_hex(6)))
+  on.exit(cleanup(e))
+
+  by_name <- client$long_term$get_entity_by_name(e$name)
+  by_other_case <- client$long_term$get_entity_by_name(toupper(e$name))
+  none <- client$long_term$get_entity_by_name(paste0("TCK Nobody ", random_hex(8)))
+
+  expect_equal(by_name[c("id", "name")], e[c("id", "name")])
+  expect_equal(by_other_case$id, e$id)
+  expect_null(none)
+})
+
 test_that("e2e: listEntities returns list", {
   client <- new_e2e_client()
   ents <- client$long_term$list_entities(limit = 5L)

@@ -250,6 +250,16 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []string{cEnt1, "Alice", "PERSON"}, []string{e.ID, e.Name, e.Type})
 		},
 	},
+	"LongTerm.GetEntityByName": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.GetEntityByName(ctx, "Alice")
+		},
+		query: map[string]string{"name": "Alice"},
+		maps: func(t testing.TB, r any) {
+			e := as[*BaseEntity](t, r)
+			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "extraction"}, []string{e.ID, e.Name, e.Type, e.SourceStage})
+		},
+	},
 	"LongTerm.ListEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.LongTerm.ListEntities(ctx, "PERSON", 1)

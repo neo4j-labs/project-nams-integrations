@@ -101,6 +101,11 @@
   when that entity is gone, the name and type sent under its id. It returned
   an entity with only an id before. The entity has no `resolution` after any
   other answer, or on the bridge transport.
+* `long_term$get_entity_by_name()` works on the REST transport. It sends
+  `GET /v1/entities/by-name` and returns the best of NAMS's matches, or `NULL`
+  when none matches; it stopped with an error on REST before. NAMS matches as
+  its resolver does: case, punctuation and corporate suffixes are ignored,
+  aliases count, and one name can match entities of several types.
 * `auth$rotate_api_key(key_id)` mints a key with the label and scopes of the
   key `key_id`, revokes that key, and returns the new key with its plaintext.
 

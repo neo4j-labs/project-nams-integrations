@@ -199,6 +199,14 @@ public class ContractTests
                 var e = ((List<Entity>)r!)[0];
                 Assert.Equal((Ent1, "Alice", "PERSON", 0.9), (e.Id, e.Name, e.Type, e.Confidence));
             }),
+        ["LongTerm.GetEntityByNameAsync"] = new(
+            async c => await c.LongTerm.GetEntityByNameAsync("Alice"),
+            r =>
+            {
+                var e = (Entity)r!;
+                Assert.Equal((Ent1, "Alice", "PERSON", "extraction"), (e.Id, e.Name, e.Type, e.SourceStage));
+            },
+            Query: new() { ["name"] = "Alice" }),
         ["LongTerm.ListEntitiesAsync"] = new(
             async c => await c.LongTerm.ListEntitiesAsync("PERSON", 1),
             r =>

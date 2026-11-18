@@ -278,6 +278,12 @@ class _LongTerm:
         return [P.parse_preference(x) for x in d or []]
 
     async def get_entity_by_name(self, name: str) -> Entity | None:
+        """The entity that best matches ``name``, or None when none does.
+
+        On REST the match follows NAMS's resolver: case, punctuation and
+        corporate suffixes are ignored, aliases count, and one name can match
+        entities of several types.
+        """
         d = await self._t.request("get_entity_by_name", {"name": name})
         return P.parse_entity(d) if d else None
 

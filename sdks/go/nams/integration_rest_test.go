@@ -107,6 +107,30 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 				assert.Equal(t, []string{"m1", "m3", "m4"}, ids)
 			},
 		},
+		"GetEntityByName returns the best of the matches": {
+			reply: reply{status: 200, body: `{"entities":[{"id":"e1","name":"Acme Corp","type":"organization","matchKind":"name"},{"id":"e2","name":"ACME","type":"organization","matchKind":"alias"}]}`},
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.LongTerm.GetEntityByName(ctx, "Acme Corporation")
+			},
+			method: http.MethodGet,
+			path:   "/v1/entities/by-name",
+			query:  "name=Acme+Corporation",
+			check: func(t *testing.T, result any) {
+				assert.Equal(t, "e1", as[*nams.BaseEntity](t, result).ID)
+			},
+		},
+		"GetEntityByName returns nil when nothing matches": {
+			reply: reply{status: 200, body: `{"entities":[]}`},
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.LongTerm.GetEntityByName(ctx, "Nobody")
+			},
+			method: http.MethodGet,
+			path:   "/v1/entities/by-name",
+			query:  "name=Nobody",
+			check: func(t *testing.T, result any) {
+				assert.Nil(t, as[*nams.BaseEntity](t, result))
+			},
+		},
 		"SetEntityFeedback": {
 			reply: reply{status: 200, body: `{"id":"e1","updated":true}`},
 			call: func(ctx context.Context, c *nams.Client) (any, error) {

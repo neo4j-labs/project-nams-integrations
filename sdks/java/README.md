@@ -193,7 +193,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `longTerm()` | `getEntityHistory(entityId)` | `get_entity_history` | `GET /entities/{id}/history` |
 | `longTerm()` | `mergeEntities(sourceId, targetId)` | `merge_entities` | `POST /entities/{sourceId}/merge` |
 | `longTerm()` | `getEntityGraph([limit])` | `get_entity_graph` | `GET /entities/graph`, with `?limit=` when given |
-| `reasoning()` | `startTrace(sessionId, task)` | `start_trace` | not supported |
+| `reasoning()` | `startTrace(sessionId, task)` | `start_trace` | `POST /reasoning/traces`, with the session as `conversationId` |
 | `reasoning()` | `addStep(traceId, step)` | `add_step` | not supported |
 | `reasoning()` | `recordToolCall(stepId, call)` | `record_tool_call` | `POST /reasoning/tool-calls` |
 | `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | not supported |
@@ -212,7 +212,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `auth()` | `revokeApiKey(keyId)` | not supported | `DELETE /auth/api-keys/{id}` |
 | `auth()` | `rotateApiKey(keyId)` | not supported | `POST /auth/api-keys/{id}/rotate` |
 | `auth()` | `revealApiKey(keyId)` | not supported | `GET /auth/api-keys/{id}/reveal` |
-| `auth()` | `refreshAccessToken(refreshToken)` | `refresh_access_token` | `POST /auth/refresh` |
+| `auth()` | `refreshAccessToken(refreshToken)` | not supported | `POST /auth/refresh` |
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
 

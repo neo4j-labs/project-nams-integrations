@@ -278,6 +278,17 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.NotNull(results);
     }
 
+    [SkippableFact]
+    public async Task SearchMessages_WithoutASessionSearchesEveryConversation()
+    {
+        var conv = await NewConvAsync();
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User,
+            "Marie Curie won the Nobel Prize in Physics in 1903.");
+        var results = await Client.ShortTerm.SearchMessagesAsync("Nobel", limit: 5);
+        Assert.True(results.Count <= 5);
+        Assert.All(results, m => Assert.False(string.IsNullOrEmpty(m.ConversationId)));
+    }
+
     [SkippableTheory]
     [InlineData(MessageRole.User, "user")]
     [InlineData(MessageRole.Assistant, "assistant")]
@@ -677,6 +688,18 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.Equal(("search_hotels", ToolCallStatus.Success), (call.ToolName, call.Status));
         var explanation = await Client.Reasoning.ExplainStepAsync(step.Id);
         Assert.Contains(call.Id, explanation.ToolCalls.Select(t => t.Id));
+    }
+
+    [SkippableFact]
+    public async Task StartTrace_StartsATraceUnderTheConversation()
+    {
+        var conv = await NewConvAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+        Assert.NotEmpty(trace.Id);
+        Assert.Equal((conv.Id, "TCK e2e: find a hotel in Zermatt"), (trace.SessionId, trace.Task));
+        Assert.NotEmpty(trace.StartedAt);
+        Assert.Empty(trace.Steps);
+        Assert.Equal((null, null, null), (trace.Outcome, trace.Success, trace.CompletedAt));
     }
 
     [SkippableFact]

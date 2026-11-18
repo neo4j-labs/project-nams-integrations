@@ -6,9 +6,10 @@ namespace Neo4j.Nams.Tests.Unit;
 [Trait("Category", "Unit")]
 public class AuthTests
 {
-    public static TheoryData<string> KeyMethods => new()
+    public static TheoryData<string> RestOnlyMethods => new()
     {
         "ListApiKeysAsync", "CreateApiKeyAsync", "RevokeApiKeyAsync", "RotateApiKeyAsync", "RevealApiKeyAsync",
+        "RefreshAccessTokenAsync",
     };
 
     private static Task Call(MemoryClient client, string method) => method switch
@@ -18,13 +19,14 @@ public class AuthTests
         "RevokeApiKeyAsync" => client.Auth.RevokeApiKeyAsync("k1"),
         "RotateApiKeyAsync" => client.Auth.RotateApiKeyAsync("k1"),
         "RevealApiKeyAsync" => client.Auth.RevealApiKeyAsync("k1"),
+        "RefreshAccessTokenAsync" => client.Auth.RefreshAccessTokenAsync("r1"),
         _ => throw new ArgumentOutOfRangeException(nameof(method)),
     };
 
     // Nothing listens on the endpoint, so a request would fail with a ConnectionException instead.
     [Theory]
-    [MemberData(nameof(KeyMethods))]
-    public async Task KeyMethod_IsNotSupportedOnTheBridge_BeforeAnyRequest(string method)
+    [MemberData(nameof(RestOnlyMethods))]
+    public async Task RestOnlyMethod_IsNotSupportedOnTheBridge_BeforeAnyRequest(string method)
     {
         using var client = new MemoryClient(new MemoryClientOptions
         {

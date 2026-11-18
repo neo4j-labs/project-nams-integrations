@@ -692,11 +692,11 @@
     "excluded": "OpenTelemetry receiver: agents send to it with an OpenTelemetry exporter."
   },
   "POST /v1/messages/search": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
+    "typescript": "shortTerm.searchMessages",
+    "python": "short_term.search_messages",
+    "go": "ShortTerm.SearchMessages",
+    "csharp": "ShortTerm.SearchMessagesAsync",
+    "r": "short_term$search_messages",
     "java": "shortTerm().searchMessages"
   },
   "POST /v1/ontologies": {
@@ -804,12 +804,12 @@
     "java": "reasoning().recordToolCall"
   },
   "POST /v1/reasoning/traces": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.startTrace",
+    "python": "reasoning.start_trace",
+    "go": "Reasoning.StartTrace",
+    "csharp": "Reasoning.StartTraceAsync",
+    "r": "reasoning$start_trace",
+    "java": "reasoning().startTrace"
   },
   "POST /v1/reasoning/traces/similar": {
     "typescript": "pending",

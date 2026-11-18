@@ -4,9 +4,11 @@ status: accepted
 
 # Group the operations into the namespaces of the other SDKs
 
-> Amended by [ADR 0034](0034-manage-api-keys-on-rest-only.md): the API-key operations fail with `NotSupportedException` on the bridge, as `deleteUserMemory` does, `createApiKey` sends a category, and `rotateApiKey` is added.
+> Amended by [ADR 0034](0034-manage-api-keys-on-rest-only.md): the API-key operations and `refreshAccessToken` fail with `NotSupportedException` on the bridge, as `deleteUserMemory` does, `createApiKey` sends a category, and `rotateApiKey` is added.
 
 > Amended by [ADR 0035](0035-clear-the-whole-workspace-over-rest.md): on REST, `clearAllData` sends `DELETE /memory/all` until the service answers `deleted`.
+
+> Amended by [ADR 0037](0037-start-a-reasoning-trace-over-rest.md): on REST, `startTrace` sends `POST /reasoning/traces`.
 
 The TypeScript, Go, C#, Python, and R clients share one set of methods in five namespaces: short-term, long-term, and reasoning memory, the Cypher query console, and API-key management, with `connect`, `close`, and `clearAllData` on the client. The Java client now has the same methods in the same namespaces, so a method, its Bridge Method, and its REST route can be compared across the six SDKs by name. This amends [ADR 0002](0002-domain-oriented-java-memory-client.md), [ADR 0017](0017-expose-bounded-history-in-service-order.md), [ADR 0022](0022-organize-packages-around-memory-operations.md), and [ADR 0028](0028-speak-the-tck-bridge-protocol-as-a-second-transport.md).
 

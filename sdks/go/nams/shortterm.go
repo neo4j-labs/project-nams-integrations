@@ -79,7 +79,8 @@ func WithLimit(n int) GetConversationOption {
 	return func(p *getConversationParams) { p.limit = &n }
 }
 
-// SearchMessages searches messages by semantic similarity.
+// SearchMessages searches messages by semantic similarity: those of one
+// session with WithSessionID, and those of every conversation without it.
 func (s *ShortTermMemory) SearchMessages(ctx context.Context, query string, opts ...SearchMessagesOption) ([]Message, error) {
 	p := searchMessagesParams{limit: 10}
 	for _, o := range opts {

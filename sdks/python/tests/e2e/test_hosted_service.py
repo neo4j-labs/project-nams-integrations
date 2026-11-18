@@ -358,6 +358,16 @@ class TestMessageBasics:
         )
         assert isinstance(results, list)
 
+    async def test_search_messages_without_a_session_searches_every_conversation(
+        self, client: MemoryClient, conv
+    ):
+        await client.short_term.add_message(
+            conv.id, "user", "Marie Curie won the Nobel Prize in Physics in 1903."
+        )
+        results = await client.short_term.search_messages("Nobel", limit=5)
+        assert len(results) <= 5
+        assert all(m.conversation_id for m in results)
+
 
 class TestMessageRoles:
     @pytest.mark.parametrize("role", ["user", "assistant", "system"])
@@ -694,6 +704,19 @@ class TestReasoningExplain:
 
 
 class TestReasoningTrace:
+    async def test_start_trace(self, client: MemoryClient, conv):
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        assert trace.id
+        assert trace.session_id == conv.id
+        assert trace.task == "TCK e2e: find a hotel in Zermatt"
+        assert trace.steps == []
+        assert trace.started_at
+        assert trace.outcome is None
+        assert trace.success is None
+        assert trace.completed_at is None
+
     async def test_get_trace_for_empty_conv(self, client: MemoryClient, conv):
         trace = await client.reasoning.get_trace_by_conversation(conv.id)
         assert trace.conversation_id == conv.id

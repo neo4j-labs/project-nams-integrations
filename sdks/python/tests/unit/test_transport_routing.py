@@ -53,7 +53,6 @@ class TestRouteTable:
             "add_preference",
             "add_fact",
             "get_entity_by_name",
-            "start_trace",
             "complete_trace",
             "list_traces",
         ):

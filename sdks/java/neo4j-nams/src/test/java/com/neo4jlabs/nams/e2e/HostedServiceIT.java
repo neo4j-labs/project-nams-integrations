@@ -336,6 +336,25 @@ class HostedServiceIT {
     }
 
     @Test
+    void startsATraceUnderAConversation() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+
+        var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+
+        assertThat(trace.id()).isNotNull();
+        assertThat(List.of(trace.sessionId(), trace.task()))
+                .containsExactly(conversation.id(), "TCK e2e: find a hotel in Zermatt");
+        assertThat(trace.startedAt()).isNotNull();
+        assertThat(trace.steps()).isEmpty();
+        assertThat(trace.getOutcome()).isEmpty();
+        assertThat(trace.getSuccess()).isEmpty();
+        assertThat(trace.getCompletedAt()).isEmpty();
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
     void listsAConversationsAgentStepsAndRunsCypher() {
         var client = client();
         var conversation = await(client.shortTerm().createConversation(new CreateConversation()));

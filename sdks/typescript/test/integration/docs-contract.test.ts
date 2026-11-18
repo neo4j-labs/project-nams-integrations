@@ -32,10 +32,9 @@ describe("documented ordinary REST failure contract", () => {
     expect(timeout).not.toBeInstanceOf(MemoryError);
   });
 
-  it("rejects missing conversation scope and bulk overflow before HTTP", async () => {
+  it("rejects bulk overflow before HTTP", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
-    await expect(client().shortTerm.searchMessages("sentinel")).rejects.toBeInstanceOf(TransportError);
     const error: unknown = await client().shortTerm.bulkAddMessages("conversation", Array.from({ length: 101 }, () => ({ role: "user" as const, content: "x" }))).catch((value: unknown) => value);
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(MemoryError);
@@ -51,7 +50,6 @@ describe("documented ordinary REST failure contract", () => {
       () => memory.longTerm.searchPreferences("query"),
       () => memory.longTerm.addFact("subject", "predicate", "object"),
       () => memory.longTerm.getRelatedEntities("entity"),
-      () => memory.reasoning.startTrace("conversation", "task"),
       () => memory.reasoning.addStep("trace", {}),
       () => memory.reasoning.completeTrace("trace"),
       () => memory.shortTerm.deleteMessage("message"),

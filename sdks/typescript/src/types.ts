@@ -466,8 +466,9 @@ export interface GetConversationOptions {
 }
 
 export interface SearchMessagesOptions {
+  /** The conversation to search. Without one, the search covers every conversation of the workspace. */
   sessionId?: string;
-  /** Alias for `sessionId` (NAMS is conversation-scoped). `sessionId` wins. */
+  /** Alias for `sessionId`. `sessionId` wins. */
   conversationId?: string;
   limit?: number;
   /**

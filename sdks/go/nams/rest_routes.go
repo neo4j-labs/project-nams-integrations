@@ -165,6 +165,22 @@ type restRoute struct {
 	// minTimeout is the shortest timeout of the request; a longer client
 	// timeout wins.
 	minTimeout time.Duration
+	// unscoped is the route of a call that sends none of the path params.
+	unscoped *restRoute
+}
+
+// scoped returns the route that serves params: the unscoped route when they
+// fill no path param.
+func (r *restRoute) scoped(params map[string]any) *restRoute {
+	if r.unscoped == nil {
+		return r
+	}
+	for param := range r.pathParams {
+		if v, ok := params[param]; ok && v != nil && v != "" {
+			return r
+		}
+	}
+	return r.unscoped
 }
 
 var (
@@ -265,6 +281,17 @@ var (
 		"key":          "key",
 	}
 	namedEntityFields = fieldMap{"id": "id", "name": "name", "type": "type"}
+	// traceFields reads a trace as the bridge names its fields: NAMS's
+	// conversation is the bridge's session.
+	traceFields = fieldMap{
+		"id":           "id",
+		"session_id":   "conversationId",
+		"task":         "task",
+		"outcome":      "outcome",
+		"success":      "success",
+		"started_at":   "startedAt",
+		"completed_at": "completedAt",
+	}
 )
 
 // apiKey reads a NAMS API key, whose scopes NAMS sends as one comma-separated
@@ -388,7 +415,10 @@ var restRoutes = map[string]*restRoute{
 	"search_messages": {method: http.MethodPost, path: "/conversations/{id}/search",
 		pathParams: fieldMap{"session_id": "id"},
 		body:       fieldMap{"query": "query", "limit": "limit"},
-		result:     messagesAtOrAboveThreshold},
+		result:     messagesAtOrAboveThreshold,
+		unscoped: &restRoute{method: http.MethodPost, path: "/messages/search",
+			body:   fieldMap{"query": "query", "limit": "limit"},
+			result: messagesAtOrAboveThreshold}},
 	"clear_session": {method: http.MethodDelete, path: "/conversations/{id}",
 		pathParams: fieldMap{"session_id": "id"}},
 	"delete_message": unsupportedRoute,
@@ -410,8 +440,10 @@ var restRoutes = map[string]*restRoute{
 	"merge_duplicate_entities": unsupportedRoute,
 
 	// Reasoning
-	"start_trace": unsupportedRoute,
-	"add_step":    unsupportedRoute,
+	"start_trace": {method: http.MethodPost, path: "/reasoning/traces",
+		body:   fieldMap{"session_id": "conversationId", "task": "task"},
+		result: object(traceFields)},
+	"add_step": unsupportedRoute,
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
 		body: fieldMap{
 			"step_id":     "stepId",

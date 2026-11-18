@@ -218,9 +218,9 @@ function settleOnClose(
  * Persist the assistant turn and the reasoning behind it.
  *
  * `reasoning.recordStep` is the hosted (REST) reasoning model: steps hang off
- * the conversation, and `recordToolCall` hangs off a step. The bolt-only
- * `startTrace`/`addStep`/`completeTrace` trio is not part of the hosted REST
- * surface — calling it here would throw `NotSupportedError`.
+ * the conversation, and `recordToolCall` hangs off a step. The bridge's
+ * `addStep`/`completeTrace` are not part of the hosted REST surface — calling
+ * them here would throw `NotSupportedError`.
  */
 async function recordTurn(
   deps: MemoryDeps,

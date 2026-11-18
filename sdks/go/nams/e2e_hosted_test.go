@@ -402,6 +402,22 @@ func TestE2ESearchMessagesTakesAThreshold(t *testing.T) {
 	assert.NotNil(t, results)
 }
 
+func TestE2ESearchMessagesWithoutASessionSearchesEveryConversation(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
+		"Marie Curie won the Nobel Prize in Physics in 1903.")
+	require.NoError(t, err)
+
+	results, err := c.ShortTerm.SearchMessages(context.Background(), "Nobel", nams.WithSearchLimit(5))
+
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(results), 5)
+	for _, m := range results {
+		assert.NotEmpty(t, m.ConversationID)
+	}
+}
+
 func TestE2EMessageRoleRoundTrip(t *testing.T) {
 	c := e2eClient(t)
 	for _, role := range []nams.MessageRole{nams.RoleUser, nams.RoleAssistant, nams.RoleSystem} {
@@ -905,6 +921,23 @@ func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestE2EStartTraceStartsATraceUnderTheConversation(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+
+	tr, err := c.Reasoning.StartTrace(context.Background(), conv.ID, "TCK e2e: find a hotel in Zermatt")
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, tr.ID)
+	assert.Equal(t, conv.ID, tr.SessionID)
+	assert.Equal(t, "TCK e2e: find a hotel in Zermatt", tr.Task)
+	assert.False(t, tr.StartedAt.IsZero())
+	assert.Empty(t, tr.Steps)
+	assert.Empty(t, tr.Outcome)
+	assert.Nil(t, tr.Success)
+	assert.Nil(t, tr.CompletedAt)
 }
 
 // ===========================================================================

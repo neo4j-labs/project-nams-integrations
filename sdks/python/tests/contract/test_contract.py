@@ -26,7 +26,7 @@ def _id(n: int) -> str:
     return f"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:02d}"
 
 
-CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL = (
+CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE = (
     _id(1),
     _id(2),
     _id(3),
@@ -34,6 +34,7 @@ CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL = (
     _id(12),
     _id(21),
     _id(22),
+    _id(23),
 )
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
 T1 = "2026-08-26T09:15:30Z"
@@ -160,11 +161,18 @@ CASES: dict[str, Case] = {
         query=lambda q: _equals(q, {"limit": "2"}),
         maps=_maps_get_conversation,
     ),
-    "short_term.search_messages": Case(
+    "short_term.search_messages (POST /v1/conversations/{id}/search)": Case(
         call=lambda c: c.short_term.search_messages(
             "hotels", session_id=CONV, limit=5, threshold=0.5
         ),
         maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
+    ),
+    "short_term.search_messages (POST /v1/messages/search)": Case(
+        call=lambda c: c.short_term.search_messages("hotels", limit=5, threshold=0.5),
+        sent=lambda body: _equals(body, {"query": "hotels", "limit": 5}),
+        maps=lambda messages: _has(
+            messages[0], id=MSG1, conversation_id=CONV, metadata=RETURNED_METADATA
+        ),
     ),
     "short_term.create_conversation": Case(
         call=lambda c: c.short_term.create_conversation(
@@ -285,6 +293,23 @@ CASES: dict[str, Case] = {
         maps=_maps_graph,
     ),
     # Reasoning memory
+    "reasoning.start_trace": Case(
+        call=lambda c: c.reasoning.start_trace(CONV, "Find a hotel in Zermatt"),
+        sent=lambda body: _equals(
+            body, {"conversationId": CONV, "task": "Find a hotel in Zermatt"}
+        ),
+        maps=lambda t: _has(
+            t,
+            id=TRACE,
+            session_id=CONV,
+            task="Find a hotel in Zermatt",
+            steps=[],
+            outcome=None,
+            success=None,
+            started_at=T1,
+            completed_at=None,
+        ),
+    ),
     "reasoning.record_step": Case(
         call=lambda c: c.reasoning.record_step(
             conversation_id=CONV,

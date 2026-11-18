@@ -124,6 +124,8 @@ class Route:
     followed_by: (
         Callable[[Mapping[str, Any], Any], tuple[str, dict[str, Any]] | None] | None
     ) = None
+    # A 404 answers the call with None: NAMS's not found is the method's no result.
+    not_found_is_none: bool = False
 
     def scoped(self, params: Mapping[str, Any]) -> Route:
         """The route that serves ``params``: the unscoped one when they fill
@@ -241,10 +243,12 @@ STEP: FieldMap = {
 TOOL_CALL: FieldMap = {
     "id": "id",
     "tool_name": "toolName",
+    "input": "input",
     "output": "output",
     "status": "status",
     "duration_ms": "durationMs",
     "error": "error",
+    "created_at": "createdAt",
 }
 
 TOOL_STATS: FieldMap = {
@@ -261,12 +265,34 @@ TOOL_STATS: FieldMap = {
 TRACE: FieldMap = {
     "id": "id",
     "session_id": "conversationId",
+    "user_id": "userId",
     "task": "task",
     "outcome": "outcome",
     "success": "success",
+    "error_kind": "errorKind",
+    "metrics": "metrics",
+    "metadata": "metadata",
+    "score": "score",
     "started_at": "startedAt",
     "completed_at": "completedAt",
+    "updated_at": "updatedAt",
 }
+
+# A trace's step as the bridge names its fields.
+TRACE_STEP: FieldMap = {
+    "id": "id",
+    "trace_id": "traceId",
+    "session_id": "conversationId",
+    "step_number": "stepNumber",
+    "thought": "reasoning",
+    "action": "actionTaken",
+    "observation": "result",
+    "metadata": "metadata",
+    "created_at": "createdAt",
+    "tool_calls": ("toolCalls", TOOL_CALL),
+}
+
+TRACE_WITH_STEPS: FieldMap = {**TRACE, "steps": ("steps", TRACE_STEP)}
 
 API_KEY: FieldMap = {
     "id": "id",
@@ -479,7 +505,13 @@ ROUTES: dict[str, Route] = {
         result=TOOL_CALL,
     ),
     "complete_trace": UNSUPPORTED,
-    "get_trace_with_steps": UNSUPPORTED,
+    "get_trace_with_steps": Route(
+        "GET",
+        "/reasoning/traces/{traceId}",
+        path_params={"trace_id": "traceId"},
+        result=TRACE_WITH_STEPS,
+        not_found_is_none=True,
+    ),
     "list_traces": UNSUPPORTED,
     "get_tool_stats": Route(
         "GET",

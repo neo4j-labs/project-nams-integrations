@@ -1,6 +1,8 @@
 package com.neo4jlabs.nams.reasoning;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,6 +16,10 @@ import java.util.UUID;
  * @param action the action, or null
  * @param observation the observation, or null
  * @param toolCalls an immutable list of its Tool Calls
+ * @param sessionId the Session of the step, or null on the bridge
+ * @param metadata an immutable map of the step's metadata, in the order the service sent it; empty when there is
+ *     none and on the bridge
+ * @param createdAt when the step was recorded, or null on the bridge
  */
 public record ReasoningStep(
         UUID id,
@@ -22,9 +28,25 @@ public record ReasoningStep(
         String thought,
         String action,
         String observation,
-        List<ToolCall> toolCalls) {
+        List<ToolCall> toolCalls,
+        UUID sessionId,
+        Map<String, String> metadata,
+        Instant createdAt) {
     public ReasoningStep {
         toolCalls = toolCalls == null ? List.of() : List.copyOf(toolCalls);
+        metadata = ReasoningTrace.immutableCopy(metadata);
+    }
+
+    /** A step with only the fields that the TCK bridge protocol carries. */
+    public ReasoningStep(
+            UUID id,
+            UUID traceId,
+            int stepNumber,
+            String thought,
+            String action,
+            String observation,
+            List<ToolCall> toolCalls) {
+        this(id, traceId, stepNumber, thought, action, observation, toolCalls, null, null, null);
     }
 
     public Optional<String> getThought() {
@@ -37,6 +59,14 @@ public record ReasoningStep(
 
     public Optional<String> getObservation() {
         return Optional.ofNullable(observation);
+    }
+
+    public Optional<UUID> getSessionId() {
+        return Optional.ofNullable(sessionId);
+    }
+
+    public Optional<Instant> getCreatedAt() {
+        return Optional.ofNullable(createdAt);
     }
 
     @Override

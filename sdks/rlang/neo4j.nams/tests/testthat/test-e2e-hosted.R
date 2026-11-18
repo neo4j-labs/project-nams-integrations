@@ -636,6 +636,29 @@ test_that("e2e: start_trace starts a trace under the conversation", {
   expect_null(trace$completed_at)
 })
 
+test_that("e2e: get_trace_with_steps reads a started trace", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  started <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  trace <- client$reasoning$get_trace_with_steps(started$id)
+  expect_equal(trace[c("id", "session_id", "user_id", "task")],
+               list(id = started$id, session_id = conv$id, user_id = conv$user_id,
+                    task = "TCK e2e: find a hotel in Zermatt"))
+  expect_equal(trace$steps, list())
+  expect_true(nzchar(trace$started_at))
+  expect_true(nzchar(trace$updated_at))
+  expect_null(trace$outcome)
+  expect_null(trace$completed_at)
+})
+
+test_that("e2e: get_trace_with_steps returns NULL for a trace that does not exist", {
+  client <- new_e2e_client()
+  hex <- paste(sample(c(0:9, letters[1:6]), 32, replace = TRUE), collapse = "")
+  missing <- paste(substr(hex, 1, 8), substr(hex, 9, 12), paste0("4", substr(hex, 14, 16)),
+                   paste0("8", substr(hex, 18, 20)), substr(hex, 21, 32), sep = "-")
+  expect_null(client$reasoning$get_trace_with_steps(missing))
+})
+
 test_that("e2e: getTraceByConversation empty conv", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))

@@ -176,7 +176,7 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `AddStep(ctx, traceID, opts...)` | Add step |
 | `RecordToolCall(ctx, stepID, toolName, args, opts...)` | Record tool call |
 | `CompleteTrace(ctx, traceID, opts...)` | Complete trace |
-| `GetTraceWithSteps(ctx, traceID)` | Get full trace |
+| `GetTraceWithSteps(ctx, traceID)` | The trace with its steps and their tool calls, or nil when there is none |
 | `ListTraces(ctx, opts...)` | List traces |
 | `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
 

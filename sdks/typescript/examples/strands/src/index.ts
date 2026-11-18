@@ -225,7 +225,7 @@ export async function main(options: RunOptions = {}): Promise<RunResult> {
       log(`  [step] ${step.reasoning} -> ${step.actionTaken}`);
     }
     for (const call of trace.toolCalls.slice(-6)) {
-      log(`  [tool] ${call.toolName}(${JSON.stringify(call.arguments)}) ${call.status}`);
+      log(`  [tool] ${call.toolName}(${call.input ?? JSON.stringify(call.arguments)}) ${call.status}`);
     }
 
     const context = await memory.shortTerm.getContext(conv.id);

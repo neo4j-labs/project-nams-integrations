@@ -8,7 +8,7 @@
 
 cid <- function(n) sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n)
 CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
-STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
+STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); TOOL2 <- cid(24); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71)
 T1 <- "2026-08-26T09:15:30Z"
 CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
@@ -195,7 +195,29 @@ cases <- list(
     },
     maps = function(t) {
       expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
-                           outcome = NULL, success = NULL, started_at = T1, completed_at = NULL))
+                           outcome = NULL, success = NULL, started_at = T1, completed_at = NULL,
+                           user_id = "alice", error_kind = NULL, metrics = NULL, metadata = NULL, score = NULL,
+                           updated_at = T1))
+    }),
+  "reasoning$get_trace_with_steps" = contract_case(
+    function(c) c$reasoning$get_trace_with_steps(TRACE),
+    maps = function(t) {
+      timed_out <- list(id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
+                        status = "timeout", duration_ms = 5000L, error = "upstream timed out",
+                        input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = "2026-08-26T09:15:31Z")
+      answered <- list(id = TOOL2, tool_name = "search_hotels", arguments = list(), result = NULL,
+                       status = "success", duration_ms = 120L, error = NULL,
+                       input = "{\"city\":\"Zermatt\"}", output = "{\"hotels\":[]}",
+                       created_at = "2026-08-26T09:15:37Z")
+      step <- list(id = STEP, trace_id = TRACE, step_number = 1L, thought = "Look up hotels",
+                   action = "search_hotels", observation = "No hotel has a free room",
+                   tool_calls = list(timed_out, answered), session_id = CONV,
+                   metadata = list(model = "gpt-4o"), created_at = T1)
+      expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(step),
+                           outcome = "No hotel had a free room", success = FALSE,
+                           started_at = T1, completed_at = "2026-08-26T09:16:10Z", user_id = "alice",
+                           error_kind = "no_results", metrics = list(latencyMs = 820.5, tokens = 1200),
+                           metadata = list(channel = "web"), score = NULL, updated_at = "2026-08-26T09:16:10Z"))
     }),
   "reasoning$record_step" = contract_case(
     function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels"),

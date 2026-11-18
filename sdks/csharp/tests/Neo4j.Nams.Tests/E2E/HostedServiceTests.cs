@@ -820,6 +820,31 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task ListTraces_PagesTracesWithStepsAndToolCallsButNoOutput()
+    {
+        var conv = await NewConvAsync();
+        var first = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+        var step = await Client.Reasoning.AddStepAsync(first.Id, thought: "Look up hotels", action: "search_hotels");
+        var call = await Client.Reasoning.RecordToolCallAsync(step.Id, "search_hotels",
+            new Dictionary<string, object?> { ["city"] = "Zermatt" }, new Dictionary<string, object?> { ["count"] = 3 });
+        var second = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: book the hotel");
+
+        var page = await Client.Reasoning.ListTracesAsync(conv.Id, limit: 1);
+        var next = await Client.Reasoning.ListTracesAsync(conv.Id, limit: 1, offset: 1);
+
+        Assert.Equal(((bool?)true, (bool?)false), (page.HasMore, next.HasMore));
+        var traces = page.Traces.Concat(next.Traces).ToList();
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), traces.Select(t => t.Id).Order());
+        var listed = traces.Single(t => t.Id == first.Id);
+        Assert.Equal((conv.Id, "TCK e2e: find a hotel in Zermatt"), (listed.SessionId, listed.Task));
+        var listedStep = Assert.Single(listed.Steps);
+        Assert.Equal((step.Id, "Look up hotels", "search_hotels"), (listedStep.Id, listedStep.Thought, listedStep.Action));
+        var tool = Assert.Single(listedStep.ToolCalls);
+        Assert.Equal((call.Id, "search_hotels", "{\"city\":\"Zermatt\"}", (string?)null),
+            (tool.Id, tool.ToolName, tool.Input, tool.Output));
+    }
+
+    [SkippableFact]
     public async Task GetTrace_EmptyConversation()
     {
         var conv = await NewConvAsync();

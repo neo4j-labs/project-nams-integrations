@@ -32,6 +32,18 @@ public class BridgeListTests
         Assert.Null(list.Truncated);
     }
 
+    [Fact]
+    public async Task ListTracesAsyncReadsTheBareList()
+    {
+        using var client = new MemoryClient(new ReplyTransport(
+            """[{"id":"t1","session_id":"s1","task":"Find a hotel","steps":[],"started_at":"2026-05-07T00:00:00Z"}]"""));
+
+        var page = await client.Reasoning.ListTracesAsync(limit: 5);
+
+        Assert.Equal("Find a hotel", Assert.Single(page.Traces).Task);
+        Assert.Null(page.HasMore);
+    }
+
     private sealed class ReplyTransport(string json) : ITransport
     {
         public Task<T?> RequestAsync<T>(string method, Dictionary<string, object?>? parameters = null,

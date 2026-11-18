@@ -183,6 +183,24 @@ type restRoute struct {
 	// false for none. The call returns the result of the last request, and
 	// fails with the error of the first that fails.
 	followedBy func(params, result map[string]any) (method string, next map[string]any, ok bool)
+	// notFoundIsNil answers a 404 with no result: NAMS's not found is the
+	// method's nil.
+	notFoundIsNil bool
+	// required names the params that NAMS requires and the SDK method takes
+	// as optional: a call without one, or with it empty, is refused before
+	// any request.
+	required []string
+}
+
+// missingParam returns the first required param that params leave absent or
+// empty, and false when there is none.
+func (r *restRoute) missingParam(params map[string]any) (string, bool) {
+	for _, param := range r.required {
+		if v, ok := params[param]; !ok || v == nil || v == "" {
+			return param, true
+		}
+	}
+	return "", false
 }
 
 // scoped returns the route that serves params: the unscoped route when they
@@ -290,9 +308,12 @@ var (
 	toolCallFields = fieldMap{
 		"id":          "id",
 		"tool_name":   "toolName",
+		"input":       "input",
+		"output":      "output",
 		"status":      "status",
 		"duration_ms": "durationMs",
 		"error":       "error",
+		"created_at":  "createdAt",
 	}
 	toolStatsFields = fieldMap{
 		"name":             "name",
@@ -320,12 +341,32 @@ var (
 	traceFields = fieldMap{
 		"id":           "id",
 		"session_id":   "conversationId",
+		"user_id":      "userId",
 		"task":         "task",
 		"outcome":      "outcome",
 		"success":      "success",
+		"error_kind":   "errorKind",
+		"metrics":      "metrics",
+		"metadata":     "metadata",
+		"score":        "score",
 		"started_at":   "startedAt",
 		"completed_at": "completedAt",
+		"updated_at":   "updatedAt",
 	}
+	// traceStepFields reads a trace's step as the bridge names its fields.
+	traceStepFields = fieldMap{
+		"id":          "id",
+		"trace_id":    "traceId",
+		"session_id":  "conversationId",
+		"step_number": "stepNumber",
+		"thought":     "reasoning",
+		"action":      "actionTaken",
+		"observation": "result",
+		"metadata":    "metadata",
+		"created_at":  "createdAt",
+		"tool_calls":  nest{"toolCalls", toolCallFields},
+	}
+	traceWithStepsFields = merge(traceFields, fieldMap{"steps": nest{"steps", traceStepFields}})
 )
 
 // apiKey reads a NAMS API key, whose scopes NAMS sends as one comma-separated
@@ -496,7 +537,15 @@ var restRoutes = map[string]*restRoute{
 	"start_trace": {method: http.MethodPost, path: "/reasoning/traces",
 		body:   fieldMap{"session_id": "conversationId", "task": "task"},
 		result: object(traceFields)},
-	"add_step": unsupportedRoute,
+	"add_step": {method: http.MethodPost, path: "/reasoning/steps",
+		body: fieldMap{
+			"trace_id":    "traceId",
+			"thought":     "reasoning",
+			"action":      "actionTaken",
+			"observation": "result",
+		},
+		required: []string{"thought", "action"},
+		result:   object(traceStepFields)},
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
 		body: fieldMap{
 			"step_id":     "stepId",
@@ -512,12 +561,17 @@ var restRoutes = map[string]*restRoute{
 		pathParams: fieldMap{"trace_id": "traceId"},
 		body:       fieldMap{"outcome": "outcome", "success": "success"},
 		result:     object(traceFields)},
-	"get_trace_with_steps": unsupportedRoute,
-	"list_traces":          unsupportedRoute,
+	"get_trace_with_steps": {method: http.MethodGet, path: "/reasoning/traces/{traceId}",
+		pathParams:    fieldMap{"trace_id": "traceId"},
+		result:        object(traceWithStepsFields),
+		notFoundIsNil: true},
+	"list_traces": unsupportedRoute,
 	"get_tool_stats": {method: http.MethodGet, path: "/reasoning/tools/stats",
 		query:  fieldMap{"tool_name": "toolName"},
 		result: listOf("tools", toolStatsFields)},
-	"get_similar_traces": unsupportedRoute,
+	"get_similar_traces": {method: http.MethodPost, path: "/reasoning/traces/similar",
+		body:   fieldMap{"task": "query", "limit": "limit", "success_only": "successOnly"},
+		result: listOf("traces", traceWithStepsFields)},
 
 	// ---- Hosted-native routes -------------------------------------------
 	"create_conversation": {method: http.MethodPost, path: "/conversations",

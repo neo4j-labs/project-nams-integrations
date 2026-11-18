@@ -20,7 +20,8 @@ CI: `go-tests` in Client Tests, `go-conformance` in TCK Tests, and `go` in E2E.
   `*AuthenticationError`**, matched with `errors.As`. Its kind is matched with
   `errors.Is` against the SDK's sentinel for the status; `invalid_limit` also
   matches the 400 sentinel. Any other status, 404 included, matches no kind.
-  `*ConnectionError` and `*NotSupportedError` are the other failures.
+  `*ConnectionError` and `*NotSupportedError` are the other failures, and
+  `*ValidationError` is the SDK's own check, before any request.
 - **The retry options are `WithMaxRetries` and `WithMaxRetryWait`.**
 
 ## Tests

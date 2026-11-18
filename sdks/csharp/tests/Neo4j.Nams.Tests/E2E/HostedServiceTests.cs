@@ -770,6 +770,69 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task GetSimilarTraces_FindsAStartedTraceByItsTask()
+    {
+        var conv = await NewConvAsync();
+        var task = $"TCK e2e: book a chalet in Zermatt {RandomHex(8)}";
+        var started = await Client.Reasoning.StartTraceAsync(conv.Id, task);
+
+        ReasoningTrace? found = null;
+        var seen = await WaitUntilAsync(async () =>
+        {
+            var traces = await Client.Reasoning.GetSimilarTracesAsync(task, successOnly: false);
+            found = traces.FirstOrDefault(t => t.Id == started.Id);
+            return found != null;
+        }, TimeSpan.FromSeconds(12));
+
+        Assert.True(seen, $"trace {started.Id} not found by its task");
+        Assert.Equal((conv.Id, task, (bool?)null), (found!.SessionId, found.Task, found.Success));
+        Assert.Empty(found.Steps);
+
+        var successful = await Client.Reasoning.GetSimilarTracesAsync(task);
+        Assert.DoesNotContain(successful, t => t.Id == started.Id);
+    }
+
+    [SkippableFact]
+    public async Task AddStep_AddsNumberedStepsToTheTrace()
+    {
+        var conv = await NewConvAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+
+        var first = await Client.Reasoning.AddStepAsync(trace.Id, thought: "Look up hotels", action: "search_hotels", observation: "Found 3 hotels");
+        var second = await Client.Reasoning.AddStepAsync(trace.Id, thought: "Pick the cheapest", action: "compare_prices");
+
+        Assert.NotEmpty(first.Id);
+        Assert.Equal(
+            (trace.Id, 1, "Look up hotels", "search_hotels", "Found 3 hotels"),
+            (first.TraceId, first.StepNumber, first.Thought, first.Action, first.Observation));
+        Assert.Empty(first.ToolCalls);
+        Assert.Equal(
+            (trace.Id, 2, "Pick the cheapest", "compare_prices"),
+            (second.TraceId, second.StepNumber, second.Thought, second.Action));
+    }
+
+    [SkippableFact]
+    public async Task GetTraceWithSteps_ReadsAStartedTrace()
+    {
+        var conv = await NewConvAsync();
+        var started = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+        var trace = await Client.Reasoning.GetTraceWithStepsAsync(started.Id);
+        Assert.NotNull(trace);
+        Assert.Equal((started.Id, conv.Id, conv.UserId, "TCK e2e: find a hotel in Zermatt"),
+            (trace.Id, trace.SessionId, trace.UserId, trace.Task));
+        Assert.Empty(trace.Steps);
+        Assert.NotEmpty(trace.StartedAt);
+        Assert.False(string.IsNullOrEmpty(trace.UpdatedAt));
+        Assert.Equal((null, null), (trace.Outcome, trace.CompletedAt));
+    }
+
+    [SkippableFact]
+    public async Task GetTraceWithSteps_ReturnsNullForATraceThatDoesNotExist()
+    {
+        Assert.Null(await Client.Reasoning.GetTraceWithStepsAsync(Guid.NewGuid().ToString()));
+    }
+
+    [SkippableFact]
     public async Task GetTrace_EmptyConversation()
     {
         var conv = await NewConvAsync();

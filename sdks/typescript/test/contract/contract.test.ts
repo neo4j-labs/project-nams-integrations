@@ -11,11 +11,11 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MemoryClient } from "../../src/index.js";
+import { MemoryClient, ValidationError } from "../../src/index.js";
 import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harness.js";
 
 const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
-const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21), TOOL = id(22), TRACE = id(23);
+const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
 const REL = id(61), WS = id(71);
 const T1 = "2026-08-26T09:15:30Z";
@@ -215,7 +215,68 @@ const cases: Record<string, Case> = {
     call: (c) => c.reasoning.startTrace(CONV, "Find a hotel in Zermatt"),
     sent: (body) => expect(body).toEqual({ conversationId: CONV, task: "Find a hotel in Zermatt" }),
     maps: (t) =>
-      expect(t).toEqual({ id: TRACE, sessionId: CONV, task: "Find a hotel in Zermatt", steps: [], startedAt: T1 }),
+      expect(t).toEqual({
+        id: TRACE,
+        sessionId: CONV,
+        userId: "alice",
+        task: "Find a hotel in Zermatt",
+        steps: [],
+        startedAt: T1,
+        updatedAt: T1,
+      }),
+  },
+  "reasoning.getTraceWithSteps": {
+    call: (c) => c.reasoning.getTraceWithSteps(TRACE),
+    maps: (t) =>
+      expect(t).toEqual({
+        id: TRACE,
+        sessionId: CONV,
+        userId: "alice",
+        task: "Find a hotel in Zermatt",
+        outcome: "No hotel had a free room",
+        success: false,
+        errorKind: "no_results",
+        metrics: { latencyMs: 820.5, tokens: 1200 },
+        metadata: { channel: "web" },
+        startedAt: T1,
+        completedAt: "2026-08-26T09:16:10Z",
+        updatedAt: "2026-08-26T09:16:10Z",
+        steps: [
+          {
+            id: STEP,
+            traceId: TRACE,
+            sessionId: CONV,
+            stepNumber: 1,
+            thought: "Look up hotels",
+            action: "search_hotels",
+            observation: "No hotel has a free room",
+            metadata: { model: "gpt-4o" },
+            createdAt: T1,
+            toolCalls: [
+              {
+                id: TOOL,
+                toolName: "search_hotels",
+                arguments: {},
+                input: '{"city":"Zermatt"}',
+                status: "timeout",
+                durationMs: 5000,
+                error: "upstream timed out",
+                createdAt: "2026-08-26T09:15:31Z",
+              },
+              {
+                id: TOOL2,
+                toolName: "search_hotels",
+                arguments: {},
+                input: '{"city":"Zermatt"}',
+                output: '{"hotels":[]}',
+                status: "success",
+                durationMs: 120,
+                createdAt: "2026-08-26T09:15:37Z",
+              },
+            ],
+          },
+        ],
+      }),
   },
   "reasoning.completeTrace": {
     call: (c) => c.reasoning.completeTrace(TRACE, { outcome: "Booked the Hotel Matterhorn", success: true }),
@@ -258,6 +319,48 @@ const cases: Record<string, Case> = {
         },
       ]),
   },
+  "reasoning.getSimilarTraces": {
+    call: (c) => c.reasoning.getSimilarTraces("Find a hotel in Zermatt", { limit: 3, successOnly: false }),
+    sent: (body) => expect(body).toEqual({ query: "Find a hotel in Zermatt", limit: 3, successOnly: false }),
+    maps: (traces) =>
+      expect(traces).toEqual([
+        {
+          id: TRACE,
+          sessionId: CONV,
+          userId: "alice",
+          task: "Find a hotel in Zermatt",
+          outcome: "Booked the Hotel Matterhorn",
+          success: true,
+          score: 0.92,
+          startedAt: T1,
+          completedAt: "2026-08-26T09:20:00Z",
+          updatedAt: "2026-08-26T09:20:00Z",
+          steps: [
+            {
+              id: STEP,
+              traceId: TRACE,
+              sessionId: CONV,
+              stepNumber: 1,
+              thought: "Look up hotels",
+              action: "search_hotels",
+              observation: "Found 3 hotels",
+              createdAt: T1,
+              toolCalls: [
+                {
+                  id: TOOL,
+                  toolName: "search_hotels",
+                  arguments: {},
+                  input: '{"city":"Zermatt"}',
+                  status: "success",
+                  durationMs: 120,
+                  createdAt: T1,
+                },
+              ],
+            },
+          ],
+        },
+      ]),
+  },
   "reasoning.listSteps": {
     call: (c) => c.reasoning.listSteps(CONV),
     maps: (list) => expect(list[0]).toMatchObject({ id: STEP, reasoning: "Look up hotels", actionTaken: "search_hotels" }),
@@ -266,7 +369,16 @@ const cases: Record<string, Case> = {
     call: (c) => c.reasoning.explainStep(STEP),
     maps: (s) => {
       expect(s).toMatchObject({ id: STEP, conversationId: CONV, actionTaken: "search_hotels" });
-      expect(s.toolCalls[0]).toMatchObject({ id: TOOL, toolName: "search_hotels", arguments: { city: "Zermatt" } });
+      expect(s.toolCalls[0]).toEqual({
+        id: TOOL,
+        toolName: "search_hotels",
+        arguments: {},
+        input: '{"city":"Zermatt"}',
+        output: '{"count":3}',
+        status: "success",
+        durationMs: 120,
+        createdAt: T1,
+      });
       expect(s.influencedEntities[0]).toMatchObject({ id: ENT2, name: "Zermatt" });
     },
   },
@@ -508,5 +620,49 @@ describe("mergeDuplicateEntities, which sends more than one operation", () => {
     expect(stub.requests[1]!.body).toEqual({ name: "Alice Smith" });
     for (const request of stub.requests) expect(contract.validateRequest(request)).toEqual([]);
     expect(entity).toMatchObject({ id: ENT1, name: "Alice Smith" });
+  });
+});
+
+describe("addStep, which sends the operation that coverage.json maps to reasoning.recordStep", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it("sends the step under its trace and reads the step NAMS returns", async () => {
+    stub.reset();
+    const step = await client().reasoning.addStep(TRACE, {
+      thought: "Look up hotels",
+      action: "search_hotels",
+      observation: "Found 3 hotels",
+    });
+    expect(stub.requests.map((r) => contract.operationOf(r))).toEqual(["POST /v1/reasoning/steps"]);
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+    expect(stub.requests[0]!.body).toEqual({
+      traceId: TRACE,
+      reasoning: "Look up hotels",
+      actionTaken: "search_hotels",
+      result: "Found 3 hotels",
+    });
+    expect(step).toEqual({
+      id: STEP,
+      traceId: TRACE,
+      sessionId: CONV,
+      stepNumber: 1,
+      thought: "Look up hotels",
+      action: "search_hotels",
+      observation: "Found 3 hotels",
+      toolCalls: [],
+    });
+  });
+
+  it.each([
+    ["thought", { action: "search_hotels" }],
+    ["thought", { thought: "", action: "search_hotels" }],
+    ["action", { thought: "Look up hotels" }],
+    ["action", { thought: "Look up hotels", action: "" }],
+  ])("refuses a step with no %s, which NAMS requires, before any request", async (missing, options) => {
+    stub.reset();
+    const call = client().reasoning.addStep(TRACE, options);
+    await expect(call).rejects.toBeInstanceOf(ValidationError);
+    await expect(call).rejects.toThrow(missing);
+    expect(stub.requests).toEqual([]);
   });
 });

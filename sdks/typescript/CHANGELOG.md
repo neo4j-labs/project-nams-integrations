@@ -76,6 +76,14 @@ appear in minor versions with a callout in this file.
   `revokedAt`, and its `workspaceId` and `createdAt` are optional. The key
   methods fail with `NotSupportedError` on the bridge transport, before any
   request: the TCK bridge protocol has no API-key methods.
+- **REST: a tool call carries NAMS's `input` and `output` as they are.**
+  `ToolCall` gains `input` and `output`, the text that NAMS stores, and
+  `createdAt`. On REST, `arguments` is empty and `result` absent:
+  `reasoning.explainStep` and `reasoning.getTraceByConversation` decoded
+  `input` into `arguments`, with invented `raw` or `value` keys when it was not
+  a JSON object, and put `output` in `result`. The bridge transport still
+  fills `arguments` and `result`. _Code:_ `reasoning/index.ts`, `types.ts`,
+  `transport/rest-routes.ts`.
 - **`auth.refreshAccessToken` fails with `NotSupportedError` on the bridge
   transport, before any request.** The TCK bridge protocol has no refresh
   method, and a bridge answered the `refresh_access_token` that it sent with
@@ -83,6 +91,37 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **`reasoning.getTraceWithSteps` works on REST.** It sends
+  `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
+  step order, each with its tool calls in time order; it threw
+  `NotSupportedError` before. A trace NAMS does not find (404) is `null`, as
+  on the bridge, which still sends `get_trace_with_steps`. A step's
+  `reasoning`, `actionTaken` and `result` are its `thought`, `action` and
+  `observation`, and its conversation is its `sessionId`. _Code:_
+  `reasoning/index.ts`, `transport/rest.ts`, `transport/rest-routes.ts`.
+- **A trace and its steps carry every field NAMS returns.** `ReasoningTrace`
+  gains `userId`, `errorKind`, `metrics`, `metadata`, `score` and
+  `updatedAt`, and `ReasoningStep` gains `sessionId`, `metadata` and
+  `createdAt`, on REST; the bridge transport leaves them absent. `metrics`
+  and `metadata` keep their keys as written. _Code:_ `types.ts`,
+  `reasoning/index.ts`, `transport/rest-routes.ts`.
+- **`reasoning.addStep` works on REST.** It sends `POST /v1/reasoning/steps`
+  with the trace id as `traceId` and the `thought`, `action` and
+  `observation` as `reasoning`, `actionTaken` and `result`, and reads the step
+  NAMS returns, numbered in its trace; it threw `NotSupportedError` before.
+  NAMS requires a thought and an action, so on REST a step without either, or
+  with either empty, is refused with `ValidationError` before any request.
+  The bridge still sends `add_step` as it is. A step's `observation` is absent
+  when the service sent `null`. _Code:_ `reasoning/index.ts`,
+  `transport/rest.ts`, `transport/rest-routes.ts`.
+- **REST: `reasoning.getSimilarTraces(task, options?)`** sends
+  `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
+  and `successOnly`, and reads the traces NAMS finds, each with its steps and
+  their tool calls. It threw `NotSupportedError` on REST. NAMS takes a `limit`
+  of 1 to 20 and refuses another with `InvalidLimitError`. A tool call read
+  from a search has no `result`: NAMS sends a tool call's output only with
+  the trace itself. The bridge still sends `get_similar_traces`. _Code:_
+  `types.ts`, `transport/rest-routes.ts`.
 - **`reasoning.completeTrace` works on REST.** It sends
   `POST /v1/reasoning/traces/{traceId}/complete` with the `outcome` and
   `success` that it is given, and reads the completed trace NAMS returns; it

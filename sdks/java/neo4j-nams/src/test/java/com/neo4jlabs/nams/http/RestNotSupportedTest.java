@@ -10,7 +10,6 @@ import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.entity.NewPreference;
 import com.neo4jlabs.nams.exception.NotSupportedException;
-import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -48,11 +47,7 @@ class RestNotSupportedTest {
                 operation("addFact", client -> client.longTerm().addFact("Alice", "KNOWS", "Bob")),
                 operation("searchPreferences", client -> client.longTerm().searchPreferences("pizza")),
                 operation("getRelatedEntities", client -> client.longTerm().getRelatedEntities(ID)),
-                operation(
-                        "addStep", client -> client.reasoning().addStep(ID, new NewReasoningStep("think", null, null))),
-                operation("getTraceWithSteps", client -> client.reasoning().getTraceWithSteps(ID)),
-                operation("listTraces", client -> client.reasoning().listTraces()),
-                operation("getSimilarTraces", client -> client.reasoning().getSimilarTraces("task")));
+                operation("listTraces", client -> client.reasoning().listTraces()));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

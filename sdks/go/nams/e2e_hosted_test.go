@@ -1036,6 +1036,89 @@ func TestE2ECompleteTraceCompletesAStartedTrace(t *testing.T) {
 	}
 }
 
+func TestE2EGetSimilarTracesFindsAStartedTraceByItsTask(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	task := "TCK e2e: book a chalet in Zermatt " + e2eRandomHex(8)
+	started, err := c.Reasoning.StartTrace(ctx, conv.ID, task)
+	require.NoError(t, err)
+
+	var found *nams.ReasoningTrace
+	err = e2eWaitUntil(12*time.Second, func() (bool, error) {
+		traces, err := c.Reasoning.GetSimilarTraces(ctx, task, 5, false)
+		for i := range traces {
+			if traces[i].ID == started.ID {
+				found = &traces[i]
+			}
+		}
+		return found != nil, err
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, conv.ID, found.SessionID)
+	assert.Equal(t, task, found.Task)
+	assert.Empty(t, found.Steps)
+	assert.Nil(t, found.Success)
+
+	successful, err := c.Reasoning.GetSimilarTraces(ctx, task, 5, true)
+	require.NoError(t, err)
+	for _, tr := range successful {
+		assert.NotEqual(t, started.ID, tr.ID)
+	}
+}
+
+func TestE2EAddStepAddsNumberedStepsToTheTrace(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	tr, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+
+	first, err := c.Reasoning.AddStep(ctx, tr.ID,
+		nams.WithThought("Look up hotels"), nams.WithAction("search_hotels"), nams.WithObservation("Found 3 hotels"))
+	require.NoError(t, err)
+	second, err := c.Reasoning.AddStep(ctx, tr.ID, nams.WithThought("Pick the cheapest"), nams.WithAction("compare_prices"))
+	require.NoError(t, err)
+
+	assert.NotEmpty(t, first.ID)
+	assert.Equal(t, []any{tr.ID, 1, "Look up hotels", "search_hotels", "Found 3 hotels"},
+		[]any{first.TraceID, first.StepNumber, first.Thought, first.Action, first.Observation})
+	assert.Empty(t, first.ToolCalls)
+	assert.Equal(t, []any{tr.ID, 2, "Pick the cheapest", "compare_prices"},
+		[]any{second.TraceID, second.StepNumber, second.Thought, second.Action})
+}
+
+func TestE2EGetTraceWithStepsReadsAStartedTrace(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	started, err := c.Reasoning.StartTrace(context.Background(), conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+
+	tr, err := c.Reasoning.GetTraceWithSteps(context.Background(), started.ID)
+
+	require.NoError(t, err)
+	require.NotNil(t, tr)
+	assert.Equal(t, []string{started.ID, conv.ID, conv.UserID, "TCK e2e: find a hotel in Zermatt"},
+		[]string{tr.ID, tr.SessionID, tr.UserID, tr.Task})
+	assert.Empty(t, tr.Steps)
+	assert.False(t, tr.StartedAt.IsZero())
+	assert.NotNil(t, tr.UpdatedAt)
+	assert.Empty(t, tr.Outcome)
+	assert.Nil(t, tr.CompletedAt)
+}
+
+func TestE2EGetTraceWithStepsReturnsNilForAMissingTrace(t *testing.T) {
+	c := e2eClient(t)
+	h := e2eRandomHex(32)
+	missing := h[:8] + "-" + h[8:12] + "-4" + h[13:16] + "-8" + h[17:20] + "-" + h[20:]
+
+	tr, err := c.Reasoning.GetTraceWithSteps(context.Background(), missing)
+
+	require.NoError(t, err)
+	assert.Nil(t, tr)
+}
+
 // ===========================================================================
 // 9. Cypher (skipped on 403)
 // ===========================================================================

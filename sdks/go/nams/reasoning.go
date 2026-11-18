@@ -19,7 +19,9 @@ func (r *ReasoningMemory) StartTrace(ctx context.Context, sessionID, task string
 	return &result, nil
 }
 
-// AddStep adds a reasoning step to a trace.
+// AddStep adds the next reasoning step to a trace. On REST, NAMS requires a
+// thought and an action: a step without WithThought or WithAction, or with
+// either empty, fails with a *ValidationError before any request.
 func (r *ReasoningMemory) AddStep(ctx context.Context, traceID string, opts ...AddStepOption) (*ReasoningStep, error) {
 	p := addStepParams{}
 	for _, o := range opts {
@@ -235,7 +237,9 @@ func (r *ReasoningMemory) GetToolStats(ctx context.Context, toolName string) ([]
 	return result, nil
 }
 
-// GetSimilarTraces returns reasoning traces similar to the given task.
+// GetSimilarTraces returns reasoning traces similar to the given task, each
+// with its steps. A limit of 0 or less asks for 5; on REST, NAMS takes 1 to 20
+// and refuses another with ErrInvalidLimit.
 func (r *ReasoningMemory) GetSimilarTraces(ctx context.Context, task string, limit int, successOnly bool) ([]ReasoningTrace, error) {
 	if limit <= 0 {
 		limit = 5

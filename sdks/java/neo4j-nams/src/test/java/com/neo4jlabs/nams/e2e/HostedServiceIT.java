@@ -29,11 +29,14 @@ import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ReasoningTrace;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -416,6 +419,49 @@ class HostedServiceIT {
     }
 
     @Test
+    void findsAStartedTraceByItsTask() throws InterruptedException {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var task = "TCK e2e: book a chalet in Zermatt "
+                + UUID.randomUUID().toString().substring(0, 8);
+        var started = await(client.reasoning().startTrace(conversation.id(), task));
+
+        var found = similarTrace(client, task, started.id());
+
+        assertThat(found).hasValueSatisfying(trace -> {
+            assertThat(List.of(trace.sessionId(), trace.task())).containsExactly(conversation.id(), task);
+            assertThat(trace.steps()).isEmpty();
+            assertThat(trace.getSuccess()).isEmpty();
+        });
+        assertThat(await(client.reasoning().getSimilarTraces(task)))
+                .extracting(ReasoningTrace::id)
+                .doesNotContain(started.id());
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void addsNumberedStepsToATrace() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+
+        var first = await(client.reasoning()
+                .addStep(trace.id(), new NewReasoningStep("Look up hotels", "search_hotels", "Found 3 hotels")));
+        var second = await(client.reasoning()
+                .addStep(trace.id(), new NewReasoningStep("Pick the cheapest", "compare_prices", null)));
+
+        assertThat(first.id()).isNotNull();
+        assertThat(List.of(first.traceId(), first.stepNumber(), first.thought(), first.action(), first.observation()))
+                .containsExactly(trace.id(), 1, "Look up hotels", "search_hotels", "Found 3 hotels");
+        assertThat(first.toolCalls()).isEmpty();
+        assertThat(List.of(second.traceId(), second.stepNumber(), second.thought(), second.action()))
+                .containsExactly(trace.id(), 2, "Pick the cheapest", "compare_prices");
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
     void mergesADuplicateAndNamesTheEntityThatRemains() {
         var longTerm = client().longTerm();
         var source = await(longTerm.addEntity(new NewEntity("DupA " + UUID.randomUUID(), "organization")));
@@ -434,6 +480,33 @@ class HostedServiceIT {
             // When the precondition fails both ids name one entity, and a second delete would hide the failure.
             List.of(source.id(), target.id()).stream().distinct().forEach(id -> await(longTerm.deleteEntity(id)));
         }
+    }
+
+    @Test
+    void readsAStartedTraceWithItsSteps() {
+        var client = client();
+        var userId = uniqueUserId();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        var started = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+
+        var trace = await(client.reasoning().getTraceWithSteps(started.id())).orElseThrow();
+
+        assertThat(List.of(trace.id(), trace.sessionId(), trace.task()))
+                .containsExactly(started.id(), conversation.id(), "TCK e2e: find a hotel in Zermatt");
+        assertThat(trace.getUserId()).contains(userId);
+        assertThat(trace.steps()).isEmpty();
+        assertThat(trace.startedAt()).isNotNull();
+        assertThat(trace.getUpdatedAt()).isPresent();
+        assertThat(trace.getOutcome()).isEmpty();
+        assertThat(trace.getCompletedAt()).isEmpty();
+
+        await(client.deleteUserMemory(userId));
+    }
+
+    @Test
+    void readsNoTraceForATraceThatDoesNotExist() {
+        assertThat(await(client().reasoning().getTraceWithSteps(UUID.randomUUID())))
+                .isEmpty();
     }
 
     @Test
@@ -486,5 +559,20 @@ class HostedServiceIT {
 
     private static String uniqueUserId() {
         return "tck-e2e-java-" + UUID.randomUUID();
+    }
+
+    /** The trace among those like the task, asked for once a second until it is found or 12 seconds pass. */
+    private static Optional<ReasoningTrace> similarTrace(MemoryClient client, String task, UUID traceId)
+            throws InterruptedException {
+        var deadline = Instant.now().plusSeconds(12);
+        while (true) {
+            var found = await(client.reasoning().getSimilarTraces(task, 5, false)).stream()
+                    .filter(trace -> trace.id().equals(traceId))
+                    .findFirst();
+            if (found.isPresent() || Instant.now().isAfter(deadline)) {
+                return found;
+            }
+            Thread.sleep(1000);
+        }
     }
 }

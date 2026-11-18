@@ -56,6 +56,12 @@ RestTransport <- R6::R6Class("RestTransport",
       }
 
       route <- rest_scoped(route, params)
+      missing <- rest_missing_param(route, params)
+      if (!is.null(missing)) {
+        stop(nams_condition(
+          sprintf("Method '%s' needs '%s' on the REST transport: NAMS requires it", method, missing),
+          "nams_validation_error"))
+      }
       path <- route$path
       for (param in names(route$path_params)) {
         v <- params[[param]]
@@ -95,7 +101,13 @@ RestTransport <- R6::R6Class("RestTransport",
         }
         wait <- nams_retry_wait(result, route$method, retries, private$max_retries,
           private$max_retry_wait)
-        if (is.null(wait)) stop(result)
+        if (is.null(wait)) {
+          if (isTRUE(route$not_found_is_null) && inherits(result, "nams_transport_error") &&
+              identical(result$status, 404L)) {
+            return(NULL)
+          }
+          stop(result)
+        }
         Sys.sleep(wait)
         retries <- retries + 1L
       }

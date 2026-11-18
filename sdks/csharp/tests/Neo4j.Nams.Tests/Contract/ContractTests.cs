@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
 using Xunit;
 
@@ -40,7 +41,7 @@ public class ContractTests
     private static string Id(int n) => $"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:00}";
 
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
-        Tool = Id(22), Trace = Id(23), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71);
+        Tool = Id(22), Trace = Id(23), Tool2 = Id(24), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71);
     private const string T1 = "2026-08-26T09:15:30Z";
     private const string T2 = "2026-08-26T09:16:00Z";
     private const string Cursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
@@ -301,6 +302,61 @@ public class ContractTests
                 Assert.Equal(("Booked the Hotel Matterhorn", true, T2), (t.Outcome, t.Success, t.CompletedAt));
             },
             body => Assert.Equal("""{"outcome":"Booked the Hotel Matterhorn","success":true}""", body!.ToJsonString())),
+        ["Reasoning.GetTraceWithStepsAsync"] = new(
+            async c => await c.Reasoning.GetTraceWithStepsAsync(Trace),
+            r => Assert.Equivalent(new ReasoningTrace
+            {
+                Id = Trace,
+                SessionId = Conv,
+                UserId = "alice",
+                Task = "Find a hotel in Zermatt",
+                Outcome = "No hotel had a free room",
+                Success = false,
+                ErrorKind = "no_results",
+                Metrics = new() { ["latencyMs"] = 820.5, ["tokens"] = 1200 },
+                Metadata = new() { ["channel"] = "web" },
+                StartedAt = T1,
+                CompletedAt = "2026-08-26T09:16:10Z",
+                UpdatedAt = "2026-08-26T09:16:10Z",
+                Steps =
+                {
+                    new ReasoningStep
+                    {
+                        Id = Step,
+                        TraceId = Trace,
+                        SessionId = Conv,
+                        StepNumber = 1,
+                        Thought = "Look up hotels",
+                        Action = "search_hotels",
+                        Observation = "No hotel has a free room",
+                        Metadata = new() { ["model"] = "gpt-4o" },
+                        CreatedAt = T1,
+                        ToolCalls =
+                        {
+                            new ToolCall
+                            {
+                                Id = Tool,
+                                ToolName = "search_hotels",
+                                Input = "{\"city\":\"Zermatt\"}",
+                                Status = ToolCallStatus.Timeout,
+                                DurationMs = 5000,
+                                Error = "upstream timed out",
+                                CreatedAt = "2026-08-26T09:15:31Z",
+                            },
+                            new ToolCall
+                            {
+                                Id = Tool2,
+                                ToolName = "search_hotels",
+                                Input = "{\"city\":\"Zermatt\"}",
+                                Output = "{\"hotels\":[]}",
+                                Status = ToolCallStatus.Success,
+                                DurationMs = 120,
+                                CreatedAt = "2026-08-26T09:15:37Z",
+                            },
+                        },
+                    },
+                },
+            }, (ReasoningTrace)r!, strict: true)),
         ["Reasoning.RecordStepAsync"] = new(
             async c => await c.Reasoning.RecordStepAsync(Conv, "Look up hotels", "search_hotels", "Found 3 hotels"),
             r =>
@@ -328,6 +384,28 @@ public class ContractTests
                 Assert.Equal(T1, Property(s, "LastUsedAt"));
             },
             Query: new() { ["toolName"] = "search_hotels" }),
+        ["Reasoning.GetSimilarTracesAsync"] = new(
+            async c => await c.Reasoning.GetSimilarTracesAsync("Find a hotel in Zermatt", limit: 3, successOnly: false),
+            r =>
+            {
+                var t = Assert.Single((List<ReasoningTrace>)r!);
+                Assert.Equal(
+                    (Trace, Conv, "Find a hotel in Zermatt", "Booked the Hotel Matterhorn", (bool?)true, T1, "2026-08-26T09:20:00Z"),
+                    (t.Id, t.SessionId, t.Task, t.Outcome, t.Success, t.StartedAt, t.CompletedAt));
+                var s = Assert.Single(t.Steps);
+                Assert.Equal((Step, Trace, 1, "Look up hotels", "search_hotels", "Found 3 hotels"),
+                    (s.Id, s.TraceId, s.StepNumber, s.Thought, s.Action, s.Observation));
+                var call = Assert.Single(s.ToolCalls);
+                Assert.Equal((Tool, "search_hotels", ToolCallStatus.Success, (int?)120),
+                    (call.Id, call.ToolName, call.Status, call.DurationMs));
+            },
+            body =>
+            {
+                var sent = body!.AsObject();
+                Assert.Equal(new[] { "limit", "query", "successOnly" }, sent.Select(kv => kv.Key).Order());
+                Assert.Equal(("Find a hotel in Zermatt", 3, false),
+                    (sent["query"]!.GetValue<string>(), sent["limit"]!.GetValue<int>(), sent["successOnly"]!.GetValue<bool>()));
+            }),
         ["Reasoning.ListStepsAsync"] = new(
             async c => await c.Reasoning.ListStepsAsync(Conv),
             r =>
@@ -535,6 +613,54 @@ public class ContractTests
             expected.Add(("PUT /v1/entities/{id}", $"/v1/entities/{Ent1}", "{\"name\":\"Alice Smith\"}"));
         Assert.Equal(expected, requests.Select(r => (spec.OperationOf(r), r.Path, JsonNode.Parse(r.Body!)!.ToJsonString())).ToList());
         Assert.Equal((Ent1, canonicalName ?? "Alice"), (e.Id, e.Name));
+    }
+
+    // The coverage manifest maps POST /v1/reasoning/steps to Reasoning.RecordStepAsync.
+    [Fact]
+    public async Task AddStepAsyncSendsTheStepUnderItsTrace()
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var step = await client.Reasoning.AddStepAsync(Trace, thought: "Look up hotels", action: "search_hotels", observation: "Found 3 hotels");
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal("POST /v1/reasoning/steps", spec.OperationOf(request));
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        Assert.Equal(
+            $"{{\"traceId\":\"{Trace}\",\"reasoning\":\"Look up hotels\",\"actionTaken\":\"search_hotels\",\"result\":\"Found 3 hotels\"}}",
+            JsonNode.Parse(request.Body!)!.ToJsonString());
+        Assert.Equal(
+            (Step, Trace, 1, "Look up hotels", "search_hotels", "Found 3 hotels"),
+            (step.Id, step.TraceId, step.StepNumber, step.Thought, step.Action, step.Observation));
+        Assert.Empty(step.ToolCalls);
+    }
+
+    [Theory]
+    [InlineData(null, "search_hotels", "thought")]
+    [InlineData("", "search_hotels", "thought")]
+    [InlineData("Look up hotels", null, "action")]
+    [InlineData("Look up hotels", "", "action")]
+    public async Task AddStepAsyncRefusesAStepWithNoThoughtOrActionBeforeAnyRequest(string? thought, string? action, string missing)
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => client.Reasoning.AddStepAsync(Trace, thought, action));
+
+        Assert.Contains(missing, error.Message);
+        Assert.Empty(stub.Requests);
     }
 
     [Fact]

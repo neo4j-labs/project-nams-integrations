@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 import respx
 
-from neo4j_nams import MemoryClient
+from neo4j_nams import MemoryClient, ReasoningStep, ReasoningTrace, ToolCall, ValidationError
 from tests.contract.harness import Contract, Stub, coverage, fixture
 
 pytestmark = pytest.mark.contract
@@ -26,7 +26,7 @@ def _id(n: int) -> str:
     return f"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:02d}"
 
 
-CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE = (
+CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE, TOOL2 = (
     _id(1),
     _id(2),
     _id(3),
@@ -35,6 +35,7 @@ CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE = (
     _id(21),
     _id(22),
     _id(23),
+    _id(24),
 )
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
 T1 = "2026-08-26T09:15:30Z"
@@ -128,6 +129,45 @@ def _maps_trace(trace: Any) -> None:
 def _maps_provenance(provenance: Any) -> None:
     assert provenance.entity_id == ENT2
     _has(provenance.steps[0], id=STEP, conversation_id=CONV)
+
+
+def _maps_similar_traces(traces: Any) -> None:
+    assert traces == [
+        ReasoningTrace(
+            id=TRACE,
+            session_id=CONV,
+            user_id="alice",
+            task="Find a hotel in Zermatt",
+            outcome="Booked the Hotel Matterhorn",
+            success=True,
+            score=0.92,
+            started_at=T1,
+            completed_at="2026-08-26T09:20:00Z",
+            updated_at="2026-08-26T09:20:00Z",
+            steps=[
+                ReasoningStep(
+                    id=STEP,
+                    trace_id=TRACE,
+                    session_id=CONV,
+                    step_number=1,
+                    thought="Look up hotels",
+                    action="search_hotels",
+                    observation="Found 3 hotels",
+                    created_at=T1,
+                    tool_calls=[
+                        ToolCall(
+                            id=TOOL,
+                            tool_name="search_hotels",
+                            input='{"city":"Zermatt"}',
+                            status="success",
+                            duration_ms=120,
+                            created_at=T1,
+                        )
+                    ],
+                )
+            ],
+        )
+    ]
 
 
 def _maps_cypher(result: Any) -> None:
@@ -369,6 +409,59 @@ CASES: dict[str, Case] = {
             completed_at=T2,
         ),
     ),
+    "reasoning.get_trace_with_steps": Case(
+        call=lambda c: c.reasoning.get_trace_with_steps(TRACE),
+        maps=lambda t: _equals(
+            t,
+            ReasoningTrace(
+                id=TRACE,
+                session_id=CONV,
+                user_id="alice",
+                task="Find a hotel in Zermatt",
+                outcome="No hotel had a free room",
+                success=False,
+                error_kind="no_results",
+                metrics={"latencyMs": 820.5, "tokens": 1200},
+                metadata={"channel": "web"},
+                started_at=T1,
+                completed_at="2026-08-26T09:16:10Z",
+                updated_at="2026-08-26T09:16:10Z",
+                steps=[
+                    ReasoningStep(
+                        id=STEP,
+                        trace_id=TRACE,
+                        session_id=CONV,
+                        step_number=1,
+                        thought="Look up hotels",
+                        action="search_hotels",
+                        observation="No hotel has a free room",
+                        metadata={"model": "gpt-4o"},
+                        created_at=T1,
+                        tool_calls=[
+                            ToolCall(
+                                id=TOOL,
+                                tool_name="search_hotels",
+                                input='{"city":"Zermatt"}',
+                                status="timeout",
+                                duration_ms=5000,
+                                error="upstream timed out",
+                                created_at="2026-08-26T09:15:31Z",
+                            ),
+                            ToolCall(
+                                id=TOOL2,
+                                tool_name="search_hotels",
+                                input='{"city":"Zermatt"}',
+                                output='{"hotels":[]}',
+                                status="success",
+                                duration_ms=120,
+                                created_at="2026-08-26T09:15:37Z",
+                            ),
+                        ],
+                    )
+                ],
+            ),
+        ),
+    ),
     "reasoning.record_step": Case(
         call=lambda c: c.reasoning.record_step(
             conversation_id=CONV,
@@ -401,6 +494,15 @@ CASES: dict[str, Case] = {
         call=lambda c: c.reasoning.get_tool_stats("search_hotels"),
         query=lambda q: _equals(q, {"toolName": "search_hotels"}),
         maps=_maps_tool_stats,
+    ),
+    "reasoning.get_similar_traces": Case(
+        call=lambda c: c.reasoning.get_similar_traces(
+            "Find a hotel in Zermatt", limit=3, success_only=False
+        ),
+        sent=lambda body: _equals(
+            body, {"query": "Find a hotel in Zermatt", "limit": 3, "successOnly": False}
+        ),
+        maps=_maps_similar_traces,
     ),
     "reasoning.list_steps": Case(
         call=lambda c: c.reasoning.list_steps(CONV),
@@ -623,3 +725,63 @@ async def test_merge_duplicate_entities_names_the_entity_that_remains_with_a_put
     for request in requests:
         assert contract.validate_request(request) == []
     _has(entity, id=ENT1, name="Alice Smith")
+
+
+# The coverage manifest maps POST /v1/reasoning/steps to reasoning.record_step.
+RECORD_STEP = "POST /v1/reasoning/steps"
+
+
+async def test_add_step_sends_the_step_under_its_trace_and_reads_the_step() -> None:
+    contract = Contract.load()
+    step, requests = await _called(
+        lambda c: c.reasoning.add_step(
+            TRACE,
+            thought="Look up hotels",
+            action="search_hotels",
+            observation="Found 3 hotels",
+        )
+    )
+    assert [contract.operation_of(r) for r in requests] == [RECORD_STEP]
+    assert contract.validate_request(requests[0]) == []
+    assert requests[0].body == {
+        "traceId": TRACE,
+        "reasoning": "Look up hotels",
+        "actionTaken": "search_hotels",
+        "result": "Found 3 hotels",
+    }
+    _has(
+        step,
+        id=STEP,
+        trace_id=TRACE,
+        step_number=1,
+        thought="Look up hotels",
+        action="search_hotels",
+        observation="Found 3 hotels",
+        tool_calls=[],
+    )
+
+
+@pytest.mark.parametrize(
+    ("missing", "step"),
+    [
+        ("thought", {"action": "search_hotels"}),
+        ("thought", {"thought": "", "action": "search_hotels"}),
+        ("action", {"thought": "Look up hotels"}),
+        ("action", {"thought": "Look up hotels", "action": ""}),
+    ],
+)
+async def test_add_step_refuses_a_step_with_no_thought_or_action_before_any_request(
+    missing: str, step: dict[str, str]
+) -> None:
+    stub = Stub(Contract.load())
+    client = MemoryClient(
+        endpoint=ENDPOINT, api_key="nams_contract-test", transport_mode="rest"
+    )
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            router.route().mock(side_effect=stub)
+            with pytest.raises(ValidationError, match=missing):
+                await client.reasoning.add_step(TRACE, **step)
+    finally:
+        await client.close()
+    assert stub.requests == []

@@ -58,6 +58,34 @@
 
 ## New features
 
+* `reasoning$get_trace_with_steps()` works on the REST transport. It sends
+  `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
+  step order, each with its tool calls in time order; it stopped with an
+  error before. A trace NAMS does not find (404) is `NULL`, as on the bridge
+  transport, which still sends `get_trace_with_steps`. A step's `reasoning`,
+  `actionTaken` and `result` are its `thought`, `action` and `observation`,
+  and its conversation is its `session_id`.
+* A trace, its steps and their tool calls carry every field NAMS returns. A
+  trace gains `user_id`, `error_kind`, `metrics`, `metadata`, `score` and
+  `updated_at`; a step gains `session_id`, `metadata` and `created_at`; a
+  tool call gains `input` and `output`, the text NAMS stores as it is, and
+  `created_at`, which `explain_step()` and `get_trace_by_conversation()` now
+  read too. They are `NULL` on the bridge transport, and a tool call's
+  `arguments` and `result` are empty on REST. `metrics` and `metadata` keep
+  their keys as written.
+* `reasoning$add_step()` works on the REST transport. It sends
+  `POST /v1/reasoning/steps` with the trace id as `traceId` and the `thought`,
+  `action` and `observation` as `reasoning`, `actionTaken` and `result`, and
+  reads the step NAMS returns, numbered in its trace; it stopped with an error
+  before. NAMS requires a thought and an action, so on REST a step without
+  either, or with either empty, stops with a `nams_validation_error` before
+  any request. The bridge transport still sends `add_step` as it is.
+* `reasoning$get_similar_traces()` works on the REST transport. It sends
+  `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
+  and `successOnly`, and reads the traces NAMS finds, each with its steps and
+  their tool calls; it stopped with an error before. NAMS takes a `limit` of 1
+  to 20 and refuses another with a `nams_invalid_limit_error`. The bridge
+  transport still sends `get_similar_traces`.
 * `reasoning$complete_trace()` works on the REST transport. It sends
   `POST /v1/reasoning/traces/{traceId}/complete` with the `outcome` and
   `success` that it is given, and reads the completed trace NAMS returns; it

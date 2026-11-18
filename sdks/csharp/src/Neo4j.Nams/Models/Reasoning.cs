@@ -11,6 +11,11 @@ public class ReasoningTrace
     [JsonPropertyName("session_id")]
     public string SessionId { get; set; } = "";
 
+    /// <summary>The conversation's user; null for a shared conversation and on the bridge transport.</summary>
+    [JsonPropertyName("user_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UserId { get; set; }
+
     [JsonPropertyName("task")]
     public string Task { get; set; } = "";
 
@@ -25,12 +30,38 @@ public class ReasoningTrace
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? Success { get; set; }
 
+    /// <summary>The error category the trace was completed with; null on the bridge transport, whose protocol has no such field.</summary>
+    [JsonPropertyName("error_kind")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ErrorKind { get; set; }
+
+    /// <summary>The metrics the trace was completed with, by the caller's names; null on the bridge transport.</summary>
+    [JsonPropertyName("metrics")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, double>? Metrics { get; set; }
+
+    /// <summary>Null on the bridge transport, whose protocol has no such field.</summary>
+    [JsonPropertyName("metadata")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(StringMetadataConverter))]
+    public Dictionary<string, string>? Metadata { get; set; }
+
+    /// <summary>The similarity a search ranked the trace by; null elsewhere.</summary>
+    [JsonPropertyName("score")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Score { get; set; }
+
     [JsonPropertyName("started_at")]
     public string StartedAt { get; set; } = "";
 
     [JsonPropertyName("completed_at")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CompletedAt { get; set; }
+
+    /// <summary>Null on the bridge transport, whose protocol has no such field.</summary>
+    [JsonPropertyName("updated_at")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UpdatedAt { get; set; }
 }
 
 /// <summary>A step in the agent's reasoning process.</summary>
@@ -41,6 +72,11 @@ public class ReasoningStep
 
     [JsonPropertyName("trace_id")]
     public string TraceId { get; set; } = "";
+
+    /// <summary>The step's conversation; null on the bridge transport, whose protocol has no such field.</summary>
+    [JsonPropertyName("session_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SessionId { get; set; }
 
     [JsonPropertyName("step_number")]
     public int StepNumber { get; set; }
@@ -57,6 +93,17 @@ public class ReasoningStep
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Observation { get; set; }
 
+    /// <summary>Null on the bridge transport, whose protocol has no such field.</summary>
+    [JsonPropertyName("metadata")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(StringMetadataConverter))]
+    public Dictionary<string, string>? Metadata { get; set; }
+
+    /// <summary>Null on the bridge transport, whose protocol has no such field.</summary>
+    [JsonPropertyName("created_at")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CreatedAt { get; set; }
+
     [JsonPropertyName("tool_calls")]
     public List<ToolCall> ToolCalls { get; set; } = new();
 }
@@ -70,12 +117,24 @@ public class ToolCall
     [JsonPropertyName("tool_name")]
     public string ToolName { get; set; } = "";
 
+    /// <summary>The bridge's arguments; null on REST, which returns <see cref="Input"/>.</summary>
     [JsonPropertyName("arguments")]
     public Dictionary<string, object?>? Arguments { get; set; }
 
+    /// <summary>The bridge's result; null on REST, which returns <see cref="Output"/>.</summary>
     [JsonPropertyName("result")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public object? Result { get; set; }
+
+    /// <summary>The arguments as the text NAMS stores, as it is; null on the bridge transport.</summary>
+    [JsonPropertyName("input")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Input { get; set; }
+
+    /// <summary>The result as the text NAMS stores, as it is; null on the bridge transport.</summary>
+    [JsonPropertyName("output")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Output { get; set; }
 
     [JsonPropertyName("status")]
     [JsonConverter(typeof(LowercaseEnumConverter<ToolCallStatus>))]
@@ -88,6 +147,11 @@ public class ToolCall
     [JsonPropertyName("error")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Error { get; set; }
+
+    /// <summary>Null on the bridge transport, whose protocol has no such field.</summary>
+    [JsonPropertyName("created_at")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CreatedAt { get; set; }
 }
 
 /// <summary>Aggregated statistics for a tool.</summary>

@@ -1823,7 +1823,7 @@
           },
           "traces": {
             "items": {
-              "$ref": "#/components/schemas/handlers.TraceResponse"
+              "$ref": "#/components/schemas/handlers.TraceDetailResponse"
             },
             "type": "array"
           }
@@ -1943,7 +1943,7 @@
             "type": "string"
           },
           "output": {
-            "description": "Output is carried by GET /v1/reasoning/traces/{traceId}, not by a search.",
+            "description": "Output is carried by GET /v1/reasoning/traces/{traceId}, not by a search or the list.",
             "type": "string"
           },
           "status": {
@@ -9991,7 +9991,7 @@
     },
     "/v1/reasoning/traces": {
       "get": {
-        "description": "Traces in the workspace, newest first by default. Filter to one conversation with conversationId, to one user's with userId (exact match), to those that reported success with successOnly=true, and to a startedAt window with since and until (RFC 3339). Order with orderBy (startedAt, completedAt) and orderDir (asc, desc). Page with limit (1-100, default 20) and offset; hasMore says whether another page follows.",
+        "description": "Traces in the workspace, newest first by default, each with its steps in step order and their tool calls in time order, without tool output (GET /v1/reasoning/traces/{traceId} carries it). Filter to one conversation with conversationId, to one user's with userId (exact match), to those that reported success with successOnly=true, and to a startedAt window with since and until (RFC 3339). Order with orderBy (startedAt, completedAt) and orderDir (asc, desc). Page with limit (1-100, default 20) and offset; hasMore says whether another page follows.",
         "parameters": [
           {
             "description": "Only this conversation's traces",

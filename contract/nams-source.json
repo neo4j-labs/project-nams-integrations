@@ -1,7 +1,7 @@
 {
   "repository": "neo4j-labs/project-nams",
-  "commit": "05a39eed3bfda5e46e09e05e8196075508817fdc",
-  "pullRequest": 494,
+  "commit": "2953a9ee4d636a991c874192479365da616efb0a",
+  "pullRequest": 495,
   "infoVersion": "2.4.1",
-  "sha256": "257ec2020150160c8c0e9212bf54c39328df910dd16038ab2a67d98e671e15e4"
+  "sha256": "fcb8c400785dc2930b38bc9be1e6ed3ecad506b0d0bbbe5d7039c885d4ca0dac"
 }

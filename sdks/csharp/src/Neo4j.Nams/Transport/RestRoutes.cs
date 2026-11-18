@@ -246,6 +246,18 @@ internal static class RestRoutes
         ["error"] = "error",
     };
 
+    /// <summary>A trace as the bridge names its fields: NAMS's conversation is the bridge's session.</summary>
+    private static readonly FieldMap Trace = new()
+    {
+        ["id"] = "id",
+        ["session_id"] = "conversationId",
+        ["task"] = "task",
+        ["outcome"] = "outcome",
+        ["success"] = "success",
+        ["started_at"] = "startedAt",
+        ["completed_at"] = "completedAt",
+    };
+
     private static readonly FieldMap ApiKey = new()
     {
         ["id"] = "id",
@@ -388,7 +400,9 @@ internal static class RestRoutes
         ["merge_duplicate_entities"] = Unsupported,
 
         // Reasoning
-        ["start_trace"] = Unsupported,
+        ["start_trace"] = new("POST", "/reasoning/traces",
+            Body: new() { ["session_id"] = "conversationId", ["task"] = "task" },
+            Result: ReadObject(Trace)),
         ["add_step"] = Unsupported,
         ["record_tool_call"] = new("POST", "/reasoning/tool-calls",
             Body: new()

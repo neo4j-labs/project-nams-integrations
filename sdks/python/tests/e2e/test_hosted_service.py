@@ -358,6 +358,16 @@ class TestMessageBasics:
         )
         assert isinstance(results, list)
 
+    async def test_search_messages_without_a_session_searches_every_conversation(
+        self, client: MemoryClient, conv
+    ):
+        await client.short_term.add_message(
+            conv.id, "user", "Marie Curie won the Nobel Prize in Physics in 1903."
+        )
+        results = await client.short_term.search_messages("Nobel", limit=5)
+        assert len(results) <= 5
+        assert all(m.conversation_id for m in results)
+
 
 class TestMessageRoles:
     @pytest.mark.parametrize("role", ["user", "assistant", "system"])

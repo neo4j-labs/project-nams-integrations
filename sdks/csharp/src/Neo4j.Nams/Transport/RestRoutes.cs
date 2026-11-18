@@ -315,6 +315,20 @@ internal static class RestRoutes
         ["completed_at"] = "completedAt",
     };
 
+    /// <summary>A trace's step as the bridge names its fields.</summary>
+    private static readonly FieldMap TraceStep = new()
+    {
+        ["id"] = "id",
+        ["trace_id"] = "traceId",
+        ["step_number"] = "stepNumber",
+        ["thought"] = "reasoning",
+        ["action"] = "actionTaken",
+        ["observation"] = "result",
+        ["tool_calls"] = new Nest("toolCalls", ToolCall),
+    };
+
+    private static readonly FieldMap TraceWithSteps = new(Trace, new() { ["steps"] = new Nest("steps", TraceStep) });
+
     private static readonly FieldMap ApiKey = new()
     {
         ["id"] = "id",
@@ -495,7 +509,9 @@ internal static class RestRoutes
         ["get_tool_stats"] = new("GET", "/reasoning/tools/stats",
             Query: new() { ["tool_name"] = "toolName" },
             Result: ListOf("tools", ToolStats)),
-        ["get_similar_traces"] = Unsupported,
+        ["get_similar_traces"] = new("POST", "/reasoning/traces/similar",
+            Body: new() { ["task"] = "query", ["limit"] = "limit", ["success_only"] = "successOnly" },
+            Result: ListOf("traces", TraceWithSteps)),
 
         // ---- Hosted-native ------------------------------------------------
         ["create_conversation"] = new("POST", "/conversations",

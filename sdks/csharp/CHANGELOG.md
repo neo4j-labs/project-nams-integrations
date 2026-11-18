@@ -62,6 +62,12 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `Reasoning.GetSimilarTracesAsync`** sends
+  `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
+  and `successOnly`, and reads the traces NAMS finds, each with its steps and
+  their tool calls. It threw `NotSupportedException` on REST. NAMS takes a
+  `limit` of 1 to 20 and refuses another with `InvalidLimitException`. The
+  bridge still sends `get_similar_traces`.
 - **`Reasoning.StartTraceAsync` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedException`

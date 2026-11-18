@@ -317,6 +317,28 @@ public class ContractTests
                 Assert.Equal(T1, Property(s, "LastUsedAt"));
             },
             Query: new() { ["toolName"] = "search_hotels" }),
+        ["Reasoning.GetSimilarTracesAsync"] = new(
+            async c => await c.Reasoning.GetSimilarTracesAsync("Find a hotel in Zermatt", limit: 3, successOnly: false),
+            r =>
+            {
+                var t = Assert.Single((List<ReasoningTrace>)r!);
+                Assert.Equal(
+                    (Trace, Conv, "Find a hotel in Zermatt", "Booked the Hotel Matterhorn", (bool?)true, T1, "2026-08-26T09:20:00Z"),
+                    (t.Id, t.SessionId, t.Task, t.Outcome, t.Success, t.StartedAt, t.CompletedAt));
+                var s = Assert.Single(t.Steps);
+                Assert.Equal((Step, Trace, 1, "Look up hotels", "search_hotels", "Found 3 hotels"),
+                    (s.Id, s.TraceId, s.StepNumber, s.Thought, s.Action, s.Observation));
+                var call = Assert.Single(s.ToolCalls);
+                Assert.Equal((Tool, "search_hotels", ToolCallStatus.Success, (int?)120),
+                    (call.Id, call.ToolName, call.Status, call.DurationMs));
+            },
+            body =>
+            {
+                var sent = body!.AsObject();
+                Assert.Equal(new[] { "limit", "query", "successOnly" }, sent.Select(kv => kv.Key).Order());
+                Assert.Equal(("Find a hotel in Zermatt", 3, false),
+                    (sent["query"]!.GetValue<string>(), sent["limit"]!.GetValue<int>(), sent["successOnly"]!.GetValue<bool>()));
+            }),
         ["Reasoning.ListStepsAsync"] = new(
             async c => await c.Reasoning.ListStepsAsync(Conv),
             r =>

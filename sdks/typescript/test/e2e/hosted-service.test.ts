@@ -294,6 +294,18 @@ describeOrSkip("hosted service e2e", () => {
       });
       expect(Array.isArray(results)).toBe(true);
     });
+
+    it("searchMessages without a session searches every conversation", async () => {
+      const conv = await newConv();
+      await client.shortTerm.addMessage(
+        conv.id,
+        "user",
+        "Marie Curie won the Nobel Prize in Physics in 1903.",
+      );
+      const results = await client.shortTerm.searchMessages("Nobel", { limit: 5 });
+      expect(results.length).toBeLessThanOrEqual(5);
+      for (const m of results) expect(m.conversationId).toBeTruthy();
+    });
   });
 
   describe("Message roles", () => {

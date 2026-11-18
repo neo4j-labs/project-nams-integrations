@@ -10,6 +10,8 @@ status: accepted
 
 > Amended by [ADR 0037](0037-start-a-reasoning-trace-over-rest.md): on REST, `startTrace` sends `POST /reasoning/traces`.
 
+> Amended by [ADR 0043](0043-read-a-reasoning-trace-with-its-steps-over-rest.md): on REST, `getTraceWithSteps` sends `GET /reasoning/traces/{traceId}`, and a 404 is an empty `Optional`.
+
 > Amended by [ADR 0039](0039-read-tool-statistics-over-rest.md): on REST, `getToolStats` sends `GET /reasoning/tools/stats`.
 
 > Amended by [ADR 0040](0040-merge-duplicate-entities-over-rest.md): on REST, `mergeDuplicateEntities` sends the merge, and a PUT that sets the canonical name.

@@ -33,6 +33,7 @@ var (
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
 	cT1                       = "2026-08-26T09:15:30Z"
+	cT2                       = "2026-08-26T09:16:00Z"
 	cCursor                   = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 	cNextCursor               = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 	sentMetadata              = Metadata{"trip_id": "t-1"}
@@ -367,6 +368,23 @@ var contractCases = map[string]contractCase{
 			assert.Empty(t, tr.Outcome)
 			assert.Nil(t, tr.Success)
 			assert.Nil(t, tr.CompletedAt)
+		},
+	},
+	"Reasoning.CompleteTrace": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.CompleteTrace(ctx, cTrace, WithOutcome("Booked the Hotel Matterhorn"), WithSuccess(true))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"outcome": "Booked the Hotel Matterhorn", "success": true}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			tr := as[*ReasoningTrace](t, r)
+			require.Equal(t, []string{cTrace, cConv, "Find a hotel in Zermatt", "Booked the Hotel Matterhorn", cT1}, []string{tr.ID, tr.SessionID, tr.Task, tr.Outcome, at(tr.StartedAt)})
+			assert.Empty(t, tr.Steps)
+			require.NotNil(t, tr.Success)
+			assert.True(t, *tr.Success)
+			require.NotNil(t, tr.CompletedAt)
+			assert.Equal(t, cT2, at(*tr.CompletedAt))
 		},
 	},
 	"Reasoning.RecordStep": {

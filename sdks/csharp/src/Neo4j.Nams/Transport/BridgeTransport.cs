@@ -16,6 +16,7 @@ public class BridgeTransport : ITransport, IDisposable
     private static readonly HashSet<string> RestOnly = new()
     {
         "list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key", "reveal_api_key",
+        "refresh_access_token",
     };
 
     private readonly string _endpoint;

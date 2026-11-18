@@ -104,6 +104,17 @@ class Route:
     result: Result | None = None
     # The shortest timeout of the request, in seconds; a longer client timeout wins.
     min_timeout: float | None = None
+    # The route of a call that sends none of the path params.
+    unscoped: Route | None = None
+
+    def scoped(self, params: Mapping[str, Any]) -> Route:
+        """The route that serves ``params``: the unscoped one when they fill
+        no path param."""
+        if self.unscoped is None or any(
+            params.get(param) not in (None, "") for param in self.path_params
+        ):
+            return self
+        return self.unscoped
 
 
 NOOP = Route("NOOP", "")
@@ -349,6 +360,12 @@ ROUTES: dict[str, Route] = {
         path_params={"session_id": "id"},
         body={"query": "query", "limit": "limit"},
         result=_messages_at_or_above_threshold,
+        unscoped=Route(
+            "POST",
+            "/messages/search",
+            body={"query": "query", "limit": "limit"},
+            result=_messages_at_or_above_threshold,
+        ),
     ),
     "clear_session": Route(
         "DELETE", "/conversations/{id}", path_params={"session_id": "id"}

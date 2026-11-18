@@ -18,8 +18,8 @@
 * `snake_to_camel()` and `camel_to_snake()` are removed. The REST transport
   no longer uses them.
 * On the REST transport, `auth$refresh_access_token()` returns the access
-  token as `access_token`, where it returned `token`, as the bridge transport
-  does. NAMS sends no lifetime, so `expires_in` is `NULL` on REST.
+  token as `access_token`, where it returned `token`. NAMS sends no lifetime,
+  so `expires_in` is `NULL` on REST.
 * Conversation and message metadata holds strings only, as NAMS stores it;
   NAMS answered 400 to any other value. A metadata value of `add_message()`,
   `create_conversation()` or `bulk_add_messages()` that is not a single
@@ -37,6 +37,10 @@
   a key has `category` and `revoked_at` when NAMS sends them. The key methods
   stop with a `nams_rest_only_error` on the bridge transport, before any
   request: the TCK bridge protocol has no API-key methods.
+* `auth$refresh_access_token()` stops with a `nams_rest_only_error` on the
+  bridge transport, before any request. The TCK bridge protocol has no
+  refresh method, and a bridge answered the `refresh_access_token` that it
+  sent with a 404. The REST transport is unchanged.
 
 * On the REST transport, `long_term$get_entity_graph()` edges name their
   endpoints `source` and `target` (were `source_id` and `target_id`),
@@ -131,6 +135,11 @@
   and drops each result scored below the threshold instead; a result without
   a score, such as a text match, is kept. The bridge transport still sends the
   threshold.
+* REST: `short_term$search_messages()` without a `session_id` searches every
+  conversation. It stopped with a missing path param error before any
+  request; it now sends `POST /v1/messages/search` with the query and limit,
+  and keeps the results at or above the threshold, as a search of one
+  conversation does.
 * REST: `reasoning$record_tool_call()` works. It sent `arguments` and
   `result`, which NAMS does not read, and no `input`, so NAMS refused every
   call with a 400. It now sends the arguments as their JSON text in `input`,

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -33,6 +34,8 @@ public final class FakeNamsServer implements AutoCloseable {
     public volatile int status = 200;
     public volatile long delay;
     public volatile long contextDelay;
+    /** While set, each context response waits until this latch opens. */
+    public volatile CountDownLatch contextGate;
     public volatile int appendStatus = 200;
     public volatile int deleteStatus = 200;
     public volatile int contextStatus = 200;
@@ -174,6 +177,8 @@ public final class FakeNamsServer implements AutoCloseable {
                     }
                 }
                 Thread.sleep(responseDelay);
+                var gate = path.endsWith("/context") ? contextGate : null;
+                if (gate != null) gate.await();
                 byte[] bytes = literalBody == null ? json.writeValueAsBytes(response) : literalBody.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(code, code == 204 ? -1 : bytes.length);

@@ -120,8 +120,7 @@ class OperationFailureTest {
                 operation("explainStep", client -> client.reasoning().explainStep(ID)),
                 operation("getTraceByConversation", client -> client.reasoning().getTraceByConversation(ID)),
                 operation("getEntityProvenance", client -> client.reasoning().getEntityProvenance(ID)),
-                operation("cypher", client -> client.query().cypher("RETURN 1")),
-                operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token")));
+                operation("cypher", client -> client.query().cypher("RETURN 1")));
     }
 
     static Stream<Arguments> bridgeOperations() {
@@ -171,7 +170,8 @@ class OperationFailureTest {
                                 client -> client.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.ADMIN))),
                         operation("revokeApiKey", client -> client.auth().revokeApiKey("key")),
                         operation("rotateApiKey", client -> client.auth().rotateApiKey("key")),
-                        operation("revealApiKey", client -> client.auth().revealApiKey("key"))));
+                        operation("revealApiKey", client -> client.auth().revealApiKey("key")),
+                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token"))));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

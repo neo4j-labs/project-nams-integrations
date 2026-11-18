@@ -95,7 +95,7 @@ public class ContractTests
                 Assert.Equal(T1, conv.Messages[0].Timestamp);
                 Assert.Equal(ReturnedMetadata, conv.Messages[0].Metadata);
             }),
-        ["ShortTerm.SearchMessagesAsync"] = new(
+        ["ShortTerm.SearchMessagesAsync (POST /v1/conversations/{id}/search)"] = new(
             async c => await c.ShortTerm.SearchMessagesAsync("hotels", Conv, 5, threshold: 0.5),
             r =>
             {
@@ -103,6 +103,15 @@ public class ContractTests
                 Assert.Equal(Msg1, m.Id);
                 Assert.Equal(ReturnedMetadata, m.Metadata);
             }),
+        ["ShortTerm.SearchMessagesAsync (POST /v1/messages/search)"] = new(
+            async c => await c.ShortTerm.SearchMessagesAsync("hotels", limit: 5, threshold: 0.5),
+            r =>
+            {
+                var m = ((List<Message>)r!)[0];
+                Assert.Equal((Msg1, Conv), (m.Id, m.ConversationId));
+                Assert.Equal(ReturnedMetadata, m.Metadata);
+            },
+            body => Assert.Equal("""{"query":"hotels","limit":5}""", body!.ToJsonString())),
         ["ShortTerm.CreateConversationAsync"] = new(
             async c => await c.ShortTerm.CreateConversationAsync("alice", SentMetadata()),
             r =>

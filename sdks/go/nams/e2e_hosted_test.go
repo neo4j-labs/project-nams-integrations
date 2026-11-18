@@ -380,6 +380,22 @@ func TestE2ESearchMessagesTakesAThreshold(t *testing.T) {
 	assert.NotNil(t, results)
 }
 
+func TestE2ESearchMessagesWithoutASessionSearchesEveryConversation(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser,
+		"Marie Curie won the Nobel Prize in Physics in 1903.")
+	require.NoError(t, err)
+
+	results, err := c.ShortTerm.SearchMessages(context.Background(), "Nobel", nams.WithSearchLimit(5))
+
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(results), 5)
+	for _, m := range results {
+		assert.NotEmpty(t, m.ConversationID)
+	}
+}
+
 func TestE2EMessageRoleRoundTrip(t *testing.T) {
 	c := e2eClient(t)
 	for _, role := range []nams.MessageRole{nams.RoleUser, nams.RoleAssistant, nams.RoleSystem} {

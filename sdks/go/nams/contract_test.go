@@ -112,13 +112,27 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, returnedMetadata, conv.Messages[0].Metadata)
 		},
 	},
-	"ShortTerm.SearchMessages": {
+	"ShortTerm.SearchMessages (POST /v1/conversations/{id}/search)": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSessionID(cConv), WithSearchLimit(5), WithThreshold(0.5))
 		},
 		maps: func(t testing.TB, r any) {
 			m := first[Message](t, r)
 			require.Equal(t, cMsg1, m.ID)
+			require.Equal(t, returnedMetadata, m.Metadata)
+		},
+	},
+	"ShortTerm.SearchMessages (POST /v1/messages/search)": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSearchLimit(5), WithThreshold(0.5))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"query": "hotels", "limit": float64(5)}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			m := first[Message](t, r)
+			require.Equal(t, cMsg1, m.ID)
+			require.Equal(t, cConv, m.ConversationID)
 			require.Equal(t, returnedMetadata, m.Metadata)
 		},
 	},

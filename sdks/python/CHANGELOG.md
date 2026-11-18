@@ -18,7 +18,7 @@ follows [Semantic Versioning](https://semver.org).
   Cypher rows come back as stored. Cypher stats come back as NAMS sends them.
 - **`AccessTokenPair.expires_in` is `int | None`.** NAMS sends no lifetime
   with a refreshed token, so `refresh_access_token` returns `None` for it on
-  REST, where it returned `0`. The bridge transport still fills it.
+  REST, where it returned `0`.
 - **Conversation and message metadata holds strings only**, as NAMS stores
   it; NAMS answered 400 to any other value. The `metadata` of `add_message`,
   `create_conversation`, `BulkMessageInput`, `Message` and `Conversation` is
@@ -39,6 +39,10 @@ follows [Semantic Versioning](https://semver.org).
   `revoked_at`, and its `workspace_id` and `created_at` default to `None`.
   The key methods raise `NotSupportedError` on the bridge transport, before
   any request: the TCK bridge protocol has no API-key methods.
+- **`auth.refresh_access_token` raises `NotSupportedError` on the bridge
+  transport, before any request.** The TCK bridge protocol has no refresh
+  method, and a bridge answered the `refresh_access_token` that it sent with
+  a 404. REST is unchanged.
 - **`short_term.list_conversations` returns one page**, a `ConversationPage`
   with `conversations` and `next_cursor`. Pass `next_cursor` as the new
   `cursor` argument to read the next page; it is None on the last one.
@@ -130,6 +134,10 @@ follows [Semantic Versioning](https://semver.org).
   threshold`. The REST transport no longer sends it, and drops each result
   scored below the threshold instead; a result without a score, such as a text
   match, is kept. The bridge transport still sends the threshold.
+- **REST: `search_messages` without a `session_id` searches every
+  conversation.** It raised a missing path param error before any request; it
+  now sends `POST /v1/messages/search` with the query and limit, and keeps the
+  results at or above the threshold, as a search of one conversation does.
 - **REST: `record_tool_call` works.** It sent `arguments` and `result`, which
   NAMS does not read, and no `input`, so NAMS refused every call with a 400.
   It now sends the arguments as their JSON text in `input`, and `result` in

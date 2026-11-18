@@ -284,10 +284,20 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 
 # min_timeout is the shortest timeout of the request, in seconds; a longer
 # client timeout wins.
+# `unscoped` is the route of a call that sends none of the path params.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
-                       min_timeout = NULL) {
+                       min_timeout = NULL, unscoped = NULL) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
-    min_timeout = min_timeout)
+    min_timeout = min_timeout, unscoped = unscoped)
+}
+
+rest_absent <- function(v) is.null(v) || (is.character(v) && nchar(v) == 0)
+
+# The route that serves `params`: the unscoped one when they fill no path param.
+rest_scoped <- function(route, params) {
+  if (is.null(route$unscoped)) return(route)
+  fills <- any(!vapply(names(route$path_params), function(p) rest_absent(params[[p]]), logical(1)))
+  if (fills) route else route$unscoped
 }
 
 rest_routes <- list(
@@ -312,7 +322,10 @@ rest_routes <- list(
   search_messages = rest_route("POST", "/conversations/{id}/search",
     path_params = list(session_id = "id"),
     body = list(query = "query", limit = "limit"),
-    result = rest_messages_at_or_above_threshold),
+    result = rest_messages_at_or_above_threshold,
+    unscoped = rest_route("POST", "/messages/search",
+      body = list(query = "query", limit = "limit"),
+      result = rest_messages_at_or_above_threshold)),
   clear_session = rest_route("DELETE", "/conversations/{id}",
     path_params = list(session_id = "id")),
   delete_message = list(kind = "unsupported"),

@@ -467,6 +467,17 @@ class TestEntityCRUD:
         assert (again.resolution.outcome, again.resolution.merged_into) == ("merged", first.id)
         assert (again.id, again.name) == (first.id, first.name)
 
+    async def test_get_entity_by_name(self, client: MemoryClient, entity_factory):
+        e = await entity_factory(name=f"TCK ByName {uuid.uuid4().hex[:6]}")
+
+        by_name = await client.long_term.get_entity_by_name(e.name)
+        by_other_case = await client.long_term.get_entity_by_name(e.name.upper())
+        none = await client.long_term.get_entity_by_name(f"TCK Nobody {uuid.uuid4().hex[:8]}")
+
+        assert by_name is not None and (by_name.id, by_name.name) == (e.id, e.name)
+        assert by_other_case is not None and by_other_case.id == e.id
+        assert none is None
+
     async def test_list_entities_returns_array(self, client: MemoryClient):
         ents = await client.long_term.list_entities(limit=5)
         assert isinstance(ents.entities, list)

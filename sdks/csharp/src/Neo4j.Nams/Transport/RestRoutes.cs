@@ -383,6 +383,10 @@ internal static class RestRoutes
         return new Dictionary<string, object?> { ["entities"] = entities, ["truncated"] = Filled(entities, p, 50) };
     }
 
+    /// <summary>The first of NAMS's matches, which come best first, or null when there is none.</summary>
+    private static object? BestMatch(object? raw, IReadOnlyDictionary<string, object?> p) =>
+        ((List<object?>)ListOf("entities", Entity)(raw, p)!).FirstOrDefault();
+
     private static object? EntityGraph(object? raw, IReadOnlyDictionary<string, object?> p)
     {
         var nodes = (List<object?>)ListOf("nodes", NamedEntity)(raw, p)!;
@@ -451,6 +455,9 @@ internal static class RestRoutes
         ["search_entities"] = new("POST", "/entities/search",
             Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type" },
             Result: ListOf("entities", Entity)),
+        ["get_entity_by_name"] = new("GET", "/entities/by-name",
+            Query: new() { ["name"] = "name" },
+            Result: BestMatch),
         ["add_relationship"] = new("POST", "/relationships",
             Body: new()
             {
@@ -463,7 +470,6 @@ internal static class RestRoutes
         ["add_preference"] = Unsupported,
         ["add_fact"] = Unsupported,
         ["search_preferences"] = Unsupported,
-        ["get_entity_by_name"] = Unsupported,
         ["get_related_entities"] = Unsupported,
 
         // Reasoning

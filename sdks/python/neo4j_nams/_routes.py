@@ -327,6 +327,12 @@ def _entity_list(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
     return {"entities": entities, "truncated": _filled(entities, params, 50)}
 
 
+def _best_match(raw: Any, params: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The first of NAMS's matches, which come best first, or None when there is none."""
+    matches = list_of("entities", ENTITY)(raw, params)
+    return matches[0] if matches else None
+
+
 def _entity_graph(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
     nodes = list_of("nodes", {"id": "id", "name": "name", "type": "type"})(raw, params)
     return {
@@ -424,6 +430,9 @@ ROUTES: dict[str, Route] = {
         body={"query": "query", "limit": "limit", "type": "type"},
         result=list_of("entities", ENTITY),
     ),
+    "get_entity_by_name": Route(
+        "GET", "/entities/by-name", query={"name": "name"}, result=_best_match
+    ),
     "add_relationship": Route(
         "POST",
         "/relationships",
@@ -438,7 +447,6 @@ ROUTES: dict[str, Route] = {
     "add_preference": UNSUPPORTED,
     "add_fact": UNSUPPORTED,
     "search_preferences": UNSUPPORTED,
-    "get_entity_by_name": UNSUPPORTED,
     "get_related_entities": UNSUPPORTED,
     "merge_duplicate_entities": Route(
         "POST",

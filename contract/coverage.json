@@ -189,10 +189,10 @@
   },
   "GET /v1/entities/by-name": {
     "typescript": "longTerm.getEntityByName",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
+    "python": "long_term.get_entity_by_name",
+    "go": "LongTerm.GetEntityByName",
+    "csharp": "LongTerm.GetEntityByNameAsync",
+    "r": "long_term$get_entity_by_name",
     "java": "longTerm().getEntityByName"
   },
   "GET /v1/entities/count": {

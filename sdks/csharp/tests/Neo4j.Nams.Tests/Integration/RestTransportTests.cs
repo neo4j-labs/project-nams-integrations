@@ -160,6 +160,20 @@ public class RestTransportTests
         Assert.Equal(500, ex.StatusCode);
     }
 
+    [Theory]
+    [InlineData("{\"entities\":[{\"id\":\"e1\",\"name\":\"Acme Corp\",\"matchKind\":\"name\"},{\"id\":\"e2\",\"name\":\"ACME\",\"matchKind\":\"alias\"}]}", "e1")]
+    [InlineData("{\"entities\":[]}", null)]
+    public async Task GetEntityByName_ReturnsTheBestMatchOrNull(string matches, string? expectedId)
+    {
+        var (handler, client) = NewClient(new StubResponse(HttpStatusCode.OK, matches));
+
+        var entity = await client.LongTerm.GetEntityByNameAsync("Acme Corporation");
+
+        Assert.Equal(HttpMethod.Get, handler.LastRequest!.Method);
+        Assert.Equal("/v1/entities/by-name?name=Acme+Corporation", handler.LastRequest.RequestUri!.PathAndQuery);
+        Assert.Equal(expectedId, entity?.Id);
+    }
+
     [Fact]
     public async Task MergeDuplicateEntities_FailsWithThePutsErrorAndUndoesNothing()
     {

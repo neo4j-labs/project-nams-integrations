@@ -167,7 +167,10 @@ func WithPrefsLimit(n int) SearchPreferencesOption {
 	return func(p *searchPreferencesParams) { p.limit = n }
 }
 
-// GetEntityByName looks up an entity by exact name.
+// GetEntityByName returns the entity that best matches name, or nil when
+// none does. On REST the match follows NAMS's resolver: case, punctuation and
+// corporate suffixes are ignored, aliases count, and one name can match
+// entities of several types.
 func (l *LongTermMemory) GetEntityByName(ctx context.Context, name string) (*BaseEntity, error) {
 	var result *BaseEntity
 	if err := l.transport.Call(ctx, "get_entity_by_name", map[string]any{

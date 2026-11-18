@@ -33,7 +33,7 @@ func TestRestRouteTable(t *testing.T) {
 	assert.Same(t, noopRoute, restRoutes["teardown"])
 
 	for _, m := range []string{
-		"add_preference", "add_fact", "search_preferences", "get_entity_by_name",
+		"add_preference", "add_fact", "search_preferences",
 		"get_related_entities",
 		"add_step", "complete_trace", "get_trace_with_steps",
 		"list_traces", "get_similar_traces", "delete_message",

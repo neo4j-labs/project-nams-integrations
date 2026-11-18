@@ -279,6 +279,13 @@ rest_entity_list <- function(raw, params) {
   list(entities = entities, truncated = rest_filled(entities, params, 50L))
 }
 
+# The first of NAMS's matches, which come best first, or NULL when there is
+# none.
+rest_best_match <- function(raw, params) {
+  matches <- rest_list_of("entities", rest_entity)(raw, params)
+  if (length(matches) == 0L) NULL else matches[[1L]]
+}
+
 rest_entity_graph <- function(raw, params) {
   nodes <- rest_list_of("nodes", rest_named_entity)(raw, params)
   list(nodes = nodes, edges = rest_list_of("edges", rest_graph_edge)(raw, params),
@@ -364,6 +371,9 @@ rest_routes <- list(
   search_entities = rest_route("POST", "/entities/search",
     body = list(query = "query", limit = "limit", type = "type"),
     result = rest_list_of("entities", rest_entity)),
+  get_entity_by_name = rest_route("GET", "/entities/by-name",
+    query = list(name = "name"),
+    result = rest_best_match),
   add_relationship = rest_route("POST", "/relationships",
     body = list(source_id = "sourceId", target_id = "targetId",
                 relationship_type = "relationshipType", properties = "properties"),
@@ -371,7 +381,6 @@ rest_routes <- list(
   add_preference = list(kind = "unsupported"),
   add_fact = list(kind = "unsupported"),
   search_preferences = list(kind = "unsupported"),
-  get_entity_by_name = list(kind = "unsupported"),
   get_related_entities = list(kind = "unsupported"),
 
   # Reasoning

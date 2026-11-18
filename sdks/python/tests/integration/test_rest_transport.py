@@ -194,6 +194,35 @@ MERGED = {"id": "e1", "resolution": "merged", "merged_into": "e1", "confidence":
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
+    ("matches", "expected_id"),
+    [
+        (
+            [
+                {"id": "e1", "name": "Acme Corp", "matchKind": "name"},
+                {"id": "e2", "name": "ACME", "matchKind": "alias"},
+            ],
+            "e1",
+        ),
+        ([], None),
+    ],
+    ids=["returns the best match", "returns None when nothing matches"],
+)
+@respx.mock
+async def test_get_entity_by_name(
+    client: MemoryClient, matches: list, expected_id: str | None
+):
+    route = respx.get(f"{ENDPOINT}/entities/by-name").mock(
+        return_value=httpx.Response(200, json={"entities": matches})
+    )
+
+    e = await client.long_term.get_entity_by_name("Acme Corporation")
+
+    assert dict(route.calls.last.request.url.params) == {"name": "Acme Corporation"}
+    assert (e.id if e else None) == expected_id
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
     ("canonical", "expected"),
     [
         (

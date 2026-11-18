@@ -103,6 +103,11 @@ public class LongTermMemory
         return result ?? new List<Preference>();
     }
 
+    /// <summary>
+    /// The entity that best matches <paramref name="name"/>, or null when none does. On REST the match
+    /// follows NAMS's resolver: case, punctuation and corporate suffixes are ignored, aliases count, and
+    /// one name can match entities of several types.
+    /// </summary>
     public async Task<Entity?> GetEntityByNameAsync(string name, CancellationToken ct = default)
     {
         return await _transport.RequestAsync<Entity>("get_entity_by_name", new() { ["name"] = name }, ct);

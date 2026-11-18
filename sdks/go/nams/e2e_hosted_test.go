@@ -563,6 +563,32 @@ func TestE2EAddEntityReportsAMerge(t *testing.T) {
 	assert.Nil(t, first.Resolution)
 }
 
+func TestE2EGetEntityByName(t *testing.T) {
+	c := e2eClient(t)
+	e := e2eNewEntity(t, c, "TCK ByName "+e2eRandomHex(6), "", "")
+	cases := map[string]struct {
+		name   string
+		wantID string
+	}{
+		"its own name":                  {name: e.Name, wantID: e.ID},
+		"its name in another case":      {name: strings.ToUpper(e.Name), wantID: e.ID},
+		"a name that matches no entity": {name: "TCK Nobody " + e2eRandomHex(8)},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			found, err := c.LongTerm.GetEntityByName(context.Background(), tc.name)
+
+			require.NoError(t, err)
+			if tc.wantID == "" {
+				assert.Nil(t, found)
+				return
+			}
+			require.NotNil(t, found)
+			assert.Equal(t, []string{tc.wantID, e.Name}, []string{found.ID, found.Name})
+		})
+	}
+}
+
 func TestE2EListEntities(t *testing.T) {
 	c := e2eClient(t)
 	filters := map[string]string{

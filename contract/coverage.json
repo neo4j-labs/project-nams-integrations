@@ -191,7 +191,7 @@
     "typescript": "longTerm.getEntityByName",
     "python": "pending",
     "go": "LongTerm.GetEntityByName",
-    "csharp": "pending",
+    "csharp": "LongTerm.GetEntityByNameAsync",
     "r": "pending",
     "java": "longTerm().getEntityByName"
   },

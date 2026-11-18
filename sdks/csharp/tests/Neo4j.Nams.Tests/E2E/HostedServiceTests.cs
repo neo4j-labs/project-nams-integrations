@@ -437,6 +437,20 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task GetEntityByName_ReturnsTheEntityOrNull()
+    {
+        var e = await NewEntityAsync(name: $"TCK ByName {RandomHex(6)}");
+
+        var byName = await Client.LongTerm.GetEntityByNameAsync(e.Name);
+        var byOtherCase = await Client.LongTerm.GetEntityByNameAsync(e.Name.ToUpperInvariant());
+        var none = await Client.LongTerm.GetEntityByNameAsync($"TCK Nobody {RandomHex(8)}");
+
+        Assert.Equal((e.Id, e.Name), (byName?.Id, byName?.Name));
+        Assert.Equal(e.Id, byOtherCase?.Id);
+        Assert.Null(none);
+    }
+
+    [SkippableFact]
     public async Task ListEntities_ReturnsArray()
     {
         var ents = await Client.LongTerm.ListEntitiesAsync(limit: 5);

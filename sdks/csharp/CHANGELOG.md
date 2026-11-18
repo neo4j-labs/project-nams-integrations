@@ -97,6 +97,11 @@ follows [Semantic Versioning](https://semver.org).
   gone, the name and type sent under its id. It returned an entity with only an
   id before. `Resolution` is null after any other answer, and on the bridge
   transport.
+- **REST: `LongTerm.GetEntityByNameAsync` works.** It sends
+  `GET /v1/entities/by-name` and returns the best of NAMS's matches, or null
+  when none matches. It threw `NotSupportedException` on REST before. NAMS
+  matches as its resolver does: case, punctuation and corporate suffixes are
+  ignored, aliases count, and one name can match entities of several types.
 - **`Auth.RotateApiKeyAsync(keyId)`** mints a key with the label and scopes
   of the key `keyId`, revokes that key, and returns the new key with its
   plaintext.

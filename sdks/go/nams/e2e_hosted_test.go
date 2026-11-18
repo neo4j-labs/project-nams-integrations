@@ -1084,6 +1084,44 @@ func TestE2EGetTraceWithStepsReturnsNilForAMissingTrace(t *testing.T) {
 	assert.Nil(t, tr)
 }
 
+func TestE2EListTracesPagesTracesWithStepsAndToolCallsButNoOutput(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	first, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+	step, err := c.Reasoning.AddStep(ctx, first.ID, nams.WithThought("Look up hotels"), nams.WithAction("search_hotels"))
+	require.NoError(t, err)
+	call, err := c.Reasoning.RecordToolCall(ctx, step.ID, "search_hotels", map[string]any{"city": "Zermatt"},
+		nams.WithResult(map[string]any{"count": 3}))
+	require.NoError(t, err)
+	second, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: book the hotel")
+	require.NoError(t, err)
+
+	page, err := c.Reasoning.ListTraces(ctx, nams.WithTraceSessionID(conv.ID), nams.WithTracesLimit(1))
+	require.NoError(t, err)
+	next, err := c.Reasoning.ListTraces(ctx, nams.WithTraceSessionID(conv.ID), nams.WithTracesLimit(1), nams.WithTracesOffset(1))
+	require.NoError(t, err)
+
+	assert.Equal(t, []bool{true, false}, []bool{page.HasMore, next.HasMore})
+	traces := append(page.Traces, next.Traces...)
+	ids := make([]string, 0, len(traces))
+	for _, tr := range traces {
+		ids = append(ids, tr.ID)
+	}
+	assert.ElementsMatch(t, []string{first.ID, second.ID}, ids)
+	idx := slices.IndexFunc(traces, func(tr nams.ReasoningTrace) bool { return tr.ID == first.ID })
+	require.GreaterOrEqual(t, idx, 0)
+	listed := traces[idx]
+	assert.Equal(t, []string{conv.ID, "TCK e2e: find a hotel in Zermatt"}, []string{listed.SessionID, listed.Task})
+	require.Len(t, listed.Steps, 1)
+	assert.Equal(t, []string{step.ID, "Look up hotels", "search_hotels"},
+		[]string{listed.Steps[0].ID, listed.Steps[0].Thought, listed.Steps[0].Action})
+	require.Len(t, listed.Steps[0].ToolCalls, 1)
+	tc := listed.Steps[0].ToolCalls[0]
+	assert.Equal(t, []string{call.ID, "search_hotels", `{"city":"Zermatt"}`, ""}, []string{tc.ID, tc.ToolName, tc.Input, tc.Output})
+}
+
 // ===========================================================================
 // 9. Cypher (skipped on 403)
 // ===========================================================================

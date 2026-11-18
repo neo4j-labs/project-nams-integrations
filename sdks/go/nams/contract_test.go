@@ -431,6 +431,62 @@ var contractCases = map[string]contractCase{
 			}, as[*ReasoningTrace](t, r))
 		},
 	},
+	"Reasoning.ListTraces": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.ListTraces(ctx, WithTraceSessionID(cConv), WithTracesLimit(1), WithTracesOffset(2))
+		},
+		query: map[string]string{"conversationId": cConv, "limit": "1", "offset": "2"},
+		maps: func(t testing.TB, r any) {
+			success, timedOut, answered := false, 5000, 120
+			require.Equal(t, &TracePage{
+				Traces: []ReasoningTrace{{
+					ID:          cTrace,
+					SessionID:   cConv,
+					UserID:      "alice",
+					Task:        "Find a hotel in Zermatt",
+					Outcome:     "No hotel had a free room",
+					Success:     &success,
+					ErrorKind:   "no_results",
+					Metrics:     map[string]float64{"latencyMs": 820.5, "tokens": 1200},
+					Metadata:    Metadata{"channel": "web"},
+					StartedAt:   *flexTime(t, cT1),
+					CompletedAt: flexTime(t, "2026-08-26T09:16:10Z"),
+					UpdatedAt:   flexTime(t, "2026-08-26T09:16:10Z"),
+					Steps: []ReasoningStep{{
+						ID:          cStep,
+						TraceID:     cTrace,
+						SessionID:   cConv,
+						StepNumber:  1,
+						Thought:     "Look up hotels",
+						Action:      "search_hotels",
+						Observation: "No hotel has a free room",
+						Metadata:    Metadata{"model": "gpt-4o"},
+						CreatedAt:   flexTime(t, cT1),
+						ToolCalls: []ToolCall{
+							{
+								ID:         cTool,
+								ToolName:   "search_hotels",
+								Input:      `{"city":"Zermatt"}`,
+								Status:     StatusTimeout,
+								DurationMs: &timedOut,
+								Error:      "upstream timed out",
+								CreatedAt:  flexTime(t, "2026-08-26T09:15:31Z"),
+							},
+							{
+								ID:         cTool2,
+								ToolName:   "search_hotels",
+								Input:      `{"city":"Zermatt"}`,
+								Status:     StatusSuccess,
+								DurationMs: &answered,
+								CreatedAt:  flexTime(t, "2026-08-26T09:15:37Z"),
+							},
+						},
+					}},
+				}},
+				HasMore: true,
+			}, as[*TracePage](t, r))
+		},
+	},
 	"Reasoning.RecordStep": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.RecordStep(ctx, RecordStepInput{ConversationID: cConv, Reasoning: "Look up hotels", ActionTaken: "search_hotels", Result: "Found 3 hotels"})
@@ -792,18 +848,42 @@ func TestTruncatedReads(t *testing.T) {
 	}
 }
 
-func TestListConversationsReadsOnePage(t *testing.T) {
-	stub := startContractStub(t, loadContract(t))
-	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
-	require.NoError(t, err)
+// A paged read without a limit sends none, and reads the one page that NAMS
+// returns at its default size.
+func TestPagedReadsWithoutALimitSendNone(t *testing.T) {
+	c := loadContract(t)
+	tests := map[string]struct {
+		call      func(ctx context.Context, client *Client) (any, error)
+		wantItems string
+	}{
+		"ListConversations": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.ShortTerm.ListConversations(ctx, 0)
+			},
+			wantItems: "Conversations",
+		},
+		"ListTraces": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.Reasoning.ListTraces(ctx)
+			},
+			wantItems: "Traces",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
 
-	page, err := client.ShortTerm.ListConversations(context.Background(), 0)
+			page, err := tt.call(context.Background(), client)
 
-	require.NoError(t, err)
-	requests := stub.captured()
-	require.Len(t, requests, 1)
-	assert.Empty(t, requests[0].Query)
-	assert.Len(t, page.Conversations, 1)
+			require.NoError(t, err)
+			requests := stub.captured()
+			require.Len(t, requests, 1)
+			assert.Empty(t, requests[0].Query)
+			assert.Len(t, field(t, page, tt.wantItems), 1)
+		})
+	}
 }
 
 func TestMergeDuplicateEntitiesSendsOneOperationAfterTheOther(t *testing.T) {

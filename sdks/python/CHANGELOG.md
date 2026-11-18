@@ -53,6 +53,12 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `reasoning.get_similar_traces(task, *, limit=5, success_only=True)`**
+  sends `POST /v1/reasoning/traces/similar` with the task as `query`, and
+  `limit` and `successOnly`, and reads the traces NAMS finds, each with its
+  steps and their tool calls. It raised `NotSupportedError` on REST. NAMS
+  takes a `limit` of 1 to 20 and refuses another with `InvalidLimitError`.
+  The bridge still sends `get_similar_traces`.
 - **`reasoning.start_trace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it raised `NotSupportedError`

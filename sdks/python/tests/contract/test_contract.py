@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 import respx
 
-from neo4j_nams import MemoryClient
+from neo4j_nams import MemoryClient, ReasoningStep, ReasoningTrace, ToolCall
 from tests.contract.harness import Contract, Stub, coverage, fixture
 
 pytestmark = pytest.mark.contract
@@ -127,6 +127,38 @@ def _maps_trace(trace: Any) -> None:
 def _maps_provenance(provenance: Any) -> None:
     assert provenance.entity_id == ENT2
     _has(provenance.steps[0], id=STEP, conversation_id=CONV)
+
+
+def _maps_similar_traces(traces: Any) -> None:
+    assert traces == [
+        ReasoningTrace(
+            id=TRACE,
+            session_id=CONV,
+            task="Find a hotel in Zermatt",
+            outcome="Booked the Hotel Matterhorn",
+            success=True,
+            started_at=T1,
+            completed_at="2026-08-26T09:20:00Z",
+            steps=[
+                ReasoningStep(
+                    id=STEP,
+                    trace_id=TRACE,
+                    step_number=1,
+                    thought="Look up hotels",
+                    action="search_hotels",
+                    observation="Found 3 hotels",
+                    tool_calls=[
+                        ToolCall(
+                            id=TOOL,
+                            tool_name="search_hotels",
+                            status="success",
+                            duration_ms=120,
+                        )
+                    ],
+                )
+            ],
+        )
+    ]
 
 
 def _maps_cypher(result: Any) -> None:
@@ -381,6 +413,15 @@ CASES: dict[str, Case] = {
         call=lambda c: c.reasoning.get_tool_stats("search_hotels"),
         query=lambda q: _equals(q, {"toolName": "search_hotels"}),
         maps=_maps_tool_stats,
+    ),
+    "reasoning.get_similar_traces": Case(
+        call=lambda c: c.reasoning.get_similar_traces(
+            "Find a hotel in Zermatt", limit=3, success_only=False
+        ),
+        sent=lambda body: _equals(
+            body, {"query": "Find a hotel in Zermatt", "limit": 3, "successOnly": False}
+        ),
+        maps=_maps_similar_traces,
     ),
     "reasoning.list_steps": Case(
         call=lambda c: c.reasoning.list_steps(CONV),

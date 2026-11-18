@@ -268,6 +268,19 @@ TRACE: FieldMap = {
     "completed_at": "completedAt",
 }
 
+# A trace's step as the bridge names its fields.
+TRACE_STEP: FieldMap = {
+    "id": "id",
+    "trace_id": "traceId",
+    "step_number": "stepNumber",
+    "thought": "reasoning",
+    "action": "actionTaken",
+    "observation": "result",
+    "tool_calls": ("toolCalls", TOOL_CALL),
+}
+
+TRACE_WITH_STEPS: FieldMap = {**TRACE, "steps": ("steps", TRACE_STEP)}
+
 API_KEY: FieldMap = {
     "id": "id",
     "label": "label",
@@ -487,7 +500,12 @@ ROUTES: dict[str, Route] = {
         query={"tool_name": "toolName"},
         result=list_of("tools", TOOL_STATS),
     ),
-    "get_similar_traces": UNSUPPORTED,
+    "get_similar_traces": Route(
+        "POST",
+        "/reasoning/traces/similar",
+        body={"task": "query", "limit": "limit", "success_only": "successOnly"},
+        result=list_of("traces", TRACE_WITH_STEPS),
+    ),
     # ---- Hosted-native -------------------------------------------------------
     "create_conversation": Route(
         "POST",

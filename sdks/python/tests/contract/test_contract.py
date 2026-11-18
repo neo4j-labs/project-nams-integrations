@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 import respx
 
-from neo4j_nams import MemoryClient
+from neo4j_nams import MemoryClient, ValidationError
 from tests.contract.harness import Contract, Stub, coverage, fixture
 
 pytestmark = pytest.mark.contract
@@ -603,3 +603,63 @@ async def test_merge_duplicate_entities_names_the_entity_that_remains_with_a_put
     for request in requests:
         assert contract.validate_request(request) == []
     _has(entity, id=ENT1, name="Alice Smith")
+
+
+# The coverage manifest maps POST /v1/reasoning/steps to reasoning.record_step.
+RECORD_STEP = "POST /v1/reasoning/steps"
+
+
+async def test_add_step_sends_the_step_under_its_trace_and_reads_the_step() -> None:
+    contract = Contract.load()
+    step, requests = await _called(
+        lambda c: c.reasoning.add_step(
+            TRACE,
+            thought="Look up hotels",
+            action="search_hotels",
+            observation="Found 3 hotels",
+        )
+    )
+    assert [contract.operation_of(r) for r in requests] == [RECORD_STEP]
+    assert contract.validate_request(requests[0]) == []
+    assert requests[0].body == {
+        "traceId": TRACE,
+        "reasoning": "Look up hotels",
+        "actionTaken": "search_hotels",
+        "result": "Found 3 hotels",
+    }
+    _has(
+        step,
+        id=STEP,
+        trace_id=TRACE,
+        step_number=1,
+        thought="Look up hotels",
+        action="search_hotels",
+        observation="Found 3 hotels",
+        tool_calls=[],
+    )
+
+
+@pytest.mark.parametrize(
+    ("missing", "step"),
+    [
+        ("thought", {"action": "search_hotels"}),
+        ("thought", {"thought": "", "action": "search_hotels"}),
+        ("action", {"thought": "Look up hotels"}),
+        ("action", {"thought": "Look up hotels", "action": ""}),
+    ],
+)
+async def test_add_step_refuses_a_step_with_no_thought_or_action_before_any_request(
+    missing: str, step: dict[str, str]
+) -> None:
+    stub = Stub(Contract.load())
+    client = MemoryClient(
+        endpoint=ENDPOINT, api_key="nams_contract-test", transport_mode="rest"
+    )
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            router.route().mock(side_effect=stub)
+            with pytest.raises(ValidationError, match=missing):
+                await client.reasoning.add_step(TRACE, **step)
+    finally:
+        await client.close()
+    assert stub.requests == []

@@ -426,6 +426,9 @@ class _Reasoning:
         action: str | None = None,
         observation: str | None = None,
     ) -> ReasoningStep:
+        """Add the next step of a trace. On REST, NAMS requires ``thought`` and
+        ``action``: a step without either, or with either empty, raises
+        ``ValidationError`` before any request."""
         d = await self._t.request(
             "add_step",
             {

@@ -124,6 +124,13 @@ class Route:
     followed_by: (
         Callable[[Mapping[str, Any], Any], tuple[str, dict[str, Any]] | None] | None
     ) = None
+    # The params that NAMS requires and the SDK method takes as optional: a
+    # call without one, or with it empty, is refused before any request.
+    required: tuple[str, ...] = ()
+
+    def missing_param(self, params: Mapping[str, Any]) -> str | None:
+        """The first required param that ``params`` leave absent or empty."""
+        return next((p for p in self.required if params.get(p) in (None, "")), None)
 
     def scoped(self, params: Mapping[str, Any]) -> Route:
         """The route that serves ``params``: the unscoped one when they fill
@@ -266,6 +273,16 @@ TRACE: FieldMap = {
     "success": "success",
     "started_at": "startedAt",
     "completed_at": "completedAt",
+}
+
+# A step of a trace as the bridge names its fields.
+TRACE_STEP: FieldMap = {
+    "id": "id",
+    "trace_id": "traceId",
+    "step_number": "stepNumber",
+    "thought": "reasoning",
+    "action": "actionTaken",
+    "observation": "result",
 }
 
 API_KEY: FieldMap = {
@@ -463,7 +480,18 @@ ROUTES: dict[str, Route] = {
         body={"session_id": "conversationId", "task": "task"},
         result=TRACE,
     ),
-    "add_step": UNSUPPORTED,
+    "add_step": Route(
+        "POST",
+        "/reasoning/steps",
+        body={
+            "trace_id": "traceId",
+            "thought": "reasoning",
+            "action": "actionTaken",
+            "observation": "result",
+        },
+        required=("thought", "action"),
+        result=TRACE_STEP,
+    ),
     "record_tool_call": Route(
         "POST",
         "/reasoning/tool-calls",

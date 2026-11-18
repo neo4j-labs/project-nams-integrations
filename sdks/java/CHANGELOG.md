@@ -51,6 +51,11 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`reasoning().startTrace` works on REST.** It sends
+  `POST /reasoning/traces` with the session as `conversationId` and the task,
+  and reads the trace the service returns; it failed with
+  `NotSupportedException` before. The bridge still posts `start_trace`.
+  ADR 0037 records this.
 - **REST: reads that NAMS cuts off say so.** `ConversationHistory.truncated()`,
   `EntityList.truncated()` and `EntityGraph.truncated()` are true when NAMS
   returned as many items as the limit, or its default when none is sent (50

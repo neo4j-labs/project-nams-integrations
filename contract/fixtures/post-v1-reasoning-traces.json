@@ -1,0 +1,12 @@
+{
+  "operation": "POST /v1/reasoning/traces",
+  "status": 201,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000023",
+    "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+    "userId": "alice",
+    "task": "Find a hotel in Zermatt",
+    "startedAt": "2026-08-26T09:15:30Z",
+    "updatedAt": "2026-08-26T09:15:30Z"
+  }
+}

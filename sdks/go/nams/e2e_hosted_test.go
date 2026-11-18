@@ -1001,6 +1001,38 @@ func TestE2EStartTraceStartsATraceUnderTheConversation(t *testing.T) {
 	assert.Nil(t, tr.CompletedAt)
 }
 
+func TestE2EGetSimilarTracesFindsAStartedTraceByItsTask(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	task := "TCK e2e: book a chalet in Zermatt " + e2eRandomHex(8)
+	started, err := c.Reasoning.StartTrace(ctx, conv.ID, task)
+	require.NoError(t, err)
+
+	var found *nams.ReasoningTrace
+	err = e2eWaitUntil(12*time.Second, func() (bool, error) {
+		traces, err := c.Reasoning.GetSimilarTraces(ctx, task, 5, false)
+		for i := range traces {
+			if traces[i].ID == started.ID {
+				found = &traces[i]
+			}
+		}
+		return found != nil, err
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, conv.ID, found.SessionID)
+	assert.Equal(t, task, found.Task)
+	assert.Empty(t, found.Steps)
+	assert.Nil(t, found.Success)
+
+	successful, err := c.Reasoning.GetSimilarTraces(ctx, task, 5, true)
+	require.NoError(t, err)
+	for _, tr := range successful {
+		assert.NotEqual(t, started.ID, tr.ID)
+	}
+}
+
 // ===========================================================================
 // 9. Cypher (skipped on 403)
 // ===========================================================================

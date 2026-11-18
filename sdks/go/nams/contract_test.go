@@ -408,6 +408,31 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, cT1, at(*s.LastUsedAt))
 		},
 	},
+	"Reasoning.GetSimilarTraces": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.GetSimilarTraces(ctx, "Find a hotel in Zermatt", 3, false)
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"query": "Find a hotel in Zermatt", "limit": float64(3), "successOnly": false}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			traces := as[[]ReasoningTrace](t, r)
+			require.Len(t, traces, 1)
+			tr := traces[0]
+			require.NotNil(t, tr.Success)
+			require.NotNil(t, tr.CompletedAt)
+			assert.Equal(t,
+				[]string{cTrace, cConv, "Find a hotel in Zermatt", "Booked the Hotel Matterhorn", cT1, "2026-08-26T09:20:00Z"},
+				[]string{tr.ID, tr.SessionID, tr.Task, tr.Outcome, at(tr.StartedAt), at(*tr.CompletedAt)})
+			assert.True(t, *tr.Success)
+			durationMs := 120
+			assert.Equal(t, []ReasoningStep{{
+				ID: cStep, TraceID: cTrace, StepNumber: 1,
+				Thought: "Look up hotels", Action: "search_hotels", Observation: "Found 3 hotels",
+				ToolCalls: []ToolCall{{ID: cTool, ToolName: "search_hotels", Status: "success", DurationMs: &durationMs}},
+			}}, tr.Steps)
+		},
+	},
 	"Reasoning.ListSteps": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Reasoning.ListSteps(ctx, cConv) },
 		maps: func(t testing.TB, r any) {

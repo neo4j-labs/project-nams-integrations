@@ -36,7 +36,7 @@ func TestRestRouteTable(t *testing.T) {
 		"add_preference", "add_fact", "search_preferences",
 		"get_related_entities",
 		"add_step", "complete_trace", "get_trace_with_steps",
-		"list_traces", "get_similar_traces", "delete_message",
+		"list_traces", "delete_message",
 	} {
 		assert.Samef(t, unsupportedRoute, restRoutes[m], "%s should be unsupportedRoute", m)
 	}

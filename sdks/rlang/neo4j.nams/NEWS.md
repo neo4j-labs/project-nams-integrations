@@ -58,6 +58,13 @@
 
 ## New features
 
+* `reasoning$add_step()` works on the REST transport. It sends
+  `POST /v1/reasoning/steps` with the trace id as `traceId` and the `thought`,
+  `action` and `observation` as `reasoning`, `actionTaken` and `result`, and
+  reads the step NAMS returns, numbered in its trace; it stopped with an error
+  before. NAMS requires a thought and an action, so on REST a step without
+  either, or with either empty, stops with a `nams_validation_error` before
+  any request. The bridge transport still sends `add_step` as it is.
 * `reasoning$start_trace()` works on the REST transport. It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it stopped with an error before. The

@@ -636,6 +636,21 @@ test_that("e2e: start_trace starts a trace under the conversation", {
   expect_null(trace$completed_at)
 })
 
+test_that("e2e: add_step adds numbered steps to the trace", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  first <- client$reasoning$add_step(trace$id, thought = "Look up hotels", action = "search_hotels",
+                                     observation = "Found 3 hotels")
+  second <- client$reasoning$add_step(trace$id, thought = "Pick the cheapest", action = "compare_prices")
+  expect_true(nzchar(first$id))
+  expect_equal(first[c("trace_id", "step_number", "thought", "action", "observation", "tool_calls")],
+               list(trace_id = trace$id, step_number = 1L, thought = "Look up hotels", action = "search_hotels",
+                    observation = "Found 3 hotels", tool_calls = list()))
+  expect_equal(second[c("trace_id", "step_number", "thought", "action")],
+               list(trace_id = trace$id, step_number = 2L, thought = "Pick the cheapest", action = "compare_prices"))
+})
+
 test_that("e2e: getTraceByConversation empty conv", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))

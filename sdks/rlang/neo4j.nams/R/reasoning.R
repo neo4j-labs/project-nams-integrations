@@ -16,6 +16,9 @@ ReasoningMemory <- R6::R6Class("ReasoningMemory",
       parse_trace(result)
     },
 
+    # On the REST transport NAMS requires a thought and an action: a step
+    # without either, or with either empty, stops with a nams_validation_error
+    # before any request.
     add_step = function(trace_id, thought = NULL, action = NULL, observation = NULL) {
       result <- private$transport$request("add_step", list(
         trace_id = as.character(trace_id),

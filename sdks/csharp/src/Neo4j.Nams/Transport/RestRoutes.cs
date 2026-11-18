@@ -56,12 +56,14 @@ internal static class RestRoutes
     /// The params that NAMS requires and the SDK method takes as optional: a
     /// call without one, or with it empty, is refused before any request.
     /// </param>
+    /// <param name="NotFoundIsNull">A 404 answers the call with null: NAMS's not found is the method's no result.</param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
         Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
         TimeSpan? MinTimeout = null, Route? Unscoped = null,
         Func<IReadOnlyDictionary<string, object?>, object?, (string Method, Dictionary<string, object?> Params)?>? FollowedBy = null,
-        string[]? Required = null)
+        string[]? Required = null,
+        bool NotFoundIsNull = false)
     {
         /// <summary>The first required param that <paramref name="args"/> leave absent or empty, or null.</summary>
         internal string? MissingParam(IReadOnlyDictionary<string, object?> args) =>
@@ -297,9 +299,12 @@ internal static class RestRoutes
     {
         ["id"] = "id",
         ["tool_name"] = "toolName",
+        ["input"] = "input",
+        ["output"] = "output",
         ["status"] = "status",
         ["duration_ms"] = "durationMs",
         ["error"] = "error",
+        ["created_at"] = "createdAt",
     };
 
     private static readonly FieldMap ToolStats = new()
@@ -318,23 +323,35 @@ internal static class RestRoutes
     {
         ["id"] = "id",
         ["session_id"] = "conversationId",
+        ["user_id"] = "userId",
         ["task"] = "task",
         ["outcome"] = "outcome",
         ["success"] = "success",
+        ["error_kind"] = "errorKind",
+        ["metrics"] = "metrics",
+        ["metadata"] = "metadata",
+        ["score"] = "score",
         ["started_at"] = "startedAt",
         ["completed_at"] = "completedAt",
+        ["updated_at"] = "updatedAt",
     };
 
-    /// <summary>A step of a trace as the bridge names its fields.</summary>
+    /// <summary>A trace's step as the bridge names its fields.</summary>
     private static readonly FieldMap TraceStep = new()
     {
         ["id"] = "id",
         ["trace_id"] = "traceId",
+        ["session_id"] = "conversationId",
         ["step_number"] = "stepNumber",
         ["thought"] = "reasoning",
         ["action"] = "actionTaken",
         ["observation"] = "result",
+        ["metadata"] = "metadata",
+        ["created_at"] = "createdAt",
+        ["tool_calls"] = new Nest("toolCalls", ToolCall),
     };
+
+    private static readonly FieldMap TraceWithSteps = new(Trace, new FieldMap { ["steps"] = new Nest("steps", TraceStep) });
 
     private static readonly FieldMap ApiKey = new()
     {
@@ -520,7 +537,10 @@ internal static class RestRoutes
             },
             Result: ReadObject(ToolCall)),
         ["complete_trace"] = Unsupported,
-        ["get_trace_with_steps"] = Unsupported,
+        ["get_trace_with_steps"] = new("GET", "/reasoning/traces/{traceId}",
+            PathParams: new() { ["trace_id"] = "traceId" },
+            Result: ReadObject(TraceWithSteps),
+            NotFoundIsNull: true),
         ["list_traces"] = Unsupported,
         ["get_tool_stats"] = new("GET", "/reasoning/tools/stats",
             Query: new() { ["tool_name"] = "toolName" },

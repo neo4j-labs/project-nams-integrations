@@ -691,11 +691,38 @@ describe("RestTransport — reasoning traces", () => {
     expect(step).toEqual({
       id: "step-1",
       traceId: "trace-1",
+      sessionId: "conv-1",
       stepNumber: 1,
       thought: "Look up hotels",
       action: "search_hotels",
       toolCalls: [],
     });
+  });
+
+  it("getTraceWithSteps reads a trace that NAMS does not find as null", async () => {
+    server.use(
+      http.get(`${ENDPOINT}/reasoning/traces/trace-1`, () =>
+        HttpResponse.json({ error: "trace not found" }, { status: 404 }),
+      ),
+    );
+
+    const client = newClient();
+    const trace = await client.reasoning.getTraceWithSteps("trace-1");
+    await client.close();
+
+    expect(trace).toBeNull();
+  });
+
+  it("getTraceWithSteps fails with any other failure", async () => {
+    server.use(
+      http.get(`${ENDPOINT}/reasoning/traces/trace-1`, () =>
+        HttpResponse.json({ error: "external_database_error" }, { status: 424 }),
+      ),
+    );
+
+    const client = newClient();
+    await expect(client.reasoning.getTraceWithSteps("trace-1")).rejects.toBeInstanceOf(ExternalDatabaseError);
+    await client.close();
   });
 });
 

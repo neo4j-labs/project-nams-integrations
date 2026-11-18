@@ -187,6 +187,12 @@ class RestTransport(Transport):
                 raw = await self._attempt(method, route, url, body_obj)
                 break
             except (TransportError, MemoryConnectionError) as error:
+                if (
+                    route.not_found_is_none
+                    and isinstance(error, TransportError)
+                    and error.status_code == 404
+                ):
+                    return None
                 wait = _retry_wait(
                     error, route.method, retries, self._max_retries, self._max_retry_wait
                 )

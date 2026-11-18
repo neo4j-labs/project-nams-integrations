@@ -48,7 +48,6 @@ class RestNotSupportedTest {
                 operation("searchPreferences", client -> client.longTerm().searchPreferences("pizza")),
                 operation("getRelatedEntities", client -> client.longTerm().getRelatedEntities(ID)),
                 operation("completeTrace", client -> client.reasoning().completeTrace(ID)),
-                operation("getTraceWithSteps", client -> client.reasoning().getTraceWithSteps(ID)),
                 operation("listTraces", client -> client.reasoning().listTraces()),
                 operation("getSimilarTraces", client -> client.reasoning().getSimilarTraces("task")));
     }

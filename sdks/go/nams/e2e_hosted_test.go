@@ -1015,12 +1015,41 @@ func TestE2EAddStepAddsNumberedStepsToTheTrace(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.NotEmpty(t, first.ID)
-	assert.Equal(t, nams.ReasoningStep{
-		ID: first.ID, TraceID: tr.ID, StepNumber: 1,
-		Thought: "Look up hotels", Action: "search_hotels", Observation: "Found 3 hotels",
-	}, *first)
+	assert.Equal(t, []any{tr.ID, 1, "Look up hotels", "search_hotels", "Found 3 hotels"},
+		[]any{first.TraceID, first.StepNumber, first.Thought, first.Action, first.Observation})
+	assert.Empty(t, first.ToolCalls)
 	assert.Equal(t, []any{tr.ID, 2, "Pick the cheapest", "compare_prices"},
 		[]any{second.TraceID, second.StepNumber, second.Thought, second.Action})
+}
+
+func TestE2EGetTraceWithStepsReadsAStartedTrace(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	started, err := c.Reasoning.StartTrace(context.Background(), conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+
+	tr, err := c.Reasoning.GetTraceWithSteps(context.Background(), started.ID)
+
+	require.NoError(t, err)
+	require.NotNil(t, tr)
+	assert.Equal(t, []string{started.ID, conv.ID, conv.UserID, "TCK e2e: find a hotel in Zermatt"},
+		[]string{tr.ID, tr.SessionID, tr.UserID, tr.Task})
+	assert.Empty(t, tr.Steps)
+	assert.False(t, tr.StartedAt.IsZero())
+	assert.NotNil(t, tr.UpdatedAt)
+	assert.Empty(t, tr.Outcome)
+	assert.Nil(t, tr.CompletedAt)
+}
+
+func TestE2EGetTraceWithStepsReturnsNilForAMissingTrace(t *testing.T) {
+	c := e2eClient(t)
+	h := e2eRandomHex(32)
+	missing := h[:8] + "-" + h[8:12] + "-4" + h[13:16] + "-8" + h[17:20] + "-" + h[20:]
+
+	tr, err := c.Reasoning.GetTraceWithSteps(context.Background(), missing)
+
+	require.NoError(t, err)
+	assert.Nil(t, tr)
 }
 
 // ===========================================================================

@@ -482,6 +482,26 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void getTraceWithSteps() {
+        var traceId = UUID.randomUUID();
+        stubFor(get(urlEqualTo("/v1/reasoning/traces/" + traceId))
+                .willReturn(OpenApiContract.response("get", "/v1/reasoning/traces/{traceId}")));
+
+        var trace = await(client.reasoning().getTraceWithSteps(traceId)).orElseThrow();
+
+        assertThat(trace.steps().get(0).toolCalls().get(0).getOutput()).contains("output");
+    }
+
+    @Test
+    void getTraceWithStepsOfATraceTheServiceDoesNotFindIsEmpty() {
+        var traceId = UUID.randomUUID();
+        stubFor(get(urlEqualTo("/v1/reasoning/traces/" + traceId))
+                .willReturn(OpenApiContract.response("get", "/v1/reasoning/traces/{traceId}", 404)));
+
+        assertThat(await(client.reasoning().getTraceWithSteps(traceId))).isEmpty();
+    }
+
+    @Test
     void recordStep() {
         stubFor(post(urlEqualTo("/v1/reasoning/steps"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));

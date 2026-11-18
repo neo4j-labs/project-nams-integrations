@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 import respx
 
-from neo4j_nams import MemoryClient, ValidationError
+from neo4j_nams import MemoryClient, ReasoningStep, ReasoningTrace, ToolCall, ValidationError
 from tests.contract.harness import Contract, Stub, coverage, fixture
 
 pytestmark = pytest.mark.contract
@@ -26,7 +26,7 @@ def _id(n: int) -> str:
     return f"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:02d}"
 
 
-CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE = (
+CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE, TOOL2 = (
     _id(1),
     _id(2),
     _id(3),
@@ -35,6 +35,7 @@ CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE = (
     _id(21),
     _id(22),
     _id(23),
+    _id(24),
 )
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
 T1 = "2026-08-26T09:15:30Z"
@@ -347,6 +348,59 @@ CASES: dict[str, Case] = {
             success=None,
             started_at=T1,
             completed_at=None,
+        ),
+    ),
+    "reasoning.get_trace_with_steps": Case(
+        call=lambda c: c.reasoning.get_trace_with_steps(TRACE),
+        maps=lambda t: _equals(
+            t,
+            ReasoningTrace(
+                id=TRACE,
+                session_id=CONV,
+                user_id="alice",
+                task="Find a hotel in Zermatt",
+                outcome="No hotel had a free room",
+                success=False,
+                error_kind="no_results",
+                metrics={"latencyMs": 820.5, "tokens": 1200},
+                metadata={"channel": "web"},
+                started_at=T1,
+                completed_at="2026-08-26T09:16:10Z",
+                updated_at="2026-08-26T09:16:10Z",
+                steps=[
+                    ReasoningStep(
+                        id=STEP,
+                        trace_id=TRACE,
+                        session_id=CONV,
+                        step_number=1,
+                        thought="Look up hotels",
+                        action="search_hotels",
+                        observation="No hotel has a free room",
+                        metadata={"model": "gpt-4o"},
+                        created_at=T1,
+                        tool_calls=[
+                            ToolCall(
+                                id=TOOL,
+                                tool_name="search_hotels",
+                                input='{"city":"Zermatt"}',
+                                status="timeout",
+                                duration_ms=5000,
+                                error="upstream timed out",
+                                created_at="2026-08-26T09:15:31Z",
+                            ),
+                            ToolCall(
+                                id=TOOL2,
+                                tool_name="search_hotels",
+                                input='{"city":"Zermatt"}',
+                                output='{"hotels":[]}',
+                                status="success",
+                                duration_ms=120,
+                                created_at="2026-08-26T09:15:37Z",
+                            ),
+                        ],
+                    )
+                ],
+            ),
         ),
     ),
     "reasoning.record_step": Case(

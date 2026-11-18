@@ -222,6 +222,9 @@ func (t *restTransport) send(ctx context.Context, method string, route *restRout
 		err := t.attempt(ctx, method, route, reqURL, payload, params, result)
 		wait, again := retryWait(err, route.method, retries, t.maxRetries, t.maxRetryWait)
 		if !again {
+			if route.notFoundIsNil && isNotFound(err) {
+				return nil
+			}
 			return err
 		}
 		timer := time.NewTimer(wait)
@@ -426,6 +429,12 @@ var refusals = map[int][]string{
 	409: {"database_busy"},
 	429: {"rate_limited"},
 	503: {"writes_paused", "user_partition_not_ready"},
+}
+
+// isNotFound reports whether err is NAMS's 404.
+func isNotFound(err error) bool {
+	var te *TransportError
+	return errors.As(err, &te) && te.StatusCode == http.StatusNotFound
 }
 
 // retryWait returns how long to wait before sending again after err, and

@@ -424,6 +424,33 @@ class HostedServiceIT {
     }
 
     @Test
+    void readsAStartedTraceWithItsSteps() {
+        var client = client();
+        var userId = uniqueUserId();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        var started = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+
+        var trace = await(client.reasoning().getTraceWithSteps(started.id())).orElseThrow();
+
+        assertThat(List.of(trace.id(), trace.sessionId(), trace.task()))
+                .containsExactly(started.id(), conversation.id(), "TCK e2e: find a hotel in Zermatt");
+        assertThat(trace.getUserId()).contains(userId);
+        assertThat(trace.steps()).isEmpty();
+        assertThat(trace.startedAt()).isNotNull();
+        assertThat(trace.getUpdatedAt()).isPresent();
+        assertThat(trace.getOutcome()).isEmpty();
+        assertThat(trace.getCompletedAt()).isEmpty();
+
+        await(client.deleteUserMemory(userId));
+    }
+
+    @Test
+    void readsNoTraceForATraceThatDoesNotExist() {
+        assertThat(await(client().reasoning().getTraceWithSteps(UUID.randomUUID())))
+                .isEmpty();
+    }
+
+    @Test
     void listsAConversationsAgentStepsAndRunsCypher() {
         var client = client();
         var conversation = await(client.shortTerm().createConversation(new CreateConversation()));

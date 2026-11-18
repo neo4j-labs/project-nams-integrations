@@ -62,6 +62,22 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.GetTraceWithStepsAsync` works on REST.** It sends
+  `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
+  step order, each with its tool calls in time order; it threw
+  `NotSupportedException` before. A trace NAMS does not find (404) is null,
+  not a `NotFoundException`, as on the bridge, which still sends
+  `get_trace_with_steps`. A step's `reasoning`, `actionTaken` and
+  `result` are its `Thought`, `Action` and `Observation`, and its
+  conversation is its `SessionId`.
+- **A trace, its steps and their tool calls carry every field NAMS returns.**
+  `ReasoningTrace` gains `UserId`, `ErrorKind`, `Metrics`, `Metadata`,
+  `Score` and `UpdatedAt`; `ReasoningStep` gains `SessionId`, `Metadata` and
+  `CreatedAt`; `ToolCall` gains `Input` and `Output`, the text NAMS stores as
+  it is, and `CreatedAt`, which `ExplainStepAsync` and
+  `GetTraceByConversationAsync` now read too. They are null on the bridge
+  transport, and a tool call's `Arguments` and `Result` on REST. `Metrics`
+  and `Metadata` keep their keys as written.
 - **`Reasoning.AddStepAsync` works on REST.** It sends
   `POST /v1/reasoning/steps` with the trace ID as `traceId` and the thought,
   action and observation as `reasoning`, `actionTaken` and `result`, and reads

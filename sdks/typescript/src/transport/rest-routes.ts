@@ -59,6 +59,8 @@ export interface RestRoute {
    * first that fails.
    */
   followedBy?: (params: Params, result: unknown) => [method: string, params: Params] | undefined;
+  /** A 404 answers the call with null: NAMS's not found is the method's no result. */
+  notFoundIsNull?: boolean;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -258,6 +260,7 @@ const TOOL_CALL: FieldMap = {
   status: "status",
   duration_ms: "durationMs",
   error: "error",
+  created_at: "createdAt",
 };
 
 const TOOL_STATS: FieldMap = {
@@ -274,22 +277,34 @@ const TOOL_STATS: FieldMap = {
 const TRACE: FieldMap = {
   id: "id",
   session_id: "conversationId",
+  user_id: "userId",
   task: "task",
   outcome: "outcome",
   success: "success",
+  error_kind: "errorKind",
+  metrics: "metrics",
+  metadata: "metadata",
+  score: "score",
   started_at: "startedAt",
   completed_at: "completedAt",
+  updated_at: "updatedAt",
 };
 
-/** A step of a trace as the bridge names its fields. */
+/** A trace's step as the bridge names its fields. */
 const TRACE_STEP: FieldMap = {
   id: "id",
   trace_id: "traceId",
+  session_id: "conversationId",
   step_number: "stepNumber",
   thought: "reasoning",
   action: "actionTaken",
   observation: "result",
+  metadata: "metadata",
+  created_at: "createdAt",
+  tool_calls: ["toolCalls", TOOL_CALL],
 };
+
+const TRACE_WITH_STEPS: FieldMap = { ...TRACE, steps: ["steps", TRACE_STEP] };
 
 const API_KEY: FieldMap = {
   id: "id",
@@ -468,7 +483,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     result: TOOL_CALL,
   },
   complete_trace: "unsupported",
-  get_trace_with_steps: "unsupported",
+  get_trace_with_steps: {
+    method: "GET",
+    path: "/reasoning/traces/{traceId}",
+    pathParams: { trace_id: "traceId" },
+    result: TRACE_WITH_STEPS,
+    notFoundIsNull: true,
+  },
   list_traces: "unsupported",
   get_tool_stats: {
     method: "GET",

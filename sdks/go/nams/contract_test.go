@@ -30,6 +30,7 @@ var (
 	cConv, cMsg1, cMsg2       = cid(1), cid(2), cid(3)
 	cEnt1, cEnt2              = cid(11), cid(12)
 	cStep, cTool, cTrace      = cid(21), cid(22), cid(23)
+	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
 	cT1                       = "2026-08-26T09:15:30Z"
@@ -78,6 +79,14 @@ func field(t testing.TB, value any, name string) any {
 }
 
 func at(ft FlexTime) string { return ft.Time.UTC().Format(time.RFC3339) }
+
+// flexTime parses an RFC 3339 time of a fixture.
+func flexTime(t testing.TB, s string) *FlexTime {
+	t.Helper()
+	parsed, err := time.Parse(time.RFC3339, s)
+	require.NoError(t, err)
+	return &FlexTime{parsed}
+}
 
 var contractCases = map[string]contractCase{
 	"ClearAllData": {
@@ -367,6 +376,59 @@ var contractCases = map[string]contractCase{
 			assert.Empty(t, tr.Outcome)
 			assert.Nil(t, tr.Success)
 			assert.Nil(t, tr.CompletedAt)
+		},
+	},
+	"Reasoning.GetTraceWithSteps": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.GetTraceWithSteps(ctx, cTrace)
+		},
+		maps: func(t testing.TB, r any) {
+			success, timedOut, answered := false, 5000, 120
+			require.Equal(t, &ReasoningTrace{
+				ID:          cTrace,
+				SessionID:   cConv,
+				UserID:      "alice",
+				Task:        "Find a hotel in Zermatt",
+				Outcome:     "No hotel had a free room",
+				Success:     &success,
+				ErrorKind:   "no_results",
+				Metrics:     map[string]float64{"latencyMs": 820.5, "tokens": 1200},
+				Metadata:    Metadata{"channel": "web"},
+				StartedAt:   *flexTime(t, cT1),
+				CompletedAt: flexTime(t, "2026-08-26T09:16:10Z"),
+				UpdatedAt:   flexTime(t, "2026-08-26T09:16:10Z"),
+				Steps: []ReasoningStep{{
+					ID:          cStep,
+					TraceID:     cTrace,
+					SessionID:   cConv,
+					StepNumber:  1,
+					Thought:     "Look up hotels",
+					Action:      "search_hotels",
+					Observation: "No hotel has a free room",
+					Metadata:    Metadata{"model": "gpt-4o"},
+					CreatedAt:   flexTime(t, cT1),
+					ToolCalls: []ToolCall{
+						{
+							ID:         cTool,
+							ToolName:   "search_hotels",
+							Input:      `{"city":"Zermatt"}`,
+							Status:     StatusTimeout,
+							DurationMs: &timedOut,
+							Error:      "upstream timed out",
+							CreatedAt:  flexTime(t, "2026-08-26T09:15:31Z"),
+						},
+						{
+							ID:         cTool2,
+							ToolName:   "search_hotels",
+							Input:      `{"city":"Zermatt"}`,
+							Output:     `{"hotels":[]}`,
+							Status:     StatusSuccess,
+							DurationMs: &answered,
+							CreatedAt:  flexTime(t, "2026-08-26T09:15:37Z"),
+						},
+					},
+				}},
+			}, as[*ReasoningTrace](t, r))
 		},
 	},
 	"Reasoning.RecordStep": {

@@ -101,7 +101,13 @@ RestTransport <- R6::R6Class("RestTransport",
         }
         wait <- nams_retry_wait(result, route$method, retries, private$max_retries,
           private$max_retry_wait)
-        if (is.null(wait)) stop(result)
+        if (is.null(wait)) {
+          if (isTRUE(route$not_found_is_null) && inherits(result, "nams_transport_error") &&
+              identical(result$status, 404L)) {
+            return(NULL)
+          }
+          stop(result)
+        }
         Sys.sleep(wait)
         retries <- retries + 1L
       }

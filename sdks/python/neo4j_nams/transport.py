@@ -24,6 +24,7 @@ from .errors import (
     ServiceUnavailableError,
     TransportError,
     UnprocessableEntityError,
+    ValidationError,
 )
 
 
@@ -155,6 +156,11 @@ class RestTransport(Transport):
 
         params = params or {}
         route = route.scoped(params)
+        missing = route.missing_param(params)
+        if missing is not None:
+            raise ValidationError(
+                f"Method '{method}' needs '{missing}' on the REST transport: NAMS requires it"
+            )
         path = route.path
         for param, placeholder in route.path_params.items():
             v = params.get(param)
@@ -181,6 +187,12 @@ class RestTransport(Transport):
                 raw = await self._attempt(method, route, url, body_obj)
                 break
             except (TransportError, MemoryConnectionError) as error:
+                if (
+                    route.not_found_is_none
+                    and isinstance(error, TransportError)
+                    and error.status_code == 404
+                ):
+                    return None
                 wait = _retry_wait(
                     error, route.method, retries, self._max_retries, self._max_retry_wait
                 )

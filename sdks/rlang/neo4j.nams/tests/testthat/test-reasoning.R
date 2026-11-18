@@ -140,6 +140,20 @@ test_that("get_trace_with_steps returns NULL when not found", {
   expect_null(rm$get_trace_with_steps("nonexistent"))
 })
 
+test_that("get_trace_with_steps on REST reads a trace NAMS does not find as NULL", {
+  stub <- reply_stub(list(status = 404L, body = '{"error":"trace not found"}'))
+
+  expect_null(stub_client(stub)$reasoning$get_trace_with_steps("t-1"))
+})
+
+test_that("get_trace_with_steps on REST stops with any other failure", {
+  stub <- reply_stub(list(status = 424L, body = '{"error":"external_database_error"}'))
+
+  err <- caught(stub_client(stub)$reasoning$get_trace_with_steps("t-1"))
+
+  expect_s3_class(err, "nams_external_database_error")
+})
+
 test_that("list_traces returns list of traces", {
   mock <- MockTransport$new()
   mock$set_response("list_traces", list(

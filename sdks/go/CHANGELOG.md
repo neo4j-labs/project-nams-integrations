@@ -26,6 +26,9 @@ follows [Semantic Versioning](https://semver.org).
   literal that builds it without field names, such as
   `AuthenticationError{MemoryError{...}}`, no longer compiles; name the field:
   `AuthenticationError{MemoryError: MemoryError{...}}`.
+- **`ReasoningTrace`, `ReasoningStep` and `ToolCall` have new fields** (see
+  Added). A composite literal that builds one without field names no longer
+  compiles; name the fields.
 - **REST: user data keeps its keys in both directions.** The REST transport
   maps the fields of each operation by the names in the pinned spec, and no
   longer converts every key between snake_case and camelCase. Conversation and
@@ -96,6 +99,29 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.GetTraceWithSteps` works on REST.** It sends
+  `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
+  step order, each with its tool calls in time order; it returned a
+  `*NotSupportedError` before. A trace NAMS does not find (404) is a nil
+  trace and a nil error, as on the bridge, which still sends
+  `get_trace_with_steps`. A step's `reasoning`, `actionTaken` and `result`
+  are its `Thought`, `Action` and `Observation`, and its conversation is its
+  `SessionID`.
+- **A trace, its steps and their tool calls carry every field NAMS returns.**
+  `ReasoningTrace` gains `UserID`, `ErrorKind`, `Metrics`, `Metadata`,
+  `Score` and `UpdatedAt`; `ReasoningStep` gains `SessionID`, `Metadata` and
+  `CreatedAt`; `ToolCall` gains `Input` and `Output`, the text that NAMS
+  stores as it is, and `CreatedAt`, which `ExplainStep` and
+  `GetTraceByConversation` now read too. They are empty on the bridge transport, and `Arguments`
+  and `Result` on REST. `Metrics` and `Metadata` keep their keys as written.
+- **`Reasoning.AddStep` works on REST.** It sends `POST /v1/reasoning/steps`
+  with the trace ID as `traceId` and the thought, action and observation as
+  `reasoning`, `actionTaken` and `result`, and reads the step NAMS returns,
+  numbered in its trace; it returned a `*NotSupportedError` before. NAMS
+  requires a thought and an action, so on REST a step without `WithThought`
+  or `WithAction`, or with either empty, fails with the new
+  `*ValidationError` before any request. The bridge still sends `add_step` as
+  it is.
 - **REST: `Reasoning.GetSimilarTraces`** sends
   `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
   and `successOnly`, and reads the traces NAMS finds, each with its steps and

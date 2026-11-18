@@ -19,7 +19,9 @@ func (r *ReasoningMemory) StartTrace(ctx context.Context, sessionID, task string
 	return &result, nil
 }
 
-// AddStep adds a reasoning step to a trace.
+// AddStep adds the next reasoning step to a trace. On REST, NAMS requires a
+// thought and an action: a step without WithThought or WithAction, or with
+// either empty, fails with a *ValidationError before any request.
 func (r *ReasoningMemory) AddStep(ctx context.Context, traceID string, opts ...AddStepOption) (*ReasoningStep, error) {
 	p := addStepParams{}
 	for _, o := range opts {

@@ -43,6 +43,11 @@ follows [Semantic Versioning](https://semver.org).
   transport, before any request.** The TCK bridge protocol has no refresh
   method, and a bridge answered the `refresh_access_token` that it sent with
   a 404. REST is unchanged.
+- **REST: a tool call carries NAMS's `input` and `output` as they are.**
+  `ToolCall` gains `input`, `output` (the text that NAMS stores) and
+  `created_at`. On REST, `result` is None: `reasoning.explain_step` and
+  `reasoning.get_trace_by_conversation` put `output` in `result`. The bridge
+  transport still fills `arguments` and `result`.
 - **`short_term.list_conversations` returns one page**, a `ConversationPage`
   with `conversations` and `next_cursor`. Pass `next_cursor` as the new
   `cursor` argument to read the next page; it is None on the last one.
@@ -53,6 +58,25 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`reasoning.get_trace_with_steps` works on REST.** It sends
+  `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
+  step order, each with its tool calls in time order; it raised
+  `NotSupportedError` before. A trace NAMS does not find (404) is None, as on
+  the bridge, which still sends `get_trace_with_steps`. A step's `reasoning`,
+  `actionTaken` and `result` are its `thought`, `action` and `observation`,
+  and its conversation is its `session_id`.
+- **A trace and its steps carry every field NAMS returns.** `ReasoningTrace`
+  gains `user_id`, `error_kind`, `metrics`, `metadata`, `score` and
+  `updated_at`, and `ReasoningStep` gains `session_id`, `metadata` and
+  `created_at`, on REST; the bridge transport leaves them None. `metrics` and
+  `metadata` keep their keys as written.
+- **`reasoning.add_step` works on REST.** It sends `POST /v1/reasoning/steps`
+  with the trace id as `traceId` and the `thought`, `action` and
+  `observation` as `reasoning`, `actionTaken` and `result`, and reads the step
+  NAMS returns, numbered in its trace; it raised `NotSupportedError` before.
+  NAMS requires a thought and an action, so on REST a step without either, or
+  with either empty, raises `ValidationError` before any request. The bridge
+  still sends `add_step` as it is.
 - **REST: `reasoning.get_similar_traces(task, *, limit=5, success_only=True)`**
   sends `POST /v1/reasoning/traces/similar` with the task as `query`, and
   `limit` and `successOnly`, and reads the traces NAMS finds, each with its

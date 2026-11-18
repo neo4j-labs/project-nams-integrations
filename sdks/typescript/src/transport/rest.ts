@@ -24,6 +24,7 @@ import {
   ExternalDatabaseError,
   RateLimitError,
   ServiceUnavailableError,
+  ValidationError,
 } from "../errors.js";
 import {
   defaultUserAgent,
@@ -31,7 +32,17 @@ import {
   supportsUserAgentHeader,
   type Logger,
 } from "../observability.js";
-import { ROUTES, isRecord, read, scoped, send, type HttpMethod, type Params, type RestRoute } from "./rest-routes.js";
+import {
+  ROUTES,
+  isRecord,
+  missingParam,
+  read,
+  scoped,
+  send,
+  type HttpMethod,
+  type Params,
+  type RestRoute,
+} from "./rest-routes.js";
 import type { Transport } from "./index.js";
 
 /** Strip trailing `/` from a URL without using a polynomial regex. */
@@ -290,13 +301,23 @@ export class RestTransport implements Transport {
 
     let callParams: Params = params ?? {};
     const route = scoped(entry, callParams);
+    const missing = missingParam(route, callParams);
+    if (missing) {
+      throw new ValidationError(`Method '${method}' needs '${missing}' on the REST transport: NAMS requires it.`);
+    }
     const requested = callParams["limit"];
     if (route.pageLimit && requested !== undefined && requested !== null) {
       callParams = { ...callParams, limit: Math.min(Number(requested), route.pageLimit.max) };
     }
-    const raw = route.paginate
-      ? await this.collectPages(method, route, route.paginate, callParams)
-      : await this.dispatch(method, route, callParams);
+    let raw: unknown;
+    try {
+      raw = route.paginate
+        ? await this.collectPages(method, route, route.paginate, callParams)
+        : await this.dispatch(method, route, callParams);
+    } catch (error) {
+      if (route.notFoundIsNull && error instanceof TransportError && error.statusCode === 404) return null as T;
+      throw error;
+    }
     const result =
       raw === undefined || route.result === undefined
         ? raw

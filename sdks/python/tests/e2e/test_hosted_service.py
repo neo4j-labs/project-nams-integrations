@@ -778,6 +778,60 @@ class TestReasoningTrace:
         successful = await client.reasoning.get_similar_traces(task)
         assert trace.id not in [t.id for t in successful]
 
+    async def test_add_step_adds_numbered_steps_to_the_trace(
+        self, client: MemoryClient, conv
+    ):
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        first = await client.reasoning.add_step(
+            trace.id,
+            thought="Look up hotels",
+            action="search_hotels",
+            observation="Found 3 hotels",
+        )
+        second = await client.reasoning.add_step(
+            trace.id, thought="Pick the cheapest", action="compare_prices"
+        )
+        assert first.id
+        assert (
+            first.trace_id,
+            first.step_number,
+            first.thought,
+            first.action,
+            first.observation,
+            first.tool_calls,
+        ) == (trace.id, 1, "Look up hotels", "search_hotels", "Found 3 hotels", [])
+        assert (second.trace_id, second.step_number, second.thought, second.action) == (
+            trace.id,
+            2,
+            "Pick the cheapest",
+            "compare_prices",
+        )
+
+    async def test_get_trace_with_steps_reads_a_started_trace(
+        self, client: MemoryClient, conv
+    ):
+        started = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        trace = await client.reasoning.get_trace_with_steps(started.id)
+        assert trace is not None
+        assert trace.id == started.id
+        assert trace.session_id == conv.id
+        assert trace.user_id == conv.user_id
+        assert trace.task == "TCK e2e: find a hotel in Zermatt"
+        assert trace.steps == []
+        assert trace.started_at
+        assert trace.updated_at
+        assert trace.outcome is None
+        assert trace.completed_at is None
+
+    async def test_get_trace_with_steps_returns_none_for_a_missing_trace(
+        self, client: MemoryClient
+    ):
+        assert await client.reasoning.get_trace_with_steps(str(uuid.uuid4())) is None
+
     async def test_get_trace_for_empty_conv(self, client: MemoryClient, conv):
         trace = await client.reasoning.get_trace_by_conversation(conv.id)
         assert trace.conversation_id == conv.id

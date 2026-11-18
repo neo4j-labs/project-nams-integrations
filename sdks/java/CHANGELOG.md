@@ -55,6 +55,30 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`reasoning().getTraceWithSteps` works on REST.** It sends
+  `GET /reasoning/traces/{traceId}` and reads the trace with its steps in step
+  order, each with its Tool Calls in time order; it failed with
+  `NotSupportedException` before. A trace the service does not find (404) is
+  an empty `Optional`, as on the bridge, which still posts
+  `get_trace_with_steps`. A step's `reasoning`, `actionTaken` and `result` are
+  its `thought`, `action` and `observation`, and its Conversation is its
+  `sessionId`. ADR 0043 records this.
+- **A trace and its steps carry every field NAMS returns.** `ReasoningTrace`
+  gains `userId`, `errorKind`, `metrics`, `metadata`, `score` and `updatedAt`,
+  and `ReasoningStep` gains `sessionId`, `metadata` and `createdAt`, with
+  optional views for the nullable ones; the bridge leaves them null or empty.
+  `metrics` and `metadata` keep their keys and the service's order. The
+  constructors without them remain. A record pattern over either type needs
+  the new components. REST Tool Calls read from `explainStep`,
+  `getTraceByConversation` and `getTraceWithSteps` carry their `error`.
+- **`reasoning().addStep` works on REST.** It sends `POST /reasoning/steps`
+  with the trace as `traceId` and the thought, action and observation as
+  `reasoning`, `actionTaken` and `result`, and reads the step the service
+  returns, numbered in its trace; it failed with `NotSupportedException`
+  before. The service requires a thought and an action, so on REST a step
+  without either, or with either empty, throws `IllegalArgumentException`
+  before any request. The bridge still posts `add_step` as it is. ADR 0041
+  records this.
 - **REST: `reasoning().getSimilarTraces`** sends
   `POST /reasoning/traces/similar` with the task as `query`, and `limit` and
   `successOnly`, and reads the traces the service finds, each with its steps

@@ -29,6 +29,7 @@ import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
@@ -405,6 +406,27 @@ class HostedServiceIT {
     }
 
     @Test
+    void addsNumberedStepsToATrace() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+
+        var first = await(client.reasoning()
+                .addStep(trace.id(), new NewReasoningStep("Look up hotels", "search_hotels", "Found 3 hotels")));
+        var second = await(client.reasoning()
+                .addStep(trace.id(), new NewReasoningStep("Pick the cheapest", "compare_prices", null)));
+
+        assertThat(first.id()).isNotNull();
+        assertThat(List.of(first.traceId(), first.stepNumber(), first.thought(), first.action(), first.observation()))
+                .containsExactly(trace.id(), 1, "Look up hotels", "search_hotels", "Found 3 hotels");
+        assertThat(first.toolCalls()).isEmpty();
+        assertThat(List.of(second.traceId(), second.stepNumber(), second.thought(), second.action()))
+                .containsExactly(trace.id(), 2, "Pick the cheapest", "compare_prices");
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
     void mergesADuplicateAndNamesTheEntityThatRemains() {
         var longTerm = client().longTerm();
         var source = await(longTerm.addEntity(new NewEntity("DupA " + UUID.randomUUID(), "organization")));
@@ -423,6 +445,33 @@ class HostedServiceIT {
             // When the precondition fails both ids name one entity, and a second delete would hide the failure.
             List.of(source.id(), target.id()).stream().distinct().forEach(id -> await(longTerm.deleteEntity(id)));
         }
+    }
+
+    @Test
+    void readsAStartedTraceWithItsSteps() {
+        var client = client();
+        var userId = uniqueUserId();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        var started = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+
+        var trace = await(client.reasoning().getTraceWithSteps(started.id())).orElseThrow();
+
+        assertThat(List.of(trace.id(), trace.sessionId(), trace.task()))
+                .containsExactly(started.id(), conversation.id(), "TCK e2e: find a hotel in Zermatt");
+        assertThat(trace.getUserId()).contains(userId);
+        assertThat(trace.steps()).isEmpty();
+        assertThat(trace.startedAt()).isNotNull();
+        assertThat(trace.getUpdatedAt()).isPresent();
+        assertThat(trace.getOutcome()).isEmpty();
+        assertThat(trace.getCompletedAt()).isEmpty();
+
+        await(client.deleteUserMemory(userId));
+    }
+
+    @Test
+    void readsNoTraceForATraceThatDoesNotExist() {
+        assertThat(await(client().reasoning().getTraceWithSteps(UUID.randomUUID())))
+                .isEmpty();
     }
 
     @Test

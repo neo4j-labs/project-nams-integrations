@@ -112,6 +112,8 @@ class OperationFailureTest {
                 operation("mergeDuplicateEntities", client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
                 operation("getEntityGraph", client -> client.longTerm().getEntityGraph()),
                 operation("startTrace", client -> client.reasoning().startTrace(ID, "task")),
+                operation("addStep", client -> client.reasoning().addStep(ID, new NewReasoningStep("t", "a", null))),
+                operation("getTraceWithSteps", client -> client.reasoning().getTraceWithSteps(ID)),
                 operation("recordStep", client -> client.reasoning().recordStep(ID, new NewAgentStep("why", "act"))),
                 operation("listSteps", client -> client.reasoning().listSteps(ID)),
                 operation(
@@ -143,13 +145,7 @@ class OperationFailureTest {
                         operation(
                                 "getRelatedEntities",
                                 client -> client.longTerm().getRelatedEntities(ID)),
-                        operation(
-                                "addStep",
-                                client -> client.reasoning().addStep(ID, new NewReasoningStep("t", null, null))),
                         operation("completeTrace", client -> client.reasoning().completeTrace(ID)),
-                        operation(
-                                "getTraceWithSteps",
-                                client -> client.reasoning().getTraceWithSteps(ID)),
                         operation("listTraces", client -> client.reasoning().listTraces())));
     }
 

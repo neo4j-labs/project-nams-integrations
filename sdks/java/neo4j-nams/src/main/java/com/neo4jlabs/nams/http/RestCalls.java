@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -60,6 +61,31 @@ final class RestCalls {
                                 wireType,
                                 transform,
                                 log)));
+    }
+
+    /** Sends a GET whose 404 completes the future with an empty {@code Optional}, as a read of nothing. */
+    <W, T> CompletableFuture<Optional<T>> find(
+            String operation, String path, Map<String, Object> variables, Class<W> wireType, Function<W, T> transform) {
+        return logging.call(
+                operation,
+                log -> retrying(
+                        "GET",
+                        () -> exchange.send(
+                                        operation,
+                                        HttpCall.get(uriTemplate(path), variables, headers()),
+                                        wireType,
+                                        transform.andThen(Optional::of),
+                                        log)
+                                .exceptionally(RestCalls::emptyWhenNotFound)));
+    }
+
+    /** Reads a 404 as an empty {@code Optional}, and rethrows any other failure. */
+    static <T> Optional<T> emptyWhenNotFound(Throwable failure) {
+        var cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+        if (cause instanceof MemoryServiceException service && service.statusCode() == 404) {
+            return Optional.empty();
+        }
+        throw failure instanceof CompletionException completion ? completion : new CompletionException(failure);
     }
 
     <W, T> CompletableFuture<T> post(

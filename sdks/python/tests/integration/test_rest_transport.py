@@ -331,6 +331,29 @@ async def test_get_tool_stats_without_a_tool_name_sends_no_filter(client: Memory
 
 @pytest.mark.integration
 @respx.mock
+async def test_get_trace_with_steps_reads_a_trace_nams_does_not_find_as_none(
+    client: MemoryClient,
+):
+    respx.get(f"{ENDPOINT}/reasoning/traces/trace-1").mock(
+        return_value=httpx.Response(404, json={"error": "trace not found"})
+    )
+
+    assert await client.reasoning.get_trace_with_steps("trace-1") is None
+
+
+@pytest.mark.integration
+@respx.mock
+async def test_get_trace_with_steps_raises_any_other_failure(client: MemoryClient):
+    respx.get(f"{ENDPOINT}/reasoning/traces/trace-1").mock(
+        return_value=httpx.Response(424, json={"error": "external_database_error"})
+    )
+
+    with pytest.raises(ExternalDatabaseError):
+        await client.reasoning.get_trace_with_steps("trace-1")
+
+
+@pytest.mark.integration
+@respx.mock
 async def test_cypher_query_passes_params(client: MemoryClient):
     route = respx.post(f"{ENDPOINT}/query").mock(
         return_value=httpx.Response(

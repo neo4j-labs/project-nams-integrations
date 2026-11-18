@@ -91,6 +91,22 @@ public class RestTransportTests
     }
 
     [Fact]
+    public async Task GetTraceWithSteps_ReadsATraceNamsDoesNotFindAsNull()
+    {
+        var (_, client) = NewClient(new StubResponse(HttpStatusCode.NotFound, "{\"error\":\"trace not found\"}"));
+
+        Assert.Null(await client.Reasoning.GetTraceWithStepsAsync("trace-1"));
+    }
+
+    [Fact]
+    public async Task GetTraceWithSteps_ThrowsAnyOtherFailure()
+    {
+        var (_, client) = NewClient(new StubResponse(HttpStatusCode.FailedDependency, "{\"error\":\"external_database_error\"}"));
+
+        await Assert.ThrowsAsync<ExternalDatabaseException>(() => client.Reasoning.GetTraceWithStepsAsync("trace-1"));
+    }
+
+    [Fact]
     public async Task SetEntityFeedback_PutsCamelCaseBody()
     {
         var (handler, client) = NewClient(new StubResponse(

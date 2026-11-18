@@ -47,6 +47,7 @@ import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
 import com.neo4jlabs.nams.reasoning.ConversationTrace;
 import com.neo4jlabs.nams.reasoning.EntityProvenance;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningStep;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
@@ -92,6 +93,7 @@ class PinnedContractTest {
     private static final UUID STEP = id(21);
     private static final UUID TOOL = id(22);
     private static final UUID TRACE = id(23);
+    private static final UUID TOOL2 = id(24);
     private static final UUID OBS = id(31);
     private static final UUID REFL = id(32);
     private static final UUID REFL0 = id(33);
@@ -394,11 +396,69 @@ class PinnedContractTest {
                                                     null,
                                                     null,
                                                     T1,
-                                                    null)))
+                                                    null,
+                                                    "alice",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    T1)))
                             .sent(body -> assertThat(body)
                                     .isEqualTo(JSON.createObjectNode()
                                             .put("conversationId", CONV.toString())
                                             .put("task", "Find a hotel in Zermatt")))),
+            Map.entry(
+                    "reasoning().getTraceWithSteps",
+                    Case.of(
+                            c -> c.reasoning().getTraceWithSteps(TRACE),
+                            r -> assertThat(optionalOf(r, ReasoningTrace.class))
+                                    .get()
+                                    .usingRecursiveComparison()
+                                    .isEqualTo(new ReasoningTrace(
+                                            TRACE,
+                                            CONV,
+                                            "Find a hotel in Zermatt",
+                                            List.of(new ReasoningStep(
+                                                    STEP,
+                                                    TRACE,
+                                                    1,
+                                                    "Look up hotels",
+                                                    "search_hotels",
+                                                    "No hotel has a free room",
+                                                    List.of(
+                                                            new ToolCall(
+                                                                    TOOL,
+                                                                    null,
+                                                                    "search_hotels",
+                                                                    "{\"city\":\"Zermatt\"}",
+                                                                    null,
+                                                                    ToolCallStatus.TIMEOUT,
+                                                                    Duration.ofMillis(5000),
+                                                                    Instant.parse("2026-08-26T09:15:31Z"),
+                                                                    "upstream timed out"),
+                                                            new ToolCall(
+                                                                    TOOL2,
+                                                                    null,
+                                                                    "search_hotels",
+                                                                    "{\"city\":\"Zermatt\"}",
+                                                                    "{\"hotels\":[]}",
+                                                                    ToolCallStatus.SUCCESS,
+                                                                    Duration.ofMillis(120),
+                                                                    Instant.parse("2026-08-26T09:15:37Z"),
+                                                                    null)),
+                                                    CONV,
+                                                    Map.of("model", "gpt-4o"),
+                                                    T1)),
+                                            "No hotel had a free room",
+                                            false,
+                                            T1,
+                                            Instant.parse("2026-08-26T09:16:10Z"),
+                                            "alice",
+                                            "no_results",
+                                            Map.of("latencyMs", 820.5, "tokens", 1200.0),
+                                            Map.of("channel", "web"),
+                                            null,
+                                            Instant.parse("2026-08-26T09:16:10Z"))))),
             Map.entry(
                     "reasoning().recordStep",
                     Case.of(
@@ -677,6 +737,38 @@ class PinnedContractTest {
                 .singleElement()
                 .satisfies(r -> assertThat(r.getQueryParams()).isEmpty());
         assertThat(history.truncated()).isFalse();
+    }
+
+    /** The coverage manifest maps {@code POST /v1/reasoning/steps} to {@code reasoning().recordStep}. */
+    @Test
+    void addStepSendsTheStepUnderItsTrace() throws Exception {
+        var step = await(restClient()
+                .reasoning()
+                .addStep(TRACE, new NewReasoningStep("Look up hotels", "search_hotels", "Found 3 hotels")));
+
+        assertThat(requests()).singleElement().satisfies(r -> {
+            assertThat(OpenApiContract.operationOf(r)).isEqualTo("POST /v1/reasoning/steps");
+            assertThat(OpenApiContract.violations(r)).isEmpty();
+            assertThat(JSON.readTree(r.getBodyAsString()))
+                    .isEqualTo(JSON.createObjectNode()
+                            .put("traceId", TRACE.toString())
+                            .put("reasoning", "Look up hotels")
+                            .put("actionTaken", "search_hotels")
+                            .put("result", "Found 3 hotels"));
+        });
+        assertThat(step)
+                .usingRecursiveComparison()
+                .isEqualTo(new ReasoningStep(
+                        STEP,
+                        TRACE,
+                        1,
+                        "Look up hotels",
+                        "search_hotels",
+                        "Found 3 hotels",
+                        List.of(),
+                        CONV,
+                        null,
+                        null));
     }
 
     @Test

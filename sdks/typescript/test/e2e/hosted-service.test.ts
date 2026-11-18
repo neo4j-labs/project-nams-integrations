@@ -777,6 +777,48 @@ describeOrSkip("hosted service e2e", () => {
       expect(successful.map((t) => t.id)).not.toContain(trace.id);
     });
 
+    it("addStep adds numbered steps to the trace", async () => {
+      const conv = await newConv();
+      const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      const first = await client.reasoning.addStep(trace.id, {
+        thought: "Look up hotels",
+        action: "search_hotels",
+        observation: "Found 3 hotels",
+      });
+      const second = await client.reasoning.addStep(trace.id, { thought: "Pick the cheapest", action: "compare_prices" });
+      expect(first.id).toBeTruthy();
+      expect(first).toMatchObject({
+        traceId: trace.id,
+        stepNumber: 1,
+        thought: "Look up hotels",
+        action: "search_hotels",
+        observation: "Found 3 hotels",
+        toolCalls: [],
+      });
+      expect(second).toMatchObject({ traceId: trace.id, stepNumber: 2, thought: "Pick the cheapest", action: "compare_prices" });
+    });
+
+    it("getTraceWithSteps reads a started trace", async () => {
+      const conv = await newConv();
+      const started = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      const trace = await client.reasoning.getTraceWithSteps(started.id);
+      expect(trace).toMatchObject({
+        id: started.id,
+        sessionId: conv.id,
+        userId: conv.userId,
+        task: "TCK e2e: find a hotel in Zermatt",
+        steps: [],
+      });
+      expect(trace?.startedAt).toBeTruthy();
+      expect(trace?.updatedAt).toBeTruthy();
+      expect(trace?.outcome).toBeUndefined();
+      expect(trace?.completedAt).toBeUndefined();
+    });
+
+    it("getTraceWithSteps returns null for a trace that does not exist", async () => {
+      expect(await client.reasoning.getTraceWithSteps(crypto.randomUUID())).toBeNull();
+    });
+
     it("getTraceByConversation works for empty conversation", async () => {
       const conv = await newConv();
       const trace = await client.reasoning.getTraceByConversation(conv.id);

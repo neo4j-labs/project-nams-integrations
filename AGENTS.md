@@ -90,6 +90,11 @@ and the bridge transport otherwise. The terms are those of
   maps for its language**, and a test that fails when the two differ. A case
   calls the method, checks the mapped result and, when the body carries user
   data, what was sent.
+- **The coverage manifest names one method per operation and language.** A
+  method that sends an operation that the manifest maps to another method has
+  its own contract test beside the manifest's cases: it checks each request
+  that the method sends against the pinned spec, and what the method reads
+  from the operation's fixture.
 - **A known gap is an expected failure that names the plan item that fixes
   it.** A marked test that passes fails the build, so the PR that fixes the gap
   removes the marker.
@@ -98,9 +103,11 @@ and the bridge transport otherwise. The terms are those of
   and no SDK converts case on the REST transport. A result reads only the
   fields that the pinned spec declares.
 - **User data passes unchanged** in both directions: `metadata`, `properties`,
-  Cypher `params`, `rows` and `stats`, and tool-call `arguments`, `result`,
-  `input` and `output`. A route copies these values and never maps the keys
-  inside them.
+  Cypher `params`, `rows` and `stats`, trace `metrics`, and tool-call
+  `arguments`, `result`, `input` and `output`. A route copies these values and
+  never maps the keys inside them. A tool call read from NAMS carries `input`
+  and `output` as the text NAMS stores, and leaves `arguments` and `result`,
+  which the bridge fills, empty.
 - **Tool-call arguments and result go to NAMS as JSON text**, in `input` and
   `output`: a string as it is, any other value as its JSON encoding, written
   as TypeScript's `JSON.stringify` writes it.
@@ -123,6 +130,10 @@ and the bridge transport otherwise. The terms are those of
   TCK bridge protocol, at the pinned TCK commit, has no bridge method for it.
   Java's bridge not-supported check is the model. A PR applies this rule to
   the methods that it maps.
+- **When NAMS requires a value that the SDK method takes as optional**, the
+  REST transport refuses a call without it, or with it empty, with the SDK's
+  validation error, before any request. The bridge transport sends the call as
+  it is.
 - **Do not reformat code that a change does not touch.**
 
 ### Errors and retry
@@ -138,6 +149,9 @@ client options.
   type, and each under it, also carries the NAMS code (the body's `code`, else
   its `error`) and the retry delay (`Retry-After` in seconds; an HTTP date
   counts as absent).
+- **A read that the TCK bridge protocol answers with null for a missing item
+  returns no result for NAMS's 404**, as on the bridge: null, None, nil,
+  `NULL` or an empty `Optional`. Any other failure fails.
 - **The message reads `<method> failed: HTTP <status>: <code>: <text>`**,
   without the code and text when the body has neither. Connecting and the
   bridge transport keep their own messages.

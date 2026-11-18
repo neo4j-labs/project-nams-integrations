@@ -4,6 +4,8 @@ status: accepted
 
 # Send PUT through the transport seam, without a LangChain4j adapter
 
+> Amended by [ADR 0040](0040-merge-duplicate-entities-over-rest.md): `updateEntity` returns the Entity of the PUT's answer, with no GET afterwards.
+
 NAMS has PUT operations, among them `PUT /v1/entities/{id}` and `PUT /v1/entities/{id}/feedback`, and the other five SDKs send them. The transport seam of [ADR 0024](0024-reuse-application-http-clients.md) carried only GET, POST and DELETE, so `updateEntity` and `setEntityFeedback` failed over REST with `NotSupportedException`. `HttpCall` now has a `put` factory with a body, next to `get`, `post` and `delete`, and the JDK, Spring `RestClient` and Spring `WebClient` adapters send it. Over REST, `updateEntity` sends `PUT /entities/{id}` with the name and description it is given and then reads the Entity with `GET /entities/{id}`, because NAMS answers the PUT with only a status. `setEntityFeedback` sends `PUT /entities/{id}/feedback` with `userScore` and `confirmed`, and returns the `id` and `updated` of the answer. The bridge transport is unchanged.
 
 A custom `HttpTransport` now receives `"PUT"` as well as GET, POST and DELETE, with a `ByteArrayBody`. A transport that maps the method to a type of its own client, or rejects a method it does not know, has to handle PUT; otherwise both operations fail through it with a `MemoryClientException` that keeps the transport's exception as its cause. ADR 0024 makes no stability promise for the SPI, so this is a behaviour change of the existing SPI, not a new one.

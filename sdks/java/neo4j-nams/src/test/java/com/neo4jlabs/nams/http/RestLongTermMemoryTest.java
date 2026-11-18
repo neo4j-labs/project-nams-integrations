@@ -5,17 +5,21 @@ import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.notFound;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.put;
+import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
@@ -31,6 +35,7 @@ import com.neo4jlabs.nams.entity.EntityResolution;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.Relationship;
+import com.neo4jlabs.nams.exception.ExternalDatabaseException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -206,6 +211,32 @@ class RestLongTermMemoryTest {
                 .isEqualTo(new EntityMergeResult(OTHER, ENTITY, "merged"));
         verify(postRequestedFor(urlEqualTo("/v1/entities/" + OTHER + "/merge"))
                 .withRequestBody(equalToJson("{\"targetId\":\"%s\"}".formatted(ENTITY))));
+    }
+
+    @Test
+    void mergeDuplicateEntitiesFailsWithThePutsErrorAndUndoesNothing(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/entities/" + OTHER + "/merge"))
+                .willReturn(okJson("""
+                {"status":"merged","sourceId":"%s","targetId":"%s","entity":%s}
+                """.formatted(OTHER, ENTITY, ACME))));
+        stubFor(put(urlEqualTo("/v1/entities/" + ENTITY))
+                .willReturn(aResponse()
+                        .withStatus(424)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":\"external_db_error\"}")));
+
+        var future = rest(server).longTerm().mergeDuplicateEntities(OTHER, ENTITY, "Acme Corp");
+
+        assertThat(catchThrowable(() -> await(future)))
+                .isInstanceOfSatisfying(ExternalDatabaseException.class, failure -> {
+                    assertThat(failure.statusCode()).isEqualTo(424);
+                    assertThat(failure.code()).contains("external_db_error");
+                });
+        verify(1, postRequestedFor(urlEqualTo("/v1/entities/" + OTHER + "/merge")));
+        verify(1, putRequestedFor(urlEqualTo("/v1/entities/" + ENTITY)).withRequestBody(equalToJson("""
+                {"name":"Acme Corp"}
+                """)));
+        assertThat(getAllServeEvents()).hasSize(2);
     }
 
     @Test

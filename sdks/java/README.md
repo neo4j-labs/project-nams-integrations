@@ -184,10 +184,10 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `longTerm()` | `getEntityByName(name)` | `get_entity_by_name` | `GET /entities/by-name` |
 | `longTerm()` | `getRelatedEntities(entityId[, type, depth])` | `get_related_entities` | not supported |
 | `longTerm()` | `addRelationship(sourceId, targetId, type[, properties])` | `add_relationship` | `POST /relationships` |
-| `longTerm()` | `mergeDuplicateEntities(sourceId, targetId[, canonicalName])` | `merge_duplicate_entities` | not supported |
+| `longTerm()` | `mergeDuplicateEntities(sourceId, targetId[, canonicalName])` | `merge_duplicate_entities` | `POST /entities/{sourceId}/merge`, then, with a canonical name, `PUT /entities/{id}` on the Entity that remains |
 | `longTerm()` | `listEntities([request])` | `list_entities` | `GET /entities` |
 | `longTerm()` | `getEntity(entityId)` | `get_entity` | `GET /entities/{id}` |
-| `longTerm()` | `updateEntity(entityId, update)` | `update_entity` | `PUT /entities/{id}`, then `GET /entities/{id}`, because NAMS answers the PUT with a status |
+| `longTerm()` | `updateEntity(entityId, update)` | `update_entity` | `PUT /entities/{id}` |
 | `longTerm()` | `deleteEntity(entityId)` | `delete_entity` | `DELETE /entities/{id}` |
 | `longTerm()` | `setEntityFeedback(entityId, userScore, confirmed)` | `set_entity_feedback` | `PUT /entities/{id}/feedback` |
 | `longTerm()` | `getEntityHistory(entityId)` | `get_entity_history` | `GET /entities/{id}/history` |

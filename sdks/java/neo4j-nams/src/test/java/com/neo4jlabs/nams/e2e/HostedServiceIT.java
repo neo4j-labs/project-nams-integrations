@@ -336,6 +336,23 @@ class HostedServiceIT {
     }
 
     @Test
+    void mergesADuplicateAndNamesTheEntityThatRemains() {
+        var marker = UUID.randomUUID().toString();
+        var longTerm = client().longTerm();
+        var source = await(longTerm.addEntity(new NewEntity("DupA " + marker, "organization")));
+        var target = await(longTerm.addEntity(new NewEntity("DupB " + marker, "organization")));
+        try {
+            var remaining = await(longTerm.mergeDuplicateEntities(source.id(), target.id(), "Canonical " + marker));
+
+            assertThat(List.of(remaining.id(), remaining.name())).containsExactly(target.id(), "Canonical " + marker);
+            assertThat(await(longTerm.getEntity(target.id())).name()).isEqualTo("Canonical " + marker);
+        } finally {
+            await(longTerm.deleteEntity(source.id()));
+            await(longTerm.deleteEntity(target.id()));
+        }
+    }
+
+    @Test
     void listsAConversationsAgentStepsAndRunsCypher() {
         var client = client();
         var conversation = await(client.shortTerm().createConversation(new CreateConversation()));

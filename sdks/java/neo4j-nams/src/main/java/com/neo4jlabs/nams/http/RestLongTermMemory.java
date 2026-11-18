@@ -148,18 +148,15 @@ final class RestLongTermMemory implements LongTermMemory {
         return rest.delete("deleteEntity", "/entities/{entityId}", Map.of("entityId", entityId), null, ignored -> null);
     }
 
-    /** NAMS answers the PUT with only a status, so the Entity is read afterwards. */
     @Override
     public CompletableFuture<Entity> updateEntity(UUID entityId, EntityUpdate update) {
-        var calls = new CancelForwarding();
-        return calls.of(calls.track(rest.put(
-                        "updateEntity",
-                        "/entities/{entityId}",
-                        Map.of("entityId", entityId),
-                        new UpdateEntityRequest(update.name(), update.description()),
-                        null,
-                        ignored -> null))
-                .thenCompose(ignored -> calls.track(getEntity(entityId))));
+        return rest.put(
+                "updateEntity",
+                "/entities/{entityId}",
+                Map.of("entityId", entityId),
+                new UpdateEntityRequest(update.name(), update.description()),
+                EntityEnvelope.class,
+                EntityEnvelope::read);
     }
 
     @Override
@@ -258,9 +255,25 @@ final class RestLongTermMemory implements LongTermMemory {
         return rest.notSupported("getRelatedEntities");
     }
 
+    /**
+     * NAMS has no name in a merge, so the name is set with a PUT on the Entity that the merge returns: the one that
+     * remains, which may not be the target.
+     */
     @Override
     public CompletableFuture<Entity> mergeDuplicateEntities(UUID sourceId, UUID targetId, String canonicalName) {
-        return rest.notSupported("mergeDuplicateEntities");
+        var calls = new CancelForwarding();
+        var merged = calls.track(rest.post(
+                "mergeDuplicateEntities",
+                "/entities/{sourceId}/merge",
+                Map.of("sourceId", sourceId),
+                new MergeRequest(targetId),
+                EntityEnvelope.class,
+                EntityEnvelope::read));
+        if (canonicalName == null) {
+            return merged;
+        }
+        return calls.of(merged.thenCompose(
+                remaining -> calls.track(updateEntity(remaining.id(), new EntityUpdate(canonicalName, null)))));
     }
 
     @Override
@@ -296,6 +309,13 @@ final class RestLongTermMemory implements LongTermMemory {
     private record HistoryResponse(UUID entityId, List<MentionResponse> mentions) {}
 
     private record MergeRequest(UUID targetId) {}
+
+    /** A merge or an update answers with the Entity under {@code entity}. */
+    private record EntityEnvelope(RestEntity entity) {
+        Entity read() {
+            return Objects.requireNonNull(entity, "entity is required").entity();
+        }
+    }
 
     private record MergeResponse(UUID sourceId, UUID targetId, String status) {}
 

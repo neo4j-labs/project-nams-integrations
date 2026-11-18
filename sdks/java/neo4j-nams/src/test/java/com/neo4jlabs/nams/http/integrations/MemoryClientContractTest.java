@@ -6,13 +6,16 @@ import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
@@ -357,13 +360,12 @@ class MemoryClientContractTest {
         stubFor(put(urlEqualTo("/v1/entities/" + entityId))
                 .withRequestBody(equalToJson("{\"name\":\"Acme\"}"))
                 .willReturn(OpenApiContract.response("put", "/v1/entities/{id}")));
-        stubFor(get(urlEqualTo("/v1/entities/" + entityId))
-                .willReturn(OpenApiContract.response("get", "/v1/entities/{id}")));
 
         assertThat(await(client.longTerm().updateEntity(entityId, new EntityUpdate("Acme", null)))
                         .id())
                 .isNotNull();
         verify(1, putRequestedFor(urlEqualTo("/v1/entities/" + entityId)));
+        verify(0, getRequestedFor(urlEqualTo("/v1/entities/" + entityId)));
     }
 
     @Test
@@ -396,6 +398,22 @@ class MemoryClientContractTest {
         assertThat(await(client.longTerm().mergeEntities(sourceId, UUID.randomUUID()))
                         .status())
                 .isNotNull();
+    }
+
+    @Test
+    void mergeDuplicateEntities() {
+        var sourceId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/entities/" + sourceId + "/merge"))
+                .willReturn(OpenApiContract.response("post", "/v1/entities/{id}/merge")));
+        stubFor(put(urlPathMatching("/v1/entities/[^/]+"))
+                .withRequestBody(equalToJson("{\"name\":\"Acme\"}"))
+                .willReturn(OpenApiContract.response("put", "/v1/entities/{id}")));
+
+        assertThat(await(client.longTerm().mergeDuplicateEntities(sourceId, UUID.randomUUID(), "Acme"))
+                        .id())
+                .isNotNull();
+        verify(1, postRequestedFor(urlEqualTo("/v1/entities/" + sourceId + "/merge")));
+        verify(1, putRequestedFor(urlPathMatching("/v1/entities/[^/]+")));
     }
 
     @Test

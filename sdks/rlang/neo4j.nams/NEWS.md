@@ -58,6 +58,10 @@
 
 ## New features
 
+* `reasoning$start_trace()` works on the REST transport. It sends
+  `POST /v1/reasoning/traces` with the session id as `conversationId` and the
+  task, and reads the trace NAMS returns; it stopped with an error before. The
+  bridge transport still sends `start_trace`.
 * REST: reads that NAMS cuts off say so. A conversation from
   `get_conversation()` and the graph from `get_entity_graph()` carry
   `truncated`, `TRUE` when NAMS returned as many items as the limit, so there

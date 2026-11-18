@@ -829,10 +829,10 @@
   },
   "POST /v1/relationships": {
     "typescript": "longTerm.addRelationship",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
+    "python": "long_term.add_relationship",
+    "go": "LongTerm.AddRelationship",
+    "csharp": "LongTerm.AddRelationshipAsync",
+    "r": "long_term$add_relationship",
     "java": "longTerm().addRelationship"
   },
   "POST /v1/relationships/bulk": {

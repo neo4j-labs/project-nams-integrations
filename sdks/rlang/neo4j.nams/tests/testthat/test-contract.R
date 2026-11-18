@@ -168,6 +168,14 @@ cases <- list(
       expect_true(g$truncated)
     },
     query = list(limit = "2")),
+  "long_term$add_relationship" = contract_case(
+    function(c) c$long_term$add_relationship(ENT1, ENT2, "VISITED", properties = SENT_METADATA),
+    maps = function(r) {
+      expect_equal(r[c("id", "source_id", "target_id", "relationship_type", "predicate", "confidence", "created")],
+                   list(id = REL, source_id = ENT1, target_id = ENT2, relationship_type = "VISITED",
+                        predicate = "visited", confidence = 0.8, created = TRUE))
+    },
+    sent = function(body) expect_equal(body$properties, SENT_METADATA)),
 
   # Reasoning memory
   "reasoning$start_trace" = contract_case(

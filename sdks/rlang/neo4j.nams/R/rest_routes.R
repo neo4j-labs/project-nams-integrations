@@ -197,6 +197,16 @@ rest_entity <- list(
 
 rest_named_entity <- list(id = "id", name = "name", type = "type")
 
+rest_relationship <- list(
+  id = "id",
+  source_id = "sourceId",
+  target_id = "targetId",
+  relationship_type = "relationshipType",
+  predicate = "predicate",
+  confidence = "confidence",
+  created = "created"
+)
+
 rest_graph_edge <- list(
   id = "id",
   source = "sourceId",
@@ -338,12 +348,15 @@ rest_routes <- list(
   search_entities = rest_route("POST", "/entities/search",
     body = list(query = "query", limit = "limit", type = "type"),
     result = rest_list_of("entities", rest_entity)),
+  add_relationship = rest_route("POST", "/relationships",
+    body = list(source_id = "sourceId", target_id = "targetId",
+                relationship_type = "relationshipType", properties = "properties"),
+    result = rest_object(rest_relationship)),
   add_preference = list(kind = "unsupported"),
   add_fact = list(kind = "unsupported"),
   search_preferences = list(kind = "unsupported"),
   get_entity_by_name = list(kind = "unsupported"),
   get_related_entities = list(kind = "unsupported"),
-  add_relationship = list(kind = "unsupported"),
   merge_duplicate_entities = list(kind = "unsupported"),
 
   # Reasoning

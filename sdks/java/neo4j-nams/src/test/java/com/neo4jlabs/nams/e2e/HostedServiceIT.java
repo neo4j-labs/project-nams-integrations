@@ -325,6 +325,8 @@ class HostedServiceIT {
             var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT"));
             assertThat(relationship.sourceId()).isEqualTo(alice.id());
             assertThat(relationship.targetId()).isEqualTo(acme.id());
+            assertThat(relationship.created()).isTrue();
+            assertThat(relationship.confidence()).isEqualTo(1.0);
             assertThat(await(longTerm.getEntity(alice.id())).relationships())
                     .filteredOn(r -> acme.id().equals(r.targetId()))
                     .extracting(EntityRelationship::direction)

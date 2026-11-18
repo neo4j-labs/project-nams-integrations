@@ -165,6 +165,7 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `SearchEntities(ctx, query, limit)` | Search entities |
 | `GetEntityByName(ctx, name)` | Lookup by name |
 | `GetRelatedEntities(ctx, entityID, opts...)` | Traverse relationships |
+| `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities |
 
 ### Reasoning
 

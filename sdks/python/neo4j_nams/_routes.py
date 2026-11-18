@@ -194,6 +194,16 @@ MENTION: FieldMap = {
     "timestamp": "createdAt",
 }
 
+RELATIONSHIP: FieldMap = {
+    "id": "id",
+    "source_id": "sourceId",
+    "target_id": "targetId",
+    "relationship_type": "relationshipType",
+    "predicate": "predicate",
+    "confidence": "confidence",
+    "created": "created",
+}
+
 GRAPH_EDGE: FieldMap = {
     "id": "id",
     "source": "sourceId",
@@ -385,12 +395,22 @@ ROUTES: dict[str, Route] = {
         body={"query": "query", "limit": "limit", "type": "type"},
         result=list_of("entities", ENTITY),
     ),
+    "add_relationship": Route(
+        "POST",
+        "/relationships",
+        body={
+            "source_id": "sourceId",
+            "target_id": "targetId",
+            "relationship_type": "relationshipType",
+            "properties": "properties",
+        },
+        result=RELATIONSHIP,
+    ),
     "add_preference": UNSUPPORTED,
     "add_fact": UNSUPPORTED,
     "search_preferences": UNSUPPORTED,
     "get_entity_by_name": UNSUPPORTED,
     "get_related_entities": UNSUPPORTED,
-    "add_relationship": UNSUPPORTED,
     "merge_duplicate_entities": UNSUPPORTED,
     # Reasoning
     "start_trace": Route(

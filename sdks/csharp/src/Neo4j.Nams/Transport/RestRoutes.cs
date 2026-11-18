@@ -228,6 +228,17 @@ internal static class RestRoutes
         ["timestamp"] = "createdAt",
     };
 
+    private static readonly FieldMap Relationship = new()
+    {
+        ["id"] = "id",
+        ["source_id"] = "sourceId",
+        ["target_id"] = "targetId",
+        ["relationship_type"] = "relationshipType",
+        ["predicate"] = "predicate",
+        ["confidence"] = "confidence",
+        ["created"] = "created",
+    };
+
     private static readonly FieldMap NamedEntity = new() { ["id"] = "id", ["name"] = "name", ["type"] = "type" };
 
     private static readonly FieldMap GraphEdge = new()
@@ -416,12 +427,20 @@ internal static class RestRoutes
         ["search_entities"] = new("POST", "/entities/search",
             Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type" },
             Result: ListOf("entities", Entity)),
+        ["add_relationship"] = new("POST", "/relationships",
+            Body: new()
+            {
+                ["source_id"] = "sourceId",
+                ["target_id"] = "targetId",
+                ["relationship_type"] = "relationshipType",
+                ["properties"] = "properties",
+            },
+            Result: ReadObject(Relationship)),
         ["add_preference"] = Unsupported,
         ["add_fact"] = Unsupported,
         ["search_preferences"] = Unsupported,
         ["get_entity_by_name"] = Unsupported,
         ["get_related_entities"] = Unsupported,
-        ["add_relationship"] = Unsupported,
         ["merge_duplicate_entities"] = Unsupported,
 
         // Reasoning

@@ -215,6 +215,12 @@ class Relationship:
     target_id: str
     relationship_type: str
     properties: dict[str, Any] | None = None
+    # The type as the caller wrote it, when NAMS stored the relationship under
+    # its fallback type.
+    predicate: str | None = None
+    confidence: float | None = None
+    # False when NAMS re-asserted a relationship that already existed.
+    created: bool | None = None
 
 
 @dataclass

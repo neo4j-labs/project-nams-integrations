@@ -439,7 +439,7 @@ describe("RestTransport — long-term", () => {
     });
     expect(relationship).toEqual({
       id: "r1", sourceId: "e1", targetId: "e2", relationshipType: "RELATED_TO",
-      properties: {}, predicate: "MENTORS",
+      properties: {}, predicate: "MENTORS", confidence: 1, created: true,
     });
   });
 });

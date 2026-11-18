@@ -236,9 +236,12 @@ rest_step <- list(
 rest_tool_call <- list(
   id = "id",
   tool_name = "toolName",
+  input = "input",
+  output = "output",
   status = "status",
   duration_ms = "durationMs",
-  error = "error"
+  error = "error",
+  created_at = "createdAt"
 )
 
 # A trace as the bridge names its fields: NAMS's conversation is the bridge's
@@ -246,12 +249,34 @@ rest_tool_call <- list(
 rest_trace <- list(
   id = "id",
   session_id = "conversationId",
+  user_id = "userId",
   task = "task",
   outcome = "outcome",
   success = "success",
+  error_kind = "errorKind",
+  metrics = "metrics",
+  metadata = "metadata",
+  score = "score",
   started_at = "startedAt",
-  completed_at = "completedAt"
+  completed_at = "completedAt",
+  updated_at = "updatedAt"
 )
+
+# A trace's step as the bridge names its fields.
+rest_trace_step <- list(
+  id = "id",
+  trace_id = "traceId",
+  session_id = "conversationId",
+  step_number = "stepNumber",
+  thought = "reasoning",
+  action = "actionTaken",
+  observation = "result",
+  metadata = "metadata",
+  created_at = "createdAt",
+  tool_calls = rest_nest("toolCalls", rest_tool_call)
+)
+
+rest_trace_with_steps <- c(rest_trace, list(steps = rest_nest("steps", rest_trace_step)))
 
 rest_message_input <- list(role = "role", content = "content", metadata = "metadata")
 
@@ -311,10 +336,13 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 # one, from the call's params and this request's result, or NULL for none. The
 # call returns the result of the last request, and fails with the error of the
 # first that fails.
+# not_found_is_null answers a 404 with NULL: NAMS's not found is the method's
+# no result.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
-                       min_timeout = NULL, unscoped = NULL, followed_by = NULL) {
+                       min_timeout = NULL, unscoped = NULL, followed_by = NULL, not_found_is_null = FALSE) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
-    min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by)
+    min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by,
+    not_found_is_null = not_found_is_null)
 }
 
 rest_absent <- function(v) is.null(v) || (is.character(v) && nchar(v) == 0)
@@ -400,7 +428,10 @@ rest_routes <- list(
     ),
     result = rest_object(rest_tool_call)),
   complete_trace = list(kind = "unsupported"),
-  get_trace_with_steps = list(kind = "unsupported"),
+  get_trace_with_steps = rest_route("GET", "/reasoning/traces/{traceId}",
+    path_params = list(trace_id = "traceId"),
+    result = rest_object(rest_trace_with_steps),
+    not_found_is_null = TRUE),
   list_traces = list(kind = "unsupported"),
   get_tool_stats = rest_route("GET", "/reasoning/tools/stats",
     query = list(tool_name = "toolName"),

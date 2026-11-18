@@ -19,6 +19,7 @@ const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), ST
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
 const REL = id(61), WS = id(71);
 const T1 = "2026-08-26T09:15:30Z";
+const T2 = "2026-08-26T09:16:00Z";
 const CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
 const NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 
@@ -215,6 +216,21 @@ const cases: Record<string, Case> = {
     sent: (body) => expect(body).toEqual({ conversationId: CONV, task: "Find a hotel in Zermatt" }),
     maps: (t) =>
       expect(t).toEqual({ id: TRACE, sessionId: CONV, task: "Find a hotel in Zermatt", steps: [], startedAt: T1 }),
+  },
+  "reasoning.completeTrace": {
+    call: (c) => c.reasoning.completeTrace(TRACE, { outcome: "Booked the Hotel Matterhorn", success: true }),
+    sent: (body) => expect(body).toEqual({ outcome: "Booked the Hotel Matterhorn", success: true }),
+    maps: (t) =>
+      expect(t).toEqual({
+        id: TRACE,
+        sessionId: CONV,
+        task: "Find a hotel in Zermatt",
+        steps: [],
+        outcome: "Booked the Hotel Matterhorn",
+        success: true,
+        startedAt: T1,
+        completedAt: T2,
+      }),
   },
   "reasoning.recordStep": {
     call: (c) =>

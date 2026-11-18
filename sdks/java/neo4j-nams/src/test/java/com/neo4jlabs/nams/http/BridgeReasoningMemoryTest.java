@@ -193,7 +193,7 @@ class BridgeReasoningMemoryTest {
                 """)));
 
         assertThat(await(bridge(server).reasoning().getToolStats("search")))
-                .containsExactly(new ToolStats("search", 3, 2, 1, 0.667, 150.0));
+                .containsExactly(new ToolStats("search", 3, 2, 1, 0.667, 150.0, null));
         assertThat(await(bridge(server).reasoning().getToolStats())).hasSize(1);
         verify(postRequestedFor(urlEqualTo("/get_tool_stats"))
                 .withRequestBody(equalToJson("{\"tool_name\":\"search\"}")));

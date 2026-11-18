@@ -120,6 +120,7 @@ class OperationFailureTest {
                 operation("explainStep", client -> client.reasoning().explainStep(ID)),
                 operation("getTraceByConversation", client -> client.reasoning().getTraceByConversation(ID)),
                 operation("getEntityProvenance", client -> client.reasoning().getEntityProvenance(ID)),
+                operation("getToolStats", client -> client.reasoning().getToolStats()),
                 operation("cypher", client -> client.query().cypher("RETURN 1")));
     }
 
@@ -153,7 +154,6 @@ class OperationFailureTest {
                                 "getTraceWithSteps",
                                 client -> client.reasoning().getTraceWithSteps(ID)),
                         operation("listTraces", client -> client.reasoning().listTraces()),
-                        operation("getToolStats", client -> client.reasoning().getToolStats()),
                         operation(
                                 "getSimilarTraces", client -> client.reasoning().getSimilarTraces("task"))));
     }

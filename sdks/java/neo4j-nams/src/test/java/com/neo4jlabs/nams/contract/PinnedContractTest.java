@@ -50,6 +50,7 @@ import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
 import com.neo4jlabs.nams.reasoning.ToolCall;
+import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.time.Duration;
@@ -423,6 +424,14 @@ class PinnedContractTest {
                                             body.path("input").asText(),
                                             body.path("output").asText()))
                                     .containsExactly("{\"city\":\"Zermatt\"}", "{\"count\":3}"))),
+            Map.entry(
+                    "reasoning().getToolStats",
+                    Case.of(
+                                    c -> c.reasoning().getToolStats("search_hotels"),
+                                    r -> assertThat(listOf(r, ToolStats.class))
+                                            .containsExactly(
+                                                    new ToolStats("search_hotels", 3, 2, 1, 0.6667, 120.5, T1)))
+                            .query(Map.of("toolName", "search_hotels"))),
             Map.entry("reasoning().listSteps", Case.of(c -> c.reasoning().listSteps(CONV), r -> {
                 List<AgentStep> steps = listOf(r, AgentStep.class);
                 assertThat(List.of(steps.get(0).id(), steps.get(0).reasoning()))

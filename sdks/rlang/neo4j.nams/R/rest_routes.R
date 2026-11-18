@@ -87,6 +87,16 @@ rest_list_of <- function(key, fields) {
 
 # ---- Results -------------------------------------------------------------------
 
+rest_tool_stats <- list(
+  name = "name",
+  total_calls = "totalCalls",
+  successful_calls = "successfulCalls",
+  failed_calls = "failedCalls",
+  success_rate = "successRate",
+  avg_duration_ms = "avgDurationMs",
+  last_used_at = "lastUsedAt"
+)
+
 rest_api_key_fields <- list(
   id = "id",
   label = "label",
@@ -377,7 +387,9 @@ rest_routes <- list(
   complete_trace = list(kind = "unsupported"),
   get_trace_with_steps = list(kind = "unsupported"),
   list_traces = list(kind = "unsupported"),
-  get_tool_stats = list(kind = "unsupported"),
+  get_tool_stats = rest_route("GET", "/reasoning/tools/stats",
+    query = list(tool_name = "toolName"),
+    result = rest_list_of("tools", rest_tool_stats)),
   get_similar_traces = list(kind = "unsupported"),
 
   # ---- Hosted-native ---------------------------------------------------------

@@ -386,6 +386,23 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []any{cTool, "search_hotels", StatusSuccess}, []any{tc.ID, tc.ToolName, tc.Status})
 		},
 	},
+	"Reasoning.GetToolStats": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.GetToolStats(ctx, "search_hotels")
+		},
+		query: map[string]string{"toolName": "search_hotels"},
+		maps: func(t testing.TB, r any) {
+			stats := as[[]ToolStats](t, r)
+			require.Len(t, stats, 1)
+			s := stats[0]
+			require.NotNil(t, s.AvgDurationMs)
+			require.NotNil(t, s.LastUsedAt)
+			require.Equal(t, "search_hotels", s.Name)
+			require.Equal(t, []int{3, 2, 1}, []int{s.TotalCalls, s.SuccessfulCalls, s.FailedCalls})
+			require.Equal(t, []float64{0.6667, 120.5}, []float64{s.SuccessRate, *s.AvgDurationMs})
+			require.Equal(t, cT1, at(*s.LastUsedAt))
+		},
+	},
 	"Reasoning.ListSteps": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Reasoning.ListSteps(ctx, cConv) },
 		maps: func(t testing.TB, r any) {

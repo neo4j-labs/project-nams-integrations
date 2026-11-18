@@ -229,6 +229,16 @@ TOOL_CALL: FieldMap = {
     "error": "error",
 }
 
+TOOL_STATS: FieldMap = {
+    "name": "name",
+    "total_calls": "totalCalls",
+    "successful_calls": "successfulCalls",
+    "failed_calls": "failedCalls",
+    "success_rate": "successRate",
+    "avg_duration_ms": "avgDurationMs",
+    "last_used_at": "lastUsedAt",
+}
+
 # A trace as the bridge names its fields: NAMS's conversation is the bridge's session.
 TRACE: FieldMap = {
     "id": "id",
@@ -435,7 +445,12 @@ ROUTES: dict[str, Route] = {
     "complete_trace": UNSUPPORTED,
     "get_trace_with_steps": UNSUPPORTED,
     "list_traces": UNSUPPORTED,
-    "get_tool_stats": UNSUPPORTED,
+    "get_tool_stats": Route(
+        "GET",
+        "/reasoning/tools/stats",
+        query={"tool_name": "toolName"},
+        result=list_of("tools", TOOL_STATS),
+    ),
     "get_similar_traces": UNSUPPORTED,
     # ---- Hosted-native -------------------------------------------------------
     "create_conversation": Route(

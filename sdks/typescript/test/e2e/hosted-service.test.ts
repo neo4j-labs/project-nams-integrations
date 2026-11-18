@@ -712,6 +712,31 @@ describeOrSkip("hosted service e2e", () => {
     });
   });
 
+  describe("Tool stats", () => {
+    it("getToolStats counts the calls recorded for one tool", async () => {
+      const conv = await newConv();
+      const tool = `e2e_tool_${randomHex(8)}`;
+      const step = await client.reasoning.recordStep({ conversationId: conv.id, reasoning: "r", actionTaken: tool });
+      await client.reasoning.recordToolCall(step.id, tool, { q: 1 }, { durationMs: 100 });
+      await client.reasoning.recordToolCall(step.id, tool, { q: 2 }, { status: "failure", durationMs: 300 });
+
+      const stats = await waitUntil(async () => {
+        const list = await client.reasoning.getToolStats(tool);
+        return list[0]?.totalCalls === 2 ? list : null;
+      });
+      expect(stats).toHaveLength(1);
+      expect(stats![0]).toMatchObject({
+        name: tool,
+        totalCalls: 2,
+        successfulCalls: 1,
+        failedCalls: 1,
+        successRate: 0.5,
+        avgDurationMs: 200,
+      });
+      expect(stats![0]!.lastUsedAt).toBeTruthy();
+    });
+  });
+
   describe("Reasoning trace", () => {
     it("startTrace starts a trace under the conversation", async () => {
       const conv = await newConv();

@@ -117,6 +117,12 @@ follows [Semantic Versioning](https://semver.org).
   that replaced it. `EntityRelationshipRef.direction` is `"out"` or `"in"`.
   The hosted service sends no window, so `Observation.window_start` and
   `window_end` stay `None` on REST.
+- **REST: `reasoning.get_tool_stats(tool_name=None)`** reads each tool's
+  counters from `GET /v1/reasoning/tools/stats`, most-called first, with the
+  tool name sent as `toolName`. It raised `NotSupportedError` on REST. The
+  bridge still sends `get_tool_stats`.
+- **`ToolStats.last_used_at`** is when the tool was last called. NAMS sends
+  it; it is `None` on the bridge transport.
 
 ### Changed
 

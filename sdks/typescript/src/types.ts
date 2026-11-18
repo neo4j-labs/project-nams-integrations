@@ -307,6 +307,8 @@ export interface ToolStats {
   failedCalls: number;
   successRate: number;
   avgDurationMs?: number;
+  /** When the tool was last called; NAMS sets it, and the bridge leaves it out. */
+  lastUsedAt?: string;
 }
 
 /** Hosted-service flat reasoning step (per-conversation, no trace wrapper). */

@@ -95,6 +95,13 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       parse_relationship(result)
     },
 
+    # Merges source_id into target_id, and returns the entity that remains.
+    #
+    # On the REST transport this is two requests when canonical_name is given:
+    # the merge, then a PUT that names the entity that remains. NAMS may
+    # resolve the target to its canonical entity, which is then the entity
+    # that remains and gets the name. When the PUT fails, the merge has
+    # happened, and the call stops with the error of the PUT.
     merge_duplicate_entities = function(source_id, target_id, canonical_name = NULL) {
       result <- private$transport$request("merge_duplicate_entities", list(
         source_id = as.character(source_id),
@@ -124,22 +131,15 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       parse_entity(result)
     },
 
-    # Update an existing entity's name and/or description.
-    #
-    # The hosted PUT /v1/entities/{id} returns {"status": "updated"}
-    # rather than the full entity, so when the response lacks an `id` we
-    # follow up with a GET to keep the contract — "update returns the
-    # updated entity". Bridge transports return the entity directly.
+    # Updates an entity's name and/or description, and returns it as it is
+    # after the update.
     update_entity = function(entity_id, name = NULL, description = NULL) {
       result <- private$transport$request("update_entity", list(
         entity_id = as.character(entity_id),
         name = name,
         description = description
       ))
-      if (!is.null(result) && !is.null(result$id) && nchar(result$id) > 0) {
-        return(parse_entity(result))
-      }
-      self$get_entity(entity_id)
+      parse_entity(result)
     },
 
     delete_entity = function(entity_id) {

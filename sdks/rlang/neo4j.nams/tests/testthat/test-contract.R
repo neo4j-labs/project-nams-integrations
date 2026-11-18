@@ -135,7 +135,10 @@ cases <- list(
     }),
   "long_term$update_entity" = contract_case(
     function(c) c$long_term$update_entity(ENT1, name = "Alice Smith", description = "A frequent traveller"),
-    maps = function(e) expect_equal(e$id, ENT1),
+    maps = function(e) {
+      expect_equal(e[c("id", "name", "description")],
+                   list(id = ENT1, name = "Alice Smith", description = "A frequent traveller"))
+    },
     sent = function(body) expect_equal(body, list(name = "Alice Smith", description = "A frequent traveller"))),
   "long_term$delete_entity" = contract_case(
     function(c) c$long_term$delete_entity(ENT1)),
@@ -325,4 +328,30 @@ test_that("list_conversations without a limit reads one page", {
   expect_length(requests, 1)
   expect_equal(requests[[1]]$query, list())
   expect_length(page$conversations, 1)
+})
+
+MERGE <- "POST /v1/entities/{id}/merge"
+
+test_that("merge_duplicate_entities merges and returns the entity that remains", {
+  entity <- rest_client()$long_term$merge_duplicate_entities(ENT2, ENT1)
+  requests <- contract_captured(stub)
+  expect_equal(vapply(requests, function(r) contract_operation_of(r$method, r$path), character(1)), MERGE)
+  expect_equal(requests[[1]]$path, paste0("/v1/entities/", ENT2, "/merge"))
+  expect_equal(jsonlite::fromJSON(requests[[1]]$body, simplifyVector = FALSE), list(targetId = ENT1))
+  expect_equal(contract_validate_request(requests[[1]]), character(0))
+  expect_equal(entity[c("id", "name", "type")], list(id = ENT1, name = "Alice", type = "PERSON"))
+})
+
+test_that("merge_duplicate_entities names the entity that remains with a PUT", {
+  target <- cid(13)
+  entity <- rest_client()$long_term$merge_duplicate_entities(ENT2, target, canonical_name = "Alice Smith")
+  requests <- contract_captured(stub)
+  expect_equal(vapply(requests, function(r) contract_operation_of(r$method, r$path), character(1)),
+               c(MERGE, "PUT /v1/entities/{id}"))
+  expect_equal(jsonlite::fromJSON(requests[[1]]$body, simplifyVector = FALSE), list(targetId = target))
+  # NAMS may resolve the target to its canonical entity: the PUT names that one.
+  expect_equal(requests[[2]]$path, paste0("/v1/entities/", ENT1))
+  expect_equal(jsonlite::fromJSON(requests[[2]]$body, simplifyVector = FALSE), list(name = "Alice Smith"))
+  for (req in requests) expect_equal(contract_validate_request(req), character(0))
+  expect_equal(entity[c("id", "name")], list(id = ENT1, name = "Alice Smith"))
 })

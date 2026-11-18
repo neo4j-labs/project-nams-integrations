@@ -88,6 +88,8 @@ RestTransport <- R6::R6Class("RestTransport",
         result <- tryCatch(withVisible(private$attempt(method, req, route, params)),
           error = identity)
         if (!inherits(result, "error")) {
+          follow_up <- if (!is.null(route$followed_by)) route$followed_by(params, result$value)
+          if (!is.null(follow_up)) return(self$request(follow_up$method, follow_up$params))
           return(if (result$visible) result$value else invisible(result$value))
         }
         wait <- nams_retry_wait(result, route$method, retries, private$max_retries,

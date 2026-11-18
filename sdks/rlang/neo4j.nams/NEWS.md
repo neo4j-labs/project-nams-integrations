@@ -54,6 +54,13 @@
 
 ## New features
 
+* REST: `long_term$merge_duplicate_entities()` sends `POST
+  /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
+  have resolved from the target. With `canonical_name` it then names that
+  entity with `PUT /v1/entities/{id}`. It is two requests, not one
+  transaction: when the PUT fails, the merge has happened, and the call stops
+  with the PUT's error. It needs NAMS 2.4.1, which returns the entity from
+  both requests. It stopped with an error on REST.
 * REST: reads that NAMS cuts off say so. A conversation from
   `get_conversation()` and the graph from `get_entity_graph()` carry
   `truncated`, `TRUE` when NAMS returned as many items as the limit, so there
@@ -98,6 +105,9 @@
 
 ## Minor improvements
 
+* REST: `long_term$update_entity()` returns the entity of NAMS's answer to
+  `PUT /v1/entities/{id}`, and no longer reads it with a GET afterwards. It
+  needs NAMS 2.4.1.
 * `clear_all_data()` deletes all memory of the workspace on the REST
   transport. It sends `DELETE /v1/memory/all`, again while NAMS answers
   `incomplete`, until NAMS answers `deleted`, and raises the REST condition

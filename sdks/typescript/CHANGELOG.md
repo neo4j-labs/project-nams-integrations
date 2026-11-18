@@ -80,6 +80,11 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **`longTerm.addRelationship` returns `confidence` and `created`**, as
+  NAMS sends them on REST: `created` is false when NAMS re-asserted a
+  relationship that already existed. The bridge transport leaves both
+  absent. _Code:_ `types.ts`, `long-term/index.ts`,
+  `transport/rest-routes.ts`.
 - **`MemoryClient.clearAllData()`** deletes all memory of the whole
   workspace, for every user: conversations and their messages, reasoning
   traces, steps and tool calls, entities with their aliases, relationships and

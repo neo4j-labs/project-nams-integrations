@@ -584,7 +584,7 @@ describeOrSkip("hosted service e2e", () => {
       const alice = await newEntity({ name: `TCK Alice ${randomHex(6)}`, entityType: "person" });
       const acme = await newEntity({ name: `TCK Acme ${randomHex(6)}`, entityType: "organization" });
       const added = await client.longTerm.addRelationship(alice.id, acme.id, "WORKS_AT");
-      expect(added).toMatchObject({ sourceId: alice.id, targetId: acme.id });
+      expect(added).toMatchObject({ sourceId: alice.id, targetId: acme.id, confidence: 1, created: true });
 
       const full = await client.longTerm.getEntity(alice.id);
       const rel = full.relationships?.find((r) => r.targetId === acme.id);

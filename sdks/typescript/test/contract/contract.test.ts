@@ -184,7 +184,16 @@ const cases: Record<string, Case> = {
   "longTerm.addRelationship": {
     call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA }),
     sent: (body) => expect(body.properties).toEqual(SENT_METADATA),
-    maps: (r) => expect(r).toMatchObject({ id: REL, sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED" }),
+    maps: (r) =>
+      expect(r).toMatchObject({
+        id: REL,
+        sourceId: ENT1,
+        targetId: ENT2,
+        relationshipType: "VISITED",
+        predicate: "visited",
+        confidence: 0.8,
+        created: true,
+      }),
   },
   "longTerm.expandGraph": {
     call: (c) => c.longTerm.expandGraph(ENT1, [ENT2]),

@@ -181,6 +181,8 @@ const RELATIONSHIP: FieldMap = {
   target_id: "targetId",
   relationship_type: "relationshipType",
   predicate: "predicate",
+  confidence: "confidence",
+  created: "created",
 };
 
 const MENTION: FieldMap = {

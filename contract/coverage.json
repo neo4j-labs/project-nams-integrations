@@ -809,12 +809,12 @@
     "java": "reasoning().startTrace"
   },
   "POST /v1/reasoning/traces/similar": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.getSimilarTraces",
+    "python": "reasoning.get_similar_traces",
+    "go": "Reasoning.GetSimilarTraces",
+    "csharp": "Reasoning.GetSimilarTracesAsync",
+    "r": "reasoning$get_similar_traces",
+    "java": "reasoning().getSimilarTraces"
   },
   "POST /v1/reasoning/traces/{traceId}/complete": {
     "typescript": "pending",

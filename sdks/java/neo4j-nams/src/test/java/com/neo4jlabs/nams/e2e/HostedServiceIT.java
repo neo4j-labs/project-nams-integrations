@@ -28,6 +28,7 @@ import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
+import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -472,6 +474,47 @@ class HostedServiceIT {
     void readsNoTraceForATraceThatDoesNotExist() {
         assertThat(await(client().reasoning().getTraceWithSteps(UUID.randomUUID())))
                 .isEmpty();
+    }
+
+    @Test
+    void pagesTracesWithTheirStepsAndToolCallsButNoToolOutput() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var first = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+        var step = await(
+                client.reasoning().addStep(first.id(), new NewReasoningStep("Look up hotels", "search_hotels", null)));
+        var call = await(client.reasoning()
+                .recordToolCall(
+                        step.id(),
+                        NewToolCall.builder("search_hotels", "{\"city\":\"Zermatt\"}")
+                                .output("{\"count\":3}")
+                                .build()));
+        var second = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: book the hotel"));
+
+        var page = await(client.reasoning().listTraces(new ListTraces(conversation.id(), 1)));
+        var next = await(client.reasoning().listTraces(new ListTraces(conversation.id(), 1, 1)));
+
+        assertThat(List.of(page.hasMore(), next.hasMore())).containsExactly(true, false);
+        var traces =
+                Stream.concat(page.traces().stream(), next.traces().stream()).toList();
+        assertThat(traces).extracting(ReasoningTrace::id).containsExactlyInAnyOrder(first.id(), second.id());
+        var listed = traces.stream()
+                .filter(trace -> trace.id().equals(first.id()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(List.of(listed.sessionId(), listed.task()))
+                .containsExactly(conversation.id(), "TCK e2e: find a hotel in Zermatt");
+        assertThat(listed.steps()).singleElement().satisfies(listedStep -> {
+            assertThat(List.of(listedStep.id(), listedStep.thought(), listedStep.action()))
+                    .containsExactly(step.id(), "Look up hotels", "search_hotels");
+            assertThat(listedStep.toolCalls()).singleElement().satisfies(tool -> {
+                assertThat(List.of(tool.id(), tool.toolName(), tool.input()))
+                        .containsExactly(call.id(), "search_hotels", "{\"city\":\"Zermatt\"}");
+                assertThat(tool.getOutput()).isEmpty();
+            });
+        });
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
     }
 
     @Test

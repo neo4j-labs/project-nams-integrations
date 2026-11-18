@@ -21,6 +21,7 @@ import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
+import com.neo4jlabs.nams.reasoning.TracePage;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -76,14 +77,15 @@ final class BridgeReasoningMemory implements ReasoningMemory {
                 trace -> Optional.ofNullable(trace).map(this::trace));
     }
 
+    /** The bridge protocol's list_traces takes no offset and reports no more pages. */
     @Override
-    public CompletableFuture<List<ReasoningTrace>> listTraces(ListTraces request) {
+    public CompletableFuture<TracePage> listTraces(ListTraces request) {
         return bridge.call(
                 "listTraces",
                 "list_traces",
                 () -> new ListTracesRequest(request.sessionId(), request.limit()),
                 TraceResponse[].class,
-                this::traces);
+                response -> new TracePage(traces(response), false));
     }
 
     @Override
@@ -289,7 +291,7 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     private record TraceRequest(@JsonProperty("trace_id") UUID traceId) {}
 
     private record ListTracesRequest(
-            @JsonProperty("session_id") UUID sessionId, int limit) {}
+            @JsonProperty("session_id") UUID sessionId, Integer limit) {}
 
     private record ToolStatsRequest(
             @JsonProperty("tool_name") String toolName) {}

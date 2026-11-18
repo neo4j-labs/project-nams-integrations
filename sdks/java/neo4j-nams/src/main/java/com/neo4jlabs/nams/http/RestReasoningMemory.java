@@ -20,12 +20,15 @@ import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
+import com.neo4jlabs.nams.reasoning.TracePage;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 /** Reasoning memory over the hosted REST API. */
 final class RestReasoningMemory implements ReasoningMemory {
@@ -88,9 +91,26 @@ final class RestReasoningMemory implements ReasoningMemory {
                 RestReasoningMemory::trace);
     }
 
+    /** The service's Conversation is the TCK trace's Session; a limit or offset that is not given is not sent. */
     @Override
-    public CompletableFuture<List<ReasoningTrace>> listTraces(ListTraces request) {
-        return rest.notSupported("listTraces");
+    public CompletableFuture<TracePage> listTraces(ListTraces request) {
+        var variables = new LinkedHashMap<String, Object>();
+        request.getSessionId().ifPresent(sessionId -> variables.put("conversationId", sessionId));
+        request.getLimit().ifPresent(limit -> variables.put("limit", limit));
+        request.getOffset().ifPresent(offset -> variables.put("offset", offset));
+        var query = variables.keySet().stream()
+                .map(name -> name + "={" + name + "}")
+                .collect(Collectors.joining("&"));
+        return rest.get(
+                "listTraces",
+                query.isEmpty() ? "/reasoning/traces" : "/reasoning/traces?" + query,
+                variables,
+                TraceListResponse.class,
+                response -> new TracePage(
+                        nullToEmpty(response.traces()).stream()
+                                .map(RestReasoningMemory::trace)
+                                .toList(),
+                        Boolean.TRUE.equals(response.hasMore())));
     }
 
     @Override
@@ -362,6 +382,8 @@ final class RestReasoningMemory implements ReasoningMemory {
     private record SimilarTracesRequest(String query, int limit, boolean successOnly) {}
 
     private record SimilarTracesResponse(List<TraceResponse> traces) {}
+
+    private record TraceListResponse(List<TraceResponse> traces, Boolean hasMore) {}
 
     private record RecordStepRequest(UUID conversationId, String reasoning, String actionTaken, String result) {}
 

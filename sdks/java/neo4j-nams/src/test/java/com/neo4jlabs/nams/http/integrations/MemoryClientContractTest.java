@@ -40,6 +40,7 @@ import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
+import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
@@ -499,6 +500,22 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("get", "/v1/reasoning/traces/{traceId}", 404)));
 
         assertThat(await(client.reasoning().getTraceWithSteps(traceId))).isEmpty();
+    }
+
+    @Test
+    void listTraces() {
+        var sessionId = UUID.randomUUID();
+        stubFor(get(urlPathEqualTo("/v1/reasoning/traces"))
+                .withQueryParam("conversationId", equalTo(sessionId.toString()))
+                .withQueryParam("limit", equalTo("5"))
+                .withQueryParam("offset", equalTo("10"))
+                .willReturn(OpenApiContract.response("get", "/v1/reasoning/traces")));
+
+        var page = await(client.reasoning().listTraces(new ListTraces(sessionId, 5, 10)));
+
+        assertThat(page.traces())
+                .singleElement()
+                .satisfies(trace -> assertThat(trace.steps()).isNotEmpty());
     }
 
     @Test

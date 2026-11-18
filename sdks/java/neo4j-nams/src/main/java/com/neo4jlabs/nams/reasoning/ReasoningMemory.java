@@ -66,23 +66,27 @@ public interface ReasoningMemory {
     CompletableFuture<Optional<ReasoningTrace>> getTraceWithSteps(UUID traceId);
 
     /**
-     * Lists up to 100 TCK reasoning traces of every Session.
+     * Reads the first page of Reasoning Traces of every Session, at the default page size.
      * Delegates to {@link #listTraces(ListTraces)}.
      *
-     * @return a future containing an immutable list of traces
+     * @return a future containing the page
      */
-    default CompletableFuture<List<ReasoningTrace>> listTraces() {
+    default CompletableFuture<TracePage> listTraces() {
         return listTraces(new ListTraces());
     }
 
     /**
-     * Lists TCK reasoning traces, optionally of one Session. On REST the future fails
-     * with {@link NotSupportedException}.
+     * Reads one page of Reasoning Traces, newest first, optionally of one Session, each with its Reasoning Steps
+     * and their Tool Calls. Over REST the service sends no Tool Call output, which
+     * {@link #getTraceWithSteps(UUID)} reads; it returns the limit's Reasoning Traces (20 when none is sent) from
+     * the offset, refuses a limit outside 1 to 100, and has no cursor: read the next page from the offset plus the
+     * Reasoning Traces read while {@link TracePage#hasMore()} is true. The call performs one request and never
+     * follows the next page.
      *
-     * @param request the optional Session and the limit
-     * @return a future containing an immutable list of traces
+     * @param request the optional Session, limit and offset
+     * @return a future containing the page
      */
-    CompletableFuture<List<ReasoningTrace>> listTraces(ListTraces request);
+    CompletableFuture<TracePage> listTraces(ListTraces request);
 
     /**
      * Reads the usage statistics of every tool. Delegates to {@link #getToolStats(String)}.

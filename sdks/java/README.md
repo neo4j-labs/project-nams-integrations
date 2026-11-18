@@ -45,7 +45,7 @@ Verified supported application frameworks are:
 
 The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, and `client.auth()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
 
-List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`. It returns one page; pass its `nextCursor()` as the third component of the next `ListConversations` to read the next one. `getConversation`, `listEntities` and `getEntityGraph` have no cursor in NAMS, and report `truncated()` when they returned as many items as their limit. `query().cypher(cypher, params, offset)` reads the rows from an offset, and its result carries `hasMore()` and `nextOffset()`.
+List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`. It returns one page; pass its `nextCursor()` as the third component of the next `ListConversations` to read the next one. `getConversation`, `listEntities` and `getEntityGraph` have no cursor in NAMS, and report `truncated()` when they returned as many items as their limit. `query().cypher(cypher, params, offset)` reads the rows from an offset, and its result carries `hasMore()` and `nextOffset()`. `reasoning().listTraces(new ListTraces(sessionId, limit, offset))` returns one page of traces, 20 when no limit is given; while its `hasMore()` is true, read the next page from the offset plus the traces read.
 
 Delete one user's User Memory with one service call per invocation. An incomplete
 result means the service ran out of time; the caller decides whether to repeat:
@@ -198,7 +198,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `reasoning()` | `recordToolCall(stepId, call)` | `record_tool_call` | `POST /reasoning/tool-calls` |
 | `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | not supported |
 | `reasoning()` | `getTraceWithSteps(traceId)` | `get_trace_with_steps` | `GET /reasoning/traces/{traceId}`; empty on a 404 |
-| `reasoning()` | `listTraces([request])` | `list_traces` | not supported |
+| `reasoning()` | `listTraces([request])` | `list_traces` | `GET /reasoning/traces`, with the session as `conversationId`, and `?limit=` and `?offset=` when given |
 | `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | `GET /reasoning/tools/stats`, with `?toolName=` when given |
 | `reasoning()` | `getSimilarTraces(task[, limit, successOnly])` | `get_similar_traces` | `POST /reasoning/traces/similar`, with the task as `query` |
 | `reasoning()` | `recordStep(conversationId, step)` | `record_step` | `POST /reasoning/steps` |

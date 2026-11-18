@@ -45,8 +45,7 @@ appear in minor versions with a callout in this file.
   `transport/rest-routes.ts`, `transport/rest.ts`; `transport/casing.ts` is
   removed.
 - **`AccessTokenPair.expiresIn` is optional.** NAMS sends no lifetime with a
-  refreshed token, so `refreshAccessToken` leaves it `undefined` on REST. The
-  bridge transport still fills it.
+  refreshed token, so `refreshAccessToken` leaves it `undefined`.
 - **Conversation and message metadata holds strings only**, as NAMS stores
   it; NAMS answered 400 to any other value. `AddMessageOptions.metadata`,
   `CreateConversationOptions.metadata`, `BulkMessageInput.metadata`,
@@ -77,9 +76,20 @@ appear in minor versions with a callout in this file.
   `revokedAt`, and its `workspaceId` and `createdAt` are optional. The key
   methods fail with `NotSupportedError` on the bridge transport, before any
   request: the TCK bridge protocol has no API-key methods.
+- **`auth.refreshAccessToken` fails with `NotSupportedError` on the bridge
+  transport, before any request.** The TCK bridge protocol has no refresh
+  method, and a bridge answered the `refresh_access_token` that it sent with
+  a 404. REST is unchanged. _Code:_ `transport/bridge.ts`.
 
 ### Added
 
+- **`reasoning.startTrace` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session id as `conversationId` and the
+  task, and reads the trace NAMS returns; it threw `NotSupportedError` before.
+  The bridge still sends `start_trace`. A trace's `outcome`, `success` and
+  `completedAt` are absent until the trace is completed, where they were
+  `null` when the service sent `null`. _Code:_ `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
 - **REST: `longTerm.mergeDuplicateEntities`** sends `POST
   /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
   have resolved from the target. With `canonicalName` it then names that
@@ -194,6 +204,11 @@ appear in minor versions with a callout in this file.
 - **REST: `getEntityHistory` mentions have their time.** `timestamp` was
   always unset; the transport now reads the mention's `createdAt`. _Code:_
   `transport/rest-routes.ts`.
+- **REST: `searchMessages` without a session searches every conversation.**
+  It failed with a missing path parameter before any request; it now sends
+  `POST /v1/messages/search` with the query and limit, and keeps the results
+  at or above the threshold, as a search of one conversation does. _Code:_
+  `transport/rest-routes.ts`, `transport/rest.ts`.
 
 ## 0.6.0 — 2026-10-22
 

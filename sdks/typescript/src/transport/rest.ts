@@ -31,7 +31,7 @@ import {
   supportsUserAgentHeader,
   type Logger,
 } from "../observability.js";
-import { ROUTES, isRecord, read, send, type HttpMethod, type Params, type RestRoute } from "./rest-routes.js";
+import { ROUTES, isRecord, read, scoped, send, type HttpMethod, type Params, type RestRoute } from "./rest-routes.js";
 import type { Transport } from "./index.js";
 
 /** Strip trailing `/` from a URL without using a polynomial regex. */
@@ -273,15 +273,15 @@ export class RestTransport implements Transport {
   async close(): Promise<void> {}
 
   async request<T>(method: string, params: Record<string, unknown>): Promise<T> {
-    const route = ROUTES[method];
-    if (!route) {
+    const entry = ROUTES[method];
+    if (!entry) {
       throw new NotSupportedError(
         `Method '${method}' is not implemented by RestTransport. ` +
           `Use BridgeTransport for full TCK conformance, or call a hosted-native method.`,
       );
     }
-    if (route === "noop") return undefined as T;
-    if (route === "unsupported") {
+    if (entry === "noop") return undefined as T;
+    if (entry === "unsupported") {
       throw new NotSupportedError(
         `Method '${method}' has no equivalent in the hosted Neo4j Agent Memory REST API. ` +
           `It is supported by BridgeTransport only.`,
@@ -289,6 +289,7 @@ export class RestTransport implements Transport {
     }
 
     let callParams: Params = params ?? {};
+    const route = scoped(entry, callParams);
     const requested = callParams["limit"];
     if (route.pageLimit && requested !== undefined && requested !== null) {
       callParams = { ...callParams, limit: Math.min(Number(requested), route.pageLimit.max) };

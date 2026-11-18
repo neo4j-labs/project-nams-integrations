@@ -609,6 +609,39 @@ describe("RestTransport — merged entity creation", () => {
   });
 });
 
+describe("RestTransport — reasoning traces", () => {
+  it("startTrace reads the null outcome, success and completedAt of a started trace as absent", async () => {
+    server.use(
+      http.post(`${ENDPOINT}/reasoning/traces`, () =>
+        HttpResponse.json(
+          {
+            id: "trace-1",
+            conversationId: "conv-1",
+            task: "Find a hotel",
+            outcome: null,
+            success: null,
+            startedAt: "2026-08-26T09:15:30Z",
+            completedAt: null,
+          },
+          { status: 201 },
+        ),
+      ),
+    );
+
+    const client = newClient();
+    const trace = await client.reasoning.startTrace("conv-1", "Find a hotel");
+    await client.close();
+
+    expect(trace).toEqual({
+      id: "trace-1",
+      sessionId: "conv-1",
+      task: "Find a hotel",
+      steps: [],
+      startedAt: "2026-08-26T09:15:30Z",
+    });
+  });
+});
+
 describe("RestTransport — mergeDuplicateEntities", () => {
   it("fails with the PUT's error when the name cannot be set after the merge, and undoes nothing", async () => {
     const sent: string[] = [];

@@ -115,6 +115,8 @@ class Route:
     result: Result | None = None
     # The shortest timeout of the request, in seconds; a longer client timeout wins.
     min_timeout: float | None = None
+    # The route of a call that sends none of the path params.
+    unscoped: Route | None = None
     # The method and params of the request that follows this one, from the
     # call's params and this request's result, or None for none. The call
     # returns the result of the last request, and fails with the error of the
@@ -122,6 +124,15 @@ class Route:
     followed_by: (
         Callable[[Mapping[str, Any], Any], tuple[str, dict[str, Any]] | None] | None
     ) = None
+
+    def scoped(self, params: Mapping[str, Any]) -> Route:
+        """The route that serves ``params``: the unscoped one when they fill
+        no path param."""
+        if self.unscoped is None or any(
+            params.get(param) not in (None, "") for param in self.path_params
+        ):
+            return self
+        return self.unscoped
 
 
 NOOP = Route("NOOP", "")
@@ -224,6 +235,17 @@ TOOL_CALL: FieldMap = {
     "status": "status",
     "duration_ms": "durationMs",
     "error": "error",
+}
+
+# A trace as the bridge names its fields: NAMS's conversation is the bridge's session.
+TRACE: FieldMap = {
+    "id": "id",
+    "session_id": "conversationId",
+    "task": "task",
+    "outcome": "outcome",
+    "success": "success",
+    "started_at": "startedAt",
+    "completed_at": "completedAt",
 }
 
 API_KEY: FieldMap = {
@@ -357,6 +379,12 @@ ROUTES: dict[str, Route] = {
         path_params={"session_id": "id"},
         body={"query": "query", "limit": "limit"},
         result=_messages_at_or_above_threshold,
+        unscoped=Route(
+            "POST",
+            "/messages/search",
+            body={"query": "query", "limit": "limit"},
+            result=_messages_at_or_above_threshold,
+        ),
     ),
     "clear_session": Route(
         "DELETE", "/conversations/{id}", path_params={"session_id": "id"}
@@ -391,7 +419,12 @@ ROUTES: dict[str, Route] = {
         followed_by=_name_the_entity_that_remains,
     ),
     # Reasoning
-    "start_trace": UNSUPPORTED,
+    "start_trace": Route(
+        "POST",
+        "/reasoning/traces",
+        body={"session_id": "conversationId", "task": "task"},
+        result=TRACE,
+    ),
     "add_step": UNSUPPORTED,
     "record_tool_call": Route(
         "POST",

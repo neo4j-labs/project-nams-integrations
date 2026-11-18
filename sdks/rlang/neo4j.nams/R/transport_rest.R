@@ -55,6 +55,7 @@ RestTransport <- R6::R6Class("RestTransport",
                      method), call. = FALSE)
       }
 
+      route <- rest_scoped(route, params)
       path <- route$path
       for (param in names(route$path_params)) {
         v <- params[[param]]

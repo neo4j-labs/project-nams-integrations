@@ -36,7 +36,7 @@ follows [Semantic Versioning](https://semver.org).
   and now reads back that way. Cypher `Stats` come back as NAMS sends them.
 - **`AccessTokenPair.ExpiresIn` is an `int?`.** NAMS sends no lifetime with a
   refreshed token, so `RefreshAccessTokenAsync` leaves it `null` on REST,
-  where it was `0`. The bridge transport still fills it.
+  where it was `0`.
 - **Conversation and message metadata is `Dictionary<string, string>`**, as
   NAMS stores it; NAMS answered 400 to any other value. The `metadata` of
   `AddMessageAsync` and `CreateConversationAsync`, and `Metadata` of
@@ -55,9 +55,17 @@ follows [Semantic Versioning](https://semver.org).
   `CreatedAt` are nullable. The key methods throw `NotSupportedException` on
   the bridge transport, before any request: the TCK bridge protocol has no
   API-key methods.
+- **`Auth.RefreshAccessTokenAsync` throws `NotSupportedException` on the
+  bridge transport, before any request.** The TCK bridge protocol has no
+  refresh method, and a bridge answered the `refresh_access_token` that it
+  sent with a 404. REST is unchanged.
 
 ### Added
 
+- **`Reasoning.StartTraceAsync` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
+  task, and reads the trace NAMS returns; it threw `NotSupportedException`
+  before. The bridge still sends `start_trace`.
 - **REST: `LongTerm.MergeDuplicateEntitiesAsync`** sends `POST
   /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
   have resolved from the target. With `canonicalName` it then names that
@@ -144,6 +152,11 @@ follows [Semantic Versioning](https://semver.org).
   field: threshold`. The REST transport no longer sends it, and drops each
   result scored below the threshold instead; a result without a score, such
   as a text match, is kept. The bridge transport still sends the threshold.
+- **REST: `SearchMessagesAsync` without a `sessionId` searches every
+  conversation.** It threw a `TransportException` for the missing path param
+  before any request; it now sends `POST /v1/messages/search` with the query
+  and limit, and keeps the results at or above the threshold, as a search of
+  one conversation does.
 - **REST: `RecordToolCallAsync` works.** It sent `arguments` and `result`,
   which NAMS does not read, and no `input`, so NAMS refused every call with a
   400. It now sends the arguments as their JSON text in `input`, and `result`

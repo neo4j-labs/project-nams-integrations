@@ -176,6 +176,7 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 // into result.
 func (t *restTransport) send(ctx context.Context, method string, route *restRoute, params map[string]any, result any) error {
 
+	route = route.scoped(params)
 	path := route.path
 	for param := range route.pathParams {
 		v, ok := params[param]

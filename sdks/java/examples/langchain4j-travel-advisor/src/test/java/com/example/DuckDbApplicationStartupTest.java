@@ -14,24 +14,26 @@ import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.memory.chat.ChatMemoryProvider;
 import java.net.URI;
-import java.net.ConnectException;
-import java.net.ServerSocket;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.event.ApplicationEventListener;
+import io.micronaut.core.order.Ordered;
 import io.micronaut.runtime.server.EmbeddedServer;
+import io.micronaut.runtime.server.event.ServerStartupEvent;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -75,23 +77,23 @@ class DuckDbApplicationStartupTest {
         EmbeddingService embeddings = mock(EmbeddingService.class);
         float[] vector = new float[1536];
         vector[0] = 1;
+        var generated = new AtomicInteger();
         when(embeddings.generateEmbedding(anyString())).thenAnswer(invocation -> {
             embeddingStarted.countDown();
             assertTrue(releaseEmbedding.await(30, TimeUnit.SECONDS), "Embedding was never released");
+            generated.incrementAndGet();
             return vector;
         });
-        int port;
-        try (ServerSocket socket = new ServerSocket(0)) {
-            port = socket.getLocalPort();
-        }
+        // The server binds a random port: a port reserved before startup is free again, and another process can take it.
+        var listening = new ListeningProbe(generated);
         try (FakeNamsServer nams = new FakeNamsServer();
              ApplicationContext context = ApplicationContext.builder()
                 .properties(Map.of("nams.base-url", nams.url(), "nams.api-key", "test-key",
-                        "micronaut.server.port", port,
+                        "micronaut.server.port", -1,
                         "langchain4j.open-ai.api-key", "startup-test"))
-                .singletons(embeddings).build();
+                .singletons(embeddings, listening).build();
              var executor = Executors.newSingleThreadExecutor();
-             HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()) {
+             HttpClient client = HttpClient.newHttpClient()) {
             var startup = executor.submit(() -> {
                 context.start();
                 return context.getBean(EmbeddedServer.class).start();
@@ -99,18 +101,16 @@ class DuckDbApplicationStartupTest {
             try {
                 assertTrue(embeddingStarted.await(30, TimeUnit.SECONDS), "Startup did not reach embedding generation");
                 assertFalse(startup.isDone());
-                var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/conversations"))
-                        .timeout(Duration.ofSeconds(3)).GET().build();
-                assertThrows(ConnectException.class,
-                        () -> client.send(request, HttpResponse.BodyHandlers.ofString()),
-                        "HTTP must not accept requests while catalog initialization is incomplete");
+                assertFalse(listening.catalog.isDone(), "HTTP must not accept requests while catalog initialization is incomplete");
             } finally {
                 releaseEmbedding.countDown();
             }
             EmbeddedServer server = startup.get(30, TimeUnit.SECONDS);
+            assertEquals(new CatalogReadiness(28, 3), listening.catalog.getNow(null),
+                    "HTTP must start listening only after the catalog embeddings and indexes are ready");
             verify(embeddings, times(28)).generateEmbedding(anyString());
             try (Connection connection = JdbcDataSources.raw(context.getBean(DataSource.class)).getConnection()) {
-                assertEquals(3, scalar(connection, "SELECT count(*) FROM duckdb_indexes() WHERE sql LIKE '%HNSW%'"));
+                assertEquals(3, hnswIndexes(connection));
             }
             assertEquals("[]", get(client, server, "/api/conversations"));
             assertFalse(context.getBean(TravelTools.class).searchDestinations("mountains").isBlank());
@@ -179,6 +179,37 @@ class DuckDbApplicationStartupTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode(), response.body());
         return response.body();
+    }
+
+    private record CatalogReadiness(int embeddings, int hnswIndexes) {}
+
+    /** Records the catalog as the server starts listening, before any other listener of that event runs. */
+    private static final class ListeningProbe implements ApplicationEventListener<ServerStartupEvent>, Ordered {
+        final CompletableFuture<CatalogReadiness> catalog = new CompletableFuture<>();
+        private final AtomicInteger generated;
+
+        ListeningProbe(AtomicInteger generated) {
+            this.generated = generated;
+        }
+
+        @Override
+        public void onApplicationEvent(ServerStartupEvent event) {
+            var source = JdbcDataSources.raw(event.getSource().getApplicationContext().getBean(DataSource.class));
+            try (Connection connection = source.getConnection()) {
+                catalog.complete(new CatalogReadiness(generated.get(), hnswIndexes(connection)));
+            } catch (Exception failure) {
+                catalog.completeExceptionally(failure);
+            }
+        }
+
+        @Override
+        public int getOrder() {
+            return HIGHEST_PRECEDENCE;
+        }
+    }
+
+    private static int hnswIndexes(Connection connection) throws Exception {
+        return (int) scalar(connection, "SELECT count(*) FROM duckdb_indexes() WHERE sql LIKE '%HNSW%'");
     }
 
     private static double scalar(Connection connection, String sql) throws Exception {

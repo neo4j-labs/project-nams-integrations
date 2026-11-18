@@ -235,9 +235,6 @@ export class ShortTermMemory {
 
   async searchMessages(query: string, options?: SearchMessagesOptions): Promise<Message[]> {
     // `sessionId` is canonical, `conversationId` an alias (sessionId wins).
-    // Unlike the conversation-mutating methods, search may be unscoped on the
-    // bridge/TCK backend, so an absent id is passed through (NAMS rejects it
-    // server-side) rather than throwing client-side.
     const conv = options?.sessionId ?? options?.conversationId;
     const threshold = options?.threshold;
     const wire = await this.transport.request<WireMessage[]>("search_messages", {

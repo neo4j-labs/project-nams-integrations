@@ -40,7 +40,7 @@ public class ContractTests
     private static string Id(int n) => $"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:00}";
 
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
-        Tool = Id(22), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71);
+        Tool = Id(22), Trace = Id(23), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71);
     private const string T1 = "2026-08-26T09:15:30Z";
     private const string Cursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
     private const string NextCursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
@@ -95,7 +95,7 @@ public class ContractTests
                 Assert.Equal(T1, conv.Messages[0].Timestamp);
                 Assert.Equal(ReturnedMetadata, conv.Messages[0].Metadata);
             }),
-        ["ShortTerm.SearchMessagesAsync"] = new(
+        ["ShortTerm.SearchMessagesAsync (POST /v1/conversations/{id}/search)"] = new(
             async c => await c.ShortTerm.SearchMessagesAsync("hotels", Conv, 5, threshold: 0.5),
             r =>
             {
@@ -103,6 +103,15 @@ public class ContractTests
                 Assert.Equal(Msg1, m.Id);
                 Assert.Equal(ReturnedMetadata, m.Metadata);
             }),
+        ["ShortTerm.SearchMessagesAsync (POST /v1/messages/search)"] = new(
+            async c => await c.ShortTerm.SearchMessagesAsync("hotels", limit: 5, threshold: 0.5),
+            r =>
+            {
+                var m = ((List<Message>)r!)[0];
+                Assert.Equal((Msg1, Conv), (m.Id, m.ConversationId));
+                Assert.Equal(ReturnedMetadata, m.Metadata);
+            },
+            body => Assert.Equal("""{"query":"hotels","limit":5}""", body!.ToJsonString())),
         ["ShortTerm.CreateConversationAsync"] = new(
             async c => await c.ShortTerm.CreateConversationAsync("alice", SentMetadata()),
             r =>
@@ -253,6 +262,17 @@ public class ContractTests
             }),
 
         // Reasoning memory
+        ["Reasoning.StartTraceAsync"] = new(
+            async c => await c.Reasoning.StartTraceAsync(Conv, "Find a hotel in Zermatt"),
+            r =>
+            {
+                var t = (ReasoningTrace)r!;
+                Assert.Equal((Trace, Conv, "Find a hotel in Zermatt", T1), (t.Id, t.SessionId, t.Task, t.StartedAt));
+                Assert.Empty(t.Steps);
+                Assert.Equal((null, null, null), (t.Outcome, t.Success, t.CompletedAt));
+            },
+            body => Assert.Equal(new Dictionary<string, string?> { ["conversationId"] = Conv, ["task"] = "Find a hotel in Zermatt" },
+                Strings(body))),
         ["Reasoning.RecordStepAsync"] = new(
             async c => await c.Reasoning.RecordStepAsync(Conv, "Look up hotels", "search_hotels", "Found 3 hotels"),
             r =>

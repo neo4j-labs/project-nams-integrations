@@ -4,9 +4,11 @@ status: accepted
 
 # Group the operations into the namespaces of the other SDKs
 
-> Amended by [ADR 0034](0034-manage-api-keys-on-rest-only.md): the API-key operations fail with `NotSupportedException` on the bridge, as `deleteUserMemory` does, `createApiKey` sends a category, and `rotateApiKey` is added.
+> Amended by [ADR 0034](0034-manage-api-keys-on-rest-only.md): the API-key operations and `refreshAccessToken` fail with `NotSupportedException` on the bridge, as `deleteUserMemory` does, `createApiKey` sends a category, and `rotateApiKey` is added.
 
 > Amended by [ADR 0035](0035-clear-the-whole-workspace-over-rest.md): on REST, `clearAllData` sends `DELETE /memory/all` until the service answers `deleted`.
+
+> Amended by [ADR 0037](0037-start-a-reasoning-trace-over-rest.md): on REST, `startTrace` sends `POST /reasoning/traces`.
 
 > Amended by [ADR 0040](0040-merge-duplicate-entities-over-rest.md): on REST, `mergeDuplicateEntities` sends the merge, and a PUT that sets the canonical name.
 

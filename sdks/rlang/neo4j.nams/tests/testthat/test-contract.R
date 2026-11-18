@@ -8,7 +8,7 @@
 
 cid <- function(n) sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n)
 CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
-STEP <- cid(21); TOOL <- cid(22); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
+STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71)
 T1 <- "2026-08-26T09:15:30Z"
 CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
@@ -43,12 +43,19 @@ cases <- list(
       expect_true(conv$truncated)
     },
     query = list(limit = "2")),
-  "short_term$search_messages" = contract_case(
+  "short_term$search_messages (POST /v1/conversations/{id}/search)" = contract_case(
     function(c) c$short_term$search_messages("hotels", session_id = CONV, limit = 5L, threshold = 0.5),
     maps = function(messages) {
       expect_equal(messages[[1]]$id, MSG1)
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
     }),
+  "short_term$search_messages (POST /v1/messages/search)" = contract_case(
+    function(c) c$short_term$search_messages("hotels", limit = 5L, threshold = 0.5),
+    maps = function(messages) {
+      expect_equal(messages[[1]][c("id", "conversation_id")], list(id = MSG1, conversation_id = CONV))
+      expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
+    },
+    sent = function(body) expect_equal(body, list(query = "hotels", limit = 5L))),
   "short_term$create_conversation" = contract_case(
     function(c) c$short_term$create_conversation("alice", metadata = SENT_METADATA),
     maps = function(conv) {
@@ -166,6 +173,15 @@ cases <- list(
     query = list(limit = "2")),
 
   # Reasoning memory
+  "reasoning$start_trace" = contract_case(
+    function(c) c$reasoning$start_trace(CONV, "Find a hotel in Zermatt"),
+    sent = function(body) {
+      expect_equal(body, list(conversationId = CONV, task = "Find a hotel in Zermatt"))
+    },
+    maps = function(t) {
+      expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
+                           outcome = NULL, success = NULL, started_at = T1, completed_at = NULL))
+    }),
   "reasoning$record_step" = contract_case(
     function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels"),
     maps = function(s) {

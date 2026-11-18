@@ -52,7 +52,6 @@ class TestRouteTable:
             "delete_message",
             "add_preference",
             "add_fact",
-            "start_trace",
             "complete_trace",
             "list_traces",
         ):

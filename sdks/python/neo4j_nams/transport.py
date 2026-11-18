@@ -49,6 +49,7 @@ _REST_ONLY = frozenset(
         "revoke_api_key",
         "rotate_api_key",
         "reveal_api_key",
+        "refresh_access_token",
     }
 )
 

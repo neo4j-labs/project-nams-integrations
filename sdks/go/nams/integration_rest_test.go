@@ -463,7 +463,7 @@ func TestEachRequestSendsTheHeadersGivenToNew(t *testing.T) {
 	}
 }
 
-func TestAPIKeyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
+func TestRESTOnlyAuthMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 	calls := map[string]func(context.Context, *nams.Client) error{
 		"ListAPIKeys": func(ctx context.Context, c *nams.Client) error {
 			_, err := c.Auth.ListAPIKeys(ctx)
@@ -482,6 +482,10 @@ func TestAPIKeyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 		},
 		"RevealAPIKey": func(ctx context.Context, c *nams.Client) error {
 			_, err := c.Auth.RevealAPIKey(ctx, "k1")
+			return err
+		},
+		"RefreshAccessToken": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Auth.RefreshAccessToken(ctx, "r1")
 			return err
 		},
 	}

@@ -36,7 +36,7 @@ follows [Semantic Versioning](https://semver.org).
   and now reads back that way. Cypher `Stats` come back as NAMS sends them.
 - **`AccessTokenPair.ExpiresIn` is an `int?`.** NAMS sends no lifetime with a
   refreshed token, so `RefreshAccessTokenAsync` leaves it `null` on REST,
-  where it was `0`. The bridge transport still fills it.
+  where it was `0`.
 - **Conversation and message metadata is `Dictionary<string, string>`**, as
   NAMS stores it; NAMS answered 400 to any other value. The `metadata` of
   `AddMessageAsync` and `CreateConversationAsync`, and `Metadata` of
@@ -55,9 +55,17 @@ follows [Semantic Versioning](https://semver.org).
   `CreatedAt` are nullable. The key methods throw `NotSupportedException` on
   the bridge transport, before any request: the TCK bridge protocol has no
   API-key methods.
+- **`Auth.RefreshAccessTokenAsync` throws `NotSupportedException` on the
+  bridge transport, before any request.** The TCK bridge protocol has no
+  refresh method, and a bridge answered the `refresh_access_token` that it
+  sent with a 404. REST is unchanged.
 
 ### Added
 
+- **`Reasoning.StartTraceAsync` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
+  task, and reads the trace NAMS returns; it threw `NotSupportedException`
+  before. The bridge still sends `start_trace`.
 - **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
   `GetConversationAsync`) and `EntityGraph.Truncated` are true when NAMS
   returned as many items as the limit, so there may be more; they are null on

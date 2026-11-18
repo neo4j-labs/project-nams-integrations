@@ -29,7 +29,7 @@ func cid(n int) string { return fmt.Sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%
 var (
 	cConv, cMsg1, cMsg2       = cid(1), cid(2), cid(3)
 	cEnt1, cEnt2              = cid(11), cid(12)
-	cStep, cTool              = cid(21), cid(22)
+	cStep, cTool, cTrace      = cid(21), cid(22), cid(23)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
 	cT1                       = "2026-08-26T09:15:30Z"
@@ -319,6 +319,22 @@ var contractCases = map[string]contractCase{
 	},
 
 	// Reasoning memory
+	"Reasoning.StartTrace": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.StartTrace(ctx, cConv, "Find a hotel in Zermatt")
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"conversationId": cConv, "task": "Find a hotel in Zermatt"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			tr := as[*ReasoningTrace](t, r)
+			require.Equal(t, []string{cTrace, cConv, "Find a hotel in Zermatt", cT1}, []string{tr.ID, tr.SessionID, tr.Task, at(tr.StartedAt)})
+			assert.Empty(t, tr.Steps)
+			assert.Empty(t, tr.Outcome)
+			assert.Nil(t, tr.Success)
+			assert.Nil(t, tr.CompletedAt)
+		},
+	},
 	"Reasoning.RecordStep": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.RecordStep(ctx, RecordStepInput{ConversationID: cConv, Reasoning: "Look up hotels", ActionTaken: "search_hotels", Result: "Found 3 hotels"})

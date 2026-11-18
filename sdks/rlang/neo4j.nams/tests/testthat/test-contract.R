@@ -11,6 +11,7 @@ CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
 STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71)
 T1 <- "2026-08-26T09:15:30Z"
+T2 <- "2026-08-26T09:16:00Z"
 CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 NEXT_CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 
@@ -196,6 +197,16 @@ cases <- list(
     maps = function(t) {
       expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
                            outcome = NULL, success = NULL, started_at = T1, completed_at = NULL))
+    }),
+  "reasoning$complete_trace" = contract_case(
+    function(c) c$reasoning$complete_trace(TRACE, outcome = "Booked the Hotel Matterhorn", success = TRUE),
+    sent = function(body) {
+      expect_equal(body, list(outcome = "Booked the Hotel Matterhorn", success = TRUE))
+    },
+    maps = function(t) {
+      expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
+                           outcome = "Booked the Hotel Matterhorn", success = TRUE, started_at = T1,
+                           completed_at = T2))
     }),
   "reasoning$record_step" = contract_case(
     function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels"),

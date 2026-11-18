@@ -817,12 +817,12 @@
     "java": "reasoning().getSimilarTraces"
   },
   "POST /v1/reasoning/traces/{traceId}/complete": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.completeTrace",
+    "python": "reasoning.complete_trace",
+    "go": "Reasoning.CompleteTrace",
+    "csharp": "Reasoning.CompleteTraceAsync",
+    "r": "reasoning$complete_trace",
+    "java": "reasoning().completeTrace"
   },
   "POST /v1/relationships": {
     "typescript": "longTerm.addRelationship",

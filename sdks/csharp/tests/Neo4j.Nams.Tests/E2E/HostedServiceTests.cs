@@ -756,6 +756,19 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.Equal((null, null, null), (trace.Outcome, trace.Success, trace.CompletedAt));
     }
 
+    [SkippableTheory]
+    [InlineData("Booked the Hotel Matterhorn", true)]
+    [InlineData(null, null)]
+    public async Task CompleteTrace_CompletesAStartedTrace(string? outcome, bool? success)
+    {
+        var conv = await NewConvAsync();
+        var started = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: book a hotel in Zermatt");
+        var trace = await Client.Reasoning.CompleteTraceAsync(started.Id, outcome, success);
+        Assert.Equal((started.Id, conv.Id, "TCK e2e: book a hotel in Zermatt"), (trace.Id, trace.SessionId, trace.Task));
+        Assert.Equal((outcome, success), (trace.Outcome, trace.Success));
+        Assert.False(string.IsNullOrEmpty(trace.CompletedAt));
+    }
+
     [SkippableFact]
     public async Task GetSimilarTraces_FindsAStartedTraceByItsTask()
     {

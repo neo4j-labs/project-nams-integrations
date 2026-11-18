@@ -1001,6 +1001,41 @@ func TestE2EStartTraceStartsATraceUnderTheConversation(t *testing.T) {
 	assert.Nil(t, tr.CompletedAt)
 }
 
+func TestE2ECompleteTraceCompletesAStartedTrace(t *testing.T) {
+	c := e2eClient(t)
+	succeeded := true
+	tests := map[string]struct {
+		opts    []nams.CompleteTraceOption
+		outcome string
+		success *bool
+	}{
+		"with an outcome and success": {
+			opts:    []nams.CompleteTraceOption{nams.WithOutcome("Booked the Hotel Matterhorn"), nams.WithSuccess(true)},
+			outcome: "Booked the Hotel Matterhorn",
+			success: &succeeded,
+		},
+		"without either": {},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			conv := e2eNewConv(t, c, "")
+			started, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: book a hotel in Zermatt")
+			require.NoError(t, err)
+
+			tr, err := c.Reasoning.CompleteTrace(ctx, started.ID, tc.opts...)
+
+			require.NoError(t, err)
+			assert.Equal(t, started.ID, tr.ID)
+			assert.Equal(t, conv.ID, tr.SessionID)
+			assert.Equal(t, "TCK e2e: book a hotel in Zermatt", tr.Task)
+			assert.Equal(t, tc.outcome, tr.Outcome)
+			assert.Equal(t, tc.success, tr.Success)
+			assert.NotNil(t, tr.CompletedAt)
+		})
+	}
+}
+
 func TestE2EGetSimilarTracesFindsAStartedTraceByItsTask(t *testing.T) {
 	c := e2eClient(t)
 	ctx := context.Background()

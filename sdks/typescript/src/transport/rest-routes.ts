@@ -482,7 +482,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     },
     result: TOOL_CALL,
   },
-  complete_trace: "unsupported",
+  complete_trace: {
+    method: "POST",
+    path: "/reasoning/traces/{traceId}/complete",
+    pathParams: { trace_id: "traceId" },
+    body: { outcome: "outcome", success: "success" },
+    result: TRACE,
+  },
   get_trace_with_steps: {
     method: "GET",
     path: "/reasoning/traces/{traceId}",

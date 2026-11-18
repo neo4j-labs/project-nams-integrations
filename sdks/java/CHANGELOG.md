@@ -101,6 +101,12 @@ follows [Semantic Versioning](https://semver.org).
   service takes a limit of 1 to 20 and refuses another with
   `InvalidLimitException`, and a Tool Call read from a search has no output.
   The bridge still posts `get_similar_traces`. ADR 0045 records this.
+- **`reasoning().completeTrace` works on REST.** It sends
+  `POST /reasoning/traces/{traceId}/complete` with the outcome and success of
+  the `TraceCompletion`, and reads the completed trace the service returns; it
+  failed with `NotSupportedException` before. Without either it still marks
+  the trace complete. The bridge still posts `complete_trace`. ADR 0042
+  records this.
 - **`reasoning().startTrace` works on REST.** It sends
   `POST /reasoning/traces` with the session as `conversationId` and the task,
   and reads the trace the service returns; it failed with

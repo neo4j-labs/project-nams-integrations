@@ -636,6 +636,30 @@ test_that("e2e: start_trace starts a trace under the conversation", {
   expect_null(trace$completed_at)
 })
 
+test_that("e2e: complete_trace records the outcome and success of a started trace", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  started <- client$reasoning$start_trace(conv$id, "TCK e2e: book a hotel in Zermatt")
+  trace <- client$reasoning$complete_trace(started$id, outcome = "Booked the Hotel Matterhorn", success = TRUE)
+  expect_equal(trace$id, started$id)
+  expect_equal(trace$session_id, conv$id)
+  expect_equal(trace$task, "TCK e2e: book a hotel in Zermatt")
+  expect_equal(trace$outcome, "Booked the Hotel Matterhorn")
+  expect_true(trace$success)
+  expect_true(nzchar(trace$completed_at))
+})
+
+test_that("e2e: complete_trace without an outcome marks the trace complete", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  started <- client$reasoning$start_trace(conv$id, "TCK e2e: give up on a hotel")
+  trace <- client$reasoning$complete_trace(started$id)
+  expect_equal(trace$id, started$id)
+  expect_null(trace$outcome)
+  expect_null(trace$success)
+  expect_true(nzchar(trace$completed_at))
+})
+
 test_that("e2e: get_similar_traces finds a started trace by its task", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))

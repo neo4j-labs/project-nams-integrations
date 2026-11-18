@@ -439,7 +439,10 @@ rest_routes <- list(
       error = "error"
     ),
     result = rest_object(rest_tool_call)),
-  complete_trace = list(kind = "unsupported"),
+  complete_trace = rest_route("POST", "/reasoning/traces/{traceId}/complete",
+    path_params = list(trace_id = "traceId"),
+    body = list(outcome = "outcome", success = "success"),
+    result = rest_object(rest_trace)),
   get_trace_with_steps = rest_route("GET", "/reasoning/traces/{traceId}",
     path_params = list(trace_id = "traceId"),
     result = rest_object(rest_trace_with_steps),

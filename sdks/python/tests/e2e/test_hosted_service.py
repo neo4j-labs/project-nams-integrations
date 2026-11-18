@@ -760,6 +760,30 @@ class TestReasoningTrace:
         assert trace.success is None
         assert trace.completed_at is None
 
+    async def test_complete_trace(self, client: MemoryClient, conv):
+        started = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: book a hotel in Zermatt"
+        )
+        trace = await client.reasoning.complete_trace(
+            started.id, outcome="Booked the Hotel Matterhorn", success=True
+        )
+        assert trace.id == started.id
+        assert trace.session_id == conv.id
+        assert trace.task == "TCK e2e: book a hotel in Zermatt"
+        assert trace.outcome == "Booked the Hotel Matterhorn"
+        assert trace.success is True
+        assert trace.completed_at
+
+    async def test_complete_trace_without_an_outcome(self, client: MemoryClient, conv):
+        started = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: give up on a hotel"
+        )
+        trace = await client.reasoning.complete_trace(started.id)
+        assert trace.id == started.id
+        assert trace.outcome is None
+        assert trace.success is None
+        assert trace.completed_at
+
     async def test_get_similar_traces_finds_a_started_trace(
         self, client: MemoryClient, conv
     ):

@@ -761,6 +761,30 @@ describeOrSkip("hosted service e2e", () => {
       expect(trace.completedAt).toBeUndefined();
     });
 
+    it("completeTrace records the outcome and success of a started trace", async () => {
+      const conv = await newConv();
+      const started = await client.reasoning.startTrace(conv.id, "TCK e2e: book a hotel in Zermatt");
+      const trace = await client.reasoning.completeTrace(started.id, { outcome: "Booked the Hotel Matterhorn", success: true });
+      expect(trace).toMatchObject({
+        id: started.id,
+        sessionId: conv.id,
+        task: "TCK e2e: book a hotel in Zermatt",
+        outcome: "Booked the Hotel Matterhorn",
+        success: true,
+      });
+      expect(trace.completedAt).toBeTruthy();
+    });
+
+    it("completeTrace without an outcome marks the trace complete", async () => {
+      const conv = await newConv();
+      const started = await client.reasoning.startTrace(conv.id, "TCK e2e: give up on a hotel");
+      const trace = await client.reasoning.completeTrace(started.id);
+      expect(trace.id).toBe(started.id);
+      expect(trace.outcome).toBeUndefined();
+      expect(trace.success).toBeUndefined();
+      expect(trace.completedAt).toBeTruthy();
+    });
+
     it("getSimilarTraces finds a started trace by its task, and leaves it out of the successful ones", async () => {
       const conv = await newConv();
       const task = `TCK e2e: book a chalet in Zermatt ${randomHex(8)}`;

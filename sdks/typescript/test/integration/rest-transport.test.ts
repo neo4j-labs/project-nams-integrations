@@ -10,7 +10,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryClient } from "../../src/client.js";
-import { AuthenticationError, ConnectionError, NotSupportedError, TransportError, ValidationError } from "../../src/errors.js";
+import {
+  AuthenticationError,
+  ConnectionError,
+  ExternalDatabaseError,
+  NotSupportedError,
+  TransportError,
+  ValidationError,
+} from "../../src/errors.js";
 
 const ENDPOINT = "https://memory.test/v1";
 const API_KEY = "nams_test_key";
@@ -599,6 +606,35 @@ describe("RestTransport — merged entity creation", () => {
     const client = newClient();
     await expect(client.longTerm.addEntity("Alice Smith", "person")).rejects.toBeInstanceOf(ValidationError);
     await client.close();
+  });
+});
+
+describe("RestTransport — mergeDuplicateEntities", () => {
+  it("fails with the PUT's error when the name cannot be set after the merge, and undoes nothing", async () => {
+    const sent: string[] = [];
+    server.use(
+      http.post(`${ENDPOINT}/entities/source-1/merge`, () => {
+        sent.push("merge");
+        return HttpResponse.json({
+          status: "merged",
+          sourceId: "source-1",
+          targetId: "target-1",
+          entity: { id: "target-1", name: "Alice", type: "PERSON" },
+        });
+      }),
+      http.put(`${ENDPOINT}/entities/target-1`, () => {
+        sent.push("rename");
+        return HttpResponse.json({ error: "external_db_error" }, { status: 424 });
+      }),
+    );
+
+    const client = newClient();
+    const failure = client.longTerm.mergeDuplicateEntities("source-1", "target-1", { canonicalName: "Alice Smith" });
+    await expect(failure).rejects.toBeInstanceOf(ExternalDatabaseError);
+    await expect(failure).rejects.toMatchObject({ statusCode: 424, code: "external_db_error" });
+    await client.close();
+
+    expect(sent).toEqual(["merge", "rename"]);
   });
 });
 

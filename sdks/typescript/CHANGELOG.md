@@ -80,6 +80,14 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **REST: `longTerm.mergeDuplicateEntities`** sends `POST
+  /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
+  have resolved from the target. With `canonicalName` it then names that
+  entity with `PUT /v1/entities/{id}`. It is two requests, not one
+  transaction: when the PUT fails, the merge has happened, and the call
+  rejects with the PUT's error. It needs NAMS 2.4.1, which returns the entity
+  from both requests. It failed with `NotSupportedError` on REST. _Code:_
+  `transport/rest.ts`, `transport/rest-routes.ts`.
 - **`MemoryClient.clearAllData()`** deletes all memory of the whole
   workspace, for every user: conversations and their messages, reasoning
   traces, steps and tool calls, entities with their aliases, relationships and
@@ -135,6 +143,9 @@ appear in minor versions with a callout in this file.
 
 ### Changed
 
+- **REST: `longTerm.updateEntity` returns the entity of NAMS's answer** to
+  `PUT /v1/entities/{id}`, and no longer reads it with a GET afterwards. It
+  needs NAMS 2.4.1. _Code:_ `long-term/index.ts`, `transport/rest-routes.ts`.
 - **REST: failures reject with a type for each status.** Existing
   `instanceof` and `statusCode` checks still match, since each type extends
   the class that status was thrown as before, but `error.name` changes:

@@ -603,6 +603,18 @@ describeOrSkip("hosted service e2e", () => {
   });
 
   describe("Entity merge", () => {
+    it("mergeDuplicateEntities names the entity that remains", async () => {
+      const source = await newEntity({ name: `DupA-${randomHex(6)}` });
+      const target = await newEntity({ name: `DupB-${randomHex(6)}` });
+      const name = `Canonical-${randomHex(6)}`;
+
+      const remaining = await client.longTerm.mergeDuplicateEntities(source.id, target.id, { canonicalName: name });
+
+      expect(remaining.id).toBe(target.id);
+      expect(remaining.name).toBe(name);
+      expect((await client.longTerm.getEntity(target.id)).name).toBe(name);
+    });
+
     it("mergeEntities returns status", async (ctx) => {
       const a = await newEntity({ name: `MergeA-${randomHex(6)}` });
       const b = await newEntity({ name: `MergeB-${randomHex(6)}` });

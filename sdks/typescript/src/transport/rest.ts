@@ -296,9 +296,16 @@ export class RestTransport implements Transport {
     const raw = route.paginate
       ? await this.collectPages(method, route, route.paginate, callParams)
       : await this.dispatch(method, route, callParams);
-    if (raw === undefined || route.result === undefined) return raw as T;
-    if (typeof route.result === "function") return route.result(raw, callParams) as T;
-    return (isRecord(raw) ? read(raw, route.result) : raw) as T;
+    const result =
+      raw === undefined || route.result === undefined
+        ? raw
+        : typeof route.result === "function"
+          ? route.result(raw, callParams)
+          : isRecord(raw)
+            ? read(raw, route.result)
+            : raw;
+    const next = route.followedBy?.(callParams, result);
+    return next ? this.request<T>(next[0], next[1]) : (result as T);
   }
 
   /**

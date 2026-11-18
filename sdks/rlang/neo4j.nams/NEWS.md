@@ -55,9 +55,22 @@
   NAMS returns at most `limit` entities (50 by default, 200 at most) and has
   no cursor for them; `truncated` is `TRUE` when the list is full, so there
   may be more.
+* `reasoning$list_traces()` returns one page, a list with `traces` and
+  `has_more`, and takes a new `offset` argument. Its `limit` defaults to
+  `NULL`, which sends no limit, where it sent 100: on REST the page holds
+  NAMS's default of 20, and NAMS refuses a `limit` outside 1 to 100 with a
+  400. NAMS pages by offset, with no cursor: read the next page from `offset`
+  plus the traces read while `has_more` is `TRUE`. On the bridge `has_more`
+  is `NULL`.
 
 ## New features
 
+* `reasoning$list_traces()` works on the REST transport. It sends
+  `GET /v1/reasoning/traces` with the session id as `conversationId`, and
+  reads each trace with its steps and their tool calls, as
+  `reasoning$get_trace_with_steps()` does; it stopped with an error before.
+  NAMS sends no tool output in the list, so a listed tool call's `output` is
+  `NULL`. The bridge transport still sends `list_traces`.
 * `reasoning$get_trace_with_steps()` works on the REST transport. It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it stopped with an

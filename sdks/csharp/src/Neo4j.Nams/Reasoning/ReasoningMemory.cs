@@ -23,6 +23,11 @@ public class ReasoningMemory
         return result!;
     }
 
+    /// <summary>
+    /// Adds the next step of a trace. On REST, NAMS requires a thought and an
+    /// action: a step without either, or with either empty, throws
+    /// <see cref="Errors.ValidationException"/> before any request.
+    /// </summary>
     public async Task<ReasoningStep> AddStepAsync(string traceId, string? thought = null, string? action = null, string? observation = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<ReasoningStep>("add_step", new()

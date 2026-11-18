@@ -62,6 +62,14 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.AddStepAsync` works on REST.** It sends
+  `POST /v1/reasoning/steps` with the trace ID as `traceId` and the thought,
+  action and observation as `reasoning`, `actionTaken` and `result`, and reads
+  the step NAMS returns, numbered in its trace; it threw
+  `NotSupportedException` before. NAMS requires a thought and an action, so on
+  REST a step without either, or with either empty, throws
+  `ValidationException` before any request. The bridge still sends `add_step`
+  as it is.
 - **`Reasoning.StartTraceAsync` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedException`

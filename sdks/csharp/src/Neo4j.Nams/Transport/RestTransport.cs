@@ -103,6 +103,8 @@ public class RestTransport : ITransport, IDisposable
 
         IReadOnlyDictionary<string, object?> args = parameters ?? new Dictionary<string, object?>();
         route = route.Scoped(args);
+        if (route.MissingParam(args) is { } missing)
+            throw new ValidationException($"Method '{method}' needs '{missing}' on the REST transport: NAMS requires it.");
 
         var path = route.Path;
         foreach (var (param, placeholder) in route.PathParams ?? new FieldMap())

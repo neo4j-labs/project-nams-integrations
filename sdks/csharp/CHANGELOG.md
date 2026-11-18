@@ -58,6 +58,10 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.StartTraceAsync` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
+  task, and reads the trace NAMS returns; it threw `NotSupportedException`
+  before. The bridge still sends `start_trace`.
 - **REST: reads that NAMS cuts off say so.** `Conversation.Truncated` (from
   `GetConversationAsync`) and `EntityGraph.Truncated` are true when NAMS
   returned as many items as the limit, so there may be more; they are null on

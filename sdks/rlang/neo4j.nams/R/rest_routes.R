@@ -216,6 +216,18 @@ rest_tool_call <- list(
   error = "error"
 )
 
+# A trace as the bridge names its fields: NAMS's conversation is the bridge's
+# session.
+rest_trace <- list(
+  id = "id",
+  session_id = "conversationId",
+  task = "task",
+  outcome = "outcome",
+  success = "success",
+  started_at = "startedAt",
+  completed_at = "completedAt"
+)
+
 rest_message_input <- list(role = "role", content = "content", metadata = "metadata")
 
 # A page of messages as a conversation. The service lists newest first; the
@@ -312,7 +324,9 @@ rest_routes <- list(
   merge_duplicate_entities = list(kind = "unsupported"),
 
   # Reasoning
-  start_trace = list(kind = "unsupported"),
+  start_trace = rest_route("POST", "/reasoning/traces",
+    body = list(session_id = "conversationId", task = "task"),
+    result = rest_object(rest_trace)),
   add_step = list(kind = "unsupported"),
   record_tool_call = rest_route("POST", "/reasoning/tool-calls",
     body = list(

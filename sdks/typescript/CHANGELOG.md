@@ -80,6 +80,13 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **`reasoning.startTrace` works on REST.** It sends
+  `POST /v1/reasoning/traces` with the session id as `conversationId` and the
+  task, and reads the trace NAMS returns; it threw `NotSupportedError` before.
+  The bridge still sends `start_trace`. A trace's `outcome`, `success` and
+  `completedAt` are absent until the trace is completed, where they were
+  `null` when the service sent `null`. _Code:_ `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
 - **`MemoryClient.clearAllData()`** deletes all memory of the whole
   workspace, for every user: conversations and their messages, reasoning
   traces, steps and tool calls, entities with their aliases, relationships and

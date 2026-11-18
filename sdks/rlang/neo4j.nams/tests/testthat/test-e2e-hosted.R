@@ -570,6 +570,20 @@ test_that("e2e: explainStep returns tool_calls + influenced_entities", {
   expect_true(is.list(ex$influenced_entities))
 })
 
+test_that("e2e: start_trace starts a trace under the conversation", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  expect_true(nzchar(trace$id))
+  expect_equal(trace$session_id, conv$id)
+  expect_equal(trace$task, "TCK e2e: find a hotel in Zermatt")
+  expect_true(nzchar(trace$started_at))
+  expect_equal(trace$steps, list())
+  expect_null(trace$outcome)
+  expect_null(trace$success)
+  expect_null(trace$completed_at)
+})
+
 test_that("e2e: getTraceByConversation empty conv", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))

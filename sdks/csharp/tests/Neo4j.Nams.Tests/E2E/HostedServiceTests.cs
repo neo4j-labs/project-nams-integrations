@@ -680,6 +680,18 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task StartTrace_StartsATraceUnderTheConversation()
+    {
+        var conv = await NewConvAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+        Assert.NotEmpty(trace.Id);
+        Assert.Equal((conv.Id, "TCK e2e: find a hotel in Zermatt"), (trace.SessionId, trace.Task));
+        Assert.NotEmpty(trace.StartedAt);
+        Assert.Empty(trace.Steps);
+        Assert.Equal((null, null, null), (trace.Outcome, trace.Success, trace.CompletedAt));
+    }
+
+    [SkippableFact]
     public async Task GetTrace_EmptyConversation()
     {
         var conv = await NewConvAsync();

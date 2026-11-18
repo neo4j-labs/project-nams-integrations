@@ -394,7 +394,11 @@ func handleAddRelationship(ctx context.Context, body map[string]any) (any, error
 }
 
 func handleMergeDuplicateEntities(ctx context.Context, body map[string]any) (any, error) {
-	return client.LongTerm.MergeDuplicateEntities(ctx, s(body, "source_id"), s(body, "target_id"))
+	var opts []nams.MergeDuplicateEntitiesOption
+	if name := s(body, "canonical_name"); name != "" {
+		opts = append(opts, nams.WithCanonicalName(name))
+	}
+	return client.LongTerm.MergeDuplicateEntities(ctx, s(body, "source_id"), s(body, "target_id"), opts...)
 }
 
 func handleGetSimilarTraces(ctx context.Context, body map[string]any) (any, error) {

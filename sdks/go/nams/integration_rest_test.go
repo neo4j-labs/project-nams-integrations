@@ -236,6 +236,38 @@ func TestAddEntityFailsWhenTheMergedEntityCannotBeRead(t *testing.T) {
 	assert.Equal(t, 500, te.StatusCode)
 }
 
+func TestMergeDuplicateEntitiesFailsWithThePUTsErrorAndUndoesNothing(t *testing.T) {
+	c, stub := newRESTClient(t, []nams.Option{nams.WithMaxRetries(0)},
+		reply{status: 200, body: `{"status":"merged","sourceId":"e2","targetId":"e1","entity":{"id":"e1","name":"Alice","type":"PERSON"}}`},
+		reply{status: 424, body: `{"error":"external_db_error"}`})
+
+	_, err := c.LongTerm.MergeDuplicateEntities(context.Background(), "e2", "e1", nams.WithCanonicalName("Alice Smith"))
+
+	require.ErrorIs(t, err, nams.ErrExternalDatabase)
+	var te *nams.TransportError
+	require.ErrorAs(t, err, &te)
+	assert.Equal(t, "external_db_error", te.Code)
+	sent := make([]string, 0, 2)
+	for _, r := range stub.received() {
+		sent = append(sent, r.method+" "+r.path)
+	}
+	assert.Equal(t, []string{"POST /v1/entities/e2/merge", "PUT /v1/entities/e1"}, sent)
+}
+
+func TestMergeDuplicateEntitiesSendsTheCanonicalNameOnTheBridge(t *testing.T) {
+	c, stub := newRESTClient(t, []nams.Option{nams.WithTransportMode(nams.TransportBridge)},
+		reply{status: 200, body: `{"id":"e1","name":"Alice Smith","type":"PERSON"}`})
+
+	e, err := c.LongTerm.MergeDuplicateEntities(context.Background(), "e2", "e1", nams.WithCanonicalName("Alice Smith"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "Alice Smith", e.Name)
+	sent := stub.received()
+	require.Len(t, sent, 1)
+	assert.Equal(t, "/v1/merge_duplicate_entities", sent[0].path)
+	assert.JSONEq(t, `{"source_id":"e2","target_id":"e1","canonical_name":"Alice Smith"}`, string(sent[0].body))
+}
+
 func TestAMethodWithNoRESTRouteIsNotSupported(t *testing.T) {
 	c, err := nams.New(nams.WithEndpoint("https://example.com/v1"), nams.WithAPIKey("k"))
 	require.NoError(t, err)

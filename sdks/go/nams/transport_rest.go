@@ -147,6 +147,34 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 	if route == unsupportedRoute {
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q has no equivalent in the hosted REST API", method)}}
 	}
+	if route.followedBy == nil {
+		return t.send(ctx, method, route, params, result)
+	}
+
+	var first map[string]any
+	if err := t.send(ctx, method, route, params, &first); err != nil {
+		return err
+	}
+	next, nextParams, ok := route.followedBy(params, first)
+	if ok {
+		return t.Call(ctx, next, nextParams, result)
+	}
+	if result == nil {
+		return nil
+	}
+	buf, err := json.Marshal(first)
+	if err != nil {
+		return &MemoryError{Message: "failed to re-marshal response", Cause: err}
+	}
+	if err := json.Unmarshal(buf, result); err != nil {
+		return &MemoryError{Message: "failed to decode shaped response", Cause: err}
+	}
+	return nil
+}
+
+// send sends one request of route, with its retries, and decodes the reply
+// into result.
+func (t *restTransport) send(ctx context.Context, method string, route *restRoute, params map[string]any, result any) error {
 
 	path := route.path
 	for param := range route.pathParams {

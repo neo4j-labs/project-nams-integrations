@@ -131,6 +131,17 @@ func object(fields fieldMap) func(any, map[string]any) any {
 }
 
 // listOf reads the list under key of a NAMS envelope, each item by fields.
+// objectOf reads the object under key of a NAMS envelope by fields.
+func objectOf(key string, fields fieldMap) func(any, map[string]any) any {
+	return func(raw any, _ map[string]any) any {
+		// A reply that is not an object, or has no object under key, reads as
+		// an empty object.
+		m, _ := raw.(map[string]any)
+		item, _ := m[key].(map[string]any)
+		return read(item, fields)
+	}
+}
+
 func listOf(key string, fields fieldMap) func(any, map[string]any) any {
 	return func(raw any, _ map[string]any) any {
 		// A reply that is not an object, or has no list under key, reads as
@@ -165,6 +176,11 @@ type restRoute struct {
 	// minTimeout is the shortest timeout of the request; a longer client
 	// timeout wins.
 	minTimeout time.Duration
+	// followedBy names the method and params of the request that follows
+	// this one, from the call's params and this request's result; ok is
+	// false for none. The call returns the result of the last request, and
+	// fails with the error of the first that fails.
+	followedBy func(params, result map[string]any) (method string, next map[string]any, ok bool)
 }
 
 var (
@@ -401,13 +417,12 @@ var restRoutes = map[string]*restRoute{
 	"search_entities": {method: http.MethodPost, path: "/entities/search",
 		body:   fieldMap{"query": "query", "limit": "limit"},
 		result: listOf("entities", entityFields)},
-	"add_preference":           unsupportedRoute,
-	"add_fact":                 unsupportedRoute,
-	"search_preferences":       unsupportedRoute,
-	"get_entity_by_name":       unsupportedRoute,
-	"get_related_entities":     unsupportedRoute,
-	"add_relationship":         unsupportedRoute,
-	"merge_duplicate_entities": unsupportedRoute,
+	"add_preference":       unsupportedRoute,
+	"add_fact":             unsupportedRoute,
+	"search_preferences":   unsupportedRoute,
+	"get_entity_by_name":   unsupportedRoute,
+	"get_related_entities": unsupportedRoute,
+	"add_relationship":     unsupportedRoute,
 
 	// Reasoning
 	"start_trace": unsupportedRoute,
@@ -466,10 +481,10 @@ var restRoutes = map[string]*restRoute{
 	"get_entity": {method: http.MethodGet, path: "/entities/{id}",
 		pathParams: fieldMap{"entity_id": "id"},
 		result:     object(entityFields)},
-	// NAMS answers {status}, so UpdateEntity reads the entity back.
 	"update_entity": {method: http.MethodPut, path: "/entities/{id}",
 		pathParams: fieldMap{"entity_id": "id"},
-		body:       fieldMap{"name": "name", "description": "description"}},
+		body:       fieldMap{"name": "name", "description": "description"},
+		result:     objectOf("entity", entityFields)},
 	"delete_entity": {method: http.MethodDelete, path: "/entities/{id}",
 		pathParams: fieldMap{"entity_id": "id"}},
 	"set_entity_feedback": {method: http.MethodPut, path: "/entities/{id}/feedback",
@@ -479,6 +494,11 @@ var restRoutes = map[string]*restRoute{
 	"get_entity_history": {method: http.MethodGet, path: "/entities/{id}/history",
 		pathParams: fieldMap{"entity_id": "id"},
 		result:     object(fieldMap{"entity_id": "entityId", "mentions": nest{"mentions", mentionFields}})},
+	"merge_duplicate_entities": {method: http.MethodPost, path: "/entities/{id}/merge",
+		pathParams: fieldMap{"source_id": "id"},
+		body:       fieldMap{"target_id": "targetId"},
+		result:     objectOf("entity", entityFields),
+		followedBy: nameTheEntityThatRemains},
 	"merge_entities": {method: http.MethodPost, path: "/entities/{id}/merge",
 		pathParams: fieldMap{"source_id": "id"},
 		body:       fieldMap{"target_id": "targetId"},
@@ -547,4 +567,15 @@ var restRoutes = map[string]*restRoute{
 			"access_token":  "token",
 			"refresh_token": "refresh_token",
 		})},
+}
+
+// nameTheEntityThatRemains follows a merge with the PUT that sets the
+// canonical name: NAMS has no name in a merge. The entity it returns is the
+// one that remains, which may not be the target, so the PUT names that one.
+func nameTheEntityThatRemains(params, entity map[string]any) (string, map[string]any, bool) {
+	name, ok := params["canonical_name"]
+	if !ok {
+		return "", nil, false
+	}
+	return "update_entity", map[string]any{"entity_id": entity["id"], "name": name}, true
 }

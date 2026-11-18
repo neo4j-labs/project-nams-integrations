@@ -265,7 +265,12 @@ var contractCases = map[string]contractCase{
 		sent: func(t testing.TB, body map[string]any) {
 			require.Equal(t, map[string]any{"name": "Alice Smith", "description": "A frequent traveller"}, body)
 		},
-		maps: func(t testing.TB, r any) { require.Equal(t, cEnt1, as[*BaseEntity](t, r).ID) },
+		maps: func(t testing.TB, r any) {
+			e := as[*BaseEntity](t, r)
+			require.Equal(t, cEnt1, e.ID)
+			require.Equal(t, "Alice Smith", e.Name)
+			require.Equal(t, "A frequent traveller", e.Description)
+		},
 	},
 	"LongTerm.DeleteEntity": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -636,4 +641,61 @@ func TestListConversationsReadsOnePage(t *testing.T) {
 	require.Len(t, requests, 1)
 	assert.Empty(t, requests[0].Query)
 	assert.Len(t, page.Conversations, 1)
+}
+
+func TestMergeDuplicateEntitiesSendsOneOperationAfterTheOther(t *testing.T) {
+	const merge, update = "POST /v1/entities/{id}/merge", "PUT /v1/entities/{id}"
+	cEnt3 := cid(13)
+	tests := map[string]struct {
+		target     string
+		opts       []MergeDuplicateEntitiesOption
+		operations []string
+		paths      []string
+		bodies     []map[string]any
+		wantName   string
+	}{
+		"merges and returns the entity that remains": {
+			target:     cEnt1,
+			operations: []string{merge},
+			paths:      []string{"/v1/entities/" + cEnt2 + "/merge"},
+			bodies:     []map[string]any{{"targetId": cEnt1}},
+			wantName:   "Alice",
+		},
+		// NAMS may resolve the target to its canonical entity: the PUT names that one.
+		"names the entity that remains with a PUT": {
+			target:     cEnt3,
+			opts:       []MergeDuplicateEntitiesOption{WithCanonicalName("Alice Smith")},
+			operations: []string{merge, update},
+			paths:      []string{"/v1/entities/" + cEnt2 + "/merge", "/v1/entities/" + cEnt1},
+			bodies:     []map[string]any{{"targetId": cEnt3}, {"name": "Alice Smith"}},
+			wantName:   "Alice Smith",
+		},
+	}
+	c := loadContract(t)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			e, err := client.LongTerm.MergeDuplicateEntities(context.Background(), cEnt2, tt.target, tt.opts...)
+
+			require.NoError(t, err)
+			requests := stub.captured()
+			operations := make([]string, 0, len(requests))
+			paths := make([]string, 0, len(requests))
+			bodies := make([]map[string]any, 0, len(requests))
+			for _, req := range requests {
+				require.Empty(t, c.validateRequest(req))
+				operations = append(operations, c.operationOf(req))
+				paths = append(paths, req.Path)
+				bodies = append(bodies, as[map[string]any](t, req.Body))
+			}
+			assert.Equal(t, tt.operations, operations)
+			assert.Equal(t, tt.paths, paths)
+			assert.Equal(t, tt.bodies, bodies)
+			assert.Equal(t, cEnt1, e.ID)
+			assert.Equal(t, tt.wantName, e.Name)
+		})
+	}
 }

@@ -148,6 +148,7 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q has no equivalent in the hosted REST API", method)}}
 	}
 
+	route = route.scoped(params)
 	path := route.path
 	for param := range route.pathParams {
 		v, ok := params[param]

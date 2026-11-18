@@ -15,6 +15,7 @@ import respx
 from neo4j_nams import EntityResolution, MemoryClient
 from neo4j_nams.errors import (
     AuthenticationError,
+    ExternalDatabaseError,
     NotSupportedError,
     TransportError,
 )
@@ -388,3 +389,35 @@ async def test_clear_all_data_raises_when_nams_refuses(client: MemoryClient):
 
     with pytest.raises(AuthenticationError):
         await client.clear_all_data()
+
+
+@pytest.mark.integration
+@respx.mock
+async def test_merge_duplicate_entities_fails_with_the_put_error_and_undoes_nothing(
+    client: MemoryClient,
+):
+    merge = respx.post(f"{ENDPOINT}/entities/source-1/merge").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "status": "merged",
+                "sourceId": "source-1",
+                "targetId": "target-1",
+                "entity": {"id": "target-1", "name": "Alice", "type": "PERSON"},
+            },
+        )
+    )
+    rename = respx.put(f"{ENDPOINT}/entities/target-1").mock(
+        return_value=httpx.Response(424, json={"error": "external_db_error"})
+    )
+
+    with pytest.raises(ExternalDatabaseError) as failure:
+        await client.long_term.merge_duplicate_entities(
+            "source-1", "target-1", canonical_name="Alice Smith"
+        )
+
+    assert failure.value.status_code == 424
+    assert failure.value.code == "external_db_error"
+    assert merge.call_count == 1
+    assert rename.call_count == 1
+    assert len(respx.calls) == 2

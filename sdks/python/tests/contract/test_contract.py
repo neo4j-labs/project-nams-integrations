@@ -262,7 +262,9 @@ CASES: dict[str, Case] = {
         sent=lambda body: _equals(
             body, {"name": "Alice Smith", "description": "A frequent traveller"}
         ),
-        maps=lambda e: _has(e, id=ENT1),
+        maps=lambda e: _has(
+            e, id=ENT1, name="Alice Smith", description="A frequent traveller"
+        ),
     ),
     "long_term.delete_entity": Case(call=lambda c: c.long_term.delete_entity(ENT1)),
     "long_term.set_entity_feedback": Case(
@@ -501,3 +503,36 @@ async def test_list_conversations_without_a_limit_reads_one_page() -> None:
     assert len(requests) == 1
     assert requests[0].query == {}
     assert len(page.conversations) == 1
+
+
+MERGE, PUT_ENTITY = "POST /v1/entities/{id}/merge", "PUT /v1/entities/{id}"
+
+
+async def test_merge_duplicate_entities_merges_and_returns_the_entity_that_remains() -> None:
+    contract = Contract.load()
+    entity, requests = await _called(
+        lambda c: c.long_term.merge_duplicate_entities(ENT2, ENT1)
+    )
+    assert [contract.operation_of(r) for r in requests] == [MERGE]
+    assert requests[0].path == f"/v1/entities/{ENT2}/merge"
+    assert requests[0].body == {"targetId": ENT1}
+    assert contract.validate_request(requests[0]) == []
+    _has(entity, id=ENT1, name="Alice", type="PERSON")
+
+
+async def test_merge_duplicate_entities_names_the_entity_that_remains_with_a_put() -> None:
+    contract = Contract.load()
+    target = _id(13)
+    entity, requests = await _called(
+        lambda c: c.long_term.merge_duplicate_entities(
+            ENT2, target, canonical_name="Alice Smith"
+        )
+    )
+    assert [contract.operation_of(r) for r in requests] == [MERGE, PUT_ENTITY]
+    assert requests[0].body == {"targetId": target}
+    # NAMS may resolve the target to its canonical entity: the PUT names that one.
+    assert requests[1].path == f"/v1/entities/{ENT1}"
+    assert requests[1].body == {"name": "Alice Smith"}
+    for request in requests:
+        assert contract.validate_request(request) == []
+    _has(entity, id=ENT1, name="Alice Smith")

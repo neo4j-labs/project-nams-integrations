@@ -86,6 +86,17 @@ def list_of(
     return result
 
 
+def object_of(
+    key: str, fields: FieldMap
+) -> Callable[[Any, Mapping[str, Any]], dict[str, Any]]:
+    """Reads the object under ``key`` of a NAMS envelope by ``fields``."""
+
+    def result(raw: Any, _: Mapping[str, Any]) -> dict[str, Any]:
+        return read(raw.get(key) if isinstance(raw, dict) else None, fields)
+
+    return result
+
+
 Body = FieldMap | Callable[[Mapping[str, Any]], Any]
 Result = FieldMap | Callable[[Any, Mapping[str, Any]], Any]
 
@@ -104,6 +115,13 @@ class Route:
     result: Result | None = None
     # The shortest timeout of the request, in seconds; a longer client timeout wins.
     min_timeout: float | None = None
+    # The method and params of the request that follows this one, from the
+    # call's params and this request's result, or None for none. The call
+    # returns the result of the last request, and fails with the error of the
+    # first that fails.
+    followed_by: (
+        Callable[[Mapping[str, Any], Any], tuple[str, dict[str, Any]] | None] | None
+    ) = None
 
 
 NOOP = Route("NOOP", "")
@@ -294,6 +312,17 @@ def _scored_below(message: Any, threshold: float) -> bool:
     return isinstance(score, (int, float)) and score < threshold
 
 
+def _name_the_entity_that_remains(
+    params: Mapping[str, Any], entity: Any
+) -> tuple[str, dict[str, Any]] | None:
+    # NAMS has no name in a merge. The entity it returns is the one that
+    # remains, which may not be the target: the PUT names that one.
+    name = params.get("canonical_name")
+    if name is None:
+        return None
+    return "update_entity", {"entity_id": entity.get("id"), "name": name}
+
+
 ROUTES: dict[str, Route] = {
     "setup": NOOP,
     "teardown": NOOP,
@@ -353,7 +382,14 @@ ROUTES: dict[str, Route] = {
     "get_entity_by_name": UNSUPPORTED,
     "get_related_entities": UNSUPPORTED,
     "add_relationship": UNSUPPORTED,
-    "merge_duplicate_entities": UNSUPPORTED,
+    "merge_duplicate_entities": Route(
+        "POST",
+        "/entities/{id}/merge",
+        path_params={"source_id": "id"},
+        body={"target_id": "targetId"},
+        result=object_of("entity", ENTITY),
+        followed_by=_name_the_entity_that_remains,
+    ),
     # Reasoning
     "start_trace": UNSUPPORTED,
     "add_step": UNSUPPORTED,
@@ -442,7 +478,7 @@ ROUTES: dict[str, Route] = {
         "/entities/{id}",
         path_params={"entity_id": "id"},
         body={"name": "name", "description": "description"},
-        # NAMS answers {status}, so the client reads the entity back.
+        result=object_of("entity", ENTITY),
     ),
     "delete_entity": Route("DELETE", "/entities/{id}", path_params={"entity_id": "id"}),
     "set_entity_feedback": Route(

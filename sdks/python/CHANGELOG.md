@@ -49,6 +49,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `long_term.merge_duplicate_entities`** sends `POST
+  /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
+  have resolved from the target. With `canonical_name` it then names that
+  entity with `PUT /v1/entities/{id}`. It is two requests, not one
+  transaction: when the PUT fails, the merge has happened, and the call raises
+  the PUT's error. It needs NAMS 2.4.1, which returns the entity from both
+  requests. It raised `NotSupportedError` on REST.
 - **REST: reads that NAMS cuts off say so.** `Conversation.truncated` (from
   `get_conversation`) and `EntityGraph.truncated` are true when NAMS returned
   as many items as the limit, so there may be more; they are None on the
@@ -101,6 +108,9 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- **REST: `long_term.update_entity` returns the entity of NAMS's answer** to
+  `PUT /v1/entities/{id}`, and no longer reads it with a GET afterwards. It
+  needs NAMS 2.4.1.
 - **REST: `clear_all_data()` deletes all memory of the workspace.** It sends
   `DELETE /v1/memory/all`, again while NAMS answers `incomplete`, until NAMS
   answers `deleted`, and raises the REST error when NAMS refuses. Each round

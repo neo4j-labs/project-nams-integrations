@@ -56,7 +56,13 @@ final class RestReasoningMemory implements ReasoningMemory {
 
     @Override
     public CompletableFuture<ReasoningTrace> completeTrace(UUID traceId, TraceCompletion completion) {
-        return rest.notSupported("completeTrace");
+        return rest.post(
+                "completeTrace",
+                "/reasoning/traces/{traceId}/complete",
+                Map.of("traceId", traceId),
+                new CompleteTraceRequest(completion.outcome(), completion.success()),
+                TraceResponse.class,
+                RestReasoningMemory::trace);
     }
 
     @Override
@@ -266,6 +272,8 @@ final class RestReasoningMemory implements ReasoningMemory {
     }
 
     private record StartTraceRequest(UUID conversationId, String task) {}
+
+    private record CompleteTraceRequest(String outcome, Boolean success) {}
 
     private record TraceResponse(
             UUID id,

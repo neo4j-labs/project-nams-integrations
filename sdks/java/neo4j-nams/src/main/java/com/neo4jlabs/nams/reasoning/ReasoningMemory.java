@@ -46,7 +46,8 @@ public interface ReasoningMemory {
     }
 
     /**
-     * Completes a TCK reasoning trace. On REST the future fails with {@link NotSupportedException}.
+     * Completes a Reasoning Trace, recording the outcome and success that the completion holds; one without either
+     * still marks the trace complete. Over REST the returned trace has no Reasoning Steps.
      *
      * @param traceId the trace
      * @param completion the optional outcome and success

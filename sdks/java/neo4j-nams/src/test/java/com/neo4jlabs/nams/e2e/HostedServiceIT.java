@@ -32,6 +32,7 @@ import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
+import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -376,6 +377,40 @@ class HostedServiceIT {
         assertThat(trace.getOutcome()).isEmpty();
         assertThat(trace.getSuccess()).isEmpty();
         assertThat(trace.getCompletedAt()).isEmpty();
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void completesATraceWithItsOutcome() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var started = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: book a hotel in Zermatt"));
+
+        var trace = await(client.reasoning()
+                .completeTrace(started.id(), new TraceCompletion("Booked the Hotel Matterhorn", true)));
+
+        assertThat(List.of(trace.id(), trace.sessionId(), trace.task()))
+                .containsExactly(started.id(), conversation.id(), "TCK e2e: book a hotel in Zermatt");
+        assertThat(trace.getOutcome()).contains("Booked the Hotel Matterhorn");
+        assertThat(trace.getSuccess()).contains(true);
+        assertThat(trace.getCompletedAt()).isPresent();
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void completesATraceWithoutAnOutcome() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var started = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: give up on a hotel"));
+
+        var trace = await(client.reasoning().completeTrace(started.id()));
+
+        assertThat(trace.id()).isEqualTo(started.id());
+        assertThat(trace.getOutcome()).isEmpty();
+        assertThat(trace.getSuccess()).isEmpty();
+        assertThat(trace.getCompletedAt()).isPresent();
 
         await(client.shortTerm().deleteConversation(conversation.id()));
     }

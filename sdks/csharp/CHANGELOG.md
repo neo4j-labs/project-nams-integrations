@@ -62,6 +62,11 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.CompleteTraceAsync` works on REST.** It sends
+  `POST /v1/reasoning/traces/{traceId}/complete` with the `outcome` and
+  `success` that it is given, and reads the completed trace NAMS returns; it
+  threw `NotSupportedException` before. Without either it still marks the
+  trace complete. The bridge still sends `complete_trace`.
 - **`Reasoning.StartTraceAsync` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedException`

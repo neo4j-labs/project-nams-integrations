@@ -294,9 +294,15 @@ export class RestTransport implements Transport {
     if (route.pageLimit && requested !== undefined && requested !== null) {
       callParams = { ...callParams, limit: Math.min(Number(requested), route.pageLimit.max) };
     }
-    const raw = route.paginate
-      ? await this.collectPages(method, route, route.paginate, callParams)
-      : await this.dispatch(method, route, callParams);
+    let raw: unknown;
+    try {
+      raw = route.paginate
+        ? await this.collectPages(method, route, route.paginate, callParams)
+        : await this.dispatch(method, route, callParams);
+    } catch (error) {
+      if (route.notFoundIsNull && error instanceof TransportError && error.statusCode === 404) return null as T;
+      throw error;
+    }
     const result =
       raw === undefined || route.result === undefined
         ? raw

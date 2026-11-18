@@ -270,21 +270,35 @@ export interface Relationship {
 export interface ReasoningTrace {
   id: string;
   sessionId: string;
+  /** The conversation's user on REST; absent for a shared conversation and on the bridge. */
+  userId?: string;
   task: string;
   steps: ReasoningStep[];
   outcome?: string;
   success?: boolean;
+  /** The error category the trace was completed with, such as `no_results`. */
+  errorKind?: string;
+  /** The metrics the trace was completed with, by the caller's names. */
+  metrics?: Record<string, number>;
+  metadata?: Record<string, string>;
+  /** The similarity a search ranked the trace by; absent elsewhere. */
+  score?: number;
   startedAt: string;
   completedAt?: string;
+  updatedAt?: string;
 }
 
 export interface ReasoningStep {
   id: string;
   traceId: string;
+  /** The conversation of the step on REST; absent on the bridge. */
+  sessionId?: string;
   stepNumber: number;
   thought?: string;
   action?: string;
   observation?: string;
+  metadata?: Record<string, string>;
+  createdAt?: string;
   toolCalls: ToolCall[];
 }
 
@@ -293,11 +307,18 @@ export interface ToolCall {
   /** Reasoning step this tool call hangs off (hosted service exposes this). */
   stepId?: string;
   toolName: string;
+  /** The arguments as the bridge returns them; empty on REST, which returns `input`. */
   arguments: Record<string, unknown>;
+  /** The result as the bridge returns it; absent on REST, which returns `output`. */
   result?: unknown;
+  /** The arguments as the text NAMS stores, as it is; REST only. */
+  input?: string;
+  /** The result as the text NAMS stores, as it is; REST only. */
+  output?: string;
   status: ToolCallStatus;
   durationMs?: number;
   error?: string;
+  createdAt?: string;
 }
 
 export interface ToolStats {

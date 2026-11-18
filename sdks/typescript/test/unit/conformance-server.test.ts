@@ -85,6 +85,23 @@ describe("conformance server results", () => {
     expect(body).not.toHaveProperty("sessionId");
     expect(body).not.toHaveProperty("createdAt");
   });
+
+  it("keeps the keys of a trace's metrics as written", async () => {
+    const { client } = upstream({
+      get_trace_with_steps: {
+        id: "trace-1",
+        session_id: "session-a",
+        task: "Find a hotel",
+        metrics: { latencyMs: 820.5 },
+        started_at: "2026-11-09T10:00:00Z",
+      },
+    });
+    const base = await serve(client);
+
+    const response = await call(base, "get_trace_with_steps", { trace_id: "trace-1" });
+
+    expect(await response.json()).toMatchObject({ metrics: { latencyMs: 820.5 } });
+  });
 });
 
 describe("conformance server lists", () => {

@@ -17,7 +17,7 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
 }
 
 // Values under these keys are the caller's own data, so their keys keep their casing.
-const CALLER_DATA_KEYS = new Set(["metadata", "properties", "arguments", "result"]);
+const CALLER_DATA_KEYS = new Set(["metadata", "properties", "arguments", "result", "metrics"]);
 
 /** The client returns camelCase results; the bridge protocol answers in snake_case. */
 function toWire(value: unknown): unknown {

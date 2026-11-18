@@ -62,6 +62,12 @@
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it stopped with an error before. The
   bridge transport still sends `start_trace`.
+* `long_term$add_relationship()` sends `POST /v1/relationships` on the REST
+  transport, where it stopped with an error. Its result has `predicate`,
+  `confidence` and `created`, as NAMS returns them: `predicate` is the type as
+  written when NAMS stored the relationship under its fallback type, and
+  `created` is `FALSE` when NAMS re-asserted one that already existed. The
+  bridge transport leaves the three `NULL`.
 * REST: `long_term$merge_duplicate_entities()` sends `POST
   /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
   have resolved from the target. With `canonical_name` it then names that
@@ -110,6 +116,12 @@
   `superseded_by_id`, the observations they were made from and the reflection
   that replaced them. The hosted service sends no window, so an observation's
   `window_start` and `window_end` are `NULL` on REST.
+* On the REST transport, `reasoning$get_tool_stats(tool_name = NULL)` reads
+  each tool's counters from `GET /v1/reasoning/tools/stats`, most-called
+  first, with the tool name sent as `toolName`. It stopped with an error on
+  REST before. The bridge still sends `get_tool_stats`.
+* Tool statistics have `last_used_at`, when the tool was last called. NAMS
+  sends it; it is `NULL` on the bridge transport.
 
 ## Minor improvements
 

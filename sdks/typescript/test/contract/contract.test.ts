@@ -190,7 +190,16 @@ const cases: Record<string, Case> = {
   "longTerm.addRelationship": {
     call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA }),
     sent: (body) => expect(body.properties).toEqual(SENT_METADATA),
-    maps: (r) => expect(r).toMatchObject({ id: REL, sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED" }),
+    maps: (r) =>
+      expect(r).toMatchObject({
+        id: REL,
+        sourceId: ENT1,
+        targetId: ENT2,
+        relationshipType: "VISITED",
+        predicate: "visited",
+        confidence: 0.8,
+        created: true,
+      }),
   },
   "longTerm.expandGraph": {
     call: (c) => c.longTerm.expandGraph(ENT1, [ENT2]),
@@ -216,6 +225,22 @@ const cases: Record<string, Case> = {
     call: (c) => c.reasoning.recordToolCall(STEP, "search_hotels", { city: "Zermatt" }, { result: '{"count":3}', durationMs: 120 }),
     sent: (body) => expect(body).toMatchObject({ input: '{"city":"Zermatt"}', output: '{"count":3}' }),
     maps: (t) => expect(t).toMatchObject({ id: TOOL, toolName: "search_hotels", status: "success" }),
+  },
+  "reasoning.getToolStats": {
+    call: (c) => c.reasoning.getToolStats("search_hotels"),
+    query: (q) => expect(q).toEqual({ toolName: "search_hotels" }),
+    maps: (list) =>
+      expect(list).toEqual([
+        {
+          name: "search_hotels",
+          totalCalls: 3,
+          successfulCalls: 2,
+          failedCalls: 1,
+          successRate: 0.6667,
+          avgDurationMs: 120.5,
+          lastUsedAt: T1,
+        },
+      ]),
   },
   "reasoning.listSteps": {
     call: (c) => c.reasoning.listSteps(CONV),

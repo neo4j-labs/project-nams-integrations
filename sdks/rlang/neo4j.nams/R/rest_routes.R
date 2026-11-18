@@ -92,6 +92,16 @@ rest_list_of <- function(key, fields) {
 
 # ---- Results -------------------------------------------------------------------
 
+rest_tool_stats <- list(
+  name = "name",
+  total_calls = "totalCalls",
+  successful_calls = "successfulCalls",
+  failed_calls = "failedCalls",
+  success_rate = "successRate",
+  avg_duration_ms = "avgDurationMs",
+  last_used_at = "lastUsedAt"
+)
+
 rest_api_key_fields <- list(
   id = "id",
   label = "label",
@@ -191,6 +201,16 @@ rest_entity <- list(
 )
 
 rest_named_entity <- list(id = "id", name = "name", type = "type")
+
+rest_relationship <- list(
+  id = "id",
+  source_id = "sourceId",
+  target_id = "targetId",
+  relationship_type = "relationshipType",
+  predicate = "predicate",
+  confidence = "confidence",
+  created = "created"
+)
 
 rest_graph_edge <- list(
   id = "id",
@@ -344,12 +364,15 @@ rest_routes <- list(
   search_entities = rest_route("POST", "/entities/search",
     body = list(query = "query", limit = "limit", type = "type"),
     result = rest_list_of("entities", rest_entity)),
+  add_relationship = rest_route("POST", "/relationships",
+    body = list(source_id = "sourceId", target_id = "targetId",
+                relationship_type = "relationshipType", properties = "properties"),
+    result = rest_object(rest_relationship)),
   add_preference = list(kind = "unsupported"),
   add_fact = list(kind = "unsupported"),
   search_preferences = list(kind = "unsupported"),
   get_entity_by_name = list(kind = "unsupported"),
   get_related_entities = list(kind = "unsupported"),
-  add_relationship = list(kind = "unsupported"),
 
   # Reasoning
   start_trace = rest_route("POST", "/reasoning/traces",
@@ -370,7 +393,9 @@ rest_routes <- list(
   complete_trace = list(kind = "unsupported"),
   get_trace_with_steps = list(kind = "unsupported"),
   list_traces = list(kind = "unsupported"),
-  get_tool_stats = list(kind = "unsupported"),
+  get_tool_stats = rest_route("GET", "/reasoning/tools/stats",
+    query = list(tool_name = "toolName"),
+    result = rest_list_of("tools", rest_tool_stats)),
   get_similar_traces = list(kind = "unsupported"),
 
   # ---- Hosted-native ---------------------------------------------------------

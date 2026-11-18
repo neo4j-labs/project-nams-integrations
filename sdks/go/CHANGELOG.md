@@ -100,6 +100,13 @@ follows [Semantic Versioning](https://semver.org).
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it returned a `*NotSupportedError`
   before. The bridge still sends `start_trace`.
+- **REST: `LongTerm.AddRelationship` sends `POST /v1/relationships`.** It
+  failed with `NotSupportedError` on REST. A new `WithProperties` option sets
+  the relationship's properties, which both transports send as they are. The
+  `Relationship` has `Predicate`, `Confidence` and `Created`, as NAMS returns
+  them: `Predicate` is the type as written when NAMS stored the relationship
+  under its fallback type, and `Created` is false when NAMS re-asserted one
+  that already existed. The bridge transport leaves the three unset.
 - **REST: `LongTerm.MergeDuplicateEntities`** sends `POST
   /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
   have resolved from the target. With the new `WithCanonicalName` option it
@@ -156,6 +163,12 @@ follows [Semantic Versioning](https://semver.org).
   that replaced it. `EntityRelationshipRef.Direction` is `"out"` or `"in"`.
   The hosted service sends no window, so `Observation.WindowStart` and
   `WindowEnd` stay nil on REST.
+- **REST: `Reasoning.GetToolStats(ctx, toolName)`** reads each tool's
+  counters from `GET /v1/reasoning/tools/stats`, most-called first, with a
+  non-empty tool name sent as `toolName`. It returned a `*NotSupportedError`
+  on REST. The bridge still sends `get_tool_stats`.
+- **`ToolStats.LastUsedAt`** is when the tool was last called. NAMS sends
+  it; it is nil on the bridge transport.
 
 ### Changed
 

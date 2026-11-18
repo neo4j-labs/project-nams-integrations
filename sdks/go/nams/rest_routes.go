@@ -269,6 +269,15 @@ var (
 		"content":         "content",
 		"timestamp":       "createdAt",
 	}
+	relationshipFields = fieldMap{
+		"id":                "id",
+		"source_id":         "sourceId",
+		"target_id":         "targetId",
+		"relationship_type": "relationshipType",
+		"predicate":         "predicate",
+		"confidence":        "confidence",
+		"created":           "created",
+	}
 	graphEdgeFields = fieldMap{"id": "id", "source": "sourceId", "target": "targetId", "type": "type"}
 	stepFields      = fieldMap{
 		"id":              "id",
@@ -284,6 +293,15 @@ var (
 		"status":      "status",
 		"duration_ms": "durationMs",
 		"error":       "error",
+	}
+	toolStatsFields = fieldMap{
+		"name":             "name",
+		"total_calls":      "totalCalls",
+		"successful_calls": "successfulCalls",
+		"failed_calls":     "failedCalls",
+		"success_rate":     "successRate",
+		"avg_duration_ms":  "avgDurationMs",
+		"last_used_at":     "lastUsedAt",
 	}
 	apiKeyFields = fieldMap{
 		"id":           "id",
@@ -447,12 +465,19 @@ var restRoutes = map[string]*restRoute{
 	"search_entities": {method: http.MethodPost, path: "/entities/search",
 		body:   fieldMap{"query": "query", "limit": "limit"},
 		result: listOf("entities", entityFields)},
+	"add_relationship": {method: http.MethodPost, path: "/relationships",
+		body: fieldMap{
+			"source_id":         "sourceId",
+			"target_id":         "targetId",
+			"relationship_type": "relationshipType",
+			"properties":        "properties",
+		},
+		result: object(relationshipFields)},
 	"add_preference":       unsupportedRoute,
 	"add_fact":             unsupportedRoute,
 	"search_preferences":   unsupportedRoute,
 	"get_entity_by_name":   unsupportedRoute,
 	"get_related_entities": unsupportedRoute,
-	"add_relationship":     unsupportedRoute,
 
 	// Reasoning
 	"start_trace": {method: http.MethodPost, path: "/reasoning/traces",
@@ -473,8 +498,10 @@ var restRoutes = map[string]*restRoute{
 	"complete_trace":       unsupportedRoute,
 	"get_trace_with_steps": unsupportedRoute,
 	"list_traces":          unsupportedRoute,
-	"get_tool_stats":       unsupportedRoute,
-	"get_similar_traces":   unsupportedRoute,
+	"get_tool_stats": {method: http.MethodGet, path: "/reasoning/tools/stats",
+		query:  fieldMap{"tool_name": "toolName"},
+		result: listOf("tools", toolStatsFields)},
+	"get_similar_traces": unsupportedRoute,
 
 	// ---- Hosted-native routes -------------------------------------------
 	"create_conversation": {method: http.MethodPost, path: "/conversations",

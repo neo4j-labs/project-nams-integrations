@@ -199,7 +199,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | not supported |
 | `reasoning()` | `getTraceWithSteps(traceId)` | `get_trace_with_steps` | not supported |
 | `reasoning()` | `listTraces([request])` | `list_traces` | not supported |
-| `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | not supported |
+| `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | `GET /reasoning/tools/stats`, with `?toolName=` when given |
 | `reasoning()` | `getSimilarTraces(task[, limit, successOnly])` | `get_similar_traces` | not supported |
 | `reasoning()` | `recordStep(conversationId, step)` | `record_step` | `POST /reasoning/steps` |
 | `reasoning()` | `listSteps(conversationId)` | `list_steps` | `GET /reasoning/steps?conversation_id=` |
@@ -215,6 +215,8 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `auth()` | `refreshAccessToken(refreshToken)` | not supported | `POST /auth/refresh` |
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
+
+On REST, the `Relationship` that `addRelationship` returns carries what the service reports: `predicate`, the type as written when the service stored the relationship under its fallback type `RELATED_TO`; `confidence`; and `created`, false when the service re-asserted a relationship that already existed. The bridge transport leaves the three null. See [ADR 0038](docs/adr/0038-return-what-nams-reports-for-a-relationship.md).
 
 ### Supplying and configuring http transport
 

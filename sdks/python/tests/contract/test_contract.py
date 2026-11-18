@@ -98,6 +98,20 @@ def _maps_graph(graph: Any) -> None:
     assert graph.truncated is True
 
 
+def _maps_tool_stats(stats: Any) -> None:
+    assert len(stats) == 1
+    _has(
+        stats[0],
+        name="search_hotels",
+        total_calls=3,
+        successful_calls=2,
+        failed_calls=1,
+        success_rate=0.6667,
+        avg_duration_ms=120.5,
+        last_used_at=T1,
+    )
+
+
 def _maps_explanation(step: Any) -> None:
     _has(step, id=STEP, conversation_id=CONV, action_taken="search_hotels")
     _has(step.tool_calls[0], id=TOOL, tool_name="search_hotels")
@@ -294,6 +308,22 @@ CASES: dict[str, Case] = {
         query=lambda q: _equals(q, {"limit": "2"}),
         maps=_maps_graph,
     ),
+    "long_term.add_relationship": Case(
+        call=lambda c: c.long_term.add_relationship(
+            ENT1, ENT2, "VISITED", properties=SENT_METADATA
+        ),
+        sent=lambda body: _has_key(body, "properties", SENT_METADATA),
+        maps=lambda r: _has(
+            r,
+            id=REL,
+            source_id=ENT1,
+            target_id=ENT2,
+            relationship_type="VISITED",
+            predicate="visited",
+            confidence=0.8,
+            created=True,
+        ),
+    ),
     # Reasoning memory
     "reasoning.start_trace": Case(
         call=lambda c: c.reasoning.start_trace(CONV, "Find a hotel in Zermatt"),
@@ -339,6 +369,11 @@ CASES: dict[str, Case] = {
             body, input='{"city":"Zermatt"}', output='{"count":3}'
         ),
         maps=lambda t: _has(t, id=TOOL, tool_name="search_hotels", status="success"),
+    ),
+    "reasoning.get_tool_stats": Case(
+        call=lambda c: c.reasoning.get_tool_stats("search_hotels"),
+        query=lambda q: _equals(q, {"toolName": "search_hotels"}),
+        maps=_maps_tool_stats,
     ),
     "reasoning.list_steps": Case(
         call=lambda c: c.reasoning.list_steps(CONV),

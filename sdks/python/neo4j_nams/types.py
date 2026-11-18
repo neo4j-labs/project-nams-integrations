@@ -215,6 +215,12 @@ class Relationship:
     target_id: str
     relationship_type: str
     properties: dict[str, Any] | None = None
+    # The type as the caller wrote it, when NAMS stored the relationship under
+    # its fallback type.
+    predicate: str | None = None
+    confidence: float | None = None
+    # False when NAMS re-asserted a relationship that already existed.
+    created: bool | None = None
 
 
 @dataclass
@@ -259,6 +265,8 @@ class ToolStats:
     failed_calls: int = 0
     success_rate: float = 0.0
     avg_duration_ms: float | None = None
+    # NAMS sends it; the bridge protocol has no such field.
+    last_used_at: str | None = None
 
 
 @dataclass

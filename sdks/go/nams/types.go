@@ -315,6 +315,13 @@ type Relationship struct {
 	TargetID         string         `json:"target_id"`
 	RelationshipType string         `json:"relationship_type"`
 	Properties       map[string]any `json:"properties,omitempty"`
+	// Predicate is the type as the caller wrote it, when NAMS stored the
+	// relationship under its fallback type.
+	Predicate  string   `json:"predicate,omitempty"`
+	Confidence *float64 `json:"confidence,omitempty"`
+	// Created is false when NAMS re-asserted a relationship that already
+	// existed, and nil on the bridge transport.
+	Created *bool `json:"created,omitempty"`
 }
 
 // ReasoningTrace represents a complete reasoning trace for a task.
@@ -359,6 +366,8 @@ type ToolStats struct {
 	FailedCalls     int      `json:"failed_calls"`
 	SuccessRate     float64  `json:"success_rate"`
 	AvgDurationMs   *float64 `json:"avg_duration_ms,omitempty"`
+	// LastUsedAt is nil on the bridge transport, whose protocol has no such field.
+	LastUsedAt *FlexTime `json:"last_used_at,omitempty"`
 }
 
 // AgentStep is the hosted-service flat reasoning step (per conversation, no

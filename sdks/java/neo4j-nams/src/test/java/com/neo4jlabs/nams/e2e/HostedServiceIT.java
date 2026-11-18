@@ -31,6 +31,7 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
+import com.neo4jlabs.nams.reasoning.ToolStats;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -215,6 +216,29 @@ class HostedServiceIT {
     }
 
     @Test
+    void countsTheCallsOfOneTool() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var tool = "e2e_tool_" + UUID.randomUUID().toString().substring(0, 8);
+        var step = await(conversation.recordStep(new NewAgentStep("r", tool)));
+        await(step.recordToolCall(NewToolCall.builder(tool, "{\"q\":1}")
+                .duration(Duration.ofMillis(100))
+                .build()));
+        await(step.recordToolCall(NewToolCall.builder(tool, "{\"q\":2}")
+                .status(ToolCallStatus.FAILURE)
+                .duration(Duration.ofMillis(300))
+                .build()));
+
+        var stats = await(client.reasoning().getToolStats(tool));
+
+        assertThat(stats).singleElement().satisfies(s -> {
+            assertThat(s).isEqualTo(new ToolStats(tool, 2, 1, 1, 0.5, 200.0, s.lastUsedAt()));
+            assertThat(s.getLastUsedAt()).isPresent();
+        });
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
     void connectsAndCloses() {
         var client = client();
 
@@ -301,6 +325,8 @@ class HostedServiceIT {
             var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT"));
             assertThat(relationship.sourceId()).isEqualTo(alice.id());
             assertThat(relationship.targetId()).isEqualTo(acme.id());
+            assertThat(relationship.created()).isTrue();
+            assertThat(relationship.confidence()).isEqualTo(1.0);
             assertThat(await(longTerm.getEntity(alice.id())).relationships())
                     .filteredOn(r -> acme.id().equals(r.targetId()))
                     .extracting(EntityRelationship::direction)

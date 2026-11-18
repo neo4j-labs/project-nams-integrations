@@ -446,7 +446,7 @@ describe("RestTransport — long-term", () => {
     });
     expect(relationship).toEqual({
       id: "r1", sourceId: "e1", targetId: "e2", relationshipType: "RELATED_TO",
-      properties: {}, predicate: "MENTORS",
+      properties: {}, predicate: "MENTORS", confidence: 1, created: true,
     });
   });
 });
@@ -606,6 +606,31 @@ describe("RestTransport — merged entity creation", () => {
     const client = newClient();
     await expect(client.longTerm.addEntity("Alice Smith", "person")).rejects.toBeInstanceOf(ValidationError);
     await client.close();
+  });
+});
+
+describe("RestTransport — reasoning", () => {
+  it("getToolStats without a tool name sends no filter, and a tool with no durations has no average", async () => {
+    let observedQuery = "unset";
+    server.use(
+      http.get(`${ENDPOINT}/reasoning/tools/stats`, ({ request }) => {
+        observedQuery = new URL(request.url).search;
+        return HttpResponse.json({
+          tools: [
+            { name: "lookup", totalCalls: 1, successfulCalls: 1, failedCalls: 0, successRate: 1, avgDurationMs: null },
+          ],
+        });
+      }),
+    );
+
+    const client = newClient();
+    const stats = await client.reasoning.getToolStats();
+    await client.close();
+
+    expect(observedQuery).toBe("");
+    expect(stats).toEqual([
+      { name: "lookup", totalCalls: 1, successfulCalls: 1, failedCalls: 0, successRate: 1, avgDurationMs: undefined, lastUsedAt: undefined },
+    ]);
   });
 });
 

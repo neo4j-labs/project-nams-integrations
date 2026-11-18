@@ -171,7 +171,13 @@ parse_relationship <- function(data) {
     source_id = data$source_id,
     target_id = data$target_id,
     relationship_type = data$relationship_type,
-    properties = if (is.null(data$properties)) list() else data$properties
+    properties = if (is.null(data$properties)) list() else data$properties,
+    # The type as the caller wrote it, when NAMS stored the relationship under
+    # its fallback type.
+    predicate = if (identical(data$predicate, "")) NULL else data$predicate,
+    confidence = data$confidence,
+    # FALSE when NAMS re-asserted a relationship that already existed.
+    created = data$created
   )
 }
 
@@ -251,7 +257,8 @@ parse_tool_stats <- function(data) {
     successful_calls = as.integer(data$successful_calls %||% 0L),
     failed_calls = as.integer(data$failed_calls %||% 0L),
     success_rate = as.double(data$success_rate %||% 0),
-    avg_duration_ms = if (!is.null(data$avg_duration_ms)) as.double(data$avg_duration_ms) else NULL
+    avg_duration_ms = if (!is.null(data$avg_duration_ms)) as.double(data$avg_duration_ms) else NULL,
+    last_used_at = data$last_used_at
   )
 }
 

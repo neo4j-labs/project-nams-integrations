@@ -13,9 +13,7 @@
 package nams_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -152,26 +150,6 @@ func e2eNewEntity(t *testing.T, c *nams.Client, name, entityType, description st
 
 // e2eWaitUntil asks predicate once a second until it holds, it fails, or
 // timeout passes.
-// e2eAddRelationship links two entities over HTTP, because the Go SDK does
-// not map POST /v1/relationships.
-func e2eAddRelationship(t *testing.T, sourceID, targetID, relationshipType string) {
-	t.Helper()
-	settings := e2eSettingsOrSkip(t)
-	body, err := json.Marshal(map[string]string{
-		"sourceId": sourceID, "targetId": targetID, "relationshipType": relationshipType,
-	})
-	require.NoError(t, err)
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
-		strings.TrimRight(settings.Endpoint, "/")+"/relationships", bytes.NewReader(body))
-	require.NoError(t, err)
-	req.Header.Set("Authorization", "Bearer "+settings.APIKey)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	defer func() { assert.NoError(t, resp.Body.Close()) }()
-	require.Less(t, resp.StatusCode, 300, "POST /relationships answered %s", resp.Status)
-}
-
 func e2eWaitUntil(timeout time.Duration, predicate func() (bool, error)) error {
 	deadline := time.After(timeout)
 	tick := time.NewTicker(time.Second)
@@ -756,7 +734,14 @@ func TestE2EARelationshipReadsBackWithItsDirectionAndEndpoints(t *testing.T) {
 	c := e2eClient(t)
 	alice := e2eNewEntity(t, c, "TCK Alice "+e2eRandomHex(6), "person", "")
 	acme := e2eNewEntity(t, c, "TCK Acme "+e2eRandomHex(6), "organization", "")
-	e2eAddRelationship(t, alice.ID, acme.ID, "WORKS_AT")
+	added, err := c.LongTerm.AddRelationship(context.Background(), alice.ID, acme.ID, "WORKS_AT",
+		nams.WithProperties(map[string]any{"since_year": 2024}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{alice.ID, acme.ID}, []string{added.SourceID, added.TargetID})
+	require.NotNil(t, added.Created)
+	assert.True(t, *added.Created)
+	require.NotNil(t, added.Confidence)
+	assert.InDelta(t, 1.0, *added.Confidence, 1e-9)
 
 	full, err := c.LongTerm.GetEntity(context.Background(), alice.ID)
 	require.NoError(t, err)
@@ -911,6 +896,39 @@ func TestE2ERecordToolCall(t *testing.T) {
 		ids = append(ids, tc.ID)
 	}
 	assert.Contains(t, ids, call.ID)
+}
+
+func TestE2EGetToolStatsCountsTheCallsOfOneTool(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	tool := "e2e_tool_" + e2eRandomHex(8)
+	step, err := c.Reasoning.RecordStep(ctx, nams.RecordStepInput{ConversationID: conv.ID, Reasoning: "r", ActionTaken: tool})
+	require.NoError(t, err)
+	_, err = c.Reasoning.RecordToolCall(ctx, step.ID, tool, map[string]any{"q": 1}, nams.WithDurationMs(100))
+	require.NoError(t, err)
+	_, err = c.Reasoning.RecordToolCall(ctx, step.ID, tool, map[string]any{"q": 2},
+		nams.WithStatus(nams.StatusFailure), nams.WithDurationMs(300))
+	require.NoError(t, err)
+
+	var stats []nams.ToolStats
+	err = e2eWaitUntil(10*time.Second, func() (bool, error) {
+		got, err := c.Reasoning.GetToolStats(ctx, tool)
+		stats = got
+		return len(got) == 1 && got[0].TotalCalls == 2, err
+	})
+
+	require.NoError(t, err)
+	s := stats[0]
+	assert.Equal(t, tool, s.Name)
+	assert.Equal(t, []int{2, 1, 1}, []int{s.TotalCalls, s.SuccessfulCalls, s.FailedCalls})
+	assert.InDelta(t, 0.5, s.SuccessRate, 1e-9)
+	if assert.NotNil(t, s.AvgDurationMs) {
+		assert.InDelta(t, 200, *s.AvgDurationMs, 1e-9)
+	}
+	if assert.NotNil(t, s.LastUsedAt) {
+		assert.False(t, s.LastUsedAt.IsZero())
+	}
 }
 
 func TestE2ETraceHasTheRecordedSteps(t *testing.T) {

@@ -60,6 +60,13 @@ follows [Semantic Versioning](https://semver.org).
   and reads the trace the service returns; it failed with
   `NotSupportedException` before. The bridge still posts `start_trace`.
   ADR 0037 records this.
+- **`Relationship` reports `predicate`, `confidence` and `created`**, as NAMS
+  returns them from `longTerm().addRelationship` on REST: `predicate` is the
+  type as written when NAMS stored the relationship under its fallback type,
+  and `created` is false when NAMS re-asserted one that already existed. Each
+  has an `Optional` view (`getPredicate()`, `getConfidence()`,
+  `getCreated()`). The bridge transport leaves the three null. The canonical
+  constructor takes seven arguments; the four-argument constructor remains.
 - **REST: `longTerm().mergeDuplicateEntities`** sends `POST
   /entities/{sourceId}/merge` and returns the Entity that remains, which NAMS
   may have resolved from the target. With a canonical name it then names that
@@ -125,6 +132,13 @@ follows [Semantic Versioning](https://semver.org).
   `EntityRelationship.direction()` is `"out"`, `"in"` or null. The REST
   transport reads them; the bridge leaves them empty. Each record's earlier constructor
   remains, but a record pattern needs the new component.
+- **REST: `reasoning().getToolStats([toolName])`** reads each tool's counters
+  from `GET /v1/reasoning/tools/stats`, most-called first, with `toolName`
+  sent when given. It failed with `NotSupportedException` on REST. The bridge
+  still posts `get_tool_stats`.
+- **`ToolStats.lastUsedAt()`** is when the tool was last called, with
+  `getLastUsedAt()` as its optional view. NAMS sends it; it is null on the
+  bridge transport. The record's constructor takes it as a seventh argument.
 
 ### Changed
 

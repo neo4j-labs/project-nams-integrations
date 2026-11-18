@@ -256,7 +256,11 @@ export interface Relationship {
   targetId: string;
   relationshipType: string;
   properties: Record<string, unknown>;
+  /** The type as the caller wrote it, when NAMS stored the relationship under its fallback type. */
   predicate?: string;
+  confidence?: number;
+  /** False when NAMS re-asserted a relationship that already existed. */
+  created?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -303,6 +307,8 @@ export interface ToolStats {
   failedCalls: number;
   successRate: number;
   avgDurationMs?: number;
+  /** When the tool was last called; NAMS sets it, and the bridge leaves it out. */
+  lastUsedAt?: string;
 }
 
 /** Hosted-service flat reasoning step (per-conversation, no trace wrapper). */

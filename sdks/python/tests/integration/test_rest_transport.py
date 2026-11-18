@@ -12,7 +12,7 @@ import httpx
 import pytest
 import respx
 
-from neo4j_nams import EntityResolution, MemoryClient
+from neo4j_nams import EntityResolution, MemoryClient, ToolStats
 from neo4j_nams.errors import (
     AuthenticationError,
     ExternalDatabaseError,
@@ -269,6 +269,35 @@ async def test_set_entity_feedback_round_trip(client: MemoryClient):
     result = await client.long_term.set_entity_feedback("e1", user_score=0.95, confirmed=True)
     assert result.id == "e1"
     assert result.updated is True
+
+
+@pytest.mark.integration
+@respx.mock
+async def test_get_tool_stats_without_a_tool_name_sends_no_filter(client: MemoryClient):
+    route = respx.get(f"{ENDPOINT}/reasoning/tools/stats").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "tools": [
+                    {
+                        "name": "lookup",
+                        "totalCalls": 1,
+                        "successfulCalls": 1,
+                        "failedCalls": 0,
+                        "successRate": 1.0,
+                        "avgDurationMs": None,
+                    }
+                ]
+            },
+        )
+    )
+
+    stats = await client.reasoning.get_tool_stats()
+
+    assert route.calls[0].request.url.query == b""
+    assert stats == [
+        ToolStats(name="lookup", total_calls=1, successful_calls=1, success_rate=1.0)
+    ]
 
 
 @pytest.mark.integration

@@ -20,7 +20,6 @@ import os
 import time
 import uuid
 
-import httpx
 import pytest
 
 from neo4j_nams import (
@@ -187,21 +186,6 @@ async def entity_factory(client: MemoryClient, _test_name: str):
             await client.long_term.delete_entity(eid)
         except Exception:
             pass
-
-
-async def _add_relationship(source_id: str, target_id: str, relationship_type: str) -> None:
-    """Link two entities over HTTP: the Python SDK does not map POST /v1/relationships."""
-    async with httpx.AsyncClient() as http:
-        response = await http.post(
-            f"{SETTINGS.endpoint.rstrip('/')}/relationships",
-            headers={"Authorization": f"Bearer {SETTINGS.api_key}"},
-            json={
-                "sourceId": source_id,
-                "targetId": target_id,
-                "relationshipType": relationship_type,
-            },
-        )
-    response.raise_for_status()
 
 
 async def _wait_until(predicate, *, timeout: float = 8.0, interval: float = 0.5):
@@ -605,7 +589,12 @@ class TestEntityGraph:
         acme = await entity_factory(
             name=f"TCK Acme {uuid.uuid4().hex[:6]}", entity_type="organization"
         )
-        await _add_relationship(alice.id, acme.id, "WORKS_AT")
+        added = await client.long_term.add_relationship(
+            alice.id, acme.id, "WORKS_AT", properties={"since_year": 2024}
+        )
+        assert (added.source_id, added.target_id) == (alice.id, acme.id)
+        assert added.created is True
+        assert added.confidence == 1.0
 
         full = await client.long_term.get_entity(alice.id)
         graph = await client.long_term.get_entity_graph()
@@ -705,6 +694,34 @@ class TestReasoningSteps:
         assert (call.tool_name, call.status) == ("search_hotels", "success")
         explanation = await client.reasoning.explain_step(step.id)
         assert call.id in {t.id for t in explanation.tool_calls}
+
+
+class TestToolStats:
+    async def test_get_tool_stats_counts_the_calls_of_one_tool(
+        self, client: MemoryClient, conv
+    ):
+        tool = f"e2e_tool_{uuid.uuid4().hex[:8]}"
+        step = await client.reasoning.record_step(
+            conversation_id=conv.id, reasoning="r", action_taken=tool
+        )
+        await client.reasoning.record_tool_call(
+            step.id, tool, {"q": 1}, duration_ms=100
+        )
+        await client.reasoning.record_tool_call(
+            step.id, tool, {"q": 2}, status="failure", duration_ms=300
+        )
+
+        async def counted():
+            stats = await client.reasoning.get_tool_stats(tool)
+            return stats if stats and stats[0].total_calls == 2 else None
+
+        stats = await _wait_until(counted)
+        assert stats is not None and len(stats) == 1
+        s = stats[0]
+        counts = (s.name, s.total_calls, s.successful_calls, s.failed_calls)
+        assert counts == (tool, 2, 1, 1)
+        assert (s.success_rate, s.avg_duration_ms) == (0.5, 200)
+        assert s.last_used_at
 
 
 class TestReasoningExplain:

@@ -100,7 +100,8 @@ final class BridgeReasoningMemory implements ReasoningMemory {
                                 orZero(stats.successfulCalls()),
                                 orZero(stats.failedCalls()),
                                 stats.successRate() == null ? 0 : stats.successRate(),
-                                stats.avgDurationMs()))
+                                stats.avgDurationMs(),
+                                null))
                         .toList());
     }
 

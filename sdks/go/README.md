@@ -165,6 +165,7 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `SearchEntities(ctx, query, limit)` | Search entities |
 | `GetEntityByName(ctx, name)` | Lookup by name |
 | `GetRelatedEntities(ctx, entityID, opts...)` | Traverse relationships |
+| `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities |
 | `MergeDuplicateEntities(ctx, sourceID, targetID, opts...)` | Merge a duplicate and return the entity that remains; `WithCanonicalName` names it |
 
 ### Reasoning
@@ -177,7 +178,7 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `CompleteTrace(ctx, traceID, opts...)` | Complete trace |
 | `GetTraceWithSteps(ctx, traceID)` | Get full trace |
 | `ListTraces(ctx, opts...)` | List traces |
-| `GetToolStats(ctx, toolName)` | Tool statistics |
+| `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
 
 ## TCK Compliance
 

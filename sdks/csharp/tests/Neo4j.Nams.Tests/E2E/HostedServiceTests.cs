@@ -590,7 +590,10 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     {
         var alice = await NewEntityAsync(name: $"TCK Alice {RandomHex(6)}", entityType: "person");
         var acme = await NewEntityAsync(name: $"TCK Acme {RandomHex(6)}", entityType: "organization");
-        await _fx.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT");
+        var added = await Client.LongTerm.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT",
+            new() { ["since_year"] = 2024 });
+        Assert.Equal((alice.Id, acme.Id), (added.SourceId, added.TargetId));
+        Assert.Equal((true, 1.0), (added.Created, added.Confidence));
 
         var full = await Client.LongTerm.GetEntityAsync(alice.Id);
         var graph = await Client.LongTerm.GetEntityGraphAsync();
@@ -701,6 +704,30 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.Equal(("search_hotels", ToolCallStatus.Success), (call.ToolName, call.Status));
         var explanation = await Client.Reasoning.ExplainStepAsync(step.Id);
         Assert.Contains(call.Id, explanation.ToolCalls.Select(t => t.Id));
+    }
+
+    [SkippableFact]
+    public async Task GetToolStats_CountsTheCallsOfOneTool()
+    {
+        var conv = await NewConvAsync();
+        var tool = $"e2e_tool_{RandomHex(8)}";
+        var step = await Client.Reasoning.RecordStepAsync(conv.Id, reasoning: "r", actionTaken: tool);
+        await Client.Reasoning.RecordToolCallAsync(step.Id, tool, new Dictionary<string, object?> { ["q"] = 1 }, durationMs: 100);
+        await Client.Reasoning.RecordToolCallAsync(step.Id, tool, new Dictionary<string, object?> { ["q"] = 2 },
+            status: ToolCallStatus.Failure, durationMs: 300);
+
+        List<ToolStats> stats = new();
+        var counted = await WaitUntilAsync(async () =>
+        {
+            stats = await Client.Reasoning.GetToolStatsAsync(tool);
+            return stats.Count == 1 && stats[0].TotalCalls == 2;
+        }, TimeSpan.FromSeconds(10));
+
+        Assert.True(counted, $"stats for {tool}: {stats.Count} tools");
+        var s = stats[0];
+        Assert.Equal((tool, 2, 1, 1), (s.Name, s.TotalCalls, s.SuccessfulCalls, s.FailedCalls));
+        Assert.Equal((0.5, (double?)200), (s.SuccessRate, s.AvgDurationMs));
+        Assert.False(string.IsNullOrEmpty(s.LastUsedAt));
     }
 
     [SkippableFact]
@@ -910,7 +937,6 @@ public class HostedServiceFixture : IAsyncLifetime
 {
     private static readonly object _envLock = new();
     public string Endpoint { get; private set; } = "";
-    private string _apiKey = "";
     public MemoryClient? Client { get; private set; }
     public string SkipReason { get; private set; } = "";
 
@@ -927,7 +953,6 @@ public class HostedServiceFixture : IAsyncLifetime
             return Task.CompletedTask;
         }
         Endpoint = settings.Endpoint;
-        _apiKey = settings.ApiKey;
 
         Client = new MemoryClient(new MemoryClientOptions
         {
@@ -940,27 +965,6 @@ public class HostedServiceFixture : IAsyncLifetime
     public async Task DisposeAsync()
     {
         if (Client != null) await Client.DisposeAsync();
-    }
-
-    /// <summary>
-    /// Links two entities over HTTP, because the C# SDK does not map
-    /// <c>POST /v1/relationships</c>.
-    /// </summary>
-    public async Task AddRelationshipAsync(string sourceId, string targetId, string relationshipType)
-    {
-        using var http = new HttpClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint.TrimEnd('/') + "/relationships")
-        {
-            Content = System.Net.Http.Json.JsonContent.Create(new Dictionary<string, string>
-            {
-                ["sourceId"] = sourceId,
-                ["targetId"] = targetId,
-                ["relationshipType"] = relationshipType,
-            }),
-        };
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _apiKey);
-        using var response = await http.SendAsync(request);
-        Assert.True(response.IsSuccessStatusCode, $"POST /relationships answered {(int)response.StatusCode}");
     }
 
     public string UserId(string suffix = "")

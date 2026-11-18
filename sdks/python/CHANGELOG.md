@@ -57,6 +57,12 @@ follows [Semantic Versioning](https://semver.org).
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it raised `NotSupportedError`
   before. The bridge still sends `start_trace`.
+- **REST: `long_term.add_relationship` sends `POST /v1/relationships`.** It
+  raised `NotSupportedError` on REST. `Relationship` has `predicate`,
+  `confidence` and `created`, as NAMS returns them: `predicate` is the type as
+  written when NAMS stored the relationship under its fallback type, and
+  `created` is `False` when NAMS re-asserted one that already existed. The
+  bridge transport leaves the three `None`.
 - **REST: `long_term.merge_duplicate_entities`** sends `POST
   /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
   have resolved from the target. With `canonical_name` it then names that
@@ -113,6 +119,12 @@ follows [Semantic Versioning](https://semver.org).
   that replaced it. `EntityRelationshipRef.direction` is `"out"` or `"in"`.
   The hosted service sends no window, so `Observation.window_start` and
   `window_end` stay `None` on REST.
+- **REST: `reasoning.get_tool_stats(tool_name=None)`** reads each tool's
+  counters from `GET /v1/reasoning/tools/stats`, most-called first, with the
+  tool name sent as `toolName`. It raised `NotSupportedError` on REST. The
+  bridge still sends `get_tool_stats`.
+- **`ToolStats.last_used_at`** is when the tool was last called. NAMS sends
+  it; it is `None` on the bridge transport.
 
 ### Changed
 

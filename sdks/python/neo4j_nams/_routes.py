@@ -212,6 +212,16 @@ MENTION: FieldMap = {
     "timestamp": "createdAt",
 }
 
+RELATIONSHIP: FieldMap = {
+    "id": "id",
+    "source_id": "sourceId",
+    "target_id": "targetId",
+    "relationship_type": "relationshipType",
+    "predicate": "predicate",
+    "confidence": "confidence",
+    "created": "created",
+}
+
 GRAPH_EDGE: FieldMap = {
     "id": "id",
     "source": "sourceId",
@@ -235,6 +245,16 @@ TOOL_CALL: FieldMap = {
     "status": "status",
     "duration_ms": "durationMs",
     "error": "error",
+}
+
+TOOL_STATS: FieldMap = {
+    "name": "name",
+    "total_calls": "totalCalls",
+    "successful_calls": "successfulCalls",
+    "failed_calls": "failedCalls",
+    "success_rate": "successRate",
+    "avg_duration_ms": "avgDurationMs",
+    "last_used_at": "lastUsedAt",
 }
 
 # A trace as the bridge names its fields: NAMS's conversation is the bridge's session.
@@ -404,12 +424,22 @@ ROUTES: dict[str, Route] = {
         body={"query": "query", "limit": "limit", "type": "type"},
         result=list_of("entities", ENTITY),
     ),
+    "add_relationship": Route(
+        "POST",
+        "/relationships",
+        body={
+            "source_id": "sourceId",
+            "target_id": "targetId",
+            "relationship_type": "relationshipType",
+            "properties": "properties",
+        },
+        result=RELATIONSHIP,
+    ),
     "add_preference": UNSUPPORTED,
     "add_fact": UNSUPPORTED,
     "search_preferences": UNSUPPORTED,
     "get_entity_by_name": UNSUPPORTED,
     "get_related_entities": UNSUPPORTED,
-    "add_relationship": UNSUPPORTED,
     "merge_duplicate_entities": Route(
         "POST",
         "/entities/{id}/merge",
@@ -443,7 +473,12 @@ ROUTES: dict[str, Route] = {
     "complete_trace": UNSUPPORTED,
     "get_trace_with_steps": UNSUPPORTED,
     "list_traces": UNSUPPORTED,
-    "get_tool_stats": UNSUPPORTED,
+    "get_tool_stats": Route(
+        "GET",
+        "/reasoning/tools/stats",
+        query={"tool_name": "toolName"},
+        result=list_of("tools", TOOL_STATS),
+    ),
     "get_similar_traces": UNSUPPORTED,
     # ---- Hosted-native -------------------------------------------------------
     "create_conversation": Route(

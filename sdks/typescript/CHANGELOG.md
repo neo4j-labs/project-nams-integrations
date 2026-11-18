@@ -90,6 +90,11 @@ appear in minor versions with a callout in this file.
   `completedAt` are absent until the trace is completed, where they were
   `null` when the service sent `null`. _Code:_ `reasoning/index.ts`,
   `transport/rest-routes.ts`.
+- **`longTerm.addRelationship` returns `confidence` and `created`**, as
+  NAMS sends them on REST: `created` is false when NAMS re-asserted a
+  relationship that already existed. The bridge transport leaves both
+  absent. _Code:_ `types.ts`, `long-term/index.ts`,
+  `transport/rest-routes.ts`.
 - **REST: `longTerm.mergeDuplicateEntities`** sends `POST
   /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
   have resolved from the target. With `canonicalName` it then names that
@@ -150,6 +155,13 @@ appear in minor versions with a callout in this file.
   per call, and none past row 10,000.
 - **`ConversationPage`, `EntityList` and `GetEntityGraphOptions`** are
   exported.
+- **REST: `reasoning.getToolStats(toolName?)`** reads each tool's counters
+  from `GET /v1/reasoning/tools/stats`, most-called first, with the tool name
+  sent as `toolName`. It threw `NotSupportedError` on REST. The bridge still
+  sends `get_tool_stats`.
+- **`ToolStats.lastUsedAt`** is when the tool was last called. NAMS sends it;
+  the bridge does not. A null `avgDurationMs` reads as absent. _Code:_ `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
 
 ### Changed
 

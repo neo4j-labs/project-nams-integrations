@@ -220,16 +220,34 @@ func WithDepth(d int) GetRelatedEntitiesOption {
 }
 
 // AddRelationship creates a typed relationship between two entities.
-func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID, relType string) (*Relationship, error) {
-	var result Relationship
-	if err := l.transport.Call(ctx, "add_relationship", map[string]any{
+func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID, relType string, opts ...AddRelationshipOption) (*Relationship, error) {
+	p := addRelationshipParams{}
+	for _, o := range opts {
+		o(&p)
+	}
+	params := map[string]any{
 		"source_id":         sourceID,
 		"target_id":         targetID,
 		"relationship_type": relType,
-	}, &result); err != nil {
+	}
+	if len(p.properties) > 0 {
+		params["properties"] = p.properties
+	}
+	var result Relationship
+	if err := l.transport.Call(ctx, "add_relationship", params, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
+}
+
+// AddRelationshipOption sets an optional field of AddRelationship.
+type AddRelationshipOption func(*addRelationshipParams)
+
+type addRelationshipParams struct{ properties map[string]any }
+
+// WithProperties sets the relationship's properties, sent as they are.
+func WithProperties(props map[string]any) AddRelationshipOption {
+	return func(p *addRelationshipParams) { p.properties = props }
 }
 
 // MergeDuplicateEntitiesOption sets an optional field of MergeDuplicateEntities.

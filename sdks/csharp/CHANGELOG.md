@@ -66,6 +66,12 @@ follows [Semantic Versioning](https://semver.org).
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedException`
   before. The bridge still sends `start_trace`.
+- **REST: `LongTerm.AddRelationshipAsync` sends `POST /v1/relationships`.**
+  It threw `NotSupportedException` on REST. `Relationship` has `Predicate`,
+  `Confidence` and `Created`, as NAMS returns them: `Predicate` is the type as
+  written when NAMS stored the relationship under its fallback type, and
+  `Created` is false when NAMS re-asserted one that already existed. The
+  bridge transport leaves the three null.
 - **REST: `LongTerm.MergeDuplicateEntitiesAsync`** sends `POST
   /v1/entities/{id}/merge` and returns the entity that remains, which NAMS may
   have resolved from the target. With `canonicalName` it then names that
@@ -123,6 +129,12 @@ follows [Semantic Versioning](https://semver.org).
   that replaced it. `EntityRelationshipRef.Direction` is `"out"` or `"in"`.
   The hosted service sends no window, so `Observation.WindowStart` and
   `WindowEnd` stay null on REST.
+- **REST: `Reasoning.GetToolStatsAsync(toolName)`** reads each tool's
+  counters from `GET /v1/reasoning/tools/stats`, most-called first, with the
+  tool name sent as `toolName`. It threw `NotSupportedException` on REST. The
+  bridge still sends `get_tool_stats`.
+- **`ToolStats.LastUsedAt`** is when the tool was last called. NAMS sends
+  it; it is null on the bridge transport.
 
 ### Changed
 

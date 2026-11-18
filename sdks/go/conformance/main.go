@@ -390,7 +390,8 @@ func handleGetToolStats(ctx context.Context, body map[string]any) (any, error) {
 }
 
 func handleAddRelationship(ctx context.Context, body map[string]any) (any, error) {
-	return client.LongTerm.AddRelationship(ctx, s(body, "source_id"), s(body, "target_id"), s(body, "relationship_type"))
+	return client.LongTerm.AddRelationship(ctx, s(body, "source_id"), s(body, "target_id"), s(body, "relationship_type"),
+		nams.WithProperties(anyMap(body, "properties")))
 }
 
 func handleMergeDuplicateEntities(ctx context.Context, body map[string]any) (any, error) {

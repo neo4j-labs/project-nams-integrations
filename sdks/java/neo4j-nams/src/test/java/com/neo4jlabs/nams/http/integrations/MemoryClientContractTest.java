@@ -521,6 +521,28 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void getToolStats() {
+        stubFor(get(urlPathEqualTo("/v1/reasoning/tools/stats"))
+                .withQueryParam("toolName", equalTo("search_hotels"))
+                .willReturn(OpenApiContract.response("get", "/v1/reasoning/tools/stats")));
+
+        var stats = await(client.reasoning().getToolStats("search_hotels"));
+
+        assertThat(stats)
+                .singleElement()
+                .satisfies(tool -> assertThat(tool.getLastUsedAt()).isPresent());
+    }
+
+    @Test
+    void getToolStatsOfEveryTool() {
+        stubFor(get(urlPathEqualTo("/v1/reasoning/tools/stats"))
+                .withQueryParam("toolName", absent())
+                .willReturn(OpenApiContract.response("get", "/v1/reasoning/tools/stats")));
+
+        assertThat(await(client.reasoning().getToolStats())).hasSize(1);
+    }
+
+    @Test
     void getEntityProvenance() {
         var entityId = UUID.randomUUID();
         stubFor(get(urlEqualTo("/v1/reasoning/provenance/" + entityId))

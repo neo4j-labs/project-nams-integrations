@@ -263,11 +263,12 @@ class RestLongTermMemoryTest {
                         .withStatus(201)
                         .withHeader("Content-Type", "application/json")
                         .withBody("""
-                        {"id":"%s","sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","created":true}
+                        {"id":"%s","sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS",\
+                        "predicate":"","confidence":1,"created":false}
                         """.formatted(relationship, ENTITY, OTHER))));
 
         assertThat(await(rest(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS")))
-                .isEqualTo(new Relationship(relationship.toString(), ENTITY, OTHER, "EMPLOYS"));
+                .isEqualTo(new Relationship(relationship.toString(), ENTITY, OTHER, "EMPLOYS", null, 1.0, false));
         verify(postRequestedFor(urlEqualTo("/v1/relationships"))
                 .withRequestBody(equalToJson("""
                 {"sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS"}

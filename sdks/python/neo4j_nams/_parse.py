@@ -255,6 +255,9 @@ def parse_relationship(d: dict[str, Any]) -> Relationship:
         target_id=d.get("target_id", ""),
         relationship_type=d.get("relationship_type", ""),
         properties=d.get("properties"),
+        predicate=d.get("predicate") or None,
+        confidence=d.get("confidence"),
+        created=d.get("created"),
     )
 
 
@@ -305,6 +308,7 @@ def parse_tool_stats(d: dict[str, Any]) -> ToolStats:
         failed_calls=int(d.get("failed_calls") or 0),
         success_rate=float(d.get("success_rate") or 0.0),
         avg_duration_ms=d.get("avg_duration_ms"),
+        last_used_at=d.get("last_used_at"),
     )
 
 

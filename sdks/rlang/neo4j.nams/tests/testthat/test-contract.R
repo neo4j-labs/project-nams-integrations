@@ -171,6 +171,14 @@ cases <- list(
       expect_true(g$truncated)
     },
     query = list(limit = "2")),
+  "long_term$add_relationship" = contract_case(
+    function(c) c$long_term$add_relationship(ENT1, ENT2, "VISITED", properties = SENT_METADATA),
+    maps = function(r) {
+      expect_equal(r[c("id", "source_id", "target_id", "relationship_type", "predicate", "confidence", "created")],
+                   list(id = REL, source_id = ENT1, target_id = ENT2, relationship_type = "VISITED",
+                        predicate = "visited", confidence = 0.8, created = TRUE))
+    },
+    sent = function(body) expect_equal(body$properties, SENT_METADATA)),
 
   # Reasoning memory
   "reasoning$start_trace" = contract_case(
@@ -196,6 +204,16 @@ cases <- list(
     },
     maps = function(t) {
       expect_equal(t[c("id", "tool_name", "status")], list(id = TOOL, tool_name = "search_hotels", status = "success"))
+    }),
+  "reasoning$get_tool_stats" = contract_case(
+    function(c) c$reasoning$get_tool_stats("search_hotels"),
+    query = list(toolName = "search_hotels"),
+    maps = function(stats) {
+      expect_length(stats, 1)
+      expect_equal(stats[[1]], list(
+        name = "search_hotels", total_calls = 3L, successful_calls = 2L, failed_calls = 1L,
+        success_rate = 0.6667, avg_duration_ms = 120.5, last_used_at = T1
+      ))
     }),
   "reasoning$list_steps" = contract_case(
     function(c) c$reasoning$list_steps(CONV),

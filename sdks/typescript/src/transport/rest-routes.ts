@@ -206,6 +206,8 @@ const RELATIONSHIP: FieldMap = {
   target_id: "targetId",
   relationship_type: "relationshipType",
   predicate: "predicate",
+  confidence: "confidence",
+  created: "created",
 };
 
 const MENTION: FieldMap = {
@@ -246,6 +248,16 @@ const TOOL_CALL: FieldMap = {
   status: "status",
   duration_ms: "durationMs",
   error: "error",
+};
+
+const TOOL_STATS: FieldMap = {
+  name: "name",
+  total_calls: "totalCalls",
+  successful_calls: "successfulCalls",
+  failed_calls: "failedCalls",
+  success_rate: "successRate",
+  avg_duration_ms: "avgDurationMs",
+  last_used_at: "lastUsedAt",
 };
 
 /** A trace as the bridge names its fields: NAMS's conversation is the bridge's session. */
@@ -432,7 +444,12 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   complete_trace: "unsupported",
   get_trace_with_steps: "unsupported",
   list_traces: "unsupported",
-  get_tool_stats: "unsupported",
+  get_tool_stats: {
+    method: "GET",
+    path: "/reasoning/tools/stats",
+    query: { tool_name: "toolName" },
+    result: listOf("tools", TOOL_STATS),
+  },
   get_similar_traces: "unsupported",
 
   // ---- Hosted-native methods ----------------------------------------------

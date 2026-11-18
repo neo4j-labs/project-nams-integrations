@@ -260,6 +260,15 @@ public class ContractTests
                 Assert.Equal((Ent1, "Alice"), (g.Nodes[0].Id, g.Nodes[0].Name));
                 Assert.Equal((Rel, Ent1, Ent2, "VISITED"), (g.Edges[0].Id, g.Edges[0].Source, g.Edges[0].Target, g.Edges[0].Type));
             }),
+        ["LongTerm.AddRelationshipAsync"] = new(
+            async c => await c.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", new() { ["trip_id"] = "t-1" }),
+            r =>
+            {
+                var rel = (Relationship)r!;
+                Assert.Equal((Rel, Ent1, Ent2, "VISITED"), (rel.Id, rel.SourceId, rel.TargetId, rel.RelationshipType));
+                Assert.Equal(("visited", 0.8, true), (rel.Predicate, rel.Confidence, rel.Created));
+            },
+            body => Assert.Equal(SentStrings, Strings(body!["properties"]))),
 
         // Reasoning memory
         ["Reasoning.StartTraceAsync"] = new(
@@ -290,6 +299,16 @@ public class ContractTests
             },
             Sent: body => Assert.Equal(("{\"city\":\"Zermatt\"}", "{\"count\":3}"),
                 (body!["input"]!.GetValue<string>(), body["output"]!.GetValue<string>()))),
+        ["Reasoning.GetToolStatsAsync"] = new(
+            async c => await c.Reasoning.GetToolStatsAsync("search_hotels"),
+            r =>
+            {
+                var s = Assert.Single((List<ToolStats>)r!);
+                Assert.Equal(("search_hotels", 3, 2, 1), (s.Name, s.TotalCalls, s.SuccessfulCalls, s.FailedCalls));
+                Assert.Equal((0.6667, (double?)120.5), (s.SuccessRate, s.AvgDurationMs));
+                Assert.Equal(T1, Property(s, "LastUsedAt"));
+            },
+            Query: new() { ["toolName"] = "search_hotels" }),
         ["Reasoning.ListStepsAsync"] = new(
             async c => await c.Reasoning.ListStepsAsync(Conv),
             r =>

@@ -72,7 +72,8 @@ interface WireToolStats {
   successful_calls: number;
   failed_calls: number;
   success_rate: number;
-  avg_duration_ms?: number;
+  avg_duration_ms?: number | null;
+  last_used_at?: string;
 }
 
 interface WireAgentStep {
@@ -158,7 +159,8 @@ function toToolStats(w: WireToolStats): ToolStats {
     successfulCalls: w.successful_calls,
     failedCalls: w.failed_calls,
     successRate: w.success_rate,
-    avgDurationMs: w.avg_duration_ms,
+    avgDurationMs: w.avg_duration_ms ?? undefined,
+    lastUsedAt: w.last_used_at,
   };
 }
 

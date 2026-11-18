@@ -602,6 +602,31 @@ describe("RestTransport — merged entity creation", () => {
   });
 });
 
+describe("RestTransport — reasoning", () => {
+  it("getToolStats without a tool name sends no filter, and a tool with no durations has no average", async () => {
+    let observedQuery = "unset";
+    server.use(
+      http.get(`${ENDPOINT}/reasoning/tools/stats`, ({ request }) => {
+        observedQuery = new URL(request.url).search;
+        return HttpResponse.json({
+          tools: [
+            { name: "lookup", totalCalls: 1, successfulCalls: 1, failedCalls: 0, successRate: 1, avgDurationMs: null },
+          ],
+        });
+      }),
+    );
+
+    const client = newClient();
+    const stats = await client.reasoning.getToolStats();
+    await client.close();
+
+    expect(observedQuery).toBe("");
+    expect(stats).toEqual([
+      { name: "lookup", totalCalls: 1, successfulCalls: 1, failedCalls: 0, successRate: 1, avgDurationMs: undefined, lastUsedAt: undefined },
+    ]);
+  });
+});
+
 describe("RestTransport — error handling", () => {
   it("returns AuthenticationError on 401", async () => {
     server.use(

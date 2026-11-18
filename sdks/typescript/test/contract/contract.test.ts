@@ -205,6 +205,22 @@ const cases: Record<string, Case> = {
     sent: (body) => expect(body).toMatchObject({ input: '{"city":"Zermatt"}', output: '{"count":3}' }),
     maps: (t) => expect(t).toMatchObject({ id: TOOL, toolName: "search_hotels", status: "success" }),
   },
+  "reasoning.getToolStats": {
+    call: (c) => c.reasoning.getToolStats("search_hotels"),
+    query: (q) => expect(q).toEqual({ toolName: "search_hotels" }),
+    maps: (list) =>
+      expect(list).toEqual([
+        {
+          name: "search_hotels",
+          totalCalls: 3,
+          successfulCalls: 2,
+          failedCalls: 1,
+          successRate: 0.6667,
+          avgDurationMs: 120.5,
+          lastUsedAt: T1,
+        },
+      ]),
+  },
   "reasoning.listSteps": {
     call: (c) => c.reasoning.listSteps(CONV),
     maps: (list) => expect(list[0]).toMatchObject({ id: STEP, reasoning: "Look up hotels", actionTaken: "search_hotels" }),

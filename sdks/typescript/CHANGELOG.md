@@ -132,6 +132,13 @@ appear in minor versions with a callout in this file.
   per call, and none past row 10,000.
 - **`ConversationPage`, `EntityList` and `GetEntityGraphOptions`** are
   exported.
+- **REST: `reasoning.getToolStats(toolName?)`** reads each tool's counters
+  from `GET /v1/reasoning/tools/stats`, most-called first, with the tool name
+  sent as `toolName`. It threw `NotSupportedError` on REST. The bridge still
+  sends `get_tool_stats`.
+- **`ToolStats.lastUsedAt`** is when the tool was last called. NAMS sends it;
+  the bridge does not. A null `avgDurationMs` reads as absent. _Code:_ `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
 
 ### Changed
 

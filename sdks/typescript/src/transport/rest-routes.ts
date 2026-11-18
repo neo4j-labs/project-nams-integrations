@@ -223,6 +223,16 @@ const TOOL_CALL: FieldMap = {
   error: "error",
 };
 
+const TOOL_STATS: FieldMap = {
+  name: "name",
+  total_calls: "totalCalls",
+  successful_calls: "successfulCalls",
+  failed_calls: "failedCalls",
+  success_rate: "successRate",
+  avg_duration_ms: "avgDurationMs",
+  last_used_at: "lastUsedAt",
+};
+
 const API_KEY: FieldMap = {
   id: "id",
   label: "label",
@@ -372,7 +382,12 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   complete_trace: "unsupported",
   get_trace_with_steps: "unsupported",
   list_traces: "unsupported",
-  get_tool_stats: "unsupported",
+  get_tool_stats: {
+    method: "GET",
+    path: "/reasoning/tools/stats",
+    query: { tool_name: "toolName" },
+    result: listOf("tools", TOOL_STATS),
+  },
   get_similar_traces: "unsupported",
 
   // ---- Hosted-native methods ----------------------------------------------

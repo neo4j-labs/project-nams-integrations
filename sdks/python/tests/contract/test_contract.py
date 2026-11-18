@@ -292,6 +292,22 @@ CASES: dict[str, Case] = {
         query=lambda q: _equals(q, {"limit": "2"}),
         maps=_maps_graph,
     ),
+    "long_term.add_relationship": Case(
+        call=lambda c: c.long_term.add_relationship(
+            ENT1, ENT2, "VISITED", properties=SENT_METADATA
+        ),
+        sent=lambda body: _has_key(body, "properties", SENT_METADATA),
+        maps=lambda r: _has(
+            r,
+            id=REL,
+            source_id=ENT1,
+            target_id=ENT2,
+            relationship_type="VISITED",
+            predicate="visited",
+            confidence=0.8,
+            created=True,
+        ),
+    ),
     # Reasoning memory
     "reasoning.start_trace": Case(
         call=lambda c: c.reasoning.start_trace(CONV, "Find a hotel in Zermatt"),

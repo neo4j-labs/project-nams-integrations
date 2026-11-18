@@ -590,7 +590,10 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     {
         var alice = await NewEntityAsync(name: $"TCK Alice {RandomHex(6)}", entityType: "person");
         var acme = await NewEntityAsync(name: $"TCK Acme {RandomHex(6)}", entityType: "organization");
-        await _fx.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT");
+        var added = await Client.LongTerm.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT",
+            new() { ["since_year"] = 2024 });
+        Assert.Equal((alice.Id, acme.Id), (added.SourceId, added.TargetId));
+        Assert.Equal((true, 1.0), (added.Created, added.Confidence));
 
         var full = await Client.LongTerm.GetEntityAsync(alice.Id);
         var graph = await Client.LongTerm.GetEntityGraphAsync();
@@ -897,7 +900,6 @@ public class HostedServiceFixture : IAsyncLifetime
 {
     private static readonly object _envLock = new();
     public string Endpoint { get; private set; } = "";
-    private string _apiKey = "";
     public MemoryClient? Client { get; private set; }
     public string SkipReason { get; private set; } = "";
 
@@ -914,7 +916,6 @@ public class HostedServiceFixture : IAsyncLifetime
             return Task.CompletedTask;
         }
         Endpoint = settings.Endpoint;
-        _apiKey = settings.ApiKey;
 
         Client = new MemoryClient(new MemoryClientOptions
         {
@@ -927,27 +928,6 @@ public class HostedServiceFixture : IAsyncLifetime
     public async Task DisposeAsync()
     {
         if (Client != null) await Client.DisposeAsync();
-    }
-
-    /// <summary>
-    /// Links two entities over HTTP, because the C# SDK does not map
-    /// <c>POST /v1/relationships</c>.
-    /// </summary>
-    public async Task AddRelationshipAsync(string sourceId, string targetId, string relationshipType)
-    {
-        using var http = new HttpClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint.TrimEnd('/') + "/relationships")
-        {
-            Content = System.Net.Http.Json.JsonContent.Create(new Dictionary<string, string>
-            {
-                ["sourceId"] = sourceId,
-                ["targetId"] = targetId,
-                ["relationshipType"] = relationshipType,
-            }),
-        };
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _apiKey);
-        using var response = await http.SendAsync(request);
-        Assert.True(response.IsSuccessStatusCode, $"POST /relationships answered {(int)response.StatusCode}");
     }
 
     public string UserId(string suffix = "")

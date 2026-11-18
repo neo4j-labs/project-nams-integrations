@@ -60,6 +60,13 @@ follows [Semantic Versioning](https://semver.org).
   and reads the trace the service returns; it failed with
   `NotSupportedException` before. The bridge still posts `start_trace`.
   ADR 0037 records this.
+- **`Relationship` reports `predicate`, `confidence` and `created`**, as NAMS
+  returns them from `longTerm().addRelationship` on REST: `predicate` is the
+  type as written when NAMS stored the relationship under its fallback type,
+  and `created` is false when NAMS re-asserted one that already existed. Each
+  has an `Optional` view (`getPredicate()`, `getConfidence()`,
+  `getCreated()`). The bridge transport leaves the three null. The canonical
+  constructor takes seven arguments; the four-argument constructor remains.
 - **REST: reads that NAMS cuts off say so.** `ConversationHistory.truncated()`,
   `EntityList.truncated()` and `EntityGraph.truncated()` are true when NAMS
   returned as many items as the limit, or its default when none is sent (50

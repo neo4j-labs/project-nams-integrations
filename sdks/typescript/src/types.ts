@@ -256,7 +256,11 @@ export interface Relationship {
   targetId: string;
   relationshipType: string;
   properties: Record<string, unknown>;
+  /** The type as the caller wrote it, when NAMS stored the relationship under its fallback type. */
   predicate?: string;
+  confidence?: number;
+  /** False when NAMS re-asserted a relationship that already existed. */
+  created?: boolean;
 }
 
 // ---------------------------------------------------------------------------

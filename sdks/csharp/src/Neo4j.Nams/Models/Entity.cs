@@ -159,6 +159,32 @@ public class Relationship
 
     [JsonPropertyName("properties")]
     public Dictionary<string, object?>? Properties { get; set; }
+
+    private string? _predicate;
+
+    /// <summary>
+    /// The type as the caller wrote it, when NAMS stored the relationship under
+    /// its fallback type; otherwise null.
+    /// </summary>
+    [JsonPropertyName("predicate")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Predicate
+    {
+        get => _predicate;
+        set => _predicate = string.IsNullOrEmpty(value) ? null : value;
+    }
+
+    [JsonPropertyName("confidence")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Confidence { get; set; }
+
+    /// <summary>
+    /// False when NAMS re-asserted a relationship that already existed; null on
+    /// the bridge transport.
+    /// </summary>
+    [JsonPropertyName("created")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Created { get; set; }
 }
 
 /// <summary>Cross-conversation mention list for an entity.</summary>

@@ -13,9 +13,7 @@
 package nams_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -152,26 +150,6 @@ func e2eNewEntity(t *testing.T, c *nams.Client, name, entityType, description st
 
 // e2eWaitUntil asks predicate once a second until it holds, it fails, or
 // timeout passes.
-// e2eAddRelationship links two entities over HTTP, because the Go SDK does
-// not map POST /v1/relationships.
-func e2eAddRelationship(t *testing.T, sourceID, targetID, relationshipType string) {
-	t.Helper()
-	settings := e2eSettingsOrSkip(t)
-	body, err := json.Marshal(map[string]string{
-		"sourceId": sourceID, "targetId": targetID, "relationshipType": relationshipType,
-	})
-	require.NoError(t, err)
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
-		strings.TrimRight(settings.Endpoint, "/")+"/relationships", bytes.NewReader(body))
-	require.NoError(t, err)
-	req.Header.Set("Authorization", "Bearer "+settings.APIKey)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	defer func() { assert.NoError(t, resp.Body.Close()) }()
-	require.Less(t, resp.StatusCode, 300, "POST /relationships answered %s", resp.Status)
-}
-
 func e2eWaitUntil(timeout time.Duration, predicate func() (bool, error)) error {
 	deadline := time.After(timeout)
 	tick := time.NewTicker(time.Second)
@@ -756,7 +734,14 @@ func TestE2EARelationshipReadsBackWithItsDirectionAndEndpoints(t *testing.T) {
 	c := e2eClient(t)
 	alice := e2eNewEntity(t, c, "TCK Alice "+e2eRandomHex(6), "person", "")
 	acme := e2eNewEntity(t, c, "TCK Acme "+e2eRandomHex(6), "organization", "")
-	e2eAddRelationship(t, alice.ID, acme.ID, "WORKS_AT")
+	added, err := c.LongTerm.AddRelationship(context.Background(), alice.ID, acme.ID, "WORKS_AT",
+		nams.WithProperties(map[string]any{"since_year": 2024}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{alice.ID, acme.ID}, []string{added.SourceID, added.TargetID})
+	require.NotNil(t, added.Created)
+	assert.True(t, *added.Created)
+	require.NotNil(t, added.Confidence)
+	assert.InDelta(t, 1.0, *added.Confidence, 1e-9)
 
 	full, err := c.LongTerm.GetEntity(context.Background(), alice.ID)
 	require.NoError(t, err)

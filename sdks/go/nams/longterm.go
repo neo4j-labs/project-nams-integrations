@@ -20,7 +20,7 @@ type LongTermMemory struct {
 func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string, opts ...AddEntityOption) (*BaseEntity, error) {
 	p := addEntityParams{}
 	for _, o := range opts {
-		o(&p)
+		o.applyAddEntity(&p)
 	}
 	params := map[string]any{
 		"name":        name,
@@ -29,6 +29,9 @@ func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string,
 	}
 	if p.description != "" {
 		params["description"] = p.description
+	}
+	if err := p.user.addTo("add_entity", params); err != nil {
+		return nil, err
 	}
 	var result struct {
 		BaseEntity
@@ -46,11 +49,15 @@ func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string,
 	if resolution.MergedInto == "" {
 		resolution.MergedInto = result.ID
 	}
-	entity, err := l.GetEntity(ctx, resolution.MergedInto)
+	var read []GetEntityOption
+	if p.user.set {
+		read = append(read, WithUserID(p.user.id))
+	}
+	entity, err := l.GetEntity(ctx, resolution.MergedInto, read...)
 	var te *TransportError
 	switch {
 	case errors.As(err, &te) && te.StatusCode == http.StatusNotFound:
-		entity = &BaseEntity{ID: resolution.MergedInto, Name: name, Type: entityType}
+		entity = &BaseEntity{ID: resolution.MergedInto, Name: name, Type: entityType, UserID: p.user.id}
 	case err != nil:
 		return nil, err
 	}
@@ -58,14 +65,24 @@ func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string,
 	return entity, nil
 }
 
-// AddEntityOption sets an optional field of AddEntity.
-type AddEntityOption func(*addEntityParams)
+// AddEntityOption sets an optional field of AddEntity: WithDescription, or
+// WithUserID for the user whose memory the entity belongs to. With a user,
+// the name resolves only against that user's entities; without one, the
+// entity is shared and resolves only against shared ones.
+type AddEntityOption interface{ applyAddEntity(*addEntityParams) }
 
-type addEntityParams struct{ description string }
+type addEntityParams struct {
+	description string
+	user        userScope
+}
+
+type addEntityFunc func(*addEntityParams)
+
+func (f addEntityFunc) applyAddEntity(p *addEntityParams) { f(p) }
 
 // WithDescription sets the entity description.
 func WithDescription(d string) AddEntityOption {
-	return func(p *addEntityParams) { p.description = d }
+	return addEntityFunc(func(p *addEntityParams) { p.description = d })
 }
 
 // AddPreference stores a user preference.
@@ -112,12 +129,20 @@ func (l *LongTermMemory) AddFact(ctx context.Context, subject, predicate, obj st
 }
 
 // SearchEntities searches entities by semantic similarity.
-func (l *LongTermMemory) SearchEntities(ctx context.Context, query string, limit int) ([]BaseEntity, error) {
-	var result []BaseEntity
-	if err := l.transport.Call(ctx, "search_entities", map[string]any{
+func (l *LongTermMemory) SearchEntities(ctx context.Context, query string, limit int, opts ...SearchEntitiesOption) ([]BaseEntity, error) {
+	p := searchEntitiesParams{}
+	for _, o := range opts {
+		o.applySearchEntities(&p)
+	}
+	params := map[string]any{
 		"query": query,
 		"limit": limit,
-	}, &result); err != nil {
+	}
+	if err := p.user.addTo("search_entities", params); err != nil {
+		return nil, err
+	}
+	var result []BaseEntity
+	if err := l.transport.Call(ctx, "search_entities", params, &result); err != nil {
 		return nil, err
 	}
 	if result == nil {
@@ -125,6 +150,11 @@ func (l *LongTermMemory) SearchEntities(ctx context.Context, query string, limit
 	}
 	return result, nil
 }
+
+// SearchEntitiesOption sets an optional field of SearchEntities: WithUserID.
+type SearchEntitiesOption interface{ applySearchEntities(*searchEntitiesParams) }
+
+type searchEntitiesParams struct{ user userScope }
 
 // SearchPreferences searches preferences by semantic similarity.
 func (l *LongTermMemory) SearchPreferences(ctx context.Context, query string, opts ...SearchPreferencesOption) ([]Preference, error) {
@@ -171,14 +201,41 @@ func WithPrefsLimit(n int) SearchPreferencesOption {
 // none does. On REST the match follows NAMS's resolver: case, punctuation and
 // corporate suffixes are ignored, aliases count, and one name can match
 // entities of several types.
-func (l *LongTermMemory) GetEntityByName(ctx context.Context, name string) (*BaseEntity, error) {
+func (l *LongTermMemory) GetEntityByName(ctx context.Context, name string, opts ...GetEntityByNameOption) (*BaseEntity, error) {
+	p := getEntityByNameParams{}
+	for _, o := range opts {
+		o.applyGetEntityByName(&p)
+	}
+	params := map[string]any{"name": name}
+	if p.entityType != "" {
+		params["type"] = p.entityType
+	}
+	if err := p.user.addTo("get_entity_by_name", params); err != nil {
+		return nil, err
+	}
 	var result *BaseEntity
-	if err := l.transport.Call(ctx, "get_entity_by_name", map[string]any{
-		"name": name,
-	}, &result); err != nil {
+	if err := l.transport.Call(ctx, "get_entity_by_name", params, &result); err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// GetEntityByNameOption sets an optional field of GetEntityByName:
+// WithEntityType or WithUserID.
+type GetEntityByNameOption interface{ applyGetEntityByName(*getEntityByNameParams) }
+
+type getEntityByNameParams struct {
+	entityType string
+	user       userScope
+}
+
+type getEntityByNameFunc func(*getEntityByNameParams)
+
+func (f getEntityByNameFunc) applyGetEntityByName(p *getEntityByNameParams) { f(p) }
+
+// WithEntityType keeps the matches of GetEntityByName that have this type.
+func WithEntityType(t string) GetEntityByNameOption {
+	return getEntityByNameFunc(func(p *getEntityByNameParams) { p.entityType = t })
 }
 
 // GetRelatedEntities retrieves entities related to the given entity.
@@ -226,7 +283,7 @@ func WithDepth(d int) GetRelatedEntitiesOption {
 func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID, relType string, opts ...AddRelationshipOption) (*Relationship, error) {
 	p := addRelationshipParams{}
 	for _, o := range opts {
-		o(&p)
+		o.applyAddRelationship(&p)
 	}
 	params := map[string]any{
 		"source_id":         sourceID,
@@ -236,6 +293,9 @@ func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID
 	if len(p.properties) > 0 {
 		params["properties"] = p.properties
 	}
+	if err := p.user.addTo("add_relationship", params); err != nil {
+		return nil, err
+	}
 	var result Relationship
 	if err := l.transport.Call(ctx, "add_relationship", params, &result); err != nil {
 		return nil, err
@@ -243,14 +303,24 @@ func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID
 	return &result, nil
 }
 
-// AddRelationshipOption sets an optional field of AddRelationship.
-type AddRelationshipOption func(*addRelationshipParams)
+// AddRelationshipOption sets an optional field of AddRelationship:
+// WithProperties, or WithUserID for the user whose memory both entities must
+// belong to. Without a user, both must still belong to one user, or both be
+// shared.
+type AddRelationshipOption interface{ applyAddRelationship(*addRelationshipParams) }
 
-type addRelationshipParams struct{ properties map[string]any }
+type addRelationshipParams struct {
+	properties map[string]any
+	user       userScope
+}
+
+type addRelationshipFunc func(*addRelationshipParams)
+
+func (f addRelationshipFunc) applyAddRelationship(p *addRelationshipParams) { f(p) }
 
 // WithProperties sets the relationship's properties, sent as they are.
 func WithProperties(props map[string]any) AddRelationshipOption {
-	return func(p *addRelationshipParams) { p.properties = props }
+	return addRelationshipFunc(func(p *addRelationshipParams) { p.properties = props })
 }
 
 // MergeDuplicateEntitiesOption sets an optional field of MergeDuplicateEntities.
@@ -298,13 +368,20 @@ func (l *LongTermMemory) MergeDuplicateEntities(ctx context.Context, sourceID, t
 // filtered by type. NAMS returns at most limit of them (0 leaves its default
 // of 50; it takes at most 200) and has no cursor; Truncated reports that there
 // may be more.
-func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, limit int) (*EntityList, error) {
+func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, limit int, opts ...ListEntitiesOption) (*EntityList, error) {
+	p := listEntitiesParams{}
+	for _, o := range opts {
+		o.applyListEntities(&p)
+	}
 	params := map[string]any{}
 	if entityType != "" {
 		params["type"] = entityType
 	}
 	if limit > 0 {
 		params["limit"] = limit
+	}
+	if err := p.user.addTo("list_entities", params); err != nil {
+		return nil, err
 	}
 	var raw json.RawMessage
 	if err := l.transport.Call(ctx, "list_entities", params, &raw); err != nil {
@@ -317,16 +394,33 @@ func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, li
 	return &list, nil
 }
 
-// GetEntity fetches one entity (with relationships) by id.
-func (l *LongTermMemory) GetEntity(ctx context.Context, entityID string) (*BaseEntity, error) {
+// ListEntitiesOption sets an optional field of ListEntities: WithUserID.
+type ListEntitiesOption interface{ applyListEntities(*listEntitiesParams) }
+
+type listEntitiesParams struct{ user userScope }
+
+// GetEntity fetches one entity (with relationships) by id. With WithUserID,
+// an entity outside that user's memory is not found.
+func (l *LongTermMemory) GetEntity(ctx context.Context, entityID string, opts ...GetEntityOption) (*BaseEntity, error) {
+	p := getEntityParams{}
+	for _, o := range opts {
+		o.applyGetEntity(&p)
+	}
+	params := map[string]any{"entity_id": entityID}
+	if err := p.user.addTo("get_entity", params); err != nil {
+		return nil, err
+	}
 	var result BaseEntity
-	if err := l.transport.Call(ctx, "get_entity", map[string]any{
-		"entity_id": entityID,
-	}, &result); err != nil {
+	if err := l.transport.Call(ctx, "get_entity", params, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
 }
+
+// GetEntityOption sets an optional field of GetEntity: WithUserID.
+type GetEntityOption interface{ applyGetEntity(*getEntityParams) }
+
+type getEntityParams struct{ user userScope }
 
 // UpdateEntityParams configures UpdateEntity.
 type UpdateEntityParams struct {
@@ -374,15 +468,29 @@ func (l *LongTermMemory) SetEntityFeedback(ctx context.Context, entityID string,
 }
 
 // GetEntityHistory returns all cross-conversation mentions of this entity.
-func (l *LongTermMemory) GetEntityHistory(ctx context.Context, entityID string) (*EntityHistory, error) {
+// With WithUserID, an entity outside that user's memory has none, and only
+// that user's conversations are read.
+func (l *LongTermMemory) GetEntityHistory(ctx context.Context, entityID string, opts ...GetEntityHistoryOption) (*EntityHistory, error) {
+	p := getEntityHistoryParams{}
+	for _, o := range opts {
+		o.applyGetEntityHistory(&p)
+	}
+	params := map[string]any{"entity_id": entityID}
+	if err := p.user.addTo("get_entity_history", params); err != nil {
+		return nil, err
+	}
 	var result EntityHistory
-	if err := l.transport.Call(ctx, "get_entity_history", map[string]any{
-		"entity_id": entityID,
-	}, &result); err != nil {
+	if err := l.transport.Call(ctx, "get_entity_history", params, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
 }
+
+// GetEntityHistoryOption sets an optional field of GetEntityHistory:
+// WithUserID.
+type GetEntityHistoryOption interface{ applyGetEntityHistory(*getEntityHistoryParams) }
+
+type getEntityHistoryParams struct{ user userScope }
 
 // MergeEntities merges sourceID into targetID via the hosted REST endpoint.
 func (l *LongTermMemory) MergeEntities(ctx context.Context, sourceID, targetID string) (*EntityMergeResult, error) {
@@ -402,11 +510,14 @@ func (l *LongTermMemory) MergeEntities(ctx context.Context, sourceID, targetID s
 func (l *LongTermMemory) GetEntityGraph(ctx context.Context, opts ...GetEntityGraphOption) (*EntityGraph, error) {
 	p := getEntityGraphParams{}
 	for _, o := range opts {
-		o(&p)
+		o.applyGetEntityGraph(&p)
 	}
-	var params map[string]any
+	params := map[string]any{}
 	if p.limit > 0 {
-		params = map[string]any{"limit": p.limit}
+		params["limit"] = p.limit
+	}
+	if err := p.user.addTo("get_entity_graph", params); err != nil {
+		return nil, err
 	}
 	var result EntityGraph
 	if err := l.transport.Call(ctx, "get_entity_graph", params, &result); err != nil {
@@ -415,14 +526,21 @@ func (l *LongTermMemory) GetEntityGraph(ctx context.Context, opts ...GetEntityGr
 	return &result, nil
 }
 
-// GetEntityGraphOption sets an optional field of GetEntityGraph.
-type GetEntityGraphOption func(*getEntityGraphParams)
+// GetEntityGraphOption sets an optional field of GetEntityGraph:
+// WithGraphLimit, or WithUserID for only that user's entities and the
+// relationships among them.
+type GetEntityGraphOption interface{ applyGetEntityGraph(*getEntityGraphParams) }
 
 type getEntityGraphParams struct {
 	limit int
+	user  userScope
 }
+
+type getEntityGraphFunc func(*getEntityGraphParams)
+
+func (f getEntityGraphFunc) applyGetEntityGraph(p *getEntityGraphParams) { f(p) }
 
 // WithGraphLimit sets the maximum number of nodes, 1 to 1000.
 func WithGraphLimit(n int) GetEntityGraphOption {
-	return func(p *getEntityGraphParams) { p.limit = n }
+	return getEntityGraphFunc(func(p *getEntityGraphParams) { p.limit = n })
 }

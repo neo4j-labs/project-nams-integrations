@@ -181,6 +181,9 @@ type restRoute struct {
 	accountLevel bool
 	// unscoped is the route of a call that sends none of the path params.
 	unscoped *restRoute
+	// unscopedParams are the params that only the unscoped route takes: a
+	// call that sends one takes that route.
+	unscopedParams []string
 	// followedBy names the method and params of the request that follows
 	// this one, from the call's params and this request's result; ok is
 	// false for none. The call returns the result of the last request, and
@@ -211,6 +214,11 @@ func (r *restRoute) missingParam(params map[string]any) (string, bool) {
 func (r *restRoute) scoped(params map[string]any) *restRoute {
 	if r.unscoped == nil {
 		return r
+	}
+	for _, param := range r.unscopedParams {
+		if v, ok := params[param]; ok && v != nil && v != "" {
+			return r.unscoped
+		}
 	}
 	for param := range r.pathParams {
 		if v, ok := params[param]; ok && v != nil && v != "" {
@@ -280,9 +288,22 @@ var (
 		"description":   "description",
 		"confidence":    "confidence",
 		"source_stage":  "sourceStage",
+		"user_id":       "userId",
 		"created_at":    "createdAt",
 		"updated_at":    "updatedAt",
 		"relationships": nest{"relationships", relationshipRefFields},
+	}
+	userMemoryCountsFields = fieldMap{
+		"conversations":    "conversations",
+		"messages":         "messages",
+		"entities":         "entities",
+		"relationships":    "relationships",
+		"aliases":          "aliases",
+		"observations":     "observations",
+		"reflections":      "reflections",
+		"reasoning_traces": "reasoningTraces",
+		"agent_steps":      "agentSteps",
+		"tool_calls":       "toolCalls",
 	}
 	mentionFields = fieldMap{
 		"conversation_id": "conversationId",
@@ -488,6 +509,14 @@ var restRoutes = map[string]*restRoute{
 	// NAMS starts delete batches for 30 s and answers within its 55 s deadline.
 	"clear_all_data": {method: http.MethodDelete, path: "/memory/all",
 		result: object(fieldMap{"status": "status"}), minTimeout: time.Minute},
+	"delete_user_memory": {method: http.MethodDelete, path: "/memory",
+		query: fieldMap{"user_id": "userId"},
+		result: object(fieldMap{
+			"user_id": "userId",
+			"status":  "status",
+			"deleted": nest{"deleted", userMemoryCountsFields},
+		}),
+		minTimeout: time.Minute},
 
 	// Short-term: the bridge's session id is the conversation id.
 	"add_message": {method: http.MethodPost, path: "/conversations/{id}/messages",
@@ -502,11 +531,15 @@ var restRoutes = map[string]*restRoute{
 		query:  fieldMap{"limit": "limit"},
 		result: listOf("conversations", sessionFields)},
 	"search_messages": {method: http.MethodPost, path: "/conversations/{id}/search",
-		pathParams: fieldMap{"session_id": "id"},
-		body:       fieldMap{"query": "query", "limit": "limit"},
-		result:     messagesAtOrAboveThreshold,
+		pathParams:     fieldMap{"session_id": "id"},
+		body:           fieldMap{"query": "query", "limit": "limit"},
+		result:         messagesAtOrAboveThreshold,
+		unscopedParams: []string{"user_id"},
 		unscoped: &restRoute{method: http.MethodPost, path: "/messages/search",
-			body:   fieldMap{"query": "query", "limit": "limit"},
+			body: fieldMap{
+				"query": "query", "limit": "limit",
+				"session_id": "conversationId", "user_id": "userId",
+			},
 			result: messagesAtOrAboveThreshold}},
 	"clear_session": {method: http.MethodDelete, path: "/conversations/{id}",
 		pathParams: fieldMap{"session_id": "id"}},
@@ -514,14 +547,14 @@ var restRoutes = map[string]*restRoute{
 
 	// Long-term
 	"add_entity": {method: http.MethodPost, path: "/entities",
-		body: fieldMap{"name": "name", "type": "type", "description": "description"},
+		body: fieldMap{"name": "name", "type": "type", "description": "description", "user_id": "userId"},
 		// A merged answer is id, resolution, merged_into and confidence.
 		result: object(merge(entityFields, fieldMap{"resolution": "resolution", "merged_into": "merged_into"}))},
 	"search_entities": {method: http.MethodPost, path: "/entities/search",
-		body:   fieldMap{"query": "query", "limit": "limit"},
+		body:   fieldMap{"query": "query", "limit": "limit", "user_id": "userId"},
 		result: listOf("entities", entityFields)},
 	"get_entity_by_name": {method: http.MethodGet, path: "/entities/by-name",
-		query:  fieldMap{"name": "name"},
+		query:  fieldMap{"name": "name", "type": "type", "user_id": "userId"},
 		result: bestMatch},
 	"add_relationship": {method: http.MethodPost, path: "/relationships",
 		body: fieldMap{
@@ -529,6 +562,7 @@ var restRoutes = map[string]*restRoute{
 			"target_id":         "targetId",
 			"relationship_type": "relationshipType",
 			"properties":        "properties",
+			"user_id":           "userId",
 		},
 		result: object(relationshipFields)},
 	"add_preference":       unsupportedRoute,
@@ -569,13 +603,13 @@ var restRoutes = map[string]*restRoute{
 		result:        object(traceWithStepsFields),
 		notFoundIsNil: true},
 	"list_traces": {method: http.MethodGet, path: "/reasoning/traces",
-		query:  fieldMap{"session_id": "conversationId", "limit": "limit", "offset": "offset"},
+		query:  fieldMap{"session_id": "conversationId", "limit": "limit", "offset": "offset", "user_id": "userId"},
 		result: object(fieldMap{"traces": nest{"traces", traceWithStepsFields}, "has_more": "hasMore"})},
 	"get_tool_stats": {method: http.MethodGet, path: "/reasoning/tools/stats",
 		query:  fieldMap{"tool_name": "toolName"},
 		result: listOf("tools", toolStatsFields)},
 	"get_similar_traces": {method: http.MethodPost, path: "/reasoning/traces/similar",
-		body:   fieldMap{"task": "query", "limit": "limit", "success_only": "successOnly"},
+		body:   fieldMap{"task": "query", "limit": "limit", "success_only": "successOnly", "user_id": "userId"},
 		result: listOf("traces", traceWithStepsFields)},
 
 	// ---- Hosted-native routes -------------------------------------------
@@ -583,7 +617,7 @@ var restRoutes = map[string]*restRoute{
 		body:   fieldMap{"user_id": "userId", "metadata": "metadata"},
 		result: object(conversationFields)},
 	"list_conversations": {method: http.MethodGet, path: "/conversations",
-		query:  fieldMap{"limit": "limit", "cursor": "cursor"},
+		query:  fieldMap{"limit": "limit", "cursor": "cursor", "user_id": "userId"},
 		result: conversationPage},
 	"get_conversation_metadata": {method: http.MethodGet, path: "/conversations/{id}",
 		pathParams: fieldMap{"conversation_id": "id"},
@@ -610,10 +644,11 @@ var restRoutes = map[string]*restRoute{
 		pathParams: fieldMap{"conversation_id": "id"},
 		result:     listOf("reflections", reflectionFields)},
 	"list_entities": {method: http.MethodGet, path: "/entities",
-		query:  fieldMap{"type": "type", "limit": "limit"},
+		query:  fieldMap{"type": "type", "limit": "limit", "user_id": "userId"},
 		result: entityList},
 	"get_entity": {method: http.MethodGet, path: "/entities/{id}",
 		pathParams: fieldMap{"entity_id": "id"},
+		query:      fieldMap{"user_id": "userId"},
 		result:     object(entityFields)},
 	"update_entity": {method: http.MethodPut, path: "/entities/{id}",
 		pathParams: fieldMap{"entity_id": "id"},
@@ -627,6 +662,7 @@ var restRoutes = map[string]*restRoute{
 		result:     object(fieldMap{"id": "id", "updated": "updated"})},
 	"get_entity_history": {method: http.MethodGet, path: "/entities/{id}/history",
 		pathParams: fieldMap{"entity_id": "id"},
+		query:      fieldMap{"user_id": "userId"},
 		result:     object(fieldMap{"entity_id": "entityId", "mentions": nest{"mentions", mentionFields}})},
 	"merge_duplicate_entities": {method: http.MethodPost, path: "/entities/{id}/merge",
 		pathParams: fieldMap{"source_id": "id"},
@@ -638,7 +674,7 @@ var restRoutes = map[string]*restRoute{
 		body:       fieldMap{"target_id": "targetId"},
 		result:     object(fieldMap{"source_id": "sourceId", "target_id": "targetId", "status": "status"})},
 	"get_entity_graph": {method: http.MethodGet, path: "/entities/graph",
-		query:  fieldMap{"limit": "limit"},
+		query:  fieldMap{"limit": "limit", "user_id": "userId"},
 		result: entityGraph},
 	"explain_step": {method: http.MethodGet, path: "/reasoning/explain/{stepId}",
 		pathParams: fieldMap{"step_id": "stepId"},

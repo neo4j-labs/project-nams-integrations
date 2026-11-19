@@ -147,6 +147,7 @@ transport never retries.
 | `Connect(ctx)` | Validate connection |
 | `Close(ctx)` | Release resources |
 | `ClearAllData(ctx)` | Delete all memory of the whole workspace, for every user (see below) |
+| `DeleteUserMemory(ctx, userID)` | Delete one user's memory, and count what was deleted (see below) |
 
 `ClearAllData` deletes the conversations and their messages, reasoning traces,
 steps and tool calls, entities with their aliases, relationships and feedback,
@@ -156,6 +157,30 @@ settings, members and API keys stay. The key needs the `memory:write` and
 `DELETE /v1/memory/all` again until NAMS answers `deleted`. Each round can take
 up to about a minute, so its request times out after 60 seconds, or after the
 `WithTimeout` timeout when that is longer.
+
+`DeleteUserMemory` deletes everything stored for one user: the conversations
+created with that user, with everything they own, and the entities in that
+user's memory, with their aliases and relationships. Shared entities and other
+users' memory stay. NAMS deletes in batches, and the client sends
+`DELETE /v1/memory` again until NAMS answers `deleted`; the result counts what
+every call deleted.
+
+### Per-user memory
+
+On REST, every method whose NAMS operation takes a user accepts
+`WithUserID(userID)`. A read with a user returns only that user's memory, so
+shared entities are left out; a read without one returns every user's memory
+and the shared one. `Entity.UserID` is the user whose memory holds the entity,
+and empty on a shared one. A create with a user puts the entity in that user's
+memory, and without one shares it. The user scopes data for a trusted backend;
+it is not access control. A blank user fails with `*ValidationError`, and on
+the bridge transport any user but `CreateConversation`'s fails with
+`*NotSupportedError`.
+
+```go
+_, err := c.LongTerm.AddEntity(ctx, "Acme", "organization", nams.WithUserID("alice"))
+mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice"))
+```
 
 ### ShortTerm
 
@@ -175,8 +200,8 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `AddEntity(ctx, name, entityType, opts...)` | Create entity; after a merge, the existing entity with `Resolution` set |
 | `AddPreference(ctx, category, preference, opts...)` | Store preference |
 | `AddFact(ctx, subject, predicate, obj)` | Store fact |
-| `SearchEntities(ctx, query, limit)` | Search entities |
-| `GetEntityByName(ctx, name)` | Best match for a name, or nil |
+| `SearchEntities(ctx, query, limit, opts...)` | Search entities |
+| `GetEntityByName(ctx, name, opts...)` | Best match for a name, or nil; `WithEntityType` keeps the matches of one type |
 | `GetRelatedEntities(ctx, entityID, opts...)` | Traverse relationships |
 | `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities |
 | `MergeDuplicateEntities(ctx, sourceID, targetID, opts...)` | Merge a duplicate and return the entity that remains; `WithCanonicalName` names it |
@@ -190,9 +215,9 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `RecordToolCall(ctx, stepID, toolName, args, opts...)` | Record tool call |
 | `CompleteTrace(ctx, traceID, opts...)` | Complete trace |
 | `GetTraceWithSteps(ctx, traceID)` | The trace with its steps and their tool calls, or nil when there is none |
-| `ListTraces(ctx, opts...)` | One page of traces, each with its steps and their tool calls; `WithTracesOffset` reads a later page |
+| `ListTraces(ctx, opts...)` | One page of traces, each with its steps and their tool calls; `WithTracesOffset` reads a later page, and `WithUserID` keeps one user's |
 | `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
-| `GetSimilarTraces(ctx, task, limit, successOnly)` | Traces whose task is like `task`, each with its steps; a `limit` of 0 asks for 5 |
+| `GetSimilarTraces(ctx, task, limit, successOnly, opts...)` | Traces whose task is like `task`, each with its steps; a `limit` of 0 asks for 5 |
 
 ## TCK Compliance
 

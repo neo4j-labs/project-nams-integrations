@@ -214,7 +214,10 @@ type Entity[T any] struct {
 	// Resolution is set by AddEntity when NAMS merged the entity it sent onto
 	// an existing one.
 	Resolution *EntityResolution `json:"resolution,omitempty"`
-	Extra      T                 `json:"extra,omitempty"`
+	// UserID is the user whose memory holds the entity; empty for a shared
+	// entity.
+	UserID string `json:"user_id,omitempty"`
+	Extra  T      `json:"extra,omitempty"`
 }
 
 // EntityResolution is how NAMS resolved the name that AddEntity sent.
@@ -229,6 +232,29 @@ type EntityResolution struct {
 
 // BaseEntity is the common entity type without extra metadata.
 type BaseEntity = Entity[struct{}]
+
+// UserMemoryDeletion is what DeleteUserMemory deleted, over every call it
+// sent.
+type UserMemoryDeletion struct {
+	UserID  string           `json:"user_id"`
+	Deleted UserMemoryCounts `json:"deleted"`
+}
+
+// UserMemoryCounts counts the memory that DeleteUserMemory deleted, by kind.
+type UserMemoryCounts struct {
+	Conversations int `json:"conversations"`
+	Messages      int `json:"messages"`
+	Entities      int `json:"entities"`
+	// Relationships counts the relationships between entities, not the links
+	// from an entity to the messages it was extracted from.
+	Relationships   int `json:"relationships"`
+	Aliases         int `json:"aliases"`
+	Observations    int `json:"observations"`
+	Reflections     int `json:"reflections"`
+	ReasoningTraces int `json:"reasoning_traces"`
+	AgentSteps      int `json:"agent_steps"`
+	ToolCalls       int `json:"tool_calls"`
+}
 
 // EntityHistory groups all conversation mentions of one entity.
 type EntityHistory struct {

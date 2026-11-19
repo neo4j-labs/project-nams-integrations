@@ -139,6 +139,25 @@ export type {
   ReviewSkillOptions,
   SkillVersionOptions,
 } from "./skills/index.js";
+export { WorkspaceClient } from "./workspace/index.js";
+export type {
+  Workspace,
+  WorkspaceRole,
+  ProvisionOptions,
+  ProvisionResult,
+  WorkspaceArchive,
+  WorkspaceMember,
+  WorkspaceInvitation,
+  InviteMemberInput,
+  MemberInvite,
+  DatabaseConfig,
+  DatabaseConnection,
+  DatabaseConnectionInput,
+  DatabaseSwitch,
+  DatabaseConnectionTest,
+  ResolutionConfig,
+  RelationsConfig,
+} from "./workspace/index.js";
 
 // Errors
 export {

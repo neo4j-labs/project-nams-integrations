@@ -89,7 +89,8 @@ export interface RestTransportOptions {
 
   /**
    * Sent as `X-Workspace-Id` on every request but those of the account-level
-   * `/auth` routes. An `X-Workspace-Id` entry in `headers` wins.
+   * routes, which act on the caller. An `X-Workspace-Id` entry in `headers`
+   * wins.
    */
   workspaceId?: string;
 

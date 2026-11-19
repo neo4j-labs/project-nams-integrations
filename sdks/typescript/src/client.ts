@@ -25,6 +25,7 @@ import { QueryConsole } from "./query/index.js";
 import { ReasoningMemory } from "./reasoning/index.js";
 import { ShortTermMemory } from "./short-term/index.js";
 import { SkillsClient } from "./skills/index.js";
+import { WorkspaceClient } from "./workspace/index.js";
 import { BridgeTransport } from "./transport/bridge.js";
 import type { Transport } from "./transport/index.js";
 import { RestTransport } from "./transport/rest.js";
@@ -54,6 +55,9 @@ export class MemoryClient {
   /** Skills distilled from the workspace's memory (hosted service only). */
   readonly skills: SkillsClient;
 
+  /** Workspace administration: workspaces, members, database and settings (hosted service only). */
+  readonly workspace: WorkspaceClient;
+
   private readonly transport: Transport;
 
   constructor(options?: MemoryClientOptions);
@@ -72,6 +76,7 @@ export class MemoryClient {
     this.auth = new AuthClient(this.transport);
     this.ontology = new OntologyClient(this.transport);
     this.skills = new SkillsClient(this.transport);
+    this.workspace = new WorkspaceClient(this.transport);
   }
 
   async connect(): Promise<void> {

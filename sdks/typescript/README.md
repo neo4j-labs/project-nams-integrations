@@ -156,11 +156,42 @@ check. Call it explicitly if you prefer fail-fast at startup.
 A workspace API key is bound to its workspace and needs no `workspaceId`;
 NAMS refuses another one with 403. An account-wide (admin) key names the
 workspace that it acts on with `workspaceId`, which the REST transport sends
-as the `X-Workspace-Id` header on every request but those of `client.auth`,
-which act on the account. Without one, NAMS refuses an admin key's workspace
+as the `X-Workspace-Id` header on every request but those that act on the
+account: `client.auth`, and the `client.workspace` methods `create`, `list`,
+`listMyInvitations`, `acceptInvitation`, `declineInvitation` and `leave`. Without one, NAMS refuses an admin key's workspace
 calls with 400 `workspace_id required`, and `connect()` rejects with
 `BadRequestError`. One client acts on one workspace; the bridge transport
 sends none.
+
+### Workspace administration
+
+`client.workspace` creates and provisions workspaces, and manages their
+members, invitations, database and settings. Its methods are REST only: the
+bridge transport rejects them with `NotSupportedError`. NAMS decides which
+credential may call each one, and refuses another with 403
+(`ForbiddenError`):
+
+| Credential | Methods |
+|---|---|
+| Any | `list`, `listMyInvitations`, `getResolutionConfig`, `getRelationsConfig` |
+| A user token or an Admin API key | `create`, `get`, `listArchives`, `listMembers`, `getDatabase` |
+| As above, or a Workspace API key created with `allowProvision` | `provision`, `reprovision` |
+| A user token | every other method |
+
+On a workspace, the caller must also be an owner or admin, or an owner to
+`delete` it; reading the resolution and relations settings needs only
+membership.
+
+A user token is an access token of the deployment's identity provider, as the
+console sends it, or a NAMS access token that `auth.refreshAccessToken`
+returns. Pass it as `apiKey`, or return it from `tokenProvider` to replace it
+when it expires. Name the workspace of an identity-provider token with
+`workspaceId`; a NAMS access token acts on the workspace that it was issued
+for. The SDK has no sign-in flow.
+
+`revealDatabaseCredentials` returns the database password. The client logs no
+request or response body, and an error carries only NAMS's error body: keep
+the result out of your logs too.
 
 ### Errors and retries
 

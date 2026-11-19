@@ -17,7 +17,8 @@ import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harne
 const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
 const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
-const REL = id(61), WS = id(71);
+const REL = id(61), WS = id(71), WS2 = id(72), INV = id(91), INV2 = id(92);
+const ALICE = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
 const RUN = `run-${id(81)}`, SKILL = `sk-${RUN}`, SKILL_VERSION = `sv-${RUN}`;
 const T1 = "2026-08-26T09:15:30Z";
 const T2 = "2026-08-26T09:16:00Z";
@@ -27,6 +28,20 @@ const NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 /** User data that the SDK sends, and that NAMS returns, with its keys as written. */
 const SENT_METADATA = { trip_id: "t-1" };
 const RETURNED_METADATA = { sourceApp: "docs" };
+
+/** Relation types are user data: their keys go to NAMS and come back as written. */
+const RELATION_DESCRIPTIONS = { WORKS_AT: "Employment, current or past", "located-in": "Kept as written" };
+
+const RESOLUTION = {
+  enabled: true,
+  autoMergeThreshold: 0.92,
+  embeddingWeight: 0.6,
+  fuzzyWeight: 0.4,
+  fuzzyMinScore: 0.5,
+  semanticMinScore: 0.55,
+  topK: 25,
+  typeStrict: true,
+};
 
 const ONTOLOGY = {
   domain: { id: "travel", name: "Travel" },
@@ -648,6 +663,201 @@ const cases: Record<string, Case> = {
     // The fixture has no body: the zip's bytes are checked in the REST transport tests.
     maps: (bytes) => expect(bytes).toEqual(new Uint8Array()),
   },
+
+  // Workspace
+  "workspace.create": {
+    call: (c) => c.workspace.create("travel-agents"),
+    sent: (body) => expect(body).toEqual({ name: "travel-agents" }),
+    maps: (w) => expect(w).toEqual({ id: WS2, name: "travel-agents", status: "pending" }),
+  },
+  "workspace.list": {
+    call: (c) => c.workspace.list(),
+    maps: (list) =>
+      expect(list).toEqual([
+        { id: WS, name: "default", status: "active", role: "owner", dbMode: "managed" },
+        { id: WS2, name: "travel-agents", status: "pending", role: "admin", dbMode: "external" },
+      ]),
+  },
+  "workspace.get": {
+    call: (c) => c.workspace.get(),
+    maps: (w) =>
+      expect(w).toEqual({
+        id: WS,
+        name: "default",
+        status: "error",
+        statusMessage: "The database did not answer.",
+        dbMode: "managed",
+        createdAt: T1,
+        plan: "free",
+        managedDbInactivityDays: 30,
+      }),
+  },
+  "workspace.rename": {
+    call: (c) => c.workspace.rename("travel"),
+    sent: (body) => expect(body).toEqual({ name: "travel" }),
+    maps: (r) => expect(r).toBeUndefined(),
+  },
+  "workspace.delete": {
+    call: (c) => c.workspace.delete(),
+    maps: (r) => expect(r).toBeUndefined(),
+  },
+  "workspace.provision": {
+    call: (c) => c.workspace.provision({ restoreFromArchive: "Jm9xk2Lr0a8Q" }),
+    sent: (body) => expect(body).toEqual({ restoreFromArchive: "Jm9xk2Lr0a8Q" }),
+    maps: (r) => expect(r).toEqual({ status: "restoring", adopted: false }),
+  },
+  "workspace.reprovision": {
+    call: (c) => c.workspace.reprovision(),
+    sent: (body) => expect(body).toBeUndefined(),
+    maps: (r) =>
+      expect(r).toEqual({
+        status: "provisioning",
+        retry: true,
+        message: "The database is still starting. Call again to continue.",
+      }),
+  },
+  "workspace.listArchives": {
+    call: (c) => c.workspace.listArchives(),
+    maps: (list) =>
+      expect(list).toEqual([
+        { id: "Jm9xk2Lr0a8Q", createdAt: "2026-10-01T03:00:00Z", expiresAt: "2026-10-31T03:00:00Z", nodes: 1520, relationships: 3410 },
+      ]),
+  },
+  "workspace.listMembers": {
+    call: (c) => c.workspace.listMembers(),
+    maps: (list) =>
+      expect(list).toEqual([
+        { id: ALICE, email: "alice@example.com", name: "Alice", role: "owner", joinedAt: T1 },
+        { id: IVY, email: "ivy@example.com", name: "Ivy", role: "developer", joinedAt: T2 },
+      ]),
+  },
+  "workspace.inviteMember": {
+    call: (c) => c.workspace.inviteMember({ email: "ivy@example.com", role: "developer" }),
+    sent: (body) => expect(body).toEqual({ email: "ivy@example.com", role: "developer" }),
+    maps: (r) =>
+      expect(r).toEqual({
+        status: "invited",
+        invitation: {
+          id: INV,
+          workspaceId: WS,
+          workspaceName: "default",
+          email: "ivy@example.com",
+          role: "developer",
+          status: "pending",
+          invitedBy: ALICE,
+          invitedByName: "Alice",
+          createdAt: "2026-10-16T12:00:00Z",
+          expiresAt: "2026-10-23T12:00:00Z",
+        },
+        inviteToken: "inv_3f9a6c0d2b7e4f18a5c1",
+        inviteUrl: "https://memory.neo4jlabs.com/invite/inv_3f9a6c0d2b7e4f18a5c1",
+      }),
+  },
+  "workspace.removeMember": {
+    call: (c) => c.workspace.removeMember(IVY),
+    maps: (r) => expect(r).toBeUndefined(),
+  },
+  "workspace.listInvitations": {
+    call: (c) => c.workspace.listInvitations(),
+    maps: (list) => {
+      expect(list.map((i: { id: string }) => i.id)).toEqual([INV, INV2]);
+      expect(list[1]).toMatchObject({ inviteeUserId: IVY, role: "viewer", status: "expired" });
+      expect(list[1].email).toBeUndefined();
+    },
+  },
+  "workspace.revokeInvitation": {
+    call: (c) => c.workspace.revokeInvitation(INV),
+    maps: (r) => expect(r).toBeUndefined(),
+  },
+  "workspace.listMyInvitations": {
+    call: (c) => c.workspace.listMyInvitations(),
+    maps: (list) =>
+      expect(list[0]).toMatchObject({ id: INV, workspaceId: WS2, workspaceName: "travel-agents", status: "pending" }),
+  },
+  "workspace.acceptInvitation": {
+    call: (c) => c.workspace.acceptInvitation(INV),
+    maps: (i) => expect(i).toMatchObject({ id: INV, workspaceId: WS2, status: "accepted", role: "developer" }),
+  },
+  "workspace.declineInvitation": {
+    call: (c) => c.workspace.declineInvitation(INV),
+    maps: (r) => expect(r).toBeUndefined(),
+  },
+  "workspace.leave": {
+    call: (c) => c.workspace.leave(WS2),
+    maps: (r) => expect(r).toBeUndefined(),
+  },
+  "workspace.getDatabase": {
+    call: (c) => c.workspace.getDatabase(),
+    maps: (d) =>
+      expect(d).toEqual({
+        mode: "managed",
+        connections: {
+          rw: { uri: "neo4j+s://abc123.databases.neo4j.io", database: "neo4j", username: "ws_rw", expiresAt: "2026-06-10T12:00:00Z" },
+        },
+      }),
+  },
+  "workspace.switchDatabase": {
+    call: (c) =>
+      c.workspace.switchDatabase("external", {
+        uri: "neo4j+s://db.example.com",
+        username: "nams",
+        password: "external-password",
+        database: "memory",
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        mode: "external",
+        connection: { uri: "neo4j+s://db.example.com", username: "nams", password: "external-password", database: "memory" },
+      }),
+    maps: (r) => expect(r).toEqual({ mode: "managed", status: "active", reused: true }),
+  },
+  "workspace.testDatabaseConnection": {
+    call: (c) =>
+      c.workspace.testDatabaseConnection({ uri: "neo4j+s://db.example.com", username: "nams", password: "external-password" }),
+    sent: (body) => expect(body).toEqual({ uri: "neo4j+s://db.example.com", username: "nams", password: "external-password" }),
+    maps: (r) => expect(r).toEqual({ success: false, error: "connection failed" }),
+  },
+  "workspace.revealDatabaseCredentials": {
+    call: (c) => c.workspace.revealDatabaseCredentials(),
+    maps: (d) =>
+      expect(d).toEqual({
+        mode: "external",
+        connection: { uri: "neo4j+s://db.example.com", database: "memory", username: "nams", password: "fixture-password" },
+      }),
+  },
+  "workspace.getResolutionConfig": {
+    call: (c) => c.workspace.getResolutionConfig(),
+    maps: (r) => expect(r).toEqual({ ...RESOLUTION, reviewThreshold: 0.78 }),
+  },
+  "workspace.setResolutionConfig": {
+    call: (c) => c.workspace.setResolutionConfig({ reviewThreshold: 0.8, topK: 25 }),
+    sent: (body) => expect(body).toEqual({ review_threshold: 0.8, top_k: 25 }),
+    maps: (r) => expect(r).toEqual({ ...RESOLUTION, reviewThreshold: 0.8 }),
+  },
+  "workspace.getRelationsConfig": {
+    call: (c) => c.workspace.getRelationsConfig(),
+    maps: (r) =>
+      expect(r).toEqual({
+        enabled: true,
+        allowedTypes: ["WORKS_AT", "LOCATED_IN"],
+        fallbackType: "RELATED_TO",
+        minConfidence: 0.5,
+        customDescriptions: RELATION_DESCRIPTIONS,
+        ontologyTypes: ["STAYS_AT"],
+        effectiveAllowedTypes: ["WORKS_AT", "LOCATED_IN", "STAYS_AT"],
+      }),
+  },
+  "workspace.setRelationsConfig": {
+    call: (c) =>
+      c.workspace.setRelationsConfig({
+        allowedTypes: ["WORKS_AT"],
+        customDescriptions: RELATION_DESCRIPTIONS,
+        ontologyTypes: ["STAYS_AT"],
+        effectiveAllowedTypes: ["WORKS_AT", "STAYS_AT"],
+      }),
+    sent: (body) => expect(body).toEqual({ allowed_types: ["WORKS_AT"], custom_descriptions: RELATION_DESCRIPTIONS }),
+    maps: (r) => expect(r).toMatchObject({ allowedTypes: ["WORKS_AT"], effectiveAllowedTypes: ["WORKS_AT", "STAYS_AT"] }),
+  },
 };
 
 function skillsFixture(operation: string): unknown {
@@ -812,5 +1022,50 @@ describe("addStep, which sends the operation that coverage.json maps to reasonin
     await expect(call).rejects.toBeInstanceOf(ValidationError);
     await expect(call).rejects.toThrow(missing);
     expect(stub.requests).toEqual([]);
+  });
+});
+
+describe("Workspace calls that NAMS refuses without a value the SDK takes as optional", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it.each([
+    ["neither email nor userId", { role: "developer" as const }],
+    ["an empty email", { role: "developer" as const, email: "" }],
+    ["both email and userId", { role: "developer" as const, email: "ivy@example.com", userId: IVY }],
+  ])("refuses inviteMember with %s before any request", async (_, input) => {
+    stub.reset();
+    const call = client().workspace.inviteMember(input);
+    await expect(call).rejects.toBeInstanceOf(ValidationError);
+    await expect(call).rejects.toThrow("user_id");
+    expect(stub.requests).toEqual([]);
+  });
+
+  it("invites by user id", async () => {
+    stub.reset();
+    await client().workspace.inviteMember({ userId: IVY, role: "viewer" });
+    expect(stub.requests[0]!.body).toEqual({ user_id: IVY, role: "viewer" });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+  });
+
+  it("refuses a switch to an external database without its connection before any request", async () => {
+    stub.reset();
+    const call = client().workspace.switchDatabase("external");
+    await expect(call).rejects.toBeInstanceOf(ValidationError);
+    await expect(call).rejects.toThrow("connection");
+    expect(stub.requests).toEqual([]);
+  });
+
+  it("switches to a managed database with no connection", async () => {
+    stub.reset();
+    await client().workspace.switchDatabase("managed");
+    expect(stub.requests[0]!.body).toEqual({ mode: "managed" });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+  });
+
+  it("provisions without a snapshot", async () => {
+    stub.reset();
+    await client().workspace.provision();
+    expect(stub.requests[0]!.body).toEqual({});
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
   });
 });

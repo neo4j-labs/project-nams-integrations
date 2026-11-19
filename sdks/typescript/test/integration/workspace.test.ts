@@ -95,6 +95,35 @@ describe("workspace selection", () => {
     expect(seen).toEqual([null]);
   });
 
+  it.each([
+    ["workspace.create", (c: MemoryClient) => c.workspace.create("travel")],
+    ["workspace.list", (c: MemoryClient) => c.workspace.list()],
+    ["workspace.listMyInvitations", (c: MemoryClient) => c.workspace.listMyInvitations()],
+    ["workspace.acceptInvitation", (c: MemoryClient) => c.workspace.acceptInvitation("i1")],
+    ["workspace.declineInvitation", (c: MemoryClient) => c.workspace.declineInvitation("i1")],
+    ["workspace.leave", (c: MemoryClient) => c.workspace.leave("w2")],
+  ])("sends no X-Workspace-Id on the account-level route of %s", async (_name, call) => {
+    const seen = recordWorkspaceHeaders(ENDPOINT, () =>
+      HttpResponse.json({ id: "w2", name: "travel", workspaces: [], invitations: [], invitation: { id: "i1" } }),
+    );
+
+    await run({ endpoint: ENDPOINT, workspaceId: WORKSPACE }, call);
+
+    expect(seen).toEqual([null]);
+  });
+
+  it.each([
+    ["workspace.get", (c: MemoryClient) => c.workspace.get()],
+    ["workspace.provision", (c: MemoryClient) => c.workspace.provision()],
+    ["workspace.getResolutionConfig", (c: MemoryClient) => c.workspace.getResolutionConfig()],
+  ])("sends workspaceId as X-Workspace-Id on %s, which acts on the workspace", async (_name, call) => {
+    const seen = recordWorkspaceHeaders(ENDPOINT, () => HttpResponse.json({ id: WORKSPACE, name: "default", status: "active" }));
+
+    await run({ endpoint: ENDPOINT, workspaceId: WORKSPACE }, call);
+
+    expect(seen).toEqual([WORKSPACE]);
+  });
+
   it("sends no X-Workspace-Id on the bridge transport, which has no workspaces", async () => {
     const seen = recordWorkspaceHeaders("http://bridge.test", () => HttpResponse.json([]));
 

@@ -116,6 +116,8 @@ and the bridge transport otherwise. The terms are those of
   as the limit, or as NAMS's default when none is sent.
 - **An operation has one namespace and method name in every SDK**, each in
   that SDK's casing; an operation that an SDK maps already keeps its names.
+  A name is one that every SDK can spell: not a keyword in any of the six
+  languages, and not `clone`, which R6 reserves.
   A route table is keyed by the bridge method name in snake_case: the TCK
   bridge protocol's name when the protocol has one.
 - **A REST-only operation fails with the SDK's `NotSupported` error on the

@@ -27,11 +27,11 @@
     "java": "longTerm().deleteEntity"
   },
   "DELETE /v1/memory": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
+    "typescript": "deleteUserMemory",
+    "python": "delete_user_memory",
+    "go": "DeleteUserMemory",
+    "csharp": "DeleteUserMemoryAsync",
+    "r": "delete_user_memory",
     "java": "deleteUserMemory"
   },
   "DELETE /v1/memory/all": {

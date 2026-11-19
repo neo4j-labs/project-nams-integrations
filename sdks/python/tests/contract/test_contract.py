@@ -16,7 +16,14 @@ from typing import Any
 import pytest
 import respx
 
-from neo4j_nams import MemoryClient, ReasoningStep, ReasoningTrace, ToolCall
+from neo4j_nams import (
+    ExtractionStatus,
+    MemoryClient,
+    MessageExtractionStatus,
+    ReasoningStep,
+    ReasoningTrace,
+    ToolCall,
+)
 from tests.contract.harness import Contract, Stub, coverage, fixture
 
 pytestmark = pytest.mark.contract
@@ -215,7 +222,35 @@ CASES: dict[str, Case] = {
         ),
     ),
     "short_term.delete_conversation": Case(
-        call=lambda c: c.short_term.delete_conversation(CONV)
+        call=lambda c: c.short_term.delete_conversation(CONV, purge="extracted"),
+        query=lambda q: _equals(q, {"purge": "extracted"}),
+        maps=lambda result: _has(result.purged, entities=4, relationships=6, aliases=2),
+    ),
+    "short_term.get_extraction_status": Case(
+        call=lambda c: c.short_term.get_extraction_status(CONV),
+        maps=lambda status: _equals(
+            status,
+            ExtractionStatus(
+                messages=[
+                    MessageExtractionStatus(
+                        id=MSG1,
+                        role="user",
+                        status="done",
+                        last_run_at="2026-08-26T09:15:42.517Z",
+                        attempts=1,
+                    ),
+                    MessageExtractionStatus(
+                        id=MSG2,
+                        role="assistant",
+                        status="error",
+                        last_run_at="2026-08-26T09:16:05.031Z",
+                        attempts=2,
+                        error="extraction timed out",
+                    ),
+                ],
+                summary={"done": 1, "error": 1},
+            ),
+        ),
     ),
     "short_term.get_context": Case(
         call=lambda c: c.short_term.get_context(CONV), maps=_maps_context

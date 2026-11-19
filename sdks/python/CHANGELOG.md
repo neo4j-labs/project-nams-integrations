@@ -58,6 +58,25 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`short_term.get_extraction_status(conversation_id)`** reads where entity
+  extraction stands for each of the conversation's messages, oldest first:
+  an `ExtractionStatus` with `messages`, each a `MessageExtractionStatus`
+  (`id`, `role`, `status`, `last_run_at`, `attempts`, `error`), and
+  `summary`, the number of messages in each status. `status` is an
+  `ExtractionState`: `pending`, `processing`, `done`, `error` or `skipped`.
+  It sends `GET /v1/conversations/{id}/extraction-status`. The bridge
+  transport raises `NotSupportedError` before any request, since the bridge
+  protocol has no such method.
+- **`short_term.delete_conversation(conversation_id, purge="extracted")`**
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted`, and the result's `purged` holds the `PurgeCounts`
+  (`entities`, `relationships`, `aliases`) that NAMS removed. The method now
+  returns a `DeleteConversationResult`, whose `purged` is None without a
+  purge, when the entities stay. Only the delete that removes the
+  conversation can purge. On the bridge transport, whose
+  `delete_conversation` takes no purge, a purge raises `NotSupportedError`
+  before any request.
 - **`reasoning.get_trace_with_steps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it raised

@@ -9,6 +9,10 @@ MessageRole = Literal["user", "assistant", "system"]
 ToolCallStatus = Literal["pending", "success", "failure", "error", "timeout", "cancelled"]
 # A workspace key is bound to one workspace; an admin key is account-wide.
 ApiKeyCategory = Literal["workspace", "admin"]
+# What a conversation delete also removes: what was extracted only from it.
+ConversationPurge = Literal["extracted"]
+# Where entity extraction stands for a message: done and skipped are final.
+ExtractionState = Literal["pending", "processing", "done", "error", "skipped"]
 
 
 @dataclass
@@ -46,6 +50,47 @@ class ConversationPage:
     conversations: list[Conversation] = field(default_factory=list)
     # Pass as ``cursor`` to read the next page; None when there are no more.
     next_cursor: str | None = None
+
+
+@dataclass
+class MessageExtractionStatus:
+    """Entity extraction for one message of a conversation."""
+
+    id: str
+    role: str
+    status: ExtractionState
+    # When extraction last ran on the message; None before the first run.
+    last_run_at: str | None = None
+    attempts: int = 0
+    # Why the last run failed; None unless status is ``error``.
+    error: str | None = None
+
+
+@dataclass
+class ExtractionStatus:
+    """The result of ``short_term.get_extraction_status``."""
+
+    # The conversation's messages, oldest first.
+    messages: list[MessageExtractionStatus] = field(default_factory=list)
+    # The number of messages in each status that at least one message has.
+    summary: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
+class PurgeCounts:
+    """What a purge removed beyond the conversation's own content."""
+
+    entities: int = 0
+    relationships: int = 0
+    aliases: int = 0
+
+
+@dataclass
+class DeleteConversationResult:
+    """The result of ``short_term.delete_conversation``."""
+
+    # Set when the delete asked for a purge.
+    purged: PurgeCounts | None = None
 
 
 @dataclass

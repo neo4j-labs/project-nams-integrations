@@ -11,7 +11,6 @@ import java.util.Optional;
  * @param validationMode how extraction validates against it: strict, permissive or review
  * @param document its schema, or null when the service sends one that is not a document
  * @param schemaHash the hash of its schema, or null
- * @param parentVersionId the version it was made from, or null
  * @param semverTag its semantic version tag, or null
  * @param createdBy who made it, or null
  * @param createdAt when it was made, as the service writes it, or null
@@ -24,7 +23,6 @@ public record OntologyVersion(
         String validationMode,
         OntologyDocument document,
         String schemaHash,
-        String parentVersionId,
         String semverTag,
         String createdBy,
         String createdAt,

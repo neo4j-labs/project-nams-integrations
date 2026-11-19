@@ -55,6 +55,7 @@ import com.neo4jlabs.nams.ontology.MigrationSpec;
 import com.neo4jlabs.nams.ontology.ModeChange;
 import com.neo4jlabs.nams.ontology.NewOntologyRevision;
 import com.neo4jlabs.nams.ontology.Ontology;
+import com.neo4jlabs.nams.ontology.OntologyClient;
 import com.neo4jlabs.nams.ontology.OntologyDiff;
 import com.neo4jlabs.nams.ontology.OntologyDocument;
 import com.neo4jlabs.nams.ontology.OntologyImportResult;
@@ -182,17 +183,7 @@ class PinnedContractTest {
 
     private static OntologyVersion travelVersion(int revision) {
         return new OntologyVersion(
-                VER,
-                ONT,
-                revision,
-                "strict",
-                TRAVEL,
-                "sha256:1f2e",
-                VER0,
-                "1.1.0",
-                "alice",
-                T1.toString(),
-                "Add Guest");
+                VER, ONT, revision, "strict", TRAVEL, "sha256:1f2e", "1.1.0", "alice", T1.toString(), "Add Guest");
     }
 
     private static final MigrationSpec MIGRATION_SPEC = new MigrationSpec(
@@ -876,11 +867,6 @@ class PinnedContractTest {
                                                     null),
                                             List.of(travelVersion(2)))))),
             Map.entry(
-                    "ontology().getVersion",
-                    Case.of(
-                            c -> c.ontology().getVersion(ONT, 2),
-                            r -> assertThat(as(r, OntologyVersion.class)).isEqualTo(travelVersion(2)))),
-            Map.entry(
                     "ontology().getActive",
                     Case.of(
                             c -> c.ontology().getActive(),
@@ -1043,6 +1029,16 @@ class PinnedContractTest {
     @Test
     void eachMethodThatCoverageMapsForJavaHasAContractTest() {
         assertThat(CASES.keySet()).containsExactlyInAnyOrderElementsOf(MAPPED.keySet());
+    }
+
+    @Test
+    void noOntologyMethodIsOneThatCoverageDoesNotMapForJava() {
+        var methods = Stream.of(OntologyClient.class.getMethods())
+                .map(method -> "ontology()." + method.getName())
+                .toList();
+
+        assertThat(methods).contains("ontology().get");
+        assertThat(methods).filteredOn(method -> !MAPPED.containsKey(method)).isEmpty();
     }
 
     @ParameterizedTest

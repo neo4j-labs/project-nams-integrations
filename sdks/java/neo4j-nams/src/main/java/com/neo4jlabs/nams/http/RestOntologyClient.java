@@ -74,16 +74,6 @@ final class RestOntologyClient implements OntologyClient {
     }
 
     @Override
-    public CompletableFuture<OntologyVersion> getVersion(String ontologyId, int revision) {
-        return rest.get(
-                "getOntologyVersion",
-                "/ontologies/{ontologyId}/versions/{revision}",
-                Map.of("ontologyId", ontologyId, "revision", revision),
-                WireVersion.class,
-                this::version);
-    }
-
-    @Override
     public CompletableFuture<ActiveOntology> getActive() {
         return rest.get("getActiveOntology", "/ontologies/active", Map.of(), ActiveResponse.class, response -> {
             var document =
@@ -206,7 +196,6 @@ final class RestOntologyClient implements OntologyClient {
                 version.validationMode(),
                 schema(version.schemaJson()),
                 version.schemaHash(),
-                version.parentVersionId(),
                 version.semverTag(),
                 version.createdBy(),
                 version.createdAt(),
@@ -307,7 +296,6 @@ final class RestOntologyClient implements OntologyClient {
             String id,
             @JsonProperty("ontology_id") String ontologyId,
             Integer revision,
-            @JsonProperty("parent_version_id") String parentVersionId,
             String message,
             @JsonProperty("schema_hash") String schemaHash,
             @JsonProperty("schema_json") String schemaJson,

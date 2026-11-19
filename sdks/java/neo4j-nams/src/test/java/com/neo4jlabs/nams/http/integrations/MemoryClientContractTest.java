@@ -735,14 +735,6 @@ class MemoryClientContractTest {
     }
 
     @Test
-    void getOntologyVersion() {
-        stubFor(get(urlEqualTo("/v1/ontologies/ont-1/versions/2"))
-                .willReturn(OpenApiContract.response("get", "/v1/ontologies/{id}/versions/{revision}")));
-
-        assertThat(await(client.ontology().getVersion("ont-1", 2)).id()).isNotNull();
-    }
-
-    @Test
     void getActiveOntology() {
         stubFor(get(urlEqualTo("/v1/ontologies/active"))
                 .willReturn(OpenApiContract.response("get", "/v1/ontologies/active")));

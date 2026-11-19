@@ -634,15 +634,12 @@ class HostedServiceIT {
             var detail = await(client.ontology().get(first.ontologyId()));
             assertThat(detail.record().name()).isEqualTo(ONTOLOGY_CLONE);
             assertThat(detail.versions()).extracting(OntologyVersion::id).contains(first.id());
-            assertThat(await(client.ontology().getVersion(first.ontologyId(), 1)))
-                    .isEqualTo(first);
 
             var second = await(client.ontology()
                     .update(
                             first.ontologyId(),
                             new NewOntologyRevision(first.document(), "strict", "e2e: strict validation")));
-            assertThat(List.of(second.revision(), second.parentVersionId(), second.message()))
-                    .containsExactly(2, first.id(), "e2e: strict validation");
+            assertThat(List.of(second.revision(), second.message())).containsExactly(2, "e2e: strict validation");
             assertThat(second.document()).isEqualTo(first.document());
 
             var diff = await(client.ontology().diff(first.ontologyId(), 1, 2));

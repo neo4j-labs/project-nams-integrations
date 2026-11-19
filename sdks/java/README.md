@@ -215,7 +215,6 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `auth()` | `refreshAccessToken(refreshToken)` | not supported | `POST /auth/refresh` |
 | `ontology()` | `list()` | not supported | `GET /ontologies` |
 | `ontology()` | `get(ontologyId)` | not supported | `GET /ontologies/{id}` |
-| `ontology()` | `getVersion(ontologyId, revision)` | not supported | `GET /ontologies/{id}/versions/{revision}` |
 | `ontology()` | `getActive()` | not supported | `GET /ontologies/active` |
 | `ontology()` | `cloneTemplate(templateName)` | not supported | `POST /ontologies/{name}/clone` |
 | `ontology()` | `create(revision)` | not supported | `POST /ontologies` |
@@ -229,7 +228,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
 
-`ontology()` reads and writes the Ontologies that extraction validates against, with every field that the pinned spec declares, so `update(id, new NewOntologyRevision(version.document()))` keeps them all. A version's schema is its `document()`, which the service sends as JSON text. See [ADR 0048](docs/adr/0048-manage-ontologies-over-rest.md).
+`ontology()` reads and writes the Ontologies that extraction validates against, with the fields that the pinned spec declares, so `update(id, new NewOntologyRevision(version.document()))` keeps them all. A version's schema is its `document()`, which the service sends as JSON text. A version has no parent version id: the service never sets the `parent_version_id` that the spec declares. See [ADR 0048](docs/adr/0048-manage-ontologies-over-rest.md).
 
 On REST, the `Relationship` that `addRelationship` returns carries what the service reports: `predicate`, the type as written when the service stored the relationship under its fallback type `RELATED_TO`; `confidence`; and `created`, false when the service re-asserted a relationship that already existed. The bridge transport leaves the three null. See [ADR 0038](docs/adr/0038-return-what-nams-reports-for-a-relationship.md).
 

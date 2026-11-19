@@ -118,9 +118,9 @@ follows [Semantic Versioning](https://semver.org).
   answers 400**, as it does for an Admin key without a workspace
   (`workspace_id required`). It passed before, and the next operation failed.
 - **REST: `client.ontology()`**, an `OntologyClient` for the Ontologies that
-  extraction validates against: `list`, `get`, `getVersion`, `getActive`,
-  `cloneTemplate`, `create`, `update`, `activate`, `delete`,
-  `importDocument`, `diff`, `migrate` and `getMigration`, with the records of
+  extraction validates against: `list`, `get`, `getActive`, `cloneTemplate`,
+  `create`, `update`, `activate`, `delete`, `importDocument`, `diff`,
+  `migrate` and `getMigration`, with the records of
   the `com.neo4jlabs.nams.ontology` package. On the bridge transport each
   operation fails with `NotSupportedException` before any request: the TCK
   bridge protocol has no ontology methods. See ADR 0048.

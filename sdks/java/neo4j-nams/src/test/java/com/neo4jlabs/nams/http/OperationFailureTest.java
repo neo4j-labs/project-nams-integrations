@@ -170,9 +170,6 @@ class OperationFailureTest {
                         operation("listOntologies", client -> client.ontology().list()),
                         operation("getOntology", client -> client.ontology().get("ont-1")),
                         operation(
-                                "getOntologyVersion",
-                                client -> client.ontology().getVersion("ont-1", 1)),
-                        operation(
                                 "getActiveOntology", client -> client.ontology().getActive()),
                         operation(
                                 "cloneOntologyTemplate",

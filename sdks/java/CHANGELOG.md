@@ -64,6 +64,33 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`client.workspace()`**, a namespace for workspace administration, in the
+  new `com.neo4jlabs.nams.workspace` package: `create`, `list`, `get`,
+  `rename`, `delete`, `provision`, `reprovision`, `listArchives`,
+  `listMembers`, `inviteMember`, `removeMember`, `listInvitations`,
+  `revokeInvitation`, `listMyInvitations`, `acceptInvitation`,
+  `declineInvitation`, `leave`, `getDatabase`, `switchDatabase`,
+  `testDatabaseConnection`, `revealDatabaseCredentials`,
+  `getResolutionConfig`, `setResolutionConfig`, `getRelationsConfig` and
+  `setRelationsConfig`, with their records (`Workspace`, `ProvisionResult`,
+  `WorkspaceMember`, `WorkspaceInvitation`, `NewInvitation`, `MemberInvite`,
+  `DatabaseConfig`, `ExternalDatabase`, `ResolutionConfig`,
+  `RelationsConfig` and others) and the `InviteRole` and `DatabaseMode`
+  enums. Most need a user token; NAMS refuses an API key with
+  `ForbiddenException`. `create`, `list`, `listMyInvitations`,
+  `acceptInvitation`, `declineInvitation` and `leave` act on the caller and
+  send no `X-Workspace-Id`. On REST, a switch to an external database without
+  its connection fails with `IllegalArgumentException` before any request,
+  and a `NewInvitation` needs exactly one of an email and a user identity.
+  They are REST only: the bridge transport fails each with
+  `NotSupportedException` before any request. See ADR 0052.
+- **`MemoryClientConfiguration.Builder.tokenProvider(TokenProvider)`**
+  supplies the REST transport's bearer token, such as a user token, in place
+  of the API key. The REST transport asks the `TokenProvider` before each
+  request and each retry; with one, the REST API needs no API key. A
+  provider that fails, or answers a null or blank token, fails the operation
+  with `MemoryClientException` before any request. The bridge transport sends
+  the API key.
 - **`reasoning().listTraces` works on REST.** It sends
   `GET /reasoning/traces` with the session as `conversationId`, and reads each
   trace with its steps and their Tool Calls, as `getTraceWithSteps` does; it

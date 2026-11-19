@@ -26,6 +26,6 @@ Tests, and `java` in E2E.
   500 and every bridge failure are a plain `MemoryServiceException`. Its
   `code()` and `retryAfter()` carry the NAMS code and the retry delay.
 - **The client options are `maxRetries` and `maxRetryWait`.** The workspace option is
-  `workspaceId`.
+  `workspaceId`, and the token provider option `tokenProvider`.
 
 The changelog is the SDK's, under `[Unreleased]`.

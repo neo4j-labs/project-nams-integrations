@@ -43,6 +43,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -659,6 +660,46 @@ class HostedServiceIT {
                     });
         }
         assertThat(await(skills.explainProvenance(skillId))).containsEntry("skillId", skillId);
+    }
+
+    /** The job's key is a Workspace API key: it reads its own workspace and settings, and no more. */
+    @Test
+    void listsOnlyTheWorkspaceOfTheKey() {
+        var workspaces = await(client().workspace().list());
+
+        assertThat(workspaces).singleElement().satisfies(workspace -> {
+            assertThat(workspace.id()).isNotBlank();
+            assertThat(workspace.name()).isNotBlank();
+            assertThat(workspace.role()).isNotBlank();
+        });
+    }
+
+    @Test
+    void readsTheWorkspaceSettingsAndTheCallersInvitations() {
+        var workspace = client().workspace();
+
+        var resolution = await(workspace.getResolutionConfig());
+        assertThat(resolution.enabled()).isNotNull();
+        assertThat(resolution.autoMergeThreshold()).isNotNull();
+        var relations = await(workspace.getRelationsConfig());
+        assertThat(relations.effectiveAllowedTypes()).isNotEmpty();
+        Stream.of(relations.allowedTypes(), relations.ontologyTypes())
+                .filter(Objects::nonNull)
+                .forEach(types -> assertThat(relations.effectiveAllowedTypes()).containsAll(types));
+        assertThat(await(workspace.listMyInvitations())).isNotNull();
+    }
+
+    /** The job's key is a Workspace API key, which lacks {@code workspace:admin}. */
+    @Test
+    void refusesAWorkspaceKeyWhatNeedsAUserTokenOrAnAdminKey() {
+        var workspace = client().workspace();
+
+        assertThatThrownBy(() -> await(workspace.get()))
+                .isInstanceOfSatisfying(
+                        ForbiddenException.class,
+                        failure -> assertThat(failure.code()).contains("insufficient scope"));
+        assertThatThrownBy(() -> await(workspace.listMembers())).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> await(workspace.revealDatabaseCredentials())).isInstanceOf(ForbiddenException.class);
     }
 
     /** The job's key is a Workspace API key, so the service refuses it another workspace. */

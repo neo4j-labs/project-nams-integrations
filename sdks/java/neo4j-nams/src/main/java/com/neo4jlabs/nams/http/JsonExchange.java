@@ -149,7 +149,7 @@ final class JsonExchange {
         }
     }
 
-    private static Throwable unwrap(Throwable failure) {
+    static Throwable unwrap(Throwable failure) {
         var current = failure;
         while (current instanceof CompletionException && current.getCause() != null) {
             current = current.getCause();

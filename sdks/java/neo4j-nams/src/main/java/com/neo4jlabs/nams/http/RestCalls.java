@@ -1,5 +1,6 @@
 package com.neo4jlabs.nams.http;
 
+import com.neo4jlabs.nams.TokenProvider;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
@@ -29,9 +30,10 @@ final class RestCalls {
     private final int maxRetries;
     private final Duration maxRetryWait;
     private final String workspaceId;
+    private final TokenProvider tokenProvider;
 
     RestCalls(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
-        this(endpoint, apiKey, transport, jsonCodec, logging, DEFAULT_MAX_RETRIES, DEFAULT_MAX_RETRY_WAIT, null);
+        this(endpoint, apiKey, transport, jsonCodec, logging, DEFAULT_MAX_RETRIES, DEFAULT_MAX_RETRY_WAIT, null, null);
     }
 
     RestCalls(
@@ -42,10 +44,12 @@ final class RestCalls {
             ClientLogging logging,
             int maxRetries,
             Duration maxRetryWait,
-            String workspaceId) {
+            String workspaceId,
+            TokenProvider tokenProvider) {
         this.endpoint = endpoint;
         this.apiKey = apiKey;
         this.workspaceId = workspaceId;
+        this.tokenProvider = tokenProvider;
         this.exchange = new JsonExchange(transport, jsonCodec, new RestFailures(jsonCodec)::of);
         this.logging = logging;
         this.maxRetries = maxRetries;
@@ -58,12 +62,12 @@ final class RestCalls {
                 operation,
                 log -> retrying(
                         "GET",
-                        () -> exchange.send(
+                        () -> authorized(token -> exchange.send(
                                 operation,
-                                HttpCall.get(uriTemplate(path), variables, headers(path)),
+                                HttpCall.get(uriTemplate(path), variables, headers(path, token)),
                                 wireType,
                                 transform,
-                                log)));
+                                log))));
     }
 
     /** Sends a GET whose 404 completes the future with an empty {@code Optional}, as a read of nothing. */
@@ -73,13 +77,13 @@ final class RestCalls {
                 operation,
                 log -> retrying(
                         "GET",
-                        () -> exchange.send(
+                        () -> authorized(token -> exchange.send(
                                         operation,
-                                        HttpCall.get(uriTemplate(path), variables, headers(path)),
+                                        HttpCall.get(uriTemplate(path), variables, headers(path, token)),
                                         wireType,
                                         transform.andThen(Optional::of),
                                         log)
-                                .exceptionally(RestCalls::emptyWhenNotFound)));
+                                .exceptionally(RestCalls::emptyWhenNotFound))));
     }
 
     /** Reads a 404 as an empty {@code Optional}, and rethrows any other failure. */
@@ -97,8 +101,10 @@ final class RestCalls {
                 operation,
                 log -> retrying(
                         "GET",
-                        () -> exchange.bytes(
-                                operation, HttpCall.get(uriTemplate(path), variables, headers(path, mediaType)), log)));
+                        () -> authorized(token -> exchange.bytes(
+                                operation,
+                                HttpCall.get(uriTemplate(path), variables, headers(path, token, mediaType)),
+                                log))));
     }
 
     <W, T> CompletableFuture<T> post(
@@ -112,15 +118,15 @@ final class RestCalls {
                 operation,
                 log -> retrying(
                         "POST",
-                        () -> exchange.post(
+                        () -> authorized(token -> exchange.post(
                                 operation,
                                 uriTemplate(path),
                                 variables,
-                                headers(path),
+                                headers(path, token),
                                 () -> wireRequest,
                                 wireType,
                                 transform,
-                                log)));
+                                log))));
     }
 
     <W, T> CompletableFuture<T> postWithoutBody(
@@ -129,12 +135,13 @@ final class RestCalls {
                 operation,
                 log -> retrying(
                         "POST",
-                        () -> exchange.send(
+                        () -> authorized(token -> exchange.send(
                                 operation,
-                                HttpCall.post(uriTemplate(path), variables, headers(path), new HttpCall.NoBody()),
+                                HttpCall.post(
+                                        uriTemplate(path), variables, headers(path, token), new HttpCall.NoBody()),
                                 wireType,
                                 transform,
-                                log)));
+                                log))));
     }
 
     <W, T> CompletableFuture<T> put(
@@ -148,15 +155,15 @@ final class RestCalls {
                 operation,
                 log -> retrying(
                         "PUT",
-                        () -> exchange.put(
+                        () -> authorized(token -> exchange.put(
                                 operation,
                                 uriTemplate(path),
                                 variables,
-                                headers(path),
+                                headers(path, token),
                                 () -> wireRequest,
                                 wireType,
                                 transform,
-                                log)));
+                                log))));
     }
 
     <W, T> CompletableFuture<T> delete(
@@ -165,12 +172,12 @@ final class RestCalls {
                 operation,
                 log -> retrying(
                         "DELETE",
-                        () -> exchange.send(
+                        () -> authorized(token -> exchange.send(
                                 operation,
-                                HttpCall.delete(uriTemplate(path), variables, headers(path)),
+                                HttpCall.delete(uriTemplate(path), variables, headers(path, token)),
                                 wireType,
                                 transform,
-                                log)));
+                                log))));
     }
 
     /**
@@ -179,12 +186,12 @@ final class RestCalls {
     CompletableFuture<Void> probe(String operation, String path, Map<String, Object> variables, IntPredicate fails) {
         return logging.call(
                 operation,
-                log -> exchange.<Void, Void>send(
+                log -> authorized(token -> exchange.<Void, Void>send(
                                 operation,
-                                HttpCall.get(uriTemplate(path), variables, headers(path)),
+                                HttpCall.get(uriTemplate(path), variables, headers(path, token)),
                                 null,
                                 ignored -> null,
-                                log)
+                                log))
                         .exceptionally(failure -> tolerate(failure, fails)));
     }
 
@@ -197,8 +204,8 @@ final class RestCalls {
         throw failure instanceof CompletionException completion ? completion : new CompletionException(failure);
     }
 
-    /** The service's routes under this prefix act on the account and name no workspace. */
-    private static final String ACCOUNT_LEVEL_PATHS = "/auth/";
+    /** The service's routes under these prefixes act on the caller and name no workspace. */
+    private static final List<String> ACCOUNT_LEVEL_PATHS = List.of("/auth/", "/users/me/", "/workspaces");
 
     static final int DEFAULT_MAX_RETRIES = 2;
     static final Duration DEFAULT_MAX_RETRY_WAIT = Duration.ofMinutes(2);
@@ -303,18 +310,48 @@ final class RestCalls {
         return endpoint.toString().replaceAll("/+$", "") + path;
     }
 
+    /**
+     * Sends with the bearer token of one request: the token provider's when one is configured, else the API key. A
+     * provider that fails, or answers no token, fails the request.
+     */
+    private <T> CompletableFuture<T> authorized(Function<String, CompletableFuture<T>> send) {
+        if (tokenProvider == null) {
+            return send.apply(apiKey);
+        }
+        final CompletableFuture<String> token;
+        try {
+            token = tokenProvider.token();
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(tokenProviderFailed(failure));
+        }
+        if (token == null) {
+            return CompletableFuture.failedFuture(new MemoryClientException("the token provider returned no token"));
+        }
+        return token.exceptionallyCompose(failure -> CompletableFuture.failedFuture(tokenProviderFailed(failure)))
+                .thenCompose(value -> {
+                    if (value == null || value.isBlank()) {
+                        throw new MemoryClientException("the token provider returned no token");
+                    }
+                    return send.apply(value);
+                });
+    }
+
+    private static MemoryClientException tokenProviderFailed(Throwable failure) {
+        return new MemoryClientException("the token provider failed", JsonExchange.unwrap(failure));
+    }
+
     /** The memory headers of a request to {@code path} that accepts JSON. */
-    private Map<String, String> headers(String path) {
-        return headers(path, "application/json");
+    private Map<String, String> headers(String path, String token) {
+        return headers(path, token, "application/json");
     }
 
     /** The memory headers of a request to {@code path} that accepts {@code accept}. */
-    private Map<String, String> headers(String path, String accept) {
+    private Map<String, String> headers(String path, String token, String accept) {
         var headers = new LinkedHashMap<String, String>();
-        headers.put("Authorization", "Bearer " + apiKey);
+        headers.put("Authorization", "Bearer " + token);
         headers.put("Accept", accept);
         headers.put("Content-Type", "application/json");
-        if (workspaceId != null && !path.startsWith(ACCOUNT_LEVEL_PATHS)) {
+        if (workspaceId != null && ACCOUNT_LEVEL_PATHS.stream().noneMatch(path::startsWith)) {
             headers.put("X-Workspace-Id", workspaceId);
         }
         return headers;

@@ -10,6 +10,7 @@ import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
+import com.neo4jlabs.nams.workspace.WorkspaceClient;
 import java.net.URI;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -32,6 +33,7 @@ public final class BridgeMemoryClient implements MemoryClient {
     private final QueryConsole query;
     private final AuthClient auth;
     private final SkillsClient skills;
+    private final WorkspaceClient workspace;
 
     BridgeMemoryClient(
             URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
@@ -42,6 +44,7 @@ public final class BridgeMemoryClient implements MemoryClient {
         this.query = new BridgeQueryConsole(bridge);
         this.auth = new BridgeAuthClient(bridge);
         this.skills = new BridgeSkillsClient(bridge);
+        this.workspace = new BridgeWorkspaceClient(bridge);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
 
@@ -83,6 +86,11 @@ public final class BridgeMemoryClient implements MemoryClient {
     @Override
     public SkillsClient skills() {
         return skills;
+    }
+
+    @Override
+    public WorkspaceClient workspace() {
+        return workspace;
     }
 
     @Override

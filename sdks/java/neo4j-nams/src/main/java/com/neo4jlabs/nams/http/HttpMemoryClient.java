@@ -2,6 +2,7 @@ package com.neo4jlabs.nams.http;
 
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.TokenProvider;
 import com.neo4jlabs.nams.auth.AuthClient;
 import com.neo4jlabs.nams.conversation.ShortTermMemory;
 import com.neo4jlabs.nams.entity.LongTermMemory;
@@ -9,6 +10,7 @@ import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
+import com.neo4jlabs.nams.workspace.WorkspaceClient;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
@@ -27,6 +29,7 @@ public final class HttpMemoryClient implements MemoryClient {
     private final QueryConsole query;
     private final AuthClient auth;
     private final SkillsClient skills;
+    private final WorkspaceClient workspace;
 
     HttpMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
         this(
@@ -37,6 +40,7 @@ public final class HttpMemoryClient implements MemoryClient {
                 logging,
                 RestCalls.DEFAULT_MAX_RETRIES,
                 RestCalls.DEFAULT_MAX_RETRY_WAIT,
+                null,
                 null);
     }
 
@@ -48,15 +52,17 @@ public final class HttpMemoryClient implements MemoryClient {
             ClientLogging logging,
             int maxRetries,
             Duration maxRetryWait,
-            String workspaceId) {
-        this.rest =
-                new RestCalls(endpoint, apiKey, transport, jsonCodec, logging, maxRetries, maxRetryWait, workspaceId);
+            String workspaceId,
+            TokenProvider tokenProvider) {
+        this.rest = new RestCalls(
+                endpoint, apiKey, transport, jsonCodec, logging, maxRetries, maxRetryWait, workspaceId, tokenProvider);
         this.shortTerm = new RestShortTermMemory(this, rest);
         this.longTerm = new RestLongTermMemory(rest);
         this.reasoning = new RestReasoningMemory(this, rest);
         this.query = new RestQueryConsole(rest);
         this.auth = new RestAuthClient(rest);
         this.skills = new RestSkillsClient(rest);
+        this.workspace = new RestWorkspaceClient(rest);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
 
@@ -71,7 +77,8 @@ public final class HttpMemoryClient implements MemoryClient {
                 new ClientLogging(),
                 configuration.maxRetries(),
                 configuration.maxRetryWait(),
-                configuration.workspaceId());
+                configuration.workspaceId(),
+                configuration.tokenProvider());
     }
 
     @Override
@@ -102,6 +109,11 @@ public final class HttpMemoryClient implements MemoryClient {
     @Override
     public SkillsClient skills() {
         return skills;
+    }
+
+    @Override
+    public WorkspaceClient workspace() {
+        return workspace;
     }
 
     @Override

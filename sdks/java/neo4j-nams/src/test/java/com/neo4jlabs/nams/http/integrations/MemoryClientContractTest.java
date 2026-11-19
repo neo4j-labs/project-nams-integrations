@@ -53,6 +53,12 @@ import com.neo4jlabs.nams.skill.SkillProcedureFormat;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
+import com.neo4jlabs.nams.workspace.DatabaseMode;
+import com.neo4jlabs.nams.workspace.ExternalDatabase;
+import com.neo4jlabs.nams.workspace.InviteRole;
+import com.neo4jlabs.nams.workspace.NewInvitation;
+import com.neo4jlabs.nams.workspace.RelationsConfig;
+import com.neo4jlabs.nams.workspace.ResolutionConfig;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -875,5 +881,236 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/conversations"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations")));
         return await(client.shortTerm().createConversation(new CreateConversation()));
+    }
+
+    @Test
+    void createWorkspace() {
+        stubFor(post(urlEqualTo("/v1/workspaces")).willReturn(OpenApiContract.response("post", "/v1/workspaces")));
+
+        assertThat(await(client.workspace().create("travel")).id()).isNotNull();
+
+        verify(postRequestedFor(urlEqualTo("/v1/workspaces")).withRequestBody(equalToJson("{\"name\":\"travel\"}")));
+    }
+
+    @Test
+    void listWorkspaces() {
+        stubFor(get(urlEqualTo("/v1/users/me/workspaces"))
+                .willReturn(OpenApiContract.response("get", "/v1/users/me/workspaces")));
+
+        assertThat(await(client.workspace().list())).isNotEmpty();
+    }
+
+    @Test
+    void getWorkspace() {
+        stubFor(get(urlEqualTo("/v1/workspace")).willReturn(OpenApiContract.response("get", "/v1/workspace")));
+
+        assertThat(await(client.workspace().get()).createdAt()).isNotNull();
+    }
+
+    @Test
+    void renameWorkspace() {
+        stubFor(put(urlEqualTo("/v1/workspace")).willReturn(OpenApiContract.response("put", "/v1/workspace")));
+
+        await(client.workspace().rename("travel"));
+
+        verify(putRequestedFor(urlEqualTo("/v1/workspace")).withRequestBody(equalToJson("{\"name\":\"travel\"}")));
+    }
+
+    @Test
+    void deleteWorkspace() {
+        stubFor(delete(urlEqualTo("/v1/workspace")).willReturn(OpenApiContract.response("delete", "/v1/workspace")));
+
+        assertThatNoException().isThrownBy(() -> await(client.workspace().delete()));
+    }
+
+    @Test
+    void provisionWorkspace() {
+        stubFor(post(urlEqualTo("/v1/workspace/provision"))
+                .willReturn(OpenApiContract.response("post", "/v1/workspace/provision")));
+
+        assertThat(await(client.workspace().provision("Jm9xk2Lr0a8Q")).status()).isNotNull();
+
+        verify(postRequestedFor(urlEqualTo("/v1/workspace/provision"))
+                .withRequestBody(equalToJson("{\"restoreFromArchive\":\"Jm9xk2Lr0a8Q\"}")));
+    }
+
+    @Test
+    void reprovisionWorkspace() {
+        stubFor(post(urlEqualTo("/v1/workspace/reprovision"))
+                .willReturn(OpenApiContract.response("post", "/v1/workspace/reprovision")));
+
+        assertThat(await(client.workspace().reprovision()).status()).isNotNull();
+    }
+
+    @Test
+    void listWorkspaceArchives() {
+        stubFor(get(urlEqualTo("/v1/workspace/archives"))
+                .willReturn(OpenApiContract.response("get", "/v1/workspace/archives")));
+
+        assertThat(await(client.workspace().listArchives())).isNotEmpty();
+    }
+
+    @Test
+    void listWorkspaceMembers() {
+        stubFor(get(urlEqualTo("/v1/workspace/members"))
+                .willReturn(OpenApiContract.response("get", "/v1/workspace/members")));
+
+        assertThat(await(client.workspace().listMembers())).isNotEmpty();
+    }
+
+    @Test
+    void inviteWorkspaceMember() {
+        stubFor(post(urlEqualTo("/v1/workspace/members"))
+                .willReturn(OpenApiContract.response("post", "/v1/workspace/members", 201)));
+
+        var invite = await(client.workspace().inviteMember(NewInvitation.byEmail("ivy@example.com", InviteRole.ADMIN)));
+
+        assertThat(invite.invitation()).isNotNull();
+        verify(postRequestedFor(urlEqualTo("/v1/workspace/members"))
+                .withRequestBody(equalToJson("{\"email\":\"ivy@example.com\",\"role\":\"admin\"}")));
+    }
+
+    @Test
+    void removeWorkspaceMember() {
+        stubFor(delete(urlEqualTo("/v1/workspace/members/u-1"))
+                .willReturn(OpenApiContract.response("delete", "/v1/workspace/members/{userId}")));
+
+        assertThatNoException().isThrownBy(() -> await(client.workspace().removeMember("u-1")));
+    }
+
+    @Test
+    void listWorkspaceInvitations() {
+        stubFor(get(urlEqualTo("/v1/workspace/invitations"))
+                .willReturn(OpenApiContract.response("get", "/v1/workspace/invitations")));
+
+        assertThat(await(client.workspace().listInvitations())).isNotEmpty();
+    }
+
+    @Test
+    void revokeWorkspaceInvitation() {
+        stubFor(delete(urlEqualTo("/v1/workspace/invitations/i-1"))
+                .willReturn(OpenApiContract.response("delete", "/v1/workspace/invitations/{invitationId}")));
+
+        assertThatNoException().isThrownBy(() -> await(client.workspace().revokeInvitation("i-1")));
+    }
+
+    @Test
+    void listMyInvitations() {
+        stubFor(get(urlEqualTo("/v1/users/me/invitations"))
+                .willReturn(OpenApiContract.response("get", "/v1/users/me/invitations")));
+
+        assertThat(await(client.workspace().listMyInvitations())).isNotEmpty();
+    }
+
+    @Test
+    void acceptInvitation() {
+        stubFor(post(urlEqualTo("/v1/users/me/invitations/i-1/accept"))
+                .willReturn(OpenApiContract.response("post", "/v1/users/me/invitations/{invitationId}/accept")));
+
+        assertThat(await(client.workspace().acceptInvitation("i-1")).id()).isNotNull();
+    }
+
+    @Test
+    void declineInvitation() {
+        stubFor(post(urlEqualTo("/v1/users/me/invitations/i-1/decline"))
+                .willReturn(OpenApiContract.response("post", "/v1/users/me/invitations/{invitationId}/decline")));
+
+        assertThatNoException().isThrownBy(() -> await(client.workspace().declineInvitation("i-1")));
+    }
+
+    @Test
+    void leaveWorkspace() {
+        stubFor(delete(urlEqualTo("/v1/users/me/workspaces/w-2"))
+                .willReturn(OpenApiContract.response("delete", "/v1/users/me/workspaces/{workspaceId}")));
+
+        assertThatNoException().isThrownBy(() -> await(client.workspace().leave("w-2")));
+    }
+
+    @Test
+    void getWorkspaceDatabase() {
+        stubFor(get(urlEqualTo("/v1/workspace/database"))
+                .willReturn(OpenApiContract.response("get", "/v1/workspace/database")));
+
+        assertThat(await(client.workspace().getDatabase()).connections()).isNotNull();
+    }
+
+    @Test
+    void switchWorkspaceDatabase() {
+        stubFor(put(urlEqualTo("/v1/workspace/database"))
+                .willReturn(OpenApiContract.response("put", "/v1/workspace/database")));
+
+        await(client.workspace()
+                .switchDatabase(
+                        DatabaseMode.EXTERNAL, new ExternalDatabase("neo4j+s://db.example.com", "nams", "secret")));
+
+        verify(putRequestedFor(urlEqualTo("/v1/workspace/database"))
+                .withRequestBody(equalToJson("{\"mode\":\"external\",\"connection\":{\"uri\":"
+                        + "\"neo4j+s://db.example.com\",\"username\":\"nams\",\"password\":\"secret\"}}")));
+    }
+
+    @Test
+    void testWorkspaceDatabaseConnection() {
+        stubFor(post(urlEqualTo("/v1/workspace/database/test"))
+                .willReturn(OpenApiContract.response("post", "/v1/workspace/database/test")));
+
+        assertThat(await(client.workspace()
+                                .testDatabaseConnection(
+                                        new ExternalDatabase("neo4j+s://db.example.com", "nams", "secret", "memory")))
+                        .success())
+                .isTrue();
+    }
+
+    @Test
+    void revealWorkspaceDatabaseCredentials() {
+        stubFor(get(urlEqualTo("/v1/workspace/database/credentials"))
+                .willReturn(OpenApiContract.response("get", "/v1/workspace/database/credentials")));
+
+        assertThat(await(client.workspace().revealDatabaseCredentials())
+                        .connection()
+                        .password())
+                .isNotNull();
+    }
+
+    @Test
+    void getResolutionConfig() {
+        stubFor(get(urlEqualTo("/v1/workspace/resolution"))
+                .willReturn(OpenApiContract.response("get", "/v1/workspace/resolution")));
+
+        assertThat(await(client.workspace().getResolutionConfig()).topK()).isNotNull();
+    }
+
+    @Test
+    void setResolutionConfig() {
+        stubFor(put(urlEqualTo("/v1/workspace/resolution"))
+                .willReturn(OpenApiContract.response("put", "/v1/workspace/resolution")));
+
+        await(client.workspace().setResolutionConfig(ResolutionConfig.defaults().withTypeStrict(false)));
+
+        verify(putRequestedFor(urlEqualTo("/v1/workspace/resolution"))
+                .withRequestBody(equalToJson("{\"type_strict\":false}")));
+    }
+
+    @Test
+    void getRelationsConfig() {
+        stubFor(get(urlEqualTo("/v1/workspace/relations"))
+                .willReturn(OpenApiContract.response("get", "/v1/workspace/relations")));
+
+        assertThat(await(client.workspace().getRelationsConfig()).effectiveAllowedTypes())
+                .isNotEmpty();
+    }
+
+    @Test
+    void setRelationsConfig() {
+        stubFor(put(urlEqualTo("/v1/workspace/relations"))
+                .willReturn(OpenApiContract.response("put", "/v1/workspace/relations")));
+
+        await(client.workspace()
+                .setRelationsConfig(RelationsConfig.defaults()
+                        .withAllowedTypes(List.of("WORKS_AT"))
+                        .withCustomDescriptions(Map.of("WORKS_AT", "Employment"))));
+
+        verify(putRequestedFor(urlEqualTo("/v1/workspace/relations"))
+                .withRequestBody(equalToJson(
+                        "{\"allowed_types\":[\"WORKS_AT\"],\"custom_descriptions\":{\"WORKS_AT\":\"Employment\"}}")));
     }
 }

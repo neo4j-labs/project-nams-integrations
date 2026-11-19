@@ -40,7 +40,8 @@ public class ContractTests
     private static string Id(int n) => $"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:00}";
 
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
-        Tool = Id(22), Trace = Id(23), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71);
+        Tool = Id(22), Trace = Id(23), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71),
+        Ont = Id(51), Ver = Id(52), Job = Id(53), Ver0 = Id(54);
     private const string T1 = "2026-08-26T09:15:30Z";
     private const string Cursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
     private const string NextCursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
@@ -70,6 +71,72 @@ public class ContractTests
         Assert.True(property != null, $"{target.GetType().Name} has no property {name}");
         return property!.GetValue(target);
     }
+
+    /// <summary>The travel ontology of the ontology fixtures.</summary>
+    private static OntologyDocument Travel() => new()
+    {
+        Domain = new DomainInfo { Id = "travel", Name = "Travel", Description = "Trips and places", Tagline = "Go places", Emoji = "plane" },
+        EntityTypes =
+        {
+            new EntityTypeDef
+            {
+                Label = "Hotel", PoleType = "LOCATION", Subtype = "Lodging", Description = "A place to stay",
+                Color = "#1f77b4", Icon = "hotel", PiiSensitive = false,
+                Properties =
+                {
+                    new PropertyDef
+                    {
+                        Name = "rating", Type = "string", Required = true, Unique = false,
+                        Enum = new() { "budget", "standard", "luxury" }, Pii = false,
+                        Default = JsonSerializer.SerializeToElement("standard"),
+                    },
+                },
+            },
+            new EntityTypeDef
+            {
+                Label = "Guest", PoleType = "PERSON", PiiSensitive = true,
+                Properties = { new PropertyDef { Name = "email", Type = "string", Unique = true, Pii = true } },
+            },
+        },
+        Relationships =
+        {
+            new RelationshipDef
+            {
+                Type = "STAYED_AT", Source = "Guest", Target = "Hotel", Description = "A guest's stay",
+                Cardinality = "many_to_many", Properties = new() { new PropertyDef { Name = "since", Type = "date" } },
+            },
+        },
+        ExtractionAliases = new() { ["inn"] = "Hotel", ["guesthouse"] = "Hotel" },
+    };
+
+    private static readonly JsonSerializerOptions WithoutNulls = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private static JsonNode FixtureBody(string operation) => JsonNode.Parse(Fixture.For(operation).Body!)!;
+
+    private static JsonNode TravelWire() => FixtureBody("GET /v1/ontologies/active")["ontology"]!;
+
+    /// <summary>A version as the SDK reads it: with the document that NAMS sends as JSON text in schema_json.</summary>
+    private static JsonObject VersionRead(JsonNode wire)
+    {
+        var version = wire.DeepClone().AsObject();
+        var text = version["schema_json"]!.GetValue<string>();
+        version.Remove("schema_json");
+        version["document"] = JsonNode.Parse(text);
+        return version;
+    }
+
+    /// <summary>The result names each field as the pinned spec does, with its fixture value.</summary>
+    private static void AssertReads(JsonNode expected, object? actual)
+    {
+        var read = JsonSerializer.SerializeToNode(actual, WithoutNulls);
+        Assert.True(JsonNode.DeepEquals(expected, read), $"expected {expected.ToJsonString()}\n  got {read?.ToJsonString()}");
+    }
+
+    private static void AssertSends(JsonNode expected, JsonNode? body) =>
+        Assert.True(JsonNode.DeepEquals(expected, body), $"expected {expected.ToJsonString()}\n  sent {body?.ToJsonString()}");
 
     private static readonly Dictionary<string, Case> Cases = new()
     {
@@ -412,6 +479,98 @@ public class ContractTests
                 Assert.Null(Property(p, "ExpiresIn"));
             },
             body => Assert.Equal("""{"refresh_token":"contract-refresh"}""", body!.ToJsonString())),
+
+        // Ontologies
+        ["Ontology.ListAsync"] = new(
+            async c => await c.Ontology.ListAsync(),
+            r => AssertReads(FixtureBody("GET /v1/ontologies")["ontologies"]!, r)),
+        ["Ontology.GetAsync"] = new(
+            async c => await c.Ontology.GetAsync(Ont),
+            r =>
+            {
+                var wire = FixtureBody("GET /v1/ontologies/{id}");
+                AssertReads(new JsonObject
+                {
+                    ["record"] = wire["record"]!.DeepClone(),
+                    ["versions"] = new JsonArray(VersionRead(wire["versions"]![0]!)),
+                }, r);
+            }),
+        ["Ontology.GetVersionAsync"] = new(
+            async c => await c.Ontology.GetVersionAsync(Ont, 2),
+            r => AssertReads(VersionRead(FixtureBody("GET /v1/ontologies/{id}/versions/{revision}")), r)),
+        ["Ontology.GetActiveAsync"] = new(
+            async c => await c.Ontology.GetActiveAsync(),
+            r => AssertReads(new JsonObject
+            {
+                ["document"] = TravelWire().DeepClone(),
+                ["validation_mode"] = "strict",
+                ["revision"] = 2,
+                ["ontology_id"] = Ont,
+                ["version_id"] = Ver,
+                ["schema_hash"] = "sha256:1f2e",
+            }, r)),
+        ["Ontology.CloneTemplateAsync"] = new(
+            async c => await c.Ontology.CloneTemplateAsync("travel"),
+            r => AssertReads(VersionRead(FixtureBody("POST /v1/ontologies/{id}/clone")), r)),
+        ["Ontology.CreateAsync"] = new(
+            async c => await c.Ontology.CreateAsync(Travel(), validationMode: "strict", message: "Add Guest"),
+            r => AssertReads(VersionRead(FixtureBody("POST /v1/ontologies")), r),
+            body => AssertSends(new JsonObject
+            {
+                ["ontology"] = TravelWire().DeepClone(), ["validation_mode"] = "strict", ["message"] = "Add Guest",
+            }, body)),
+        ["Ontology.UpdateAsync"] = new(
+            async c => await c.Ontology.UpdateAsync(Ont, Travel(), validationMode: "strict", message: "Add Guest"),
+            r => AssertReads(VersionRead(FixtureBody("PUT /v1/ontologies/{id}")), r),
+            body => AssertSends(new JsonObject
+            {
+                ["ontology"] = TravelWire().DeepClone(), ["validation_mode"] = "strict", ["message"] = "Add Guest",
+            }, body)),
+        ["Ontology.ActivateAsync"] = new(
+            async c => await c.Ontology.ActivateAsync(Ver),
+            r => AssertReads(VersionRead(FixtureBody("POST /v1/ontologies/active")), r),
+            body => AssertSends(new JsonObject { ["version_id"] = Ver }, body)),
+        ["Ontology.DeleteAsync"] = new(
+            async c => { await c.Ontology.DeleteAsync(Ont); return null; }),
+        ["Ontology.ImportDocumentAsync"] = new(
+            async c => await c.Ontology.ImportDocumentAsync(content: """{"nodes":[{"id":"n0","labels":["Hotel"]}]}""", format: "arrows"),
+            r =>
+            {
+                var wire = FixtureBody("POST /v1/ontologies/import").AsObject();
+                AssertReads(new JsonObject
+                {
+                    ["document"] = wire["ontology"]!.DeepClone(),
+                    ["warnings"] = wire["warnings"]!.DeepClone(),
+                    ["detected_format"] = "arrows",
+                    ["suggested_name"] = "travel",
+                }, r);
+            },
+            body => AssertSends(new JsonObject
+            {
+                ["content"] = """{"nodes":[{"id":"n0","labels":["Hotel"]}]}""", ["format"] = "arrows",
+            }, body)),
+        ["Ontology.DiffAsync"] = new(
+            async c => await c.Ontology.DiffAsync(Ont, 1, 2),
+            r =>
+            {
+                var expected = FixtureBody("GET /v1/ontologies/{id}/diff");
+                // An entity type that NAMS sends without properties reads with none.
+                expected["entity_types"]!["removed"]![0]!["properties"] = new JsonArray();
+                AssertReads(expected, r);
+            },
+            Query: new() { ["from"] = "1", ["to"] = "2" }),
+        ["Ontology.MigrateAsync"] = new(
+            async c => await c.Ontology.MigrateAsync(Ont, Ver0, Ver,
+                new List<TypeMapping> { new() { From = "Lodging", To = "Hotel", MatchBy = "property", ToPole = "Location" } },
+                dryRun: true, batchSize: 500, dedupByName: true),
+            r => AssertReads(FixtureBody("POST /v1/ontologies/{id}/migrate"), r),
+            body => AssertSends(new JsonObject
+            {
+                ["spec"] = FixtureBody("POST /v1/ontologies/{id}/migrate")["spec"]!.DeepClone(),
+            }, body)),
+        ["Ontology.GetMigrationAsync"] = new(
+            async c => await c.Ontology.GetMigrationAsync(Job),
+            r => AssertReads(FixtureBody("GET /v1/ontologies/migrations/{job_id}"), r)),
     };
 
     private static readonly Dictionary<string, string> Mapped = PinnedSpec.Coverage("csharp");

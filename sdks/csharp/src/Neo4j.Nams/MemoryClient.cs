@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Neo4j.Nams.Auth;
+using Neo4j.Nams.Ontologies;
 using Neo4j.Nams.LongTerm;
 using Neo4j.Nams.Models;
 using Neo4j.Nams.Query;
@@ -27,6 +28,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
     public ReasoningMemory Reasoning { get; }
     public QueryConsole Query { get; }
     public AuthClient Auth { get; }
+    public OntologyClient Ontology { get; }
 
     public MemoryClient(MemoryClientOptions options)
     {
@@ -37,6 +39,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Reasoning = new ReasoningMemory(_transport);
         Query = new QueryConsole(_transport);
         Auth = new AuthClient(_transport);
+        Ontology = new OntologyClient(_transport);
     }
 
     public MemoryClient(ITransport transport)
@@ -48,6 +51,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Reasoning = new ReasoningMemory(_transport);
         Query = new QueryConsole(_transport);
         Auth = new AuthClient(_transport);
+        Ontology = new OntologyClient(_transport);
     }
 
     private static ITransport BuildTransport(MemoryClientOptions options)

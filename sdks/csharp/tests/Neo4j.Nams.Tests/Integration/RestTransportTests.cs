@@ -76,6 +76,19 @@ public class RestTransportTests
         Assert.Equal("c2", convs[1].Id);
     }
 
+    [Theory]
+    [InlineData("{}", null)]
+    [InlineData("{\"version\":{\"id\":\"ov_1\",\"ontology_id\":\"ont_1\",\"revision\":1}}", "ov_1")]
+    public async Task GetActive_WithNoOntology_HasNoDocument(string body, string? versionId)
+    {
+        var (_, client) = NewClient(new StubResponse(HttpStatusCode.OK, body));
+
+        var active = await client.Ontology.GetActiveAsync();
+
+        Assert.Null(active.Document);
+        Assert.Equal(versionId, active.VersionId);
+    }
+
     [Fact]
     public async Task GetToolStats_WithoutAToolName_SendsNoFilter()
     {

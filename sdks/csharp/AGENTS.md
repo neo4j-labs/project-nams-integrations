@@ -11,7 +11,7 @@ CI: `csharp-tests` in Client Tests, `csharp-conformance` in TCK Tests, and
 ## Public API
 
 - **`MemoryClient` holds the namespaces** (`ShortTerm`, `LongTerm`,
-  `Reasoning`, `Query`, `Auth`). Methods are PascalCase, end in `Async`, and
+  `Reasoning`, `Query`, `Auth`, `Ontology`). Methods are PascalCase, end in `Async`, and
   return a `Task`.
 - **Optional arguments are parameters with defaults**, and a
   `CancellationToken ct = default` comes last. Cancelling it stops a request

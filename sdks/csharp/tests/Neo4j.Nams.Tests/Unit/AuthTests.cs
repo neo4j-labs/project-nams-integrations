@@ -10,6 +10,10 @@ public class AuthTests
     {
         "ListApiKeysAsync", "CreateApiKeyAsync", "RevokeApiKeyAsync", "RotateApiKeyAsync", "RevealApiKeyAsync",
         "RefreshAccessTokenAsync",
+        "Ontology.ListAsync", "Ontology.GetAsync", "Ontology.GetVersionAsync", "Ontology.GetActiveAsync",
+        "Ontology.CloneTemplateAsync", "Ontology.CreateAsync", "Ontology.UpdateAsync", "Ontology.ActivateAsync",
+        "Ontology.DeleteAsync", "Ontology.ImportDocumentAsync", "Ontology.DiffAsync", "Ontology.MigrateAsync",
+        "Ontology.GetMigrationAsync",
     };
 
     private static Task Call(MemoryClient client, string method) => method switch
@@ -20,6 +24,19 @@ public class AuthTests
         "RotateApiKeyAsync" => client.Auth.RotateApiKeyAsync("k1"),
         "RevealApiKeyAsync" => client.Auth.RevealApiKeyAsync("k1"),
         "RefreshAccessTokenAsync" => client.Auth.RefreshAccessTokenAsync("r1"),
+        "Ontology.ListAsync" => client.Ontology.ListAsync(),
+        "Ontology.GetAsync" => client.Ontology.GetAsync("ont_1"),
+        "Ontology.GetVersionAsync" => client.Ontology.GetVersionAsync("ont_1", 1),
+        "Ontology.GetActiveAsync" => client.Ontology.GetActiveAsync(),
+        "Ontology.CloneTemplateAsync" => client.Ontology.CloneTemplateAsync("legal"),
+        "Ontology.CreateAsync" => client.Ontology.CreateAsync(new OntologyDocument()),
+        "Ontology.UpdateAsync" => client.Ontology.UpdateAsync("ont_1", new OntologyDocument()),
+        "Ontology.ActivateAsync" => client.Ontology.ActivateAsync("ov_1"),
+        "Ontology.DeleteAsync" => client.Ontology.DeleteAsync("ont_1"),
+        "Ontology.ImportDocumentAsync" => client.Ontology.ImportDocumentAsync(content: "{}"),
+        "Ontology.DiffAsync" => client.Ontology.DiffAsync("ont_1", 1, 2),
+        "Ontology.MigrateAsync" => client.Ontology.MigrateAsync("ont_1", "ov_1", "ov_2", new List<TypeMapping>()),
+        "Ontology.GetMigrationAsync" => client.Ontology.GetMigrationAsync("mig_1"),
         _ => throw new ArgumentOutOfRangeException(nameof(method)),
     };
 

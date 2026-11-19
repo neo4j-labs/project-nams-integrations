@@ -416,6 +416,155 @@ internal static class RestRoutes
         && m.GetValueOrDefault("score") is long or double
         && Convert.ToDouble(m["score"]) < threshold;
 
+    // Ontologies: NAMS names these fields in snake_case, as the SDK models do.
+    // A request sends an OntologyDocument and a MigrationSpec by their JSON names.
+    private static readonly FieldMap OntologyProperty = new()
+    {
+        ["name"] = "name", ["type"] = "type", ["required"] = "required", ["unique"] = "unique",
+        ["enum"] = "enum", ["pii"] = "pii", ["default"] = "default",
+    };
+
+    private static readonly FieldMap OntologyEntityType = new()
+    {
+        ["label"] = "label",
+        ["pole_type"] = "pole_type",
+        ["subtype"] = "subtype",
+        ["description"] = "description",
+        ["color"] = "color",
+        ["icon"] = "icon",
+        ["pii_sensitive"] = "pii_sensitive",
+        ["properties"] = new Nest("properties", OntologyProperty),
+    };
+
+    private static readonly FieldMap OntologyRelationship = new()
+    {
+        ["type"] = "type",
+        ["source"] = "source",
+        ["target"] = "target",
+        ["description"] = "description",
+        ["cardinality"] = "cardinality",
+        ["properties"] = new Nest("properties", OntologyProperty),
+    };
+
+    private static readonly FieldMap OntologyDocument = new()
+    {
+        ["domain"] = new Nest("domain", new FieldMap
+        {
+            ["id"] = "id", ["name"] = "name", ["description"] = "description", ["tagline"] = "tagline", ["emoji"] = "emoji",
+        }),
+        ["entity_types"] = new Nest("entity_types", OntologyEntityType),
+        ["relationships"] = new Nest("relationships", OntologyRelationship),
+        ["extraction_aliases"] = "extraction_aliases",
+    };
+
+    private static readonly FieldMap OntologyVersion = new()
+    {
+        ["id"] = "id",
+        ["ontology_id"] = "ontology_id",
+        ["revision"] = "revision",
+        ["parent_version_id"] = "parent_version_id",
+        ["message"] = "message",
+        ["schema_hash"] = "schema_hash",
+        ["semver_tag"] = "semver_tag",
+        ["validation_mode"] = "validation_mode",
+        ["created_by"] = "created_by",
+        ["created_at"] = "created_at",
+    };
+
+    private static readonly FieldMap OntologyRevisionBody = new()
+    {
+        ["ontology"] = "ontology", ["validation_mode"] = "validation_mode", ["message"] = "message",
+    };
+
+    private static readonly FieldMap FromTo = new() { ["from"] = "from", ["to"] = "to" };
+
+    private static readonly FieldMap MigrationSpec = new()
+    {
+        ["from_version_id"] = "from_version_id",
+        ["to_version_id"] = "to_version_id",
+        ["type_mappings"] = new Nest("type_mappings", new FieldMap(FromTo, new() { ["match_by"] = "match_by", ["to_pole"] = "to_pole" })),
+        ["batch_size"] = "batch_size",
+        ["dry_run"] = "dry_run",
+        ["dedup_by_name"] = "dedup_by_name",
+    };
+
+    private static readonly FieldMap MigrationJob = new()
+    {
+        ["id"] = "id",
+        ["ontology_id"] = "ontology_id",
+        ["workspace_id"] = "workspace_id",
+        ["spec"] = new Nest("spec", MigrationSpec),
+        ["status"] = "status",
+        ["total"] = "total",
+        ["processed"] = "processed",
+        ["errored"] = "errored",
+        ["error_message"] = "error_message",
+        ["created_by"] = "created_by",
+        ["created_at"] = "created_at",
+        ["updated_at"] = "updated_at",
+        ["started_at"] = "started_at",
+        ["completed_at"] = "completed_at",
+    };
+
+    /// <summary>Reads a version, with the document that NAMS sends as JSON text in <c>schema_json</c>.</summary>
+    private static object? OntologyVersionResult(object? raw, IReadOnlyDictionary<string, object?> _)
+    {
+        if (raw is not IReadOnlyDictionary<string, object?> m) return raw;
+        var version = Read(m, OntologyVersion);
+        if (m.GetValueOrDefault("schema_json") is string text)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(text);
+                if (FromJson(document.RootElement) is IReadOnlyDictionary<string, object?> schema)
+                    version["document"] = Read(schema, OntologyDocument);
+            }
+            catch (JsonException)
+            {
+                // A schema_json that is not JSON leaves the version without a document.
+            }
+        }
+        return version;
+    }
+
+    private static object? OntologyDetail(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        var m = raw as IReadOnlyDictionary<string, object?>;
+        var record = m?.GetValueOrDefault("record") as IReadOnlyDictionary<string, object?>;
+        var versions = m?.GetValueOrDefault("versions") as List<object?> ?? new List<object?>();
+        return new Dictionary<string, object?>
+        {
+            ["record"] = Read(record ?? new Dictionary<string, object?>(), new FieldMap
+            {
+                ["id"] = "id", ["name"] = "name", ["description"] = "description", ["workspace_id"] = "workspace_id",
+                ["is_system"] = "is_system", ["source_sha"] = "source_sha", ["created_by"] = "created_by",
+                ["created_at"] = "created_at", ["deleted_at"] = "deleted_at",
+            }),
+            ["versions"] = versions.Select(v => OntologyVersionResult(v, p)).ToList(),
+        };
+    }
+
+    /// <summary>Reads the active document and the binding of its version.</summary>
+    private static object? ActiveOntology(object? raw, IReadOnlyDictionary<string, object?> _)
+    {
+        var m = raw as IReadOnlyDictionary<string, object?>;
+        var document = m?.GetValueOrDefault("ontology") as IReadOnlyDictionary<string, object?>;
+        var version = m?.GetValueOrDefault("version") as IReadOnlyDictionary<string, object?>;
+        var active = Read(version ?? new Dictionary<string, object?>(), new FieldMap
+        {
+            ["version_id"] = "id",
+            ["ontology_id"] = "ontology_id",
+            ["revision"] = "revision",
+            ["validation_mode"] = "validation_mode",
+            ["schema_hash"] = "schema_hash",
+        });
+        if (document is not null)
+        {
+            active["document"] = Read(document, OntologyDocument);
+        }
+        return active;
+    }
+
     internal static readonly Dictionary<string, Route> Routes = new()
     {
         ["setup"] = Noop,
@@ -628,5 +777,73 @@ internal static class RestRoutes
                 ["access_token"] = "token",
                 ["refresh_token"] = "refresh_token",
             })),
+
+        // Ontologies
+        ["list_ontologies"] = new("GET", "/ontologies",
+            Result: ListOf("ontologies", new()
+            {
+                ["id"] = "id", ["name"] = "name", ["display_name"] = "display_name", ["description"] = "description",
+                ["emoji"] = "emoji", ["tagline"] = "tagline", ["is_system"] = "is_system",
+                ["current_revision"] = "current_revision", ["is_active"] = "is_active",
+            })),
+        ["get_ontology"] = new("GET", "/ontologies/{id}",
+            PathParams: new() { ["ontology_id"] = "id" },
+            Result: OntologyDetail),
+        ["get_ontology_version"] = new("GET", "/ontologies/{id}/versions/{revision}",
+            PathParams: new() { ["ontology_id"] = "id", ["revision"] = "revision" },
+            Result: OntologyVersionResult),
+        ["get_active_ontology"] = new("GET", "/ontologies/active", Result: ActiveOntology),
+        ["clone_ontology"] = new("POST", "/ontologies/{id}/clone",
+            PathParams: new() { ["template_name"] = "id" },
+            Result: OntologyVersionResult),
+        ["create_ontology"] = new("POST", "/ontologies",
+            Body: OntologyRevisionBody,
+            Result: OntologyVersionResult),
+        ["update_ontology"] = new("PUT", "/ontologies/{id}",
+            PathParams: new() { ["ontology_id"] = "id" },
+            Body: OntologyRevisionBody,
+            Result: OntologyVersionResult),
+        ["activate_ontology"] = new("POST", "/ontologies/active",
+            Body: new() { ["version_id"] = "version_id" },
+            Result: OntologyVersionResult),
+        ["delete_ontology"] = new("DELETE", "/ontologies/{id}",
+            PathParams: new() { ["ontology_id"] = "id" }),
+        ["import_ontology"] = new("POST", "/ontologies/import",
+            Body: new() { ["content"] = "content", ["url"] = "url", ["format"] = "format" },
+            Result: ReadObject(new()
+            {
+                ["document"] = new Nest("ontology", OntologyDocument),
+                ["warnings"] = new Nest("warnings", new FieldMap { ["code"] = "code", ["message"] = "message", ["path"] = "path" }),
+                ["detected_format"] = "detected_format",
+                ["suggested_name"] = "suggested_name",
+            })),
+        ["diff_ontology"] = new("GET", "/ontologies/{id}/diff",
+            PathParams: new() { ["ontology_id"] = "id" },
+            Query: new() { ["from_revision"] = "from", ["to_revision"] = "to" },
+            Result: ReadObject(new()
+            {
+                ["from_revision"] = "from_revision",
+                ["to_revision"] = "to_revision",
+                ["entity_types"] = new Nest("entity_types", new FieldMap
+                {
+                    ["added"] = new Nest("added", OntologyEntityType),
+                    ["removed"] = new Nest("removed", OntologyEntityType),
+                    ["modified"] = new Nest("modified", new FieldMap { ["label"] = "label", ["fields"] = "fields" }),
+                    ["renamed"] = new Nest("renamed", FromTo),
+                }),
+                ["relationships"] = new Nest("relationships", new FieldMap
+                {
+                    ["added"] = new Nest("added", OntologyRelationship),
+                    ["removed"] = new Nest("removed", OntologyRelationship),
+                }),
+                ["mode_change"] = new Nest("mode_change", FromTo),
+            })),
+        ["migrate_ontology"] = new("POST", "/ontologies/{id}/migrate",
+            PathParams: new() { ["ontology_id"] = "id" },
+            Body: new() { ["spec"] = "spec" },
+            Result: ReadObject(MigrationJob)),
+        ["get_ontology_migration"] = new("GET", "/ontologies/migrations/{job_id}",
+            PathParams: new() { ["job_id"] = "job_id" },
+            Result: ReadObject(MigrationJob)),
     };
 }

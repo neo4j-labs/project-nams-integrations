@@ -39,8 +39,12 @@ The client mirrors the TypeScript and Go implementations:
 MemoryClient
 ├── ShortTerm   — AddMessage, GetConversation, SearchMessages, ListSessions, DeleteMessage, ClearSession
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
-└── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces
+├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces
+└── Ontology    — List, Get, GetVersion, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration
 ```
+
+`Ontology` manages the ontologies that extraction validates against, on REST
+only: on the bridge transport each method throws `NotSupportedException`.
 
 All methods are `async Task<T>` with optional `CancellationToken`. The client implements `IAsyncDisposable` for deterministic cleanup.
 
@@ -80,6 +84,11 @@ message, the 404's included, reads `<method> failed: HTTP <status>: <code>:
 | 429 | `RateLimitException` |
 | 503 | `ServiceUnavailableException` |
 | other | `TransportException` |
+
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, throws `UnprocessableEntityException` with the
+`Code` `schema_violation`; `ResponseBody` holds the rest of what NAMS reports,
+such as `declared_types`.
 
 The REST transport sends a request again, at most `MaxRetries` times (default
 2, `MaxRetries = 0` turns it off), in two cases:
@@ -138,6 +147,7 @@ sdks/csharp/
 │   ├── ShortTerm/                   # Short-term memory operations
 │   ├── LongTerm/                    # Long-term memory operations
 │   ├── Reasoning/                   # Reasoning memory operations
+│   ├── Ontologies/                  # Ontology operations
 │   ├── Models/                      # Data models (Message, Entity, etc.)
 │   └── Errors/                      # Exception hierarchy
 ├── conformance/                     # TCK bridge conformance server

@@ -194,6 +194,26 @@ follows [Semantic Versioning](https://semver.org).
   sends, as a `dict`, because the pinned spec declares no fields for these
   responses; `download` returns the zip's `bytes`. They are REST only: the
   bridge transport raises `NotSupportedError` before any request.
+- **`client.workspace`**, a namespace for workspace administration:
+  `create`, `list`, `get`, `rename`, `delete`, `provision`, `reprovision`,
+  `list_archives`, `list_members`, `invite_member`, `remove_member`,
+  `list_invitations`, `revoke_invitation`, `list_my_invitations`,
+  `accept_invitation`, `decline_invitation`, `leave`, `get_database`,
+  `switch_database`, `test_database_connection`,
+  `reveal_database_credentials`, `get_resolution_config`,
+  `set_resolution_config`, `get_relations_config` and
+  `set_relations_config`, with their dataclasses (`Workspace`,
+  `ProvisionResult`, `WorkspaceMember`, `WorkspaceInvitation`,
+  `MemberInvite`, `DatabaseConfig`, `DatabaseConnectionInput`,
+  `ResolutionConfig`, `RelationsConfig` and others). Most need a user token,
+  which the client sends as it sends an API key, from `api_key` or
+  `token_provider`; NAMS refuses an API key with `ForbiddenError`. `create`,
+  `list`, `list_my_invitations`, `accept_invitation`, `decline_invitation`
+  and `leave` act on the caller and send no `X-Workspace-Id`. On REST,
+  `invite_member` without exactly one of `email` and `user_id`, and a switch
+  to an external database without its connection, raise `ValidationError`
+  before any request. They are REST only: the bridge transport raises
+  `NotSupportedError` before any request.
 
 ### Changed
 

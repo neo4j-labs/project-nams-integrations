@@ -22,6 +22,11 @@ from .types import (
     ConversationPage,
     ConversationTrace,
     CypherResult,
+    DatabaseConfig,
+    DatabaseConnectionInput,
+    DatabaseConnectionTest,
+    DatabaseMode,
+    DatabaseSwitch,
     Entity,
     EntityFeedbackResult,
     EntityGraph,
@@ -31,12 +36,17 @@ from .types import (
     EntityProvenance,
     EntityResolution,
     Fact,
+    InviteRole,
+    MemberInvite,
     Message,
     Preference,
+    ProvisionResult,
     ReasoningStep,
     ReasoningTrace,
     Reflection,
+    RelationsConfig,
     Relationship,
+    ResolutionConfig,
     SessionInfo,
     SkillProcedureFormat,
     SkillReviewDecision,
@@ -44,6 +54,10 @@ from .types import (
     ToolCall,
     ToolStats,
     TracePage,
+    Workspace,
+    WorkspaceArchive,
+    WorkspaceInvitation,
+    WorkspaceMember,
 )
 from .types import Observation as Observation
 
@@ -784,6 +798,232 @@ class _Skills:
         return await self._t.request("get_skill_governance", {})
 
 
+def _connection_params(connection: DatabaseConnectionInput | None) -> dict[str, Any] | None:
+    if connection is None:
+        return None
+    return {
+        "uri": connection.uri,
+        "username": connection.username,
+        "password": connection.password,
+        "database": connection.database,
+    }
+
+
+class _Workspace:
+    """Workspace administration: creating and provisioning workspaces, their
+    members and invitations, their database, and their resolution and
+    relations settings. REST only: the bridge transport raises
+    :class:`NotSupportedError`.
+
+    NAMS decides which credential may call each method. Most refuse an API key
+    with HTTP 403 (:class:`ForbiddenError`) and need a user token, which the
+    client sends where it sends an API key: ``api_key``, or ``token_provider``.
+    """
+
+    def __init__(self, transport: Transport):
+        self._t = transport
+
+    async def create(self, name: str) -> Workspace:
+        """Create a workspace, owned by the caller, with status ``pending``. A
+        managed workspace has no database until :meth:`provision`. Needs a
+        user token or an Admin API key."""
+        return P.parse_workspace(await self._t.request("create_workspace", {"name": name}))
+
+    async def get(self) -> Workspace:
+        """The client's workspace. Needs a user token or an Admin API key."""
+        return P.parse_workspace(await self._t.request("get_workspace", {}))
+
+    async def rename(self, name: str) -> None:
+        """Rename the client's workspace. Needs a user token of an owner or admin."""
+        await self._t.request("rename_workspace", {"name": name})
+
+    async def delete(self) -> None:
+        """Delete the client's workspace, and a managed database with it,
+        permanently. Needs a user token of an owner. NAMS keeps a user's last
+        workspace."""
+        await self._t.request("delete_workspace", {})
+
+    async def provision(self, *, restore_from_archive: str | None = None) -> ProvisionResult:
+        """Create the workspace's managed database, and answer once it serves.
+
+        When it is still starting, the result has ``retry``: call again, and
+        that call continues. ``restore_from_archive`` names a snapshot from
+        :meth:`list_archives`. A self-hosted NAMS has no managed database, and
+        answers 409 ``managed_provisioning_disabled`` (:class:`ConflictError`).
+        Needs a user token or an Admin API key of an owner or admin, or a
+        Workspace API key created with ``allow_provision``, which cannot choose
+        a snapshot.
+        """
+        d = await self._t.request(
+            "provision_workspace", {"restore_from_archive": restore_from_archive}
+        )
+        return P.parse_provision(d or {})
+
+    async def reprovision(self) -> ProvisionResult:
+        """Bring back a workspace whose database failed or was deleted for
+        inactivity, as :meth:`provision` does. A Workspace API key restores
+        the newest snapshot."""
+        return P.parse_provision(await self._t.request("reprovision_workspace", {}) or {})
+
+    async def list_archives(self) -> list[WorkspaceArchive]:
+        """The snapshots that :meth:`provision` can restore, newest first.
+        Needs a user token or an Admin API key."""
+        d = await self._t.request("list_workspace_archives", {})
+        return [P.parse_archive(x) for x in d or []]
+
+    async def list_members(self) -> list[WorkspaceMember]:
+        """The workspace's members. Needs a user token or an Admin API key."""
+        d = await self._t.request("list_workspace_members", {})
+        return [P.parse_member(x) for x in d or []]
+
+    async def invite_member(
+        self, role: InviteRole, *, email: str | None = None, user_id: str | None = None
+    ) -> MemberInvite:
+        """Invite a user by ``email`` or by ``user_id``, or give a member a new
+        role. A user becomes a member only by accepting. Needs a user token of
+        an owner or admin. On the REST transport, a call with neither or both
+        is refused with :class:`ValidationError` before any request."""
+        d = await self._t.request(
+            "invite_workspace_member", {"role": role, "email": email, "user_id": user_id}
+        )
+        return P.parse_member_invite(d or {})
+
+    async def remove_member(self, user_id: str) -> None:
+        """Remove a member. Needs a user token of an owner or admin."""
+        await self._t.request("remove_workspace_member", {"user_id": user_id})
+
+    async def list_invitations(self) -> list[WorkspaceInvitation]:
+        """The workspace's open invitations, newest first. Needs a user token
+        of an owner or admin."""
+        d = await self._t.request("list_workspace_invitations", {})
+        return [P.parse_invitation(x) for x in d or []]
+
+    async def revoke_invitation(self, invitation_id: str) -> None:
+        """Close a pending invitation. Needs a user token of an owner or admin."""
+        await self._t.request("revoke_workspace_invitation", {"invitation_id": invitation_id})
+
+    async def list_my_invitations(self) -> list[WorkspaceInvitation]:
+        """The invitations that the caller can accept. An API key lists those
+        of its owner."""
+        d = await self._t.request("list_my_invitations", {})
+        return [P.parse_invitation(x) for x in d or []]
+
+    async def accept_invitation(self, invitation_id: str) -> WorkspaceInvitation:
+        """Join the workspace of an invitation addressed to the caller. Needs a
+        user token."""
+        d = await self._t.request("accept_invitation", {"invitation_id": invitation_id})
+        return P.parse_invitation(d or {})
+
+    async def decline_invitation(self, invitation_id: str) -> None:
+        """Close an invitation addressed to the caller. Needs a user token."""
+        await self._t.request("decline_invitation", {"invitation_id": invitation_id})
+
+    async def leave(self, workspace_id: str) -> None:
+        """Leave a workspace. Needs a user token. NAMS keeps a workspace's
+        last owner."""
+        await self._t.request("leave_workspace", {"workspace_id": workspace_id})
+
+    async def get_database(self) -> DatabaseConfig:
+        """The workspace's database mode and connection, without the password.
+        Needs a user token or an Admin API key."""
+        return P.parse_database_config(await self._t.request("get_workspace_database", {}) or {})
+
+    async def switch_database(
+        self, mode: DatabaseMode, *, connection: DatabaseConnectionInput | None = None
+    ) -> DatabaseSwitch:
+        """Switch between a managed database and an external Neo4j.
+
+        NAMS tests an external one before it switches, and copies no data. A
+        self-hosted NAMS answers a switch to managed with 409
+        ``managed_provisioning_disabled``. Needs a user token of an owner or
+        admin. On the REST transport, a switch to external without
+        ``connection`` is refused with :class:`ValidationError` before any
+        request.
+        """
+        d = await self._t.request(
+            "switch_workspace_database",
+            {"mode": mode, "connection": _connection_params(connection)},
+        )
+        return P.parse_database_switch(d or {})
+
+    async def test_database_connection(
+        self, connection: DatabaseConnectionInput
+    ) -> DatabaseConnectionTest:
+        """Test an external Neo4j without storing anything. Needs a user token
+        of an owner or admin."""
+        d = await self._t.request(
+            "test_workspace_database_connection", _connection_params(connection)
+        )
+        return P.parse_connection_test(d or {})
+
+    async def reveal_database_credentials(self) -> DatabaseConfig:
+        """The workspace's database with its password. NAMS audits each call.
+
+        The client never logs a response body, and keeps no copy: do not log
+        the result. Needs a user token of an owner or admin.
+        """
+        d = await self._t.request("reveal_workspace_database_credentials", {})
+        return P.parse_database_config(d or {})
+
+    async def get_resolution_config(self) -> ResolutionConfig:
+        """The workspace's entity-resolution thresholds, or NAMS's defaults."""
+        return P.parse_resolution_config(await self._t.request("get_resolution_config", {}) or {})
+
+    async def set_resolution_config(self, config: ResolutionConfig) -> ResolutionConfig:
+        """Set the entity-resolution thresholds.
+
+        A field left as None takes NAMS's default, not its stored value. NAMS
+        corrects a combination that cannot work, and returns what it stored.
+        Needs a user token of an owner or admin.
+        """
+        d = await self._t.request(
+            "set_resolution_config",
+            {
+                "enabled": config.enabled,
+                "auto_merge_threshold": config.auto_merge_threshold,
+                "review_threshold": config.review_threshold,
+                "embedding_weight": config.embedding_weight,
+                "fuzzy_weight": config.fuzzy_weight,
+                "fuzzy_min_score": config.fuzzy_min_score,
+                "semantic_min_score": config.semantic_min_score,
+                "top_k": config.top_k,
+                "type_strict": config.type_strict,
+            },
+        )
+        return P.parse_resolution_config(d or {})
+
+    async def get_relations_config(self) -> RelationsConfig:
+        """The workspace's typed-relation allowlist, or NAMS's defaults, with
+        what the active ontology adds."""
+        return P.parse_relations_config(await self._t.request("get_relations_config", {}) or {})
+
+    async def set_relations_config(self, config: RelationsConfig) -> RelationsConfig:
+        """Set the typed-relation allowlist.
+
+        A field left as None takes NAMS's default, not its stored value;
+        ``ontology_types`` and ``effective_allowed_types`` are not sent. Needs
+        a user token of an owner or admin.
+        """
+        d = await self._t.request(
+            "set_relations_config",
+            {
+                "enabled": config.enabled,
+                "allowed_types": config.allowed_types,
+                "fallback_type": config.fallback_type,
+                "min_confidence": config.min_confidence,
+                "custom_descriptions": config.custom_descriptions,
+            },
+        )
+        return P.parse_relations_config(d or {})
+
+    # Last, so that the builtin list annotates the methods above.
+    async def list(self) -> list[Workspace]:
+        """The workspaces that the caller is a member of, with the caller's
+        role. A Workspace API key sees only its own workspace."""
+        d = await self._t.request("list_workspaces", {})
+        return [P.parse_workspace(x) for x in d or []]
+
+
 class MemoryClient:
     """Async client for the Neo4j Agent Memory Service."""
 
@@ -838,6 +1078,7 @@ class MemoryClient:
         self.query = _Query(self._transport)
         self.auth = _Auth(self._transport)
         self.skills = _Skills(self._transport)
+        self.workspace = _Workspace(self._transport)
 
     async def connect(self) -> None:
         await self._transport.connect()

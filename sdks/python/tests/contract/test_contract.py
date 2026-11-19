@@ -17,9 +17,12 @@ import pytest
 import respx
 
 from neo4j_nams import (
+    DatabaseConnectionInput,
     MemoryClient,
     ReasoningStep,
     ReasoningTrace,
+    RelationsConfig,
+    ResolutionConfig,
     SkillScope,
     ToolCall,
     TracePage,
@@ -46,6 +49,8 @@ CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE, TOOL2 = (
     _id(24),
 )
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
+WS2, INV, INV2 = _id(72), _id(91), _id(92)
+ALICE, IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", "auth0|65f1c2d4e5f6a7b8c9d0e1f2"
 RUN = f"run-{_id(81)}"
 SKILL, SKILL_VERSION = f"sk-{RUN}", f"sv-{RUN}"
 T1 = "2026-08-26T09:15:30Z"
@@ -57,6 +62,14 @@ ENDPOINT = "http://nams.stub/v1"
 # User data that the SDK sends, and that NAMS returns, with its keys as written.
 SENT_METADATA = {"trip_id": "t-1"}
 RETURNED_METADATA = {"sourceApp": "docs"}
+# Relation types are user data: their keys go to NAMS and come back as written.
+RELATION_DESCRIPTIONS = {"WORKS_AT": "Employment, current or past", "located-in": "Kept as written"}
+EXTERNAL = DatabaseConnectionInput(
+    uri="neo4j+s://db.example.com",
+    username="nams",
+    password="external-password",
+    database="memory",
+)
 
 
 @dataclass
@@ -256,6 +269,81 @@ def _maps_entity_list(result: Any) -> None:
         result.entities[0], id=ENT1, name="Alice", created_at=T1, source_stage="extraction"
     )
     assert result.truncated is True
+
+
+RESOLUTION = {
+    "enabled": True,
+    "auto_merge_threshold": 0.92,
+    "embedding_weight": 0.6,
+    "fuzzy_weight": 0.4,
+    "fuzzy_min_score": 0.5,
+    "semantic_min_score": 0.55,
+    "top_k": 25,
+    "type_strict": True,
+}
+
+
+def _maps_workspaces(workspaces: Any) -> None:
+    assert [w.id for w in workspaces] == [WS, WS2]
+    _has(workspaces[0], name="default", status="active", role="owner", db_mode="managed")
+    _has(workspaces[1], name="travel-agents", status="pending", role="admin", db_mode="external")
+
+
+def _maps_members(members: Any) -> None:
+    _has(members[0], id=ALICE, email="alice@example.com", name="Alice", role="owner", joined_at=T1)
+    _has(members[1], id=IVY, email="ivy@example.com", name="Ivy", role="developer", joined_at=T2)
+
+
+def _maps_member_invite(invite: Any) -> None:
+    _has(
+        invite,
+        status="invited",
+        invite_token="inv_3f9a6c0d2b7e4f18a5c1",
+        invite_url="https://memory.neo4jlabs.com/invite/inv_3f9a6c0d2b7e4f18a5c1",
+    )
+    _has(
+        invite.invitation,
+        id=INV,
+        workspace_id=WS,
+        workspace_name="default",
+        email="ivy@example.com",
+        invitee_user_id=None,
+        role="developer",
+        status="pending",
+        invited_by=ALICE,
+        invited_by_name="Alice",
+        created_at="2026-10-16T12:00:00Z",
+        expires_at="2026-10-23T12:00:00Z",
+    )
+
+
+def _maps_invitations(invitations: Any) -> None:
+    assert [i.id for i in invitations] == [INV, INV2]
+    _has(invitations[1], email=None, invitee_user_id=IVY, role="viewer", status="expired")
+
+
+def _maps_managed_database(config: Any) -> None:
+    _has(config, mode="managed", connection=None)
+    _has(
+        config.connections.rw,
+        uri="neo4j+s://abc123.databases.neo4j.io",
+        database="neo4j",
+        username="ws_rw",
+        password=None,
+        expires_at="2026-06-10T12:00:00Z",
+    )
+    assert config.connections.ro is None
+
+
+def _maps_external_database(config: Any) -> None:
+    _has(config, mode="external", connections=None)
+    _has(
+        config.connection,
+        uri="neo4j+s://db.example.com",
+        database="memory",
+        username="nams",
+        password="fixture-password",
+    )
 
 
 CASES: dict[str, Case] = {
@@ -746,6 +834,186 @@ CASES: dict[str, Case] = {
         call=lambda c: c.skills.get_governance(),
         maps=lambda r: _equals(r, _body("GET /v1/skills/governance")),
     ),
+    # Workspace
+    "workspace.create": Case(
+        call=lambda c: c.workspace.create("travel-agents"),
+        sent=lambda body: _equals(body, {"name": "travel-agents"}),
+        maps=lambda w: _has(w, id=WS2, name="travel-agents", status="pending"),
+    ),
+    "workspace.list": Case(
+        call=lambda c: c.workspace.list(),
+        maps=_maps_workspaces,
+    ),
+    "workspace.get": Case(
+        call=lambda c: c.workspace.get(),
+        maps=lambda w: _has(
+            w,
+            id=WS,
+            name="default",
+            status="error",
+            status_message="The database did not answer.",
+            db_mode="managed",
+            created_at=T1,
+            plan="free",
+            managed_db_inactivity_days=30,
+        ),
+    ),
+    "workspace.rename": Case(
+        call=lambda c: c.workspace.rename("travel"),
+        sent=lambda body: _equals(body, {"name": "travel"}),
+        maps=lambda r: _equals(r, None),
+    ),
+    "workspace.delete": Case(
+        call=lambda c: c.workspace.delete(),
+        maps=lambda r: _equals(r, None),
+    ),
+    "workspace.provision": Case(
+        call=lambda c: c.workspace.provision(restore_from_archive="Jm9xk2Lr0a8Q"),
+        sent=lambda body: _equals(body, {"restoreFromArchive": "Jm9xk2Lr0a8Q"}),
+        maps=lambda r: _has(r, status="restoring", adopted=False, retry=None),
+    ),
+    "workspace.reprovision": Case(
+        call=lambda c: c.workspace.reprovision(),
+        sent=lambda body: _equals(body, None),
+        maps=lambda r: _has(
+            r,
+            status="provisioning",
+            retry=True,
+            message="The database is still starting. Call again to continue.",
+        ),
+    ),
+    "workspace.list_archives": Case(
+        call=lambda c: c.workspace.list_archives(),
+        maps=lambda archives: _has(
+            archives[0],
+            id="Jm9xk2Lr0a8Q",
+            created_at="2026-10-01T03:00:00Z",
+            expires_at="2026-10-31T03:00:00Z",
+            nodes=1520,
+            relationships=3410,
+        ),
+    ),
+    "workspace.list_members": Case(
+        call=lambda c: c.workspace.list_members(),
+        maps=_maps_members,
+    ),
+    "workspace.invite_member": Case(
+        call=lambda c: c.workspace.invite_member("developer", email="ivy@example.com"),
+        sent=lambda body: _equals(body, {"email": "ivy@example.com", "role": "developer"}),
+        maps=_maps_member_invite,
+    ),
+    "workspace.remove_member": Case(
+        call=lambda c: c.workspace.remove_member(IVY),
+        maps=lambda r: _equals(r, None),
+    ),
+    "workspace.list_invitations": Case(
+        call=lambda c: c.workspace.list_invitations(),
+        maps=_maps_invitations,
+    ),
+    "workspace.revoke_invitation": Case(
+        call=lambda c: c.workspace.revoke_invitation(INV),
+        maps=lambda r: _equals(r, None),
+    ),
+    "workspace.list_my_invitations": Case(
+        call=lambda c: c.workspace.list_my_invitations(),
+        maps=lambda invitations: _has(
+            invitations[0],
+            id=INV,
+            workspace_id=WS2,
+            workspace_name="travel-agents",
+            status="pending",
+        ),
+    ),
+    "workspace.accept_invitation": Case(
+        call=lambda c: c.workspace.accept_invitation(INV),
+        maps=lambda i: _has(i, id=INV, workspace_id=WS2, status="accepted", role="developer"),
+    ),
+    "workspace.decline_invitation": Case(
+        call=lambda c: c.workspace.decline_invitation(INV),
+        maps=lambda r: _equals(r, None),
+    ),
+    "workspace.leave": Case(
+        call=lambda c: c.workspace.leave(WS2),
+        maps=lambda r: _equals(r, None),
+    ),
+    "workspace.get_database": Case(
+        call=lambda c: c.workspace.get_database(),
+        maps=_maps_managed_database,
+    ),
+    "workspace.switch_database": Case(
+        call=lambda c: c.workspace.switch_database("external", connection=EXTERNAL),
+        sent=lambda body: _equals(
+            body,
+            {
+                "mode": "external",
+                "connection": {
+                    "uri": "neo4j+s://db.example.com",
+                    "username": "nams",
+                    "password": "external-password",
+                    "database": "memory",
+                },
+            },
+        ),
+        maps=lambda r: _has(r, mode="managed", status="active", reused=True),
+    ),
+    "workspace.test_database_connection": Case(
+        call=lambda c: c.workspace.test_database_connection(
+            DatabaseConnectionInput(
+                uri="neo4j+s://db.example.com", username="nams", password="external-password"
+            )
+        ),
+        sent=lambda body: _equals(
+            body,
+            {"uri": "neo4j+s://db.example.com", "username": "nams", "password": "external-password"},
+        ),
+        maps=lambda r: _has(r, success=False, error="connection failed"),
+    ),
+    "workspace.reveal_database_credentials": Case(
+        call=lambda c: c.workspace.reveal_database_credentials(),
+        maps=_maps_external_database,
+    ),
+    "workspace.get_resolution_config": Case(
+        call=lambda c: c.workspace.get_resolution_config(),
+        maps=lambda r: _equals(r, ResolutionConfig(**{**RESOLUTION, "review_threshold": 0.78})),
+    ),
+    "workspace.set_resolution_config": Case(
+        call=lambda c: c.workspace.set_resolution_config(
+            ResolutionConfig(review_threshold=0.8, top_k=25)
+        ),
+        sent=lambda body: _equals(body, {"review_threshold": 0.8, "top_k": 25}),
+        maps=lambda r: _equals(r, ResolutionConfig(**{**RESOLUTION, "review_threshold": 0.8})),
+    ),
+    "workspace.get_relations_config": Case(
+        call=lambda c: c.workspace.get_relations_config(),
+        maps=lambda r: _equals(
+            r,
+            RelationsConfig(
+                enabled=True,
+                allowed_types=["WORKS_AT", "LOCATED_IN"],
+                fallback_type="RELATED_TO",
+                min_confidence=0.5,
+                custom_descriptions=RELATION_DESCRIPTIONS,
+                ontology_types=["STAYS_AT"],
+                effective_allowed_types=["WORKS_AT", "LOCATED_IN", "STAYS_AT"],
+            ),
+        ),
+    ),
+    "workspace.set_relations_config": Case(
+        call=lambda c: c.workspace.set_relations_config(
+            RelationsConfig(
+                allowed_types=["WORKS_AT"],
+                custom_descriptions=RELATION_DESCRIPTIONS,
+                ontology_types=["STAYS_AT"],
+                effective_allowed_types=["WORKS_AT", "STAYS_AT"],
+            )
+        ),
+        sent=lambda body: _equals(
+            body, {"allowed_types": ["WORKS_AT"], "custom_descriptions": RELATION_DESCRIPTIONS}
+        ),
+        maps=lambda r: _has(
+            r, allowed_types=["WORKS_AT"], effective_allowed_types=["WORKS_AT", "STAYS_AT"]
+        ),
+    ),
 }
 
 
@@ -955,3 +1223,51 @@ async def test_add_step_refuses_a_step_with_no_thought_or_action_before_any_requ
     finally:
         await client.close()
     assert stub.requests == []
+
+
+async def _refused(call: Callable[[MemoryClient], Awaitable[Any]], match: str) -> None:
+    stub = Stub(Contract.load())
+    client = MemoryClient(
+        endpoint=ENDPOINT, api_key="nams_contract-test", transport_mode="rest"
+    )
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            router.route().mock(side_effect=stub)
+            with pytest.raises(ValidationError, match=match):
+                await call(client)
+    finally:
+        await client.close()
+    assert stub.requests == []
+
+
+@pytest.mark.parametrize(
+    "invitee",
+    [{}, {"email": ""}, {"email": "ivy@example.com", "user_id": IVY}],
+    ids=["neither", "an empty email", "both"],
+)
+async def test_invite_member_refuses_other_than_one_of_email_or_user_id_before_any_request(
+    invitee: dict[str, str],
+) -> None:
+    await _refused(lambda c: c.workspace.invite_member("developer", **invitee), "user_id")
+
+
+async def test_invite_member_invites_by_user_id() -> None:
+    _, requests = await _called(lambda c: c.workspace.invite_member("viewer", user_id=IVY))
+    assert requests[0].body == {"user_id": IVY, "role": "viewer"}
+    assert Contract.load().validate_request(requests[0]) == []
+
+
+async def test_switch_database_refuses_external_without_its_connection_before_any_request() -> None:
+    await _refused(lambda c: c.workspace.switch_database("external"), "connection")
+
+
+async def test_switch_database_to_managed_sends_no_connection() -> None:
+    _, requests = await _called(lambda c: c.workspace.switch_database("managed"))
+    assert requests[0].body == {"mode": "managed"}
+    assert Contract.load().validate_request(requests[0]) == []
+
+
+async def test_provision_without_a_snapshot_sends_an_empty_body() -> None:
+    _, requests = await _called(lambda c: c.workspace.provision())
+    assert requests[0].body == {}
+    assert Contract.load().validate_request(requests[0]) == []

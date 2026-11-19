@@ -110,6 +110,46 @@ async def test_sends_no_x_workspace_id_on_the_account_level_auth_routes(call):
 
 
 @respx.mock
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda c: c.workspace.create("travel"), id="workspace.create"),
+        pytest.param(lambda c: c.workspace.list(), id="workspace.list"),
+        pytest.param(lambda c: c.workspace.list_my_invitations(), id="workspace.list_my_invitations"),
+        pytest.param(lambda c: c.workspace.accept_invitation("i1"), id="workspace.accept_invitation"),
+        pytest.param(lambda c: c.workspace.decline_invitation("i1"), id="workspace.decline_invitation"),
+        pytest.param(lambda c: c.workspace.leave("w2"), id="workspace.leave"),
+    ],
+)
+async def test_sends_no_x_workspace_id_on_the_account_level_workspace_routes(call):
+    seen = record_workspace_headers(
+        ENDPOINT,
+        {"id": "w2", "name": "travel", "workspaces": [], "invitations": [], "invitation": {"id": "i1"}},
+    )
+
+    await run(call, endpoint=ENDPOINT, workspace_id=WORKSPACE)
+
+    assert seen == [None]
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda c: c.workspace.get(), id="workspace.get"),
+        pytest.param(lambda c: c.workspace.provision(), id="workspace.provision"),
+        pytest.param(lambda c: c.workspace.get_resolution_config(), id="workspace.get_resolution_config"),
+    ],
+)
+async def test_sends_workspace_id_on_the_routes_that_act_on_the_workspace(call):
+    seen = record_workspace_headers(ENDPOINT, {"id": WORKSPACE, "name": "default", "status": "active"})
+
+    await run(call, endpoint=ENDPOINT, workspace_id=WORKSPACE)
+
+    assert seen == [WORKSPACE]
+
+
+@respx.mock
 async def test_sends_no_x_workspace_id_on_the_bridge_transport_which_has_no_workspaces():
     seen = record_workspace_headers("http://bridge.test", [])
 

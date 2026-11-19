@@ -37,11 +37,42 @@ NAMS refuses another one with 403. An account-wide (admin) key names the
 workspace that it acts on with `MemoryClient(..., workspace_id="...")`, or
 the `MEMORY_WORKSPACE_ID` environment variable when the argument is `None`.
 The REST transport sends it as the `X-Workspace-Id` header on every request
-but those of `client.auth`, which act on the account. Without one, NAMS
+but those that act on the account: `client.auth`, and the `client.workspace`
+methods `create`, `list`, `list_my_invitations`, `accept_invitation`,
+`decline_invitation` and `leave`. Without one, NAMS
 refuses an admin key's workspace calls with 400 `workspace_id required`, and
 `connect()` raises `BadRequestError`. One client acts on one workspace; the
 bridge transport sends none. An `X-Workspace-Id` entry in `headers` wins, and
 goes on every request.
+
+### Workspace administration
+
+`client.workspace` creates and provisions workspaces, and manages their
+members, invitations, database and settings. Its methods are REST only: the
+bridge transport raises `NotSupportedError`. NAMS decides which credential may
+call each one, and refuses another with 403 (`ForbiddenError`):
+
+| Credential | Methods |
+|---|---|
+| Any | `list`, `list_my_invitations`, `get_resolution_config`, `get_relations_config` |
+| A user token or an Admin API key | `create`, `get`, `list_archives`, `list_members`, `get_database` |
+| As above, or a Workspace API key created with `allow_provision` | `provision`, `reprovision` |
+| A user token | every other method |
+
+On a workspace, the caller must also be an owner or admin, or an owner to
+`delete` it; reading the resolution and relations settings needs only
+membership.
+
+A user token is an access token of the deployment's identity provider, as the
+console sends it, or a NAMS access token that `auth.refresh_access_token`
+returns. Pass it as `api_key`, or return it from `token_provider` to replace
+it when it expires. Name the workspace of an identity-provider token with
+`workspace_id`; a NAMS access token acts on the workspace that it was issued
+for. The SDK has no sign-in flow.
+
+`reveal_database_credentials` returns the database password. The client logs
+no request or response body, and an error carries only NAMS's error body:
+keep the result out of your logs too.
 
 ### Deleting all memory
 

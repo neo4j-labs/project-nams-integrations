@@ -812,6 +812,28 @@ test_that("e2e: refresh_access_token refuses an unknown token", {
   expect_equal(refused$status, 401)
 })
 
+# The e2e job's key is a workspace key, bound to the workspace of its conversations.
+test_that("e2e: a workspace key accepts its own workspace and refuses another", {
+  settings <- e2e_settings_or_skip()
+  conv <- new_conv(new_e2e_client(), "workspace")
+  on.exit(attr(conv, ".cleanup")())
+  client_of <- function(workspace_id) {
+    MemoryClient$new(endpoint = settings$endpoint, api_key = settings$api_key, workspace_id = workspace_id)
+  }
+
+  own <- client_of(conv$workspace_id)
+  own$connect()
+  own$short_term$list_conversations(limit = 1L)
+
+  other <- client_of("00000000-0000-4000-8000-000000000001")
+  expect_error(other$connect(), class = "nams_forbidden_error")
+  bound <- expect_error(other$short_term$list_conversations(limit = 1L), class = "nams_forbidden_error")
+  expect_equal(bound$body, list(error = "this key is bound to a different workspace"))
+  # No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+  account <- expect_error(other$auth$list_api_keys(), class = "nams_forbidden_error")
+  expect_equal(account$body, list(error = "user token or admin API key required"))
+})
+
 # ===========================================================================
 # 11. Cross-feature workflows
 # ===========================================================================

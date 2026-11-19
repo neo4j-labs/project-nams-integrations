@@ -339,13 +339,14 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 # `required` names the params that NAMS requires and the SDK method takes as
 # optional: a call without one, or with it empty, is refused before any request.
 # not_found_is_null answers a 404 with NULL: NAMS's not found is the method's
-# no result.
+# no result. An account-level route names no workspace, so its request carries
+# no X-Workspace-Id.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
                        min_timeout = NULL, unscoped = NULL, followed_by = NULL, required = NULL,
-                       not_found_is_null = FALSE) {
+                       not_found_is_null = FALSE, account_level = FALSE) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
     min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by, required = required,
-    not_found_is_null = not_found_is_null)
+    not_found_is_null = not_found_is_null, account_level = account_level)
 }
 
 rest_absent <- function(v) is.null(v) || (is.character(v) && nchar(v) == 0)
@@ -557,20 +558,22 @@ rest_routes <- list(
                               has_more = "hasMore", next_offset = "nextOffset"))),
 
   # Auth: each key is returned as NAMS sends it.
-  list_api_keys = rest_route("GET", "/auth/api-keys", result = rest_api_key_list),
+  list_api_keys = rest_route("GET", "/auth/api-keys", result = rest_api_key_list,
+    account_level = TRUE),
   create_api_key = rest_route("POST", "/auth/api-keys",
     body = list(label = "label", category = "category", workspace_id = "workspaceId",
       allow_provision = "allowProvision"),
-    result = rest_api_key),
+    result = rest_api_key, account_level = TRUE),
   revoke_api_key = rest_route("DELETE", "/auth/api-keys/{id}",
-    path_params = list(key_id = "id")),
+    path_params = list(key_id = "id"), account_level = TRUE),
   rotate_api_key = rest_route("POST", "/auth/api-keys/{id}/rotate",
     path_params = list(key_id = "id"),
-    result = rest_api_key),
+    result = rest_api_key, account_level = TRUE),
   reveal_api_key = rest_route("GET", "/auth/api-keys/{id}/reveal",
     path_params = list(key_id = "id"),
-    result = rest_api_key),
+    result = rest_api_key, account_level = TRUE),
   refresh_access_token = rest_route("POST", "/auth/refresh",
     body = list(refresh_token = "refresh_token"),
-    result = rest_object(list(access_token = "token", refresh_token = "refresh_token")))
+    result = rest_object(list(access_token = "token", refresh_token = "refresh_token")),
+    account_level = TRUE)
 )

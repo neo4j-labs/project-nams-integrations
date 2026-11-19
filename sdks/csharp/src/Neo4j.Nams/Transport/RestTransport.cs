@@ -110,6 +110,8 @@ public class RestTransport : ITransport, IDisposable
         route = route.Scoped(args);
         if (route.MissingParam(args) is { } missing)
             throw new ValidationException($"Method '{method}' needs '{missing}' on the REST transport: NAMS requires it.");
+        if (route.Invalid?.Invoke(args) is { } needs)
+            throw new ValidationException($"Method '{method}' needs {needs} on the REST transport: NAMS requires it.");
 
         var path = route.Path;
         foreach (var (param, placeholder) in route.PathParams ?? new FieldMap())

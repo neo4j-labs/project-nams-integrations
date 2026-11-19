@@ -33,12 +33,13 @@ public class MemoryClientOptions
 
     /// <summary>
     /// REST only. The workspace that an account-wide (admin) API key acts on,
-    /// sent as the <c>X-Workspace-Id</c> header on every request but those of
-    /// <see cref="MemoryClient.Auth"/>, which act on the account. Without it
-    /// NAMS refuses an admin key's workspace calls with 400
-    /// <c>workspace_id required</c>. A workspace key needs none, and NAMS
-    /// refuses another workspace with 403. When null the client reads
-    /// <c>MEMORY_WORKSPACE_ID</c>. An <c>X-Workspace-Id</c> in
+    /// sent as the <c>X-Workspace-Id</c> header on every request but those that
+    /// act on the account: those of <see cref="MemoryClient.Auth"/>, and the
+    /// <see cref="MemoryClient.Workspace"/> methods that create, list, join or
+    /// leave a workspace. Without it NAMS refuses an admin key's workspace
+    /// calls with 400 <c>workspace_id required</c>. A workspace key needs
+    /// none, and NAMS refuses another workspace with 403. When null the client
+    /// reads <c>MEMORY_WORKSPACE_ID</c>. An <c>X-Workspace-Id</c> in
     /// <see cref="Headers"/> wins.
     /// </summary>
     public string? WorkspaceId { get; set; }

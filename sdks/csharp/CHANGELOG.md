@@ -209,6 +209,28 @@ follows [Semantic Versioning](https://semver.org).
   `JsonElement`, because the pinned spec declares no fields for these
   responses; `DownloadAsync` returns the zip's bytes. They are REST only: the
   bridge transport throws `NotSupportedException` before any request.
+- **`MemoryClient.Workspace`**, a namespace for workspace administration:
+  `CreateAsync`, `ListAsync`, `GetAsync`, `RenameAsync`, `DeleteAsync`,
+  `ProvisionAsync`, `ReprovisionAsync`, `ListArchivesAsync`,
+  `ListMembersAsync`, `InviteMemberAsync`, `RemoveMemberAsync`,
+  `ListInvitationsAsync`, `RevokeInvitationAsync`, `ListMyInvitationsAsync`,
+  `AcceptInvitationAsync`, `DeclineInvitationAsync`, `LeaveAsync`,
+  `GetDatabaseAsync`, `SwitchDatabaseAsync`, `TestDatabaseConnectionAsync`,
+  `RevealDatabaseCredentialsAsync`, `GetResolutionConfigAsync`,
+  `SetResolutionConfigAsync`, `GetRelationsConfigAsync` and
+  `SetRelationsConfigAsync`, in `Neo4j.Nams.Workspaces`, with their models
+  (`Workspace`, `ProvisionResult`, `WorkspaceMember`, `WorkspaceInvitation`,
+  `MemberInvite`, `DatabaseConfig`, `DatabaseConnectionInput`,
+  `ResolutionConfig`, `RelationsConfig` and others) and the `InviteRole` and
+  `DatabaseMode` enums. Most need a user token, which the client sends as it
+  sends an API key, from `ApiKey` or `TokenProvider`; NAMS refuses an API key
+  with `ForbiddenException`. `CreateAsync`, `ListAsync`,
+  `ListMyInvitationsAsync`, `AcceptInvitationAsync`, `DeclineInvitationAsync`
+  and `LeaveAsync` act on the caller and send no `X-Workspace-Id`. On REST,
+  `InviteMemberAsync` without exactly one of `email` and `userId`, and a switch
+  to an external database without its connection, throw
+  `ValidationException` before any request. They are REST only: the bridge
+  transport throws `NotSupportedException` before any request.
 
 ### Changed
 

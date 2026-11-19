@@ -27,7 +27,8 @@ CI: `python-tests` in Client Tests, `python-conformance` in TCK Tests, and
   `NotFoundError`. `ValidationError` is the SDK's own check, before
   any request.
 - **The client options are `max_retries` and `max_retry_wait` (seconds).**
-  Cancelling the task stops a request and the wait before a retry.
+  Cancelling the task stops a request and the wait before a retry. The
+  workspace option is `workspace_id`.
 
 ## Tests
 

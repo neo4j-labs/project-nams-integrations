@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import os
 import re
 from typing import Any
 
@@ -49,6 +50,7 @@ from .types import (
     SessionInfo,
     ToolCall,
     ToolStats,
+    TracePage,
 )
 from .types import Observation as Observation
 
@@ -436,6 +438,9 @@ class _Reasoning:
         action: str | None = None,
         observation: str | None = None,
     ) -> ReasoningStep:
+        """Add the next step of a trace. On REST, NAMS requires ``thought`` and
+        ``action``: a step without either, or with either empty, raises
+        ``ValidationError`` before any request."""
         d = await self._t.request(
             "add_step",
             {
@@ -490,10 +495,21 @@ class _Reasoning:
         return P.parse_trace(d) if d else None
 
     async def list_traces(
-        self, *, session_id: str | None = None, limit: int = 100
-    ) -> list[ReasoningTrace]:
-        d = await self._t.request("list_traces", {"session_id": session_id, "limit": limit})
-        return [t for t in (P.parse_trace(x) for x in d or []) if t]
+        self,
+        *,
+        session_id: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> TracePage:
+        """One page of traces, newest first, each with its steps and their tool
+        calls. On REST NAMS sends no tool output, which ``get_trace_with_steps``
+        reads; it returns ``limit`` traces (20 by default, 100 at most) from
+        ``offset`` and has no cursor: read the next page from ``offset`` plus
+        the traces read while ``has_more`` is true."""
+        d = await self._t.request(
+            "list_traces", {"session_id": session_id, "limit": limit, "offset": offset}
+        )
+        return P.parse_trace_page(d)
 
     async def get_tool_stats(self, tool_name: str | None = None) -> list[ToolStats]:
         d = await self._t.request("get_tool_stats", {"tool_name": tool_name})
@@ -800,6 +816,7 @@ class MemoryClient:
         headers: dict[str, str] | None = None,
         max_retries: int = 2,
         max_retry_wait: float = 120.0,
+        workspace_id: str | None = None,
     ):
         if transport is not None:
             self._transport: Transport = transport
@@ -816,6 +833,11 @@ class MemoryClient:
                     headers=headers,
                     max_retries=max_retries,
                     max_retry_wait=max_retry_wait,
+                    workspace_id=(
+                        workspace_id
+                        if workspace_id is not None
+                        else os.environ.get("MEMORY_WORKSPACE_ID")
+                    ),
                 )
             else:
                 self._transport = BridgeTransport(

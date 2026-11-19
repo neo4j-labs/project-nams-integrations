@@ -90,6 +90,13 @@ func TestAFailureNamesItsKindStatusAndText(t *testing.T) {
 			message: "connect: auth failed: 403",
 			kinds:   []error{nams.ErrForbidden},
 		},
+		"400 on Connect, as NAMS answers an admin key that names no workspace": {
+			reply:   reply{status: 400, body: `{"error":"workspace_id required"}`},
+			call:    connect,
+			code:    "workspace_id required",
+			message: "connect: connect failed: HTTP 400: workspace_id required",
+			kinds:   []error{nams.ErrBadRequest},
+		},
 		"409 database_unavailable": {
 			reply:   reply{status: 409, body: `{"error":"database_unavailable","message":"workspace database is unavailable","workspaceID":"ws"}`},
 			code:    "database_unavailable",

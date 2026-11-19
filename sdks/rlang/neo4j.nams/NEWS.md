@@ -55,9 +55,64 @@
   NAMS returns at most `limit` entities (50 by default, 200 at most) and has
   no cursor for them; `truncated` is `TRUE` when the list is full, so there
   may be more.
+* `reasoning$list_traces()` returns one page, a list with `traces` and
+  `has_more`, and takes a new `offset` argument. Its `limit` defaults to
+  `NULL`, which sends no limit, where it sent 100: on REST the page holds
+  NAMS's default of 20, and NAMS refuses a `limit` outside 1 to 100 with a
+  400. NAMS pages by offset, with no cursor: read the next page from `offset`
+  plus the traces read while `has_more` is `TRUE`. On the bridge `has_more`
+  is `NULL`.
 
 ## New features
 
+* `reasoning$list_traces()` works on the REST transport. It sends
+  `GET /v1/reasoning/traces` with the session id as `conversationId`, and
+  reads each trace with its steps and their tool calls, as
+  `reasoning$get_trace_with_steps()` does; it stopped with an error before.
+  NAMS sends no tool output in the list, so a listed tool call's `output` is
+  `NULL`. The bridge transport still sends `list_traces`.
+* `reasoning$get_trace_with_steps()` works on the REST transport. It sends
+  `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
+  step order, each with its tool calls in time order; it stopped with an
+  error before. A trace NAMS does not find (404) is `NULL`, as on the bridge
+  transport, which still sends `get_trace_with_steps`. A step's `reasoning`,
+  `actionTaken` and `result` are its `thought`, `action` and `observation`,
+  and its conversation is its `session_id`.
+* A trace, its steps and their tool calls carry every field NAMS returns. A
+  trace gains `user_id`, `error_kind`, `metrics`, `metadata`, `score` and
+  `updated_at`; a step gains `session_id`, `metadata` and `created_at`; a
+  tool call gains `input` and `output`, the text NAMS stores as it is, and
+  `created_at`, which `explain_step()` and `get_trace_by_conversation()` now
+  read too. They are `NULL` on the bridge transport, and a tool call's
+  `arguments` and `result` are empty on REST. `metrics` and `metadata` keep
+  their keys as written.
+* `reasoning$add_step()` works on the REST transport. It sends
+  `POST /v1/reasoning/steps` with the trace id as `traceId` and the `thought`,
+  `action` and `observation` as `reasoning`, `actionTaken` and `result`, and
+  reads the step NAMS returns, numbered in its trace; it stopped with an error
+  before. NAMS requires a thought and an action, so on REST a step without
+  either, or with either empty, stops with a `nams_validation_error` before
+  any request. The bridge transport still sends `add_step` as it is.
+* `reasoning$get_similar_traces()` works on the REST transport. It sends
+  `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
+  and `successOnly`, and reads the traces NAMS finds, each with its steps and
+  their tool calls; it stopped with an error before. NAMS takes a `limit` of 1
+  to 20 and refuses another with a `nams_invalid_limit_error`. The bridge
+  transport still sends `get_similar_traces`.
+* `reasoning$complete_trace()` works on the REST transport. It sends
+  `POST /v1/reasoning/traces/{traceId}/complete` with the `outcome` and
+  `success` that it is given, and reads the completed trace NAMS returns; it
+  stopped with an error before. Without either it still marks the trace
+  complete. The bridge transport still sends `complete_trace`.
+* `MemoryClient$new(..., workspace_id = ...)` names the workspace that an
+  account-wide (admin) API key acts on, read from `MEMORY_WORKSPACE_ID` when
+  it is `NULL`. The REST transport sends it as `X-Workspace-Id` on every
+  request but those of `auth`, which act on the account; the bridge transport
+  sends none. A workspace key needs none, and NAMS refuses another workspace
+  with 403. An `X-Workspace-Id` in `headers` wins.
+* On the REST transport, `connect()` stops with a `nams_bad_request_error`
+  when NAMS answers 400, as it does for an admin key without a workspace
+  (`workspace_id required`). It returned before, and the next call failed.
 * `MemoryClient$ontology`, an `OntologyClient`, manages the ontologies that
   extraction validates against on REST: `list()`, `get()`, `get_version()`,
   `get_active()`, `clone_template()`, `create()`, `update()`, `activate()`,

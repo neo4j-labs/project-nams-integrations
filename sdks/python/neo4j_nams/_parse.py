@@ -58,6 +58,7 @@ from .types import (
     SessionInfo,
     ToolCall,
     ToolStats,
+    TracePage,
 )
 
 
@@ -287,10 +288,13 @@ def parse_tool_call(d: dict[str, Any]) -> ToolCall:
         id=d.get("id", ""),
         tool_name=d.get("tool_name") or d.get("toolName") or "",
         arguments=d.get("arguments") or {},
-        result=d.get("result") or d.get("output"),
+        result=d.get("result"),
         status=d.get("status", "success"),
         duration_ms=d.get("duration_ms"),
         error=d.get("error"),
+        input=d.get("input"),
+        output=d.get("output"),
+        created_at=d.get("created_at"),
     )
 
 
@@ -303,6 +307,9 @@ def parse_step(d: dict[str, Any]) -> ReasoningStep:
         action=d.get("action"),
         observation=d.get("observation"),
         tool_calls=[parse_tool_call(x) for x in d.get("tool_calls") or []],
+        session_id=d.get("session_id"),
+        metadata=d.get("metadata"),
+        created_at=d.get("created_at"),
     )
 
 
@@ -318,7 +325,25 @@ def parse_trace(d: dict[str, Any] | None) -> ReasoningTrace | None:
         success=d.get("success"),
         started_at=d.get("started_at", ""),
         completed_at=d.get("completed_at"),
+        user_id=d.get("user_id"),
+        error_kind=d.get("error_kind"),
+        metrics=d.get("metrics"),
+        metadata=d.get("metadata"),
+        score=d.get("score"),
+        updated_at=d.get("updated_at"),
     )
+
+
+def parse_trace_page(d: Any) -> TracePage:
+    # REST answers with a page; the bridge with the traces alone.
+    if isinstance(d, list):
+        return TracePage(traces=_traces(d))
+    d = d or {}
+    return TracePage(traces=_traces(d.get("traces") or []), has_more=d.get("has_more"))
+
+
+def _traces(items: list[Any]) -> list[ReasoningTrace]:
+    return [t for t in (parse_trace(x) for x in items) if t]
 
 
 def parse_tool_stats(d: dict[str, Any]) -> ToolStats:

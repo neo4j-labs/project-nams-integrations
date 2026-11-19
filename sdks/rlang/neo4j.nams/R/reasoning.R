@@ -16,6 +16,9 @@ ReasoningMemory <- R6::R6Class("ReasoningMemory",
       parse_trace(result)
     },
 
+    # On the REST transport NAMS requires a thought and an action: a step
+    # without either, or with either empty, stops with a nams_validation_error
+    # before any request.
     add_step = function(trace_id, thought = NULL, action = NULL, observation = NULL) {
       result <- private$transport$request("add_step", list(
         trace_id = as.character(trace_id),
@@ -58,13 +61,18 @@ ReasoningMemory <- R6::R6Class("ReasoningMemory",
       parse_trace(result)
     },
 
-    list_traces = function(session_id = NULL, limit = 100L) {
+    # One page of traces, newest first, each with its steps and their tool
+    # calls. On REST NAMS sends no tool output, which get_trace_with_steps
+    # reads; it returns limit traces (20 by default, 100 at most) from offset
+    # and has no cursor: read the next page from offset plus the traces read
+    # while has_more is TRUE.
+    list_traces = function(session_id = NULL, limit = NULL, offset = NULL) {
       result <- private$transport$request("list_traces", list(
         session_id = session_id,
-        limit = as.integer(limit)
+        limit = if (!is.null(limit)) as.integer(limit) else NULL,
+        offset = if (!is.null(offset)) as.integer(offset) else NULL
       ))
-      if (is.null(result)) return(list())
-      lapply(result, parse_trace)
+      parse_trace_page(result)
     },
 
     get_tool_stats = function(tool_name = NULL) {

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,6 +33,7 @@ type restTransport struct {
 	apiKey        string
 	tokenProvider TokenProvider
 	headers       map[string]string
+	workspaceID   string
 	httpClient    *http.Client
 	// invalidErr holds the validation error (if any) from
 	// validateRestEndpoint so we can surface it on the first Call rather
@@ -77,6 +79,15 @@ func validateRestEndpoint(endpoint string) (*url.URL, error) {
 	return u, nil
 }
 
+// resolveWorkspaceID returns the workspace of WithWorkspaceID, else of
+// MEMORY_WORKSPACE_ID.
+func resolveWorkspaceID(cfg config) string {
+	if cfg.workspaceID != nil {
+		return *cfg.workspaceID
+	}
+	return os.Getenv("MEMORY_WORKSPACE_ID")
+}
+
 func newRestTransport(cfg config, timeout time.Duration) *restTransport {
 	// Validate at construction time. Errors here surface through the first
 	// Call invocation as ConnectionError, matching the existing pattern.
@@ -93,6 +104,7 @@ func newRestTransport(cfg config, timeout time.Duration) *restTransport {
 		apiKey:        cfg.apiKey,
 		tokenProvider: cfg.tokenProvider,
 		headers:       cfg.headers,
+		workspaceID:   resolveWorkspaceID(cfg),
 		httpClient:    &http.Client{Timeout: timeout},
 		maxRetries:    cfg.maxRetries,
 		maxRetryWait:  cfg.maxRetryWait,
@@ -113,6 +125,7 @@ func (t *restTransport) Connect(ctx context.Context) error {
 	if err := t.applyHeaders(ctx, req, false); err != nil {
 		return err
 	}
+	t.nameWorkspace(req)
 	resp, err := t.httpClient.Do(req)
 	if err != nil {
 		return &ConnectionError{MemoryError{Message: fmt.Sprintf("connect to %s failed", t.endpointString()), Cause: err}}
@@ -123,6 +136,13 @@ func (t *restTransport) Connect(ctx context.Context) error {
 			MemoryError: MemoryError{Message: fmt.Sprintf("auth failed: %d", resp.StatusCode)},
 			StatusCode:  resp.StatusCode,
 		}
+	}
+	if resp.StatusCode == 400 {
+		respBody, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return &MemoryError{Message: "failed to read response", Cause: err}
+		}
+		return statusFailure("connect", resp, respBody)
 	}
 	if resp.StatusCode >= 500 {
 		return &ConnectionError{MemoryError{Message: fmt.Sprintf("server error: %d", resp.StatusCode)}}
@@ -146,6 +166,9 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 	}
 	if route == unsupportedRoute {
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q has no equivalent in the hosted REST API", method)}}
+	}
+	if param, missing := route.scoped(params).missingParam(params); missing {
+		return &ValidationError{MemoryError{Message: fmt.Sprintf("method %q needs %q on the REST transport: NAMS requires it", method, param)}}
 	}
 	if route.followedBy == nil {
 		return t.send(ctx, method, route, params, result)
@@ -219,6 +242,9 @@ func (t *restTransport) send(ctx context.Context, method string, route *restRout
 		err := t.attempt(ctx, method, route, reqURL, payload, params, result)
 		wait, again := retryWait(err, route.method, retries, t.maxRetries, t.maxRetryWait)
 		if !again {
+			if route.notFoundIsNil && isNotFound(err) {
+				return nil
+			}
 			return err
 		}
 		timer := time.NewTimer(wait)
@@ -249,6 +275,9 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 	if err := t.applyHeaders(ctx, req, route.body != nil); err != nil {
 		return err
 	}
+	if !route.accountLevel {
+		t.nameWorkspace(req)
+	}
 
 	resp, err := t.clientFor(route).Do(req)
 	if err != nil {
@@ -266,23 +295,7 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 	}
 
 	if resp.StatusCode >= 400 {
-		fields := readErrorBody(respBody)
-		message := failedMessage(method, resp.StatusCode, fields.code, fields.said)
-		if resp.StatusCode == 401 || resp.StatusCode == 403 {
-			return &AuthenticationError{
-				MemoryError: MemoryError{Message: message},
-				StatusCode:  resp.StatusCode,
-				Body:        parseBody(respBody),
-			}
-		}
-		return &TransportError{
-			MemoryError: MemoryError{Message: message},
-			StatusCode:  resp.StatusCode,
-			Code:        fields.code,
-			Max:         wholeNumber(fields.max),
-			RetryAfter:  retryAfterSeconds(resp.Header),
-			Body:        parseBody(respBody),
-		}
+		return statusFailure(method, resp, respBody)
 	}
 
 	if result == nil || len(respBody) == 0 {
@@ -309,6 +322,28 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 	return nil
 }
 
+// statusFailure returns the typed error of a NAMS reply with a failure
+// status.
+func statusFailure(method string, resp *http.Response, respBody []byte) error {
+	fields := readErrorBody(respBody)
+	message := failedMessage(method, resp.StatusCode, fields.code, fields.said)
+	if resp.StatusCode == 401 || resp.StatusCode == 403 {
+		return &AuthenticationError{
+			MemoryError: MemoryError{Message: message},
+			StatusCode:  resp.StatusCode,
+			Body:        parseBody(respBody),
+		}
+	}
+	return &TransportError{
+		MemoryError: MemoryError{Message: message},
+		StatusCode:  resp.StatusCode,
+		Code:        fields.code,
+		Max:         wholeNumber(fields.max),
+		RetryAfter:  retryAfterSeconds(resp.Header),
+		Body:        parseBody(respBody),
+	}
+}
+
 // clientFor returns the HTTP client for route: a copy with the route's
 // minimum timeout when that is longer than the client timeout. A client
 // timeout of zero or less is none.
@@ -319,6 +354,14 @@ func (t *restTransport) clientFor(route *restRoute) *http.Client {
 	longer := *t.httpClient
 	longer.Timeout = route.minTimeout
 	return &longer
+}
+
+// nameWorkspace sends the client's workspace with req, unless WithHeaders
+// already names one.
+func (t *restTransport) nameWorkspace(req *http.Request) {
+	if t.workspaceID != "" && req.Header.Get("X-Workspace-Id") == "" {
+		req.Header.Set("X-Workspace-Id", t.workspaceID)
+	}
 }
 
 func (t *restTransport) applyHeaders(ctx context.Context, req *http.Request, hasBody bool) error {
@@ -423,6 +466,12 @@ var refusals = map[int][]string{
 	409: {"database_busy"},
 	429: {"rate_limited"},
 	503: {"writes_paused", "user_partition_not_ready"},
+}
+
+// isNotFound reports whether err is NAMS's 404.
+func isNotFound(err error) bool {
+	var te *TransportError
+	return errors.As(err, &te) && te.StatusCode == http.StatusNotFound
 }
 
 // retryWait returns how long to wait before sending again after err, and

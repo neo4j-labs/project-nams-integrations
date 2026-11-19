@@ -30,10 +30,12 @@ var (
 	cConv, cMsg1, cMsg2       = cid(1), cid(2), cid(3)
 	cEnt1, cEnt2              = cid(11), cid(12)
 	cStep, cTool, cTrace      = cid(21), cid(22), cid(23)
+	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
 	cOnt, cVer, cJob, cVer0   = cid(51), cid(52), cid(53), cid(54)
 	cT1                       = "2026-08-26T09:15:30Z"
+	cT2                       = "2026-08-26T09:16:00Z"
 	cCursor                   = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 	cNextCursor               = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 	sentMetadata              = Metadata{"trip_id": "t-1"}
@@ -97,7 +99,7 @@ func travelVersion(revision int) OntologyVersion {
 	return OntologyVersion{
 		ID: cVer, OntologyID: cOnt, Revision: revision, ParentVersionID: cVer0, Message: "Add Guest",
 		SchemaHash: "sha256:1f2e", SemverTag: "1.1.0", ValidationMode: "strict", CreatedBy: "alice",
-		CreatedAt: flexTime(cT1), Document: &doc,
+		CreatedAt: ontologyTime(cT1), Document: &doc,
 	}
 }
 
@@ -107,7 +109,7 @@ var migrationSpec = MigrationSpec{
 	BatchSize:    500, DryRun: true, DedupByName: true,
 }
 
-func flexTime(s string) FlexTime {
+func ontologyTime(s string) FlexTime {
 	tm, err := time.Parse(time.RFC3339, s)
 	if err != nil {
 		panic(err)
@@ -153,6 +155,14 @@ func field(t testing.TB, value any, name string) any {
 }
 
 func at(ft FlexTime) string { return ft.Time.UTC().Format(time.RFC3339) }
+
+// flexTime parses an RFC 3339 time of a fixture.
+func flexTime(t testing.TB, s string) *FlexTime {
+	t.Helper()
+	parsed, err := time.Parse(time.RFC3339, s)
+	require.NoError(t, err)
+	return &FlexTime{parsed}
+}
 
 var contractCases = map[string]contractCase{
 	"ClearAllData": {
@@ -444,6 +454,132 @@ var contractCases = map[string]contractCase{
 			assert.Nil(t, tr.CompletedAt)
 		},
 	},
+	"Reasoning.CompleteTrace": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.CompleteTrace(ctx, cTrace, WithOutcome("Booked the Hotel Matterhorn"), WithSuccess(true))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"outcome": "Booked the Hotel Matterhorn", "success": true}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			tr := as[*ReasoningTrace](t, r)
+			require.Equal(t, []string{cTrace, cConv, "Find a hotel in Zermatt", "Booked the Hotel Matterhorn", cT1}, []string{tr.ID, tr.SessionID, tr.Task, tr.Outcome, at(tr.StartedAt)})
+			assert.Empty(t, tr.Steps)
+			require.NotNil(t, tr.Success)
+			assert.True(t, *tr.Success)
+			require.NotNil(t, tr.CompletedAt)
+			assert.Equal(t, cT2, at(*tr.CompletedAt))
+		},
+	},
+	"Reasoning.GetTraceWithSteps": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.GetTraceWithSteps(ctx, cTrace)
+		},
+		maps: func(t testing.TB, r any) {
+			success, timedOut, answered := false, 5000, 120
+			require.Equal(t, &ReasoningTrace{
+				ID:          cTrace,
+				SessionID:   cConv,
+				UserID:      "alice",
+				Task:        "Find a hotel in Zermatt",
+				Outcome:     "No hotel had a free room",
+				Success:     &success,
+				ErrorKind:   "no_results",
+				Metrics:     map[string]float64{"latencyMs": 820.5, "tokens": 1200},
+				Metadata:    Metadata{"channel": "web"},
+				StartedAt:   *flexTime(t, cT1),
+				CompletedAt: flexTime(t, "2026-08-26T09:16:10Z"),
+				UpdatedAt:   flexTime(t, "2026-08-26T09:16:10Z"),
+				Steps: []ReasoningStep{{
+					ID:          cStep,
+					TraceID:     cTrace,
+					SessionID:   cConv,
+					StepNumber:  1,
+					Thought:     "Look up hotels",
+					Action:      "search_hotels",
+					Observation: "No hotel has a free room",
+					Metadata:    Metadata{"model": "gpt-4o"},
+					CreatedAt:   flexTime(t, cT1),
+					ToolCalls: []ToolCall{
+						{
+							ID:         cTool,
+							ToolName:   "search_hotels",
+							Input:      `{"city":"Zermatt"}`,
+							Status:     StatusTimeout,
+							DurationMs: &timedOut,
+							Error:      "upstream timed out",
+							CreatedAt:  flexTime(t, "2026-08-26T09:15:31Z"),
+						},
+						{
+							ID:         cTool2,
+							ToolName:   "search_hotels",
+							Input:      `{"city":"Zermatt"}`,
+							Output:     `{"hotels":[]}`,
+							Status:     StatusSuccess,
+							DurationMs: &answered,
+							CreatedAt:  flexTime(t, "2026-08-26T09:15:37Z"),
+						},
+					},
+				}},
+			}, as[*ReasoningTrace](t, r))
+		},
+	},
+	"Reasoning.ListTraces": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.ListTraces(ctx, WithTraceSessionID(cConv), WithTracesLimit(1), WithTracesOffset(2))
+		},
+		query: map[string]string{"conversationId": cConv, "limit": "1", "offset": "2"},
+		maps: func(t testing.TB, r any) {
+			success, timedOut, answered := false, 5000, 120
+			require.Equal(t, &TracePage{
+				Traces: []ReasoningTrace{{
+					ID:          cTrace,
+					SessionID:   cConv,
+					UserID:      "alice",
+					Task:        "Find a hotel in Zermatt",
+					Outcome:     "No hotel had a free room",
+					Success:     &success,
+					ErrorKind:   "no_results",
+					Metrics:     map[string]float64{"latencyMs": 820.5, "tokens": 1200},
+					Metadata:    Metadata{"channel": "web"},
+					StartedAt:   *flexTime(t, cT1),
+					CompletedAt: flexTime(t, "2026-08-26T09:16:10Z"),
+					UpdatedAt:   flexTime(t, "2026-08-26T09:16:10Z"),
+					Steps: []ReasoningStep{{
+						ID:          cStep,
+						TraceID:     cTrace,
+						SessionID:   cConv,
+						StepNumber:  1,
+						Thought:     "Look up hotels",
+						Action:      "search_hotels",
+						Observation: "No hotel has a free room",
+						Metadata:    Metadata{"model": "gpt-4o"},
+						CreatedAt:   flexTime(t, cT1),
+						ToolCalls: []ToolCall{
+							{
+								ID:         cTool,
+								ToolName:   "search_hotels",
+								Input:      `{"city":"Zermatt"}`,
+								Status:     StatusTimeout,
+								DurationMs: &timedOut,
+								Error:      "upstream timed out",
+								CreatedAt:  flexTime(t, "2026-08-26T09:15:31Z"),
+							},
+							{
+								ID:         cTool2,
+								ToolName:   "search_hotels",
+								Input:      `{"city":"Zermatt"}`,
+								Status:     StatusSuccess,
+								DurationMs: &answered,
+								CreatedAt:  flexTime(t, "2026-08-26T09:15:37Z"),
+							},
+						},
+					}},
+				}},
+				HasMore: true,
+			}, as[*TracePage](t, r))
+		},
+	},
 	"Reasoning.RecordStep": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.RecordStep(ctx, RecordStepInput{ConversationID: cConv, Reasoning: "Look up hotels", ActionTaken: "search_hotels", Result: "Found 3 hotels"})
@@ -481,6 +617,35 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []int{3, 2, 1}, []int{s.TotalCalls, s.SuccessfulCalls, s.FailedCalls})
 			require.Equal(t, []float64{0.6667, 120.5}, []float64{s.SuccessRate, *s.AvgDurationMs})
 			require.Equal(t, cT1, at(*s.LastUsedAt))
+		},
+	},
+	"Reasoning.GetSimilarTraces": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.GetSimilarTraces(ctx, "Find a hotel in Zermatt", 3, false)
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"query": "Find a hotel in Zermatt", "limit": float64(3), "successOnly": false}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			traces := as[[]ReasoningTrace](t, r)
+			require.Len(t, traces, 1)
+			tr := traces[0]
+			require.NotNil(t, tr.Success)
+			require.NotNil(t, tr.CompletedAt)
+			assert.Equal(t,
+				[]string{cTrace, cConv, "Find a hotel in Zermatt", "Booked the Hotel Matterhorn", cT1, "2026-08-26T09:20:00Z"},
+				[]string{tr.ID, tr.SessionID, tr.Task, tr.Outcome, at(tr.StartedAt), at(*tr.CompletedAt)})
+			assert.True(t, *tr.Success)
+			durationMs := 120
+			assert.Equal(t, []ReasoningStep{{
+				ID: cStep, TraceID: cTrace, SessionID: cConv, StepNumber: 1,
+				Thought: "Look up hotels", Action: "search_hotels", Observation: "Found 3 hotels",
+				CreatedAt: flexTime(t, cT1),
+				ToolCalls: []ToolCall{{
+					ID: cTool, ToolName: "search_hotels", Input: `{"city":"Zermatt"}`, Status: "success",
+					DurationMs: &durationMs, CreatedAt: flexTime(t, cT1),
+				}},
+			}}, tr.Steps)
 		},
 	},
 	"Reasoning.ListSteps": {
@@ -620,7 +785,7 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, &Ontology{
 				Record: OntologyRecord{
 					ID: cOnt, Name: "travel", Description: "Trips and places", WorkspaceID: cWS,
-					SourceSHA: "9c1d2e3", CreatedBy: "alice", CreatedAt: flexTime(cT1),
+					SourceSHA: "9c1d2e3", CreatedBy: "alice", CreatedAt: ontologyTime(cT1),
 				},
 				Versions: []OntologyVersion{travelVersion(2)},
 			}, r)
@@ -746,7 +911,7 @@ var contractCases = map[string]contractCase{
 			spec := migrationSpec
 			require.Equal(t, &MigrationJob{
 				ID: cJob, OntologyID: cOnt, WorkspaceID: cWS, Spec: &spec, Status: "pending", Total: 10,
-				CreatedBy: "alice", CreatedAt: flexTime(cT1), UpdatedAt: flexTime("2026-08-26T09:16:00Z"),
+				CreatedBy: "alice", CreatedAt: ontologyTime(cT1), UpdatedAt: ontologyTime("2026-08-26T09:16:00Z"),
 			}, r)
 		},
 	},
@@ -754,11 +919,11 @@ var contractCases = map[string]contractCase{
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.GetMigration(ctx, cJob) },
 		maps: func(t testing.TB, r any) {
 			spec := migrationSpec
-			started, completed := flexTime("2026-08-26T09:15:31Z"), flexTime("2026-08-26T09:16:00Z")
+			started, completed := ontologyTime("2026-08-26T09:15:31Z"), ontologyTime("2026-08-26T09:16:00Z")
 			require.Equal(t, &MigrationJob{
 				ID: cJob, OntologyID: cOnt, WorkspaceID: cWS, Spec: &spec, Status: "failed", Total: 10,
 				Processed: 10, Errored: 1, ErrorMessage: "batch 2: constraint violation",
-				CreatedBy: "alice", CreatedAt: flexTime(cT1), UpdatedAt: flexTime("2026-08-26T09:16:00Z"),
+				CreatedBy: "alice", CreatedAt: ontologyTime(cT1), UpdatedAt: ontologyTime("2026-08-26T09:16:00Z"),
 				StartedAt: &started, CompletedAt: &completed,
 			}, r)
 		},
@@ -936,18 +1101,42 @@ func TestTruncatedReads(t *testing.T) {
 	}
 }
 
-func TestListConversationsReadsOnePage(t *testing.T) {
-	stub := startContractStub(t, loadContract(t))
-	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
-	require.NoError(t, err)
+// A paged read without a limit sends none, and reads the one page that NAMS
+// returns at its default size.
+func TestPagedReadsWithoutALimitSendNone(t *testing.T) {
+	c := loadContract(t)
+	tests := map[string]struct {
+		call      func(ctx context.Context, client *Client) (any, error)
+		wantItems string
+	}{
+		"ListConversations": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.ShortTerm.ListConversations(ctx, 0)
+			},
+			wantItems: "Conversations",
+		},
+		"ListTraces": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.Reasoning.ListTraces(ctx)
+			},
+			wantItems: "Traces",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
 
-	page, err := client.ShortTerm.ListConversations(context.Background(), 0)
+			page, err := tt.call(context.Background(), client)
 
-	require.NoError(t, err)
-	requests := stub.captured()
-	require.Len(t, requests, 1)
-	assert.Empty(t, requests[0].Query)
-	assert.Len(t, page.Conversations, 1)
+			require.NoError(t, err)
+			requests := stub.captured()
+			require.Len(t, requests, 1)
+			assert.Empty(t, requests[0].Query)
+			assert.Len(t, field(t, page, tt.wantItems), 1)
+		})
+	}
 }
 
 func TestMergeDuplicateEntitiesSendsOneOperationAfterTheOther(t *testing.T) {
@@ -1003,6 +1192,65 @@ func TestMergeDuplicateEntitiesSendsOneOperationAfterTheOther(t *testing.T) {
 			assert.Equal(t, tt.bodies, bodies)
 			assert.Equal(t, cEnt1, e.ID)
 			assert.Equal(t, tt.wantName, e.Name)
+		})
+	}
+}
+
+// The coverage manifest maps POST /v1/reasoning/steps to Reasoning.RecordStep.
+func TestAddStepSendsTheStepUnderItsTrace(t *testing.T) {
+	c := loadContract(t)
+	stub := startContractStub(t, c)
+	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+	require.NoError(t, err)
+
+	step, err := client.Reasoning.AddStep(context.Background(), cTrace,
+		WithThought("Look up hotels"), WithAction("search_hotels"), WithObservation("Found 3 hotels"))
+
+	require.NoError(t, err)
+	requests := stub.captured()
+	require.Len(t, requests, 1)
+	assert.Equal(t, "POST /v1/reasoning/steps", c.operationOf(requests[0]))
+	require.Empty(t, c.validateRequest(requests[0]))
+	assert.Equal(t, map[string]any{
+		"traceId":     cTrace,
+		"reasoning":   "Look up hotels",
+		"actionTaken": "search_hotels",
+		"result":      "Found 3 hotels",
+	}, requests[0].Body)
+	assert.Equal(t, &ReasoningStep{
+		ID:          cStep,
+		TraceID:     cTrace,
+		SessionID:   cConv,
+		StepNumber:  1,
+		Thought:     "Look up hotels",
+		Action:      "search_hotels",
+		Observation: "Found 3 hotels",
+	}, step)
+}
+
+func TestAddStepRefusesAStepWithNoThoughtOrActionBeforeAnyRequest(t *testing.T) {
+	tests := map[string]struct {
+		opts    []AddStepOption
+		missing string
+	}{
+		"no thought":    {opts: []AddStepOption{WithAction("search_hotels")}, missing: "thought"},
+		"empty thought": {opts: []AddStepOption{WithThought(""), WithAction("search_hotels")}, missing: "thought"},
+		"no action":     {opts: []AddStepOption{WithThought("Look up hotels")}, missing: "action"},
+		"empty action":  {opts: []AddStepOption{WithThought("Look up hotels"), WithAction("")}, missing: "action"},
+	}
+	c := loadContract(t)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			_, err = client.Reasoning.AddStep(context.Background(), cTrace, tt.opts...)
+
+			var invalid *ValidationError
+			require.ErrorAs(t, err, &invalid)
+			assert.Contains(t, err.Error(), tt.missing)
+			assert.Empty(t, stub.captured())
 		})
 	}
 }

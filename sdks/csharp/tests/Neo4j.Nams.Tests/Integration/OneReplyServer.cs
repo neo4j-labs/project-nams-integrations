@@ -16,6 +16,9 @@ internal sealed class OneReplyServer : IDisposable
 
     public JsonElement? Sent { get; private set; }
 
+    /// <summary>The X-Workspace-Id of each request, null where there was none.</summary>
+    public List<string?> WorkspaceHeaders { get; } = new();
+
     public OneReplyServer(int status, string body)
     {
         _status = status;
@@ -31,8 +34,12 @@ internal sealed class OneReplyServer : IDisposable
     }
 
     /// <summary>A client of the server: REST at <c>/v1</c>, the bridge transport at <c>""</c>.</summary>
-    public MemoryClient Client(string path = "/v1") =>
-        new(new MemoryClientOptions { Endpoint = _url + path, ApiKey = "nams_test_key" });
+    public MemoryClient Client(string path = "/v1", Action<MemoryClientOptions>? configure = null)
+    {
+        var options = new MemoryClientOptions { Endpoint = _url + path, ApiKey = "nams_test_key" };
+        configure?.Invoke(options);
+        return new MemoryClient(options);
+    }
 
     private async Task Serve()
     {
@@ -41,6 +48,7 @@ internal sealed class OneReplyServer : IDisposable
             HttpListenerContext context;
             try { context = await _listener.GetContextAsync(); }
             catch (Exception) { return; }
+            WorkspaceHeaders.Add(context.Request.Headers["X-Workspace-Id"]);
             using (var reader = new StreamReader(context.Request.InputStream))
             {
                 var text = await reader.ReadToEndAsync();

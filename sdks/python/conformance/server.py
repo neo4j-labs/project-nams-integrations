@@ -127,7 +127,7 @@ _REASONING: dict[str, Method] = {
         a["trace_id"], **_opt(a, "outcome", "success")
     ),
     "get_trace_with_steps": lambda c, a: c.reasoning.get_trace_with_steps(a["trace_id"]),
-    "list_traces": lambda c, a: c.reasoning.list_traces(**_opt(a, "session_id", "limit")),
+    "list_traces": lambda c, a: _traces(c, a),
     "get_tool_stats": lambda c, a: c.reasoning.get_tool_stats(**_opt(a, "tool_name")),
 }
 
@@ -142,6 +142,10 @@ _GOLD: dict[str, Method] = {
         a["task"], **_opt(a, "limit", "success_only")
     ),
 }
+
+async def _traces(c: MemoryClient, a: Args) -> Any:
+    return (await c.reasoning.list_traces(**_opt(a, "session_id", "limit"))).traces
+
 
 async def _conversations(c: MemoryClient, a: Args) -> Any:
     return (await c.short_term.list_conversations(**_opt(a, "limit"))).conversations

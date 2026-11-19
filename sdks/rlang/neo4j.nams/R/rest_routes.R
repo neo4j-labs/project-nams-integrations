@@ -346,9 +346,12 @@ rest_step <- list(
 rest_tool_call <- list(
   id = "id",
   tool_name = "toolName",
+  input = "input",
+  output = "output",
   status = "status",
   duration_ms = "durationMs",
-  error = "error"
+  error = "error",
+  created_at = "createdAt"
 )
 
 # A trace as the bridge names its fields: NAMS's conversation is the bridge's
@@ -356,12 +359,34 @@ rest_tool_call <- list(
 rest_trace <- list(
   id = "id",
   session_id = "conversationId",
+  user_id = "userId",
   task = "task",
   outcome = "outcome",
   success = "success",
+  error_kind = "errorKind",
+  metrics = "metrics",
+  metadata = "metadata",
+  score = "score",
   started_at = "startedAt",
-  completed_at = "completedAt"
+  completed_at = "completedAt",
+  updated_at = "updatedAt"
 )
+
+# A trace's step as the bridge names its fields.
+rest_trace_step <- list(
+  id = "id",
+  trace_id = "traceId",
+  session_id = "conversationId",
+  step_number = "stepNumber",
+  thought = "reasoning",
+  action = "actionTaken",
+  observation = "result",
+  metadata = "metadata",
+  created_at = "createdAt",
+  tool_calls = rest_nest("toolCalls", rest_tool_call)
+)
+
+rest_trace_with_steps <- c(rest_trace, list(steps = rest_nest("steps", rest_trace_step)))
 
 rest_message_input <- list(role = "role", content = "content", metadata = "metadata")
 
@@ -421,13 +446,26 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 # one, from the call's params and this request's result, or NULL for none. The
 # call returns the result of the last request, and fails with the error of the
 # first that fails.
+# `required` names the params that NAMS requires and the SDK method takes as
+# optional: a call without one, or with it empty, is refused before any request.
+# not_found_is_null answers a 404 with NULL: NAMS's not found is the method's
+# no result. An account-level route names no workspace, so its request carries
+# no X-Workspace-Id.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
-                       min_timeout = NULL, unscoped = NULL, followed_by = NULL) {
+                       min_timeout = NULL, unscoped = NULL, followed_by = NULL, required = NULL,
+                       not_found_is_null = FALSE, account_level = FALSE) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
-    min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by)
+    min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by, required = required,
+    not_found_is_null = not_found_is_null, account_level = account_level)
 }
 
 rest_absent <- function(v) is.null(v) || (is.character(v) && nchar(v) == 0)
+
+# The first required param of `route` that `params` leave absent or empty, or NULL.
+rest_missing_param <- function(route, params) {
+  for (param in route$required) if (rest_absent(params[[param]])) return(param)
+  NULL
+}
 
 # The route that serves `params`: the unscoped one when they fill no path param.
 rest_scoped <- function(route, params) {
@@ -497,7 +535,10 @@ rest_routes <- list(
   start_trace = rest_route("POST", "/reasoning/traces",
     body = list(session_id = "conversationId", task = "task"),
     result = rest_object(rest_trace)),
-  add_step = list(kind = "unsupported"),
+  add_step = rest_route("POST", "/reasoning/steps",
+    body = list(trace_id = "traceId", thought = "reasoning", action = "actionTaken", observation = "result"),
+    required = c("thought", "action"),
+    result = rest_object(rest_trace_step)),
   record_tool_call = rest_route("POST", "/reasoning/tool-calls",
     body = list(
       step_id = "stepId",
@@ -509,13 +550,23 @@ rest_routes <- list(
       error = "error"
     ),
     result = rest_object(rest_tool_call)),
-  complete_trace = list(kind = "unsupported"),
-  get_trace_with_steps = list(kind = "unsupported"),
-  list_traces = list(kind = "unsupported"),
+  complete_trace = rest_route("POST", "/reasoning/traces/{traceId}/complete",
+    path_params = list(trace_id = "traceId"),
+    body = list(outcome = "outcome", success = "success"),
+    result = rest_object(rest_trace)),
+  get_trace_with_steps = rest_route("GET", "/reasoning/traces/{traceId}",
+    path_params = list(trace_id = "traceId"),
+    result = rest_object(rest_trace_with_steps),
+    not_found_is_null = TRUE),
+  list_traces = rest_route("GET", "/reasoning/traces",
+    query = list(session_id = "conversationId", limit = "limit", offset = "offset"),
+    result = rest_object(list(traces = rest_nest("traces", rest_trace_with_steps), has_more = "hasMore"))),
   get_tool_stats = rest_route("GET", "/reasoning/tools/stats",
     query = list(tool_name = "toolName"),
     result = rest_list_of("tools", rest_tool_stats)),
-  get_similar_traces = list(kind = "unsupported"),
+  get_similar_traces = rest_route("POST", "/reasoning/traces/similar",
+    body = list(task = "query", limit = "limit", success_only = "successOnly"),
+    result = rest_list_of("traces", rest_trace_with_steps)),
 
   # ---- Hosted-native ---------------------------------------------------------
   create_conversation = rest_route("POST", "/conversations",
@@ -619,22 +670,24 @@ rest_routes <- list(
                               has_more = "hasMore", next_offset = "nextOffset"))),
 
   # Auth: each key is returned as NAMS sends it.
-  list_api_keys = rest_route("GET", "/auth/api-keys", result = rest_api_key_list),
+  list_api_keys = rest_route("GET", "/auth/api-keys", result = rest_api_key_list,
+    account_level = TRUE),
   create_api_key = rest_route("POST", "/auth/api-keys",
     body = list(label = "label", category = "category", workspace_id = "workspaceId",
       allow_provision = "allowProvision"),
-    result = rest_api_key),
+    result = rest_api_key, account_level = TRUE),
   revoke_api_key = rest_route("DELETE", "/auth/api-keys/{id}",
-    path_params = list(key_id = "id")),
+    path_params = list(key_id = "id"), account_level = TRUE),
   rotate_api_key = rest_route("POST", "/auth/api-keys/{id}/rotate",
     path_params = list(key_id = "id"),
-    result = rest_api_key),
+    result = rest_api_key, account_level = TRUE),
   reveal_api_key = rest_route("GET", "/auth/api-keys/{id}/reveal",
     path_params = list(key_id = "id"),
-    result = rest_api_key),
+    result = rest_api_key, account_level = TRUE),
   refresh_access_token = rest_route("POST", "/auth/refresh",
     body = list(refresh_token = "refresh_token"),
-    result = rest_object(list(access_token = "token", refresh_token = "refresh_token"))),
+    result = rest_object(list(access_token = "token", refresh_token = "refresh_token")),
+    account_level = TRUE),
 
   # Ontologies
   list_ontologies = rest_route("GET", "/ontologies",

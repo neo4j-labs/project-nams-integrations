@@ -138,6 +138,7 @@ The client accepts a small options bag:
 new MemoryClient({
   endpoint: "https://memory.neo4jlabs.com/v1",  // default
   apiKey: "nams_...",                            // falls back to MEMORY_API_KEY env
+  workspaceId: "...",                            // falls back to MEMORY_WORKSPACE_ID env
   timeout: 30_000,                               // ms; default 30s
   maxRetries: 2,                                 // default 2; 0 turns retry off
   maxRetryWait: 120,                             // seconds; default 120
@@ -149,6 +150,17 @@ new MemoryClient({
 
 `connect()` is optional — the first request acts as the implicit auth
 check. Call it explicitly if you prefer fail-fast at startup.
+
+### Workspace
+
+A workspace API key is bound to its workspace and needs no `workspaceId`;
+NAMS refuses another one with 403. An account-wide (admin) key names the
+workspace that it acts on with `workspaceId`, which the REST transport sends
+as the `X-Workspace-Id` header on every request but those of `client.auth`,
+which act on the account. Without one, NAMS refuses an admin key's workspace
+calls with 400 `workspace_id required`, and `connect()` rejects with
+`BadRequestError`. One client acts on one workspace; the bridge transport
+sends none.
 
 ### Errors and retries
 

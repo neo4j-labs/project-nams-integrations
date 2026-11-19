@@ -23,6 +23,7 @@ import type {
   ToolCall,
   ToolCallStatus,
   ToolStats,
+  TracePage,
 } from "../types.js";
 
 /** NAMS takes tool-call input and output as JSON text: a string as it is, any other value encoded. */
@@ -37,33 +38,48 @@ interface WireToolCall {
   arguments?: Record<string, unknown>;
   input?: string;
   result?: unknown;
-  output?: unknown;
+  output?: string;
   status: string;
   duration_ms?: number;
   durationMs?: number;
   error?: string;
   step_id?: string;
+  created_at?: string;
 }
 
 interface WireStep {
   id: string;
   trace_id?: string;
+  session_id?: string;
   step_number?: number;
   thought?: string;
   action?: string;
-  observation?: string;
+  observation?: string | null;
+  metadata?: Record<string, string>;
+  created_at?: string;
   tool_calls?: WireToolCall[];
 }
 
 interface WireTrace {
   id: string;
   session_id?: string;
+  user_id?: string;
   task?: string;
   steps?: WireStep[];
   outcome?: string | null;
   success?: boolean | null;
+  error_kind?: string;
+  metrics?: Record<string, number>;
+  metadata?: Record<string, string>;
+  score?: number;
   started_at?: string;
   completed_at?: string | null;
+  updated_at?: string;
+}
+
+interface WireTracePage {
+  traces?: WireTrace[];
+  has_more?: boolean;
 }
 
 interface WireToolStats {
@@ -105,36 +121,28 @@ function toToolCall(w: WireToolCall): ToolCall {
   return {
     id: w.id,
     toolName: w.tool_name ?? w.toolName ?? "",
-    arguments:
-      w.arguments ??
-      (w.input ? safeParseObject(w.input) : {}) ??
-      {},
-    result: w.result ?? w.output,
+    arguments: w.arguments ?? {},
+    result: w.result,
+    input: w.input,
+    output: w.output,
     status: (w.status ?? "success") as ToolCallStatus,
     durationMs: w.duration_ms ?? w.durationMs,
     error: w.error,
+    createdAt: w.created_at,
   };
-}
-
-function safeParseObject(input: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(input);
-    return typeof parsed === "object" && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : { value: parsed };
-  } catch {
-    return { raw: input };
-  }
 }
 
 function toStep(w: WireStep): ReasoningStep {
   return {
     id: w.id,
     traceId: w.trace_id ?? "",
+    sessionId: w.session_id,
     stepNumber: w.step_number ?? 0,
     thought: w.thought,
     action: w.action,
-    observation: w.observation,
+    observation: w.observation ?? undefined,
+    metadata: w.metadata,
+    createdAt: w.created_at,
     toolCalls: (w.tool_calls ?? []).map(toToolCall),
   };
 }
@@ -143,12 +151,18 @@ function toTrace(w: WireTrace): ReasoningTrace {
   return {
     id: w.id,
     sessionId: w.session_id ?? "",
+    userId: w.user_id,
     task: w.task ?? "",
     steps: (w.steps ?? []).map(toStep),
     outcome: w.outcome ?? undefined,
     success: w.success ?? undefined,
+    errorKind: w.error_kind,
+    metrics: w.metrics,
+    metadata: w.metadata,
+    score: w.score,
     startedAt: w.started_at ?? "",
     completedAt: w.completed_at ?? undefined,
+    updatedAt: w.updated_at,
   };
 }
 
@@ -188,6 +202,11 @@ export class ReasoningMemory {
     return toTrace(wire);
   }
 
+  /**
+   * Add the next step of a trace. On REST, NAMS requires `thought` and
+   * `action`: a step without either, or with either empty, is refused with
+   * `ValidationError` before any request.
+   */
   async addStep(
     traceId: string,
     options?: { thought?: string; action?: string; observation?: string },
@@ -240,12 +259,21 @@ export class ReasoningMemory {
     return wire ? toTrace(wire) : null;
   }
 
-  async listTraces(options?: ListTracesOptions): Promise<ReasoningTrace[]> {
-    const wire = await this.transport.request<WireTrace[]>("list_traces", {
+  /**
+   * One page of traces, newest first, each with its steps and their tool
+   * calls. On REST NAMS sends no tool output, which `getTraceWithSteps`
+   * reads, and pages by offset: read the next page from `offset` plus the
+   * traces read while `hasMore` is true.
+   */
+  async listTraces(options?: ListTracesOptions): Promise<TracePage> {
+    const wire = await this.transport.request<WireTrace[] | WireTracePage>("list_traces", {
       session_id: options?.sessionId,
-      limit: options?.limit ?? 100,
+      limit: options?.limit,
+      offset: options?.offset,
     });
-    return wire.map(toTrace);
+    // REST answers with a page; the bridge with the traces alone.
+    if (Array.isArray(wire)) return { traces: wire.map(toTrace) };
+    return { traces: (wire.traces ?? []).map(toTrace), hasMore: wire.has_more };
   }
 
   async getToolStats(toolName?: string): Promise<ToolStats[]> {

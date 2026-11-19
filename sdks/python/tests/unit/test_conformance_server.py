@@ -428,3 +428,15 @@ async def test_list_entities_returns_the_bare_list_of_the_bridge_protocol(client
 
     assert reply.status == 200
     assert [e["id"] for e in json.loads(reply.body)] == [ENTITY["id"]]
+
+
+@respx.mock
+async def test_list_traces_returns_the_bare_list_of_the_bridge_protocol(client):
+    respx.post(f"{UPSTREAM}/list_traces").mock(
+        return_value=httpx.Response(200, json=[TRACE])
+    )
+
+    reply = await handle(client, "list_traces", _body({"limit": 5}))
+
+    assert reply.status == 200
+    assert [t["id"] for t in json.loads(reply.body)] == [TRACE["id"]]

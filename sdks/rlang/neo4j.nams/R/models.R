@@ -193,8 +193,22 @@ parse_trace <- function(data) {
     outcome = data$outcome,
     success = data$success,
     started_at = data$started_at,
-    completed_at = data$completed_at
+    completed_at = data$completed_at,
+    user_id = data$user_id,
+    error_kind = data$error_kind,
+    metrics = data$metrics,
+    metadata = parse_metadata(data$metadata),
+    score = data$score,
+    updated_at = data$updated_at
   )
+}
+
+# REST answers with a page; the bridge with the traces alone.
+#' @export
+parse_trace_page <- function(data) {
+  if (is.null(data)) return(list(traces = list(), has_more = NULL))
+  if (!rest_is_object(data)) return(list(traces = lapply(data, parse_trace), has_more = NULL))
+  list(traces = lapply(data$traces %||% list(), parse_trace), has_more = data$has_more)
 }
 
 #' @export
@@ -208,7 +222,10 @@ parse_step <- function(data) {
     thought = data$thought,
     action = data$action,
     observation = data$observation,
-    tool_calls = tool_calls
+    tool_calls = tool_calls,
+    session_id = data$session_id,
+    metadata = parse_metadata(data$metadata),
+    created_at = data$created_at
   )
 }
 
@@ -244,7 +261,10 @@ parse_tool_call <- function(data) {
     result = data$result,
     status = data$status,
     duration_ms = if (!is.null(data$duration_ms)) as.integer(data$duration_ms) else NULL,
-    error = data$error
+    error = data$error,
+    input = data$input,
+    output = data$output,
+    created_at = data$created_at
   )
 }
 

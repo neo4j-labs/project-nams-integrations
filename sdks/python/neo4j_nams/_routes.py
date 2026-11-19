@@ -115,6 +115,8 @@ class Route:
     result: Result | None = None
     # The shortest timeout of the request, in seconds; a longer client timeout wins.
     min_timeout: float | None = None
+    # The route names no workspace, so its request carries no X-Workspace-Id.
+    account_level: bool = False
     # The route of a call that sends none of the path params.
     unscoped: Route | None = None
     # The method and params of the request that follows this one, from the
@@ -124,6 +126,15 @@ class Route:
     followed_by: (
         Callable[[Mapping[str, Any], Any], tuple[str, dict[str, Any]] | None] | None
     ) = None
+    # A 404 answers the call with None: NAMS's not found is the method's no result.
+    not_found_is_none: bool = False
+    # The params that NAMS requires and the SDK method takes as optional: a
+    # call without one, or with it empty, is refused before any request.
+    required: tuple[str, ...] = ()
+
+    def missing_param(self, params: Mapping[str, Any]) -> str | None:
+        """The first required param that ``params`` leave absent or empty."""
+        return next((p for p in self.required if params.get(p) in (None, "")), None)
 
     def scoped(self, params: Mapping[str, Any]) -> Route:
         """The route that serves ``params``: the unscoped one when they fill
@@ -241,10 +252,12 @@ STEP: FieldMap = {
 TOOL_CALL: FieldMap = {
     "id": "id",
     "tool_name": "toolName",
+    "input": "input",
     "output": "output",
     "status": "status",
     "duration_ms": "durationMs",
     "error": "error",
+    "created_at": "createdAt",
 }
 
 TOOL_STATS: FieldMap = {
@@ -261,12 +274,34 @@ TOOL_STATS: FieldMap = {
 TRACE: FieldMap = {
     "id": "id",
     "session_id": "conversationId",
+    "user_id": "userId",
     "task": "task",
     "outcome": "outcome",
     "success": "success",
+    "error_kind": "errorKind",
+    "metrics": "metrics",
+    "metadata": "metadata",
+    "score": "score",
     "started_at": "startedAt",
     "completed_at": "completedAt",
+    "updated_at": "updatedAt",
 }
+
+# A trace's step as the bridge names its fields.
+TRACE_STEP: FieldMap = {
+    "id": "id",
+    "trace_id": "traceId",
+    "session_id": "conversationId",
+    "step_number": "stepNumber",
+    "thought": "reasoning",
+    "action": "actionTaken",
+    "observation": "result",
+    "metadata": "metadata",
+    "created_at": "createdAt",
+    "tool_calls": ("toolCalls", TOOL_CALL),
+}
+
+TRACE_WITH_STEPS: FieldMap = {**TRACE, "steps": ("steps", TRACE_STEP)}
 
 API_KEY: FieldMap = {
     "id": "id",
@@ -610,7 +645,18 @@ ROUTES: dict[str, Route] = {
         body={"session_id": "conversationId", "task": "task"},
         result=TRACE,
     ),
-    "add_step": UNSUPPORTED,
+    "add_step": Route(
+        "POST",
+        "/reasoning/steps",
+        body={
+            "trace_id": "traceId",
+            "thought": "reasoning",
+            "action": "actionTaken",
+            "observation": "result",
+        },
+        required=("thought", "action"),
+        result=TRACE_STEP,
+    ),
     "record_tool_call": Route(
         "POST",
         "/reasoning/tool-calls",
@@ -625,16 +671,38 @@ ROUTES: dict[str, Route] = {
         },
         result=TOOL_CALL,
     ),
-    "complete_trace": UNSUPPORTED,
-    "get_trace_with_steps": UNSUPPORTED,
-    "list_traces": UNSUPPORTED,
+    "complete_trace": Route(
+        "POST",
+        "/reasoning/traces/{traceId}/complete",
+        path_params={"trace_id": "traceId"},
+        body={"outcome": "outcome", "success": "success"},
+        result=TRACE,
+    ),
+    "get_trace_with_steps": Route(
+        "GET",
+        "/reasoning/traces/{traceId}",
+        path_params={"trace_id": "traceId"},
+        result=TRACE_WITH_STEPS,
+        not_found_is_none=True,
+    ),
+    "list_traces": Route(
+        "GET",
+        "/reasoning/traces",
+        query={"session_id": "conversationId", "limit": "limit", "offset": "offset"},
+        result={"traces": ("traces", TRACE_WITH_STEPS), "has_more": "hasMore"},
+    ),
     "get_tool_stats": Route(
         "GET",
         "/reasoning/tools/stats",
         query={"tool_name": "toolName"},
         result=list_of("tools", TOOL_STATS),
     ),
-    "get_similar_traces": UNSUPPORTED,
+    "get_similar_traces": Route(
+        "POST",
+        "/reasoning/traces/similar",
+        body={"task": "query", "limit": "limit", "success_only": "successOnly"},
+        result=list_of("traces", TRACE_WITH_STEPS),
+    ),
     # ---- Hosted-native -------------------------------------------------------
     "create_conversation": Route(
         "POST",
@@ -790,7 +858,7 @@ ROUTES: dict[str, Route] = {
         },
     ),
     # Auth
-    "list_api_keys": Route("GET", "/auth/api-keys", result=_api_keys),
+    "list_api_keys": Route("GET", "/auth/api-keys", result=_api_keys, account_level=True),
     "create_api_key": Route(
         "POST",
         "/auth/api-keys",
@@ -801,27 +869,31 @@ ROUTES: dict[str, Route] = {
             "allow_provision": "allowProvision",
         },
         result=_api_key,
+        account_level=True,
     ),
     "revoke_api_key": Route(
-        "DELETE", "/auth/api-keys/{id}", path_params={"key_id": "id"}
+        "DELETE", "/auth/api-keys/{id}", path_params={"key_id": "id"}, account_level=True
     ),
     "rotate_api_key": Route(
         "POST",
         "/auth/api-keys/{id}/rotate",
         path_params={"key_id": "id"},
         result=_api_key,
+        account_level=True,
     ),
     "reveal_api_key": Route(
         "GET",
         "/auth/api-keys/{id}/reveal",
         path_params={"key_id": "id"},
         result=_api_key,
+        account_level=True,
     ),
     "refresh_access_token": Route(
         "POST",
         "/auth/refresh",
         body={"refresh_token": "refresh_token"},
         result={"access_token": "token", "refresh_token": "refresh_token"},
+        account_level=True,
     ),
     # Ontologies
     "list_ontologies": Route(

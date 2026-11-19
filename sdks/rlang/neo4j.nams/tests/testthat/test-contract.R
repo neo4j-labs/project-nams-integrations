@@ -8,10 +8,11 @@
 
 cid <- function(n) sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n)
 CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
-STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
+STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); TOOL2 <- cid(24); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71)
 ONT <- cid(51); VER <- cid(52); JOB <- cid(53); VER0 <- cid(54)
 T1 <- "2026-08-26T09:15:30Z"
+T2 <- "2026-08-26T09:16:00Z"
 CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 NEXT_CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 
@@ -211,7 +212,61 @@ cases <- list(
     },
     maps = function(t) {
       expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
-                           outcome = NULL, success = NULL, started_at = T1, completed_at = NULL))
+                           outcome = NULL, success = NULL, started_at = T1, completed_at = NULL,
+                           user_id = "alice", error_kind = NULL, metrics = NULL, metadata = NULL, score = NULL,
+                           updated_at = T1))
+    }),
+  "reasoning$get_trace_with_steps" = contract_case(
+    function(c) c$reasoning$get_trace_with_steps(TRACE),
+    maps = function(t) {
+      timed_out <- list(id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
+                        status = "timeout", duration_ms = 5000L, error = "upstream timed out",
+                        input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = "2026-08-26T09:15:31Z")
+      answered <- list(id = TOOL2, tool_name = "search_hotels", arguments = list(), result = NULL,
+                       status = "success", duration_ms = 120L, error = NULL,
+                       input = "{\"city\":\"Zermatt\"}", output = "{\"hotels\":[]}",
+                       created_at = "2026-08-26T09:15:37Z")
+      step <- list(id = STEP, trace_id = TRACE, step_number = 1L, thought = "Look up hotels",
+                   action = "search_hotels", observation = "No hotel has a free room",
+                   tool_calls = list(timed_out, answered), session_id = CONV,
+                   metadata = list(model = "gpt-4o"), created_at = T1)
+      expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(step),
+                           outcome = "No hotel had a free room", success = FALSE,
+                           started_at = T1, completed_at = "2026-08-26T09:16:10Z", user_id = "alice",
+                           error_kind = "no_results", metrics = list(latencyMs = 820.5, tokens = 1200),
+                           metadata = list(channel = "web"), score = NULL, updated_at = "2026-08-26T09:16:10Z"))
+    }),
+  "reasoning$complete_trace" = contract_case(
+    function(c) c$reasoning$complete_trace(TRACE, outcome = "Booked the Hotel Matterhorn", success = TRUE),
+    sent = function(body) {
+      expect_equal(body, list(outcome = "Booked the Hotel Matterhorn", success = TRUE))
+    },
+    maps = function(t) {
+      expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
+                           outcome = "Booked the Hotel Matterhorn", success = TRUE, started_at = T1,
+                           completed_at = T2, user_id = "alice", error_kind = NULL, metrics = NULL,
+                           metadata = NULL, score = NULL, updated_at = T2))
+    }),
+  "reasoning$list_traces" = contract_case(
+    function(c) c$reasoning$list_traces(session_id = CONV, limit = 1L, offset = 2L),
+    query = list(conversationId = CONV, limit = "1", offset = "2"),
+    maps = function(page) {
+      timed_out <- list(id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
+                        status = "timeout", duration_ms = 5000L, error = "upstream timed out",
+                        input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = "2026-08-26T09:15:31Z")
+      answered <- list(id = TOOL2, tool_name = "search_hotels", arguments = list(), result = NULL,
+                       status = "success", duration_ms = 120L, error = NULL,
+                       input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = "2026-08-26T09:15:37Z")
+      step <- list(id = STEP, trace_id = TRACE, step_number = 1L, thought = "Look up hotels",
+                   action = "search_hotels", observation = "No hotel has a free room",
+                   tool_calls = list(timed_out, answered), session_id = CONV,
+                   metadata = list(model = "gpt-4o"), created_at = T1)
+      trace <- list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(step),
+                    outcome = "No hotel had a free room", success = FALSE,
+                    started_at = T1, completed_at = "2026-08-26T09:16:10Z", user_id = "alice",
+                    error_kind = "no_results", metrics = list(latencyMs = 820.5, tokens = 1200),
+                    metadata = list(channel = "web"), score = NULL, updated_at = "2026-08-26T09:16:10Z")
+      expect_equal(page, list(traces = list(trace), has_more = TRUE))
     }),
   "reasoning$record_step" = contract_case(
     function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels"),
@@ -237,6 +292,30 @@ cases <- list(
         name = "search_hotels", total_calls = 3L, successful_calls = 2L, failed_calls = 1L,
         success_rate = 0.6667, avg_duration_ms = 120.5, last_used_at = T1
       ))
+    }),
+  "reasoning$get_similar_traces" = contract_case(
+    function(c) c$reasoning$get_similar_traces("Find a hotel in Zermatt", limit = 3L, success_only = FALSE),
+    sent = function(body) {
+      expect_equal(body, list(query = "Find a hotel in Zermatt", limit = 3L, successOnly = FALSE))
+    },
+    maps = function(traces) {
+      expect_equal(traces, list(list(
+        id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt",
+        steps = list(list(
+          id = STEP, trace_id = TRACE, step_number = 1L,
+          thought = "Look up hotels", action = "search_hotels", observation = "Found 3 hotels",
+          tool_calls = list(list(
+            id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
+            status = "success", duration_ms = 120L, error = NULL,
+            input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = T1
+          )),
+          session_id = CONV, metadata = NULL, created_at = T1
+        )),
+        outcome = "Booked the Hotel Matterhorn", success = TRUE,
+        started_at = T1, completed_at = "2026-08-26T09:20:00Z", user_id = "alice",
+        error_kind = NULL, metrics = NULL, metadata = NULL, score = 0.92,
+        updated_at = "2026-08-26T09:20:00Z"
+      )))
     }),
   "reasoning$list_steps" = contract_case(
     function(c) c$reasoning$list_steps(CONV),
@@ -450,6 +529,14 @@ test_that("get_entity_graph without a limit is not truncated below NAMS's defaul
   expect_false(graph$truncated)
 })
 
+test_that("list_traces without a limit sends none", {
+  page <- rest_client()$reasoning$list_traces()
+  requests <- contract_captured(stub)
+  expect_length(requests, 1)
+  expect_equal(requests[[1]]$query, list())
+  expect_length(page$traces, 1)
+})
+
 test_that("list_conversations without a limit reads one page", {
   page <- rest_client()$short_term$list_conversations()
   requests <- contract_captured(stub)
@@ -482,4 +569,35 @@ test_that("merge_duplicate_entities names the entity that remains with a PUT", {
   expect_equal(jsonlite::fromJSON(requests[[2]]$body, simplifyVector = FALSE), list(name = "Alice Smith"))
   for (req in requests) expect_equal(contract_validate_request(req), character(0))
   expect_equal(entity[c("id", "name")], list(id = ENT1, name = "Alice Smith"))
+})
+
+# The coverage manifest maps POST /v1/reasoning/steps to reasoning$record_step.
+test_that("add_step sends the step under its trace and reads the step", {
+  step <- rest_client()$reasoning$add_step(TRACE, thought = "Look up hotels", action = "search_hotels",
+                                           observation = "Found 3 hotels")
+  requests <- contract_captured(stub)
+  expect_equal(vapply(requests, function(r) contract_operation_of(r$method, r$path), character(1)),
+               "POST /v1/reasoning/steps")
+  expect_equal(contract_validate_request(requests[[1]]), character(0))
+  expect_equal(jsonlite::fromJSON(requests[[1]]$body, simplifyVector = FALSE),
+               list(traceId = TRACE, reasoning = "Look up hotels", actionTaken = "search_hotels",
+                    result = "Found 3 hotels"))
+  expect_equal(step, list(id = STEP, trace_id = TRACE, step_number = 1L, thought = "Look up hotels",
+                          action = "search_hotels", observation = "Found 3 hotels", tool_calls = list(),
+                          session_id = CONV, metadata = NULL, created_at = NULL))
+})
+
+test_that("add_step refuses a step with no thought or action, which NAMS requires, before any request", {
+  steps <- list(
+    thought = list(action = "search_hotels"),
+    thought = list(thought = "", action = "search_hotels"),
+    action = list(thought = "Look up hotels"),
+    action = list(thought = "Look up hotels", action = "")
+  )
+  for (i in seq_along(steps)) {
+    client <- rest_client()
+    expect_error(do.call(client$reasoning$add_step, c(list(TRACE), steps[[i]])),
+                 names(steps)[[i]], class = "nams_validation_error")
+    expect_length(contract_captured(stub), 0)
+  }
 })

@@ -17,7 +17,7 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
 }
 
 // Values under these keys are the caller's own data, so their keys keep their casing.
-const CALLER_DATA_KEYS = new Set(["metadata", "properties", "arguments", "result"]);
+const CALLER_DATA_KEYS = new Set(["metadata", "properties", "arguments", "result", "metrics"]);
 
 /** The client returns camelCase results; the bridge protocol answers in snake_case. */
 function toWire(value: unknown): unknown {
@@ -158,10 +158,12 @@ function createHandlers(client: MemoryClient): Record<string, Handler> {
       client.reasoning.getTraceWithSteps(body["trace_id"] as string),
 
     list_traces: async (body) =>
-      client.reasoning.listTraces({
-        sessionId: body["session_id"] as string | undefined,
-        limit: (body["limit"] as number) ?? 100,
-      }),
+      (
+        await client.reasoning.listTraces({
+          sessionId: body["session_id"] as string | undefined,
+          limit: body["limit"] as number | undefined,
+        })
+      ).traces,
 
     get_tool_stats: async (body) =>
       client.reasoning.getToolStats(body["tool_name"] as string | undefined),

@@ -103,6 +103,24 @@ async def test_connect_raises_forbidden_error_on_403(client: MemoryClient):
     assert raised.value.status_code == 403
 
 
+@pytest.mark.integration
+@respx.mock
+async def test_connect_raises_bad_request_error_on_400_as_nams_answers_an_admin_key_without_a_workspace(
+    client: MemoryClient,
+):
+    respx.get(f"{ENDPOINT}/conversations").mock(
+        return_value=httpx.Response(400, json={"error": "workspace_id required"})
+    )
+
+    with pytest.raises(BadRequestError) as raised:
+        await client.connect()
+
+    assert raised.value.status_code == 400
+    assert raised.value.code == "workspace_id required"
+    assert raised.value.body == {"error": "workspace_id required"}
+    assert str(raised.value) == "connect failed: HTTP 400: workspace_id required"
+
+
 STATUS_TYPES = [
     (400, {"error": "bad_request", "message": "limit must be a number"}, BadRequestError),
     (409, {"error": "database_unavailable", "message": "workspace database is unavailable"}, ConflictError),

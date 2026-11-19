@@ -77,6 +77,7 @@ from .types import (
     ToolCall,
     ToolCallStatus,
     ToolStats,
+    TracePage,
     TypeMapping,
     TypeRename,
 )
@@ -149,6 +150,7 @@ __all__ = [
     "ToolCall",
     "ToolCallStatus",
     "ToolStats",
+    "TracePage",
     "TypeMapping",
     "TypeRename",
 ]

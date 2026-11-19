@@ -760,6 +760,135 @@ class TestReasoningTrace:
         assert trace.success is None
         assert trace.completed_at is None
 
+    async def test_complete_trace(self, client: MemoryClient, conv):
+        started = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: book a hotel in Zermatt"
+        )
+        trace = await client.reasoning.complete_trace(
+            started.id, outcome="Booked the Hotel Matterhorn", success=True
+        )
+        assert trace.id == started.id
+        assert trace.session_id == conv.id
+        assert trace.task == "TCK e2e: book a hotel in Zermatt"
+        assert trace.outcome == "Booked the Hotel Matterhorn"
+        assert trace.success is True
+        assert trace.completed_at
+
+    async def test_complete_trace_without_an_outcome(self, client: MemoryClient, conv):
+        started = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: give up on a hotel"
+        )
+        trace = await client.reasoning.complete_trace(started.id)
+        assert trace.id == started.id
+        assert trace.outcome is None
+        assert trace.success is None
+        assert trace.completed_at
+
+    async def test_get_similar_traces_finds_a_started_trace(
+        self, client: MemoryClient, conv
+    ):
+        task = f"TCK e2e: book a chalet in Zermatt {uuid.uuid4().hex[:8]}"
+        trace = await client.reasoning.start_trace(conv.id, task)
+
+        async def found():
+            traces = await client.reasoning.get_similar_traces(task, success_only=False)
+            return next((t for t in traces if t.id == trace.id), None)
+
+        similar = await _wait_until(found, timeout=12.0, interval=1.0)
+        assert similar is not None
+        assert (similar.session_id, similar.task, similar.steps) == (conv.id, task, [])
+        assert similar.success is None
+
+        successful = await client.reasoning.get_similar_traces(task)
+        assert trace.id not in [t.id for t in successful]
+
+    async def test_add_step_adds_numbered_steps_to_the_trace(
+        self, client: MemoryClient, conv
+    ):
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        first = await client.reasoning.add_step(
+            trace.id,
+            thought="Look up hotels",
+            action="search_hotels",
+            observation="Found 3 hotels",
+        )
+        second = await client.reasoning.add_step(
+            trace.id, thought="Pick the cheapest", action="compare_prices"
+        )
+        assert first.id
+        assert (
+            first.trace_id,
+            first.step_number,
+            first.thought,
+            first.action,
+            first.observation,
+            first.tool_calls,
+        ) == (trace.id, 1, "Look up hotels", "search_hotels", "Found 3 hotels", [])
+        assert (second.trace_id, second.step_number, second.thought, second.action) == (
+            trace.id,
+            2,
+            "Pick the cheapest",
+            "compare_prices",
+        )
+
+    async def test_get_trace_with_steps_reads_a_started_trace(
+        self, client: MemoryClient, conv
+    ):
+        started = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        trace = await client.reasoning.get_trace_with_steps(started.id)
+        assert trace is not None
+        assert trace.id == started.id
+        assert trace.session_id == conv.id
+        assert trace.user_id == conv.user_id
+        assert trace.task == "TCK e2e: find a hotel in Zermatt"
+        assert trace.steps == []
+        assert trace.started_at
+        assert trace.updated_at
+        assert trace.outcome is None
+        assert trace.completed_at is None
+
+    async def test_get_trace_with_steps_returns_none_for_a_missing_trace(
+        self, client: MemoryClient
+    ):
+        assert await client.reasoning.get_trace_with_steps(str(uuid.uuid4())) is None
+
+    async def test_list_traces_pages_traces_with_steps_and_tool_calls_but_no_output(
+        self, client: MemoryClient, conv
+    ):
+        first = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        step = await client.reasoning.add_step(
+            first.id, thought="Look up hotels", action="search_hotels"
+        )
+        call = await client.reasoning.record_tool_call(
+            step.id, "search_hotels", {"city": "Zermatt"}, result={"count": 3}
+        )
+        second = await client.reasoning.start_trace(conv.id, "TCK e2e: book the hotel")
+
+        page = await client.reasoning.list_traces(session_id=conv.id, limit=1)
+        following = await client.reasoning.list_traces(
+            session_id=conv.id, limit=1, offset=1
+        )
+        assert (page.has_more, following.has_more) == (True, False)
+        traces = page.traces + following.traces
+        assert sorted(t.id for t in traces) == sorted([first.id, second.id])
+        listed = next(t for t in traces if t.id == first.id)
+        assert (listed.session_id, listed.task) == (
+            conv.id,
+            "TCK e2e: find a hotel in Zermatt",
+        )
+        assert [(s.id, s.thought, s.action) for s in listed.steps] == [
+            (step.id, "Look up hotels", "search_hotels")
+        ]
+        assert [
+            (t.id, t.tool_name, t.input, t.output) for t in listed.steps[0].tool_calls
+        ] == [(call.id, "search_hotels", '{"city":"Zermatt"}', None)]
+
     async def test_get_trace_for_empty_conv(self, client: MemoryClient, conv):
         trace = await client.reasoning.get_trace_by_conversation(conv.id)
         assert trace.conversation_id == conv.id
@@ -830,6 +959,33 @@ class TestAuthApiKeys:
         with pytest.raises(AuthenticationError) as refused:
             await client.auth.refresh_access_token("nams_obviously_not_a_refresh_token")
         assert refused.value.status_code == 401
+
+
+class TestWorkspaceSelection:
+    async def test_a_workspace_key_accepts_its_own_workspace_and_refuses_another(self, conv):
+        """The e2e job's key is a workspace key, bound to the workspace of its conversations."""
+        own = MemoryClient(
+            endpoint=SETTINGS.endpoint, api_key=SETTINGS.api_key, workspace_id=conv.workspace_id
+        )
+        other = MemoryClient(
+            endpoint=SETTINGS.endpoint, api_key=SETTINGS.api_key, workspace_id=str(uuid.uuid4())
+        )
+        try:
+            await own.connect()
+            await own.short_term.list_conversations(limit=1)
+
+            with pytest.raises(ForbiddenError):
+                await other.connect()
+            with pytest.raises(ForbiddenError) as bound:
+                await other.short_term.list_conversations(limit=1)
+            assert bound.value.body == {"error": "this key is bound to a different workspace"}
+            # No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+            with pytest.raises(ForbiddenError) as account:
+                await other.auth.list_api_keys()
+            assert account.value.body == {"error": "user token or admin API key required"}
+        finally:
+            await own.close()
+            await other.close()
 
 
 # ===========================================================================

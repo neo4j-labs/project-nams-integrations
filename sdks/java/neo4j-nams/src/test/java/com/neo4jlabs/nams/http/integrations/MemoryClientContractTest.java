@@ -47,9 +47,12 @@ import com.neo4jlabs.nams.ontology.MigrationSpec;
 import com.neo4jlabs.nams.ontology.NewOntologyRevision;
 import com.neo4jlabs.nams.ontology.OntologyDocument;
 import com.neo4jlabs.nams.ontology.TypeMapping;
+import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
+import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import java.time.Duration;
 import java.util.Arrays;
@@ -475,6 +478,67 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void completeTrace() {
+        var traceId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/traces/" + traceId + "/complete"))
+                .withRequestBody(equalToJson("{\"outcome\":\"booked\",\"success\":true}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces/{traceId}/complete")));
+
+        assertThat(await(client.reasoning().completeTrace(traceId, new TraceCompletion("booked", true)))
+                        .getCompletedAt())
+                .isPresent();
+    }
+
+    @Test
+    void addStep() {
+        var traceId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/steps"))
+                .withRequestBody(equalToJson("{\"traceId\":\"" + traceId
+                        + "\",\"reasoning\":\"why\",\"actionTaken\":\"what\",\"result\":\"done\"}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));
+
+        assertThat(await(client.reasoning().addStep(traceId, new NewReasoningStep("why", "what", "done")))
+                        .id())
+                .isNotNull();
+    }
+
+    @Test
+    void getTraceWithSteps() {
+        var traceId = UUID.randomUUID();
+        stubFor(get(urlEqualTo("/v1/reasoning/traces/" + traceId))
+                .willReturn(OpenApiContract.response("get", "/v1/reasoning/traces/{traceId}")));
+
+        var trace = await(client.reasoning().getTraceWithSteps(traceId)).orElseThrow();
+
+        assertThat(trace.steps().get(0).toolCalls().get(0).getOutput()).contains("output");
+    }
+
+    @Test
+    void getTraceWithStepsOfATraceTheServiceDoesNotFindIsEmpty() {
+        var traceId = UUID.randomUUID();
+        stubFor(get(urlEqualTo("/v1/reasoning/traces/" + traceId))
+                .willReturn(OpenApiContract.response("get", "/v1/reasoning/traces/{traceId}", 404)));
+
+        assertThat(await(client.reasoning().getTraceWithSteps(traceId))).isEmpty();
+    }
+
+    @Test
+    void listTraces() {
+        var sessionId = UUID.randomUUID();
+        stubFor(get(urlPathEqualTo("/v1/reasoning/traces"))
+                .withQueryParam("conversationId", equalTo(sessionId.toString()))
+                .withQueryParam("limit", equalTo("5"))
+                .withQueryParam("offset", equalTo("10"))
+                .willReturn(OpenApiContract.response("get", "/v1/reasoning/traces")));
+
+        var page = await(client.reasoning().listTraces(new ListTraces(sessionId, 5, 10)));
+
+        assertThat(page.traces())
+                .singleElement()
+                .satisfies(trace -> assertThat(trace.steps()).isNotEmpty());
+    }
+
+    @Test
     void recordStep() {
         stubFor(post(urlEqualTo("/v1/reasoning/steps"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));
@@ -547,6 +611,21 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("get", "/v1/reasoning/tools/stats")));
 
         assertThat(await(client.reasoning().getToolStats())).hasSize(1);
+    }
+
+    @Test
+    void getSimilarTraces() {
+        stubFor(post(urlEqualTo("/v1/reasoning/traces/similar"))
+                .withRequestBody(equalToJson("{\"query\":\"plan a trip\",\"limit\":5,\"successOnly\":true}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces/similar")));
+
+        var traces = await(client.reasoning().getSimilarTraces("plan a trip"));
+
+        assertThat(traces)
+                .singleElement()
+                .satisfies(trace -> assertThat(trace.steps())
+                        .singleElement()
+                        .satisfies(step -> assertThat(step.toolCalls()).hasSize(1)));
     }
 
     @Test

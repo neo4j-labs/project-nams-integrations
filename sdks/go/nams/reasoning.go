@@ -1,6 +1,10 @@
 package nams
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+)
 
 // ReasoningMemory provides trace, step, and tool call operations.
 type ReasoningMemory struct {
@@ -19,7 +23,9 @@ func (r *ReasoningMemory) StartTrace(ctx context.Context, sessionID, task string
 	return &result, nil
 }
 
-// AddStep adds a reasoning step to a trace.
+// AddStep adds the next reasoning step to a trace. On REST, NAMS requires a
+// thought and an action: a step without WithThought or WithAction, or with
+// either empty, fails with a *ValidationError before any request.
 func (r *ReasoningMemory) AddStep(ctx context.Context, traceID string, opts ...AddStepOption) (*ReasoningStep, error) {
 	p := addStepParams{}
 	for _, o := range opts {
@@ -179,26 +185,38 @@ func (r *ReasoningMemory) GetTraceWithSteps(ctx context.Context, traceID string)
 	return result, nil
 }
 
-// ListTraces lists reasoning traces.
-func (r *ReasoningMemory) ListTraces(ctx context.Context, opts ...ListTracesOption) ([]ReasoningTrace, error) {
-	p := listTracesParams{limit: 100}
+// ListTraces returns one page of traces, newest first, each with its steps
+// and their tool calls. On REST, NAMS sends no tool output, which
+// GetTraceWithSteps reads; it returns 20 traces unless WithTracesLimit asks
+// for 1 to 100, and has no cursor: read the next page with WithTracesOffset,
+// from the offset plus the traces read, while HasMore is true.
+func (r *ReasoningMemory) ListTraces(ctx context.Context, opts ...ListTracesOption) (*TracePage, error) {
+	p := listTracesParams{}
 	for _, o := range opts {
 		o(&p)
 	}
-	params := map[string]any{
-		"limit": p.limit,
-	}
+	params := map[string]any{}
 	if p.sessionID != "" {
 		params["session_id"] = p.sessionID
 	}
-	var result []ReasoningTrace
-	if err := r.transport.Call(ctx, "list_traces", params, &result); err != nil {
+	if p.limit != nil {
+		params["limit"] = *p.limit
+	}
+	if p.offset != nil {
+		params["offset"] = *p.offset
+	}
+	var raw json.RawMessage
+	if err := r.transport.Call(ctx, "list_traces", params, &raw); err != nil {
 		return nil, err
 	}
-	if result == nil {
-		return []ReasoningTrace{}, nil
+	page := TracePage{}
+	if err := decodePage(raw, &page.Traces, &page); err != nil {
+		return nil, fmt.Errorf("decoding list_traces: %w", err)
 	}
-	return result, nil
+	if page.Traces == nil {
+		page.Traces = []ReasoningTrace{}
+	}
+	return &page, nil
 }
 
 // ListTracesOption sets an optional field of ListTraces.
@@ -206,7 +224,8 @@ type ListTracesOption func(*listTracesParams)
 
 type listTracesParams struct {
 	sessionID string
-	limit     int
+	limit     *int
+	offset    *int
 }
 
 // WithTraceSessionID filters traces by session.
@@ -214,9 +233,14 @@ func WithTraceSessionID(id string) ListTracesOption {
 	return func(p *listTracesParams) { p.sessionID = id }
 }
 
-// WithTracesLimit sets the maximum number of traces to return.
+// WithTracesLimit sets the page size; NAMS takes 1 to 100.
 func WithTracesLimit(n int) ListTracesOption {
-	return func(p *listTracesParams) { p.limit = n }
+	return func(p *listTracesParams) { p.limit = &n }
+}
+
+// WithTracesOffset skips the first n traces.
+func WithTracesOffset(n int) ListTracesOption {
+	return func(p *listTracesParams) { p.offset = &n }
 }
 
 // GetToolStats returns aggregated tool usage statistics.
@@ -235,7 +259,9 @@ func (r *ReasoningMemory) GetToolStats(ctx context.Context, toolName string) ([]
 	return result, nil
 }
 
-// GetSimilarTraces returns reasoning traces similar to the given task.
+// GetSimilarTraces returns reasoning traces similar to the given task, each
+// with its steps. A limit of 0 or less asks for 5; on REST, NAMS takes 1 to 20
+// and refuses another with ErrInvalidLimit.
 func (r *ReasoningMemory) GetSimilarTraces(ctx context.Context, task string, limit int, successOnly bool) ([]ReasoningTrace, error) {
 	if limit <= 0 {
 		limit = 5

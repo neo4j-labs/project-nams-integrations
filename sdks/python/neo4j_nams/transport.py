@@ -24,6 +24,7 @@ from .errors import (
     ServiceUnavailableError,
     TransportError,
     UnprocessableEntityError,
+    ValidationError,
 )
 
 
@@ -129,11 +130,13 @@ class RestTransport(Transport):
         headers: dict[str, str] | None = None,
         max_retries: int = _DEFAULT_MAX_RETRIES,
         max_retry_wait: float = _DEFAULT_MAX_RETRY_WAIT,
+        workspace_id: str | None = None,
     ):
         self._endpoint = endpoint.rstrip("/")
         self._api_key = api_key
         self._token_provider = token_provider
         self._headers = dict(headers or {})
+        self._workspace_id = workspace_id or None
         self._timeout = timeout
         self._client = httpx.AsyncClient(timeout=timeout)
         self._max_retries = max_retries
@@ -153,6 +156,8 @@ class RestTransport(Transport):
             raise auth_error(
                 f"Authentication failed: {resp.status_code}", resp.status_code, _safe_json(resp)
             )
+        if resp.status_code == 400:
+            raise _rest_error("connect", resp)
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -168,6 +173,11 @@ class RestTransport(Transport):
 
         params = params or {}
         route = route.scoped(params)
+        missing = route.missing_param(params)
+        if missing is not None:
+            raise ValidationError(
+                f"Method '{method}' needs '{missing}' on the REST transport: NAMS requires it"
+            )
         path = route.path
         for param, placeholder in route.path_params.items():
             v = params.get(param)
@@ -194,6 +204,12 @@ class RestTransport(Transport):
                 raw = await self._attempt(method, route, url, body_obj)
                 break
             except (TransportError, MemoryConnectionError) as error:
+                if (
+                    route.not_found_is_none
+                    and isinstance(error, TransportError)
+                    and error.status_code == 404
+                ):
+                    return None
                 wait = _retry_wait(
                     error, route.method, retries, self._max_retries, self._max_retry_wait
                 )
@@ -222,7 +238,7 @@ class RestTransport(Transport):
                 route.method,
                 url,
                 json=body_obj,
-                headers=await self._build_headers(),
+                headers=await self._build_headers(not route.account_level),
                 timeout=timeout,
             )
         except httpx.RequestError as e:
@@ -246,8 +262,14 @@ class RestTransport(Transport):
 
         return resp.json()
 
-    async def _build_headers(self) -> dict[str, str]:
+    async def _build_headers(self, in_workspace: bool = True) -> dict[str, str]:
         headers = dict(self._headers)
+        if (
+            in_workspace
+            and self._workspace_id
+            and not any(k.lower() == "x-workspace-id" for k in headers)
+        ):
+            headers["X-Workspace-Id"] = self._workspace_id
         token: str | None = self._api_key
         if self._token_provider is not None:
             result = self._token_provider()

@@ -85,21 +85,41 @@ describe("conformance server results", () => {
     expect(body).not.toHaveProperty("sessionId");
     expect(body).not.toHaveProperty("createdAt");
   });
+
+  it("keeps the keys of a trace's metrics as written", async () => {
+    const { client } = upstream({
+      get_trace_with_steps: {
+        id: "trace-1",
+        session_id: "session-a",
+        task: "Find a hotel",
+        metrics: { latencyMs: 820.5 },
+        started_at: "2026-11-09T10:00:00Z",
+      },
+    });
+    const base = await serve(client);
+
+    const response = await call(base, "get_trace_with_steps", { trace_id: "trace-1" });
+
+    expect(await response.json()).toMatchObject({ metrics: { latencyMs: 820.5 } });
+  });
 });
 
 describe("conformance server lists", () => {
-  it("answers list_conversations and list_entities with the bare list that the bridge protocol names", async () => {
+  it("answers list_conversations, list_entities and list_traces with the bare list that the bridge protocol names", async () => {
     const { client } = upstream({
       list_conversations: [{ id: "c-1", session_id: "c-1", messages: [] }],
       list_entities: [{ id: "e-1", name: "Alice", type: "PERSON" }],
+      list_traces: [{ id: "t-1", session_id: "s-1", task: "Find a hotel", steps: [] }],
     });
     const base = await serve(client);
 
     const conversations = await (await call(base, "list_conversations", { limit: 5 })).json();
     const entities = await (await call(base, "list_entities", { limit: 5 })).json();
+    const traces = await (await call(base, "list_traces", { limit: 5 })).json();
 
     expect(conversations).toMatchObject([{ id: "c-1" }]);
     expect(entities).toMatchObject([{ id: "e-1", name: "Alice" }]);
+    expect(traces).toMatchObject([{ id: "t-1", session_id: "s-1", task: "Find a hotel" }]);
   });
 });
 

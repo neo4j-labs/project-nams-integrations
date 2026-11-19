@@ -78,6 +78,9 @@ type AuthenticationError struct {
 // method (e.g. the hosted REST API has no equivalent).
 type NotSupportedError struct{ MemoryError }
 
+// ValidationError indicates the SDK refused an argument before any request.
+type ValidationError struct{ MemoryError }
+
 // ErrForbidden matches a 403: the credentials are valid but may not do this.
 var ErrForbidden = errors.New("nams: forbidden")
 

@@ -47,6 +47,15 @@ follows [Semantic Versioning](https://semver.org).
   as its third component; the one- and two-argument constructors stay.
 - **`longTerm().listEntities` returns an `EntityList`**, with `entities()` and
   `truncated()`.
+- **`reasoning().listTraces` returns a `TracePage`**, with `traces()` and
+  `hasMore()`, one page per call. `ListTraces` takes an `offset` as its third
+  component, and its `limit` is an `Integer` that is not sent when null,
+  where it was an `int` that defaulted to 100: over REST the page holds the
+  service's default of 20, and the service refuses a limit outside 1 to 100.
+  The service pages this read by offset, with no cursor: read the next page
+  from the offset plus the traces read while `hasMore()` is true. The bridge
+  sends no offset and reports `hasMore()` as false. The constructors with
+  none, one and two arguments stay. ADR 0044 records this.
 - **`ConversationHistory`, `EntityGraph` and `CypherResult` have more record
   components** (`truncated`; `offset`, `hasMore` and `nextOffset`). Their
   earlier constructors stay. `QueryConsole.cypher(String, Map)` is a default
@@ -55,6 +64,59 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`reasoning().listTraces` works on REST.** It sends
+  `GET /reasoning/traces` with the session as `conversationId`, and reads each
+  trace with its steps and their Tool Calls, as `getTraceWithSteps` does; it
+  failed with `NotSupportedException` before. The service sends no Tool Call
+  output in the list, so a listed Tool Call has none. The bridge still posts
+  `list_traces`. ADR 0044 records this.
+- **`reasoning().getTraceWithSteps` works on REST.** It sends
+  `GET /reasoning/traces/{traceId}` and reads the trace with its steps in step
+  order, each with its Tool Calls in time order; it failed with
+  `NotSupportedException` before. A trace the service does not find (404) is
+  an empty `Optional`, as on the bridge, which still posts
+  `get_trace_with_steps`. A step's `reasoning`, `actionTaken` and `result` are
+  its `thought`, `action` and `observation`, and its Conversation is its
+  `sessionId`. ADR 0043 records this.
+- **A trace and its steps carry every field NAMS returns.** `ReasoningTrace`
+  gains `userId`, `errorKind`, `metrics`, `metadata`, `score` and `updatedAt`,
+  and `ReasoningStep` gains `sessionId`, `metadata` and `createdAt`, with
+  optional views for the nullable ones; the bridge leaves them null or empty.
+  `metrics` and `metadata` keep their keys and the service's order. The
+  constructors without them remain. A record pattern over either type needs
+  the new components. REST Tool Calls read from `explainStep`,
+  `getTraceByConversation` and `getTraceWithSteps` carry their `error`.
+- **`reasoning().addStep` works on REST.** It sends `POST /reasoning/steps`
+  with the trace as `traceId` and the thought, action and observation as
+  `reasoning`, `actionTaken` and `result`, and reads the step the service
+  returns, numbered in its trace; it failed with `NotSupportedException`
+  before. The service requires a thought and an action, so on REST a step
+  without either, or with either empty, throws `IllegalArgumentException`
+  before any request. The bridge still posts `add_step` as it is. ADR 0041
+  records this.
+- **REST: `reasoning().getSimilarTraces`** sends
+  `POST /reasoning/traces/similar` with the task as `query`, and `limit` and
+  `successOnly`, and reads the traces the service finds, each with its steps
+  and their Tool Calls; it failed with `NotSupportedException` before. The
+  service takes a limit of 1 to 20 and refuses another with
+  `InvalidLimitException`, and a Tool Call read from a search has no output.
+  The bridge still posts `get_similar_traces`. ADR 0045 records this.
+- **`reasoning().completeTrace` works on REST.** It sends
+  `POST /reasoning/traces/{traceId}/complete` with the outcome and success of
+  the `TraceCompletion`, and reads the completed trace the service returns; it
+  failed with `NotSupportedException` before. Without either it still marks
+  the trace complete. The bridge still posts `complete_trace`. ADR 0042
+  records this.
+- **`MemoryClientConfiguration.Builder.workspaceId(String)` names the
+  workspace that an Admin API key acts on**, read from `MEMORY_WORKSPACE_ID`
+  when the builder sets none; `MemoryClientConfiguration.workspaceId()`
+  returns it. The REST transport sends it as `X-Workspace-Id` on every request
+  but those of `auth()`, which act on the account; the bridge transport sends
+  none. A Workspace API key needs none, and the service refuses another
+  workspace with 403. An explicit blank workspace fails `build()`. ADR 0046.
+- **REST: `connect()` fails with `BadRequestException` when the service
+  answers 400**, as it does for an Admin key without a workspace
+  (`workspace_id required`). It passed before, and the next operation failed.
 - **REST: `client.ontology()`**, an `OntologyClient` for the Ontologies that
   extraction validates against: `list`, `get`, `getVersion`, `getActive`,
   `cloneTemplate`, `create`, `update`, `activate`, `delete`,

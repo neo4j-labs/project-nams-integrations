@@ -1,6 +1,7 @@
 package com.neo4jlabs.nams.reasoning;
 
 import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.exception.InvalidLimitException;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import java.util.List;
@@ -25,12 +26,13 @@ public interface ReasoningMemory {
     CompletableFuture<ReasoningTrace> startTrace(UUID sessionId, String task);
 
     /**
-     * Adds a step to a TCK reasoning trace. On REST the future fails with
-     * {@link NotSupportedException}.
+     * Adds the next step to a TCK reasoning trace. On REST the service requires the thought and the action, so a
+     * step without either, or with either empty, is refused before any request; the bridge sends the step as it is.
      *
      * @param traceId the trace
-     * @param step the optional thought, action, and observation
+     * @param step the thought and the action, which REST requires, and the optional observation
      * @return a future containing the added step
+     * @throws IllegalArgumentException on REST, when the thought or the action is null or empty
      */
     CompletableFuture<ReasoningStep> addStep(UUID traceId, NewReasoningStep step);
 
@@ -46,7 +48,8 @@ public interface ReasoningMemory {
     }
 
     /**
-     * Completes a TCK reasoning trace. On REST the future fails with {@link NotSupportedException}.
+     * Completes a Reasoning Trace, recording the outcome and success that the completion holds; one without either
+     * still marks the trace complete. Over REST the returned trace has no Reasoning Steps.
      *
      * @param traceId the trace
      * @param completion the optional outcome and success
@@ -64,23 +67,27 @@ public interface ReasoningMemory {
     CompletableFuture<Optional<ReasoningTrace>> getTraceWithSteps(UUID traceId);
 
     /**
-     * Lists up to 100 TCK reasoning traces of every Session.
+     * Reads the first page of Reasoning Traces of every Session, at the default page size.
      * Delegates to {@link #listTraces(ListTraces)}.
      *
-     * @return a future containing an immutable list of traces
+     * @return a future containing the page
      */
-    default CompletableFuture<List<ReasoningTrace>> listTraces() {
+    default CompletableFuture<TracePage> listTraces() {
         return listTraces(new ListTraces());
     }
 
     /**
-     * Lists TCK reasoning traces, optionally of one Session. On REST the future fails
-     * with {@link NotSupportedException}.
+     * Reads one page of Reasoning Traces, newest first, optionally of one Session, each with its Reasoning Steps
+     * and their Tool Calls. Over REST the service sends no Tool Call output, which
+     * {@link #getTraceWithSteps(UUID)} reads; it returns the limit's Reasoning Traces (20 when none is sent) from
+     * the offset, refuses a limit outside 1 to 100, and has no cursor: read the next page from the offset plus the
+     * Reasoning Traces read while {@link TracePage#hasMore()} is true. The call performs one request and never
+     * follows the next page.
      *
-     * @param request the optional Session and the limit
-     * @return a future containing an immutable list of traces
+     * @param request the optional Session, limit and offset
+     * @return a future containing the page
      */
-    CompletableFuture<List<ReasoningTrace>> listTraces(ListTraces request);
+    CompletableFuture<TracePage> listTraces(ListTraces request);
 
     /**
      * Reads the usage statistics of every tool. Delegates to {@link #getToolStats(String)}.
@@ -111,13 +118,15 @@ public interface ReasoningMemory {
     }
 
     /**
-     * Finds TCK reasoning traces for tasks like this one. On REST the future fails with
-     * {@link NotSupportedException}.
+     * Finds Reasoning Traces for tasks like this one, each with its Reasoning Steps and their Tool Calls. On
+     * REST the service ranks the traces by similarity when its embedding service answers, and otherwise matches
+     * the task as text; it takes a limit of 1 to 20 and fails the future with {@link InvalidLimitException} for
+     * another, and a Tool Call that it returns from a search has no output.
      *
      * @param task the task
      * @param limit the maximum number of traces
      * @param successOnly whether to keep only successful traces
-     * @return a future containing an immutable list of traces, most similar first
+     * @return a future containing an immutable list of traces, most similar first when ranked by similarity
      */
     CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly);
 

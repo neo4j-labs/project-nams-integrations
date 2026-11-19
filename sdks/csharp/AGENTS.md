@@ -24,7 +24,8 @@ CI: `csharp-tests` in Client Tests, `csharp-conformance` in TCK Tests, and
   status a plain `TransportException`. `ValidationException` is the SDK's own
   check, before any request. An unsupported method throws the BCL
   `System.NotSupportedException`.
-- **The client options are `MaxRetries` and `MaxRetryWait`.**
+- **The client options are `MaxRetries` and `MaxRetryWait`.** The workspace option is
+  `WorkspaceId`.
 
 ## Tests
 

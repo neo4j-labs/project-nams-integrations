@@ -338,20 +338,20 @@
     "java": "reasoning().getTraceByConversation"
   },
   "GET /v1/reasoning/traces": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.listTraces",
+    "python": "reasoning.list_traces",
+    "go": "Reasoning.ListTraces",
+    "csharp": "Reasoning.ListTracesAsync",
+    "r": "reasoning$list_traces",
+    "java": "reasoning().listTraces"
   },
   "GET /v1/reasoning/traces/{traceId}": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.getTraceWithSteps",
+    "python": "reasoning.get_trace_with_steps",
+    "go": "Reasoning.GetTraceWithSteps",
+    "csharp": "Reasoning.GetTraceWithStepsAsync",
+    "r": "reasoning$get_trace_with_steps",
+    "java": "reasoning().getTraceWithSteps"
   },
   "GET /v1/reviews": {
     "typescript": "pending",
@@ -794,20 +794,20 @@
     "java": "reasoning().startTrace"
   },
   "POST /v1/reasoning/traces/similar": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.getSimilarTraces",
+    "python": "reasoning.get_similar_traces",
+    "go": "Reasoning.GetSimilarTraces",
+    "csharp": "Reasoning.GetSimilarTracesAsync",
+    "r": "reasoning$get_similar_traces",
+    "java": "reasoning().getSimilarTraces"
   },
   "POST /v1/reasoning/traces/{traceId}/complete": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.completeTrace",
+    "python": "reasoning.complete_trace",
+    "go": "Reasoning.CompleteTrace",
+    "csharp": "Reasoning.CompleteTraceAsync",
+    "r": "reasoning$complete_trace",
+    "java": "reasoning().completeTrace"
   },
   "POST /v1/relationships": {
     "typescript": "longTerm.addRelationship",

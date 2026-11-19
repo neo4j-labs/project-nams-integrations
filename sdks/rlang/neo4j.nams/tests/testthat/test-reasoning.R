@@ -140,7 +140,21 @@ test_that("get_trace_with_steps returns NULL when not found", {
   expect_null(rm$get_trace_with_steps("nonexistent"))
 })
 
-test_that("list_traces returns list of traces", {
+test_that("get_trace_with_steps on REST reads a trace NAMS does not find as NULL", {
+  stub <- reply_stub(list(status = 404L, body = '{"error":"trace not found"}'))
+
+  expect_null(stub_client(stub)$reasoning$get_trace_with_steps("t-1"))
+})
+
+test_that("get_trace_with_steps on REST stops with any other failure", {
+  stub <- reply_stub(list(status = 424L, body = '{"error":"external_database_error"}'))
+
+  err <- caught(stub_client(stub)$reasoning$get_trace_with_steps("t-1"))
+
+  expect_s3_class(err, "nams_external_database_error")
+})
+
+test_that("list_traces reads the bare list of the bridge as a page", {
   mock <- MockTransport$new()
   mock$set_response("list_traces", list(
     list(id = "t1", session_id = "s1", task = "a", started_at = "t"),
@@ -148,31 +162,31 @@ test_that("list_traces returns list of traces", {
   ))
   rm <- ReasoningMemory$new(mock)
 
-  traces <- rm$list_traces(session_id = "s1")
+  page <- rm$list_traces(session_id = "s1")
 
-  expect_equal(length(traces), 2)
-  expect_equal(traces[[1]]$task, "a")
-  expect_equal(traces[[2]]$task, "b")
+  expect_equal(vapply(page$traces, `[[`, "", "task"), c("a", "b"))
+  expect_null(page$has_more)
 })
 
-test_that("list_traces returns empty list on NULL", {
+test_that("list_traces returns an empty page on NULL", {
   mock <- MockTransport$new()
   mock$set_response("list_traces", NULL)
   rm <- ReasoningMemory$new(mock)
 
-  expect_equal(rm$list_traces(), list())
+  expect_equal(rm$list_traces(), list(traces = list(), has_more = NULL))
 })
 
-test_that("list_traces passes session_id and limit", {
+test_that("list_traces passes session_id, limit and offset, and no limit unless given one", {
   mock <- MockTransport$new()
   mock$set_response("list_traces", list())
   rm <- ReasoningMemory$new(mock)
 
-  rm$list_traces(session_id = "s1", limit = 50L)
+  rm$list_traces(session_id = "s1", limit = 50L, offset = 100L)
+  expect_equal(mock$last_call()$params[c("session_id", "limit", "offset")],
+               list(session_id = "s1", limit = 50L, offset = 100L))
 
-  call <- mock$last_call()
-  expect_equal(call$params$session_id, "s1")
-  expect_equal(call$params$limit, 50L)
+  rm$list_traces()
+  expect_null(mock$last_call()$params$limit)
 })
 
 test_that("get_tool_stats returns list of stats", {

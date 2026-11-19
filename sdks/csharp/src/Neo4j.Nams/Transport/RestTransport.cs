@@ -29,6 +29,7 @@ public class RestTransport : ITransport, IDisposable
     private readonly TimeSpan _timeout;
     private readonly int _maxRetries;
     private readonly TimeSpan _maxRetryWait;
+    private readonly string? _workspaceId;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -37,9 +38,10 @@ public class RestTransport : ITransport, IDisposable
 
     public RestTransport(string endpoint, string? apiKey = null, TimeSpan? timeout = null,
         TokenProvider? tokenProvider = null, IDictionary<string, string>? headers = null,
-        int maxRetries = DefaultMaxRetries, TimeSpan? maxRetryWait = null)
+        int maxRetries = DefaultMaxRetries, TimeSpan? maxRetryWait = null, string? workspaceId = null)
     {
         _endpoint = endpoint.TrimEnd('/');
+        _workspaceId = string.IsNullOrEmpty(workspaceId) ? null : workspaceId;
         _maxRetries = maxRetries;
         _maxRetryWait = maxRetryWait ?? DefaultMaxRetryWait;
         _apiKey = apiKey;
@@ -84,6 +86,8 @@ public class RestTransport : ITransport, IDisposable
                 var status = (int)resp.StatusCode;
                 throw AuthFailure(status, await resp.Content.ReadAsStringAsync(ct), $"Authentication failed: {status}");
             }
+            if (resp.StatusCode == System.Net.HttpStatusCode.BadRequest)
+                throw RestError("connect", 400, await resp.Content.ReadAsStringAsync(ct), resp.Headers.RetryAfter?.Delta);
         }
         catch (HttpRequestException ex)
         {
@@ -103,6 +107,8 @@ public class RestTransport : ITransport, IDisposable
 
         IReadOnlyDictionary<string, object?> args = parameters ?? new Dictionary<string, object?>();
         route = route.Scoped(args);
+        if (route.MissingParam(args) is { } missing)
+            throw new ValidationException($"Method '{method}' needs '{missing}' on the REST transport: NAMS requires it.");
 
         var path = route.Path;
         foreach (var (param, placeholder) in route.PathParams ?? new FieldMap())
@@ -143,8 +149,14 @@ public class RestTransport : ITransport, IDisposable
             {
                 await Task.Delay(wait, ct);
             }
+            catch (NotFoundException) when (route.NotFoundIsNull)
+            {
+                return (true, null);
+            }
         }
     }
+
+    private const string WorkspaceHeader = "X-Workspace-Id";
 
     internal const int DefaultMaxRetries = 2;
     internal static readonly TimeSpan DefaultMaxRetryWait = TimeSpan.FromSeconds(120);
@@ -181,7 +193,7 @@ public class RestTransport : ITransport, IDisposable
     {
         var req = new HttpRequestMessage(new HttpMethod(route.HttpMethod), url);
         if (bodyJson != null) req.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
-        await ApplyHeadersAsync(req, bodyJson != null, ct);
+        await ApplyHeadersAsync(req, bodyJson != null, ct, inWorkspace: !route.AccountLevel);
 
         HttpResponseMessage resp;
         try
@@ -295,12 +307,14 @@ public class RestTransport : ITransport, IDisposable
         return message;
     }
 
-    private async Task ApplyHeadersAsync(HttpRequestMessage req, bool hasBody, CancellationToken ct)
+    private async Task ApplyHeadersAsync(HttpRequestMessage req, bool hasBody, CancellationToken ct, bool inWorkspace = true)
     {
         if (hasBody && req.Content != null)
         {
             // Content-Type already set by StringContent
         }
+        if (inWorkspace && _workspaceId != null && !_httpClient.DefaultRequestHeaders.Contains(WorkspaceHeader))
+            req.Headers.TryAddWithoutValidation(WorkspaceHeader, _workspaceId);
         var token = _apiKey;
         if (_tokenProvider != null)
             token = await _tokenProvider(ct);

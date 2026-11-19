@@ -273,8 +273,8 @@ pr$handle("POST", "/list_traces", function(req, res) {
   body <- req$body
   client$reasoning$list_traces(
     session_id = opt_str(body, "session_id"),
-    limit = i(body, "limit", 100L)
-  )
+    limit = i(body, "limit")
+  )$traces
 })
 
 pr$handle("POST", "/get_tool_stats", function(req, res) {

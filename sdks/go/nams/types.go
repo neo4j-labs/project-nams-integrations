@@ -18,8 +18,8 @@ import (
 	"time"
 )
 
-// Metadata is the metadata of a conversation or a message. NAMS stores string
-// values only.
+// Metadata is the metadata of a conversation, a message, a trace or a step.
+// NAMS stores string values only.
 type Metadata map[string]string
 
 // UnmarshalJSON reads a value that is not a string as its JSON text: NAMS
@@ -326,36 +326,66 @@ type Relationship struct {
 
 // ReasoningTrace represents a complete reasoning trace for a task.
 type ReasoningTrace struct {
-	ID          string          `json:"id"`
-	SessionID   string          `json:"session_id"`
-	Task        string          `json:"task"`
-	Steps       []ReasoningStep `json:"steps,omitempty"`
-	Outcome     string          `json:"outcome,omitempty"`
-	Success     *bool           `json:"success,omitempty"`
-	StartedAt   FlexTime        `json:"started_at"`
-	CompletedAt *FlexTime       `json:"completed_at,omitempty"`
+	ID        string `json:"id"`
+	SessionID string `json:"session_id"`
+	// UserID is the conversation's user; empty for a shared conversation and
+	// on the bridge transport.
+	UserID  string          `json:"user_id,omitempty"`
+	Task    string          `json:"task"`
+	Steps   []ReasoningStep `json:"steps,omitempty"`
+	Outcome string          `json:"outcome,omitempty"`
+	Success *bool           `json:"success,omitempty"`
+	// ErrorKind, Metrics, Metadata, Score and UpdatedAt are empty on the
+	// bridge transport, whose protocol has no such fields.
+	ErrorKind string `json:"error_kind,omitempty"`
+	// Metrics keeps the keys the trace was completed with.
+	Metrics  map[string]float64 `json:"metrics,omitempty"`
+	Metadata Metadata           `json:"metadata,omitempty"`
+	// Score is the similarity a search ranked the trace by; nil elsewhere.
+	Score       *float64  `json:"score,omitempty"`
+	StartedAt   FlexTime  `json:"started_at"`
+	CompletedAt *FlexTime `json:"completed_at,omitempty"`
+	UpdatedAt   *FlexTime `json:"updated_at,omitempty"`
+}
+
+// TracePage is one page of ListTraces.
+type TracePage struct {
+	Traces []ReasoningTrace `json:"traces"`
+	// HasMore reports traces past this page. The bridge transport does not
+	// report it, and leaves it false.
+	HasMore bool `json:"has_more,omitempty"`
 }
 
 // ReasoningStep represents a step in the agent's reasoning process.
 type ReasoningStep struct {
-	ID          string     `json:"id"`
-	TraceID     string     `json:"trace_id"`
+	ID      string `json:"id"`
+	TraceID string `json:"trace_id"`
+	// SessionID, Metadata and CreatedAt are empty on the bridge transport,
+	// whose protocol has no such fields.
+	SessionID   string     `json:"session_id,omitempty"`
 	StepNumber  int        `json:"step_number"`
 	Thought     string     `json:"thought,omitempty"`
 	Action      string     `json:"action,omitempty"`
 	Observation string     `json:"observation,omitempty"`
+	Metadata    Metadata   `json:"metadata,omitempty"`
+	CreatedAt   *FlexTime  `json:"created_at,omitempty"`
 	ToolCalls   []ToolCall `json:"tool_calls,omitempty"`
 }
 
 // ToolCall represents a single tool invocation within a reasoning step.
 type ToolCall struct {
-	ID         string         `json:"id"`
-	ToolName   string         `json:"tool_name"`
+	ID       string `json:"id"`
+	ToolName string `json:"tool_name"`
+	// Arguments and Result are the bridge's; on REST they are empty, and
+	// Input and Output hold the text NAMS stores, as it is.
 	Arguments  map[string]any `json:"arguments,omitempty"`
 	Result     any            `json:"result,omitempty"`
+	Input      string         `json:"input,omitempty"`
+	Output     string         `json:"output,omitempty"`
 	Status     ToolCallStatus `json:"status"`
 	DurationMs *int           `json:"duration_ms,omitempty"`
 	Error      string         `json:"error,omitempty"`
+	CreatedAt  *FlexTime      `json:"created_at,omitempty"`
 }
 
 // ToolStats provides aggregated statistics for a tool.

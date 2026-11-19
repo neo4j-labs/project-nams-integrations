@@ -636,6 +636,118 @@ test_that("e2e: start_trace starts a trace under the conversation", {
   expect_null(trace$completed_at)
 })
 
+test_that("e2e: complete_trace records the outcome and success of a started trace", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  started <- client$reasoning$start_trace(conv$id, "TCK e2e: book a hotel in Zermatt")
+  trace <- client$reasoning$complete_trace(started$id, outcome = "Booked the Hotel Matterhorn", success = TRUE)
+  expect_equal(trace$id, started$id)
+  expect_equal(trace$session_id, conv$id)
+  expect_equal(trace$task, "TCK e2e: book a hotel in Zermatt")
+  expect_equal(trace$outcome, "Booked the Hotel Matterhorn")
+  expect_true(trace$success)
+  expect_true(nzchar(trace$completed_at))
+})
+
+test_that("e2e: complete_trace without an outcome marks the trace complete", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  started <- client$reasoning$start_trace(conv$id, "TCK e2e: give up on a hotel")
+  trace <- client$reasoning$complete_trace(started$id)
+  expect_equal(trace$id, started$id)
+  expect_null(trace$outcome)
+  expect_null(trace$success)
+  expect_true(nzchar(trace$completed_at))
+})
+
+test_that("e2e: get_similar_traces finds a started trace by its task", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  task <- paste0("TCK e2e: book a chalet in Zermatt ", random_hex(8))
+  started <- client$reasoning$start_trace(conv$id, task)
+
+  found <- NULL
+  seen <- wait_until(function() {
+    traces <- client$reasoning$get_similar_traces(task, success_only = FALSE)
+    found <<- Find(function(t) identical(t$id, started$id), traces)
+    !is.null(found)
+  })
+
+  expect_true(seen)
+  expect_equal(found[c("session_id", "task", "steps")], list(session_id = conv$id, task = task, steps = list()))
+  expect_null(found$success)
+
+  successful <- client$reasoning$get_similar_traces(task)
+  expect_false(started$id %in% vapply(successful, function(t) t$id, character(1)))
+})
+
+test_that("e2e: add_step adds numbered steps to the trace", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  first <- client$reasoning$add_step(trace$id, thought = "Look up hotels", action = "search_hotels",
+                                     observation = "Found 3 hotels")
+  second <- client$reasoning$add_step(trace$id, thought = "Pick the cheapest", action = "compare_prices")
+  expect_true(nzchar(first$id))
+  expect_equal(first[c("trace_id", "step_number", "thought", "action", "observation", "tool_calls")],
+               list(trace_id = trace$id, step_number = 1L, thought = "Look up hotels", action = "search_hotels",
+                    observation = "Found 3 hotels", tool_calls = list()))
+  expect_equal(second[c("trace_id", "step_number", "thought", "action")],
+               list(trace_id = trace$id, step_number = 2L, thought = "Pick the cheapest", action = "compare_prices"))
+})
+
+test_that("e2e: get_trace_with_steps reads a started trace", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  started <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  trace <- client$reasoning$get_trace_with_steps(started$id)
+  expect_equal(trace[c("id", "session_id", "user_id", "task")],
+               list(id = started$id, session_id = conv$id, user_id = conv$user_id,
+                    task = "TCK e2e: find a hotel in Zermatt"))
+  expect_equal(trace$steps, list())
+  expect_true(nzchar(trace$started_at))
+  expect_true(nzchar(trace$updated_at))
+  expect_null(trace$outcome)
+  expect_null(trace$completed_at)
+})
+
+test_that("e2e: get_trace_with_steps returns NULL for a trace that does not exist", {
+  client <- new_e2e_client()
+  hex <- paste(sample(c(0:9, letters[1:6]), 32, replace = TRUE), collapse = "")
+  missing <- paste(substr(hex, 1, 8), substr(hex, 9, 12), paste0("4", substr(hex, 14, 16)),
+                   paste0("8", substr(hex, 18, 20)), substr(hex, 21, 32), sep = "-")
+  expect_null(client$reasoning$get_trace_with_steps(missing))
+})
+
+test_that("e2e: list_traces pages traces with their steps and tool calls but no tool output", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  first <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  step <- client$reasoning$add_step(first$id, thought = "Look up hotels", action = "search_hotels")
+  call <- client$reasoning$record_tool_call(step$id, "search_hotels", list(city = "Zermatt"),
+                                            result = list(count = 3L))
+  second <- client$reasoning$start_trace(conv$id, "TCK e2e: book the hotel")
+
+  page <- client$reasoning$list_traces(session_id = conv$id, limit = 1L)
+  following <- client$reasoning$list_traces(session_id = conv$id, limit = 1L, offset = 1L)
+
+  expect_equal(list(page$has_more, following$has_more), list(TRUE, FALSE))
+  traces <- c(page$traces, following$traces)
+  ids <- vapply(traces, `[[`, "", "id")
+  expect_setequal(ids, c(first$id, second$id))
+  listed <- traces[[match(first$id, ids)]]
+  expect_equal(listed[c("session_id", "task")],
+               list(session_id = conv$id, task = "TCK e2e: find a hotel in Zermatt"))
+  expect_length(listed$steps, 1)
+  expect_equal(listed$steps[[1]][c("id", "thought", "action")],
+               list(id = step$id, thought = "Look up hotels", action = "search_hotels"))
+  expect_length(listed$steps[[1]]$tool_calls, 1)
+  tool <- listed$steps[[1]]$tool_calls[[1]]
+  expect_equal(tool[c("id", "tool_name", "input")],
+               list(id = call$id, tool_name = "search_hotels", input = "{\"city\":\"Zermatt\"}"))
+  expect_null(tool$output)
+})
+
 test_that("e2e: getTraceByConversation empty conv", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))
@@ -727,6 +839,28 @@ test_that("e2e: refresh_access_token refuses an unknown token", {
     class = "nams_authentication_error"
   )
   expect_equal(refused$status, 401)
+})
+
+# The e2e job's key is a workspace key, bound to the workspace of its conversations.
+test_that("e2e: a workspace key accepts its own workspace and refuses another", {
+  settings <- e2e_settings_or_skip()
+  conv <- new_conv(new_e2e_client(), "workspace")
+  on.exit(attr(conv, ".cleanup")())
+  client_of <- function(workspace_id) {
+    MemoryClient$new(endpoint = settings$endpoint, api_key = settings$api_key, workspace_id = workspace_id)
+  }
+
+  own <- client_of(conv$workspace_id)
+  own$connect()
+  own$short_term$list_conversations(limit = 1L)
+
+  other <- client_of("00000000-0000-4000-8000-000000000001")
+  expect_error(other$connect(), class = "nams_forbidden_error")
+  bound <- expect_error(other$short_term$list_conversations(limit = 1L), class = "nams_forbidden_error")
+  expect_equal(bound$body, list(error = "this key is bound to a different workspace"))
+  # No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+  account <- expect_error(other$auth$list_api_keys(), class = "nams_forbidden_error")
+  expect_equal(account$body, list(error = "user token or admin API key required"))
 })
 
 # ===========================================================================

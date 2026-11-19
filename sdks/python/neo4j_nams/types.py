@@ -227,11 +227,15 @@ class Relationship:
 class ToolCall:
     id: str
     tool_name: str
+    # The bridge's arguments and result; on REST, NAMS's text is in input and output.
     arguments: dict[str, Any] = field(default_factory=dict)
     result: Any = None
     status: str = "success"
     duration_ms: int | None = None
     error: str | None = None
+    input: str | None = None
+    output: str | None = None
+    created_at: str | None = None
 
 
 @dataclass
@@ -243,6 +247,10 @@ class ReasoningStep:
     action: str | None = None
     observation: str | None = None
     tool_calls: list[ToolCall] = field(default_factory=list)
+    # NAMS sends these, and the bridge protocol has no such fields.
+    session_id: str | None = None
+    metadata: dict[str, str] | None = None
+    created_at: str | None = None
 
 
 @dataclass
@@ -255,6 +263,22 @@ class ReasoningTrace:
     success: bool | None = None
     started_at: str = ""
     completed_at: str | None = None
+    # NAMS sends these, and the bridge protocol has no such fields.
+    user_id: str | None = None
+    error_kind: str | None = None
+    metrics: dict[str, float] | None = None
+    metadata: dict[str, str] | None = None
+    score: float | None = None
+    updated_at: str | None = None
+
+
+@dataclass
+class TracePage:
+    """One page of ``reasoning.list_traces``."""
+
+    traces: list[ReasoningTrace] = field(default_factory=list)
+    # More traces follow this page, on REST; None on the bridge.
+    has_more: bool | None = None
 
 
 @dataclass

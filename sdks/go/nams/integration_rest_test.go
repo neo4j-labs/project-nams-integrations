@@ -260,6 +260,35 @@ func TestAddEntityFailsWhenTheMergedEntityCannotBeRead(t *testing.T) {
 	assert.Equal(t, 500, te.StatusCode)
 }
 
+func TestGetTraceWithStepsReadsATraceNAMSDoesNotFindAsNil(t *testing.T) {
+	cases := map[string]struct {
+		reply   reply
+		wantErr error
+	}{
+		"a 404 is no trace": {
+			reply: reply{status: 404, body: `{"error":"trace not found"}`},
+		},
+		"any other failure fails": {
+			reply:   reply{status: 424, body: `{"error":"external_database_error"}`},
+			wantErr: nams.ErrExternalDatabase,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, _ := newRESTClient(t, nil, tc.reply)
+
+			trace, err := c.Reasoning.GetTraceWithSteps(context.Background(), "trace-1")
+
+			assert.Nil(t, trace)
+			if tc.wantErr == nil {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestMergeDuplicateEntitiesFailsWithThePUTsErrorAndUndoesNothing(t *testing.T) {
 	c, stub := newRESTClient(t, []nams.Option{nams.WithMaxRetries(0)},
 		reply{status: 200, body: `{"status":"merged","sourceId":"e2","targetId":"e1","entity":{"id":"e1","name":"Alice","type":"PERSON"}}`},

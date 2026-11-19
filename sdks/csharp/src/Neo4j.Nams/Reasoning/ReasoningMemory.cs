@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Neo4j.Nams.Models;
 using Neo4j.Nams.ShortTerm;
 using Neo4j.Nams.Transport;
@@ -23,6 +24,11 @@ public class ReasoningMemory
         return result!;
     }
 
+    /// <summary>
+    /// Adds the next step of a trace. On REST, NAMS requires a thought and an
+    /// action: a step without either, or with either empty, throws
+    /// <see cref="Errors.ValidationException"/> before any request.
+    /// </summary>
     public async Task<ReasoningStep> AddStepAsync(string traceId, string? thought = null, string? action = null, string? observation = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<ReasoningStep>("add_step", new()
@@ -68,14 +74,30 @@ public class ReasoningMemory
         return await _transport.RequestAsync<ReasoningTrace>("get_trace_with_steps", new() { ["trace_id"] = traceId }, ct);
     }
 
-    public async Task<List<ReasoningTrace>> ListTracesAsync(string? sessionId = null, int limit = 100, CancellationToken ct = default)
+    /// <summary>
+    /// One page of traces, newest first, each with its steps and their tool
+    /// calls. On REST NAMS sends no tool output, which
+    /// <see cref="GetTraceWithStepsAsync"/> reads; it returns
+    /// <paramref name="limit"/> traces (20 by default, 100 at most) from
+    /// <paramref name="offset"/> and has no cursor: read the next page from the
+    /// offset plus the traces read while <see cref="TracePage.HasMore"/> is true.
+    /// </summary>
+    public async Task<TracePage> ListTracesAsync(
+        string? sessionId = null, int? limit = null, int? offset = null, CancellationToken ct = default)
     {
-        var result = await _transport.RequestAsync<List<ReasoningTrace>>("list_traces", new()
+        var result = await _transport.RequestAsync<JsonElement>("list_traces", new()
         {
             ["session_id"] = sessionId,
-            ["limit"] = limit
+            ["limit"] = limit,
+            ["offset"] = offset,
         }, ct);
-        return result ?? new List<ReasoningTrace>();
+        // REST answers with a page; the bridge with the traces alone.
+        return result.ValueKind switch
+        {
+            JsonValueKind.Array => new TracePage { Traces = result.Deserialize<List<ReasoningTrace>>()! },
+            JsonValueKind.Object => result.Deserialize<TracePage>()!,
+            _ => new TracePage(),
+        };
     }
 
     public async Task<List<ToolStats>> GetToolStatsAsync(string? toolName = null, CancellationToken ct = default)

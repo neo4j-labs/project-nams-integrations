@@ -30,7 +30,8 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
   stops with a plain error. A REST-only method on the bridge transport stops
   with a `nams_rest_only_error`, before any request.
 - **The client options are `max_retries` and `max_retry_wait` (seconds).** An
-  interrupt stops a request and the wait before a retry.
+  interrupt stops a request and the wait before a retry. The workspace option
+  is `workspace_id`.
 - **`NAMESPACE` is kept by hand, and roxygen is not run.** Export a new public
   name there, and give it the `@export` tag that the others have.
 

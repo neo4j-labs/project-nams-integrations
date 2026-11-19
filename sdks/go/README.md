@@ -77,6 +77,19 @@ func main() {
 Agents that speak MCP connect to the hosted NAMS MCP server at
 `https://memory.neo4jlabs.com/mcp`.
 
+## Workspace
+
+A workspace API key is bound to its workspace and needs no workspace option;
+NAMS refuses another one with 403. An account-wide (admin) key names the
+workspace that it acts on with `nams.WithWorkspaceID`, or the
+`MEMORY_WORKSPACE_ID` environment variable without the option. The REST
+transport sends it as the `X-Workspace-Id` header on every request but those
+of `Client.Auth`, which act on the account. Without one, NAMS refuses an admin
+key's workspace calls with 400 `workspace_id required`, and `Connect` returns
+a `*nams.TransportError` that matches `ErrBadRequest`. One client acts on one
+workspace; the bridge transport sends none. An `X-Workspace-Id` set with
+`WithHeaders` wins, and goes on every request.
+
 ## Errors and retries
 
 A failed REST call returns a `*nams.TransportError`, or a
@@ -178,12 +191,13 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | Method | Description |
 |--------|-------------|
 | `StartTrace(ctx, sessionID, task)` | Start trace |
-| `AddStep(ctx, traceID, opts...)` | Add step |
+| `AddStep(ctx, traceID, opts...)` | Add the next step; on REST, `WithThought` and `WithAction` are required |
 | `RecordToolCall(ctx, stepID, toolName, args, opts...)` | Record tool call |
 | `CompleteTrace(ctx, traceID, opts...)` | Complete trace |
-| `GetTraceWithSteps(ctx, traceID)` | Get full trace |
-| `ListTraces(ctx, opts...)` | List traces |
+| `GetTraceWithSteps(ctx, traceID)` | The trace with its steps and their tool calls, or nil when there is none |
+| `ListTraces(ctx, opts...)` | One page of traces, each with its steps and their tool calls; `WithTracesOffset` reads a later page |
 | `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
+| `GetSimilarTraces(ctx, task, limit, successOnly)` | Traces whose task is like `task`, each with its steps; a `limit` of 0 asks for 5 |
 
 ### Ontology
 

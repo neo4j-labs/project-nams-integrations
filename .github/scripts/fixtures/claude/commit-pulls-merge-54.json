@@ -1,0 +1,59 @@
+[
+  {
+    "number": 54,
+    "html_url": "https://github.com/neo4j-labs/project-nams-integrations/pull/54",
+    "state": "closed",
+    "title": "[N2] Select the workspace of an admin API key in every SDK",
+    "user": {
+      "login": "rafaljanicki",
+      "id": 7746477,
+      "type": "User"
+    },
+    "labels": [],
+    "merged_at": "2026-11-19T09:53:49Z",
+    "merge_commit_sha": "3b1e23765a352d221cc76b5813d01282899047d1",
+    "author_association": "MEMBER",
+    "head": {
+      "label": "neo4j-labs:corral/your-pr-n2-workspace-selection",
+      "ref": "corral/your-pr-n2-workspace-selection",
+      "sha": "4a31e18b195bb4ee11dafd30dc747e33e3d80756",
+      "user": {
+        "login": "neo4j-labs",
+        "id": 42673396,
+        "type": "Organization"
+      },
+      "repo": {
+        "id": 1447015751,
+        "name": "project-nams-integrations",
+        "full_name": "neo4j-labs/project-nams-integrations",
+        "owner": {
+          "login": "neo4j-labs"
+        },
+        "fork": false,
+        "default_branch": "main",
+        "visibility": "internal"
+      }
+    },
+    "base": {
+      "label": "neo4j-labs:main",
+      "ref": "main",
+      "sha": "cd133da09bb7bf3c7955b6773eebdbd9c564b06c",
+      "user": {
+        "login": "neo4j-labs",
+        "id": 42673396,
+        "type": "Organization"
+      },
+      "repo": {
+        "id": 1447015751,
+        "name": "project-nams-integrations",
+        "full_name": "neo4j-labs/project-nams-integrations",
+        "owner": {
+          "login": "neo4j-labs"
+        },
+        "fork": false,
+        "default_branch": "main",
+        "visibility": "internal"
+      }
+    }
+  }
+]

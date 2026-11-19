@@ -1,0 +1,32 @@
+{
+  "ref": "refs/heads/main",
+  "before": "cd133da09bb7bf3c7955b6773eebdbd9c564b06c",
+  "after": "3b1e23765a352d221cc76b5813d01282899047d1",
+  "created": false,
+  "deleted": false,
+  "forced": false,
+  "head_commit": {
+    "id": "3b1e23765a352d221cc76b5813d01282899047d1",
+    "message": "Merge pull request #54 from neo4j-labs/corral/your-pr-n2-workspace-selection\n\n[N2] Select the workspace of an admin API key in every SDK",
+    "timestamp": "2026-11-19T09:53:49Z"
+  },
+  "pusher": {
+    "name": "rafaljanicki"
+  },
+  "repository": {
+    "id": 1447015751,
+    "name": "project-nams-integrations",
+    "full_name": "neo4j-labs/project-nams-integrations",
+    "owner": {
+      "login": "neo4j-labs"
+    },
+    "fork": false,
+    "default_branch": "main",
+    "visibility": "internal"
+  },
+  "sender": {
+    "login": "rafaljanicki",
+    "id": 7746477,
+    "type": "User"
+  }
+}

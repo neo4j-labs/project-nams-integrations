@@ -1,0 +1,35 @@
+[
+  {
+    "id": 5837776074,
+    "user": {
+      "login": "rafaljanicki",
+      "id": 7746477,
+      "type": "User"
+    },
+    "state": "COMMENTED",
+    "author_association": "MEMBER",
+    "submitted_at": "2026-11-10T06:55:59Z"
+  },
+  {
+    "id": 5837949489,
+    "user": {
+      "login": "copilot-pull-request-reviewer[bot]",
+      "id": 175728472,
+      "type": "Bot"
+    },
+    "state": "COMMENTED",
+    "author_association": "NONE",
+    "submitted_at": "2026-11-10T07:02:06Z"
+  },
+  {
+    "id": 5842118263,
+    "user": {
+      "login": "kubamarchwicki",
+      "id": 637628,
+      "type": "User"
+    },
+    "state": "APPROVED",
+    "author_association": "COLLABORATOR",
+    "submitted_at": "2026-11-10T12:54:11Z"
+  }
+]

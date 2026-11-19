@@ -36,12 +36,16 @@ import com.neo4jlabs.nams.reasoning.ReasoningTrace;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
+import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillScope;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -594,6 +598,66 @@ class HostedServiceIT {
                 .isInstanceOfSatisfying(
                         AuthenticationException.class,
                         failure -> assertThat(failure.statusCode()).isEqualTo(401));
+    }
+
+    @Test
+    void readsTheSkillCapabilitiesTheSkillsThePublishedSkillsAndTheAudit() {
+        var skills = client().skills();
+
+        var capabilities = await(skills.getCapabilities());
+
+        assertThat(capabilities.get("distillation")).isInstanceOf(Boolean.class);
+        assertThat(capabilities.get("groundingThreshold")).isInstanceOf(Number.class);
+        assertThat(await(skills.list()).get("skills")).isInstanceOf(List.class);
+        assertThat(await(skills.listPublished()).get("skills")).isInstanceOf(List.class);
+        assertThat(await(skills.getGovernance()).get("drifted")).isInstanceOf(List.class);
+    }
+
+    @Test
+    void generatesASkillRunThatGetRunReadsOrIsRefusedWhenDistillationIsOff() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(uniqueUserId())));
+        await(client.shortTerm()
+                .addMessage(conversation.id(), user("Book the cheapest hotel in Zermatt for two nights.")));
+        var scope = SkillScope.conversations(List.of(conversation.id()));
+
+        if (Boolean.TRUE.equals(await(client.skills().getCapabilities()).get("distillation"))) {
+            var runId = (String) await(client.skills().generate(scope)).get("runId");
+            assertThat(await(client.skills().getRun(runId))).containsEntry("id", runId);
+        } else {
+            assertThatThrownBy(() -> await(client.skills().generate(scope)))
+                    .isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
+                        assertThat(failure.statusCode()).isEqualTo(501);
+                        assertThat(failure.code()).contains("feature_disabled");
+                    });
+        }
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void answersNotFoundForEachCallOnASkillThatDoesNotExist() {
+        var skills = client().skills();
+        var skillId = "sk-e2e-missing-" + UUID.randomUUID();
+        List<Supplier<CompletableFuture<?>>> calls = List.of(
+                () -> skills.getRun("run-e2e-missing-" + UUID.randomUUID()),
+                () -> skills.get(skillId),
+                () -> skills.review(skillId, SkillReviewDecision.APPROVE),
+                () -> skills.publish(skillId),
+                () -> skills.delete(skillId),
+                () -> skills.download(skillId),
+                () -> skills.verify(skillId),
+                () -> skills.getDrift(skillId));
+
+        for (var call : calls) {
+            assertThatThrownBy(() -> await(call.get()))
+                    .isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
+                        assertThat(failure.statusCode()).isEqualTo(404);
+                        assertThat(failure.code())
+                                .hasValueSatisfying(code -> assertThat(code).contains("not found"));
+                    });
+        }
+        assertThat(await(skills.explainProvenance(skillId))).containsEntry("skillId", skillId);
     }
 
     private static MemoryClient client() {

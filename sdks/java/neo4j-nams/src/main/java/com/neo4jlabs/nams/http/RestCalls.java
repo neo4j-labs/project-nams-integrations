@@ -88,6 +88,16 @@ final class RestCalls {
         throw failure instanceof CompletionException completion ? completion : new CompletionException(failure);
     }
 
+    /** Sends a GET that accepts {@code mediaType}, and returns the body's bytes undecoded. */
+    CompletableFuture<byte[]> getBytes(String operation, String path, Map<String, Object> variables, String mediaType) {
+        return logging.call(
+                operation,
+                log -> retrying(
+                        "GET",
+                        () -> exchange.bytes(
+                                operation, HttpCall.get(uriTemplate(path), variables, headers(mediaType)), log)));
+    }
+
     <W, T> CompletableFuture<T> post(
             String operation,
             String path,
@@ -288,9 +298,13 @@ final class RestCalls {
     }
 
     private Map<String, String> headers() {
+        return headers("application/json");
+    }
+
+    private Map<String, String> headers(String accept) {
         var headers = new LinkedHashMap<String, String>();
         headers.put("Authorization", "Bearer " + apiKey);
-        headers.put("Accept", "application/json");
+        headers.put("Accept", accept);
         headers.put("Content-Type", "application/json");
         return headers;
     }

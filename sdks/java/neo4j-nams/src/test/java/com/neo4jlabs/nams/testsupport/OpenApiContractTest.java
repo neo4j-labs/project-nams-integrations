@@ -134,6 +134,13 @@ class OpenApiContractTest {
                 .contains("id");
     }
 
+    /** A fixture holds JSON only, so the fixture of a file response has no body, as contract/fixtures.test.js reads it. */
+    @Test
+    void acceptsAFileResponseWithoutABody() {
+        assertThat(OpenApiContract.responseViolations("GET /v1/skills/{id}/download", 200, null))
+                .isEmpty();
+    }
+
     private static void send(WireMockRuntimeInfo server, String method, String url, String body, boolean authorized)
             throws Exception {
         var builder = HttpRequest.newBuilder(URI.create(server.getHttpBaseUrl() + url))

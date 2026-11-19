@@ -24,6 +24,8 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillScope;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -162,7 +164,27 @@ class OperationFailureTest {
                         operation("revokeApiKey", client -> client.auth().revokeApiKey("key")),
                         operation("rotateApiKey", client -> client.auth().rotateApiKey("key")),
                         operation("revealApiKey", client -> client.auth().revealApiKey("key")),
-                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token"))));
+                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token")),
+                        operation(
+                                "getSkillCapabilities",
+                                client -> client.skills().getCapabilities()),
+                        operation("generateSkill", client -> client.skills().generate(SkillScope.workspace())),
+                        operation("getSkillRun", client -> client.skills().getRun("run-1")),
+                        operation("listSkills", client -> client.skills().list()),
+                        operation("getSkill", client -> client.skills().get("sk-1")),
+                        operation("reviewSkill", client -> client.skills().review("sk-1", SkillReviewDecision.APPROVE)),
+                        operation("publishSkill", client -> client.skills().publish("sk-1")),
+                        operation("deleteSkill", client -> client.skills().delete("sk-1")),
+                        operation(
+                                "listPublishedSkills", client -> client.skills().listPublished()),
+                        operation("downloadSkill", client -> client.skills().download("sk-1")),
+                        operation("verifySkill", client -> client.skills().verify("sk-1")),
+                        operation(
+                                "explainSkillProvenance",
+                                client -> client.skills().explainProvenance("sk-1")),
+                        operation("getSkillDrift", client -> client.skills().getDrift("sk-1")),
+                        operation(
+                                "getSkillGovernance", client -> client.skills().getGovernance())));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

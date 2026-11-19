@@ -37,6 +37,19 @@ const REST_ONLY = new Set([
   "rotate_api_key",
   "reveal_api_key",
   "refresh_access_token",
+  "list_ontologies",
+  "get_ontology",
+  "get_ontology_version",
+  "get_active_ontology",
+  "clone_ontology",
+  "create_ontology",
+  "update_ontology",
+  "activate_ontology",
+  "delete_ontology",
+  "import_ontology",
+  "diff_ontology",
+  "migrate_ontology",
+  "get_ontology_migration",
 ]);
 
 export interface BridgeTransportOptions {

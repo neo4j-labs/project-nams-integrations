@@ -1,22 +1,28 @@
 /**
  * NAMS ontology surface — typed, versioned, validated domain schemas
- * extending POLE+O. Mirrors the Python `client.ontology` accessor.
+ * extending POLE+O. Hosted service only: on the bridge transport each method
+ * fails with `NotSupportedError` before any request.
  *
- * The ontology endpoints use the service’s snake_case contract. The active
- * response carries its bound version, which can be older than the latest
- * revision. `RestTransport` sends these bodies verbatim via `snakeBody`.
+ * The ontology endpoints use the service’s snake_case contract, which this
+ * module writes and reads field by field. The active response carries its
+ * bound version, which can be older than the latest revision.
  *
- *   GET    /ontologies                        → list (summaries)
- *   GET    /ontologies/{id}                    → { record, versions[] }
- *   GET    /ontologies/active                  → { ontology, version }
- *   POST   /ontologies/{name}/clone            → version
- *   POST   /ontologies        { ontology, validation_mode? }       → version
- *   PUT    /ontologies/{id}    { ontology, validation_mode? }       → new revision
- *   POST   /ontologies/active { version_id }                       → version
- *   DELETE /ontologies/{id}                    → 204
+ *   GET    /ontologies                          → list (summaries)
+ *   GET    /ontologies/{id}                      → { record, versions[] }
+ *   GET    /ontologies/{id}/versions/{revision}  → version
+ *   GET    /ontologies/active                    → { ontology, version }
+ *   POST   /ontologies/{name}/clone              → version
+ *   POST   /ontologies        { ontology, validation_mode?, message? } → version
+ *   PUT    /ontologies/{id}    { ontology, validation_mode?, message? } → new revision
+ *   POST   /ontologies/active { version_id }                         → version
+ *   DELETE /ontologies/{id}                      → 204
+ *   POST   /ontologies/import                    → draft (not persisted)
+ *   GET    /ontologies/{id}/diff?from&to         → diff
+ *   POST   /ontologies/{id}/migrate { spec }     → job
+ *   GET    /ontologies/migrations/{job_id}       → job
  */
 
-import { NotSupportedError } from "../errors.js";
+import { ValidationError } from "../errors.js";
 import type { Transport } from "../transport/index.js";
 
 export interface PropertyDef {
@@ -25,14 +31,21 @@ export interface PropertyDef {
   required?: boolean;
   unique?: boolean;
   enum?: string[];
+  /** Values are transformed by the workspace's PII action wherever they flow. */
+  pii?: boolean;
+  /** Any JSON value, passed as it is. */
+  default?: unknown;
 }
 
 export interface EntityTypeDef {
   label: string;
   poleType: string; // PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT
   subtype?: string;
+  description?: string;
   color?: string;
   icon?: string;
+  /** Entities of this type are subject to redaction policies. */
+  piiSensitive?: boolean;
   properties: PropertyDef[];
 }
 
@@ -40,6 +53,9 @@ export interface RelationshipDef {
   type: string;
   source: string;
   target: string;
+  description?: string;
+  cardinality?: string;
+  properties?: PropertyDef[];
 }
 
 export interface DomainInfo {
@@ -51,9 +67,12 @@ export interface DomainInfo {
 }
 
 export interface OntologyDocument {
-  domain: DomainInfo;
+  /** Absent only on a document that NAMS sends without one. */
+  domain?: DomainInfo;
   entityTypes: EntityTypeDef[];
   relationships: RelationshipDef[];
+  /** Extraction surface form → declared entity-type label. */
+  extractionAliases?: Record<string, string>;
 }
 
 export interface OntologySummary {
@@ -72,9 +91,12 @@ export interface OntologyVersion {
   id: string;
   ontologyId: string;
   revision: number;
-  validationMode: string; // permissive | strict
+  validationMode: string; // strict | permissive | review
   document?: OntologyDocument;
   schemaHash?: string;
+  parentVersionId?: string;
+  semverTag?: string;
+  createdBy?: string;
   createdAt?: string;
   message?: string;
 }
@@ -85,7 +107,11 @@ export interface OntologyRecord {
   description?: string;
   workspaceId?: string;
   isSystem: boolean;
+  sourceSha?: string;
+  createdBy?: string;
   createdAt?: string;
+  /** Set on a deleted ontology. */
+  deletedAt?: string;
 }
 
 export interface Ontology {
@@ -96,32 +122,37 @@ export interface Ontology {
 /**
  * The active ontology document plus the version it is bound to.
  *
- * Unreleased behaviour (not in 0.5.0; see CHANGELOG [Unreleased]): the binding
- * metadata comes from the `version` object on the active response, and a
- * legacy document-only response leaves it all undefined. In 0.5.0 these fields
- * were composed from extra `list()`/`get()` calls using the latest revision.
+ * The binding metadata comes from the `version` object on the active
+ * response, and a legacy document-only response leaves it all undefined.
  */
 export interface ActiveOntology {
-  document: OntologyDocument;
+  /** Absent when NAMS sends no ontology. */
+  document?: OntologyDocument;
   validationMode?: string;
   revision?: number;
   ontologyId?: string;
   versionId?: string;
-  /** Unreleased: not present in 0.5.0; see CHANGELOG [Unreleased]. */
   schemaHash?: string;
 }
 
 export interface CreateOntologyOptions {
-  /** Identity comes from `schema.domain`; `name` is accepted for symmetry. */
-  name: string;
+  /**
+   * Not sent: NAMS takes the ontology's identity from `schema.domain`.
+   * @deprecated
+   */
+  name?: string;
   schema: OntologyDocument;
   validationMode?: string;
+  /** A commit-style note on the revision. */
+  message?: string;
 }
 
 export interface UpdateOntologyOptions {
   id: string;
   schema: OntologyDocument;
   validationMode?: string;
+  /** A commit-style note on the revision. */
+  message?: string;
 }
 
 export interface ImportWarning {
@@ -147,19 +178,51 @@ export interface ImportOntologyOptions {
   format?: string;
 }
 
+export interface EntityTypeChange {
+  label: string;
+  /** The names of the fields that changed. */
+  fields: string[];
+}
+
+export interface TypeRename {
+  from: string;
+  to: string;
+}
+
+export interface EntityTypeDiff {
+  added: EntityTypeDef[];
+  removed: EntityTypeDef[];
+  modified: EntityTypeChange[];
+  renamed: TypeRename[];
+}
+
+export interface RelationshipDiff {
+  added: RelationshipDef[];
+  removed: RelationshipDef[];
+}
+
+export interface ModeChange {
+  from: string;
+  to: string;
+}
+
 /** Structural diff between two ontology revisions. */
 export interface OntologyDiff {
   fromRevision?: number;
   toRevision?: number;
-  /** `{ added, removed, renamed, modified }` — passed through. */
-  entityTypes: Record<string, unknown>;
-  relationships: Record<string, unknown>;
-  modeChange?: Record<string, unknown> | null;
+  entityTypes: EntityTypeDiff;
+  relationships: RelationshipDiff;
+  /** Absent when the validation mode did not change. */
+  modeChange?: ModeChange;
 }
 
 export interface TypeMapping {
   from: string;
   to: string;
+  /** "label" (the default) matches nodes by label; "property" by `Entity.type`. */
+  matchBy?: string;
+  /** The POLE base label to add in property mode. */
+  toPole?: string;
 }
 
 export interface MigrateOptions {
@@ -170,6 +233,18 @@ export interface MigrateOptions {
   dryRun?: boolean;
   /** Per-transaction node cap (0 → server default 1000). */
   batchSize?: number;
+  /** After the mappings, merge same-name entities of the same type. */
+  dedupByName?: boolean;
+}
+
+/** The migration a job runs, as NAMS reports it. */
+export interface MigrationSpec {
+  fromVersionId?: string;
+  toVersionId?: string;
+  typeMappings: TypeMapping[];
+  dryRun?: boolean;
+  batchSize?: number;
+  dedupByName?: boolean;
 }
 
 /** An asynchronous label-rename migration job. */
@@ -182,7 +257,7 @@ export interface MigrationJob {
   processed?: number;
   errored?: number;
   errorMessage?: string;
-  spec?: Record<string, unknown>;
+  spec?: MigrationSpec;
   createdAt?: string;
   updatedAt?: string;
   startedAt?: string;
@@ -190,7 +265,7 @@ export interface MigrationJob {
   createdBy?: string;
 }
 
-// ---- snake_case wire shapes (responses are snake_case) ----------------------
+// ---- snake_case wire shapes -------------------------------------------------
 
 interface WireProperty {
   name: string;
@@ -198,24 +273,39 @@ interface WireProperty {
   required?: boolean;
   unique?: boolean;
   enum?: string[] | null;
+  pii?: boolean;
+  default?: unknown;
 }
 interface WireEntityType {
   label: string;
   pole_type: string;
   subtype?: string;
+  description?: string;
   color?: string;
   icon?: string;
+  pii_sensitive?: boolean;
   properties?: WireProperty[] | null;
 }
 interface WireRelationship {
   type: string;
   source: string;
   target: string;
+  description?: string;
+  cardinality?: string;
+  properties?: WireProperty[] | null;
+}
+interface WireDomain {
+  id: string;
+  name: string;
+  description?: string;
+  tagline?: string;
+  emoji?: string;
 }
 interface WireDocument {
-  domain: DomainInfo;
+  domain?: WireDomain | null;
   entity_types?: WireEntityType[] | null;
   relationships?: WireRelationship[] | null;
+  extraction_aliases?: Record<string, string> | null;
 }
 interface WireVersion {
   id: string;
@@ -224,6 +314,9 @@ interface WireVersion {
   validation_mode: string;
   schema_json?: string | null;
   schema_hash?: string;
+  parent_version_id?: string;
+  semver_tag?: string;
+  created_by?: string;
   created_at?: string;
   message?: string;
 }
@@ -244,28 +337,85 @@ interface WireRecord {
   description?: string;
   workspace_id?: string;
   is_system?: boolean;
+  source_sha?: string;
+  created_by?: string;
   created_at?: string;
+  deleted_at?: string;
+}
+interface WireTypeMapping {
+  from: string;
+  to: string;
+  match_by?: string;
+  to_pole?: string;
+}
+interface WireMigrationSpec {
+  from_version_id?: string;
+  to_version_id?: string;
+  type_mappings?: WireTypeMapping[] | null;
+  dry_run?: boolean;
+  batch_size?: number;
+  dedup_by_name?: boolean;
+}
+
+const VALIDATION_MODES = new Set(["strict", "permissive", "review"]);
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function toDomain(raw: WireDomain): DomainInfo {
+  return {
+    id: raw.id,
+    name: raw.name,
+    description: raw.description,
+    tagline: raw.tagline,
+    emoji: raw.emoji,
+  };
+}
+
+function toProperty(p: WireProperty): PropertyDef {
+  return {
+    name: p.name,
+    type: p.type,
+    required: p.required,
+    unique: p.unique,
+    enum: p.enum ?? undefined,
+    pii: p.pii,
+    default: p.default,
+  };
+}
+
+function toEntityType(e: WireEntityType): EntityTypeDef {
+  return {
+    label: e.label,
+    poleType: e.pole_type,
+    subtype: e.subtype,
+    description: e.description,
+    color: e.color,
+    icon: e.icon,
+    piiSensitive: e.pii_sensitive,
+    properties: (e.properties ?? []).map(toProperty),
+  };
+}
+
+function toRelationship(r: WireRelationship): RelationshipDef {
+  return {
+    type: r.type,
+    source: r.source,
+    target: r.target,
+    description: r.description,
+    cardinality: r.cardinality,
+    properties: r.properties ? r.properties.map(toProperty) : undefined,
+  };
 }
 
 function toDocument(raw: WireDocument | null | undefined): OntologyDocument | undefined {
-  if (!raw || typeof raw !== "object" || !raw.domain) return undefined;
+  if (!raw || !isObject(raw as unknown)) return undefined;
   return {
-    domain: raw.domain,
-    entityTypes: (raw.entity_types ?? []).map((e) => ({
-      label: e.label,
-      poleType: e.pole_type,
-      subtype: e.subtype,
-      color: e.color,
-      icon: e.icon,
-      properties: (e.properties ?? []).map((p) => ({
-        name: p.name,
-        type: p.type,
-        required: p.required,
-        unique: p.unique,
-        enum: p.enum ?? undefined,
-      })),
-    })),
-    relationships: raw.relationships ?? [],
+    domain: raw.domain ? toDomain(raw.domain) : undefined,
+    entityTypes: (raw.entity_types ?? []).map(toEntityType),
+    relationships: (raw.relationships ?? []).map(toRelationship),
+    extractionAliases: raw.extraction_aliases ?? undefined,
   };
 }
 
@@ -283,20 +433,23 @@ function toVersion(raw: WireVersion): OntologyVersion {
     id: raw.id,
     ontologyId: raw.ontology_id,
     revision: raw.revision,
-    validationMode: raw.validation_mode,
-    document: toDocumentFromJson(raw.schema_json),
-    schemaHash: raw.schema_hash,
-    createdAt: raw.created_at,
+    parentVersionId: raw.parent_version_id,
     message: raw.message,
+    schemaHash: raw.schema_hash,
+    semverTag: raw.semver_tag,
+    validationMode: raw.validation_mode,
+    createdBy: raw.created_by,
+    createdAt: raw.created_at,
+    document: toDocumentFromJson(raw.schema_json),
   };
 }
 
 /** Validate the supplied binding without tightening unrelated version parsing. */
 function toActiveVersion(raw: unknown): OntologyVersion {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+  if (!isObject(raw)) {
     throw new Error("Invalid active ontology version metadata: expected an object.");
   }
-  const value = raw as Record<string, unknown>;
+  const value = raw;
   for (const key of ["id", "ontology_id"]) {
     if (typeof value[key] !== "string" || !value[key].trim()) {
       throw new Error(`Invalid active ontology version metadata: ${key} is required.`);
@@ -305,7 +458,7 @@ function toActiveVersion(raw: unknown): OntologyVersion {
   if (typeof value.revision !== "number" || !Number.isSafeInteger(value.revision) || value.revision < 1) {
     throw new Error("Invalid active ontology version metadata: revision must be a positive integer.");
   }
-  if (value.validation_mode !== "permissive" && value.validation_mode !== "strict") {
+  if (typeof value.validation_mode !== "string" || !VALIDATION_MODES.has(value.validation_mode)) {
     throw new Error("Invalid active ontology version metadata: unknown validation_mode.");
   }
   for (const key of ["schema_hash", "created_at", "message"]) {
@@ -317,7 +470,7 @@ function toActiveVersion(raw: unknown): OntologyVersion {
     throw new Error("Invalid active ontology version metadata: schema_json must be a string.");
   }
   const version = toVersion(value as unknown as WireVersion);
-  if (value.schema_json != null && !version.document) {
+  if (value.schema_json != null && !version.document?.domain) {
     throw new Error("Invalid active ontology version metadata: schema_json is not a document.");
   }
   return version;
@@ -327,11 +480,11 @@ function toActiveVersion(raw: unknown): OntologyVersion {
 function normalizedDocument(doc: OntologyDocument): string {
   return JSON.stringify({
     domain: {
-      id: doc.domain.id,
-      name: doc.domain.name,
-      description: doc.domain.description ?? null,
-      tagline: doc.domain.tagline ?? null,
-      emoji: doc.domain.emoji ?? null,
+      id: doc.domain?.id ?? null,
+      name: doc.domain?.name ?? null,
+      description: doc.domain?.description ?? null,
+      tagline: doc.domain?.tagline ?? null,
+      emoji: doc.domain?.emoji ?? null,
     },
     entityTypes: doc.entityTypes.map((e) => ({
       label: e.label,
@@ -365,25 +518,72 @@ function toSummary(raw: WireSummary): OntologySummary {
   };
 }
 
-function docToWire(doc: OntologyDocument): WireDocument {
+function toRecord(r: WireRecord): OntologyRecord {
   return {
-    domain: doc.domain,
-    entity_types: doc.entityTypes.map((e) => ({
-      label: e.label,
-      pole_type: e.poleType,
-      subtype: e.subtype,
-      color: e.color,
-      icon: e.icon,
-      properties: (e.properties ?? []).map((p) => ({
-        name: p.name,
-        type: p.type,
-        required: p.required,
-        unique: p.unique,
-        enum: p.enum,
-      })),
-    })),
-    relationships: doc.relationships,
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    workspaceId: r.workspace_id,
+    isSystem: r.is_system ?? false,
+    sourceSha: r.source_sha,
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+    deletedAt: r.deleted_at,
   };
+}
+
+/** The wire object of `fields`, without the fields that are undefined. */
+function defined<T extends object>(fields: T): T {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as T;
+}
+
+function propertyToWire(p: PropertyDef): WireProperty {
+  return defined({
+    name: p.name,
+    type: p.type,
+    required: p.required,
+    unique: p.unique,
+    enum: p.enum,
+    pii: p.pii,
+    default: p.default,
+  });
+}
+
+function docToWire(doc: OntologyDocument): WireDocument {
+  return defined({
+    domain: doc.domain && defined({ ...doc.domain }),
+    entity_types: doc.entityTypes.map((e) =>
+      defined({
+        label: e.label,
+        pole_type: e.poleType,
+        subtype: e.subtype,
+        description: e.description,
+        color: e.color,
+        icon: e.icon,
+        pii_sensitive: e.piiSensitive,
+        properties: (e.properties ?? []).map(propertyToWire),
+      }),
+    ),
+    relationships: doc.relationships.map((r) =>
+      defined({
+        type: r.type,
+        source: r.source,
+        target: r.target,
+        description: r.description,
+        cardinality: r.cardinality,
+        properties: r.properties?.map(propertyToWire),
+      }),
+    ),
+    extraction_aliases: doc.extractionAliases,
+  });
+}
+
+function revisionBody(options: { schema: OntologyDocument; validationMode?: string; message?: string }) {
+  return defined({
+    ontology: docToWire(options.schema),
+    validation_mode: options.validationMode,
+    message: options.message,
+  });
 }
 
 interface WireImportResult {
@@ -396,9 +596,14 @@ interface WireImportResult {
 interface WireDiff {
   from_revision?: number;
   to_revision?: number;
-  entity_types?: Record<string, unknown> | null;
-  relationships?: Record<string, unknown> | null;
-  mode_change?: Record<string, unknown> | null;
+  entity_types?: {
+    added?: WireEntityType[] | null;
+    removed?: WireEntityType[] | null;
+    modified?: { label: string; fields?: string[] | null }[] | null;
+    renamed?: TypeRename[] | null;
+  } | null;
+  relationships?: { added?: WireRelationship[] | null; removed?: WireRelationship[] | null } | null;
+  mode_change?: ModeChange | null;
 }
 
 interface WireMigrationJob {
@@ -410,7 +615,7 @@ interface WireMigrationJob {
   processed?: number;
   errored?: number;
   error_message?: string;
-  spec?: Record<string, unknown>;
+  spec?: WireMigrationSpec | null;
   created_at?: string;
   updated_at?: string;
   started_at?: string;
@@ -418,22 +623,37 @@ interface WireMigrationJob {
   created_by?: string;
 }
 
+function toTypeMapping(m: WireTypeMapping): TypeMapping {
+  return { from: m.from, to: m.to, matchBy: m.match_by, toPole: m.to_pole };
+}
+
+function toMigrationSpec(s: WireMigrationSpec): MigrationSpec {
+  return {
+    fromVersionId: s.from_version_id,
+    toVersionId: s.to_version_id,
+    typeMappings: (s.type_mappings ?? []).map(toTypeMapping),
+    batchSize: s.batch_size,
+    dryRun: s.dry_run,
+    dedupByName: s.dedup_by_name,
+  };
+}
+
 function toMigrationJob(raw: WireMigrationJob): MigrationJob {
   return {
     id: raw.id,
     ontologyId: raw.ontology_id,
     workspaceId: raw.workspace_id,
+    spec: isObject(raw.spec) ? toMigrationSpec(raw.spec) : undefined,
     status: raw.status,
     total: raw.total,
     processed: raw.processed,
     errored: raw.errored,
     errorMessage: raw.error_message,
-    spec: raw.spec,
+    createdBy: raw.created_by,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
     startedAt: raw.started_at,
     completedAt: raw.completed_at,
-    createdBy: raw.created_by,
   };
 }
 
@@ -448,35 +668,30 @@ export class OntologyClient {
     return (raw.ontologies ?? []).map(toSummary);
   }
 
+  /** One ontology, system or workspace-owned, with its version history. */
   async get(id: string): Promise<Ontology> {
     const raw = await this.transport.request<{ record: WireRecord; versions?: WireVersion[] }>(
       "get_ontology",
       { id },
     );
-    const r = raw.record ?? ({} as WireRecord);
     return {
-      record: {
-        id: r.id,
-        name: r.name,
-        description: r.description,
-        workspaceId: r.workspace_id,
-        isSystem: r.is_system ?? false,
-        createdAt: r.created_at,
-      },
+      record: toRecord(raw.record ?? ({} as WireRecord)),
       versions: (raw.versions ?? []).map(toVersion),
     };
+  }
+
+  /** One revision of an ontology. */
+  async getVersion(id: string, revision: number): Promise<OntologyVersion> {
+    const raw = await this.transport.request<WireVersion>("get_ontology_version", { id, revision });
+    return toVersion(raw);
   }
 
   /**
    * Return the active document and the version it is bound to, read from the
    * active response (which can be older than the latest revision).
    *
-   * Unreleased behaviour (not in 0.5.0; see CHANGELOG [Unreleased]): malformed
-   * version metadata, or a version whose schema conflicts with the active
-   * document, throws a plain `Error` (not a `MemoryError` subclass). 0.5.0
-   * composed the metadata from `list()`/`get()` instead.
-   *
-   * @throws {@link NotSupportedError} when no ontology is bound.
+   * Malformed version metadata, or a version whose schema conflicts with the
+   * active document, throws a plain `Error` (not a `MemoryError` subclass).
    */
   async getActive(): Promise<ActiveOntology> {
     const raw = await this.transport.request<{ ontology?: WireDocument; version?: unknown }>(
@@ -484,12 +699,13 @@ export class OntologyClient {
       {},
     );
     const document = toDocument(raw.ontology);
-    if (!document) {
-      throw new NotSupportedError("No active ontology bound for this workspace.");
-    }
     if (raw.version == null) return { document };
     const version = toActiveVersion(raw.version);
-    if (version.document && normalizedDocument(version.document) !== normalizedDocument(document)) {
+    if (
+      document &&
+      version.document &&
+      normalizedDocument(version.document) !== normalizedDocument(document)
+    ) {
       throw new Error("Active ontology version schema conflicts with the active document.");
     }
     return {
@@ -502,24 +718,22 @@ export class OntologyClient {
     };
   }
 
-  async clone(templateName: string): Promise<OntologyVersion> {
+  /** Copy a system template into a workspace-owned ontology; returns its first revision. */
+  async cloneTemplate(templateName: string): Promise<OntologyVersion> {
     const raw = await this.transport.request<WireVersion>("clone_ontology", { name: templateName });
     return toVersion(raw);
   }
 
   async create(options: CreateOntologyOptions): Promise<OntologyVersion> {
-    const body: Record<string, unknown> = { ontology: docToWire(options.schema) };
-    if (options.validationMode !== undefined) body.validation_mode = options.validationMode;
-    const raw = await this.transport.request<WireVersion>("create_ontology", { body });
+    const raw = await this.transport.request<WireVersion>("create_ontology", { body: revisionBody(options) });
     return toVersion(raw);
   }
 
+  /** Mint a new revision of a workspace-owned ontology. */
   async update(options: UpdateOntologyOptions): Promise<OntologyVersion> {
-    const body: Record<string, unknown> = { ontology: docToWire(options.schema) };
-    if (options.validationMode !== undefined) body.validation_mode = options.validationMode;
     const raw = await this.transport.request<WireVersion>("update_ontology", {
       id: options.id,
-      body,
+      body: revisionBody(options),
     });
     return toVersion(raw);
   }
@@ -542,14 +756,11 @@ export class OntologyClient {
    * (pass `result.document`). Extraction-backed formats and URL fetches are
    * rate-limited per workspace.
    */
-  async import(options: ImportOntologyOptions): Promise<OntologyImportResult> {
+  async importDocument(options: ImportOntologyOptions): Promise<OntologyImportResult> {
     if (!options.content && !options.url) {
-      throw new Error("import requires either content or url.");
+      throw new ValidationError("importDocument requires either content or url.");
     }
-    const body: Record<string, unknown> = {};
-    if (options.format !== undefined) body.format = options.format;
-    if (options.content !== undefined) body.content = options.content;
-    if (options.url !== undefined) body.url = options.url;
+    const body = defined({ format: options.format, content: options.content, url: options.url });
     const raw = await this.transport.request<WireImportResult>("import_ontology", { body });
     return {
       document: toDocument(raw.ontology),
@@ -570,12 +781,22 @@ export class OntologyClient {
       from: fromRevision,
       to: toRevision,
     });
+    const types = raw.entity_types ?? {};
+    const relationships = raw.relationships ?? {};
     return {
       fromRevision: raw.from_revision,
       toRevision: raw.to_revision,
-      entityTypes: raw.entity_types ?? {},
-      relationships: raw.relationships ?? {},
-      modeChange: raw.mode_change ?? null,
+      entityTypes: {
+        added: (types.added ?? []).map(toEntityType),
+        removed: (types.removed ?? []).map(toEntityType),
+        modified: (types.modified ?? []).map((m) => ({ label: m.label, fields: m.fields ?? [] })),
+        renamed: (types.renamed ?? []).map((r) => ({ from: r.from, to: r.to })),
+      },
+      relationships: {
+        added: (relationships.added ?? []).map(toRelationship),
+        removed: (relationships.removed ?? []).map(toRelationship),
+      },
+      modeChange: raw.mode_change ? { from: raw.mode_change.from, to: raw.mode_change.to } : undefined,
     };
   }
 
@@ -585,13 +806,16 @@ export class OntologyClient {
    * counts without mutating the graph.
    */
   async migrate(id: string, options: MigrateOptions): Promise<MigrationJob> {
-    const spec: Record<string, unknown> = {
+    const spec: WireMigrationSpec = defined({
       from_version_id: options.fromVersionId,
       to_version_id: options.toVersionId,
-      type_mappings: options.typeMappings.map((m) => ({ from: m.from, to: m.to })),
+      type_mappings: options.typeMappings.map((m) =>
+        defined({ from: m.from, to: m.to, match_by: m.matchBy, to_pole: m.toPole }),
+      ),
+      batch_size: options.batchSize,
       dry_run: options.dryRun ?? false,
-    };
-    if (options.batchSize !== undefined) spec.batch_size = options.batchSize;
+      dedup_by_name: options.dedupByName,
+    });
     const raw = await this.transport.request<WireMigrationJob>("migrate_ontology", {
       id,
       body: { spec },

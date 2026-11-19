@@ -26,10 +26,61 @@ const NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 const SENT_METADATA = { trip_id: "t-1" };
 const RETURNED_METADATA = { sourceApp: "docs" };
 
-const ONTOLOGY = {
-  domain: { id: "travel", name: "Travel" },
-  entityTypes: [{ label: "Hotel", poleType: "LOCATION" as const, properties: [] }],
-  relationships: [{ type: "LOCATED_IN", source: "Hotel", target: "City" }],
+/** The travel ontology of the ontology fixtures, as the SDK names its fields. */
+const TRAVEL = {
+  domain: { id: "travel", name: "Travel", description: "Trips and places", tagline: "Go places", emoji: "plane" },
+  entityTypes: [
+    {
+      label: "Hotel",
+      poleType: "LOCATION",
+      subtype: "Lodging",
+      description: "A place to stay",
+      color: "#1f77b4",
+      icon: "hotel",
+      piiSensitive: false,
+      properties: [
+        { name: "rating", type: "string", required: true, unique: false, enum: ["budget", "standard", "luxury"], pii: false, default: "standard" },
+      ],
+    },
+    { label: "Guest", poleType: "PERSON", piiSensitive: true, properties: [{ name: "email", type: "string", unique: true, pii: true }] },
+  ],
+  relationships: [
+    {
+      type: "STAYED_AT",
+      source: "Guest",
+      target: "Hotel",
+      description: "A guest's stay",
+      cardinality: "many_to_many",
+      properties: [{ name: "since", type: "date" }],
+    },
+  ],
+  extractionAliases: { inn: "Hotel", guesthouse: "Hotel" },
+};
+
+/** The same ontology as NAMS spells it. */
+const TRAVEL_WIRE = (fixture("GET /v1/ontologies/active").body as { ontology: unknown }).ontology;
+
+const VERSION = {
+  id: VER,
+  ontologyId: ONT,
+  revision: 2,
+  parentVersionId: VER0,
+  message: "Add Guest",
+  schemaHash: "sha256:1f2e",
+  semverTag: "1.1.0",
+  validationMode: "strict",
+  createdBy: "alice",
+  createdAt: T1,
+  document: TRAVEL,
+};
+
+const MIGRATION_SPEC = {
+  fromVersionId: VER0,
+  toVersionId: VER,
+  typeMappings: [{ from: "Lodging", to: "Hotel", matchBy: "property", toPole: "Location" }],
+  batchSize: 500,
+  dryRun: true,
+  dedupByName: true,
 };
 
 interface Case {
@@ -328,61 +379,154 @@ const cases: Record<string, Case> = {
   // Ontologies
   "ontology.list": {
     call: (c) => c.ontology.list(),
-    maps: (list) => expect(list[0]).toMatchObject({ id: ONT, name: "travel", displayName: "Travel", isActive: true, currentRevision: 2 }),
+    maps: (list) =>
+      expect(list).toEqual([
+        {
+          id: ONT,
+          name: "travel",
+          displayName: "Travel",
+          description: "Trips and places",
+          emoji: "plane",
+          tagline: "Go places",
+          isActive: true,
+          isSystem: false,
+          currentRevision: 2,
+        },
+      ]),
   },
   "ontology.get": {
     call: (c) => c.ontology.get(ONT),
-    maps: (o) => {
-      expect(o.record).toMatchObject({ id: ONT, name: "travel", workspaceId: WS });
-      expect(o.versions[0]).toMatchObject({ id: VER, revision: 2, validationMode: "strict" });
-    },
+    maps: (o) =>
+      expect(o).toEqual({
+        record: {
+          id: ONT,
+          name: "travel",
+          description: "Trips and places",
+          isSystem: false,
+          workspaceId: WS,
+          sourceSha: "9c1d2e3",
+          createdBy: "alice",
+          createdAt: T1,
+        },
+        versions: [VERSION],
+      }),
+  },
+  "ontology.getVersion": {
+    call: (c) => c.ontology.getVersion(ONT, 2),
+    maps: (v) => expect(v).toEqual(VERSION),
   },
   "ontology.getActive": {
     call: (c) => c.ontology.getActive(),
-    maps: (a) => {
-      expect(a).toMatchObject({ ontologyId: ONT, versionId: VER, revision: 2, validationMode: "strict" });
-      expect(a.document.entityTypes[0].label).toBe("Hotel");
-    },
+    maps: (a) =>
+      expect(a).toEqual({
+        document: TRAVEL,
+        ontologyId: ONT,
+        versionId: VER,
+        revision: 2,
+        validationMode: "strict",
+        schemaHash: "sha256:1f2e",
+      }),
   },
-  "ontology.clone": {
-    call: (c) => c.ontology.clone("travel"),
-    maps: (v) => expect(v).toMatchObject({ id: VER, ontologyId: ONT, revision: 1 }),
+  "ontology.cloneTemplate": {
+    call: (c) => c.ontology.cloneTemplate("travel"),
+    maps: (v) => expect(v).toEqual({ ...VERSION, revision: 1 }),
   },
   "ontology.create": {
-    call: (c) => c.ontology.create({ schema: ONTOLOGY, validationMode: "strict" }),
-    maps: (v) => expect(v).toMatchObject({ id: VER, ontologyId: ONT, revision: 2 }),
+    call: (c) => c.ontology.create({ schema: TRAVEL, validationMode: "strict", message: "Add Guest" }),
+    sent: (body) => expect(body).toEqual({ ontology: TRAVEL_WIRE, validation_mode: "strict", message: "Add Guest" }),
+    maps: (v) => expect(v).toEqual(VERSION),
   },
   "ontology.update": {
-    call: (c) => c.ontology.update({ id: ONT, schema: ONTOLOGY, validationMode: "strict" }),
-    maps: (v) => expect(v).toMatchObject({ id: VER, revision: 2 }),
+    call: (c) => c.ontology.update({ id: ONT, schema: TRAVEL, validationMode: "strict", message: "Add Guest" }),
+    sent: (body) => expect(body).toEqual({ ontology: TRAVEL_WIRE, validation_mode: "strict", message: "Add Guest" }),
+    maps: (v) => expect(v).toEqual(VERSION),
   },
   "ontology.activate": {
     call: (c) => c.ontology.activate(VER),
-    maps: (v) => expect(v).toMatchObject({ id: VER, ontologyId: ONT }),
+    sent: (body) => expect(body).toEqual({ version_id: VER }),
+    maps: (v) => expect(v).toEqual(VERSION),
   },
   "ontology.delete": {
     call: (c) => c.ontology.delete(ONT),
   },
-  "ontology.import": {
-    call: (c) => c.ontology.import({ format: "json", content: '{"entity_types":[{"label":"Hotel"}]}' }),
-    maps: (r) => {
-      expect(r).toMatchObject({ detectedFormat: "json", suggestedName: "travel" });
-      expect(r.warnings[0]).toMatchObject({ code: "unknown_field" });
-      expect(r.document.entityTypes[0].label).toBe("Hotel");
-    },
+  "ontology.importDocument": {
+    call: (c) => c.ontology.importDocument({ format: "arrows", content: '{"nodes":[{"id":"n0","labels":["Hotel"]}]}' }),
+    sent: (body) => expect(body).toEqual({ format: "arrows", content: '{"nodes":[{"id":"n0","labels":["Hotel"]}]}' }),
+    maps: (r) =>
+      expect(r).toEqual({
+        document: TRAVEL,
+        warnings: [{ code: "unknown_field", message: "Ignored field colour", path: "entity_types[0].colour" }],
+        detectedFormat: "arrows",
+        suggestedName: "travel",
+      }),
   },
   "ontology.diff": {
     call: (c) => c.ontology.diff(ONT, 1, 2),
-    maps: (d) => expect(d).toMatchObject({ fromRevision: 1, toRevision: 2 }),
+    query: (q) => expect(q).toEqual({ from: "1", to: "2" }),
+    maps: (d) =>
+      expect(d).toEqual({
+        fromRevision: 1,
+        toRevision: 2,
+        entityTypes: {
+          added: [TRAVEL.entityTypes[1]],
+          removed: [{ label: "Lodging", poleType: "LOCATION", properties: [] }],
+          modified: [{ label: "Hotel", fields: ["description", "properties"] }],
+          renamed: [{ from: "Inn", to: "Hotel" }],
+        },
+        relationships: {
+          added: [TRAVEL.relationships[0]],
+          removed: [{ type: "LOCATED_IN", source: "Hotel", target: "City" }],
+        },
+        modeChange: { from: "permissive", to: "strict" },
+      }),
   },
   "ontology.migrate": {
-    call: (c) =>
-      c.ontology.migrate(ONT, { fromVersionId: VER0, toVersionId: VER, typeMappings: [{ from: "Lodging", to: "Hotel" }], batchSize: 500 }),
-    maps: (j) => expect(j).toMatchObject({ id: JOB, ontologyId: ONT, status: "pending", total: 10 }),
+    call: (c) => c.ontology.migrate(ONT, MIGRATION_SPEC),
+    sent: (body) =>
+      expect(body).toEqual({
+        spec: {
+          from_version_id: VER0,
+          to_version_id: VER,
+          type_mappings: [{ from: "Lodging", to: "Hotel", match_by: "property", to_pole: "Location" }],
+          batch_size: 500,
+          dry_run: true,
+          dedup_by_name: true,
+        },
+      }),
+    maps: (j) =>
+      expect(j).toEqual({
+        id: JOB,
+        ontologyId: ONT,
+        workspaceId: WS,
+        spec: MIGRATION_SPEC,
+        status: "pending",
+        total: 10,
+        processed: 0,
+        errored: 0,
+        createdBy: "alice",
+        createdAt: T1,
+        updatedAt: "2026-08-26T09:16:00Z",
+      }),
   },
   "ontology.getMigration": {
     call: (c) => c.ontology.getMigration(JOB),
-    maps: (j) => expect(j).toMatchObject({ id: JOB, status: "completed", processed: 10 }),
+    maps: (j) =>
+      expect(j).toEqual({
+        id: JOB,
+        ontologyId: ONT,
+        workspaceId: WS,
+        spec: MIGRATION_SPEC,
+        status: "failed",
+        total: 10,
+        processed: 10,
+        errored: 1,
+        errorMessage: "batch 2: constraint violation",
+        createdBy: "alice",
+        createdAt: T1,
+        updatedAt: "2026-08-26T09:16:00Z",
+        startedAt: "2026-08-26T09:15:31Z",
+        completedAt: "2026-08-26T09:16:00Z",
+      }),
   },
 };
 

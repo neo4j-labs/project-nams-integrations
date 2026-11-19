@@ -111,11 +111,16 @@ and the bridge transport otherwise. The terms are those of
 - **Tool-call arguments and result go to NAMS as JSON text**, in `input` and
   `output`: a string as it is, any other value as its JSON encoding, written
   as TypeScript's `JSON.stringify` writes it.
-- **Conversation and message metadata holds strings only**, as NAMS stores it
-  ([ADR-0002](docs/adr/0002-metadata-holds-strings-only.md)). The public type
-  is a map of strings; where a caller can still pass another value, the SDK's
-  validation error refuses it before any request, on both transports. A value
-  that is not a string read back is its JSON text.
+- **Conversation, message, trace and step metadata holds strings only**, as
+  NAMS stores it ([ADR-0002](docs/adr/0002-metadata-holds-strings-only.md)).
+  The public type is a map of strings; where a caller can still pass another
+  value, the SDK's validation error refuses it before any request, on both
+  transports. A value that is not a string read back is its JSON text.
+- **Trace metrics are a map of numbers**, as NAMS stores them and as a trace
+  reads them back. A value that is not a finite number (a NaN, an infinity,
+  or, where a caller can pass one, a boolean or a string) fails with the SDK's
+  validation error before any request, on both transports, since JSON cannot
+  carry it or NAMS refuses it.
 - **A method that the coverage manifest maps to a paged read returns one
   page per call**, with what NAMS returns to reach the next page: its cursor,
   its next offset, or whether more follow. The method never follows it. A
@@ -130,6 +135,10 @@ and the bridge transport otherwise. The terms are those of
   TCK bridge protocol, at the pinned TCK commit, has no bridge method for it.
   Java's bridge not-supported check is the model. A PR applies this rule to
   the methods that it maps.
+- **A value that the TCK bridge protocol has no field for fails with the
+  SDK's `NotSupported` error on the bridge transport, before any request**,
+  when a caller gives it to a method that the protocol has; the bridge never
+  leaves it out. The REST transport sends it.
 - **When NAMS requires a value that the SDK method takes as optional**, the
   REST transport refuses a call without it, or with it empty, with the SDK's
   validation error, before any request. The bridge transport sends the call as

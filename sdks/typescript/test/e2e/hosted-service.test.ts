@@ -241,6 +241,17 @@ describeOrSkip("hosted service e2e", () => {
       // Second call must not throw
       await client.shortTerm.deleteConversation(conv.id);
     });
+
+    it("delete with purge reports what it removed", async () => {
+      const conv = await newConv();
+      await client.shortTerm.addMessage(conv.id, "user", "Alice moved to Zermatt.");
+      const result = await client.shortTerm.deleteConversation(conv.id, { purge: "extracted" });
+      expect(result.purged).toEqual({
+        entities: expect.any(Number),
+        relationships: expect.any(Number),
+        aliases: expect.any(Number),
+      });
+    });
   });
 
   // =====================================================================
@@ -398,6 +409,15 @@ describeOrSkip("hosted service e2e", () => {
       expect(ctx).toHaveProperty("observations");
       expect(ctx).toHaveProperty("recentMessages");
       expect(Array.isArray(ctx.recentMessages)).toBe(true);
+    });
+
+    it("getExtractionStatus reports each message", async () => {
+      const conv = await newConv();
+      const message = await client.shortTerm.addMessage(conv.id, "user", "Alice moved to Zermatt.");
+      const status = await client.shortTerm.getExtractionStatus(conv.id);
+      expect(status.messages.map((m) => m.id)).toEqual([message.id]);
+      expect(["pending", "processing", "done", "error", "skipped"]).toContain(status.messages[0]!.status);
+      expect(status.summary).toEqual({ [status.messages[0]!.status]: 1 });
     });
 
     it("getObservations returns list", async () => {
@@ -1066,24 +1086,24 @@ describeOrSkip("hosted service e2e", () => {
         "assistant",
         `Yes, ${uniqueName} has a thin atmosphere.`,
       );
-      const found = await waitUntil(
+      const extracted = await waitUntil(
         async () => {
-          const hits = await client.longTerm.searchEntities(uniqueName, { limit: 10 });
-          return hits.find((h) =>
-            h.name.toLowerCase().includes(uniqueName.toLowerCase()),
-          )
-            ? hits
-            : null;
+          const { messages } = await client.shortTerm.getExtractionStatus(conv.id);
+          const ended = messages.every((m) => ["done", "error", "skipped"].includes(m.status));
+          return messages.length === 2 && ended ? messages : null;
         },
         { timeout: 20_000, interval: 2_000 },
       );
-      if (!found) {
+      if (!extracted) {
         ctx.skip();
         return;
       }
-      expect(
-        found.some((e) => e.name.toLowerCase().includes(uniqueName.toLowerCase())),
-      ).toBe(true);
+      const found = await client.longTerm.searchEntities(uniqueName, { limit: 10 });
+      if (!found.some((e) => e.name.toLowerCase().includes(uniqueName.toLowerCase()))) {
+        ctx.skip();
+        return;
+      }
+      expect(extracted.some((m) => m.status === "done")).toBe(true);
     });
 
     it("multi-step reasoning trace round-trip", async () => {

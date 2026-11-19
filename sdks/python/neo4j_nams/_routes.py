@@ -198,6 +198,21 @@ REFLECTION: FieldMap = {
     "created_at": "createdAt",
 }
 
+MESSAGE_EXTRACTION: FieldMap = {
+    "id": "id",
+    "role": "role",
+    "status": "status",
+    "last_run_at": "lastRunAt",
+    "attempts": "attempts",
+    "error": "error",
+}
+
+PURGE_COUNTS: FieldMap = {
+    "entities": "entities",
+    "relationships": "relationships",
+    "aliases": "aliases",
+}
+
 RELATIONSHIP_REF: FieldMap = {
     "id": "id",
     "type": "relationshipType",
@@ -590,7 +605,17 @@ ROUTES: dict[str, Route] = {
         result=CONVERSATION,
     ),
     "delete_conversation": Route(
-        "DELETE", "/conversations/{id}", path_params={"conversation_id": "id"}
+        "DELETE",
+        "/conversations/{id}",
+        path_params={"conversation_id": "id"},
+        query={"purge": "purge"},
+        result={"purged": ("purged", PURGE_COUNTS)},
+    ),
+    "get_extraction_status": Route(
+        "GET",
+        "/conversations/{id}/extraction-status",
+        path_params={"conversation_id": "id"},
+        result={"messages": ("messages", MESSAGE_EXTRACTION), "summary": "summary"},
     ),
     "get_context": Route(
         "GET",

@@ -171,7 +171,8 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `shortTerm()` | `createConversation(request)` | `create_conversation` | `POST /conversations` |
 | `shortTerm()` | `listConversations(request)` | `list_conversations` | `GET /conversations?limit=`, with `&userId=` and `&cursor=` when given |
 | `shortTerm()` | `getConversationMetadata(conversationId)` | `get_conversation_metadata` | `GET /conversations/{id}` |
-| `shortTerm()` | `deleteConversation(conversationId)` | `clear_session` | `DELETE /conversations/{id}` |
+| `shortTerm()` | `deleteConversation(conversationId[, purge])` | `clear_session`; not supported with a purge | `DELETE /conversations/{id}`, with `?purge=` when given |
+| `shortTerm()` | `getExtractionStatus(conversationId)` | not supported | `GET /conversations/{id}/extraction-status` |
 | `shortTerm()` | `getContext(conversationId)` | `get_context` | `GET /conversations/{id}/context` |
 | `shortTerm()` | `bulkAddMessages(conversationId, messages)` | `bulk_add_messages` | `POST /conversations/{id}/messages/bulk` |
 | `shortTerm()` | `getObservations(conversationId[, limit])` | `get_observations` | `GET /conversations/{id}/observations` |

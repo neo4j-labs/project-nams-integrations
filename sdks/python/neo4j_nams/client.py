@@ -20,8 +20,10 @@ from .types import (
     Conversation,
     ConversationContext,
     ConversationPage,
+    ConversationPurge,
     ConversationTrace,
     CypherResult,
+    DeleteConversationResult,
     Entity,
     EntityFeedbackResult,
     EntityGraph,
@@ -30,6 +32,7 @@ from .types import (
     EntityMergeResult,
     EntityProvenance,
     EntityResolution,
+    ExtractionStatus,
     Fact,
     Message,
     Preference,
@@ -145,8 +148,24 @@ class _ShortTerm:
         d = await self._t.request("get_conversation_metadata", {"conversation_id": conversation_id})
         return P.parse_conversation(d)  # type: ignore[return-value]
 
-    async def delete_conversation(self, conversation_id: str) -> None:
-        await self._t.request("delete_conversation", {"conversation_id": conversation_id})
+    async def delete_conversation(
+        self, conversation_id: str, *, purge: ConversationPurge | None = None
+    ) -> DeleteConversationResult:
+        """Delete a conversation and all its messages. The entities extracted
+        from it stay unless ``purge="extracted"`` asks for their removal; only
+        the delete that removes the conversation can purge. The purge is
+        REST-only."""
+        d = await self._t.request(
+            "delete_conversation", {"conversation_id": conversation_id, "purge": purge}
+        )
+        return P.parse_delete_conversation(d)
+
+    async def get_extraction_status(self, conversation_id: str) -> ExtractionStatus:
+        """Where entity extraction stands for each of the conversation's
+        messages, oldest first. A conversation that does not exist has no
+        messages. REST-only: the bridge transport raises NotSupportedError."""
+        d = await self._t.request("get_extraction_status", {"conversation_id": conversation_id})
+        return P.parse_extraction_status(d)
 
     async def get_context(self, conversation_id: str) -> ConversationContext:
         d = await self._t.request("get_context", {"conversation_id": conversation_id})

@@ -241,6 +241,23 @@ internal static class RestRoutes
         ["created_at"] = "createdAt",
     };
 
+    private static readonly FieldMap MessageExtraction = new()
+    {
+        ["id"] = "id",
+        ["role"] = "role",
+        ["status"] = "status",
+        ["last_run_at"] = "lastRunAt",
+        ["attempts"] = "attempts",
+        ["error"] = "error",
+    };
+
+    private static readonly FieldMap PurgeCounts = new()
+    {
+        ["entities"] = "entities",
+        ["relationships"] = "relationships",
+        ["aliases"] = "aliases",
+    };
+
     private static readonly FieldMap Reflection = new()
     {
         ["id"] = "id",
@@ -582,7 +599,16 @@ internal static class RestRoutes
             PathParams: new() { ["conversation_id"] = "id" },
             Result: ReadObject(Conversation)),
         ["delete_conversation"] = new("DELETE", "/conversations/{id}",
-            PathParams: new() { ["conversation_id"] = "id" }),
+            PathParams: new() { ["conversation_id"] = "id" },
+            Query: new() { ["purge"] = "purge" },
+            Result: ReadObject(new() { ["purged"] = new Nest("purged", PurgeCounts) })),
+        ["get_extraction_status"] = new("GET", "/conversations/{id}/extraction-status",
+            PathParams: new() { ["conversation_id"] = "id" },
+            Result: ReadObject(new()
+            {
+                ["messages"] = new Nest("messages", MessageExtraction),
+                ["summary"] = "summary",
+            })),
         ["get_context"] = new("GET", "/conversations/{id}/context",
             PathParams: new() { ["conversation_id"] = "id" },
             Result: ReadObject(new()

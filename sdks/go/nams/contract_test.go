@@ -187,7 +187,26 @@ var contractCases = map[string]contractCase{
 	},
 	"ShortTerm.DeleteConversation": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return nil, c.ShortTerm.DeleteConversation(ctx, cConv)
+			return c.ShortTerm.DeleteConversation(ctx, cConv, WithPurge(PurgeExtracted))
+		},
+		query: map[string]string{"purge": "extracted"},
+		maps: func(t testing.TB, r any) {
+			result := as[*DeleteConversationResult](t, r)
+			assert.Equal(t, &PurgeCounts{Entities: 4, Relationships: 6, Aliases: 2}, result.Purged)
+		},
+	},
+	"ShortTerm.GetExtractionStatus": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.ShortTerm.GetExtractionStatus(ctx, cConv) },
+		maps: func(t testing.TB, r any) {
+			firstRun, lastRun := "2026-08-26T09:15:42.517Z", "2026-08-26T09:16:05.031Z"
+			failure := "extraction timed out"
+			assert.Equal(t, &ExtractionStatus{
+				Messages: []MessageExtractionStatus{
+					{ID: cMsg1, Role: RoleUser, Status: ExtractionDone, LastRunAt: &firstRun, Attempts: 1},
+					{ID: cMsg2, Role: RoleAssistant, Status: ExtractionError, LastRunAt: &lastRun, Attempts: 2, Error: &failure},
+				},
+				Summary: map[ExtractionState]int{ExtractionDone: 1, ExtractionError: 1},
+			}, as[*ExtractionStatus](t, r))
 		},
 	},
 	"ShortTerm.GetContext": {

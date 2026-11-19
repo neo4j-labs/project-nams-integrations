@@ -21,6 +21,7 @@ import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.NewMessage;
@@ -219,6 +220,10 @@ class BridgeTransportTest {
                 operation("rotateApiKey", client -> client.auth().rotateApiKey("key-1")),
                 operation("revealApiKey", client -> client.auth().revealApiKey("key-1")),
                 operation("refreshAccessToken", client -> client.auth().refreshAccessToken("refresh-1")),
+                operation(
+                        "deleteConversation",
+                        client -> client.shortTerm().deleteConversation(CONVERSATION, ConversationPurge.EXTRACTED)),
+                operation("getExtractionStatus", client -> client.shortTerm().getExtractionStatus(CONVERSATION)),
                 operation("getSkillCapabilities", client -> client.skills().getCapabilities()),
                 operation("generateSkill", client -> client.skills().generate(SkillScope.workspace())),
                 operation("getSkillRun", client -> client.skills().getRun("run-1")),

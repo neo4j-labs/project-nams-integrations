@@ -33,10 +33,13 @@ import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ExtractionState;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
@@ -220,6 +223,30 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("delete", "/v1/conversations/{id}")));
 
         assertThatNoException().isThrownBy(() -> await(conversation.delete()));
+    }
+
+    @Test
+    void getExtractionStatus() {
+        var conversationId = UUID.randomUUID();
+        stubFor(get(urlEqualTo("/v1/conversations/" + conversationId + "/extraction-status"))
+                .willReturn(OpenApiContract.response("get", "/v1/conversations/{id}/extraction-status")));
+
+        var status = await(client.shortTerm().getExtractionStatus(conversationId));
+
+        assertThat(status.messages()).singleElement().satisfies(message -> {
+            assertThat(message.status()).isEqualTo(ExtractionState.PENDING);
+            assertThat(message.attempts()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void deleteConversationWithPurge() {
+        var conversationId = UUID.randomUUID();
+        stubFor(delete(urlEqualTo("/v1/conversations/" + conversationId + "?purge=extracted"))
+                .willReturn(OpenApiContract.response("delete", "/v1/conversations/{id}")));
+
+        assertThat(await(client.shortTerm().deleteConversation(conversationId, ConversationPurge.EXTRACTED)))
+                .isEqualTo(new PurgeCounts(1, 1, 1));
     }
 
     @Test

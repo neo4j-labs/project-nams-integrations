@@ -51,6 +51,7 @@ _REST_ONLY = frozenset(
         "rotate_api_key",
         "reveal_api_key",
         "refresh_access_token",
+        "get_extraction_status",
         "get_skill_capabilities",
         "generate_skill",
         "get_skill_run",
@@ -67,6 +68,9 @@ _REST_ONLY = frozenset(
         "get_skill_governance",
     }
 )
+
+# Params of a bridge method that only the hosted REST API takes.
+_REST_ONLY_PARAMS: dict[str, tuple[str, ...]] = {"delete_conversation": ("purge",)}
 
 
 class BridgeTransport(Transport):
@@ -98,6 +102,12 @@ class BridgeTransport(Transport):
             raise NotSupportedError(
                 f"Method '{method}' is not supported by BridgeTransport: it is REST-only"
             )
+        for param in _REST_ONLY_PARAMS.get(method, ()):
+            if (params or {}).get(param) is not None:
+                raise NotSupportedError(
+                    f"Parameter '{param}' of '{method}' is not supported by "
+                    "BridgeTransport: it is REST-only"
+                )
         url = f"{self._endpoint}/{method}"
         body = {k: v for k, v in (params or {}).items() if v is not None}
 

@@ -146,6 +146,26 @@ test_that("e2e: delete is idempotent", {
   expect_silent(client$short_term$delete_conversation(conv$id))
 })
 
+test_that("e2e: get_extraction_status reports each message", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  msg <- client$short_term$add_message(conv$id, "user", "Alice moved to Zermatt.")
+  status <- client$short_term$get_extraction_status(conv$id)
+  expect_length(status$messages, 1)
+  expect_equal(status$messages[[1]]$id, msg$id)
+  expect_true(status$messages[[1]]$status %in% c("pending", "processing", "done", "error", "skipped"))
+  expect_equal(status$summary, setNames(list(1L), status$messages[[1]]$status))
+})
+
+test_that("e2e: delete with purge reports what it removed", {
+  client <- new_e2e_client()
+  conv <- new_conv(client, "purge")
+  client$short_term$add_message(conv$id, "user", "Alice moved to Zermatt.")
+  result <- client$short_term$delete_conversation(conv$id, purge = "extracted")
+  expect_setequal(names(result$purged), c("entities", "relationships", "aliases"))
+  expect_true(all(vapply(result$purged, is.numeric, logical(1))))
+})
+
 # ===========================================================================
 # 3. Short-term: messages
 # ===========================================================================
@@ -924,14 +944,19 @@ test_that("e2e: workflow — message flow extracts entities (or skips)", {
     paste(unique_name, "is the smallest planet in the solar system."))
   client$short_term$add_message(conv$id, "assistant",
     paste("Yes,", unique_name, "has a thin atmosphere."))
-  ok <- wait_until(function() {
-    hits <- client$long_term$search_entities(unique_name, limit = 10L)
-    any(vapply(hits, function(h) {
-      grepl(tolower(unique_name), tolower(h$name %||% ""), fixed = TRUE)
-    }, logical(1)))
+  states <- character(0)
+  ended <- wait_until(function() {
+    status <- client$short_term$get_extraction_status(conv$id)
+    states <<- vapply(status$messages, function(m) m$status, character(1))
+    length(states) == 2 && all(states %in% c("done", "error", "skipped"))
   }, timeout = 20)
-  if (!ok) skip("extracted entity not indexed within 20s")
-  expect_true(ok)
+  if (!ended) skip("extraction did not finish within 20s")
+  hits <- client$long_term$search_entities(unique_name, limit = 10L)
+  found <- any(vapply(hits, function(h) {
+    grepl(tolower(unique_name), tolower(h$name %||% ""), fixed = TRUE)
+  }, logical(1)))
+  if (!found) skip("extraction found no entity named after the message")
+  expect_true("done" %in% states)
 })
 
 test_that("e2e: workflow — multi-step reasoning trace", {

@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
@@ -167,6 +168,35 @@ class HostedServiceIT {
         var created = await(client.shortTerm().createConversation(new CreateConversation(uniqueUserId())));
 
         assertThatCode(() -> await(created.delete())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void readsTheExtractionStatusOfEachMessage() {
+        var client = client();
+        var created = await(client.shortTerm().createConversation(new CreateConversation(uniqueUserId())));
+        var message = await(client.shortTerm().addMessage(created.id(), user("Alice moved to Zermatt.")));
+
+        var status = await(client.shortTerm().getExtractionStatus(created.id()));
+
+        assertThat(status.messages()).singleElement().satisfies(read -> {
+            assertThat(read.id()).isEqualTo(message.id());
+            assertThat(read.status()).isNotNull();
+            assertThat(status.summary()).isEqualTo(Map.of(read.status().wireValue(), 1L));
+        });
+        await(created.delete());
+    }
+
+    @Test
+    void deletesConversationWithAPurgeOfWhatWasExtractedOnlyFromIt() {
+        var client = client();
+        var created = await(client.shortTerm().createConversation(new CreateConversation(uniqueUserId())));
+        await(client.shortTerm().addMessage(created.id(), user("Alice moved to Zermatt.")));
+
+        var purged = await(client.shortTerm().deleteConversation(created.id(), ConversationPurge.EXTRACTED));
+
+        assertThat(purged.entities()).isNotNegative();
+        assertThat(purged.relationships()).isNotNegative();
+        assertThat(purged.aliases()).isNotNegative();
     }
 
     @Test

@@ -10,6 +10,15 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`ShortTerm.DeleteConversation` returns a `*DeleteConversationResult`**
+  with the error, and takes `DeleteConversationOption`s. `WithPurge(PurgeExtracted)`
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted`, and `Purged` holds the `PurgeCounts` (`Entities`,
+  `Relationships`, `Aliases`) that NAMS removed; without a purge `Purged` is
+  nil and the entities stay. Only the delete that removes the conversation can
+  purge. On the bridge transport, whose `delete_conversation` takes no purge,
+  a purge fails with a `*NotSupportedError` before any request.
 - **`ShortTerm.ListConversations` returns one page**, a `*ConversationPage`
   with `Conversations` and `NextCursor`. Pass `NextCursor` to the new
   `WithCursor` option to read the next page; it is empty on the last one.
@@ -112,6 +121,16 @@ follows [Semantic Versioning](https://semver.org).
   `GetTraceWithSteps` does; it returned a `*NotSupportedError` before. NAMS
   sends no tool output in the list, so a listed tool call's `Output` is
   empty. The bridge still sends `list_traces`.
+- **`ShortTerm.GetExtractionStatus(ctx, conversationID)`** reads where entity
+  extraction stands for each of the conversation's messages, oldest first: an
+  `*ExtractionStatus` with `Messages`, each a `MessageExtractionStatus` (`ID`,
+  `Role`, `Status`, `LastRunAt`, `Attempts`, `Error`), and `Summary`, the
+  number of messages in each state. `Status` is an `ExtractionState`:
+  `ExtractionPending`, `ExtractionProcessing`, `ExtractionDone`,
+  `ExtractionError` or `ExtractionSkipped`. It sends
+  `GET /v1/conversations/{id}/extraction-status`. The bridge transport fails
+  with a `*NotSupportedError` before any request, since the bridge protocol
+  has no such method.
 - **`Reasoning.GetTraceWithSteps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it returned a

@@ -176,6 +176,21 @@ rest_reflection <- list(
   created_at = "createdAt"
 )
 
+rest_message_extraction <- list(
+  id = "id",
+  role = "role",
+  status = "status",
+  last_run_at = "lastRunAt",
+  attempts = "attempts",
+  error = "error"
+)
+
+rest_purge_counts <- list(
+  entities = "entities",
+  relationships = "relationships",
+  aliases = "aliases"
+)
+
 rest_relationship_ref <- list(
   id = "id",
   type = "relationshipType",
@@ -483,7 +498,15 @@ rest_routes <- list(
     path_params = list(conversation_id = "id"),
     result = rest_object(rest_conversation)),
   delete_conversation = rest_route("DELETE", "/conversations/{id}",
-    path_params = list(conversation_id = "id")),
+    path_params = list(conversation_id = "id"),
+    query = list(purge = "purge"),
+    result = rest_object(list(purged = rest_nest("purged", rest_purge_counts)))),
+  get_extraction_status = rest_route("GET", "/conversations/{id}/extraction-status",
+    path_params = list(conversation_id = "id"),
+    result = rest_object(list(
+      messages = rest_nest("messages", rest_message_extraction),
+      summary = "summary"
+    ))),
   get_context = rest_route("GET", "/conversations/{id}/context",
     path_params = list(conversation_id = "id"),
     result = rest_object(list(

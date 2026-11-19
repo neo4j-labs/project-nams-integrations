@@ -12,6 +12,7 @@ package nams
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"runtime"
@@ -33,6 +34,8 @@ var (
 	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
+	cRun                      = "run-" + cid(81)
+	cSkill, cSkillVersion     = "sk-" + cRun, "sv-" + cRun
 	cT1                       = "2026-08-26T09:15:30Z"
 	cT2                       = "2026-08-26T09:16:00Z"
 	cCursor                   = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
@@ -693,6 +696,110 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, map[string]any{"refresh_token": "contract-refresh"}, body)
 		},
 	},
+
+	// Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+	"Skills.GetCapabilities": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetCapabilities(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills/capabilities"),
+	},
+	"Skills.Generate": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Generate(ctx,
+				SkillScope{Type: SkillScopeTraces, TraceIDs: []string{cTrace}, UserID: "alice", FocusEntityIDs: []string{cEnt1}},
+				WithSkillNameHint("book-a-hotel"), WithSkillID(cSkill), WithProcedureFormat(SkillProcedureGraph))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"scope": map[string]any{
+					"type": "traces", "traceIds": []any{cTrace}, "userId": "alice", "focusEntityIds": []any{cEnt1},
+				},
+				"nameHint": "book-a-hotel", "skillId": cSkill, "procedureFormat": "graph",
+			}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, SkillsResponse{"runId": cRun, "status": "queued"}, as[SkillsResponse](t, r))
+		},
+	},
+	"Skills.GetRun": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetRun(ctx, cRun) },
+		maps: mapsFixtureBody("GET /v1/skills/runs/{id}"),
+	},
+	"Skills.List": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.List(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills"),
+	},
+	"Skills.Get": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Get(ctx, cSkill) },
+		maps: mapsFixtureBody("GET /v1/skills/{id}"),
+	},
+	"Skills.Review": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Review(ctx, cSkill, SkillReviewApprove, WithReviewFeedback("Clear and grounded."))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"decision": "approve", "feedback": "Clear and grounded."}, body)
+		},
+		maps: mapsFixtureBody("POST /v1/skills/{id}/review"),
+	},
+	"Skills.Publish": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Publish(ctx, cSkill) },
+		maps: mapsFixtureBody("POST /v1/skills/{id}/publish"),
+	},
+	"Skills.Delete": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Delete(ctx, cSkill) },
+		maps: mapsFixtureBody("DELETE /v1/skills/{id}"),
+	},
+	"Skills.ListPublished": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.ListPublished(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills/published"),
+	},
+	// The fixture has no body: the zip's bytes are checked in the REST transport tests.
+	"Skills.Download": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Download(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps: func(t testing.TB, r any) {
+			require.Empty(t, as[[]byte](t, r))
+		},
+	},
+	"Skills.Verify": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Verify(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps:  mapsFixtureBody("GET /v1/skills/{id}/verify"),
+	},
+	"Skills.ExplainProvenance": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.ExplainProvenance(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps:  mapsFixtureBody("GET /v1/skills/{id}/explain-provenance"),
+	},
+	"Skills.GetDrift": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.GetDrift(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps:  mapsFixtureBody("GET /v1/skills/{id}/drift"),
+	},
+	"Skills.GetGovernance": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetGovernance(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills/governance"),
+	},
+}
+
+// mapsFixtureBody asserts that the result is the fixture's body as it is.
+func mapsFixtureBody(operation string) func(t testing.TB, result any) {
+	return func(t testing.TB, result any) {
+		t.Helper()
+		f, err := readFixture(operation)
+		require.NoError(t, err)
+		var want SkillsResponse
+		require.NoError(t, json.Unmarshal(f.Body, &want))
+		require.Equal(t, want, as[SkillsResponse](t, result))
+	}
 }
 
 func TestEachMethodThatCoverageMapsForGoHasAContractTest(t *testing.T) {

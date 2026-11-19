@@ -224,6 +224,16 @@ follows [Semantic Versioning](https://semver.org).
   on REST. The bridge still sends `get_tool_stats`.
 - **`ToolStats.LastUsedAt`** is when the tool was last called. NAMS sends
   it; it is nil on the bridge transport.
+- **`Client.Skills`**, a namespace for the skills that NAMS distills from a
+  workspace's memory: `GetCapabilities`, `Generate`, `GetRun`, `List`, `Get`,
+  `Review`, `Publish`, `Delete`, `ListPublished`, `Download`, `Verify`,
+  `ExplainProvenance`, `GetDrift` and `GetGovernance`, with `SkillScope`, its
+  `SkillScopeType` constants and the options `WithSkillNameHint`,
+  `WithSkillID`, `WithProcedureFormat`, `WithReviewFeedback` and
+  `WithSkillVersion`. Each returns the JSON object that NAMS sends, as a
+  `SkillsResponse`, because the pinned spec declares no fields for these
+  responses; `Download` returns the zip's bytes. They are REST only: the
+  bridge transport returns a `*NotSupportedError` before any request.
 
 ### Changed
 

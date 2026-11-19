@@ -291,6 +291,15 @@ func (t *restTransport) attempt(ctx context.Context, method string, route *restR
 		}
 	}
 
+	if route.binary {
+		bytesResult, ok := result.(*[]byte)
+		if !ok {
+			return &MemoryError{Message: fmt.Sprintf("method %q returns bytes, not %T", method, result)}
+		}
+		*bytesResult = respBody
+		return nil
+	}
+
 	if result == nil || len(respBody) == 0 {
 		return nil
 	}

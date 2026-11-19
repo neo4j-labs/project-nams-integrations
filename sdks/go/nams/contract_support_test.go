@@ -340,6 +340,12 @@ func (c *contract) validateResponse(operation string, status int, body []byte) [
 		}
 		return []string{fmt.Sprintf("%s %d declares no body", operation, status)}
 	}
+	if declared.Value.Content.Get("application/json") == nil {
+		if len(body) == 0 || string(body) == "null" {
+			return nil
+		}
+		return []string{fmt.Sprintf("%s %d declares no JSON body", operation, status)}
+	}
 	httpReq, err := http.NewRequest(method, "https://memory.neo4jlabs.com"+template, http.NoBody)
 	if err != nil {
 		return []string{err.Error()}

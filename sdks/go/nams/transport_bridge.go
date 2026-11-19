@@ -20,6 +20,21 @@ var restOnly = map[string]bool{
 	"rotate_api_key":       true,
 	"reveal_api_key":       true,
 	"refresh_access_token": true,
+
+	"get_skill_capabilities":   true,
+	"generate_skill":           true,
+	"get_skill_run":            true,
+	"list_skills":              true,
+	"get_skill":                true,
+	"review_skill":             true,
+	"publish_skill":            true,
+	"delete_skill":             true,
+	"list_published_skills":    true,
+	"download_skill":           true,
+	"verify_skill":             true,
+	"explain_skill_provenance": true,
+	"get_skill_drift":          true,
+	"get_skill_governance":     true,
 }
 
 // bridgeTransport speaks the TCK bridge protocol.

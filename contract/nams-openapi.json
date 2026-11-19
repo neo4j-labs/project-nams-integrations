@@ -852,6 +852,25 @@
         },
         "type": "object"
       },
+      "handlers.ExtractionStatusResponse": {
+        "properties": {
+          "messages": {
+            "description": "The conversation's messages, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/handlers.MessageExtractionStatus"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The number of messages in each status",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "handlers.ImportOntologyRequest": {
         "properties": {
           "content": {
@@ -1037,6 +1056,44 @@
           },
           "tokenCount": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.MessageExtractionStatus": {
+        "properties": {
+          "attempts": {
+            "example": 1,
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why the last run failed; null unless status is error",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastRunAt": {
+            "description": "When extraction last ran on the message; null before the first run",
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "example": "user",
+            "type": "string"
+          },
+          "status": {
+            "description": "done and skipped are final; a message in error may be retried",
+            "enum": [
+              "pending",
+              "processing",
+              "done",
+              "error",
+              "skipped"
+            ],
+            "example": "done",
+            "type": "string"
           }
         },
         "type": "object"
@@ -1272,6 +1329,8 @@
             "type": "string"
           },
           "result": {
+            "description": "Result is null when the step was recorded without one.",
+            "nullable": true,
             "type": "string"
           },
           "stepNumber": {
@@ -1308,6 +1367,8 @@
             "type": "string"
           },
           "result": {
+            "description": "Result is null when the step was recorded without one.",
+            "nullable": true,
             "type": "string"
           },
           "toolCalls": {
@@ -1345,6 +1406,8 @@
             "type": "string"
           },
           "result": {
+            "description": "Result is null when the step was recorded without one.",
+            "nullable": true,
             "type": "string"
           },
           "stepNumber": {
@@ -1823,7 +1886,7 @@
           },
           "traces": {
             "items": {
-              "$ref": "#/components/schemas/handlers.TraceResponse"
+              "$ref": "#/components/schemas/handlers.TraceDetailResponse"
             },
             "type": "array"
           }
@@ -1943,7 +2006,7 @@
             "type": "string"
           },
           "output": {
-            "description": "Output is carried by GET /v1/reasoning/traces/{traceId}, not by a search.",
+            "description": "Output is carried by GET /v1/reasoning/traces/{traceId}, not by a search or the list.",
             "type": "string"
           },
           "status": {
@@ -5619,7 +5682,7 @@
     },
     "/v1/conversations/{id}/extraction-status": {
       "get": {
-        "description": "Per-unit extraction status for a conversation's messages (E6): status, last run, attempts, error.",
+        "description": "Entity-extraction status of each of a conversation's messages, oldest first: status, last run, attempts and error, with the number of messages in each status. A conversation that does not exist has no messages.",
         "parameters": [
           {
             "description": "Conversation ID",
@@ -5636,8 +5699,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ExtractionStatusResponse"
                 }
               }
             },
@@ -9586,7 +9648,7 @@
                 }
               }
             },
-            "description": "Returns id, conversationId, reasoning, actionTaken, result, and traceId plus stepNumber under a trace"
+            "description": "Returns id, conversationId, reasoning, actionTaken, result (null when none was sent), and traceId plus stepNumber under a trace"
           },
           "400": {
             "content": {
@@ -9991,7 +10053,7 @@
     },
     "/v1/reasoning/traces": {
       "get": {
-        "description": "Traces in the workspace, newest first by default. Filter to one conversation with conversationId, to one user's with userId (exact match), to those that reported success with successOnly=true, and to a startedAt window with since and until (RFC 3339). Order with orderBy (startedAt, completedAt) and orderDir (asc, desc). Page with limit (1-100, default 20) and offset; hasMore says whether another page follows.",
+        "description": "Traces in the workspace, newest first by default, each with its steps in step order and their tool calls in time order, without tool output (GET /v1/reasoning/traces/{traceId} carries it). Filter to one conversation with conversationId, to one user's with userId (exact match), to those that reported success with successOnly=true, and to a startedAt window with since and until (RFC 3339). Order with orderBy (startedAt, completedAt) and orderDir (asc, desc). Page with limit (1-100, default 20) and offset; hasMore says whether another page follows.",
         "parameters": [
           {
             "description": "Only this conversation's traces",

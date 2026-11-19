@@ -1,0 +1,8 @@
+{
+  "operation": "DELETE /v1/skills/{id}",
+  "status": 200,
+  "body": {
+    "status": "deleted",
+    "skillId": "sk-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081"
+  }
+}

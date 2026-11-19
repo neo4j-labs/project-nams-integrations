@@ -40,11 +40,17 @@ MemoryClient
 ├── ShortTerm   — AddMessage, GetConversation, SearchMessages, ListSessions, DeleteMessage, ClearSession
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
 ├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces
-└── Ontology    — List, Get, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration
+├── Ontology    — List, Get, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration
+└── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance
 ```
 
 `Ontology` manages the ontologies that extraction validates against, on REST
 only: on the bridge transport each method throws `NotSupportedException`.
+
+`Skills` is REST only: on the bridge transport each method throws
+`NotSupportedException`. Its methods return NAMS's JSON object as a
+`JsonElement`, because the pinned spec declares no fields for these responses,
+and `DownloadAsync` returns the skill package's zip bytes.
 
 All methods are `async Task<T>` with optional `CancellationToken`. The client implements `IAsyncDisposable` for deterministic cleanup.
 
@@ -72,6 +78,30 @@ deletes in batches, and the client sends `DELETE /v1/memory/all` again until
 NAMS answers `deleted`. Each round can take up to about a minute, so its
 request times out after 60 seconds, or after `MemoryClientOptions.Timeout` when
 that is longer.
+
+### Per-user memory
+
+On REST, every method whose NAMS operation takes a user has a `userId`
+parameter. A read with a user returns only that user's memory, so shared
+entities are left out; a read without one returns every user's memory and the
+shared one. `Entity.UserId` is the user whose memory holds the entity, and
+null on a shared one. A create with a user puts the entity in that user's
+memory, and without one shares it. `userId` scopes data for a trusted backend;
+it is not access control. A blank `userId` throws `ValidationException`, and
+on the bridge transport any `userId` but `CreateConversationAsync`'s throws
+`NotSupportedException`.
+
+```csharp
+await client.LongTerm.AddEntityAsync("Acme", "organization", userId: "alice");
+var mine = await client.LongTerm.SearchEntitiesAsync("Acme", userId: "alice");
+```
+
+`await client.DeleteUserMemoryAsync("alice")` deletes everything stored for
+one user: the conversations created with that `userId`, with everything they
+own, and the entities in that user's memory, with their aliases and
+relationships. Shared entities and other users' memory stay. NAMS deletes in
+batches, and the client sends `DELETE /v1/memory` again until NAMS answers
+`deleted`; the result counts what every call deleted.
 
 ## Errors and retries
 
@@ -161,6 +191,7 @@ sdks/csharp/
 │   ├── LongTerm/                    # Long-term memory operations
 │   ├── Reasoning/                   # Reasoning memory operations
 │   ├── Ontologies/                  # Ontology operations
+│   ├── Skills/                      # Skills distilled from memory
 │   ├── Models/                      # Data models (Message, Entity, etc.)
 │   └── Errors/                      # Exception hierarchy
 ├── conformance/                     # TCK bridge conformance server

@@ -241,6 +241,17 @@ describeOrSkip("hosted service e2e", () => {
       // Second call must not throw
       await client.shortTerm.deleteConversation(conv.id);
     });
+
+    it("delete with purge reports what it removed", async () => {
+      const conv = await newConv();
+      await client.shortTerm.addMessage(conv.id, "user", "Alice moved to Zermatt.");
+      const result = await client.shortTerm.deleteConversation(conv.id, { purge: "extracted" });
+      expect(result.purged).toEqual({
+        entities: expect.any(Number),
+        relationships: expect.any(Number),
+        aliases: expect.any(Number),
+      });
+    });
   });
 
   // =====================================================================
@@ -398,6 +409,15 @@ describeOrSkip("hosted service e2e", () => {
       expect(ctx).toHaveProperty("observations");
       expect(ctx).toHaveProperty("recentMessages");
       expect(Array.isArray(ctx.recentMessages)).toBe(true);
+    });
+
+    it("getExtractionStatus reports each message", async () => {
+      const conv = await newConv();
+      const message = await client.shortTerm.addMessage(conv.id, "user", "Alice moved to Zermatt.");
+      const status = await client.shortTerm.getExtractionStatus(conv.id);
+      expect(status.messages.map((m) => m.id)).toEqual([message.id]);
+      expect(["pending", "processing", "done", "error", "skipped"]).toContain(status.messages[0]!.status);
+      expect(status.summary).toEqual({ [status.messages[0]!.status]: 1 });
     });
 
     it("getObservations returns list", async () => {
@@ -894,6 +914,55 @@ describeOrSkip("hosted service e2e", () => {
     });
   });
 
+  describe("Skills", () => {
+    it("reads the capabilities, the skills, the published skills and the audit", async () => {
+      const capabilities = await client.skills.getCapabilities();
+      expect(typeof capabilities["distillation"]).toBe("boolean");
+      expect(typeof capabilities["groundingThreshold"]).toBe("number");
+      expect(Array.isArray((await client.skills.list())["skills"])).toBe(true);
+      expect(Array.isArray((await client.skills.listPublished())["skills"])).toBe(true);
+      expect(Array.isArray((await client.skills.getGovernance())["drifted"])).toBe(true);
+    });
+
+    it("generate starts a run that getRun reads, or fails with 501 when distillation is off", async () => {
+      const conv = await newConv();
+      await client.shortTerm.addMessage(conv.id, "user", "Book the cheapest hotel in Zermatt for two nights.");
+      const { distillation } = await client.skills.getCapabilities();
+      const generate = client.skills.generate({ type: "conversations", conversationIds: [conv.id] });
+      if (!distillation) {
+        await expect(generate).rejects.toMatchObject({ statusCode: 501, code: "feature_disabled" });
+        return;
+      }
+      const { runId } = await generate;
+      expect(typeof runId).toBe("string");
+      expect((await client.skills.getRun(runId as string))["id"]).toBe(runId);
+    });
+
+    it("each call on a skill that does not exist reaches NAMS, which answers that it is not found", async () => {
+      const skillId = `sk-e2e-missing-${randomHex(8)}`;
+      const calls: Array<[string, () => Promise<unknown>]> = [
+        ["getRun", () => client.skills.getRun(`run-e2e-missing-${randomHex(8)}`)],
+        ["get", () => client.skills.get(skillId)],
+        ["review", () => client.skills.review(skillId, "approve")],
+        ["publish", () => client.skills.publish(skillId)],
+        ["delete", () => client.skills.delete(skillId)],
+        ["download", () => client.skills.download(skillId)],
+        ["verify", () => client.skills.verify(skillId)],
+        ["getDrift", () => client.skills.getDrift(skillId)],
+      ];
+      for (const [name, call] of calls) {
+        const error = await call().then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        expect(error, name).toBeInstanceOf(TransportError);
+        expect((error as TransportError).statusCode, name).toBe(404);
+        expect((error as TransportError).code, name).toMatch(/not found/);
+      }
+      expect(await client.skills.explainProvenance(skillId)).toMatchObject({ skillId });
+    });
+  });
+
   // =====================================================================
   // 8. Cypher console (skipped on 403)
   // =====================================================================
@@ -1017,24 +1086,24 @@ describeOrSkip("hosted service e2e", () => {
         "assistant",
         `Yes, ${uniqueName} has a thin atmosphere.`,
       );
-      const found = await waitUntil(
+      const extracted = await waitUntil(
         async () => {
-          const hits = await client.longTerm.searchEntities(uniqueName, { limit: 10 });
-          return hits.find((h) =>
-            h.name.toLowerCase().includes(uniqueName.toLowerCase()),
-          )
-            ? hits
-            : null;
+          const { messages } = await client.shortTerm.getExtractionStatus(conv.id);
+          const ended = messages.every((m) => ["done", "error", "skipped"].includes(m.status));
+          return messages.length === 2 && ended ? messages : null;
         },
         { timeout: 20_000, interval: 2_000 },
       );
-      if (!found) {
+      if (!extracted) {
         ctx.skip();
         return;
       }
-      expect(
-        found.some((e) => e.name.toLowerCase().includes(uniqueName.toLowerCase())),
-      ).toBe(true);
+      const found = await client.longTerm.searchEntities(uniqueName, { limit: 10 });
+      if (!found.some((e) => e.name.toLowerCase().includes(uniqueName.toLowerCase()))) {
+        ctx.skip();
+        return;
+      }
+      expect(extracted.some((m) => m.status === "done")).toBe(true);
     });
 
     it("multi-step reasoning trace round-trip", async () => {
@@ -1073,6 +1142,96 @@ describeOrSkip("hosted service e2e", () => {
       const ctx = await client.shortTerm.getContext(conv.id);
       const allContent = ctx.recentMessages.map((m) => m.content).join(" ");
       expect(/Tokyo|Tsukiji/.test(allContent)).toBe(true);
+    });
+  });
+
+  describe("Per-user memory", () => {
+    const alice = userId("n1-alice");
+    const bob = userId("n1-bob");
+    let person: Entity;
+    let company: Entity;
+
+    beforeAll(async () => {
+      const description = tagDescription("per-user memory", "tck e2e user entity");
+      person = await client.longTerm.addEntity(`TCK N1 Person ${randomHex(6)}`, "person", { description, userId: alice });
+      company = await client.longTerm.addEntity(`TCK N1 Acme ${randomHex(6)}`, "organization", {
+        description,
+        userId: alice,
+      });
+    });
+
+    it("addEntity puts the entity in the user's memory", () => {
+      expect(person.userId).toBe(alice);
+      expect(company.userId).toBe(alice);
+    });
+
+    it("entity reads with a user see that user's entities and no other", async () => {
+      const found = await waitUntil(async () => {
+        const entities = await client.longTerm.searchEntities(person.name, { userId: alice });
+        return entities.find((e) => e.id === person.id) ?? null;
+      });
+      expect(found).toMatchObject({ id: person.id, userId: alice });
+      const bobs = await client.longTerm.searchEntities(person.name, { userId: bob });
+      expect(bobs.map((e) => e.id)).not.toContain(person.id);
+
+      const listed = await client.longTerm.listEntities({ userId: alice });
+      expect(listed.entities.map((e) => e.id).sort()).toEqual([person.id, company.id].sort());
+
+      expect(await client.longTerm.getEntityByName(person.name, { userId: alice })).toMatchObject({ id: person.id });
+      expect(await client.longTerm.getEntityByName(person.name, { userId: bob })).toBeNull();
+
+      expect(await client.longTerm.getEntity(person.id, { userId: alice })).toMatchObject({ id: person.id, userId: alice });
+      await expect(client.longTerm.getEntity(person.id, { userId: bob })).rejects.toMatchObject({ statusCode: 404 });
+
+      const history = await client.longTerm.getEntityHistory(person.id, { userId: alice });
+      expect(history.entityId).toBe(person.id);
+
+      const graph = await client.longTerm.getEntityGraph({ userId: alice });
+      expect(graph.nodes.map((n) => n.id).sort()).toEqual([person.id, company.id].sort());
+    });
+
+    it("addRelationship links two entities of the user's memory", async () => {
+      const added = await client.longTerm.addRelationship(person.id, company.id, "WORKS_AT", { userId: alice });
+      expect(added).toMatchObject({ sourceId: person.id, targetId: company.id });
+    });
+
+    it("searchMessages, getSimilarTraces and listTraces with a user read only that user's conversations", async () => {
+      const conv = await newConv({ userId: alice });
+      const text = `TCK N1 chalet in Zermatt ${randomHex(8)}`;
+      const message = await client.shortTerm.addMessage(conv.id, "user", text);
+      const trace = await client.reasoning.startTrace(conv.id, text);
+
+      const found = await waitUntil(async () => {
+        const messages = await client.shortTerm.searchMessages(text, { sessionId: conv.id, userId: alice });
+        return messages.find((m) => m.id === message.id) ?? null;
+      });
+      expect(found).toMatchObject({ id: message.id });
+      const bobsMessages = await client.shortTerm.searchMessages(text, { userId: bob });
+      expect(bobsMessages.map((m) => m.id)).not.toContain(message.id);
+
+      const similar = await waitUntil(async () => {
+        const traces = await client.reasoning.getSimilarTraces(text, { successOnly: false, userId: alice });
+        return traces.find((t) => t.id === trace.id) ?? null;
+      });
+      expect(similar).toMatchObject({ id: trace.id, userId: alice });
+      const bobsTraces = await client.reasoning.getSimilarTraces(text, { successOnly: false, userId: bob });
+      expect(bobsTraces.map((t) => t.id)).not.toContain(trace.id);
+
+      const alicesPage = await client.reasoning.listTraces({ userId: alice });
+      expect(alicesPage.traces.map((t) => t.id)).toContain(trace.id);
+      expect(alicesPage.traces.every((t) => t.userId === alice)).toBe(true);
+      const bobsPage = await client.reasoning.listTraces({ userId: bob });
+      expect(bobsPage.traces.map((t) => t.id)).not.toContain(trace.id);
+    });
+
+    it("deleteUserMemory deletes the user's conversations and entities", async () => {
+      const result = await client.deleteUserMemory(alice);
+      expect(result.userId).toBe(alice);
+      expect(result.deleted.entities).toBeGreaterThanOrEqual(2);
+      expect(result.deleted.conversations).toBeGreaterThanOrEqual(1);
+
+      const left = await client.longTerm.listEntities({ userId: alice });
+      expect(left.entities).toEqual([]);
     });
   });
 

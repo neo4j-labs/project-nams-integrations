@@ -209,3 +209,14 @@ test_that("clear_session calls transport", {
   expect_equal(mock$call_count("clear_session"), 1)
   expect_equal(mock$last_call()$params$session_id, "sess-1")
 })
+
+test_that("delete_conversation purges nothing unless asked", {
+  mock <- MockTransport$new()
+  mock$set_response("delete_conversation", list(status = "deleted"))
+  st <- ShortTermMemory$new(mock)
+
+  result <- st$delete_conversation("conv-1")
+
+  expect_equal(mock$last_call()$params, list(conversation_id = "conv-1"))
+  expect_equal(result, list())
+})

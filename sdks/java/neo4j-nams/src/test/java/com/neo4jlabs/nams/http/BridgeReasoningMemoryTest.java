@@ -177,13 +177,15 @@ class BridgeReasoningMemoryTest {
     void listTracesPostsTheSessionAndTheLimitWhenGiven(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_traces")).willReturn(okJson("[" + TRACE_JSON + "]")));
 
-        assertThat(await(bridge(server).reasoning().listTraces(new ListTraces(SESSION, 5, 10))))
+        assertThat(await(bridge(server).reasoning().listTraces(new ListTraces(SESSION, 5, 10, null))))
                 .satisfies(page -> assertThat(page.traces())
                         .singleElement()
                         .usingRecursiveComparison()
                         .isEqualTo(TRACE_VALUE))
                 .satisfies(page -> assertThat(page.hasMore()).isFalse());
-        assertThat(await(bridge(server).reasoning().listTraces()).traces()).hasSize(1);
+        assertThat(await(bridge(server).reasoning().listTraces(new ListTraces(null, null, null, null)))
+                        .traces())
+                .hasSize(1);
         verify(postRequestedFor(urlEqualTo("/list_traces"))
                 .withRequestBody(equalToJson("{\"session_id\":\"%s\",\"limit\":5}".formatted(SESSION))));
         verify(postRequestedFor(urlEqualTo("/list_traces")).withRequestBody(equalToJson("{}")));
@@ -208,9 +210,9 @@ class BridgeReasoningMemoryTest {
     void getSimilarTracesPostsTheTaskLimitAndSuccessFilter(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/get_similar_traces")).willReturn(okJson("[" + TRACE_JSON + "]")));
 
-        assertThat(await(bridge(server).reasoning().getSimilarTraces("Plan a trip", 3, false)))
+        assertThat(await(bridge(server).reasoning().getSimilarTraces("Plan a trip", 3, false, null)))
                 .hasSize(1);
-        assertThat(await(bridge(server).reasoning().getSimilarTraces("Plan a trip")))
+        assertThat(await(bridge(server).reasoning().getSimilarTraces("Plan a trip", 5, true, null)))
                 .hasSize(1);
         verify(postRequestedFor(urlEqualTo("/get_similar_traces"))
                 .withRequestBody(equalToJson("{\"task\":\"Plan a trip\",\"limit\":3,\"success_only\":false}")));

@@ -24,7 +24,11 @@ status: accepted
 
 > Amended by [ADR 0045](0045-find-similar-reasoning-traces-over-rest.md): on REST, `getSimilarTraces` sends `POST /reasoning/traces/similar`.
 
-> Amended by [ADR 0048](0048-manage-ontologies-over-rest.md): `ontology()` is a sixth namespace, on REST only.
+> Amended by [ADR 0048](0048-manage-ontologies-over-rest.md): `ontology()` is a further namespace, on REST only.
+
+> Amended by [ADR 0049](0049-manage-skills-on-rest-only-as-nams-returns-them.md): a sixth namespace, `skills()`, is REST only.
+
+> Amended by [ADR 0050](0050-scope-each-operation-to-one-user.md): the operations whose NAMS route takes a user take a user ID in every overload, which fails with `NotSupportedException` on the bridge but on `createConversation`, and the other five SDKs gain `deleteUserMemory`.
 
 The TypeScript, Go, C#, Python, and R clients share one set of methods in five namespaces: short-term, long-term, and reasoning memory, the Cypher query console, and API-key management, with `connect`, `close`, and `clearAllData` on the client. The Java client now has the same methods in the same namespaces, so a method, its Bridge Method, and its REST route can be compared across the six SDKs by name. This amends [ADR 0002](0002-domain-oriented-java-memory-client.md), [ADR 0017](0017-expose-bounded-history-in-service-order.md), [ADR 0022](0022-organize-packages-around-memory-operations.md), and [ADR 0028](0028-speak-the-tck-bridge-protocol-as-a-second-transport.md).
 

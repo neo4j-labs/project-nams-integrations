@@ -36,6 +36,7 @@ from .types import (
     ConversationPage,
     ConversationTrace,
     CypherResult,
+    DeleteConversationResult,
     Entity,
     EntityFeedbackResult,
     EntityGraph,
@@ -47,10 +48,13 @@ from .types import (
     EntityMergeResult,
     EntityProvenance,
     EntityRelationshipRef,
+    ExtractionStatus,
     Fact,
     Message,
+    MessageExtractionStatus,
     Observation,
     Preference,
+    PurgeCounts,
     ReasoningStep,
     ReasoningTrace,
     Reflection,
@@ -115,6 +119,37 @@ def parse_conversation_page(d: Any) -> ConversationPage:
     return ConversationPage(
         conversations=_conversations(d.get("conversations") or []),
         next_cursor=d.get("next_cursor") or None,
+    )
+
+
+def parse_delete_conversation(d: Any) -> DeleteConversationResult:
+    purged = d.get("purged") if isinstance(d, dict) else None
+    if not isinstance(purged, dict):
+        return DeleteConversationResult()
+    return DeleteConversationResult(
+        purged=PurgeCounts(
+            entities=purged.get("entities", 0),
+            relationships=purged.get("relationships", 0),
+            aliases=purged.get("aliases", 0),
+        )
+    )
+
+
+def parse_extraction_status(d: Any) -> ExtractionStatus:
+    d = d if isinstance(d, dict) else {}
+    return ExtractionStatus(
+        messages=[
+            MessageExtractionStatus(
+                id=m["id"],
+                role=m.get("role", ""),
+                status=m.get("status", "pending"),
+                last_run_at=m.get("last_run_at"),
+                attempts=m.get("attempts") or 0,
+                error=m.get("error"),
+            )
+            for m in d.get("messages") or []
+        ],
+        summary=dict(d.get("summary") or {}),
     )
 
 
@@ -194,6 +229,7 @@ def parse_entity(d: dict[str, Any] | None) -> Entity | None:
         confidence=d.get("confidence"),
         source_stage=d.get("source_stage"),
         relationships=parse_relrefs(d.get("relationships")) if d.get("relationships") else None,
+        user_id=d.get("user_id") or None,
     )
 
 

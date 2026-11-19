@@ -146,6 +146,26 @@ test_that("e2e: delete is idempotent", {
   expect_silent(client$short_term$delete_conversation(conv$id))
 })
 
+test_that("e2e: get_extraction_status reports each message", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  msg <- client$short_term$add_message(conv$id, "user", "Alice moved to Zermatt.")
+  status <- client$short_term$get_extraction_status(conv$id)
+  expect_length(status$messages, 1)
+  expect_equal(status$messages[[1]]$id, msg$id)
+  expect_true(status$messages[[1]]$status %in% c("pending", "processing", "done", "error", "skipped"))
+  expect_equal(status$summary, setNames(list(1L), status$messages[[1]]$status))
+})
+
+test_that("e2e: delete with purge reports what it removed", {
+  client <- new_e2e_client()
+  conv <- new_conv(client, "purge")
+  client$short_term$add_message(conv$id, "user", "Alice moved to Zermatt.")
+  result <- client$short_term$delete_conversation(conv$id, purge = "extracted")
+  expect_setequal(names(result$purged), c("entities", "relationships", "aliases"))
+  expect_true(all(vapply(result$purged, is.numeric, logical(1))))
+})
+
 # ===========================================================================
 # 3. Short-term: messages
 # ===========================================================================
@@ -612,6 +632,55 @@ test_that("e2e: getToolStats counts the calls of one tool", {
   expect_true(nchar(s$last_used_at) > 0)
 })
 
+test_that("e2e: skills reads the capabilities, the skills, the published skills and the audit", {
+  client <- new_e2e_client()
+  capabilities <- client$skills$get_capabilities()
+  expect_true(is.logical(capabilities$distillation))
+  expect_true(is.numeric(capabilities$groundingThreshold))
+  expect_true(is.list(client$skills$list()$skills))
+  expect_true(is.list(client$skills$list_published()$skills))
+  expect_true(is.list(client$skills$get_governance()$drifted))
+})
+
+test_that("e2e: skills generate starts a run that get_run reads, or fails when distillation is off", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  client$short_term$add_message(conv$id, "user", "Book the cheapest hotel in Zermatt for two nights.")
+  scope <- skill_scope("conversations", conversation_ids = conv$id)
+
+  if (isTRUE(client$skills$get_capabilities()$distillation)) {
+    run <- client$skills$generate(scope)
+    expect_true(is.character(run$runId))
+    expect_equal(client$skills$get_run(run$runId)$id, run$runId)
+  } else {
+    off <- tryCatch(client$skills$generate(scope), nams_transport_error = identity)
+    expect_s3_class(off, "nams_transport_error")
+    expect_equal(list(off$status, off$code), list(501L, "feature_disabled"))
+  }
+})
+
+test_that("e2e: each skills call on a missing skill reaches NAMS, which answers not found", {
+  client <- new_e2e_client()
+  skill_id <- paste0("sk-e2e-missing-", random_hex(8))
+  calls <- list(
+    get_run = function() client$skills$get_run(paste0("run-e2e-missing-", random_hex(8))),
+    get = function() client$skills$get(skill_id),
+    review = function() client$skills$review(skill_id, "approve"),
+    publish = function() client$skills$publish(skill_id),
+    delete = function() client$skills$delete(skill_id),
+    download = function() client$skills$download(skill_id),
+    verify = function() client$skills$verify(skill_id),
+    get_drift = function() client$skills$get_drift(skill_id)
+  )
+  for (name in names(calls)) {
+    missing <- tryCatch(calls[[name]](), nams_transport_error = identity)
+    expect_s3_class(missing, "nams_transport_error")
+    expect_equal(missing$status, 404L, info = name)
+    expect_match(missing$code, "not found", info = name)
+  }
+  expect_equal(client$skills$explain_provenance(skill_id)$skillId, skill_id)
+})
+
 test_that("e2e: explainStep returns tool_calls + influenced_entities", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))
@@ -679,6 +748,104 @@ test_that("e2e: get_similar_traces finds a started trace by its task", {
 
   successful <- client$reasoning$get_similar_traces(task)
   expect_false(started$id %in% vapply(successful, function(t) t$id, character(1)))
+})
+
+# Two entities in a new user's memory; the caller deletes that user's memory.
+new_user_memory <- function(client) {
+  alice <- e2e_user_id_with("n1-alice")
+  description <- tck_tag_description(tck_infer_current_test_name(), "tck e2e user entity")
+  list(
+    alice = alice,
+    bob = e2e_user_id_with("n1-bob"),
+    person = client$long_term$add_entity(paste0("TCK N1 Person ", random_hex(6)), "person",
+                                         description = description, user_id = alice),
+    company = client$long_term$add_entity(paste0("TCK N1 Acme ", random_hex(6)), "organization",
+                                          description = description, user_id = alice)
+  )
+}
+
+ids_of <- function(items) vapply(items, function(x) x$id, character(1))
+
+test_that("e2e: entity reads with a user see that user's entities and no other", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  on.exit(tryCatch(client$delete_user_memory(m$alice), error = function(e) NULL))
+  expect_equal(c(m$person$user_id, m$company$user_id), c(m$alice, m$alice))
+
+  expect_true(wait_until(function() {
+    m$person$id %in% ids_of(client$long_term$search_entities(m$person$name, user_id = m$alice))
+  }))
+  expect_false(m$person$id %in% ids_of(client$long_term$search_entities(m$person$name, user_id = m$bob)))
+
+  listed <- client$long_term$list_entities(user_id = m$alice)
+  expect_setequal(ids_of(listed$entities), c(m$person$id, m$company$id))
+
+  expect_equal(client$long_term$get_entity_by_name(m$person$name, user_id = m$alice)$id, m$person$id)
+  expect_null(client$long_term$get_entity_by_name(m$person$name, user_id = m$bob))
+
+  expect_equal(client$long_term$get_entity(m$person$id, user_id = m$alice)$user_id, m$alice)
+  err <- tryCatch({ client$long_term$get_entity(m$person$id, user_id = m$bob); NULL },
+                  nams_transport_error = function(err) err)
+  expect_equal(err$status, 404L)
+
+  expect_equal(client$long_term$get_entity_history(m$person$id, user_id = m$alice)$entity_id, m$person$id)
+
+  graph <- client$long_term$get_entity_graph(user_id = m$alice)
+  expect_setequal(ids_of(graph$nodes), c(m$person$id, m$company$id))
+})
+
+test_that("e2e: add_relationship links two entities of the user's memory", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  on.exit(tryCatch(client$delete_user_memory(m$alice), error = function(e) NULL))
+
+  added <- client$long_term$add_relationship(m$person$id, m$company$id, "WORKS_AT", user_id = m$alice)
+
+  expect_equal(added[c("source_id", "target_id")], list(source_id = m$person$id, target_id = m$company$id))
+})
+
+test_that("e2e: message and trace searches with a user read only that user's conversations", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  on.exit(tryCatch(client$delete_user_memory(m$alice), error = function(e) NULL))
+  conv <- client$short_term$create_conversation(m$alice)
+  text <- paste0("TCK N1 chalet in Zermatt ", random_hex(8))
+  message <- client$short_term$add_message(conv$id, "user", text)
+  trace <- client$reasoning$start_trace(conv$id, text)
+
+  expect_true(wait_until(function() {
+    message$id %in% ids_of(client$short_term$search_messages(text, session_id = conv$id, user_id = m$alice))
+  }))
+  expect_false(message$id %in% ids_of(client$short_term$search_messages(text, user_id = m$bob)))
+
+  similar <- NULL
+  expect_true(wait_until(function() {
+    traces <- client$reasoning$get_similar_traces(text, success_only = FALSE, user_id = m$alice)
+    similar <<- Find(function(t) identical(t$id, trace$id), traces)
+    !is.null(similar)
+  }))
+  expect_equal(similar$user_id, m$alice)
+  bobs <- client$reasoning$get_similar_traces(text, success_only = FALSE, user_id = m$bob)
+  expect_false(trace$id %in% ids_of(bobs))
+
+  alices_page <- client$reasoning$list_traces(user_id = m$alice)
+  expect_true(trace$id %in% ids_of(alices_page$traces))
+  expect_true(all(vapply(alices_page$traces, function(t) identical(t$user_id, m$alice), logical(1))))
+  bobs_page <- client$reasoning$list_traces(user_id = m$bob)
+  expect_false(trace$id %in% ids_of(bobs_page$traces))
+})
+
+test_that("e2e: delete_user_memory deletes the user's conversations and entities", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  client$short_term$create_conversation(m$alice)
+
+  result <- client$delete_user_memory(m$alice)
+
+  expect_equal(result$user_id, m$alice)
+  expect_gte(result$deleted$entities, 2L)
+  expect_gte(result$deleted$conversations, 1L)
+  expect_equal(client$long_term$list_entities(user_id = m$alice)$entities, list())
 })
 
 test_that("e2e: add_step adds numbered steps to the trace", {
@@ -875,14 +1042,19 @@ test_that("e2e: workflow — message flow extracts entities (or skips)", {
     paste(unique_name, "is the smallest planet in the solar system."))
   client$short_term$add_message(conv$id, "assistant",
     paste("Yes,", unique_name, "has a thin atmosphere."))
-  ok <- wait_until(function() {
-    hits <- client$long_term$search_entities(unique_name, limit = 10L)
-    any(vapply(hits, function(h) {
-      grepl(tolower(unique_name), tolower(h$name %||% ""), fixed = TRUE)
-    }, logical(1)))
+  states <- character(0)
+  ended <- wait_until(function() {
+    status <- client$short_term$get_extraction_status(conv$id)
+    states <<- vapply(status$messages, function(m) m$status, character(1))
+    length(states) == 2 && all(states %in% c("done", "error", "skipped"))
   }, timeout = 20)
-  if (!ok) skip("extracted entity not indexed within 20s")
-  expect_true(ok)
+  if (!ended) skip("extraction did not finish within 20s")
+  hits <- client$long_term$search_entities(unique_name, limit = 10L)
+  found <- any(vapply(hits, function(h) {
+    grepl(tolower(unique_name), tolower(h$name %||% ""), fixed = TRUE)
+  }, logical(1)))
+  if (!found) skip("extraction found no entity named after the message")
+  expect_true("done" %in% states)
 })
 
 test_that("e2e: workflow — multi-step reasoning trace", {

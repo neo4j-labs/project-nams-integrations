@@ -91,6 +91,16 @@ final class RestCalls {
         throw failure instanceof CompletionException completion ? completion : new CompletionException(failure);
     }
 
+    /** Sends a GET that accepts {@code mediaType}, and returns the body's bytes undecoded. */
+    CompletableFuture<byte[]> getBytes(String operation, String path, Map<String, Object> variables, String mediaType) {
+        return logging.call(
+                operation,
+                log -> retrying(
+                        "GET",
+                        () -> exchange.bytes(
+                                operation, HttpCall.get(uriTemplate(path), variables, headers(path, mediaType)), log)));
+    }
+
     <W, T> CompletableFuture<T> post(
             String operation,
             String path,
@@ -293,11 +303,16 @@ final class RestCalls {
         return endpoint.toString().replaceAll("/+$", "") + path;
     }
 
-    /** The memory headers of a request to {@code path}. */
+    /** The memory headers of a request to {@code path} that accepts JSON. */
     private Map<String, String> headers(String path) {
+        return headers(path, "application/json");
+    }
+
+    /** The memory headers of a request to {@code path} that accepts {@code accept}. */
+    private Map<String, String> headers(String path, String accept) {
         var headers = new LinkedHashMap<String, String>();
         headers.put("Authorization", "Bearer " + apiKey);
-        headers.put("Accept", "application/json");
+        headers.put("Accept", accept);
         headers.put("Content-Type", "application/json");
         if (workspaceId != null && !path.startsWith(ACCOUNT_LEVEL_PATHS)) {
             headers.put("X-Workspace-Id", workspaceId);

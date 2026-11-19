@@ -8,13 +8,16 @@ import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.ConversationHistory;
 import com.neo4jlabs.nams.conversation.ConversationPage;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ExtractionStatus;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
+import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.conversation.ShortTermMemory;
@@ -49,10 +52,13 @@ final class BridgeShortTermMemory implements ShortTermMemory {
 
     @Override
     public CompletableFuture<ConversationPage> listConversations(ListConversations request) {
+        if (request.userId() != null) {
+            return bridge.notSupported("listConversations", UserScope.notSupportedOnTheBridge("listConversations"));
+        }
         return bridge.call(
                 "listConversations",
                 "list_conversations",
-                () -> new ListConversationsRequest(request.limit(), request.userId()),
+                () -> new ListConversationsRequest(request.limit()),
                 ConversationResponse[].class,
                 response -> new ConversationPage(
                         Arrays.stream(response).map(this::conversation).toList(), null));
@@ -91,12 +97,22 @@ final class BridgeShortTermMemory implements ShortTermMemory {
     }
 
     @Override
+    public CompletableFuture<PurgeCounts> deleteConversation(UUID conversationId, ConversationPurge purge) {
+        Objects.requireNonNull(purge, "purge");
+        return bridge.notSupported(
+                "deleteConversation", "a purge on deleteConversation is not supported by the bridge transport");
+    }
+
+    @Override
     public CompletableFuture<Void> clearSession(UUID sessionId) {
         return bridge.call("clearSession", "clear_session", () -> new ClearSession(sessionId), null, ignored -> null);
     }
 
     @Override
     public CompletableFuture<List<Message>> searchMessages(MessageSearch search) {
+        if (search.userId() != null) {
+            return bridge.notSupported("searchMessages", UserScope.notSupportedOnTheBridge("searchMessages"));
+        }
         return bridge.call(
                 "searchMessages",
                 "search_messages",
@@ -206,6 +222,11 @@ final class BridgeShortTermMemory implements ShortTermMemory {
                         response.reflections(), response.observations(), messages(response.recentMessages())));
     }
 
+    @Override
+    public CompletableFuture<ExtractionStatus> getExtractionStatus(UUID conversationId) {
+        return bridge.notSupported("getExtractionStatus");
+    }
+
     private CompletableFuture<ConversationHistory> readHistory(GetConversation request) {
         return bridge.call(
                 "getConversation",
@@ -306,7 +327,7 @@ final class BridgeShortTermMemory implements ShortTermMemory {
             @JsonProperty("created_at") String createdAt,
             @JsonProperty("updated_at") String updatedAt) {}
 
-    private record ListConversationsRequest(int limit, String userId) {}
+    private record ListConversationsRequest(int limit) {}
 
     private record ClearSession(@JsonProperty("session_id") UUID sessionId) {}
 

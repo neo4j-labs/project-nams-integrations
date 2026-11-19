@@ -32,6 +32,31 @@ public enum ApiKeyCategory
     Admin
 }
 
+/// <summary>
+/// Where entity extraction stands for a message. <see cref="Done"/> and
+/// <see cref="Skipped"/> are final; a message in <see cref="Error"/> may be retried.
+/// </summary>
+public enum ExtractionState
+{
+    /// <summary>A state that this SDK does not know.</summary>
+    Unknown,
+    Pending,
+    Processing,
+    Done,
+    Error,
+    Skipped
+}
+
+/// <summary>What <c>DeleteConversationAsync</c> also removes.</summary>
+public enum ConversationPurge
+{
+    /// <summary>
+    /// What was extracted only from the conversation: its entities and their
+    /// aliases, and the relationships between them.
+    /// </summary>
+    Extracted
+}
+
 /// <summary>JSON converter that serializes enums as lowercase strings.</summary>
 public class LowercaseEnumConverter<T> : JsonConverter<T> where T : struct, Enum
 {

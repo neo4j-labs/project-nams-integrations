@@ -18,7 +18,7 @@ describe("LongTermMemory.expandGraph", () => {
     const lt = new LongTermMemory(t as never);
     const graph = await lt.expandGraph("n1", ["n0"]);
     expect(t.request.mock.calls[0]?.[0]).toBe("expand_graph");
-    expect(t.request.mock.calls[0]?.[1].body).toMatchObject({ nodeId: "n1", loadedIds: ["n0"] });
+    expect(t.request.mock.calls[0]?.[1]).toMatchObject({ node_id: "n1", loaded_ids: ["n0"] });
     expect(graph.nodes[0].id).toBe("n1");
     expect(graph.nodes[0].properties?.name).toBe("Alice");
     expect(graph.edges.length).toBe(1);
@@ -28,6 +28,6 @@ describe("LongTermMemory.expandGraph", () => {
     const t = mockTransport(() => ({ nodes: [], edges: [] }));
     const lt = new LongTermMemory(t as never);
     await lt.expandGraph("n1");
-    expect(t.request.mock.calls[0]?.[1].body).toMatchObject({ nodeId: "n1", loadedIds: [] });
+    expect(t.request.mock.calls[0]?.[1]).toMatchObject({ node_id: "n1", loaded_ids: [] });
   });
 });

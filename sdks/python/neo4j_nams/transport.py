@@ -51,6 +51,22 @@ _REST_ONLY = frozenset(
         "rotate_api_key",
         "reveal_api_key",
         "refresh_access_token",
+        "delete_user_memory",
+        "get_extraction_status",
+        "get_skill_capabilities",
+        "generate_skill",
+        "get_skill_run",
+        "list_skills",
+        "get_skill",
+        "review_skill",
+        "publish_skill",
+        "delete_skill",
+        "list_published_skills",
+        "download_skill",
+        "verify_skill",
+        "explain_skill_provenance",
+        "get_skill_drift",
+        "get_skill_governance",
         "list_ontologies",
         "get_ontology",
         "get_active_ontology",
@@ -65,6 +81,11 @@ _REST_ONLY = frozenset(
         "get_ontology_migration",
     }
 )
+
+# The only bridge method that the TCK bridge protocol gives a user.
+_TAKES_USER = "create_conversation"
+# Params of a bridge method that only the hosted REST API takes.
+_REST_ONLY_PARAMS: dict[str, tuple[str, ...]] = {"delete_conversation": ("purge",)}
 
 
 class BridgeTransport(Transport):
@@ -96,6 +117,16 @@ class BridgeTransport(Transport):
             raise NotSupportedError(
                 f"Method '{method}' is not supported by BridgeTransport: it is REST-only"
             )
+        if method != _TAKES_USER and (params or {}).get("user_id") is not None:
+            raise NotSupportedError(
+                f"Method '{method}' takes no user on BridgeTransport: a user is REST-only"
+            )
+        for param in _REST_ONLY_PARAMS.get(method, ()):
+            if (params or {}).get(param) is not None:
+                raise NotSupportedError(
+                    f"Parameter '{param}' of '{method}' is not supported by "
+                    "BridgeTransport: it is REST-only"
+                )
         url = f"{self._endpoint}/{method}"
         body = {k: v for k, v in (params or {}).items() if v is not None}
 
@@ -255,6 +286,8 @@ class RestTransport(Transport):
             return None
         if resp.status_code >= 400:
             raise _rest_error(method, resp)
+        if route.binary:
+            return resp.content
 
         if not resp.content:
             return None

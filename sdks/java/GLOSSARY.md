@@ -48,5 +48,8 @@ One numbered step of a Reasoning Trace, with an optional thought, action, and ob
 **Ontology**:
 The typed, versioned schema of entity types and relationship types that the hosted service's extraction validates against. Each change stores an immutable version, and one version is active in a workspace.
 
+**Skill**:
+A procedure that the service distills from a workspace's memory and grounds in the Agent Steps, Tool Calls, Messages and Entities it came from. Each distillation adds a version, which a person approves or rejects before it can be published as an agentskills.io package.
+
 **Preference** and **Fact**:
 A user preference with its category, and a subject, predicate, and object triple. The TCK stores them; the hosted service has neither, so they exist only on the bridge transport.

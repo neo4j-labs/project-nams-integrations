@@ -46,7 +46,7 @@ class ConversationDetailsTest {
              "createdAt":"2026-09-24T08:00:00Z","updatedAt":"2026-09-24T08:30:00Z"}
             """)));
         var client = client(server);
-        var listed = await(client.shortTerm().listConversations(new ListConversations(50)))
+        var listed = await(client.shortTerm().listConversations(new ListConversations(50, null)))
                 .conversations()
                 .get(0);
         var detail = await(client.shortTerm().getConversationMetadata(ID));
@@ -85,7 +85,7 @@ class ConversationDetailsTest {
         assertThat(absent.updatedAt()).isEmpty();
         assertThat(absent.firstMessageSnippet()).isEmpty();
         assertThat(absent.messageCount()).isEmpty();
-        var empty = await(client.shortTerm().listConversations(new ListConversations(1)))
+        var empty = await(client.shortTerm().listConversations(new ListConversations(1, null)))
                 .conversations()
                 .get(0);
         assertThat(empty.metadata()).isEmpty();

@@ -1,0 +1,42 @@
+{
+  "operation": "GET /v1/skills/{id}/explain-provenance",
+  "status": 200,
+  "body": {
+    "skillId": "sk-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
+    "claims": [
+      {
+        "claimId": "c1",
+        "component": "procedure",
+        "text": "Search hotels in the city.",
+        "groundedIn": [
+          {
+            "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000022",
+            "kind": "ToolCall",
+            "summary": "search_hotels"
+          },
+          {
+            "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000002",
+            "kind": "Message",
+            "summary": "Find hotels in Zermatt"
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "stepId": "step-001",
+        "name": "Search hotels",
+        "kind": "script",
+        "tool": "search_hotels",
+        "completionCriterion": "At least one hotel is found.",
+        "groundedIn": [
+          {
+            "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000022",
+            "kind": "ToolCall",
+            "summary": "search_hotels"
+          }
+        ]
+      }
+    ]
+  }
+}

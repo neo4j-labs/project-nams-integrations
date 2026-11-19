@@ -23,3 +23,10 @@ manifest.
 
 **Chunk PR**:
 A PR that does one chunk of SDK work in all six SDKs.
+
+**Chunk run**:
+The Claude workflow run that maps the operations that a merged bot PR added as
+`pending`, and opens the chunk PR.
+
+**Fix run**:
+The Claude workflow run that an `@claude` comment starts on a PR's branch.

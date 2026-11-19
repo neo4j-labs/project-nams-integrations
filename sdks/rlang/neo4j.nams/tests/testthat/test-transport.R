@@ -63,3 +63,99 @@ test_that("each REST-only method stops on the bridge transport before any reques
     expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)
   }
 })
+
+entity_id <- "3f2b8c1e-5d4a-4e7b-9c6f-000000000011"
+user_scoped_calls <- function(client, user_id) list(
+  "short_term$list_conversations" = function() client$short_term$list_conversations(user_id = user_id),
+  "short_term$search_messages" = function() client$short_term$search_messages("hotels", user_id = user_id),
+  "long_term$add_entity" = function() client$long_term$add_entity("Alice", "PERSON", user_id = user_id),
+  "long_term$search_entities" = function() client$long_term$search_entities("Alice", user_id = user_id),
+  "long_term$list_entities" = function() client$long_term$list_entities(user_id = user_id),
+  "long_term$get_entity" = function() client$long_term$get_entity(entity_id, user_id = user_id),
+  "long_term$get_entity_history" = function() client$long_term$get_entity_history(entity_id, user_id = user_id),
+  "long_term$get_entity_graph" = function() client$long_term$get_entity_graph(user_id = user_id),
+  "long_term$get_entity_by_name" = function() client$long_term$get_entity_by_name("Alice", user_id = user_id),
+  "long_term$add_relationship" = function() client$long_term$add_relationship(entity_id, entity_id, "KNOWS",
+                                                                              user_id = user_id),
+  "reasoning$get_similar_traces" = function() client$reasoning$get_similar_traces("Find a hotel", user_id = user_id),
+  "reasoning$list_traces" = function() client$reasoning$list_traces(user_id = user_id),
+  "delete_user_memory" = function() client$delete_user_memory(user_id)
+)
+
+# Nothing listens on the endpoint, so a request would fail with an httr2 error instead.
+test_that("a user on the bridge transport stops with a nams_rest_only_error before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  calls <- user_scoped_calls(client, "alice")
+  for (method in names(calls)) {
+    expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)
+  }
+})
+
+test_that("a blank user stops with a nams_validation_error before any request, on both transports", {
+  for (endpoint in c("http://localhost:59999", "http://localhost:59999/v1")) {
+    client <- MemoryClient$new(endpoint = endpoint, api_key = "k", max_retries = 0L)
+    for (blank in c("", " \t")) {
+      calls <- user_scoped_calls(client, blank)
+      for (method in names(calls)) {
+        expect_error(calls[[method]](), class = "nams_validation_error", info = paste(endpoint, method, blank))
+      }
+    }
+  }
+})
+
+test_that("a purge stops on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  expect_error(client$short_term$delete_conversation("c1", purge = "extracted"),
+    class = "nams_rest_only_error")
+})
+
+test_that("get_extraction_status stops on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  expect_error(client$short_term$get_extraction_status("c1"), class = "nams_rest_only_error")
+})
+
+# Nothing listens on the endpoint, so a request would fail with an httr2 error instead.
+test_that("each skills method stops on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  skills <- client$skills
+  calls <- list(
+    get_capabilities = function() skills$get_capabilities(),
+    generate = function() skills$generate(skill_scope("workspace")),
+    get_run = function() skills$get_run("run-1"),
+    list = function() skills$list(),
+    get = function() skills$get("sk-1"),
+    review = function() skills$review("sk-1", "approve"),
+    publish = function() skills$publish("sk-1"),
+    delete = function() skills$delete("sk-1"),
+    list_published = function() skills$list_published(),
+    download = function() skills$download("sk-1"),
+    verify = function() skills$verify("sk-1"),
+    explain_provenance = function() skills$explain_provenance("sk-1"),
+    get_drift = function() skills$get_drift("sk-1"),
+    get_governance = function() skills$get_governance()
+  )
+  for (method in names(calls)) {
+    expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)
+  }
+})
+
+test_that("skills download returns the package's bytes as the service sent them", {
+  zip <- as.raw(c(0x50, 0x4b, 0x05, 0x06, rep(0x00, 18), 0xff))
+  app <- webfakes::new_app()
+  app$locals$queries <- character(0)
+  app$get("/__queries", function(req, res) {
+    res$set_type("application/json")$send(as.character(jsonlite::toJSON(req$app$locals$queries)))
+  })
+  app$get("/v1/skills/sk-1/download", function(req, res) {
+    req$app$locals$queries <- c(req$app$locals$queries, req$query_string)
+    res$set_status(200L)$set_type("application/zip")$send(zip)
+  })
+  stub <- webfakes::new_app_process(app)
+  client <- MemoryClient$new(endpoint = stub$url("/v1"), api_key = "nams_test_key")
+
+  expect_identical(client$skills$download("sk-1"), zip)
+  expect_identical(client$skills$download("sk-1", version = "sv-1"), zip)
+  queries <- httr2::resp_body_json(httr2::req_perform(httr2::request(stub$url("/__queries"))))
+  expect_equal(unlist(queries), c("", "version=sv-1"))
+})
+

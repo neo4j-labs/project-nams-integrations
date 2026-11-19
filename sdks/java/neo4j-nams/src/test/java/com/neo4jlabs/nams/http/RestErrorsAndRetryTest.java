@@ -134,7 +134,7 @@ class RestErrorsAndRetryTest {
         stubFor(post(urlEqualTo("/v1/entities")).willReturn(json(422, body)));
 
         var failure = catchThrowable(
-                () -> await(client(server).longTerm().addEntity(new NewEntity("Enterprise", "Spaceship"))));
+                () -> await(client(server).longTerm().addEntity(new NewEntity("Enterprise", "Spaceship", null, null))));
 
         assertThat(failure).isInstanceOfSatisfying(UnprocessableEntityException.class, unprocessable -> {
             assertThat(unprocessable.statusCode()).isEqualTo(422);
@@ -171,8 +171,8 @@ class RestErrorsAndRetryTest {
                 .willReturn(json(
                         400, "{\"error\":\"invalid_limit\",\"message\":\"limit must be at most 100\",\"max\":100}")));
 
-        var failure =
-                catchThrowable(() -> await(client(server).shortTerm().listConversations(new ListConversations(500))));
+        var failure = catchThrowable(
+                () -> await(client(server).shortTerm().listConversations(new ListConversations(500, null))));
 
         assertThat(failure).isInstanceOf(InvalidLimitException.class).isInstanceOf(BadRequestException.class);
         assertThat(((InvalidLimitException) failure).max()).isEqualTo(OptionalInt.of(100));
@@ -522,7 +522,7 @@ class RestErrorsAndRetryTest {
                 "/v1/entities",
                 refusal(409, "database_busy", "1"),
                 OpenApiContract.response("post", "/v1/entities"));
-        var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person"));
+        var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person", null, null));
         awaitRequests("POST", "/v1/entities", 1);
 
         future.cancel(true);
@@ -544,7 +544,7 @@ class RestErrorsAndRetryTest {
                 "/v1/entities/" + merged,
                 refusal(503, "writes_paused", "1"),
                 OpenApiContract.response("get", "/v1/entities/{id}"));
-        var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person"));
+        var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person", null, null));
         awaitRequests("GET", "/v1/entities/" + merged, 1);
 
         future.cancel(true);
@@ -631,7 +631,7 @@ class RestErrorsAndRetryTest {
 
     private static java.util.concurrent.CompletableFuture<com.neo4jlabs.nams.conversation.ConversationPage>
             listConversations(MemoryClient client) {
-        return client.shortTerm().listConversations(new ListConversations(20));
+        return client.shortTerm().listConversations(new ListConversations(20, null));
     }
 
     private static MemoryClient client(WireMockRuntimeInfo server) {

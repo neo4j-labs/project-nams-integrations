@@ -36,6 +36,13 @@ version_read <- function(wire) {
   c(wire, list(document = document))
 }
 
+RUN <- paste0("run-", cid(81)); SKILL <- paste0("sk-", RUN); SKILL_VERSION <- paste0("sv-", RUN)
+
+# Asserts that the result is the fixture's body as it is.
+maps_fixture_body <- function(operation) {
+  function(r) expect_equal(r, fixture_body(operation))
+}
+
 # `query` is the query that the first request must carry, beyond the spec.
 contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NULL) {
   list(call = call, maps = maps, sent = sent, gap = gap, query = query)
@@ -43,6 +50,14 @@ contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NU
 
 cases <- list(
   "clear_all_data" = contract_case(function(c) c$clear_all_data()),
+  "delete_user_memory" = contract_case(
+    function(c) c$delete_user_memory("alice"),
+    maps = function(r) {
+      expect_equal(r, list(user_id = "alice", deleted = list(
+        conversations = 2L, messages = 7L, entities = 3L, relationships = 1L, aliases = 0L,
+        observations = 1L, reflections = 1L, reasoning_traces = 1L, agent_steps = 2L, tool_calls = 1L)))
+    },
+    query = list(userId = "alice")),
 
   # Short-term memory
   "short_term$add_message" = contract_case(
@@ -68,12 +83,12 @@ cases <- list(
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
     }),
   "short_term$search_messages (POST /v1/messages/search)" = contract_case(
-    function(c) c$short_term$search_messages("hotels", limit = 5L, threshold = 0.5),
+    function(c) c$short_term$search_messages("hotels", limit = 5L, threshold = 0.5, user_id = "alice"),
     maps = function(messages) {
       expect_equal(messages[[1]][c("id", "conversation_id")], list(id = MSG1, conversation_id = CONV))
       expect_equal(messages[[1]]$metadata, RETURNED_METADATA)
     },
-    sent = function(body) expect_equal(body, list(query = "hotels", limit = 5L))),
+    sent = function(body) expect_equal(body, list(query = "hotels", limit = 5L, userId = "alice"))),
   "short_term$create_conversation" = contract_case(
     function(c) c$short_term$create_conversation("alice", metadata = SENT_METADATA),
     maps = function(conv) {
@@ -82,14 +97,14 @@ cases <- list(
     },
     sent = function(body) expect_equal(body$metadata, SENT_METADATA)),
   "short_term$list_conversations" = contract_case(
-    function(c) c$short_term$list_conversations(limit = 1L, cursor = CURSOR),
+    function(c) c$short_term$list_conversations(limit = 1L, cursor = CURSOR, user_id = "alice"),
     maps = function(page) {
       convs <- page$conversations
       expect_equal(convs[[1]][c("id", "user_id", "title")], list(id = CONV, user_id = "alice", title = "Trip to Zermatt"))
       expect_equal(convs[[1]]$metadata, RETURNED_METADATA)
       expect_equal(page$next_cursor, NEXT_CURSOR)
     },
-    query = list(limit = "1", cursor = CURSOR)),
+    query = list(limit = "1", cursor = CURSOR, userId = "alice")),
   "short_term$get_conversation_metadata" = contract_case(
     function(c) c$short_term$get_conversation_metadata(CONV),
     maps = function(conv) {
@@ -98,7 +113,22 @@ cases <- list(
       expect_equal(conv$metadata, RETURNED_METADATA)
     }),
   "short_term$delete_conversation" = contract_case(
-    function(c) c$short_term$delete_conversation(CONV)),
+    function(c) c$short_term$delete_conversation(CONV, purge = "extracted"),
+    query = list(purge = "extracted"),
+    maps = function(result) {
+      expect_equal(result$purged, list(entities = 4, relationships = 6, aliases = 2))
+    }),
+  "short_term$get_extraction_status" = contract_case(
+    function(c) c$short_term$get_extraction_status(CONV),
+    maps = function(status) {
+      expect_equal(status, list(
+        messages = list(
+          list(id = MSG1, role = "user", status = "done", last_run_at = "2026-08-26T09:15:42.517Z",
+               attempts = 1L, error = NULL),
+          list(id = MSG2, role = "assistant", status = "error", last_run_at = "2026-08-26T09:16:05.031Z",
+               attempts = 2L, error = "extraction timed out")),
+        summary = list(done = 1L, error = 1L)))
+    }),
   "short_term$get_context" = contract_case(
     function(c) c$short_term$get_context(CONV),
     maps = function(ctx) {
@@ -131,40 +161,45 @@ cases <- list(
 
   # Long-term memory
   "long_term$add_entity" = contract_case(
-    function(c) c$long_term$add_entity("Alice", "PERSON", description = "A traveller"),
+    function(c) c$long_term$add_entity("Alice", "PERSON", description = "A traveller", user_id = "alice"),
     maps = function(e) {
-      expect_equal(e[c("id", "name", "type", "description")],
-                   list(id = ENT1, name = "Alice", type = "PERSON", description = "A traveller"))
+      expect_equal(e[c("id", "name", "type", "description", "user_id")],
+                   list(id = ENT1, name = "Alice", type = "PERSON", description = "A traveller", user_id = "alice"))
       expect_null(e$resolution)
+    },
+    sent = function(body) {
+      expect_equal(body, list(name = "Alice", type = "PERSON", description = "A traveller", userId = "alice"))
     }),
   "long_term$search_entities" = contract_case(
-    function(c) c$long_term$search_entities("Alice", limit = 5L),
+    function(c) c$long_term$search_entities("Alice", limit = 5L, user_id = "alice"),
     maps = function(es) {
-      expect_equal(es[[1]][c("id", "name", "type", "confidence")],
-                   list(id = ENT1, name = "Alice", type = "PERSON", confidence = 0.9))
-    }),
+      expect_equal(es[[1]][c("id", "name", "type", "confidence", "user_id")],
+                   list(id = ENT1, name = "Alice", type = "PERSON", confidence = 0.9, user_id = "alice"))
+    },
+    sent = function(body) expect_equal(body, list(query = "Alice", limit = 5L, userId = "alice"))),
   "long_term$get_entity_by_name" = contract_case(
-    function(c) c$long_term$get_entity_by_name("Alice"),
+    function(c) c$long_term$get_entity_by_name("Alice", type = "PERSON", user_id = "alice"),
     maps = function(e) {
       expect_equal(e[c("id", "name", "type", "source_stage")],
                    list(id = ENT1, name = "Alice", type = "PERSON", source_stage = "extraction"))
     },
-    query = list(name = "Alice")),
+    query = list(name = "Alice", type = "PERSON", userId = "alice")),
   "long_term$list_entities" = contract_case(
-    function(c) c$long_term$list_entities(type = "PERSON", limit = 1L),
+    function(c) c$long_term$list_entities(type = "PERSON", limit = 1L, user_id = "alice"),
     maps = function(list) {
       expect_equal(list$entities[[1]][c("id", "name", "created_at", "source_stage")],
                    list(id = ENT1, name = "Alice", created_at = T1, source_stage = "extraction"))
       expect_true(list$truncated)
     },
-    query = list(type = "PERSON", limit = "1")),
+    query = list(type = "PERSON", limit = "1", userId = "alice")),
   "long_term$get_entity" = contract_case(
-    function(c) c$long_term$get_entity(ENT1),
+    function(c) c$long_term$get_entity(ENT1, user_id = "alice"),
     maps = function(e) {
       expect_equal(e[c("id", "name")], list(id = ENT1, name = "Alice"))
       expect_equal(e$relationships[[1]][c("id", "type", "direction", "target_id", "target_name")],
                    list(id = REL, type = "VISITED", direction = "out", target_id = ENT2, target_name = "Zermatt"))
-    }),
+    },
+    query = list(userId = "alice")),
   "long_term$update_entity" = contract_case(
     function(c) c$long_term$update_entity(ENT1, name = "Alice Smith", description = "A frequent traveller"),
     maps = function(e) {
@@ -178,32 +213,36 @@ cases <- list(
     function(c) c$long_term$set_entity_feedback(ENT1, 0.9, TRUE),
     maps = function(r) expect_equal(r, list(id = ENT1, updated = TRUE))),
   "long_term$get_entity_history" = contract_case(
-    function(c) c$long_term$get_entity_history(ENT1),
+    function(c) c$long_term$get_entity_history(ENT1, user_id = "alice"),
     maps = function(h) {
       expect_equal(h$entity_id, ENT1)
       expect_equal(h$mentions[[1]][c("conversation_id", "message_id", "timestamp")],
                    list(conversation_id = CONV, message_id = MSG1, timestamp = T1))
-    }),
+    },
+    query = list(userId = "alice")),
   "long_term$merge_entities" = contract_case(
     function(c) c$long_term$merge_entities(ENT2, ENT1),
     maps = function(r) expect_equal(r, list(source_id = ENT2, target_id = ENT1, status = "merged"))),
   "long_term$get_entity_graph" = contract_case(
-    function(c) c$long_term$get_entity_graph(limit = 2L),
+    function(c) c$long_term$get_entity_graph(limit = 2L, user_id = "alice"),
     maps = function(g) {
       expect_equal(g$nodes[[1]][c("id", "name")], list(id = ENT1, name = "Alice"))
       expect_equal(g$edges[[1]][c("id", "source", "target", "type")],
                    list(id = REL, source = ENT1, target = ENT2, type = "VISITED"))
       expect_true(g$truncated)
     },
-    query = list(limit = "2")),
+    query = list(limit = "2", userId = "alice")),
   "long_term$add_relationship" = contract_case(
-    function(c) c$long_term$add_relationship(ENT1, ENT2, "VISITED", properties = SENT_METADATA),
+    function(c) c$long_term$add_relationship(ENT1, ENT2, "VISITED", properties = SENT_METADATA, user_id = "alice"),
     maps = function(r) {
       expect_equal(r[c("id", "source_id", "target_id", "relationship_type", "predicate", "confidence", "created")],
                    list(id = REL, source_id = ENT1, target_id = ENT2, relationship_type = "VISITED",
                         predicate = "visited", confidence = 0.8, created = TRUE))
     },
-    sent = function(body) expect_equal(body$properties, SENT_METADATA)),
+    sent = function(body) {
+      expect_equal(body, list(sourceId = ENT1, targetId = ENT2, relationshipType = "VISITED",
+                              properties = SENT_METADATA, userId = "alice"))
+    }),
 
   # Reasoning memory
   "reasoning$start_trace" = contract_case(
@@ -249,8 +288,8 @@ cases <- list(
                            metadata = NULL, score = NULL, updated_at = T2))
     }),
   "reasoning$list_traces" = contract_case(
-    function(c) c$reasoning$list_traces(session_id = CONV, limit = 1L, offset = 2L),
-    query = list(conversationId = CONV, limit = "1", offset = "2"),
+    function(c) c$reasoning$list_traces(session_id = CONV, limit = 1L, offset = 2L, user_id = "alice"),
+    query = list(conversationId = CONV, limit = "1", offset = "2", userId = "alice"),
     maps = function(page) {
       timed_out <- list(id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
                         status = "timeout", duration_ms = 5000L, error = "upstream timed out",
@@ -295,9 +334,10 @@ cases <- list(
       ))
     }),
   "reasoning$get_similar_traces" = contract_case(
-    function(c) c$reasoning$get_similar_traces("Find a hotel in Zermatt", limit = 3L, success_only = FALSE),
+    function(c) c$reasoning$get_similar_traces("Find a hotel in Zermatt", limit = 3L, success_only = FALSE,
+                                               user_id = "alice"),
     sent = function(body) {
-      expect_equal(body, list(query = "Find a hotel in Zermatt", limit = 3L, successOnly = FALSE))
+      expect_equal(body, list(query = "Find a hotel in Zermatt", limit = 3L, successOnly = FALSE, userId = "alice"))
     },
     maps = function(traces) {
       expect_equal(traces, list(list(
@@ -395,6 +435,61 @@ cases <- list(
       expect_equal(t, list(access_token = "contract-access-token", refresh_token = "contract-refresh-token"))
     },
     sent = function(body) expect_equal(body, list(refresh_token = "contract-refresh"))),
+
+  # Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+  "skills$get_capabilities" = contract_case(
+    function(c) c$skills$get_capabilities(),
+    maps = maps_fixture_body("GET /v1/skills/capabilities")),
+  "skills$generate" = contract_case(
+    function(c) c$skills$generate(
+      skill_scope("traces", trace_ids = TRACE, user_id = "alice", focus_entity_ids = ENT1),
+      name_hint = "book-a-hotel", skill_id = SKILL, procedure_format = "graph"),
+    sent = function(body) expect_equal(body, list(
+      scope = list(type = "traces", userId = "alice", traceIds = list(TRACE), focusEntityIds = list(ENT1)),
+      nameHint = "book-a-hotel", skillId = SKILL, procedureFormat = "graph")),
+    maps = function(r) expect_equal(r, list(runId = RUN, status = "queued"))),
+  "skills$get_run" = contract_case(
+    function(c) c$skills$get_run(RUN),
+    maps = maps_fixture_body("GET /v1/skills/runs/{id}")),
+  "skills$list" = contract_case(
+    function(c) c$skills$list(),
+    maps = maps_fixture_body("GET /v1/skills")),
+  "skills$get" = contract_case(
+    function(c) c$skills$get(SKILL),
+    maps = maps_fixture_body("GET /v1/skills/{id}")),
+  "skills$review" = contract_case(
+    function(c) c$skills$review(SKILL, "approve", feedback = "Clear and grounded."),
+    sent = function(body) expect_equal(body, list(decision = "approve", feedback = "Clear and grounded.")),
+    maps = maps_fixture_body("POST /v1/skills/{id}/review")),
+  "skills$publish" = contract_case(
+    function(c) c$skills$publish(SKILL),
+    maps = maps_fixture_body("POST /v1/skills/{id}/publish")),
+  "skills$delete" = contract_case(
+    function(c) c$skills$delete(SKILL),
+    maps = maps_fixture_body("DELETE /v1/skills/{id}")),
+  "skills$list_published" = contract_case(
+    function(c) c$skills$list_published(),
+    maps = maps_fixture_body("GET /v1/skills/published")),
+  # The fixture has no body: the zip's bytes are checked in the transport tests.
+  "skills$download" = contract_case(
+    function(c) c$skills$download(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = function(bytes) expect_identical(bytes, raw(0))),
+  "skills$verify" = contract_case(
+    function(c) c$skills$verify(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = maps_fixture_body("GET /v1/skills/{id}/verify")),
+  "skills$explain_provenance" = contract_case(
+    function(c) c$skills$explain_provenance(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = maps_fixture_body("GET /v1/skills/{id}/explain-provenance")),
+  "skills$get_drift" = contract_case(
+    function(c) c$skills$get_drift(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = maps_fixture_body("GET /v1/skills/{id}/drift")),
+  "skills$get_governance" = contract_case(
+    function(c) c$skills$get_governance(),
+    maps = maps_fixture_body("GET /v1/skills/governance")),
 
   # Ontologies
   "ontology$list" = contract_case(
@@ -547,6 +642,18 @@ test_that("list_conversations without a limit reads one page", {
   expect_length(requests, 1)
   expect_equal(requests[[1]]$query, list())
   expect_length(page$conversations, 1)
+})
+
+# The session's route takes no user; POST /v1/messages/search takes both.
+test_that("search_messages with a session and a user searches through POST /v1/messages/search", {
+  messages <- rest_client()$short_term$search_messages("hotels", session_id = CONV, limit = 5L, user_id = "alice")
+  requests <- contract_captured(stub)
+  expect_length(requests, 1)
+  expect_equal(contract_operation_of(requests[[1]]$method, requests[[1]]$path), "POST /v1/messages/search")
+  expect_equal(contract_validate_request(requests[[1]]), character(0))
+  expect_equal(jsonlite::fromJSON(requests[[1]]$body, simplifyVector = FALSE),
+               list(query = "hotels", limit = 5L, conversationId = CONV, userId = "alice"))
+  expect_equal(messages[[1]]$id, MSG1)
 })
 
 MERGE <- "POST /v1/entities/{id}/merge"

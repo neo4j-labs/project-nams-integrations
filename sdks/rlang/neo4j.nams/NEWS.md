@@ -2,6 +2,9 @@
 
 ## Breaking changes
 
+* A user on the bridge transport stops with a `nams_rest_only_error`, before
+  any request, on every method but `short_term$create_conversation()`: the
+  TCK bridge protocol gives no other method a user.
 * `mcp_tools()`, `mcp_dispatch()` and `register_memory_tools()` are removed.
   They gave an application's own LLM a copy of 12 memory tools, with inputs
   that differ from the hosted tools. Connect agents to the hosted NAMS MCP
@@ -71,6 +74,48 @@
   `reasoning$get_trace_with_steps()` does; it stopped with an error before.
   NAMS sends no tool output in the list, so a listed tool call's `output` is
   `NULL`. The bridge transport still sends `list_traces`.
+* `user_id` on every method whose NAMS operation takes it:
+  `short_term$list_conversations()` and `search_messages()`,
+  `long_term$add_entity()`, `search_entities()`, `get_entity_by_name()`,
+  `list_entities()`, `get_entity()`, `get_entity_history()`,
+  `get_entity_graph()` and `add_relationship()`, and
+  `reasoning$get_similar_traces()` and `list_traces()`. A read with a user
+  returns only that user's memory, so shared entities are left out; a read
+  without one returns every user's memory and the shared one. An entity's
+  `user_id` is the user whose memory holds it, and `NULL` on a shared one.
+  `search_messages()` with a session and a user sends
+  `POST /v1/messages/search` with both, since the session's route takes no
+  user. An `add_entity()` with a user that NAMS merges reads the merged entity
+  in that user's memory. A blank `user_id`, empty or whitespace only, stops
+  with a `nams_validation_error` before any request, on both transports. REST
+  only.
+* `long_term$get_entity_by_name()` takes `type`, which keeps the matches of
+  that type.
+* `client$delete_user_memory(user_id)` deletes one user's memory: the
+  conversations created with that user, with everything they own, and the
+  entities in that user's memory. It sends `DELETE /v1/memory` again while
+  NAMS answers `incomplete`, and returns `user_id` and `deleted`, which adds
+  up what every call deleted. Each call can take up to about a minute, so its
+  request times out after 60 seconds, or after the client's `timeout` when
+  that is longer. REST only: it stops with a `nams_rest_only_error` on the
+  bridge.
+* `short_term$get_extraction_status(conversation_id)` reads where entity
+  extraction stands for each of the conversation's messages, oldest first:
+  `list(messages, summary)`, where each message has `id`, `role`, `status`
+  (`pending`, `processing`, `done`, `error` or `skipped`), `last_run_at`,
+  `attempts` and `error`, and `summary` is the number of messages in each
+  status. It sends `GET /v1/conversations/{id}/extraction-status`. On the
+  bridge transport, whose protocol has no such method, it stops with a
+  `nams_rest_only_error` before any request.
+* `short_term$delete_conversation(conversation_id, purge = "extracted")`
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted`, and returns, invisibly, `list(purged = list(entities,
+  relationships, aliases))` with the counts NAMS removed; without `purge` it
+  returns `list()` and the entities stay. Only the delete that removes the
+  conversation can purge. On the bridge transport, whose
+  `delete_conversation` takes no purge, a purge stops with a
+  `nams_rest_only_error` before any request.
 * `reasoning$get_trace_with_steps()` works on the REST transport. It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it stopped with an
@@ -116,10 +161,11 @@
 * `MemoryClient$ontology`, an `OntologyClient`, manages the ontologies that
   extraction validates against on REST: `list()`, `get()`, `get_active()`,
   `clone_template()`, `create()`, `update()`, `activate()`, `delete()`,
-  `import_document()`, `diff()`, `migrate()` and `get_migration()`. Each result names its fields as NAMS does; a version's
-  `document` is read from NAMS's `schema_json`. On the bridge transport each
-  method stops with a `nams_rest_only_error` before any request: the TCK
-  bridge protocol has no ontology methods.
+  `import_document()`, `diff()`, `migrate()` and `get_migration()`. Each
+  result names its fields as NAMS does; a version's `document` is read from
+  NAMS's `schema_json`. On the bridge transport each method stops with a
+  `nams_rest_only_error` before any request: the TCK bridge protocol has no
+  ontology methods.
 * `reasoning$start_trace()` works on the REST transport. It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it stopped with an error before. The
@@ -189,6 +235,16 @@
   REST before. The bridge still sends `get_tool_stats`.
 * Tool statistics have `last_used_at`, when the tool was last called. NAMS
   sends it; it is `NULL` on the bridge transport.
+* `client$skills`, a namespace for the skills that NAMS distills from a
+  workspace's memory: `get_capabilities()`, `generate()`, `get_run()`,
+  `list()`, `get()`, `review()`, `publish()`, `delete()`, `list_published()`,
+  `download()`, `verify()`, `explain_provenance()`, `get_drift()` and
+  `get_governance()`, with `skill_scope()` to build the scope that
+  `generate()` takes. Each returns the list that NAMS's JSON parses to, with
+  NAMS's field names, because the pinned spec declares no fields for these
+  responses; `download()` returns the zip's bytes as a raw vector. They are
+  REST only: the bridge transport stops with a `nams_rest_only_error` before
+  any request.
 
 ## Minor improvements
 

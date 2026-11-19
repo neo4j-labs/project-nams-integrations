@@ -14,4 +14,4 @@ The TCK bridge protocol has no ontology method, so each operation completes its 
 
 NAMS also pauses and resumes a migration and previews extraction on sample text; the console does both, and the client has neither. NAMS reads one version by revision too, but answers with the version and its parsed schema, `{version, ontology}`, where the pinned spec declares the bare version, so the client has no operation for it until a pinned spec declares that response. The lists of pending types declare no fields in the pinned spec, so the client does not read them, nor map a pending type, whose identity only those lists give.
 
-This amends [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md) with a sixth namespace.
+This amends [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md) with a further namespace.

@@ -313,7 +313,7 @@ public class ErrorsAndRetryTests
     {
         "GET" => client.ShortTerm.ListConversationsAsync(ct: ct),
         "PUT" => client.LongTerm.UpdateEntityAsync("33333333-3333-3333-3333-333333333333", name: "Alice Smith", ct: ct),
-        "DELETE" => client.ShortTerm.DeleteConversationAsync(Conversation, ct),
+        "DELETE" => client.ShortTerm.DeleteConversationAsync(Conversation, ct: ct),
         _ => AddMessage(client, ct),
     };
 

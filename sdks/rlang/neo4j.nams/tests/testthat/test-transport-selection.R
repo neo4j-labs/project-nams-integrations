@@ -60,6 +60,27 @@ test_that("clear_all_data deletes again while NAMS answers incomplete", {
   expect_equal(sent, rep("DELETE https://memory.test/v1/memory/all", 3))
 })
 
+test_that("delete_user_memory deletes again while NAMS answers incomplete, and adds up the counts", {
+  client <- MemoryClient$new(endpoint = "https://memory.test/v1", api_key = "k")
+  replies <- list(
+    list(status = "incomplete", userId = "alice", deleted = list(conversations = 1L, messages = 40L)),
+    list(status = "incomplete", userId = "alice", deleted = list(messages = 40L, toolCalls = 3L)),
+    list(status = "deleted", userId = "alice", deleted = list(messages = 1L, entities = 2L))
+  )
+  sent <- character()
+  httr2::local_mocked_responses(function(req) {
+    sent <<- c(sent, paste(req$method, req$url))
+    httr2::response_json(body = replies[[length(sent)]])
+  })
+
+  result <- client$delete_user_memory("alice")
+
+  expect_equal(sent, rep("DELETE https://memory.test/v1/memory?userId=alice", 3))
+  expect_equal(result, list(user_id = "alice", deleted = list(
+    conversations = 1L, messages = 81L, entities = 2L, relationships = 0L, aliases = 0L,
+    observations = 0L, reflections = 0L, reasoning_traces = 0L, agent_steps = 0L, tool_calls = 3L)))
+})
+
 test_that("clear_all_data on REST raises when NAMS refuses", {
   client <- MemoryClient$new(endpoint = "https://memory.test/v1", api_key = "k", max_retries = 0L)
   httr2::local_mocked_responses(function(req) {
@@ -89,6 +110,21 @@ test_that("get_tool_stats without a tool name sends no filter", {
   expect_equal(stats[[1]]$name, "lookup")
   expect_null(stats[[1]]$avg_duration_ms)
   expect_null(stats[[1]]$last_used_at)
+})
+
+test_that("skills download returns the zip's bytes of the served version when none is given", {
+  client <- MemoryClient$new(endpoint = "https://memory.test/v1", api_key = "k")
+  zip <- as.raw(c(0x50, 0x4b, 0x05, 0x06, rep(0, 18), 0xff))
+  sent <- NULL
+  httr2::local_mocked_responses(function(req) {
+    sent <<- req$url
+    httr2::response(headers = list(`Content-Type` = "application/zip"), body = zip)
+  })
+
+  bytes <- client$skills$download("sk-1")
+
+  expect_equal(sent, "https://memory.test/v1/skills/sk-1/download")
+  expect_identical(bytes, zip)
 })
 
 test_that("RestTransport returns the newest-first listing in insertion order", {

@@ -12,6 +12,7 @@ package nams
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"runtime"
@@ -34,6 +35,8 @@ var (
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
 	cOnt, cVer, cJob, cVer0   = cid(51), cid(52), cid(53), cid(54)
+	cRun                      = "run-" + cid(81)
+	cSkill, cSkillVersion     = "sk-" + cRun, "sv-" + cRun
 	cT1                       = "2026-08-26T09:15:30Z"
 	cT2                       = "2026-08-26T09:16:00Z"
 	cCursor                   = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
@@ -170,6 +173,18 @@ var contractCases = map[string]contractCase{
 			return nil, c.ClearAllData(ctx)
 		},
 	},
+	"DeleteUserMemory": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.DeleteUserMemory(ctx, "alice")
+		},
+		query: map[string]string{"userId": "alice"},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &UserMemoryDeletion{UserID: "alice", Deleted: UserMemoryCounts{
+				Conversations: 2, Messages: 7, Entities: 3, Relationships: 1, Aliases: 0,
+				Observations: 1, Reflections: 1, ReasoningTraces: 1, AgentSteps: 2, ToolCalls: 1,
+			}}, r)
+		},
+	},
 
 	// Short-term memory
 	"ShortTerm.AddMessage": {
@@ -209,10 +224,10 @@ var contractCases = map[string]contractCase{
 	},
 	"ShortTerm.SearchMessages (POST /v1/messages/search)": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSearchLimit(5), WithThreshold(0.5))
+			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSearchLimit(5), WithThreshold(0.5), WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"query": "hotels", "limit": float64(5)}, body)
+			require.Equal(t, map[string]any{"query": "hotels", "limit": float64(5), "userId": "alice"}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			m := first[Message](t, r)
@@ -236,9 +251,9 @@ var contractCases = map[string]contractCase{
 	},
 	"ShortTerm.ListConversations": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.ShortTerm.ListConversations(ctx, 1, WithCursor(cCursor))
+			return c.ShortTerm.ListConversations(ctx, 1, WithCursor(cCursor), WithUserID("alice"))
 		},
-		query: map[string]string{"limit": "1", "cursor": cCursor},
+		query: map[string]string{"limit": "1", "cursor": cCursor, "userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			page := as[*ConversationPage](t, r)
 			conv := first[Conversation](t, page.Conversations)
@@ -259,7 +274,26 @@ var contractCases = map[string]contractCase{
 	},
 	"ShortTerm.DeleteConversation": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return nil, c.ShortTerm.DeleteConversation(ctx, cConv)
+			return c.ShortTerm.DeleteConversation(ctx, cConv, WithPurge(PurgeExtracted))
+		},
+		query: map[string]string{"purge": "extracted"},
+		maps: func(t testing.TB, r any) {
+			result := as[*DeleteConversationResult](t, r)
+			assert.Equal(t, &PurgeCounts{Entities: 4, Relationships: 6, Aliases: 2}, result.Purged)
+		},
+	},
+	"ShortTerm.GetExtractionStatus": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.ShortTerm.GetExtractionStatus(ctx, cConv) },
+		maps: func(t testing.TB, r any) {
+			firstRun, lastRun := "2026-08-26T09:15:42.517Z", "2026-08-26T09:16:05.031Z"
+			failure := "extraction timed out"
+			assert.Equal(t, &ExtractionStatus{
+				Messages: []MessageExtractionStatus{
+					{ID: cMsg1, Role: RoleUser, Status: ExtractionDone, LastRunAt: &firstRun, Attempts: 1},
+					{ID: cMsg2, Role: RoleAssistant, Status: ExtractionError, LastRunAt: &lastRun, Attempts: 2, Error: &failure},
+				},
+				Summary: map[ExtractionState]int{ExtractionDone: 1, ExtractionError: 1},
+			}, as[*ExtractionStatus](t, r))
 		},
 	},
 	"ShortTerm.GetContext": {
@@ -318,28 +352,34 @@ var contractCases = map[string]contractCase{
 	// Long-term memory
 	"LongTerm.AddEntity": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.AddEntity(ctx, "Alice", "PERSON", WithDescription("A traveller"))
+			return c.LongTerm.AddEntity(ctx, "Alice", "PERSON", WithDescription("A traveller"), WithUserID("alice"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"name": "Alice", "type": "PERSON", "description": "A traveller", "userId": "alice"}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			e := as[*BaseEntity](t, r)
-			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "A traveller"}, []string{e.ID, e.Name, e.Type, e.Description})
+			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "A traveller", "alice"}, []string{e.ID, e.Name, e.Type, e.Description, e.UserID})
 			require.Nil(t, e.Resolution)
 		},
 	},
 	"LongTerm.SearchEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.SearchEntities(ctx, "Alice", 5)
+			return c.LongTerm.SearchEntities(ctx, "Alice", 5, WithUserID("alice"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"query": "Alice", "limit": float64(5), "userId": "alice"}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			e := first[BaseEntity](t, r)
-			require.Equal(t, []string{cEnt1, "Alice", "PERSON"}, []string{e.ID, e.Name, e.Type})
+			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "alice"}, []string{e.ID, e.Name, e.Type, e.UserID})
 		},
 	},
 	"LongTerm.GetEntityByName": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.GetEntityByName(ctx, "Alice")
+			return c.LongTerm.GetEntityByName(ctx, "Alice", WithEntityType("PERSON"), WithUserID("alice"))
 		},
-		query: map[string]string{"name": "Alice"},
+		query: map[string]string{"name": "Alice", "type": "PERSON", "userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			e := as[*BaseEntity](t, r)
 			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "extraction"}, []string{e.ID, e.Name, e.Type, e.SourceStage})
@@ -347,9 +387,9 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.ListEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.ListEntities(ctx, "PERSON", 1)
+			return c.LongTerm.ListEntities(ctx, "PERSON", 1, WithUserID("alice"))
 		},
-		query: map[string]string{"type": "PERSON", "limit": "1"},
+		query: map[string]string{"type": "PERSON", "limit": "1", "userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			list := as[*EntityList](t, r)
 			e := first[BaseEntity](t, list.Entities)
@@ -358,7 +398,10 @@ var contractCases = map[string]contractCase{
 		},
 	},
 	"LongTerm.GetEntity": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.LongTerm.GetEntity(ctx, cEnt1) },
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.GetEntity(ctx, cEnt1, WithUserID("alice"))
+		},
+		query: map[string]string{"userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			e := as[*BaseEntity](t, r)
 			require.Equal(t, []string{cEnt1, "Alice"}, []string{e.ID, e.Name})
@@ -396,8 +439,9 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.GetEntityHistory": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.GetEntityHistory(ctx, cEnt1)
+			return c.LongTerm.GetEntityHistory(ctx, cEnt1, WithUserID("alice"))
 		},
+		query: map[string]string{"userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			h := as[*EntityHistory](t, r)
 			require.Equal(t, cEnt1, h.EntityID)
@@ -414,7 +458,10 @@ var contractCases = map[string]contractCase{
 		},
 	},
 	"LongTerm.GetEntityGraph": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.LongTerm.GetEntityGraph(ctx) },
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.GetEntityGraph(ctx, WithUserID("alice"))
+		},
+		query: map[string]string{"userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			g := as[*EntityGraph](t, r)
 			require.Equal(t, EntityGraphNode{ID: cEnt1, Name: "Alice", Type: "PERSON"}, first[EntityGraphNode](t, g.Nodes))
@@ -423,10 +470,13 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.AddRelationship": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED", WithProperties(sentMetadataBody))
+			return c.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED", WithProperties(sentMetadataBody), WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, sentMetadataBody, body["properties"])
+			require.Equal(t, map[string]any{
+				"sourceId": cEnt1, "targetId": cEnt2, "relationshipType": "VISITED",
+				"properties": sentMetadataBody, "userId": "alice",
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			confidence, created := 0.8, true
@@ -526,9 +576,9 @@ var contractCases = map[string]contractCase{
 	},
 	"Reasoning.ListTraces": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.ListTraces(ctx, WithTraceSessionID(cConv), WithTracesLimit(1), WithTracesOffset(2))
+			return c.Reasoning.ListTraces(ctx, WithTraceSessionID(cConv), WithTracesLimit(1), WithTracesOffset(2), WithUserID("alice"))
 		},
-		query: map[string]string{"conversationId": cConv, "limit": "1", "offset": "2"},
+		query: map[string]string{"conversationId": cConv, "limit": "1", "offset": "2", "userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			success, timedOut, answered := false, 5000, 120
 			require.Equal(t, &TracePage{
@@ -621,10 +671,12 @@ var contractCases = map[string]contractCase{
 	},
 	"Reasoning.GetSimilarTraces": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.GetSimilarTraces(ctx, "Find a hotel in Zermatt", 3, false)
+			return c.Reasoning.GetSimilarTraces(ctx, "Find a hotel in Zermatt", 3, false, WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"query": "Find a hotel in Zermatt", "limit": float64(3), "successOnly": false}, body)
+			require.Equal(t, map[string]any{
+				"query": "Find a hotel in Zermatt", "limit": float64(3), "successOnly": false, "userId": "alice",
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			traces := as[[]ReasoningTrace](t, r)
@@ -921,6 +973,110 @@ var contractCases = map[string]contractCase{
 			}, r)
 		},
 	},
+
+	// Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+	"Skills.GetCapabilities": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetCapabilities(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills/capabilities"),
+	},
+	"Skills.Generate": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Generate(ctx,
+				SkillScope{Type: SkillScopeTraces, TraceIDs: []string{cTrace}, UserID: "alice", FocusEntityIDs: []string{cEnt1}},
+				WithSkillNameHint("book-a-hotel"), WithSkillID(cSkill), WithProcedureFormat(SkillProcedureGraph))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"scope": map[string]any{
+					"type": "traces", "traceIds": []any{cTrace}, "userId": "alice", "focusEntityIds": []any{cEnt1},
+				},
+				"nameHint": "book-a-hotel", "skillId": cSkill, "procedureFormat": "graph",
+			}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, SkillsResponse{"runId": cRun, "status": "queued"}, as[SkillsResponse](t, r))
+		},
+	},
+	"Skills.GetRun": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetRun(ctx, cRun) },
+		maps: mapsFixtureBody("GET /v1/skills/runs/{id}"),
+	},
+	"Skills.List": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.List(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills"),
+	},
+	"Skills.Get": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Get(ctx, cSkill) },
+		maps: mapsFixtureBody("GET /v1/skills/{id}"),
+	},
+	"Skills.Review": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Review(ctx, cSkill, SkillReviewApprove, WithReviewFeedback("Clear and grounded."))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"decision": "approve", "feedback": "Clear and grounded."}, body)
+		},
+		maps: mapsFixtureBody("POST /v1/skills/{id}/review"),
+	},
+	"Skills.Publish": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Publish(ctx, cSkill) },
+		maps: mapsFixtureBody("POST /v1/skills/{id}/publish"),
+	},
+	"Skills.Delete": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Delete(ctx, cSkill) },
+		maps: mapsFixtureBody("DELETE /v1/skills/{id}"),
+	},
+	"Skills.ListPublished": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.ListPublished(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills/published"),
+	},
+	// The fixture has no body: the zip's bytes are checked in the REST transport tests.
+	"Skills.Download": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Download(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps: func(t testing.TB, r any) {
+			require.Empty(t, as[[]byte](t, r))
+		},
+	},
+	"Skills.Verify": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Verify(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps:  mapsFixtureBody("GET /v1/skills/{id}/verify"),
+	},
+	"Skills.ExplainProvenance": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.ExplainProvenance(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps:  mapsFixtureBody("GET /v1/skills/{id}/explain-provenance"),
+	},
+	"Skills.GetDrift": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.GetDrift(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps:  mapsFixtureBody("GET /v1/skills/{id}/drift"),
+	},
+	"Skills.GetGovernance": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetGovernance(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills/governance"),
+	},
+}
+
+// mapsFixtureBody asserts that the result is the fixture's body as it is.
+func mapsFixtureBody(operation string) func(t testing.TB, result any) {
+	return func(t testing.TB, result any) {
+		t.Helper()
+		f, err := readFixture(operation)
+		require.NoError(t, err)
+		var want SkillsResponse
+		require.NoError(t, json.Unmarshal(f.Body, &want))
+		require.Equal(t, want, as[SkillsResponse](t, result))
+	}
 }
 
 func TestEachMethodThatCoverageMapsForGoHasAContractTest(t *testing.T) {
@@ -1105,6 +1261,25 @@ func TestTruncatedReads(t *testing.T) {
 			assert.Equal(t, tt.wantTruncated, field(t, result, "Truncated"))
 		})
 	}
+}
+
+func TestSearchMessagesWithASessionAndAUserSearchesThroughMessagesSearch(t *testing.T) {
+	c := loadContract(t)
+	stub := startContractStub(t, c)
+	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+	require.NoError(t, err)
+
+	messages, err := client.ShortTerm.SearchMessages(context.Background(), "hotels",
+		WithSessionID(cConv), WithSearchLimit(5), WithUserID("alice"))
+
+	require.NoError(t, err)
+	requests := stub.captured()
+	require.Len(t, requests, 1)
+	// The session's route takes no user; POST /v1/messages/search takes both.
+	assert.Equal(t, "POST /v1/messages/search", c.operationOf(requests[0]))
+	assert.Empty(t, c.validateRequest(requests[0]))
+	assert.Equal(t, map[string]any{"query": "hotels", "limit": float64(5), "conversationId": cConv, "userId": "alice"}, requests[0].Body)
+	assert.Equal(t, cMsg1, first[Message](t, messages).ID)
 }
 
 // A paged read without a limit sends none, and reads the one page that NAMS

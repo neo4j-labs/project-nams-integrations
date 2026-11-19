@@ -123,6 +123,16 @@ final class JsonExchange {
         });
     }
 
+    /** Sends the call and returns a success body's bytes as the service sent them, in a new array. */
+    CompletableFuture<byte[]> bytes(String operation, HttpCall call, ClientLogging.Operation log) {
+        return exchange(operation, call, log).thenApply(result -> {
+            if (!result.isSuccess()) {
+                throw serviceFailure.of(operation, result, excerpt(result.body()));
+            }
+            return result.body().clone();
+        });
+    }
+
     private CompletableFuture<HttpResult> exchange(String operation, HttpCall call, ClientLogging.Operation log) {
         log.phase(ClientLogging.Phase.TRANSPORT);
         try {

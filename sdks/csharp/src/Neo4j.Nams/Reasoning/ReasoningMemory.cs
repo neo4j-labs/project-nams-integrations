@@ -81,15 +81,21 @@ public class ReasoningMemory
     /// <paramref name="limit"/> traces (20 by default, 100 at most) from
     /// <paramref name="offset"/> and has no cursor: read the next page from the
     /// offset plus the traces read while <see cref="TracePage.HasMore"/> is true.
+    /// With <paramref name="userId"/> (REST only), only the traces of that
+    /// user's conversations; on the bridge a user throws
+    /// <see cref="NotSupportedException"/>, and a blank one throws
+    /// <see cref="Errors.ValidationException"/>, before any request.
     /// </summary>
     public async Task<TracePage> ListTracesAsync(
-        string? sessionId = null, int? limit = null, int? offset = null, CancellationToken ct = default)
+        string? sessionId = null, int? limit = null, int? offset = null, string? userId = null,
+        CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<JsonElement>("list_traces", new()
         {
             ["session_id"] = sessionId,
             ["limit"] = limit,
             ["offset"] = offset,
+            ["user_id"] = User.Param("ListTracesAsync", userId),
         }, ct);
         // REST answers with a page; the bridge with the traces alone.
         return result.ValueKind switch
@@ -109,13 +115,16 @@ public class ReasoningMemory
         return result ?? new List<ToolStats>();
     }
 
-    public async Task<List<ReasoningTrace>> GetSimilarTracesAsync(string task, int limit = 5, bool successOnly = true, CancellationToken ct = default)
+    /// <param name="userId">Only the traces of this user's conversations, by exact match. REST only.</param>
+    public async Task<List<ReasoningTrace>> GetSimilarTracesAsync(string task, int limit = 5, bool successOnly = true, string? userId = null,
+        CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<List<ReasoningTrace>>("get_similar_traces", new()
         {
             ["task"] = task,
             ["limit"] = limit,
-            ["success_only"] = successOnly
+            ["success_only"] = successOnly,
+            ["user_id"] = User.Param("GetSimilarTracesAsync", userId),
         }, ct);
         return result ?? new List<ReasoningTrace>();
     }

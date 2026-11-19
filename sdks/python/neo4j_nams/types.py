@@ -9,6 +9,10 @@ MessageRole = Literal["user", "assistant", "system"]
 ToolCallStatus = Literal["pending", "success", "failure", "error", "timeout", "cancelled"]
 # A workspace key is bound to one workspace; an admin key is account-wide.
 ApiKeyCategory = Literal["workspace", "admin"]
+# What a conversation delete also removes: what was extracted only from it.
+ConversationPurge = Literal["extracted"]
+# Where entity extraction stands for a message: done and skipped are final.
+ExtractionState = Literal["pending", "processing", "done", "error", "skipped"]
 
 
 @dataclass
@@ -46,6 +50,47 @@ class ConversationPage:
     conversations: list[Conversation] = field(default_factory=list)
     # Pass as ``cursor`` to read the next page; None when there are no more.
     next_cursor: str | None = None
+
+
+@dataclass
+class MessageExtractionStatus:
+    """Entity extraction for one message of a conversation."""
+
+    id: str
+    role: str
+    status: ExtractionState
+    # When extraction last ran on the message; None before the first run.
+    last_run_at: str | None = None
+    attempts: int = 0
+    # Why the last run failed; None unless status is ``error``.
+    error: str | None = None
+
+
+@dataclass
+class ExtractionStatus:
+    """The result of ``short_term.get_extraction_status``."""
+
+    # The conversation's messages, oldest first.
+    messages: list[MessageExtractionStatus] = field(default_factory=list)
+    # The number of messages in each status that at least one message has.
+    summary: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
+class PurgeCounts:
+    """What a purge removed beyond the conversation's own content."""
+
+    entities: int = 0
+    relationships: int = 0
+    aliases: int = 0
+
+
+@dataclass
+class DeleteConversationResult:
+    """The result of ``short_term.delete_conversation``."""
+
+    # Set when the delete asked for a purge.
+    purged: PurgeCounts | None = None
 
 
 @dataclass
@@ -126,6 +171,8 @@ class Entity:
     relationships: list[EntityRelationshipRef] | None = None
     # Set by add_entity when NAMS merged the entity it sent onto an existing one.
     resolution: EntityResolution | None = None
+    # The user whose memory holds the entity; None for a shared entity.
+    user_id: str | None = None
 
 
 @dataclass
@@ -164,6 +211,30 @@ class EntityGraph:
     # NAMS returned as many nodes as the limit (250 when none is given), so the
     # graph may have more. None on the bridge transport.
     truncated: bool | None = None
+
+
+@dataclass
+class UserMemoryCounts:
+    conversations: int = 0
+    messages: int = 0
+    entities: int = 0
+    # Relationships between entities, not the links from an entity to the
+    # messages it was extracted from.
+    relationships: int = 0
+    aliases: int = 0
+    observations: int = 0
+    reflections: int = 0
+    reasoning_traces: int = 0
+    agent_steps: int = 0
+    tool_calls: int = 0
+
+
+@dataclass
+class UserMemoryDeletion:
+    """The result of ``delete_user_memory``: what every call it sent deleted."""
+
+    user_id: str
+    deleted: UserMemoryCounts = field(default_factory=UserMemoryCounts)
 
 
 @dataclass
@@ -587,3 +658,31 @@ class MigrationJob:
     started_at: str | None = None
     completed_at: str | None = None
     created_by: str | None = None
+
+
+# What a skill distillation reads from the workspace's memory.
+SkillScopeType = Literal[
+    "workspace", "conversations", "traces", "entity", "ontology_class", "time"
+]
+SkillReviewDecision = Literal["approve", "reject"]
+SkillProcedureFormat = Literal["graph", "prose"]
+
+
+@dataclass
+class SkillScope:
+    """The slice of memory that ``skills.generate`` distills. Each type but
+    ``workspace`` needs its field: ``conversation_ids``, ``trace_ids``
+    (reasoning traces, their steps and the messages they brought),
+    ``entity_id``, ``ontology_class``, or ``from_`` and ``to`` (ISO 8601)."""
+
+    type: SkillScopeType
+    # Reads only this user's memory; composes with any type.
+    user_id: str | None = None
+    conversation_ids: list[str] | None = None
+    trace_ids: list[str] | None = None
+    entity_id: str | None = None
+    ontology_class: str | None = None
+    from_: str | None = None
+    to: str | None = None
+    # Narrows a re-distill to one community of steps.
+    focus_entity_ids: list[str] | None = None

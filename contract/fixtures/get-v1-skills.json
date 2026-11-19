@@ -1,0 +1,23 @@
+{
+  "operation": "GET /v1/skills",
+  "status": 200,
+  "body": {
+    "skills": [
+      {
+        "id": "sk-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
+        "name": "book-a-hotel",
+        "description": "Search hotels for a city, compare prices and book the best match.",
+        "status": "published",
+        "latestVersionId": "sv-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
+        "updatedAt": "2026-08-26T10:02:11Z",
+        "latestVersion": "1.0.0",
+        "groundingScore": 0.96,
+        "reviewStatus": "approved",
+        "attested": true,
+        "driftStatus": "current",
+        "driftStaleClaims": 0,
+        "driftCheckedAt": "2026-08-26T10:02:11Z"
+      }
+    ]
+  }
+}

@@ -43,19 +43,19 @@ Verified supported application frameworks are:
 
 ## Public API
 
-The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, `client.auth()`, and `client.ontology()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
+The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, `client.auth()`, `client.ontology()`, and `client.skills()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
 
-List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`. It returns one page; pass its `nextCursor()` as the third component of the next `ListConversations` to read the next one. `getConversation`, `listEntities` and `getEntityGraph` have no cursor in NAMS, and report `truncated()` when they returned as many items as their limit. `query().cypher(cypher, params, offset)` reads the rows from an offset, and its result carries `hasMore()` and `nextOffset()`. `reasoning().listTraces(new ListTraces(sessionId, limit, offset))` returns one page of traces, 20 when no limit is given; while its `hasMore()` is true, read the next page from the offset plus the traces read.
+List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`. It returns one page; pass its `nextCursor()` as the third component of the next `ListConversations` to read the next one. `getConversation`, `listEntities` and `getEntityGraph` have no cursor in NAMS, and report `truncated()` when they returned as many items as their limit. `query().cypher(cypher, params, offset)` reads the rows from an offset, and its result carries `hasMore()` and `nextOffset()`. `reasoning().listTraces(new ListTraces(sessionId, limit, offset, userId))` returns one page of traces, 20 when no limit is given; while its `hasMore()` is true, read the next page from the offset plus the traces read.
 
-Delete one user's User Memory with one service call per invocation. An incomplete
-result means the service ran out of time; the caller decides whether to repeat:
+Each operation whose NAMS route takes a user takes a user ID in every overload: a request record's `userId` component, or a trailing `String userId`. Pass null for no user, so that leaving it out shows at the call site. A read with a user returns only that user's memory, so shared Entities are left out; a read with a null user ID returns every user's memory and the shared one. `Entity.userId()` is the user whose memory holds the Entity, and null for a shared Entity. A create with a user puts the Entity in that user's memory, and without one shares it. A user ID scopes data for a trusted backend; it is not access control. A blank user ID throws `IllegalArgumentException`, and on the bridge any user ID but `createConversation`'s fails the future with `NotSupportedException` without a request. See [ADR 0050](docs/adr/0050-scope-each-operation-to-one-user.md).
 
 ```java
-var deletion = MemoryClient.await(client.deleteUserMemory("alice"));
-while (!deletion.complete()) {
-    deletion = MemoryClient.await(client.deleteUserMemory("alice"));
-}
+client.longTerm().addEntity(new NewEntity("Acme", "organization", null, "alice"));
+var mine = MemoryClient.await(client.longTerm().searchEntities(new EntitySearch("Acme", null, 10, "alice")));
+var acme = MemoryClient.await(client.longTerm().getEntityByName(new EntityLookup("Acme", "organization", "alice")));
 ```
+
+`deleteUserMemory("alice")` deletes the User Memory of one user: the Conversations created with that user ID, with everything they own, and the Entities in that user's memory, with their aliases and relationships. Shared Entities and other users' memory stay. The service deletes in batches, and the client sends `DELETE /memory` again until the service answers `deleted`; the `UserMemoryDeletion` adds up what every call deleted. Each round can take up to about a minute, so an HTTP client that you supply needs a request timeout of at least 60 seconds for this call.
 
 `clearAllData()` deletes the memory of the whole workspace, for every user:
 Conversations and their messages, reasoning traces, steps and tool calls,
@@ -92,7 +92,7 @@ var client = MemoryClient.create(configuration);
 The client speaks two wire protocols. `transportMode(TransportMode)` selects one; the default, `TransportMode.AUTO`, picks REST when a segment of the base URL path is `v` followed by digits, such as `/v1`, and the TCK bridge protocol otherwise. `MemoryClientConfiguration.transportMode()` returns the resolved mode. The other SDKs in this repository use the same rule.
 
 - **REST** calls the hosted Neo4j Agent Memory API and needs a Workspace API key.
-- **Bridge** sends each operation as `POST {baseUrl}/{snake_case_method}`, the protocol of the TCK conformance servers and the TCK reference bridge, with the body that the TypeScript and Go clients send. It needs a base URL and no key; a configured key is sent as a bearer token. A Conversation's UUID is the bridge session ID. Only `deleteUserMemory`, which has no Bridge Method, fails with `NotSupportedException` before any request.
+- **Bridge** sends each operation as `POST {baseUrl}/{snake_case_method}`, the protocol of the TCK conformance servers and the TCK reference bridge, with the body that the TypeScript and Go clients send. It needs a base URL and no key; a configured key is sent as a bearer token. A Conversation's UUID is the bridge session ID. `deleteUserMemory`, which has no Bridge Method, and a user ID on any operation but `createConversation` fail with `NotSupportedException` before any request: the TCK bridge protocol gives no other Bridge Method a user.
 
 ```java
 var bridge = MemoryClient.create(MemoryClientConfiguration.builder()
@@ -154,24 +154,25 @@ outside its metadata contract.
 
 ### Methods
 
-The TypeScript, Python, Go, C#, and R clients have the same methods in the same namespaces, except `deleteUserMemory`, which only Java has. On the bridge each method posts the Bridge Method in the table. On REST it calls the route in the table, or fails with `NotSupportedException` before any request where the hosted API has no route, as the TypeScript client does.
+The TypeScript, Python, Go, C#, and R clients have the same methods in the same namespaces. On the bridge each method posts the Bridge Method in the table. On REST it calls the route in the table, or fails with `NotSupportedException` before any request where the hosted API has no route, as the TypeScript client does.
 
 | Namespace | Method | Bridge Method | REST |
 | --- | --- | --- | --- |
 | client | `connect()` | `setup` | `GET /conversations?limit=1` |
 | client | `close()` | none | none |
 | client | `clearAllData()` | `clear_all_data` | `DELETE /memory/all`, again until the service answers `deleted` |
-| client | `deleteUserMemory(userId)` | not supported | `DELETE /memory?userId=` |
+| client | `deleteUserMemory(userId)` | not supported | `DELETE /memory?userId=`, again until the service answers `deleted` |
 | `shortTerm()` | `addMessage(sessionId, message)` | `add_message` | `POST /conversations/{id}/messages` |
 | `shortTerm()` | `getConversation(sessionId[, limit])` | `get_conversation` | `GET /conversations/{id}/messages`, with `?limit=` when given |
-| `shortTerm()` | `searchMessages(search)` | `search_messages` | `POST /conversations/{id}/search`, or `POST /messages/search` without a session |
+| `shortTerm()` | `searchMessages(search)` | `search_messages` | `POST /conversations/{id}/search`, or `POST /messages/search` without a session or with a user |
 | `shortTerm()` | `listSessions([limit])` | `list_sessions` | `GET /conversations?limit=` |
 | `shortTerm()` | `deleteMessage(messageId)` | `delete_message` | not supported |
 | `shortTerm()` | `clearSession(sessionId)` | `clear_session` | `DELETE /conversations/{id}` |
 | `shortTerm()` | `createConversation(request)` | `create_conversation` | `POST /conversations` |
 | `shortTerm()` | `listConversations(request)` | `list_conversations` | `GET /conversations?limit=`, with `&userId=` and `&cursor=` when given |
 | `shortTerm()` | `getConversationMetadata(conversationId)` | `get_conversation_metadata` | `GET /conversations/{id}` |
-| `shortTerm()` | `deleteConversation(conversationId)` | `clear_session` | `DELETE /conversations/{id}` |
+| `shortTerm()` | `deleteConversation(conversationId[, purge])` | `clear_session`; not supported with a purge | `DELETE /conversations/{id}`, with `?purge=` when given |
+| `shortTerm()` | `getExtractionStatus(conversationId)` | not supported | `GET /conversations/{id}/extraction-status` |
 | `shortTerm()` | `getContext(conversationId)` | `get_context` | `GET /conversations/{id}/context` |
 | `shortTerm()` | `bulkAddMessages(conversationId, messages)` | `bulk_add_messages` | `POST /conversations/{id}/messages/bulk` |
 | `shortTerm()` | `getObservations(conversationId[, limit])` | `get_observations` | `GET /conversations/{id}/observations` |
@@ -181,26 +182,26 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `longTerm()` | `addFact(subject, predicate, object)` | `add_fact` | not supported |
 | `longTerm()` | `searchEntities(search)` | `search_entities` | `POST /entities/search` |
 | `longTerm()` | `searchPreferences(search)` | `search_preferences` | not supported |
-| `longTerm()` | `getEntityByName(name)` | `get_entity_by_name` | `GET /entities/by-name` |
+| `longTerm()` | `getEntityByName(lookup)` | `get_entity_by_name` | `GET /entities/by-name`, with `&type=` and `&userId=` when given |
 | `longTerm()` | `getRelatedEntities(entityId[, type, depth])` | `get_related_entities` | not supported |
-| `longTerm()` | `addRelationship(sourceId, targetId, type[, properties])` | `add_relationship` | `POST /relationships` |
+| `longTerm()` | `addRelationship(sourceId, targetId, type, properties, userId)` | `add_relationship` | `POST /relationships` |
 | `longTerm()` | `mergeDuplicateEntities(sourceId, targetId[, canonicalName])` | `merge_duplicate_entities` | `POST /entities/{sourceId}/merge`, then, with a canonical name, `PUT /entities/{id}` on the Entity that remains |
-| `longTerm()` | `listEntities([request])` | `list_entities` | `GET /entities` |
-| `longTerm()` | `getEntity(entityId)` | `get_entity` | `GET /entities/{id}` |
+| `longTerm()` | `listEntities(request)` | `list_entities` | `GET /entities` |
+| `longTerm()` | `getEntity(entityId, userId)` | `get_entity` | `GET /entities/{id}`, with `?userId=` when given |
 | `longTerm()` | `updateEntity(entityId, update)` | `update_entity` | `PUT /entities/{id}` |
 | `longTerm()` | `deleteEntity(entityId)` | `delete_entity` | `DELETE /entities/{id}` |
 | `longTerm()` | `setEntityFeedback(entityId, userScore, confirmed)` | `set_entity_feedback` | `PUT /entities/{id}/feedback` |
-| `longTerm()` | `getEntityHistory(entityId)` | `get_entity_history` | `GET /entities/{id}/history` |
+| `longTerm()` | `getEntityHistory(entityId, userId)` | `get_entity_history` | `GET /entities/{id}/history`, with `?userId=` when given |
 | `longTerm()` | `mergeEntities(sourceId, targetId)` | `merge_entities` | `POST /entities/{sourceId}/merge` |
-| `longTerm()` | `getEntityGraph([limit])` | `get_entity_graph` | `GET /entities/graph`, with `?limit=` when given |
+| `longTerm()` | `getEntityGraph([limit, ]userId)` | `get_entity_graph` | `GET /entities/graph`, with `?limit=` and `userId=` when given |
 | `reasoning()` | `startTrace(sessionId, task)` | `start_trace` | `POST /reasoning/traces`, with the session as `conversationId` |
 | `reasoning()` | `addStep(traceId, step)` | `add_step` | `POST /reasoning/steps`, with the trace as `traceId`; the thought and the action are required |
 | `reasoning()` | `recordToolCall(stepId, call)` | `record_tool_call` | `POST /reasoning/tool-calls` |
 | `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | `POST /reasoning/traces/{traceId}/complete` |
 | `reasoning()` | `getTraceWithSteps(traceId)` | `get_trace_with_steps` | `GET /reasoning/traces/{traceId}`; empty on a 404 |
-| `reasoning()` | `listTraces([request])` | `list_traces` | `GET /reasoning/traces`, with the session as `conversationId`, and `?limit=` and `?offset=` when given |
+| `reasoning()` | `listTraces(request)` | `list_traces` | `GET /reasoning/traces`, with the session as `conversationId`, and `?limit=`, `?offset=` and `?userId=` when given |
 | `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | `GET /reasoning/tools/stats`, with `?toolName=` when given |
-| `reasoning()` | `getSimilarTraces(task[, limit, successOnly])` | `get_similar_traces` | `POST /reasoning/traces/similar`, with the task as `query` |
+| `reasoning()` | `getSimilarTraces(task, limit, successOnly, userId)` | `get_similar_traces` | `POST /reasoning/traces/similar`, with the task as `query` |
 | `reasoning()` | `recordStep(conversationId, step)` | `record_step` | `POST /reasoning/steps` |
 | `reasoning()` | `listSteps(conversationId)` | `list_steps` | `GET /reasoning/steps?conversation_id=` |
 | `reasoning()` | `explainStep(stepId)` | `explain_step` | `GET /reasoning/explain/{stepId}` |
@@ -225,10 +226,26 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `ontology()` | `diff(ontologyId, fromRevision, toRevision)` | not supported | `GET /ontologies/{id}/diff?from=&to=` |
 | `ontology()` | `migrate(ontologyId, spec)` | not supported | `POST /ontologies/{id}/migrate` |
 | `ontology()` | `getMigration(jobId)` | not supported | `GET /ontologies/migrations/{job_id}` |
+| `skills()` | `getCapabilities()` | not supported | `GET /skills/capabilities` |
+| `skills()` | `generate(scope)` or `generate(request)` | not supported | `POST /skills/generate` |
+| `skills()` | `getRun(runId)` | not supported | `GET /skills/runs/{id}` |
+| `skills()` | `list()` | not supported | `GET /skills` |
+| `skills()` | `get(skillId)` | not supported | `GET /skills/{id}` |
+| `skills()` | `review(skillId, decision[, feedback])` | not supported | `POST /skills/{id}/review` |
+| `skills()` | `publish(skillId)` | not supported | `POST /skills/{id}/publish` |
+| `skills()` | `delete(skillId)` | not supported | `DELETE /skills/{id}` |
+| `skills()` | `listPublished()` | not supported | `GET /skills/published` |
+| `skills()` | `download(skillId[, versionId])` | not supported | `GET /skills/{id}/download`, with `?version=` when given |
+| `skills()` | `verify(skillId[, versionId])` | not supported | `GET /skills/{id}/verify`, with `?version=` when given |
+| `skills()` | `explainProvenance(skillId[, versionId])` | not supported | `GET /skills/{id}/explain-provenance`, with `?version=` when given |
+| `skills()` | `getDrift(skillId[, versionId])` | not supported | `GET /skills/{id}/drift`, with `?version=` when given |
+| `skills()` | `getGovernance()` | not supported | `GET /skills/governance` |
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
 
 `ontology()` reads and writes the Ontologies that extraction validates against, with the fields that the pinned spec declares, so `update(id, new NewOntologyRevision(version.document()))` keeps them all. A version's schema is its `document()`, which the service sends as JSON text. A version has no parent version id: the service never sets the `parent_version_id` that the spec declares. See [ADR 0048](docs/adr/0048-manage-ontologies-over-rest.md).
+
+The pinned spec declares no fields for a Skills response, so each `skills()` method returns the JSON object that NAMS sends as an immutable `Map<String, Object>`, and `download` the package's zip bytes. See [ADR 0049](docs/adr/0049-manage-skills-on-rest-only-as-nams-returns-them.md).
 
 On REST, the `Relationship` that `addRelationship` returns carries what the service reports: `predicate`, the type as written when the service stored the relationship under its fallback type `RELATED_TO`; `confidence`; and `created`, false when the service re-asserted a relationship that already existed. The bridge transport leaves the three null. See [ADR 0038](docs/adr/0038-return-what-nams-reports-for-a-relationship.md).
 

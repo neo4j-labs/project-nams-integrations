@@ -9,13 +9,18 @@ import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.ConversationHistory;
 import com.neo4jlabs.nams.conversation.ConversationPage;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ExtractionState;
+import com.neo4jlabs.nams.conversation.ExtractionStatus;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
+import com.neo4jlabs.nams.conversation.MessageExtractionStatus;
 import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
+import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.conversation.ShortTermMemory;
@@ -112,6 +117,17 @@ final class RestShortTermMemory implements ShortTermMemory {
     }
 
     @Override
+    public CompletableFuture<PurgeCounts> deleteConversation(UUID conversationId, ConversationPurge purge) {
+        Objects.requireNonNull(purge, "purge");
+        return rest.delete(
+                "deleteConversation",
+                "/conversations/{conversationId}?purge={purge}",
+                Map.of("conversationId", conversationId, "purge", purge.wireValue()),
+                DeleteConversationResponse.class,
+                response -> Objects.requireNonNull(response.purged(), "purged is required"));
+    }
+
+    @Override
     public CompletableFuture<Void> clearSession(UUID sessionId) {
         return rest.delete(
                 "clearSession",
@@ -123,10 +139,13 @@ final class RestShortTermMemory implements ShortTermMemory {
 
     @Override
     public CompletableFuture<List<Message>> searchMessages(MessageSearch search) {
-        var body = new SearchMessagesRequest(search.query(), search.limit());
-        var path = search.sessionId() == null ? "/messages/search" : "/conversations/{conversationId}/search";
-        Map<String, Object> variables =
-                search.sessionId() == null ? Map.of() : Map.of("conversationId", search.sessionId());
+        // The Conversation's route takes no user; the workspace route takes a Conversation and a user.
+        var acrossConversations = search.sessionId() == null || search.userId() != null;
+        var body = acrossConversations
+                ? new SearchMessagesRequest(search.query(), search.limit(), search.sessionId(), search.userId())
+                : new SearchMessagesRequest(search.query(), search.limit(), null, null);
+        var path = acrossConversations ? "/messages/search" : "/conversations/{conversationId}/search";
+        Map<String, Object> variables = acrossConversations ? Map.of() : Map.of("conversationId", search.sessionId());
         return rest.post(
                 "searchMessages",
                 path,
@@ -250,6 +269,26 @@ final class RestShortTermMemory implements ShortTermMemory {
                 response -> response);
     }
 
+    @Override
+    public CompletableFuture<ExtractionStatus> getExtractionStatus(UUID conversationId) {
+        return rest.get(
+                "getExtractionStatus",
+                "/conversations/{conversationId}/extraction-status",
+                Map.of("conversationId", conversationId),
+                ExtractionStatusResponse.class,
+                response -> new ExtractionStatus(
+                        Objects.requireNonNull(response.messages(), "messages array is required").stream()
+                                .map(message -> new MessageExtractionStatus(
+                                        message.id(),
+                                        message.role(),
+                                        ExtractionState.fromWireValue(message.status()),
+                                        instant(message.lastRunAt()),
+                                        message.attempts() == null ? 0 : message.attempts(),
+                                        message.error()))
+                                .toList(),
+                        response.summary()));
+    }
+
     private Conversation conversation(ConversationResponse response) {
         return new Conversation(
                 client,
@@ -292,9 +331,16 @@ final class RestShortTermMemory implements ShortTermMemory {
 
     private record ObservationsResponse(List<Observation> observations) {}
 
+    private record DeleteConversationResponse(PurgeCounts purged) {}
+
+    private record ExtractionStatusResponse(List<MessageExtractionResponse> messages, Map<String, Long> summary) {}
+
+    private record MessageExtractionResponse(
+            UUID id, MessageRole role, String status, String lastRunAt, Long attempts, String error) {}
+
     private record ReflectionsResponse(List<Reflection> reflections) {}
 
-    private record SearchMessagesRequest(String query, int limit) {}
+    private record SearchMessagesRequest(String query, int limit, UUID conversationId, String userId) {}
 
     private record SearchMessagesResponse(List<ScoredMessage> messages) {}
 }

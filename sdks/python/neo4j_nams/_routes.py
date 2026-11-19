@@ -115,10 +115,15 @@ class Route:
     result: Result | None = None
     # The shortest timeout of the request, in seconds; a longer client timeout wins.
     min_timeout: float | None = None
+    # The reply is a file: the call returns its bytes.
+    binary: bool = False
     # The route names no workspace, so its request carries no X-Workspace-Id.
     account_level: bool = False
     # The route of a call that sends none of the path params.
     unscoped: Route | None = None
+    # The params that only the unscoped route takes: a call that sends one
+    # takes that route.
+    unscoped_params: tuple[str, ...] = ()
     # The method and params of the request that follows this one, from the
     # call's params and this request's result, or None for none. The call
     # returns the result of the last request, and fails with the error of the
@@ -139,9 +144,11 @@ class Route:
     def scoped(self, params: Mapping[str, Any]) -> Route:
         """The route that serves ``params``: the unscoped one when they fill
         no path param."""
-        if self.unscoped is None or any(
-            params.get(param) not in (None, "") for param in self.path_params
-        ):
+        if self.unscoped is None:
+            return self
+        if any(params.get(param) not in (None, "") for param in self.unscoped_params):
+            return self.unscoped
+        if any(params.get(param) not in (None, "") for param in self.path_params):
             return self
         return self.unscoped
 
@@ -196,6 +203,21 @@ REFLECTION: FieldMap = {
     "created_at": "createdAt",
 }
 
+MESSAGE_EXTRACTION: FieldMap = {
+    "id": "id",
+    "role": "role",
+    "status": "status",
+    "last_run_at": "lastRunAt",
+    "attempts": "attempts",
+    "error": "error",
+}
+
+PURGE_COUNTS: FieldMap = {
+    "entities": "entities",
+    "relationships": "relationships",
+    "aliases": "aliases",
+}
+
 RELATIONSHIP_REF: FieldMap = {
     "id": "id",
     "type": "relationshipType",
@@ -211,9 +233,23 @@ ENTITY: FieldMap = {
     "description": "description",
     "confidence": "confidence",
     "source_stage": "sourceStage",
+    "user_id": "userId",
     "created_at": "createdAt",
     "updated_at": "updatedAt",
     "relationships": ("relationships", RELATIONSHIP_REF),
+}
+
+USER_MEMORY_COUNTS: FieldMap = {
+    "conversations": "conversations",
+    "messages": "messages",
+    "entities": "entities",
+    "relationships": "relationships",
+    "aliases": "aliases",
+    "observations": "observations",
+    "reflections": "reflections",
+    "reasoning_traces": "reasoningTraces",
+    "agent_steps": "agentSteps",
+    "tool_calls": "toolCalls",
 }
 
 MENTION: FieldMap = {
@@ -330,6 +366,18 @@ def _api_keys(raw: Any, _: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 MESSAGE_INPUT: FieldMap = {"role": "role", "content": "content", "metadata": "metadata"}
+
+SKILL_SCOPE: FieldMap = {
+    "type": "type",
+    "user_id": "userId",
+    "conversation_ids": "conversationIds",
+    "trace_ids": "traceIds",
+    "entity_id": "entityId",
+    "ontology_class": "ontologyClass",
+    "from": "from",
+    "to": "to",
+    "focus_entity_ids": "focusEntityIds",
+}
 
 
 def _filled(items: list[Any], params: Mapping[str, Any], nams_default: int) -> bool:
@@ -559,6 +607,17 @@ ROUTES: dict[str, Route] = {
     "clear_all_data": Route(
         "DELETE", "/memory/all", result={"status": "status"}, min_timeout=60.0
     ),
+    "delete_user_memory": Route(
+        "DELETE",
+        "/memory",
+        query={"user_id": "userId"},
+        result={
+            "user_id": "userId",
+            "status": "status",
+            "deleted": ("deleted", USER_MEMORY_COUNTS),
+        },
+        min_timeout=60.0,
+    ),
     # Short-term: the bridge's session id is the conversation id.
     "add_message": Route(
         "POST",
@@ -586,10 +645,16 @@ ROUTES: dict[str, Route] = {
         path_params={"session_id": "id"},
         body={"query": "query", "limit": "limit"},
         result=_messages_at_or_above_threshold,
+        unscoped_params=("user_id",),
         unscoped=Route(
             "POST",
             "/messages/search",
-            body={"query": "query", "limit": "limit"},
+            body={
+                "query": "query",
+                "limit": "limit",
+                "session_id": "conversationId",
+                "user_id": "userId",
+            },
             result=_messages_at_or_above_threshold,
         ),
     ),
@@ -601,18 +666,26 @@ ROUTES: dict[str, Route] = {
     "add_entity": Route(
         "POST",
         "/entities",
-        body={"name": "name", "type": "type", "description": "description"},
+        body={
+            "name": "name",
+            "type": "type",
+            "description": "description",
+            "user_id": "userId",
+        },
         # A merged answer is id, resolution, merged_into and confidence.
         result={**ENTITY, "resolution": "resolution", "merged_into": "merged_into"},
     ),
     "search_entities": Route(
         "POST",
         "/entities/search",
-        body={"query": "query", "limit": "limit", "type": "type"},
+        body={"query": "query", "limit": "limit", "type": "type", "user_id": "userId"},
         result=list_of("entities", ENTITY),
     ),
     "get_entity_by_name": Route(
-        "GET", "/entities/by-name", query={"name": "name"}, result=_best_match
+        "GET",
+        "/entities/by-name",
+        query={"name": "name", "type": "type", "user_id": "userId"},
+        result=_best_match,
     ),
     "add_relationship": Route(
         "POST",
@@ -622,6 +695,7 @@ ROUTES: dict[str, Route] = {
             "target_id": "targetId",
             "relationship_type": "relationshipType",
             "properties": "properties",
+            "user_id": "userId",
         },
         result=RELATIONSHIP,
     ),
@@ -687,7 +761,12 @@ ROUTES: dict[str, Route] = {
     "list_traces": Route(
         "GET",
         "/reasoning/traces",
-        query={"session_id": "conversationId", "limit": "limit", "offset": "offset"},
+        query={
+            "session_id": "conversationId",
+            "limit": "limit",
+            "offset": "offset",
+            "user_id": "userId",
+        },
         result={"traces": ("traces", TRACE_WITH_STEPS), "has_more": "hasMore"},
     ),
     "get_tool_stats": Route(
@@ -699,7 +778,12 @@ ROUTES: dict[str, Route] = {
     "get_similar_traces": Route(
         "POST",
         "/reasoning/traces/similar",
-        body={"task": "query", "limit": "limit", "success_only": "successOnly"},
+        body={
+            "task": "query",
+            "limit": "limit",
+            "success_only": "successOnly",
+            "user_id": "userId",
+        },
         result=list_of("traces", TRACE_WITH_STEPS),
     ),
     # ---- Hosted-native -------------------------------------------------------
@@ -712,7 +796,7 @@ ROUTES: dict[str, Route] = {
     "list_conversations": Route(
         "GET",
         "/conversations",
-        query={"limit": "limit", "cursor": "cursor"},
+        query={"limit": "limit", "cursor": "cursor", "user_id": "userId"},
         result=_conversation_page,
     ),
     "get_conversation_metadata": Route(
@@ -722,7 +806,17 @@ ROUTES: dict[str, Route] = {
         result=CONVERSATION,
     ),
     "delete_conversation": Route(
-        "DELETE", "/conversations/{id}", path_params={"conversation_id": "id"}
+        "DELETE",
+        "/conversations/{id}",
+        path_params={"conversation_id": "id"},
+        query={"purge": "purge"},
+        result={"purged": ("purged", PURGE_COUNTS)},
+    ),
+    "get_extraction_status": Route(
+        "GET",
+        "/conversations/{id}/extraction-status",
+        path_params={"conversation_id": "id"},
+        result={"messages": ("messages", MESSAGE_EXTRACTION), "summary": "summary"},
     ),
     "get_context": Route(
         "GET",
@@ -757,11 +851,15 @@ ROUTES: dict[str, Route] = {
     "list_entities": Route(
         "GET",
         "/entities",
-        query={"type": "type", "limit": "limit"},
+        query={"type": "type", "limit": "limit", "user_id": "userId"},
         result=_entity_list,
     ),
     "get_entity": Route(
-        "GET", "/entities/{id}", path_params={"entity_id": "id"}, result=ENTITY
+        "GET",
+        "/entities/{id}",
+        path_params={"entity_id": "id"},
+        query={"user_id": "userId"},
+        result=ENTITY,
     ),
     "update_entity": Route(
         "PUT",
@@ -782,6 +880,7 @@ ROUTES: dict[str, Route] = {
         "GET",
         "/entities/{id}/history",
         path_params={"entity_id": "id"},
+        query={"user_id": "userId"},
         result={"entity_id": "entityId", "mentions": ("mentions", MENTION)},
     ),
     "merge_entities": Route(
@@ -794,7 +893,7 @@ ROUTES: dict[str, Route] = {
     "get_entity_graph": Route(
         "GET",
         "/entities/graph",
-        query={"limit": "limit"},
+        query={"limit": "limit", "user_id": "userId"},
         result=_entity_graph,
     ),
     "explain_step": Route(
@@ -894,6 +993,59 @@ ROUTES: dict[str, Route] = {
         result={"access_token": "token", "refresh_token": "refresh_token"},
         account_level=True,
     ),
+    # Skills: the pinned spec declares no response fields, so a route returns
+    # the NAMS body as it is.
+    "get_skill_capabilities": Route("GET", "/skills/capabilities"),
+    "generate_skill": Route(
+        "POST",
+        "/skills/generate",
+        body={
+            "scope": ("scope", SKILL_SCOPE),
+            "name_hint": "nameHint",
+            "skill_id": "skillId",
+            "procedure_format": "procedureFormat",
+        },
+    ),
+    "get_skill_run": Route("GET", "/skills/runs/{id}", path_params={"run_id": "id"}),
+    "list_skills": Route("GET", "/skills"),
+    "get_skill": Route("GET", "/skills/{id}", path_params={"skill_id": "id"}),
+    "review_skill": Route(
+        "POST",
+        "/skills/{id}/review",
+        path_params={"skill_id": "id"},
+        body={"decision": "decision", "feedback": "feedback"},
+    ),
+    "publish_skill": Route(
+        "POST", "/skills/{id}/publish", path_params={"skill_id": "id"}
+    ),
+    "delete_skill": Route("DELETE", "/skills/{id}", path_params={"skill_id": "id"}),
+    "list_published_skills": Route("GET", "/skills/published"),
+    "download_skill": Route(
+        "GET",
+        "/skills/{id}/download",
+        path_params={"skill_id": "id"},
+        query={"version": "version"},
+        binary=True,
+    ),
+    "verify_skill": Route(
+        "GET",
+        "/skills/{id}/verify",
+        path_params={"skill_id": "id"},
+        query={"version": "version"},
+    ),
+    "explain_skill_provenance": Route(
+        "GET",
+        "/skills/{id}/explain-provenance",
+        path_params={"skill_id": "id"},
+        query={"version": "version"},
+    ),
+    "get_skill_drift": Route(
+        "GET",
+        "/skills/{id}/drift",
+        path_params={"skill_id": "id"},
+        query={"version": "version"},
+    ),
+    "get_skill_governance": Route("GET", "/skills/governance"),
     # Ontologies
     "list_ontologies": Route(
         "GET",

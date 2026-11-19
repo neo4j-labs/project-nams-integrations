@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
+using Neo4j.Nams.Skills;
 using Xunit;
 
 namespace Neo4j.Nams.Tests.Contract;
@@ -43,6 +44,7 @@ public class ContractTests
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
         Tool = Id(22), Trace = Id(23), Tool2 = Id(24), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71),
         Ont = Id(51), Ver = Id(52), Job = Id(53), Ver0 = Id(54);
+    private static readonly string Run = $"run-{Id(81)}", Skill = $"sk-run-{Id(81)}", SkillVersion = $"sv-run-{Id(81)}";
     private const string T1 = "2026-08-26T09:15:30Z";
     private const string T2 = "2026-08-26T09:16:00Z";
     private const string Cursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
@@ -116,9 +118,9 @@ public class ContractTests
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
-    private static JsonNode FixtureBody(string operation) => JsonNode.Parse(Fixture.For(operation).Body!)!;
+    private static JsonNode FixtureJson(string operation) => JsonNode.Parse(Fixture.For(operation).Body!)!;
 
-    private static JsonNode TravelWire() => FixtureBody("GET /v1/ontologies/active")["ontology"]!;
+    private static JsonNode TravelWire() => FixtureJson("GET /v1/ontologies/active")["ontology"]!;
 
     /// <summary>
     /// A version as the SDK reads it: with the document that NAMS sends as JSON text in schema_json, and without
@@ -148,6 +150,18 @@ public class ContractTests
     {
         ["ClearAllDataAsync"] = new(
             async c => { await c.ClearAllDataAsync(); return null; }),
+        ["DeleteUserMemoryAsync"] = new(
+            async c => await c.DeleteUserMemoryAsync("alice"),
+            r =>
+            {
+                var d = (UserMemoryDeletion)r!;
+                Assert.Equal("alice", d.UserId);
+                Assert.Equal(
+                    (2, 7, 3, 1, 0, 1, 1, 1, 2, 1),
+                    (d.Deleted.Conversations, d.Deleted.Messages, d.Deleted.Entities, d.Deleted.Relationships, d.Deleted.Aliases,
+                        d.Deleted.Observations, d.Deleted.Reflections, d.Deleted.ReasoningTraces, d.Deleted.AgentSteps, d.Deleted.ToolCalls));
+            },
+            Query: new() { ["userId"] = "alice" }),
 
         // Short-term memory
         ["ShortTerm.AddMessageAsync"] = new(
@@ -177,14 +191,14 @@ public class ContractTests
                 Assert.Equal(ReturnedMetadata, m.Metadata);
             }),
         ["ShortTerm.SearchMessagesAsync (POST /v1/messages/search)"] = new(
-            async c => await c.ShortTerm.SearchMessagesAsync("hotels", limit: 5, threshold: 0.5),
+            async c => await c.ShortTerm.SearchMessagesAsync("hotels", limit: 5, threshold: 0.5, userId: "alice"),
             r =>
             {
                 var m = ((List<Message>)r!)[0];
                 Assert.Equal((Msg1, Conv), (m.Id, m.ConversationId));
                 Assert.Equal(ReturnedMetadata, m.Metadata);
             },
-            body => Assert.Equal("""{"query":"hotels","limit":5}""", body!.ToJsonString())),
+            body => Assert.Equal("""{"query":"hotels","limit":5,"userId":"alice"}""", body!.ToJsonString())),
         ["ShortTerm.CreateConversationAsync"] = new(
             async c => await c.ShortTerm.CreateConversationAsync("alice", SentMetadata()),
             r =>
@@ -195,7 +209,7 @@ public class ContractTests
             },
             body => Assert.Equal(SentStrings, Strings(body!["metadata"]))),
         ["ShortTerm.ListConversationsAsync"] = new(
-            async c => await c.ShortTerm.ListConversationsAsync(1, Cursor),
+            async c => await c.ShortTerm.ListConversationsAsync(1, Cursor, userId: "alice"),
             r =>
             {
                 var page = (ConversationPage)r!;
@@ -204,7 +218,7 @@ public class ContractTests
                 Assert.Equal(ReturnedMetadata, conv.Metadata);
                 Assert.Equal(NextCursor, page.NextCursor);
             },
-            Query: new() { ["limit"] = "1", ["cursor"] = Cursor }),
+            Query: new() { ["limit"] = "1", ["cursor"] = Cursor, ["userId"] = "alice" }),
         ["ShortTerm.GetConversationMetadataAsync"] = new(
             async c => await c.ShortTerm.GetConversationMetadataAsync(Conv),
             r =>
@@ -214,7 +228,26 @@ public class ContractTests
                 Assert.Equal(ReturnedMetadata, conv.Metadata);
             }),
         ["ShortTerm.DeleteConversationAsync"] = new(
-            async c => { await c.ShortTerm.DeleteConversationAsync(Conv); return null; }),
+            async c => await c.ShortTerm.DeleteConversationAsync(Conv, ConversationPurge.Extracted),
+            r =>
+            {
+                var purged = ((DeleteConversationResult)r!).Purged!;
+                Assert.Equal((4, 6, 2), (purged.Entities, purged.Relationships, purged.Aliases));
+            },
+            Query: new() { ["purge"] = "extracted" }),
+        ["ShortTerm.GetExtractionStatusAsync"] = new(
+            async c => await c.ShortTerm.GetExtractionStatusAsync(Conv),
+            r =>
+            {
+                var status = (ExtractionStatus)r!;
+                Assert.Equal(2, status.Messages.Count);
+                var (done, failed) = (status.Messages[0], status.Messages[1]);
+                Assert.Equal((Msg1, "user", ExtractionState.Done, "2026-08-26T09:15:42.517Z", 1, (string?)null),
+                    (done.Id, done.Role, done.Status, done.LastRunAt, done.Attempts, done.Error));
+                Assert.Equal((Msg2, "assistant", ExtractionState.Error, "2026-08-26T09:16:05.031Z", 2, "extraction timed out"),
+                    (failed.Id, failed.Role, failed.Status, failed.LastRunAt, failed.Attempts, failed.Error));
+                Assert.Equal(new Dictionary<string, int> { ["done"] = 1, ["error"] = 1 }, status.Summary);
+            }),
         ["ShortTerm.GetContextAsync"] = new(
             async c => await c.ShortTerm.GetContextAsync(Conv),
             r =>
@@ -258,30 +291,32 @@ public class ContractTests
 
         // Long-term memory
         ["LongTerm.AddEntityAsync"] = new(
-            async c => await c.LongTerm.AddEntityAsync("Alice", "PERSON", "A traveller"),
+            async c => await c.LongTerm.AddEntityAsync("Alice", "PERSON", "A traveller", userId: "alice"),
             r =>
             {
                 var e = (Entity)r!;
-                Assert.Equal((Ent1, "Alice", "PERSON", "A traveller"), (e.Id, e.Name, e.Type, e.Description));
+                Assert.Equal((Ent1, "Alice", "PERSON", "A traveller", "alice"), (e.Id, e.Name, e.Type, e.Description, e.UserId));
                 Assert.Null(e.Resolution);
-            }),
+            },
+            body => Assert.Equal("""{"name":"Alice","type":"PERSON","description":"A traveller","userId":"alice"}""", body!.ToJsonString())),
         ["LongTerm.SearchEntitiesAsync"] = new(
-            async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5),
+            async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5, userId: "alice"),
             r =>
             {
                 var e = ((List<Entity>)r!)[0];
-                Assert.Equal((Ent1, "Alice", "PERSON", 0.9), (e.Id, e.Name, e.Type, e.Confidence));
-            }),
+                Assert.Equal((Ent1, "Alice", "PERSON", 0.9, "alice"), (e.Id, e.Name, e.Type, e.Confidence, e.UserId));
+            },
+            body => Assert.Equal("""{"query":"Alice","limit":5,"userId":"alice"}""", body!.ToJsonString())),
         ["LongTerm.GetEntityByNameAsync"] = new(
-            async c => await c.LongTerm.GetEntityByNameAsync("Alice"),
+            async c => await c.LongTerm.GetEntityByNameAsync("Alice", type: "PERSON", userId: "alice"),
             r =>
             {
                 var e = (Entity)r!;
                 Assert.Equal((Ent1, "Alice", "PERSON", "extraction"), (e.Id, e.Name, e.Type, e.SourceStage));
             },
-            Query: new() { ["name"] = "Alice" }),
+            Query: new() { ["name"] = "Alice", ["type"] = "PERSON", ["userId"] = "alice" }),
         ["LongTerm.ListEntitiesAsync"] = new(
-            async c => await c.LongTerm.ListEntitiesAsync("PERSON", 1),
+            async c => await c.LongTerm.ListEntitiesAsync("PERSON", 1, userId: "alice"),
             r =>
             {
                 var list = (EntityList)r!;
@@ -289,9 +324,9 @@ public class ContractTests
                 Assert.Equal((Ent1, "Alice", T1, "extraction"), (e.Id, e.Name, e.CreatedAt, e.SourceStage));
                 Assert.True(list.Truncated);
             },
-            Query: new() { ["type"] = "PERSON", ["limit"] = "1" }),
+            Query: new() { ["type"] = "PERSON", ["limit"] = "1", ["userId"] = "alice" }),
         ["LongTerm.GetEntityAsync"] = new(
-            async c => await c.LongTerm.GetEntityAsync(Ent1),
+            async c => await c.LongTerm.GetEntityAsync(Ent1, userId: "alice"),
             r =>
             {
                 var e = (Entity)r!;
@@ -299,7 +334,8 @@ public class ContractTests
                 var rel = e.Relationships![0];
                 Assert.Equal((Rel, "VISITED", Ent2, "Zermatt"), (rel.Id, rel.Type, rel.TargetId, rel.TargetName));
                 Assert.Equal("out", Property(rel, "Direction"));
-            }),
+            },
+            Query: new() { ["userId"] = "alice" }),
         ["LongTerm.UpdateEntityAsync"] = new(
             async c => await c.LongTerm.UpdateEntityAsync(Ent1, "Alice Smith", "A frequent traveller"),
             r =>
@@ -318,14 +354,15 @@ public class ContractTests
                 Assert.Equal((Ent1, true), (f.Id, f.Updated));
             }),
         ["LongTerm.GetEntityHistoryAsync"] = new(
-            async c => await c.LongTerm.GetEntityHistoryAsync(Ent1),
+            async c => await c.LongTerm.GetEntityHistoryAsync(Ent1, userId: "alice"),
             r =>
             {
                 var h = (EntityHistory)r!;
                 Assert.Equal(Ent1, h.EntityId);
                 var m = h.Mentions[0];
                 Assert.Equal((Conv, Msg1, T1), (m.ConversationId, m.MessageId, m.Timestamp));
-            }),
+            },
+            Query: new() { ["userId"] = "alice" }),
         ["LongTerm.MergeEntitiesAsync"] = new(
             async c => await c.LongTerm.MergeEntitiesAsync(Ent2, Ent1),
             r =>
@@ -334,22 +371,30 @@ public class ContractTests
                 Assert.Equal((Ent2, Ent1, "merged"), (m.SourceId, m.TargetId, m.Status));
             }),
         ["LongTerm.GetEntityGraphAsync"] = new(
-            async c => await c.LongTerm.GetEntityGraphAsync(),
+            async c => await c.LongTerm.GetEntityGraphAsync(userId: "alice"),
             r =>
             {
                 var g = (EntityGraph)r!;
                 Assert.Equal((Ent1, "Alice"), (g.Nodes[0].Id, g.Nodes[0].Name));
                 Assert.Equal((Rel, Ent1, Ent2, "VISITED"), (g.Edges[0].Id, g.Edges[0].Source, g.Edges[0].Target, g.Edges[0].Type));
-            }),
+            },
+            Query: new() { ["userId"] = "alice" }),
         ["LongTerm.AddRelationshipAsync"] = new(
-            async c => await c.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", new() { ["trip_id"] = "t-1" }),
+            async c => await c.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", new() { ["trip_id"] = "t-1" }, userId: "alice"),
             r =>
             {
                 var rel = (Relationship)r!;
                 Assert.Equal((Rel, Ent1, Ent2, "VISITED"), (rel.Id, rel.SourceId, rel.TargetId, rel.RelationshipType));
                 Assert.Equal(("visited", 0.8, true), (rel.Predicate, rel.Confidence, rel.Created));
             },
-            body => Assert.Equal(SentStrings, Strings(body!["properties"]))),
+            body =>
+            {
+                Assert.Equal(SentStrings, Strings(body!["properties"]));
+                Assert.Equal(
+                    new[] { "properties", "relationshipType", "sourceId", "targetId", "userId" },
+                    body.AsObject().Select(kv => kv.Key).Order());
+                Assert.Equal("alice", body["userId"]!.GetValue<string>());
+            }),
 
         // Reasoning memory
         ["Reasoning.StartTraceAsync"] = new(
@@ -429,7 +474,7 @@ public class ContractTests
                 },
             }, (ReasoningTrace)r!, strict: true)),
         ["Reasoning.ListTracesAsync"] = new(
-            async c => await c.Reasoning.ListTracesAsync(Conv, limit: 1, offset: 2),
+            async c => await c.Reasoning.ListTracesAsync(Conv, limit: 1, offset: 2, userId: "alice"),
             r => Assert.Equivalent(new TracePage
             {
                 Traces =
@@ -489,7 +534,7 @@ public class ContractTests
                 },
                 HasMore = true,
             }, (TracePage)r!, strict: true),
-            Query: new() { ["conversationId"] = Conv, ["limit"] = "1", ["offset"] = "2" }),
+            Query: new() { ["conversationId"] = Conv, ["limit"] = "1", ["offset"] = "2", ["userId"] = "alice" }),
         ["Reasoning.RecordStepAsync"] = new(
             async c => await c.Reasoning.RecordStepAsync(Conv, "Look up hotels", "search_hotels", "Found 3 hotels"),
             r =>
@@ -518,7 +563,7 @@ public class ContractTests
             },
             Query: new() { ["toolName"] = "search_hotels" }),
         ["Reasoning.GetSimilarTracesAsync"] = new(
-            async c => await c.Reasoning.GetSimilarTracesAsync("Find a hotel in Zermatt", limit: 3, successOnly: false),
+            async c => await c.Reasoning.GetSimilarTracesAsync("Find a hotel in Zermatt", limit: 3, successOnly: false, userId: "alice"),
             r =>
             {
                 var t = Assert.Single((List<ReasoningTrace>)r!);
@@ -535,9 +580,10 @@ public class ContractTests
             body =>
             {
                 var sent = body!.AsObject();
-                Assert.Equal(new[] { "limit", "query", "successOnly" }, sent.Select(kv => kv.Key).Order());
-                Assert.Equal(("Find a hotel in Zermatt", 3, false),
-                    (sent["query"]!.GetValue<string>(), sent["limit"]!.GetValue<int>(), sent["successOnly"]!.GetValue<bool>()));
+                Assert.Equal(new[] { "limit", "query", "successOnly", "userId" }, sent.Select(kv => kv.Key).Order());
+                Assert.Equal(("Find a hotel in Zermatt", 3, false, "alice"),
+                    (sent["query"]!.GetValue<string>(), sent["limit"]!.GetValue<int>(), sent["successOnly"]!.GetValue<bool>(),
+                        sent["userId"]!.GetValue<string>()));
             }),
         ["Reasoning.ListStepsAsync"] = new(
             async c => await c.Reasoning.ListStepsAsync(Conv),
@@ -638,12 +684,12 @@ public class ContractTests
         // Ontologies
         ["Ontology.ListAsync"] = new(
             async c => await c.Ontology.ListAsync(),
-            r => AssertReads(FixtureBody("GET /v1/ontologies")["ontologies"]!, r)),
+            r => AssertReads(FixtureJson("GET /v1/ontologies")["ontologies"]!, r)),
         ["Ontology.GetAsync"] = new(
             async c => await c.Ontology.GetAsync(Ont),
             r =>
             {
-                var wire = FixtureBody("GET /v1/ontologies/{id}");
+                var wire = FixtureJson("GET /v1/ontologies/{id}");
                 AssertReads(new JsonObject
                 {
                     ["record"] = wire["record"]!.DeepClone(),
@@ -663,24 +709,24 @@ public class ContractTests
             }, r)),
         ["Ontology.CloneTemplateAsync"] = new(
             async c => await c.Ontology.CloneTemplateAsync("travel"),
-            r => AssertReads(VersionRead(FixtureBody("POST /v1/ontologies/{id}/clone")), r)),
+            r => AssertReads(VersionRead(FixtureJson("POST /v1/ontologies/{id}/clone")), r)),
         ["Ontology.CreateAsync"] = new(
             async c => await c.Ontology.CreateAsync(Travel(), validationMode: "strict", message: "Add Guest"),
-            r => AssertReads(VersionRead(FixtureBody("POST /v1/ontologies")), r),
+            r => AssertReads(VersionRead(FixtureJson("POST /v1/ontologies")), r),
             body => AssertSends(new JsonObject
             {
                 ["ontology"] = TravelWire().DeepClone(), ["validation_mode"] = "strict", ["message"] = "Add Guest",
             }, body)),
         ["Ontology.UpdateAsync"] = new(
             async c => await c.Ontology.UpdateAsync(Ont, Travel(), validationMode: "strict", message: "Add Guest"),
-            r => AssertReads(VersionRead(FixtureBody("PUT /v1/ontologies/{id}")), r),
+            r => AssertReads(VersionRead(FixtureJson("PUT /v1/ontologies/{id}")), r),
             body => AssertSends(new JsonObject
             {
                 ["ontology"] = TravelWire().DeepClone(), ["validation_mode"] = "strict", ["message"] = "Add Guest",
             }, body)),
         ["Ontology.ActivateAsync"] = new(
             async c => await c.Ontology.ActivateAsync(Ver),
-            r => AssertReads(VersionRead(FixtureBody("POST /v1/ontologies/active")), r),
+            r => AssertReads(VersionRead(FixtureJson("POST /v1/ontologies/active")), r),
             body => AssertSends(new JsonObject { ["version_id"] = Ver }, body)),
         ["Ontology.DeleteAsync"] = new(
             async c => { await c.Ontology.DeleteAsync(Ont); return null; }),
@@ -688,7 +734,7 @@ public class ContractTests
             async c => await c.Ontology.ImportDocumentAsync(content: """{"nodes":[{"id":"n0","labels":["Hotel"]}]}""", format: "arrows"),
             r =>
             {
-                var wire = FixtureBody("POST /v1/ontologies/import").AsObject();
+                var wire = FixtureJson("POST /v1/ontologies/import").AsObject();
                 AssertReads(new JsonObject
                 {
                     ["document"] = wire["ontology"]!.DeepClone(),
@@ -705,7 +751,7 @@ public class ContractTests
             async c => await c.Ontology.DiffAsync(Ont, 1, 2),
             r =>
             {
-                var expected = FixtureBody("GET /v1/ontologies/{id}/diff");
+                var expected = FixtureJson("GET /v1/ontologies/{id}/diff");
                 // An entity type that NAMS sends without properties reads with none.
                 expected["entity_types"]!["removed"]![0]!["properties"] = new JsonArray();
                 AssertReads(expected, r);
@@ -715,15 +761,86 @@ public class ContractTests
             async c => await c.Ontology.MigrateAsync(Ont, Ver0, Ver,
                 new List<TypeMapping> { new() { From = "Lodging", To = "Hotel", MatchBy = "property", ToPole = "Location" } },
                 dryRun: true, batchSize: 500, dedupByName: true),
-            r => AssertReads(FixtureBody("POST /v1/ontologies/{id}/migrate"), r),
+            r => AssertReads(FixtureJson("POST /v1/ontologies/{id}/migrate"), r),
             body => AssertSends(new JsonObject
             {
-                ["spec"] = FixtureBody("POST /v1/ontologies/{id}/migrate")["spec"]!.DeepClone(),
+                ["spec"] = FixtureJson("POST /v1/ontologies/{id}/migrate")["spec"]!.DeepClone(),
             }, body)),
         ["Ontology.GetMigrationAsync"] = new(
             async c => await c.Ontology.GetMigrationAsync(Job),
-            r => AssertReads(FixtureBody("GET /v1/ontologies/migrations/{job_id}"), r)),
+            r => AssertReads(FixtureJson("GET /v1/ontologies/migrations/{job_id}"), r)),
+
+        // Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+        ["Skills.GetCapabilitiesAsync"] = new(
+            async c => await c.Skills.GetCapabilitiesAsync(),
+            FixtureBody("GET /v1/skills/capabilities")),
+        ["Skills.GenerateAsync"] = new(
+            async c => await c.Skills.GenerateAsync(
+                new SkillScope(SkillScopeType.Traces)
+                {
+                    TraceIds = [Trace], UserId = "alice", FocusEntityIds = [Ent1],
+                },
+                nameHint: "book-a-hotel", skillId: Skill, procedureFormat: SkillProcedureFormat.Graph),
+            r => Assert.True(JsonNode.DeepEquals(
+                new JsonObject { ["runId"] = Run, ["status"] = "queued" }, JsonNode.Parse(((JsonElement)r!).GetRawText()))),
+            body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject
+                {
+                    ["scope"] = new JsonObject
+                    {
+                        ["type"] = "traces", ["traceIds"] = new JsonArray(Trace), ["userId"] = "alice",
+                        ["focusEntityIds"] = new JsonArray(Ent1),
+                    },
+                    ["nameHint"] = "book-a-hotel", ["skillId"] = Skill, ["procedureFormat"] = "graph",
+                },
+                body), body!.ToJsonString())),
+        ["Skills.GetRunAsync"] = new(
+            async c => await c.Skills.GetRunAsync(Run),
+            FixtureBody("GET /v1/skills/runs/{id}")),
+        ["Skills.ListAsync"] = new(
+            async c => await c.Skills.ListAsync(),
+            FixtureBody("GET /v1/skills")),
+        ["Skills.GetAsync"] = new(
+            async c => await c.Skills.GetAsync(Skill),
+            FixtureBody("GET /v1/skills/{id}")),
+        ["Skills.ReviewAsync"] = new(
+            async c => await c.Skills.ReviewAsync(Skill, SkillReviewDecision.Approve, feedback: "Clear and grounded."),
+            FixtureBody("POST /v1/skills/{id}/review"),
+            body => Assert.Equal("""{"decision":"approve","feedback":"Clear and grounded."}""", body!.ToJsonString())),
+        ["Skills.PublishAsync"] = new(
+            async c => await c.Skills.PublishAsync(Skill),
+            FixtureBody("POST /v1/skills/{id}/publish")),
+        ["Skills.DeleteAsync"] = new(
+            async c => await c.Skills.DeleteAsync(Skill),
+            FixtureBody("DELETE /v1/skills/{id}")),
+        ["Skills.ListPublishedAsync"] = new(
+            async c => await c.Skills.ListPublishedAsync(),
+            FixtureBody("GET /v1/skills/published")),
+        // The fixture has no body: the zip's bytes are checked in the REST transport tests.
+        ["Skills.DownloadAsync"] = new(
+            async c => await c.Skills.DownloadAsync(Skill, version: SkillVersion),
+            r => Assert.Empty((byte[])r!),
+            Query: new() { ["version"] = SkillVersion }),
+        ["Skills.VerifyAsync"] = new(
+            async c => await c.Skills.VerifyAsync(Skill, version: SkillVersion),
+            FixtureBody("GET /v1/skills/{id}/verify"),
+            Query: new() { ["version"] = SkillVersion }),
+        ["Skills.ExplainProvenanceAsync"] = new(
+            async c => await c.Skills.ExplainProvenanceAsync(Skill, version: SkillVersion),
+            FixtureBody("GET /v1/skills/{id}/explain-provenance"),
+            Query: new() { ["version"] = SkillVersion }),
+        ["Skills.GetDriftAsync"] = new(
+            async c => await c.Skills.GetDriftAsync(Skill, version: SkillVersion),
+            FixtureBody("GET /v1/skills/{id}/drift"),
+            Query: new() { ["version"] = SkillVersion }),
+        ["Skills.GetGovernanceAsync"] = new(
+            async c => await c.Skills.GetGovernanceAsync(),
+            FixtureBody("GET /v1/skills/governance")),
     };
+
+    /// <summary>Asserts that the result is the fixture's body as it is.</summary>
+    private static Action<object?> FixtureBody(string operation) => r =>
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Fixture.For(operation).Body!), JsonNode.Parse(((JsonElement)r!).GetRawText())));
 
     private static readonly Dictionary<string, string> Mapped = PinnedSpec.Coverage("csharp");
 
@@ -894,6 +1011,29 @@ public class ContractTests
 
         Assert.Contains(missing, error.Message);
         Assert.Empty(stub.Requests);
+    }
+
+    // The session's route takes no user; POST /v1/messages/search takes both.
+    [Fact]
+    public async Task SearchMessagesAsyncWithASessionAndAUserSearchesThroughMessagesSearch()
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var messages = await client.ShortTerm.SearchMessagesAsync("hotels", Conv, 5, userId: "alice");
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal("POST /v1/messages/search", spec.OperationOf(request));
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        Assert.Equal($$"""{"query":"hotels","limit":5,"conversationId":"{{Conv}}","userId":"alice"}""",
+            JsonNode.Parse(request.Body!)!.ToJsonString());
+        Assert.Equal(Msg1, messages[0].Id);
     }
 
     [Fact]

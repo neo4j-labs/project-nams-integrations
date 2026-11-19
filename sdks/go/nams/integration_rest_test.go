@@ -143,6 +143,17 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 				assert.True(t, as[*nams.EntityFeedbackResult](t, result).Updated)
 			},
 		},
+		"Download returns the zip's bytes of the served version when none is given": {
+			reply: reply{status: 200, body: "PK\x05\x06" + string(make([]byte, 18)) + "\xff", headers: map[string]string{"Content-Type": "application/zip"}},
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.Skills.Download(ctx, "sk-1")
+			},
+			method: http.MethodGet,
+			path:   "/v1/skills/sk-1/download",
+			check: func(t *testing.T, result any) {
+				assert.Equal(t, append(append([]byte("PK\x05\x06"), make([]byte, 18)...), 0xff), as[[]byte](t, result))
+			},
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -515,11 +526,61 @@ func TestEachRequestSendsTheHeadersGivenToNew(t *testing.T) {
 			headers["X-Trace"] = "changed"
 			headers["X-Added"] = "later"
 
-			require.NoError(t, c.ShortTerm.DeleteConversation(context.Background(), "c1"))
+			_, err := c.ShortTerm.DeleteConversation(context.Background(), "c1")
+			require.NoError(t, err)
 
 			sent := stub.last(t).header
 			assert.Equal(t, "given", sent.Get("X-Trace"))
 			assert.Empty(t, sent.Get("X-Added"))
+		})
+	}
+}
+
+func TestDeleteConversationPurgesOnlyWhenAskedAndOnlyOverREST(t *testing.T) {
+	tests := map[string]struct {
+		mode  nams.TransportMode
+		reply reply
+		opts  []nams.DeleteConversationOption
+		check func(t *testing.T, result *nams.DeleteConversationResult, err error, stub *restStub)
+	}{
+		"REST without purge": {
+			mode:  nams.TransportREST,
+			reply: reply{status: 200, body: `{"status":"deleted"}`},
+			check: func(t *testing.T, result *nams.DeleteConversationResult, err error, stub *restStub) {
+				require.NoError(t, err)
+				assert.Nil(t, result.Purged)
+				assert.Empty(t, stub.last(t).rawQuery)
+			},
+		},
+		"bridge without purge": {
+			mode:  nams.TransportBridge,
+			reply: reply{status: 204},
+			check: func(t *testing.T, result *nams.DeleteConversationResult, err error, stub *restStub) {
+				require.NoError(t, err)
+				assert.Nil(t, result.Purged)
+				sent := stub.last(t)
+				assert.Equal(t, "/v1/delete_conversation", sent.path)
+				assert.JSONEq(t, `{"conversation_id":"c1"}`, string(sent.body))
+			},
+		},
+		"bridge with purge": {
+			mode:  nams.TransportBridge,
+			reply: reply{status: 204},
+			opts:  []nams.DeleteConversationOption{nams.WithPurge(nams.PurgeExtracted)},
+			check: func(t *testing.T, _ *nams.DeleteConversationResult, err error, stub *restStub) {
+				var notSupported *nams.NotSupportedError
+				require.ErrorAs(t, err, &notSupported)
+				assert.Zero(t, stub.count())
+			},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			c, stub := newRESTClient(t, []nams.Option{nams.WithTransportMode(tt.mode)}, tt.reply)
+
+			result, err := c.ShortTerm.DeleteConversation(context.Background(), "c1", tt.opts...)
+
+			tt.check(t, result, err, stub)
 		})
 	}
 }
@@ -596,6 +657,52 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			_, err := c.Ontology.GetMigration(ctx, "mig_1")
 			return err
 		},
+		"GetExtractionStatus": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.ShortTerm.GetExtractionStatus(ctx, "c1")
+			return err
+		},
+		"Skills.GetCapabilities": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.GetCapabilities(ctx)
+		}),
+		"Skills.Generate": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Generate(ctx, nams.SkillScope{Type: nams.SkillScopeWorkspace})
+		}),
+		"Skills.GetRun": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.GetRun(ctx, "run-1")
+		}),
+		"Skills.List": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.List(ctx)
+		}),
+		"Skills.Get": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Get(ctx, "sk-1")
+		}),
+		"Skills.Review": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Review(ctx, "sk-1", nams.SkillReviewApprove)
+		}),
+		"Skills.Publish": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Publish(ctx, "sk-1")
+		}),
+		"Skills.Delete": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Delete(ctx, "sk-1")
+		}),
+		"Skills.ListPublished": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.ListPublished(ctx)
+		}),
+		"Skills.Download": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Download(ctx, "sk-1")
+		}),
+		"Skills.Verify": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Verify(ctx, "sk-1")
+		}),
+		"Skills.ExplainProvenance": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.ExplainProvenance(ctx, "sk-1")
+		}),
+		"Skills.GetDrift": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.GetDrift(ctx, "sk-1")
+		}),
+		"Skills.GetGovernance": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.GetGovernance(ctx)
+		}),
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
@@ -642,5 +749,12 @@ func TestGetActiveReturnsNoDocumentWhenNAMSSendsNone(t *testing.T) {
 			assert.Nil(t, active.Document)
 			assert.Equal(t, tc.want, *active)
 		})
+	}
+}
+
+func skillsCall(call func(context.Context, *nams.SkillsClient) (any, error)) func(context.Context, *nams.Client) error {
+	return func(ctx context.Context, c *nams.Client) error {
+		_, err := call(ctx, c.Skills)
+		return err
 	}
 }

@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
@@ -25,27 +26,42 @@ import org.junit.jupiter.params.provider.ValueSource;
 @WireMockTest
 class UserMemoryDeletionTest {
     @Test
-    void deletedStatusIsComplete(WireMockRuntimeInfo server) {
+    void deletesOnceWhenTheServiceAnswersDeleted(WireMockRuntimeInfo server) {
         stubFor(delete(urlEqualTo("/v1/memory?userId=alice"))
-                .willReturn(okJson("{\"userId\":\"alice\",\"status\":\"deleted\"}")));
+                .willReturn(okJson("{\"userId\":\"alice\",\"status\":\"deleted\",\"deleted\":{\"entities\":2}}")));
 
         var result = await(client(server).deleteUserMemory("alice"));
 
-        assertThat(result.userId()).isEqualTo("alice");
-        assertThat(result.complete()).isTrue();
+        assertThat(result)
+                .isEqualTo(new UserMemoryDeletion("alice", new UserMemoryCounts(0, 0, 2, 0, 0, 0, 0, 0, 0, 0)));
         verify(1, deleteRequestedFor(urlEqualTo("/v1/memory?userId=alice")));
     }
 
     @Test
-    void incompleteStatusIsNotComplete(WireMockRuntimeInfo server) {
+    void deletesAgainWhileTheServiceAnswersIncompleteAndAddsUpTheCounts(WireMockRuntimeInfo server) {
         stubFor(delete(urlEqualTo("/v1/memory?userId=alice"))
-                .willReturn(okJson("{\"userId\":\"alice\",\"status\":\"incomplete\"}")));
+                .inScenario("rounds")
+                .whenScenarioStateIs(Scenario.STARTED)
+                .willReturn(okJson("""
+                        {"userId":"alice","status":"incomplete","deleted":{"conversations":1,"messages":40}}"""))
+                .willSetStateTo("second"));
+        stubFor(delete(urlEqualTo("/v1/memory?userId=alice"))
+                .inScenario("rounds")
+                .whenScenarioStateIs("second")
+                .willReturn(okJson("""
+                        {"userId":"alice","status":"incomplete","deleted":{"messages":40,"toolCalls":3}}"""))
+                .willSetStateTo("third"));
+        stubFor(delete(urlEqualTo("/v1/memory?userId=alice"))
+                .inScenario("rounds")
+                .whenScenarioStateIs("third")
+                .willReturn(okJson("""
+                        {"userId":"alice","status":"deleted","deleted":{"messages":1,"entities":2}}""")));
 
         var result = await(client(server).deleteUserMemory("alice"));
 
-        assertThat(result.userId()).isEqualTo("alice");
-        assertThat(result.complete()).isFalse();
-        verify(1, deleteRequestedFor(urlEqualTo("/v1/memory?userId=alice")));
+        assertThat(result)
+                .isEqualTo(new UserMemoryDeletion("alice", new UserMemoryCounts(1, 81, 2, 0, 0, 0, 0, 0, 0, 3)));
+        verify(3, deleteRequestedFor(urlEqualTo("/v1/memory?userId=alice")));
     }
 
     @ParameterizedTest

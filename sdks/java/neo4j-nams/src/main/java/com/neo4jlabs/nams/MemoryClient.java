@@ -16,6 +16,7 @@ import com.neo4jlabs.nams.ontology.OntologyClient;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
+import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.time.Duration;
 import java.util.Objects;
@@ -25,9 +26,9 @@ import java.util.concurrent.CompletableFuture;
  * Provides asynchronous operations on agent memory, grouped as in the other SDKs:
  * {@link #shortTerm()} for Conversations and Messages, {@link #longTerm()} for
  * Entities, relationships, preferences, and facts, {@link #reasoning()} for traces,
- * Agent Steps, and Tool Calls, {@link #query()} for the Cypher console, and
- * {@link #auth()} for API keys. The client itself connects, closes, clears all data,
- * and deletes a user's memory.
+ * Agent Steps, and Tool Calls, {@link #query()} for the Cypher console,
+ * {@link #auth()} for API keys, and {@link #skills()} for Skills. The client itself
+ * connects, closes, clears all data, and deletes a user's memory.
  *
  * <p>Implementations return domain values and live handles. Every returned
  * {@link Conversation} and {@link AgentStep}, including steps inside
@@ -167,6 +168,9 @@ public interface MemoryClient {
     /** The Ontologies that extraction validates against; hosted-only. */
     OntologyClient ontology();
 
+    /** The Skills distilled from the workspace's memory. */
+    SkillsClient skills();
+
     /**
      * Checks that the endpoint answers and accepts the configured key. REST reads one
      * Conversation and fails with {@link MemoryServiceException} on HTTP 401, 403, or a
@@ -198,12 +202,15 @@ public interface MemoryClient {
     CompletableFuture<Void> clearAllData();
 
     /**
-     * Deletes the identified user's User Memory in one service call.
-     * An incomplete result means the service ran out of time; repeating the
-     * call continues deletion. The client does not repeat the call.
+     * Deletes the identified user's User Memory. Shared Entities and other users' memory stay. The service requires
+     * the {@code memory:write} and {@code entities:write} scopes. The service deletes in batches and answers
+     * incomplete when it runs out of time, so on REST the call is sent again until the service answers deleted, and
+     * the result adds up what each call deleted. Each round can take up to about a minute, so an HTTP client whose
+     * request timeout is below 60 seconds can fail it. A cancel of the future cancels the call in flight and sends no
+     * further call.
      *
      * @param userId the user whose User Memory is deleted
-     * @return a future containing the echoed user ID and whether deletion is complete
+     * @return a future containing the user ID and the counts of what was deleted
      * @throws NullPointerException if userId is null, with message {@code userId};
      *         thrown before this method returns a future
      * @throws IllegalArgumentException if userId is blank, with message

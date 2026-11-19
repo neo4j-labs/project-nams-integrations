@@ -33,6 +33,8 @@ class PackageLayoutRulesTest {
                 .definedBy(ROOT + ".query..")
                 .layer("Reasoning")
                 .definedBy(ROOT + ".reasoning..")
+                .layer("Skill")
+                .definedBy(ROOT + ".skill..")
                 .layer("User")
                 .definedBy(ROOT + ".user..")
                 .layer("Exception")
@@ -49,6 +51,8 @@ class PackageLayoutRulesTest {
                 .mayOnlyAccessLayers("Root", "Exception")
                 .whereLayer("Query")
                 .mayOnlyAccessLayers("Root", "Exception")
+                .whereLayer("Skill")
+                .mayOnlyAccessLayers("Root", "Exception")
                 .whereLayer("User")
                 .mayOnlyAccessLayers("Root", "Exception")
                 .whereLayer("Conversation")
@@ -59,7 +63,16 @@ class PackageLayoutRulesTest {
                 .mayNotAccessAnyLayer()
                 .whereLayer("Http")
                 .mayOnlyAccessLayers(
-                        "Root", "Auth", "Conversation", "Entity", "Ontology", "Query", "Reasoning", "User", "Exception")
+                        "Root",
+                        "Auth",
+                        "Conversation",
+                        "Entity",
+                        "Ontology",
+                        "Query",
+                        "Reasoning",
+                        "Skill",
+                        "User",
+                        "Exception")
                 .whereLayer("HttpInternal")
                 .mayOnlyAccessLayers("Http")
                 .whereLayer("HttpInternal")

@@ -18,6 +18,7 @@ NEXT_CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 # User data that the SDK sends, and that NAMS returns, with its keys as written.
 SENT_METADATA <- list(trip_id = "t-1")
 RETURNED_METADATA <- list(sourceApp = "docs")
+SENT_METRICS <- list(latency_ms = 820.5, tokens = 1200)
 
 # `query` is the query that the first request must carry, beyond the spec.
 contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NULL) {
@@ -190,9 +191,11 @@ cases <- list(
 
   # Reasoning memory
   "reasoning$start_trace" = contract_case(
-    function(c) c$reasoning$start_trace(CONV, "Find a hotel in Zermatt"),
+    function(c) c$reasoning$start_trace(CONV, "Find a hotel in Zermatt", metadata = SENT_METADATA,
+                                        triggered_by_message_id = MSG1),
     sent = function(body) {
-      expect_equal(body, list(conversationId = CONV, task = "Find a hotel in Zermatt"))
+      expect_equal(body, list(conversationId = CONV, task = "Find a hotel in Zermatt", metadata = SENT_METADATA,
+                              triggeredByMessageId = MSG1))
     },
     maps = function(t) {
       expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
@@ -221,9 +224,11 @@ cases <- list(
                            metadata = list(channel = "web"), score = NULL, updated_at = "2026-08-26T09:16:10Z"))
     }),
   "reasoning$complete_trace" = contract_case(
-    function(c) c$reasoning$complete_trace(TRACE, outcome = "Booked the Hotel Matterhorn", success = TRUE),
+    function(c) c$reasoning$complete_trace(TRACE, outcome = "Booked the Hotel Matterhorn", success = TRUE,
+                                           error_kind = "none", metrics = SENT_METRICS, related_entity_ids = ENT2),
     sent = function(body) {
-      expect_equal(body, list(outcome = "Booked the Hotel Matterhorn", success = TRUE))
+      expect_equal(body, list(outcome = "Booked the Hotel Matterhorn", success = TRUE, errorKind = "none",
+                              metrics = list(latency_ms = 820.5, tokens = 1200L), relatedEntityIds = list(ENT2)))
     },
     maps = function(t) {
       expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
@@ -253,16 +258,25 @@ cases <- list(
       expect_equal(page, list(traces = list(trace), has_more = TRUE))
     }),
   "reasoning$record_step" = contract_case(
-    function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels"),
+    function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels",
+                                        trace_id = TRACE, metadata = SENT_METADATA),
+    sent = function(body) {
+      expect_equal(body, list(conversationId = CONV, traceId = TRACE, reasoning = "Look up hotels",
+                              actionTaken = "search_hotels", result = "Found 3 hotels", metadata = SENT_METADATA))
+    },
     maps = function(s) {
-      expect_equal(s[c("id", "conversation_id", "reasoning", "action_taken")],
-                   list(id = STEP, conversation_id = CONV, reasoning = "Look up hotels", action_taken = "search_hotels"))
+      expect_equal(s, list(id = STEP, conversation_id = CONV, reasoning = "Look up hotels",
+                           action_taken = "search_hotels", result = "Found 3 hotels", created_at = NULL,
+                           trace_id = TRACE, step_number = 1L))
     }),
   "reasoning$record_tool_call" = contract_case(
     function(c) c$reasoning$record_tool_call(STEP, "search_hotels", list(city = "Zermatt"),
-                                             result = '{"count":3}', duration_ms = 120L),
+                                             result = '{"count":3}', duration_ms = 120L,
+                                             message_id = MSG1, touched_entity_ids = ENT2),
     sent = function(body) {
-      expect_equal(body[c("input", "output")], list(input = '{"city":"Zermatt"}', output = '{"count":3}'))
+      expect_equal(body, list(stepId = STEP, toolName = "search_hotels", input = '{"city":"Zermatt"}',
+                              output = '{"count":3}', status = "success", durationMs = 120L,
+                              messageId = MSG1, touchedEntityIds = list(ENT2)))
     },
     maps = function(t) {
       expect_equal(t[c("id", "tool_name", "status")], list(id = TOOL, tool_name = "search_hotels", status = "success"))
@@ -278,9 +292,11 @@ cases <- list(
       ))
     }),
   "reasoning$get_similar_traces" = contract_case(
-    function(c) c$reasoning$get_similar_traces("Find a hotel in Zermatt", limit = 3L, success_only = FALSE),
+    function(c) c$reasoning$get_similar_traces("Find a hotel in Zermatt", limit = 3L, success_only = FALSE,
+                                               min_score = 0.5, session_id = CONV),
     sent = function(body) {
-      expect_equal(body, list(query = "Find a hotel in Zermatt", limit = 3L, successOnly = FALSE))
+      expect_equal(body, list(query = "Find a hotel in Zermatt", limit = 3L, successOnly = FALSE, minScore = 0.5,
+                              conversationId = CONV))
     },
     maps = function(traces) {
       expect_equal(traces, list(list(
@@ -301,11 +317,36 @@ cases <- list(
         updated_at = "2026-08-26T09:20:00Z"
       )))
     }),
+  "reasoning$search_steps" = contract_case(
+    function(c) c$reasoning$search_steps("hotels in Zermatt", limit = 5L, success_only = TRUE, min_score = 0.5),
+    sent = function(body) {
+      expect_equal(body, list(query = "hotels in Zermatt", limit = 5L, successOnly = TRUE, minScore = 0.5))
+    },
+    maps = function(matches) {
+      expect_equal(matches, list(list(
+        step = list(
+          id = STEP, trace_id = TRACE, step_number = 1L,
+          thought = "Look up hotels", action = "search_hotels", observation = "Found 3 hotels",
+          tool_calls = list(list(
+            id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
+            status = "success", duration_ms = 120L, error = NULL,
+            input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = T1
+          )),
+          session_id = CONV, metadata = list(model = "gpt-4o"), created_at = T1
+        ),
+        score = 0.88, task = "Find a hotel in Zermatt", outcome = "Booked the Hotel Matterhorn", success = TRUE
+      )))
+    }),
+  "reasoning$link_trace_to_message" = contract_case(
+    function(c) c$reasoning$link_trace_to_message(TRACE, MSG1),
+    sent = function(body) expect_equal(body, list(messageId = MSG1)),
+    maps = function(result) expect_null(result)),
   "reasoning$list_steps" = contract_case(
     function(c) c$reasoning$list_steps(CONV),
     maps = function(steps) {
-      expect_equal(steps[[1]][c("id", "reasoning", "action_taken")],
-                   list(id = STEP, reasoning = "Look up hotels", action_taken = "search_hotels"))
+      expect_equal(steps[[1]][c("id", "reasoning", "action_taken", "trace_id", "step_number")],
+                   list(id = STEP, reasoning = "Look up hotels", action_taken = "search_hotels",
+                        trace_id = TRACE, step_number = 1L))
     }),
   "reasoning$explain_step" = contract_case(
     function(c) c$reasoning$explain_step(STEP),
@@ -319,7 +360,7 @@ cases <- list(
     function(c) c$reasoning$get_trace_by_conversation(CONV),
     maps = function(t) {
       expect_equal(t$conversation_id, CONV)
-      expect_equal(t$steps[[1]]$id, STEP)
+      expect_equal(t$steps[[1]][c("id", "trace_id", "step_number")], list(id = STEP, trace_id = TRACE, step_number = 1L))
       expect_equal(t$tool_calls[[1]][c("id", "tool_name")], list(id = TOOL, tool_name = "search_hotels"))
     }),
   "reasoning$get_entity_provenance" = contract_case(

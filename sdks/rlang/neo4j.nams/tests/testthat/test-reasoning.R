@@ -243,3 +243,75 @@ test_that("get_similar_traces returns empty list on NULL", {
 
   expect_equal(rm$get_similar_traces("x"), list())
 })
+
+test_that("trace and step metadata that is not a string is refused before any request", {
+  not_a_string <- list(source = "app", count = 42)
+  calls <- list(
+    start_trace = function(rm) rm$start_trace("c1", "task", metadata = not_a_string),
+    record_step = function(rm) rm$record_step("c1", "r", "a", metadata = not_a_string)
+  )
+  for (method in names(calls)) {
+    mock <- MockTransport$new()
+
+    expect_error(
+      calls[[method]](ReasoningMemory$new(mock)),
+      sprintf('^%s: metadata "count" must be a string$', method),
+      class = "nams_validation_error"
+    )
+    expect_equal(mock$call_count(), 0)
+  }
+})
+
+test_that("a metric that is not a single finite number is refused before any request", {
+  values <- list(a_string = "fast", a_logical = TRUE, missing = NA_real_, not_a_number = NaN, infinite = Inf,
+                 two_numbers = c(1, 2))
+  for (name in names(values)) {
+    mock <- MockTransport$new()
+    metrics <- list(latency_ms = 820.5, tokens = values[[name]])
+
+    expect_error(
+      ReasoningMemory$new(mock)$complete_trace("t1", metrics = metrics),
+      '^complete_trace: metric "tokens" must be a finite number$',
+      class = "nams_validation_error", info = name
+    )
+    expect_equal(mock$call_count(), 0, info = name)
+  }
+})
+
+# Nothing listens on the endpoint, so a request would fail with an httr2 error instead.
+test_that("step search and the trace-message link stop on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  calls <- list(
+    search_steps = function() client$reasoning$search_steps("hotels"),
+    link_trace_to_message = function() client$reasoning$link_trace_to_message("t1", "m1")
+  )
+  for (method in names(calls)) {
+    expect_error(calls[[method]](),
+                 sprintf("^Method '%s' is not supported by BridgeTransport: it is REST-only$", method),
+                 class = "nams_rest_only_error", info = method)
+  }
+})
+
+test_that("a field that the bridge protocol lacks stops on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  rm <- client$reasoning
+  calls <- list(
+    list("start_trace", "metadata", function() rm$start_trace("c1", "task", metadata = list(channel = "web"))),
+    list("start_trace", "triggered_by_message_id", function() rm$start_trace("c1", "task", triggered_by_message_id = "m1")),
+    list("record_step", "trace_id", function() rm$record_step("c1", "r", "a", trace_id = "t1")),
+    list("record_step", "metadata", function() rm$record_step("c1", "r", "a", metadata = list(model = "m"))),
+    list("record_tool_call", "message_id", function() rm$record_tool_call("s1", "search", list(), message_id = "m1")),
+    list("record_tool_call", "touched_entity_ids",
+         function() rm$record_tool_call("s1", "search", list(), touched_entity_ids = "e1")),
+    list("complete_trace", "error_kind", function() rm$complete_trace("t1", error_kind = "timeout")),
+    list("complete_trace", "metrics", function() rm$complete_trace("t1", metrics = list(tokens = 1200))),
+    list("complete_trace", "related_entity_ids", function() rm$complete_trace("t1", related_entity_ids = "e1")),
+    list("get_similar_traces", "min_score", function() rm$get_similar_traces("task", min_score = 0.5)),
+    list("get_similar_traces", "session_id", function() rm$get_similar_traces("task", session_id = "c1"))
+  )
+  for (call in calls) {
+    expect_error(call[[3]](),
+                 sprintf("^Method '%s' takes no '%s' on BridgeTransport: it is REST-only$", call[[1]], call[[2]]),
+                 class = "nams_rest_only_error", info = paste(call[[1]], call[[2]]))
+  }
+})

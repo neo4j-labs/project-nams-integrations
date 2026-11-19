@@ -1,6 +1,16 @@
 # Methods of the hosted REST API that the TCK bridge protocol has no method for.
 bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key",
-  "reveal_api_key", "refresh_access_token")
+  "reveal_api_key", "refresh_access_token", "search_steps", "link_trace_to_message")
+
+# Params that only NAMS takes: the TCK bridge protocol has no field for them in
+# these methods.
+bridge_rest_only_params <- list(
+  start_trace = c("metadata", "triggered_by_message_id"),
+  record_step = c("trace_id", "metadata"),
+  record_tool_call = c("message_id", "touched_entity_ids"),
+  complete_trace = c("error_kind", "metrics", "related_entity_ids"),
+  get_similar_traces = c("min_score", "session_id")
+)
 
 #' @title BridgeTransport — TCK bridge protocol HTTP transport
 #'
@@ -35,6 +45,13 @@ BridgeTransport <- R6::R6Class("BridgeTransport",
         stop(nams_condition(
           sprintf("Method '%s' is not supported by BridgeTransport: it is REST-only", method),
           "nams_rest_only_error", method = method))
+      }
+      for (param in bridge_rest_only_params[[method]]) {
+        if (!is.null(params[[param]])) {
+          stop(nams_condition(
+            sprintf("Method '%s' takes no '%s' on BridgeTransport: it is REST-only", method, param),
+            "nams_rest_only_error", method = method, param = param))
+        }
       }
       params <- params[!vapply(params, is.null, logical(1))]
 

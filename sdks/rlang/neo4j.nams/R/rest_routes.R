@@ -233,6 +233,10 @@ rest_step <- list(
   created_at = "createdAt"
 )
 
+# A step with the trace NAMS recorded it under, and its place there, when it
+# has one.
+rest_conversation_step <- c(rest_step, list(trace_id = "traceId", step_number = "stepNumber"))
+
 rest_tool_call <- list(
   id = "id",
   tool_name = "toolName",
@@ -277,6 +281,16 @@ rest_trace_step <- list(
 )
 
 rest_trace_with_steps <- c(rest_trace, list(steps = rest_nest("steps", rest_trace_step)))
+
+# What a step search adds to the step it found: its score, and its trace's
+# task and outcome.
+rest_step_match <- list(score = "score", task = "task", outcome = "outcome", success = "success")
+
+rest_step_matches <- function(raw, params) {
+  items <- if (rest_is_object(raw)) raw[["steps"]] else NULL
+  if (!is.list(items)) return(list())
+  lapply(items, function(item) c(list(step = rest_read(item, rest_trace_step)), rest_read(item, rest_step_match)))
+}
 
 rest_message_input <- list(role = "role", content = "content", metadata = "metadata")
 
@@ -422,7 +436,12 @@ rest_routes <- list(
 
   # Reasoning
   start_trace = rest_route("POST", "/reasoning/traces",
-    body = list(session_id = "conversationId", task = "task"),
+    body = list(
+      session_id = "conversationId",
+      task = "task",
+      metadata = "metadata",
+      triggered_by_message_id = "triggeredByMessageId"
+    ),
     result = rest_object(rest_trace)),
   add_step = rest_route("POST", "/reasoning/steps",
     body = list(trace_id = "traceId", thought = "reasoning", action = "actionTaken", observation = "result"),
@@ -436,12 +455,20 @@ rest_routes <- list(
       result = rest_json_text("output"),
       status = "status",
       duration_ms = "durationMs",
-      error = "error"
+      error = "error",
+      message_id = "messageId",
+      touched_entity_ids = "touchedEntityIds"
     ),
     result = rest_object(rest_tool_call)),
   complete_trace = rest_route("POST", "/reasoning/traces/{traceId}/complete",
     path_params = list(trace_id = "traceId"),
-    body = list(outcome = "outcome", success = "success"),
+    body = list(
+      outcome = "outcome",
+      success = "success",
+      error_kind = "errorKind",
+      metrics = "metrics",
+      related_entity_ids = "relatedEntityIds"
+    ),
     result = rest_object(rest_trace)),
   get_trace_with_steps = rest_route("GET", "/reasoning/traces/{traceId}",
     path_params = list(trace_id = "traceId"),
@@ -454,8 +481,20 @@ rest_routes <- list(
     query = list(tool_name = "toolName"),
     result = rest_list_of("tools", rest_tool_stats)),
   get_similar_traces = rest_route("POST", "/reasoning/traces/similar",
-    body = list(task = "query", limit = "limit", success_only = "successOnly"),
+    body = list(
+      task = "query",
+      limit = "limit",
+      success_only = "successOnly",
+      min_score = "minScore",
+      session_id = "conversationId"
+    ),
     result = rest_list_of("traces", rest_trace_with_steps)),
+  search_steps = rest_route("POST", "/reasoning/steps/search",
+    body = list(query = "query", limit = "limit", success_only = "successOnly", min_score = "minScore"),
+    result = rest_step_matches),
+  link_trace_to_message = rest_route("PUT", "/reasoning/traces/{traceId}/message",
+    path_params = list(trace_id = "traceId"),
+    body = list(message_id = "messageId")),
 
   # ---- Hosted-native ---------------------------------------------------------
   create_conversation = rest_route("POST", "/conversations",
@@ -536,7 +575,7 @@ rest_routes <- list(
     path_params = list(conversation_id = "conversationId"),
     result = rest_object(list(
       conversation_id = "conversationId",
-      steps = rest_nest("steps", rest_step),
+      steps = rest_nest("steps", rest_conversation_step),
       tool_calls = rest_nest("toolCalls", rest_tool_call)
     ))),
   get_entity_provenance = rest_route("GET", "/reasoning/provenance/{entityId}",
@@ -545,14 +584,16 @@ rest_routes <- list(
   record_step = rest_route("POST", "/reasoning/steps",
     body = list(
       conversation_id = "conversationId",
+      trace_id = "traceId",
       reasoning = "reasoning",
       action_taken = "actionTaken",
-      result = "result"
+      result = "result",
+      metadata = "metadata"
     ),
-    result = rest_object(rest_step)),
+    result = rest_object(rest_conversation_step)),
   list_steps = rest_route("GET", "/reasoning/steps",
     query = list(conversation_id = "conversation_id"),
-    result = rest_list_of("steps", rest_step)),
+    result = rest_list_of("steps", rest_conversation_step)),
   cypher_query = rest_route("POST", "/query",
     body = list(cypher = "cypher", params = "params", offset = "offset"),
     result = rest_object(list(columns = "columns", rows = "rows", stats = "stats", offset = "offset",

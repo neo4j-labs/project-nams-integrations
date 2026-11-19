@@ -51,8 +51,12 @@ _REST_ONLY = frozenset(
         "rotate_api_key",
         "reveal_api_key",
         "refresh_access_token",
+        "delete_user_memory",
     }
 )
+
+# The only bridge method that the TCK bridge protocol gives a user.
+_TAKES_USER = "create_conversation"
 
 
 class BridgeTransport(Transport):
@@ -83,6 +87,10 @@ class BridgeTransport(Transport):
         if method in _REST_ONLY:
             raise NotSupportedError(
                 f"Method '{method}' is not supported by BridgeTransport: it is REST-only"
+            )
+        if method != _TAKES_USER and (params or {}).get("user_id") is not None:
+            raise NotSupportedError(
+                f"Method '{method}' takes no user on BridgeTransport: a user is REST-only"
             )
         url = f"{self._endpoint}/{method}"
         body = {k: v for k, v in (params or {}).items() if v is not None}

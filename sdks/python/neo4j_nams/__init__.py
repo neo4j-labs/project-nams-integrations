@@ -59,6 +59,8 @@ from .types import (
     ToolCallStatus,
     ToolStats,
     TracePage,
+    UserMemoryCounts,
+    UserMemoryDeletion,
 )
 
 __version__ = "0.1.0"
@@ -111,4 +113,6 @@ __all__ = [
     "ToolCallStatus",
     "ToolStats",
     "TracePage",
+    "UserMemoryCounts",
+    "UserMemoryDeletion",
 ]

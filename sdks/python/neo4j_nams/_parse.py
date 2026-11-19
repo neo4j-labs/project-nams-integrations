@@ -173,6 +173,7 @@ def parse_entity(d: dict[str, Any] | None) -> Entity | None:
         confidence=d.get("confidence"),
         source_stage=d.get("source_stage"),
         relationships=parse_relrefs(d.get("relationships")) if d.get("relationships") else None,
+        user_id=d.get("user_id") or None,
     )
 
 

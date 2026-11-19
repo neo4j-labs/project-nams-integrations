@@ -22,6 +22,8 @@ from neo4j_nams import (
     ReasoningTrace,
     ToolCall,
     TracePage,
+    UserMemoryCounts,
+    UserMemoryDeletion,
     ValidationError,
 )
 from tests.contract.harness import Contract, Stub, coverage, fixture
@@ -257,6 +259,28 @@ def _maps_entity_list(result: Any) -> None:
 
 CASES: dict[str, Case] = {
     "clear_all_data": Case(call=lambda c: c.clear_all_data()),
+    "delete_user_memory": Case(
+        call=lambda c: c.delete_user_memory("alice"),
+        query=lambda q: _equals(q, {"userId": "alice"}),
+        maps=lambda r: _equals(
+            r,
+            UserMemoryDeletion(
+                user_id="alice",
+                deleted=UserMemoryCounts(
+                    conversations=2,
+                    messages=7,
+                    entities=3,
+                    relationships=1,
+                    aliases=0,
+                    observations=1,
+                    reflections=1,
+                    reasoning_traces=1,
+                    agent_steps=2,
+                    tool_calls=1,
+                ),
+            ),
+        ),
+    ),
     # Short-term memory
     "short_term.add_message": Case(
         call=lambda c: c.short_term.add_message(
@@ -284,8 +308,10 @@ CASES: dict[str, Case] = {
         maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
     ),
     "short_term.search_messages (POST /v1/messages/search)": Case(
-        call=lambda c: c.short_term.search_messages("hotels", limit=5, threshold=0.5),
-        sent=lambda body: _equals(body, {"query": "hotels", "limit": 5}),
+        call=lambda c: c.short_term.search_messages(
+            "hotels", limit=5, threshold=0.5, user_id="alice"
+        ),
+        sent=lambda body: _equals(body, {"query": "hotels", "limit": 5, "userId": "alice"}),
         maps=lambda messages: _has(
             messages[0], id=MSG1, conversation_id=CONV, metadata=RETURNED_METADATA
         ),
@@ -300,8 +326,10 @@ CASES: dict[str, Case] = {
         ),
     ),
     "short_term.list_conversations": Case(
-        call=lambda c: c.short_term.list_conversations(limit=1, cursor=CURSOR),
-        query=lambda q: _equals(q, {"limit": "1", "cursor": CURSOR}),
+        call=lambda c: c.short_term.list_conversations(
+            limit=1, cursor=CURSOR, user_id="alice"
+        ),
+        query=lambda q: _equals(q, {"limit": "1", "cursor": CURSOR, "userId": "alice"}),
         maps=_maps_conversation_page,
     ),
     "short_term.get_conversation_metadata": Case(
@@ -355,7 +383,11 @@ CASES: dict[str, Case] = {
     # Long-term memory
     "long_term.add_entity": Case(
         call=lambda c: c.long_term.add_entity(
-            "Alice", "PERSON", description="A traveller"
+            "Alice", "PERSON", description="A traveller", user_id="alice"
+        ),
+        sent=lambda body: _equals(
+            body,
+            {"name": "Alice", "type": "PERSON", "description": "A traveller", "userId": "alice"},
         ),
         maps=lambda e: _has(
             e,
@@ -363,28 +395,35 @@ CASES: dict[str, Case] = {
             name="Alice",
             type="PERSON",
             description="A traveller",
+            user_id="alice",
             resolution=None,
         ),
     ),
     "long_term.search_entities": Case(
-        call=lambda c: c.long_term.search_entities("Alice", limit=5),
+        call=lambda c: c.long_term.search_entities("Alice", limit=5, user_id="alice"),
+        sent=lambda body: _equals(body, {"query": "Alice", "limit": 5, "userId": "alice"}),
         maps=lambda es: _has(
-            es[0], id=ENT1, name="Alice", type="PERSON", confidence=0.9
+            es[0], id=ENT1, name="Alice", type="PERSON", confidence=0.9, user_id="alice"
         ),
     ),
     "long_term.get_entity_by_name": Case(
-        call=lambda c: c.long_term.get_entity_by_name("Alice"),
-        query=lambda q: _equals(q, {"name": "Alice"}),
+        call=lambda c: c.long_term.get_entity_by_name(
+            "Alice", type="PERSON", user_id="alice"
+        ),
+        query=lambda q: _equals(q, {"name": "Alice", "type": "PERSON", "userId": "alice"}),
         maps=lambda e: _has(
             e, id=ENT1, name="Alice", type="PERSON", source_stage="extraction"
         ),
     ),
     "long_term.list_entities": Case(
-        call=lambda c: c.long_term.list_entities(type="PERSON", limit=1),
+        call=lambda c: c.long_term.list_entities(type="PERSON", limit=1, user_id="alice"),
+        query=lambda q: _equals(q, {"type": "PERSON", "limit": "1", "userId": "alice"}),
         maps=_maps_entity_list,
     ),
     "long_term.get_entity": Case(
-        call=lambda c: c.long_term.get_entity(ENT1), maps=_maps_entity
+        call=lambda c: c.long_term.get_entity(ENT1, user_id="alice"),
+        query=lambda q: _equals(q, {"userId": "alice"}),
+        maps=_maps_entity,
     ),
     "long_term.update_entity": Case(
         call=lambda c: c.long_term.update_entity(
@@ -405,7 +444,8 @@ CASES: dict[str, Case] = {
         maps=lambda r: _has(r, id=ENT1, updated=True),
     ),
     "long_term.get_entity_history": Case(
-        call=lambda c: c.long_term.get_entity_history(ENT1),
+        call=lambda c: c.long_term.get_entity_history(ENT1, user_id="alice"),
+        query=lambda q: _equals(q, {"userId": "alice"}),
         maps=_maps_history,
     ),
     "long_term.merge_entities": Case(
@@ -413,15 +453,24 @@ CASES: dict[str, Case] = {
         maps=lambda r: _has(r, source_id=ENT2, target_id=ENT1, status="merged"),
     ),
     "long_term.get_entity_graph": Case(
-        call=lambda c: c.long_term.get_entity_graph(limit=2),
-        query=lambda q: _equals(q, {"limit": "2"}),
+        call=lambda c: c.long_term.get_entity_graph(limit=2, user_id="alice"),
+        query=lambda q: _equals(q, {"limit": "2", "userId": "alice"}),
         maps=_maps_graph,
     ),
     "long_term.add_relationship": Case(
         call=lambda c: c.long_term.add_relationship(
-            ENT1, ENT2, "VISITED", properties=SENT_METADATA
+            ENT1, ENT2, "VISITED", properties=SENT_METADATA, user_id="alice"
         ),
-        sent=lambda body: _has_key(body, "properties", SENT_METADATA),
+        sent=lambda body: _equals(
+            body,
+            {
+                "sourceId": ENT1,
+                "targetId": ENT2,
+                "relationshipType": "VISITED",
+                "properties": SENT_METADATA,
+                "userId": "alice",
+            },
+        ),
         maps=lambda r: _has(
             r,
             id=REL,
@@ -524,9 +573,11 @@ CASES: dict[str, Case] = {
         ),
     ),
     "reasoning.list_traces": Case(
-        call=lambda c: c.reasoning.list_traces(session_id=CONV, limit=1, offset=2),
+        call=lambda c: c.reasoning.list_traces(
+            session_id=CONV, limit=1, offset=2, user_id="alice"
+        ),
         query=lambda q: _equals(
-            q, {"conversationId": CONV, "limit": "1", "offset": "2"}
+            q, {"conversationId": CONV, "limit": "1", "offset": "2", "userId": "alice"}
         ),
         maps=_maps_trace_page,
     ),
@@ -565,10 +616,16 @@ CASES: dict[str, Case] = {
     ),
     "reasoning.get_similar_traces": Case(
         call=lambda c: c.reasoning.get_similar_traces(
-            "Find a hotel in Zermatt", limit=3, success_only=False
+            "Find a hotel in Zermatt", limit=3, success_only=False, user_id="alice"
         ),
         sent=lambda body: _equals(
-            body, {"query": "Find a hotel in Zermatt", "limit": 3, "successOnly": False}
+            body,
+            {
+                "query": "Find a hotel in Zermatt",
+                "limit": 3,
+                "successOnly": False,
+                "userId": "alice",
+            },
         ),
         maps=_maps_similar_traces,
     ),
@@ -767,6 +824,25 @@ async def test_list_traces_without_a_limit_sends_none() -> None:
     assert len(requests) == 1
     assert requests[0].query == {}
     assert len(page.traces) == 1
+
+
+async def test_search_messages_with_a_session_and_a_user_searches_through_messages_search() -> None:
+    # The session's route takes no user; POST /v1/messages/search takes both.
+    messages, requests = await _called(
+        lambda c: c.short_term.search_messages(
+            "hotels", session_id=CONV, limit=5, user_id="alice"
+        )
+    )
+    contract = Contract.load()
+    assert [contract.operation_of(r) for r in requests] == ["POST /v1/messages/search"]
+    assert contract.validate_request(requests[0]) == []
+    assert requests[0].body == {
+        "query": "hotels",
+        "limit": 5,
+        "conversationId": CONV,
+        "userId": "alice",
+    }
+    _has(messages[0], id=MSG1, conversation_id=CONV)
 
 
 MERGE, PUT_ENTITY = "POST /v1/entities/{id}/merge", "PUT /v1/entities/{id}"

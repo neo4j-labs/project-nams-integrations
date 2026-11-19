@@ -9,6 +9,17 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **A `userId` parameter comes before `ct`** in
+  `ShortTerm.ListConversationsAsync` and `SearchMessagesAsync`,
+  `LongTerm.AddEntityAsync`, `SearchEntitiesAsync`, `ListEntitiesAsync`,
+  `GetEntityAsync`, `GetEntityHistoryAsync`, `GetEntityGraphAsync` and
+  `AddRelationshipAsync`, and `Reasoning.GetSimilarTracesAsync` and
+  `ListTracesAsync`, and `type` and `userId` before it in
+  `LongTerm.GetEntityByNameAsync`. A call that passes the token by position
+  names it now: `ct: token`.
+- **A user on the bridge transport throws `NotSupportedException`**, before
+  any request, on every method but `ShortTerm.CreateConversationAsync`: the
+  TCK bridge protocol gives no other method a user.
 - **`ShortTerm.ListConversationsAsync` returns one page**, a
   `ConversationPage` with `Conversations` and `NextCursor`. Pass `NextCursor`
   as the new `cursor` parameter to read the next page; it is null on the last
@@ -76,6 +87,31 @@ follows [Semantic Versioning](https://semver.org).
   `GetTraceWithStepsAsync` does; it threw `NotSupportedException` before.
   NAMS sends no tool output in the list, so a listed tool call's `Output` is
   null. The bridge still sends `list_traces`.
+- **`userId` on every method whose NAMS operation takes it**:
+  `ShortTerm.ListConversationsAsync` and `SearchMessagesAsync`,
+  `LongTerm.AddEntityAsync`, `SearchEntitiesAsync`, `GetEntityByNameAsync`,
+  `ListEntitiesAsync`, `GetEntityAsync`, `GetEntityHistoryAsync`,
+  `GetEntityGraphAsync` and `AddRelationshipAsync`, and
+  `Reasoning.GetSimilarTracesAsync` and `ListTracesAsync`. A read with a user
+  returns only that user's memory, so shared entities are left out; a read
+  without one returns every user's memory and the shared one. `Entity.UserId`
+  is the user whose memory holds the entity, and null on a shared one.
+  `SearchMessagesAsync` with a session and a user sends
+  `POST /v1/messages/search` with both, since the session's route takes no
+  user. An `AddEntityAsync` with a user that NAMS merges reads the merged
+  entity in that user's memory. A blank `userId`, empty or whitespace only,
+  throws `ValidationException` before any request, on both transports. REST
+  only.
+- **`LongTerm.GetEntityByNameAsync` takes `type`**, which keeps the matches of
+  that type.
+- **`MemoryClient.DeleteUserMemoryAsync(userId)`** deletes one user's memory:
+  the conversations created with that user, with everything they own, and the
+  entities in that user's memory. It sends `DELETE /v1/memory` again while
+  NAMS answers `incomplete`, and returns a `UserMemoryDeletion`, whose
+  `Deleted` adds up what every call deleted. Each call can take up to about a
+  minute, so its request times out after 60 seconds, or after
+  `MemoryClientOptions.Timeout` when that is longer. REST only: it throws
+  `NotSupportedException` on the bridge.
 - **`Reasoning.GetTraceWithStepsAsync` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it threw

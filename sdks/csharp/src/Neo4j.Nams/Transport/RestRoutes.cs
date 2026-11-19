@@ -46,6 +46,7 @@ internal static class RestRoutes
     /// <param name="Result">Builds the value the SDK model reads; null keeps the NAMS body as it is.</param>
     /// <param name="MinTimeout">The shortest timeout of the request; a longer client timeout wins.</param>
     /// <param name="Unscoped">The route of a call that sends none of the path params.</param>
+    /// <param name="UnscopedParams">The params that only the unscoped route takes: a call that sends one takes that route.</param>
     /// <param name="FollowedBy">
     /// The method and params of the request that follows this one, from the
     /// call's params and this request's result, or null for none. The call
@@ -65,7 +66,8 @@ internal static class RestRoutes
         Func<IReadOnlyDictionary<string, object?>, object?, (string Method, Dictionary<string, object?> Params)?>? FollowedBy = null,
         string[]? Required = null,
         bool NotFoundIsNull = false,
-        bool AccountLevel = false)
+        bool AccountLevel = false,
+        string[]? UnscopedParams = null)
     {
         /// <summary>The first required param that <paramref name="args"/> leave absent or empty, or null.</summary>
         internal string? MissingParam(IReadOnlyDictionary<string, object?> args) =>
@@ -76,6 +78,9 @@ internal static class RestRoutes
         internal Route Scoped(IReadOnlyDictionary<string, object?> args)
         {
             if (Unscoped == null) return this;
+            if ((UnscopedParams ?? Array.Empty<string>()).Any(param =>
+                    args.TryGetValue(param, out var v) && v != null && !(v is string s && s.Length == 0)))
+                return Unscoped;
             var fills = (PathParams ?? new FieldMap()).Keys.Any(param =>
                 args.TryGetValue(param, out var v) && v != null && !(v is string s && s.Length == 0));
             return fills ? this : Unscoped;
@@ -253,9 +258,24 @@ internal static class RestRoutes
         ["description"] = "description",
         ["confidence"] = "confidence",
         ["source_stage"] = "sourceStage",
+        ["user_id"] = "userId",
         ["created_at"] = "createdAt",
         ["updated_at"] = "updatedAt",
         ["relationships"] = new Nest("relationships", RelationshipRef),
+    };
+
+    private static readonly FieldMap UserMemoryCounts = new()
+    {
+        ["conversations"] = "conversations",
+        ["messages"] = "messages",
+        ["entities"] = "entities",
+        ["relationships"] = "relationships",
+        ["aliases"] = "aliases",
+        ["observations"] = "observations",
+        ["reflections"] = "reflections",
+        ["reasoning_traces"] = "reasoningTraces",
+        ["agent_steps"] = "agentSteps",
+        ["tool_calls"] = "toolCalls",
     };
 
     private static readonly FieldMap Mention = new()
@@ -463,6 +483,15 @@ internal static class RestRoutes
         // NAMS starts delete batches for 30 s and answers within its 55 s deadline.
         ["clear_all_data"] = new("DELETE", "/memory/all",
             Result: ReadObject(new() { ["status"] = "status" }), MinTimeout: TimeSpan.FromSeconds(60)),
+        ["delete_user_memory"] = new("DELETE", "/memory",
+            Query: new() { ["user_id"] = "userId" },
+            Result: ReadObject(new()
+            {
+                ["user_id"] = "userId",
+                ["status"] = "status",
+                ["deleted"] = new Nest("deleted", UserMemoryCounts),
+            }),
+            MinTimeout: TimeSpan.FromSeconds(60)),
 
         // Short-term: the bridge's session id is the conversation id.
         ["add_message"] = new("POST", "/conversations/{id}/messages",
@@ -480,8 +509,15 @@ internal static class RestRoutes
             PathParams: new() { ["session_id"] = "id" },
             Body: new() { ["query"] = "query", ["limit"] = "limit" },
             Result: MessagesAtOrAboveThreshold,
+            UnscopedParams: ["user_id"],
             Unscoped: new("POST", "/messages/search",
-                Body: new() { ["query"] = "query", ["limit"] = "limit" },
+                Body: new()
+                {
+                    ["query"] = "query",
+                    ["limit"] = "limit",
+                    ["session_id"] = "conversationId",
+                    ["user_id"] = "userId",
+                },
                 Result: MessagesAtOrAboveThreshold)),
         ["clear_session"] = new("DELETE", "/conversations/{id}",
             PathParams: new() { ["session_id"] = "id" }),
@@ -489,14 +525,14 @@ internal static class RestRoutes
 
         // Long-term
         ["add_entity"] = new("POST", "/entities",
-            Body: new() { ["name"] = "name", ["type"] = "type", ["description"] = "description" },
+            Body: new() { ["name"] = "name", ["type"] = "type", ["description"] = "description", ["user_id"] = "userId" },
             // A merged answer is id, resolution, merged_into and confidence.
             Result: ReadObject(new(Entity, new() { ["outcome"] = "resolution", ["merged_into"] = "merged_into" }))),
         ["search_entities"] = new("POST", "/entities/search",
-            Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type" },
+            Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type", ["user_id"] = "userId" },
             Result: ListOf("entities", Entity)),
         ["get_entity_by_name"] = new("GET", "/entities/by-name",
-            Query: new() { ["name"] = "name" },
+            Query: new() { ["name"] = "name", ["type"] = "type", ["user_id"] = "userId" },
             Result: BestMatch),
         ["add_relationship"] = new("POST", "/relationships",
             Body: new()
@@ -505,6 +541,7 @@ internal static class RestRoutes
                 ["target_id"] = "targetId",
                 ["relationship_type"] = "relationshipType",
                 ["properties"] = "properties",
+                ["user_id"] = "userId",
             },
             Result: ReadObject(Relationship)),
         ["add_preference"] = Unsupported,
@@ -547,13 +584,13 @@ internal static class RestRoutes
             Result: ReadObject(TraceWithSteps),
             NotFoundIsNull: true),
         ["list_traces"] = new("GET", "/reasoning/traces",
-            Query: new() { ["session_id"] = "conversationId", ["limit"] = "limit", ["offset"] = "offset" },
+            Query: new() { ["session_id"] = "conversationId", ["limit"] = "limit", ["offset"] = "offset", ["user_id"] = "userId" },
             Result: ReadObject(new FieldMap { ["traces"] = new Nest("traces", TraceWithSteps), ["has_more"] = "hasMore" })),
         ["get_tool_stats"] = new("GET", "/reasoning/tools/stats",
             Query: new() { ["tool_name"] = "toolName" },
             Result: ListOf("tools", ToolStats)),
         ["get_similar_traces"] = new("POST", "/reasoning/traces/similar",
-            Body: new() { ["task"] = "query", ["limit"] = "limit", ["success_only"] = "successOnly" },
+            Body: new() { ["task"] = "query", ["limit"] = "limit", ["success_only"] = "successOnly", ["user_id"] = "userId" },
             Result: ListOf("traces", TraceWithSteps)),
 
         // ---- Hosted-native ------------------------------------------------
@@ -561,7 +598,7 @@ internal static class RestRoutes
             Body: new() { ["user_id"] = "userId", ["metadata"] = "metadata" },
             Result: ReadObject(Conversation)),
         ["list_conversations"] = new("GET", "/conversations",
-            Query: new() { ["limit"] = "limit", ["cursor"] = "cursor" },
+            Query: new() { ["limit"] = "limit", ["cursor"] = "cursor", ["user_id"] = "userId" },
             Result: ConversationPage),
         ["get_conversation_metadata"] = new("GET", "/conversations/{id}",
             PathParams: new() { ["conversation_id"] = "id" },
@@ -589,10 +626,11 @@ internal static class RestRoutes
             PathParams: new() { ["conversation_id"] = "id" },
             Result: ListOf("reflections", Reflection)),
         ["list_entities"] = new("GET", "/entities",
-            Query: new() { ["type"] = "type", ["limit"] = "limit" },
+            Query: new() { ["type"] = "type", ["limit"] = "limit", ["user_id"] = "userId" },
             Result: EntityList),
         ["get_entity"] = new("GET", "/entities/{id}",
             PathParams: new() { ["entity_id"] = "id" },
+            Query: new() { ["user_id"] = "userId" },
             Result: ReadObject(Entity)),
         ["update_entity"] = new("PUT", "/entities/{id}",
             PathParams: new() { ["entity_id"] = "id" },
@@ -606,6 +644,7 @@ internal static class RestRoutes
             Result: ReadObject(new() { ["id"] = "id", ["updated"] = "updated" })),
         ["get_entity_history"] = new("GET", "/entities/{id}/history",
             PathParams: new() { ["entity_id"] = "id" },
+            Query: new() { ["user_id"] = "userId" },
             Result: ReadObject(new() { ["entity_id"] = "entityId", ["mentions"] = new Nest("mentions", Mention) })),
         ["merge_duplicate_entities"] = new("POST", "/entities/{id}/merge",
             PathParams: new() { ["source_id"] = "id" },
@@ -617,7 +656,7 @@ internal static class RestRoutes
             Body: new() { ["target_id"] = "targetId" },
             Result: ReadObject(new() { ["source_id"] = "sourceId", ["target_id"] = "targetId", ["status"] = "status" })),
         ["get_entity_graph"] = new("GET", "/entities/graph",
-            Query: new() { ["limit"] = "limit" },
+            Query: new() { ["limit"] = "limit", ["user_id"] = "userId" },
             Result: EntityGraph),
         ["explain_step"] = new("GET", "/reasoning/explain/{stepId}",
             PathParams: new() { ["step_id"] = "stepId" },

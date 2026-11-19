@@ -23,6 +23,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     private readonly HostedServiceFixture _fx;
     private readonly List<string> _createdConversationIds = new();
     private readonly List<string> _createdEntityIds = new();
+    private readonly List<string> _usersToDelete = new();
 
     public HostedServiceTests(HostedServiceFixture fx) { _fx = fx; }
 
@@ -38,6 +39,10 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         foreach (var id in _createdEntityIds)
         {
             try { await _fx.Client.LongTerm.DeleteEntityAsync(id); } catch { }
+        }
+        foreach (var userId in _usersToDelete)
+        {
+            try { await _fx.Client.DeleteUserMemoryAsync(userId); } catch { }
         }
     }
 
@@ -790,6 +795,104 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
 
         var successful = await Client.Reasoning.GetSimilarTracesAsync(task);
         Assert.DoesNotContain(successful, t => t.Id == started.Id);
+    }
+
+    /// <summary>Two entities in a new user's memory; the test deletes that user's memory when it ends.</summary>
+    private async Task<(string Alice, string Bob, Entity Person, Entity Company)> UserMemoryAsync(
+        [System.Runtime.CompilerServices.CallerMemberName] string callerTest = "")
+    {
+        var alice = _fx.UserId("n1-alice");
+        var bob = _fx.UserId("n1-bob");
+        var description = TckProvenance.TagDescription(callerTest, "tck e2e user entity");
+        var person = await Client.LongTerm.AddEntityAsync($"TCK N1 Person {RandomHex(6)}", "person", description, userId: alice);
+        var company = await Client.LongTerm.AddEntityAsync($"TCK N1 Acme {RandomHex(6)}", "organization", description, userId: alice);
+        _usersToDelete.Add(alice);
+        return (alice, bob, person, company);
+    }
+
+    [SkippableFact]
+    public async Task EntityReadsWithAUser_SeeThatUsersEntitiesAndNoOther()
+    {
+        var (alice, bob, person, company) = await UserMemoryAsync();
+        Assert.Equal((alice, alice), (person.UserId, company.UserId));
+
+        var found = await WaitUntilAsync(async () =>
+            (await Client.LongTerm.SearchEntitiesAsync(person.Name, userId: alice)).Any(e => e.Id == person.Id),
+            TimeSpan.FromSeconds(12));
+        Assert.True(found, $"entity {person.Id} not found in its user's memory");
+        Assert.DoesNotContain(await Client.LongTerm.SearchEntitiesAsync(person.Name, userId: bob), e => e.Id == person.Id);
+
+        var listed = await Client.LongTerm.ListEntitiesAsync(userId: alice);
+        Assert.Equal(new[] { person.Id, company.Id }.Order(), listed.Entities.Select(e => e.Id).Order());
+
+        Assert.Equal(person.Id, (await Client.LongTerm.GetEntityByNameAsync(person.Name, userId: alice))?.Id);
+        Assert.Null(await Client.LongTerm.GetEntityByNameAsync(person.Name, userId: bob));
+
+        Assert.Equal(alice, (await Client.LongTerm.GetEntityAsync(person.Id, userId: alice)).UserId);
+        await Assert.ThrowsAsync<NotFoundException>(() => Client.LongTerm.GetEntityAsync(person.Id, userId: bob));
+
+        var history = await Client.LongTerm.GetEntityHistoryAsync(person.Id, userId: alice);
+        Assert.Equal(person.Id, history.EntityId);
+
+        var graph = await Client.LongTerm.GetEntityGraphAsync(userId: alice);
+        Assert.Equal(new[] { person.Id, company.Id }.Order(), graph.Nodes.Select(n => n.Id).Order());
+    }
+
+    [SkippableFact]
+    public async Task AddRelationship_LinksTwoEntitiesOfTheUsersMemory()
+    {
+        var (alice, _, person, company) = await UserMemoryAsync();
+
+        var added = await Client.LongTerm.AddRelationshipAsync(person.Id, company.Id, "WORKS_AT", userId: alice);
+
+        Assert.Equal((person.Id, company.Id), (added.SourceId, added.TargetId));
+    }
+
+    [SkippableFact]
+    public async Task MessageAndTraceReadsWithAUser_ReadOnlyThatUsersConversations()
+    {
+        var (alice, bob, _, _) = await UserMemoryAsync();
+        var conv = await Client.ShortTerm.CreateConversationAsync(alice);
+        var text = $"TCK N1 chalet in Zermatt {RandomHex(8)}";
+        var message = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, text);
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, text);
+
+        var found = await WaitUntilAsync(async () =>
+            (await Client.ShortTerm.SearchMessagesAsync(text, conv.Id, userId: alice)).Any(m => m.Id == message.Id),
+            TimeSpan.FromSeconds(12));
+        Assert.True(found, $"message {message.Id} not found in its user's conversations");
+        Assert.DoesNotContain(await Client.ShortTerm.SearchMessagesAsync(text, userId: bob), m => m.Id == message.Id);
+
+        ReasoningTrace? similar = null;
+        var seen = await WaitUntilAsync(async () =>
+        {
+            similar = (await Client.Reasoning.GetSimilarTracesAsync(text, successOnly: false, userId: alice))
+                .FirstOrDefault(t => t.Id == trace.Id);
+            return similar != null;
+        }, TimeSpan.FromSeconds(12));
+        Assert.True(seen, $"trace {trace.Id} not found in its user's conversations");
+        Assert.Equal(alice, similar!.UserId);
+        Assert.DoesNotContain(await Client.Reasoning.GetSimilarTracesAsync(text, successOnly: false, userId: bob), t => t.Id == trace.Id);
+
+        var alicesPage = await Client.Reasoning.ListTracesAsync(userId: alice);
+        Assert.Contains(alicesPage.Traces, t => t.Id == trace.Id);
+        Assert.All(alicesPage.Traces, t => Assert.Equal(alice, t.UserId));
+        var bobsPage = await Client.Reasoning.ListTracesAsync(userId: bob);
+        Assert.DoesNotContain(bobsPage.Traces, t => t.Id == trace.Id);
+    }
+
+    [SkippableFact]
+    public async Task DeleteUserMemory_DeletesTheUsersConversationsAndEntities()
+    {
+        var (alice, _, _, _) = await UserMemoryAsync();
+        await Client.ShortTerm.CreateConversationAsync(alice);
+
+        var result = await Client.DeleteUserMemoryAsync(alice);
+
+        Assert.Equal(alice, result.UserId);
+        Assert.True(result.Deleted.Entities >= 2, $"deleted {result.Deleted.Entities} entities");
+        Assert.True(result.Deleted.Conversations >= 1, $"deleted {result.Deleted.Conversations} conversations");
+        Assert.Empty((await Client.LongTerm.ListEntitiesAsync(userId: alice)).Entities);
     }
 
     [SkippableFact]

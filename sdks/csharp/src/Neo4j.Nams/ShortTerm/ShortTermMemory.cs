@@ -44,8 +44,14 @@ public class ShortTermMemory
         return result!;
     }
 
+    /// <param name="userId">
+    /// Only the conversations created with this user, by exact match. REST
+    /// only: on the bridge a user throws <see cref="NotSupportedException"/>,
+    /// and an empty one throws <see cref="Errors.ValidationException"/>, before
+    /// any request.
+    /// </param>
     public async Task<List<Message>> SearchMessagesAsync(
-        string query, string? sessionId = null, int limit = 10, double? threshold = null,
+        string query, string? sessionId = null, int limit = 10, double? threshold = null, string? userId = null,
         CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<List<Message>>("search_messages", new()
@@ -54,6 +60,7 @@ public class ShortTermMemory
             ["session_id"] = sessionId,
             ["limit"] = limit,
             ["threshold"] = threshold,
+            ["user_id"] = User.Param("SearchMessagesAsync", userId),
         }, ct);
         return result ?? new List<Message>();
     }
@@ -102,13 +109,15 @@ public class ShortTermMemory
     /// the page's <see cref="ConversationPage.NextCursor"/> as
     /// <paramref name="cursor"/> to read the next one.
     /// </summary>
+    /// <param name="userId">Only the conversations created with this user, by exact match. REST only.</param>
     public async Task<ConversationPage> ListConversationsAsync(
-        int? limit = null, string? cursor = null, CancellationToken ct = default)
+        int? limit = null, string? cursor = null, string? userId = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<JsonElement>("list_conversations", new()
         {
             ["limit"] = limit,
             ["cursor"] = cursor,
+            ["user_id"] = User.Param("ListConversationsAsync", userId),
         }, ct);
         // REST answers with a page; the bridge with the conversations alone.
         return result.ValueKind switch

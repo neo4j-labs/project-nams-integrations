@@ -1,0 +1,12 @@
+{
+  "operation": "GET /v1/skills/capabilities",
+  "status": 200,
+  "body": {
+    "distillation": true,
+    "composition": false,
+    "autosuggest": true,
+    "attestationConfigured": true,
+    "groundingThreshold": 0.9,
+    "coverageThreshold": 0.6
+  }
+}

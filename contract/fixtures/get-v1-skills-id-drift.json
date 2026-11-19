@@ -1,0 +1,26 @@
+{
+  "operation": "GET /v1/skills/{id}/drift",
+  "status": 200,
+  "body": {
+    "skillVersionId": "sv-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
+    "status": "drifted",
+    "totalClaims": 3,
+    "staleClaims": [
+      {
+        "claimId": "c2",
+        "changedSources": [
+          "3f2b8c1e-5d4a-4e7b-9c6f-000000000012"
+        ]
+      }
+    ],
+    "totalSteps": 2,
+    "staleSteps": [
+      {
+        "stepId": "step-002",
+        "missingSources": [
+          "3f2b8c1e-5d4a-4e7b-9c6f-000000000021"
+        ]
+      }
+    ]
+  }
+}

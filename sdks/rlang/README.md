@@ -63,6 +63,30 @@ batches, and the client sends `DELETE /v1/memory/all` again until NAMS answers
 `deleted`. Each round can take up to about a minute, so its request times out
 after 60 seconds, or after the client's `timeout` when that is longer.
 
+### Per-user memory
+
+On REST, every method whose NAMS operation takes a user has a `user_id`
+argument. A read with a user returns only that user's memory, so shared
+entities are left out; a read without one returns every user's memory and the
+shared one. An entity's `user_id` is the user whose memory holds it, and
+`NULL` on a shared one. A create with a user puts the entity in that user's
+memory, and without one shares it. `user_id` scopes data for a trusted
+backend; it is not access control. A blank `user_id` stops with a
+`nams_validation_error`, and on the bridge transport any `user_id` but
+`create_conversation()`'s stops with a `nams_rest_only_error`.
+
+```r
+mem$long_term$add_entity("Acme", "organization", user_id = "alice")
+mine <- mem$long_term$search_entities("Acme", user_id = "alice")
+```
+
+`mem$delete_user_memory("alice")` deletes everything stored for one user: the
+conversations created with that `user_id`, with everything they own, and the
+entities in that user's memory, with their aliases and relationships. Shared
+entities and other users' memory stay. NAMS deletes in batches, and the client
+sends `DELETE /v1/memory` again until NAMS answers `deleted`; the result
+counts what every call deleted.
+
 ## Errors and retries
 
 A failed REST call raises a condition of class `nams_error`. A 401 is a

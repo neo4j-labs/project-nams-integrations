@@ -37,12 +37,15 @@ ShortTermMemory <- R6::R6Class("ShortTermMemory",
       parse_conversation(result)
     },
 
-    search_messages = function(query, session_id = NULL, limit = 10L, threshold = NULL) {
+    # With user_id (REST only), only the conversations created with that user
+    # are searched.
+    search_messages = function(query, session_id = NULL, limit = 10L, threshold = NULL, user_id = NULL) {
       result <- private$transport$request("search_messages", list(
         query = query,
         session_id = session_id,
         limit = as.integer(limit),
-        threshold = threshold
+        threshold = threshold,
+        user_id = user_param("search_messages", user_id)
       ))
       if (is.null(result)) return(list())
       lapply(result, parse_message)
@@ -79,11 +82,13 @@ ShortTermMemory <- R6::R6Class("ShortTermMemory",
     },
 
     # One page of conversations, newest first: 50 by default, 200 at most.
-    # Pass the page's next_cursor as cursor to read the next one.
-    list_conversations = function(limit = NULL, cursor = NULL) {
+    # Pass the page's next_cursor as cursor to read the next one. With user_id
+    # (REST only), only the conversations created with that user.
+    list_conversations = function(limit = NULL, cursor = NULL, user_id = NULL) {
       result <- private$transport$request("list_conversations", list(
         limit = if (!is.null(limit)) as.integer(limit) else NULL,
-        cursor = cursor
+        cursor = cursor,
+        user_id = user_param("list_conversations", user_id)
       ))
       parse_conversation_page(result)
     },

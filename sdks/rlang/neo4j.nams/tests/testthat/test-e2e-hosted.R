@@ -681,6 +681,104 @@ test_that("e2e: get_similar_traces finds a started trace by its task", {
   expect_false(started$id %in% vapply(successful, function(t) t$id, character(1)))
 })
 
+# Two entities in a new user's memory; the caller deletes that user's memory.
+new_user_memory <- function(client) {
+  alice <- e2e_user_id_with("n1-alice")
+  description <- tck_tag_description(tck_infer_current_test_name(), "tck e2e user entity")
+  list(
+    alice = alice,
+    bob = e2e_user_id_with("n1-bob"),
+    person = client$long_term$add_entity(paste0("TCK N1 Person ", random_hex(6)), "person",
+                                         description = description, user_id = alice),
+    company = client$long_term$add_entity(paste0("TCK N1 Acme ", random_hex(6)), "organization",
+                                          description = description, user_id = alice)
+  )
+}
+
+ids_of <- function(items) vapply(items, function(x) x$id, character(1))
+
+test_that("e2e: entity reads with a user see that user's entities and no other", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  on.exit(tryCatch(client$delete_user_memory(m$alice), error = function(e) NULL))
+  expect_equal(c(m$person$user_id, m$company$user_id), c(m$alice, m$alice))
+
+  expect_true(wait_until(function() {
+    m$person$id %in% ids_of(client$long_term$search_entities(m$person$name, user_id = m$alice))
+  }))
+  expect_false(m$person$id %in% ids_of(client$long_term$search_entities(m$person$name, user_id = m$bob)))
+
+  listed <- client$long_term$list_entities(user_id = m$alice)
+  expect_setequal(ids_of(listed$entities), c(m$person$id, m$company$id))
+
+  expect_equal(client$long_term$get_entity_by_name(m$person$name, user_id = m$alice)$id, m$person$id)
+  expect_null(client$long_term$get_entity_by_name(m$person$name, user_id = m$bob))
+
+  expect_equal(client$long_term$get_entity(m$person$id, user_id = m$alice)$user_id, m$alice)
+  err <- tryCatch({ client$long_term$get_entity(m$person$id, user_id = m$bob); NULL },
+                  nams_transport_error = function(err) err)
+  expect_equal(err$status, 404L)
+
+  expect_equal(client$long_term$get_entity_history(m$person$id, user_id = m$alice)$entity_id, m$person$id)
+
+  graph <- client$long_term$get_entity_graph(user_id = m$alice)
+  expect_setequal(ids_of(graph$nodes), c(m$person$id, m$company$id))
+})
+
+test_that("e2e: add_relationship links two entities of the user's memory", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  on.exit(tryCatch(client$delete_user_memory(m$alice), error = function(e) NULL))
+
+  added <- client$long_term$add_relationship(m$person$id, m$company$id, "WORKS_AT", user_id = m$alice)
+
+  expect_equal(added[c("source_id", "target_id")], list(source_id = m$person$id, target_id = m$company$id))
+})
+
+test_that("e2e: message and trace searches with a user read only that user's conversations", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  on.exit(tryCatch(client$delete_user_memory(m$alice), error = function(e) NULL))
+  conv <- client$short_term$create_conversation(m$alice)
+  text <- paste0("TCK N1 chalet in Zermatt ", random_hex(8))
+  message <- client$short_term$add_message(conv$id, "user", text)
+  trace <- client$reasoning$start_trace(conv$id, text)
+
+  expect_true(wait_until(function() {
+    message$id %in% ids_of(client$short_term$search_messages(text, session_id = conv$id, user_id = m$alice))
+  }))
+  expect_false(message$id %in% ids_of(client$short_term$search_messages(text, user_id = m$bob)))
+
+  similar <- NULL
+  expect_true(wait_until(function() {
+    traces <- client$reasoning$get_similar_traces(text, success_only = FALSE, user_id = m$alice)
+    similar <<- Find(function(t) identical(t$id, trace$id), traces)
+    !is.null(similar)
+  }))
+  expect_equal(similar$user_id, m$alice)
+  bobs <- client$reasoning$get_similar_traces(text, success_only = FALSE, user_id = m$bob)
+  expect_false(trace$id %in% ids_of(bobs))
+
+  alices_page <- client$reasoning$list_traces(user_id = m$alice)
+  expect_true(trace$id %in% ids_of(alices_page$traces))
+  expect_true(all(vapply(alices_page$traces, function(t) identical(t$user_id, m$alice), logical(1))))
+  bobs_page <- client$reasoning$list_traces(user_id = m$bob)
+  expect_false(trace$id %in% ids_of(bobs_page$traces))
+})
+
+test_that("e2e: delete_user_memory deletes the user's conversations and entities", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  client$short_term$create_conversation(m$alice)
+
+  result <- client$delete_user_memory(m$alice)
+
+  expect_equal(result$user_id, m$alice)
+  expect_gte(result$deleted$entities, 2L)
+  expect_gte(result$deleted$conversations, 1L)
+  expect_equal(client$long_term$list_entities(user_id = m$alice)$entities, list())
+})
+
 test_that("e2e: add_step adds numbered steps to the trace", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))

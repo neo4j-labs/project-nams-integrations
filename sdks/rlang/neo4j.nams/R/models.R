@@ -126,7 +126,8 @@ parse_entity <- function(data) {
     updated_at = data$updated_at,
     confidence = data$confidence,
     source_stage = data$source_stage,
-    relationships = data$relationships
+    relationships = data$relationships,
+    user_id = if (identical(data$user_id, "")) NULL else data$user_id
   )
 }
 

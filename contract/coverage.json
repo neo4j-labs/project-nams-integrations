@@ -148,12 +148,12 @@
     "java": "shortTerm().getContext"
   },
   "GET /v1/conversations/{id}/extraction-status": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "shortTerm.getExtractionStatus",
+    "python": "short_term.get_extraction_status",
+    "go": "ShortTerm.GetExtractionStatus",
+    "csharp": "ShortTerm.GetExtractionStatusAsync",
+    "r": "short_term$get_extraction_status",
+    "java": "shortTerm().getExtractionStatus"
   },
   "GET /v1/conversations/{id}/messages": {
     "typescript": "shortTerm.getConversation",

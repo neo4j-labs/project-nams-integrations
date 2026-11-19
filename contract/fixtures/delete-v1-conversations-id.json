@@ -2,6 +2,11 @@
   "operation": "DELETE /v1/conversations/{id}",
   "status": 200,
   "body": {
-    "status": "deleted"
+    "status": "deleted",
+    "purged": {
+      "entities": 4,
+      "relationships": 6,
+      "aliases": 2
+    }
   }
 }

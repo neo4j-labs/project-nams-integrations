@@ -61,9 +61,14 @@ from .types import (
     Reflection,
     Relationship,
     SessionInfo,
+    SkillProcedureFormat,
+    SkillReviewDecision,
+    SkillScope,
+    SkillScopeType,
     ToolCall,
     ToolCallStatus,
     ToolStats,
+    TracePage,
 )
 
 __version__ = "0.1.0"
@@ -118,7 +123,12 @@ __all__ = [
     "Reflection",
     "Relationship",
     "SessionInfo",
+    "SkillProcedureFormat",
+    "SkillReviewDecision",
+    "SkillScope",
+    "SkillScopeType",
     "ToolCall",
     "ToolCallStatus",
     "ToolStats",
+    "TracePage",
 ]

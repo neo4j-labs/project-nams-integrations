@@ -27,6 +27,13 @@ appear in minor versions with a callout in this file.
   read the next page; it is absent on the last one. Without a `limit` the page
   holds NAMS's default of 50, and a `limit` above 200 fails with
   `InvalidLimitError`. On REST the call no longer follows the cursor itself.
+- **`reasoning.listTraces` returns one page**, as `{ traces, hasMore }`, and
+  takes an `offset`. It sends no `limit` unless you pass one, where it sent
+  100: on REST the page holds NAMS's default of 20, and NAMS refuses a
+  `limit` outside 1 to 100 with a 400. NAMS pages by offset, with no cursor:
+  read the next page from `offset` plus the traces read while `hasMore` is
+  true. The bridge transport returns the traces alone, with no `hasMore`.
+  _Code:_ `reasoning/index.ts`, `types.ts`.
 - **`longTerm.listEntities` returns `{ entities, truncated }`.** NAMS returns
   at most `limit` entities (50 by default, 200 at most) and has no cursor for
   them; `truncated` is true when the list is full, so there may be more.
@@ -91,6 +98,13 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **`reasoning.listTraces` works on REST.** It sends
+  `GET /v1/reasoning/traces` with the session id as `conversationId`, and
+  reads each trace with its steps and their tool calls, as
+  `getTraceWithSteps` does; it threw `NotSupportedError` before. NAMS sends
+  no tool output in the list, so a listed tool call has no `output`. The
+  bridge still sends `list_traces`. _Code:_ `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
 - **`shortTerm.getExtractionStatus(conversationId)`** reads where entity
   extraction stands for each of the conversation's messages, oldest first:
   `id`, `role`, `status` (`ExtractionState`: `pending`, `processing`,
@@ -123,6 +137,29 @@ appear in minor versions with a callout in this file.
   `createdAt`, on REST; the bridge transport leaves them absent. `metrics`
   and `metadata` keep their keys as written. _Code:_ `types.ts`,
   `reasoning/index.ts`, `transport/rest-routes.ts`.
+- **`reasoning.addStep` works on REST.** It sends `POST /v1/reasoning/steps`
+  with the trace id as `traceId` and the `thought`, `action` and
+  `observation` as `reasoning`, `actionTaken` and `result`, and reads the step
+  NAMS returns, numbered in its trace; it threw `NotSupportedError` before.
+  NAMS requires a thought and an action, so on REST a step without either, or
+  with either empty, is refused with `ValidationError` before any request.
+  The bridge still sends `add_step` as it is. A step's `observation` is absent
+  when the service sent `null`. _Code:_ `reasoning/index.ts`,
+  `transport/rest.ts`, `transport/rest-routes.ts`.
+- **REST: `reasoning.getSimilarTraces(task, options?)`** sends
+  `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
+  and `successOnly`, and reads the traces NAMS finds, each with its steps and
+  their tool calls. It threw `NotSupportedError` on REST. NAMS takes a `limit`
+  of 1 to 20 and refuses another with `InvalidLimitError`. A tool call read
+  from a search has no `result`: NAMS sends a tool call's output only with
+  the trace itself. The bridge still sends `get_similar_traces`. _Code:_
+  `types.ts`, `transport/rest-routes.ts`.
+- **`reasoning.completeTrace` works on REST.** It sends
+  `POST /v1/reasoning/traces/{traceId}/complete` with the `outcome` and
+  `success` that it is given, and reads the completed trace NAMS returns; it
+  threw `NotSupportedError` before. Without either it still marks the trace
+  complete. The bridge still sends `complete_trace`. _Code:_
+  `transport/rest-routes.ts`.
 - **`reasoning.startTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedError` before.
@@ -202,9 +239,31 @@ appear in minor versions with a callout in this file.
 - **`ToolStats.lastUsedAt`** is when the tool was last called. NAMS sends it;
   the bridge does not. A null `avgDurationMs` reads as absent. _Code:_ `reasoning/index.ts`,
   `transport/rest-routes.ts`.
+- **`client.skills`**, a namespace for the skills that NAMS distills from a
+  workspace's memory: `getCapabilities`, `generate`, `getRun`, `list`, `get`,
+  `review`, `publish`, `delete`, `listPublished`, `download`, `verify`,
+  `explainProvenance`, `getDrift` and `getGovernance`. Each returns the JSON
+  object that NAMS sends, as `SkillsResponse`, because the pinned spec declares
+  no fields for these responses; `download` returns the zip's bytes as a
+  `Uint8Array`. They are REST only: the bridge transport throws
+  `NotSupportedError` before any request.
 
 ### Changed
 
+- **`workspaceId` is sent only where NAMS reads it.** The REST transport
+  sends it as `X-Workspace-Id` on every request but those of `client.auth`
+  (`/v1/auth`), which act on the account: with the header, NAMS narrowed an
+  admin key to the caller's role in that workspace, and a browser's preflight
+  to `/v1/auth` failed. The bridge transport no longer sends it. An
+  `X-Workspace-Id` entry in `headers` still goes on every request, and
+  `RestTransportOptions.workspaceId` sets the workspace of a `RestTransport`
+  built by hand.
+  _Code:_ `client.ts`, `transport/rest.ts`, `transport/rest-routes.ts`.
+- **REST: `connect()` rejects with `BadRequestError` when NAMS answers 400**,
+  as it does for an admin key without `workspaceId` (`workspace_id
+  required`). It resolved before, and the next call failed. The error has
+  `statusCode`, `responseBody` and `code`, and reads `connect failed: HTTP
+  400: <code>`. _Code:_ `transport/rest.ts`.
 - **REST: `longTerm.updateEntity` returns the entity of NAMS's answer** to
   `PUT /v1/entities/{id}`, and no longer reads it with a GET afterwards. It
   needs NAMS 2.4.1. _Code:_ `long-term/index.ts`, `transport/rest-routes.ts`.

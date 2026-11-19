@@ -318,6 +318,15 @@ class ReasoningTrace:
 
 
 @dataclass
+class TracePage:
+    """One page of ``reasoning.list_traces``."""
+
+    traces: list[ReasoningTrace] = field(default_factory=list)
+    # More traces follow this page, on REST; None on the bridge.
+    has_more: bool | None = None
+
+
+@dataclass
 class ToolStats:
     name: str
     total_calls: int = 0
@@ -401,3 +410,31 @@ class AccessTokenPair:
     refresh_token: str
     expires_in: int | None = None
     """The access token's lifetime in seconds. NAMS does not send it."""
+
+
+# What a skill distillation reads from the workspace's memory.
+SkillScopeType = Literal[
+    "workspace", "conversations", "traces", "entity", "ontology_class", "time"
+]
+SkillReviewDecision = Literal["approve", "reject"]
+SkillProcedureFormat = Literal["graph", "prose"]
+
+
+@dataclass
+class SkillScope:
+    """The slice of memory that ``skills.generate`` distills. Each type but
+    ``workspace`` needs its field: ``conversation_ids``, ``trace_ids``
+    (reasoning traces, their steps and the messages they brought),
+    ``entity_id``, ``ontology_class``, or ``from_`` and ``to`` (ISO 8601)."""
+
+    type: SkillScopeType
+    # Reads only this user's memory; composes with any type.
+    user_id: str | None = None
+    conversation_ids: list[str] | None = None
+    trace_ids: list[str] | None = None
+    entity_id: str | None = None
+    ontology_class: str | None = None
+    from_: str | None = None
+    to: str | None = None
+    # Narrows a re-distill to one community of steps.
+    focus_entity_ids: list[str] | None = None

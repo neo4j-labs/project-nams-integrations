@@ -24,6 +24,8 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillScope;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -112,7 +114,10 @@ class OperationFailureTest {
                 operation("mergeDuplicateEntities", client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
                 operation("getEntityGraph", client -> client.longTerm().getEntityGraph()),
                 operation("startTrace", client -> client.reasoning().startTrace(ID, "task")),
+                operation("addStep", client -> client.reasoning().addStep(ID, new NewReasoningStep("t", "a", null))),
+                operation("completeTrace", client -> client.reasoning().completeTrace(ID)),
                 operation("getTraceWithSteps", client -> client.reasoning().getTraceWithSteps(ID)),
+                operation("listTraces", client -> client.reasoning().listTraces()),
                 operation("recordStep", client -> client.reasoning().recordStep(ID, new NewAgentStep("why", "act"))),
                 operation("listSteps", client -> client.reasoning().listSteps(ID)),
                 operation(
@@ -124,6 +129,7 @@ class OperationFailureTest {
                 operation("getTraceByConversation", client -> client.reasoning().getTraceByConversation(ID)),
                 operation("getEntityProvenance", client -> client.reasoning().getEntityProvenance(ID)),
                 operation("getToolStats", client -> client.reasoning().getToolStats()),
+                operation("getSimilarTraces", client -> client.reasoning().getSimilarTraces("task")),
                 operation("cypher", client -> client.query().cypher("RETURN 1")));
     }
 
@@ -142,14 +148,7 @@ class OperationFailureTest {
                                 "searchPreferences", client -> client.longTerm().searchPreferences("q")),
                         operation(
                                 "getRelatedEntities",
-                                client -> client.longTerm().getRelatedEntities(ID)),
-                        operation(
-                                "addStep",
-                                client -> client.reasoning().addStep(ID, new NewReasoningStep("t", null, null))),
-                        operation("completeTrace", client -> client.reasoning().completeTrace(ID)),
-                        operation("listTraces", client -> client.reasoning().listTraces()),
-                        operation(
-                                "getSimilarTraces", client -> client.reasoning().getSimilarTraces("task"))));
+                                client -> client.longTerm().getRelatedEntities(ID))));
     }
 
     static Stream<Arguments> restOperations() {
@@ -165,7 +164,27 @@ class OperationFailureTest {
                         operation("revokeApiKey", client -> client.auth().revokeApiKey("key")),
                         operation("rotateApiKey", client -> client.auth().rotateApiKey("key")),
                         operation("revealApiKey", client -> client.auth().revealApiKey("key")),
-                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token"))));
+                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token")),
+                        operation(
+                                "getSkillCapabilities",
+                                client -> client.skills().getCapabilities()),
+                        operation("generateSkill", client -> client.skills().generate(SkillScope.workspace())),
+                        operation("getSkillRun", client -> client.skills().getRun("run-1")),
+                        operation("listSkills", client -> client.skills().list()),
+                        operation("getSkill", client -> client.skills().get("sk-1")),
+                        operation("reviewSkill", client -> client.skills().review("sk-1", SkillReviewDecision.APPROVE)),
+                        operation("publishSkill", client -> client.skills().publish("sk-1")),
+                        operation("deleteSkill", client -> client.skills().delete("sk-1")),
+                        operation(
+                                "listPublishedSkills", client -> client.skills().listPublished()),
+                        operation("downloadSkill", client -> client.skills().download("sk-1")),
+                        operation("verifySkill", client -> client.skills().verify("sk-1")),
+                        operation(
+                                "explainSkillProvenance",
+                                client -> client.skills().explainProvenance("sk-1")),
+                        operation("getSkillDrift", client -> client.skills().getDrift("sk-1")),
+                        operation(
+                                "getSkillGovernance", client -> client.skills().getGovernance())));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

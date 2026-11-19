@@ -26,6 +26,13 @@ follows [Semantic Versioning](https://semver.org).
   `Truncated`. NAMS returns at most `limit` entities (50 by default, 200 at
   most) and has no cursor for them; `Truncated` is true when the list is
   full, so there may be more.
+- **`Reasoning.ListTraces` returns one page**, a `*TracePage` with `Traces`
+  and `HasMore`, and takes the new `WithTracesOffset` option. It sends no
+  limit unless `WithTracesLimit` sets one, where it sent 100: on REST the
+  page holds NAMS's default of 20, and NAMS refuses a limit outside 1 to 100
+  with a 400, `WithTracesLimit(0)` included. NAMS pages by offset, with no
+  cursor: read the next page from the offset plus the traces read while
+  `HasMore` is true. On the bridge `HasMore` is false.
 - **The MCP handler is removed.** `Client.MCPHandler`, `MCPTools`,
   `MCPDispatch` and `MCPToolDefinition` gave an application's own LLM a copy
   of 12 memory tools, with inputs that differ from the hosted tools. Connect
@@ -108,6 +115,12 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.ListTraces` works on REST.** It sends
+  `GET /v1/reasoning/traces` with the session id as `conversationId`, and
+  reads each trace with its steps and their tool calls, as
+  `GetTraceWithSteps` does; it returned a `*NotSupportedError` before. NAMS
+  sends no tool output in the list, so a listed tool call's `Output` is
+  empty. The bridge still sends `list_traces`.
 - **`ShortTerm.GetExtractionStatus(ctx, conversationID)`** reads where entity
   extraction stands for each of the conversation's messages, oldest first: an
   `*ExtractionStatus` with `Messages`, each a `MessageExtractionStatus` (`ID`,
@@ -133,6 +146,34 @@ follows [Semantic Versioning](https://semver.org).
   stores as it is, and `CreatedAt`, which `ExplainStep` and
   `GetTraceByConversation` now read too. They are empty on the bridge transport, and `Arguments`
   and `Result` on REST. `Metrics` and `Metadata` keep their keys as written.
+- **`Reasoning.AddStep` works on REST.** It sends `POST /v1/reasoning/steps`
+  with the trace ID as `traceId` and the thought, action and observation as
+  `reasoning`, `actionTaken` and `result`, and reads the step NAMS returns,
+  numbered in its trace; it returned a `*NotSupportedError` before. NAMS
+  requires a thought and an action, so on REST a step without `WithThought`
+  or `WithAction`, or with either empty, fails with the new
+  `*ValidationError` before any request. The bridge still sends `add_step` as
+  it is.
+- **REST: `Reasoning.GetSimilarTraces`** sends
+  `POST /v1/reasoning/traces/similar` with the task as `query`, and `limit`
+  and `successOnly`, and reads the traces NAMS finds, each with its steps and
+  their tool calls. It returned a `*NotSupportedError` on REST. NAMS takes a
+  `limit` of 1 to 20 and refuses another with `ErrInvalidLimit`. The bridge
+  still sends `get_similar_traces`.
+- **`Reasoning.CompleteTrace` works on REST.** It sends
+  `POST /v1/reasoning/traces/{traceId}/complete` with the outcome and success
+  that `WithOutcome` and `WithSuccess` set, and reads the completed trace NAMS
+  returns; it returned a `*NotSupportedError` before. Without either option it
+  still marks the trace complete. The bridge still sends `complete_trace`.
+- **`WithWorkspaceID` names the workspace that an account-wide (admin) API
+  key acts on**, read from `MEMORY_WORKSPACE_ID` without the option. The REST
+  transport sends it as `X-Workspace-Id` on every request but those of
+  `Client.Auth`, which act on the account; the bridge transport sends none. A
+  workspace key needs none, and NAMS refuses another workspace with 403. An
+  `X-Workspace-Id` set with `WithHeaders` wins.
+- **REST: `Connect` returns a `*TransportError` that matches `ErrBadRequest`
+  when NAMS answers 400**, as it does for an admin key without a workspace
+  (`workspace_id required`). It returned nil before, and the next call failed.
 - **`Reasoning.StartTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it returned a `*NotSupportedError`
@@ -211,6 +252,16 @@ follows [Semantic Versioning](https://semver.org).
   on REST. The bridge still sends `get_tool_stats`.
 - **`ToolStats.LastUsedAt`** is when the tool was last called. NAMS sends
   it; it is nil on the bridge transport.
+- **`Client.Skills`**, a namespace for the skills that NAMS distills from a
+  workspace's memory: `GetCapabilities`, `Generate`, `GetRun`, `List`, `Get`,
+  `Review`, `Publish`, `Delete`, `ListPublished`, `Download`, `Verify`,
+  `ExplainProvenance`, `GetDrift` and `GetGovernance`, with `SkillScope`, its
+  `SkillScopeType` constants and the options `WithSkillNameHint`,
+  `WithSkillID`, `WithProcedureFormat`, `WithReviewFeedback` and
+  `WithSkillVersion`. Each returns the JSON object that NAMS sends, as a
+  `SkillsResponse`, because the pinned spec declares no fields for these
+  responses; `Download` returns the zip's bytes. They are REST only: the
+  bridge transport returns a `*NotSupportedError` before any request.
 
 ### Changed
 

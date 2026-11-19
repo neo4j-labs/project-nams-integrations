@@ -129,8 +129,8 @@ test_that("integration: list traces by session", {
   client <- MemoryClient$new(endpoint = Sys.getenv("MEMORY_ENDPOINT"))
 
   client$reasoning$start_trace("r-integration-list-traces", "Trace 1")
-  traces <- client$reasoning$list_traces(session_id = "r-integration-list-traces")
-  expect_true(length(traces) >= 1)
+  page <- client$reasoning$list_traces(session_id = "r-integration-list-traces")
+  expect_true(length(page$traces) >= 1)
 })
 
 test_that("integration: get_trace_with_steps returns NULL for unknown ID", {

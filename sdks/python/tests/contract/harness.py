@@ -180,6 +180,8 @@ class Contract:
             return [f"{operation} declares no {status} response"]
         if not response.get("content"):
             return [] if body is None else [f"{operation} {status} declares no body"]
+        if "application/json" not in response["content"]:
+            return [] if body is None else [f"{operation} {status} declares no JSON body"]
         request = MockRequest(self._host, method.lower(), template)
         mock = MockResponse(
             json.dumps(body).encode(),

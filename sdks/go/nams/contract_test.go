@@ -12,6 +12,7 @@ package nams
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"runtime"
@@ -33,7 +34,10 @@ var (
 	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
+	cRun                      = "run-" + cid(81)
+	cSkill, cSkillVersion     = "sk-" + cRun, "sv-" + cRun
 	cT1                       = "2026-08-26T09:15:30Z"
+	cT2                       = "2026-08-26T09:16:00Z"
 	cCursor                   = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 	cNextCursor               = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 	sentMetadata              = Metadata{"trip_id": "t-1"}
@@ -397,6 +401,23 @@ var contractCases = map[string]contractCase{
 			assert.Nil(t, tr.CompletedAt)
 		},
 	},
+	"Reasoning.CompleteTrace": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.CompleteTrace(ctx, cTrace, WithOutcome("Booked the Hotel Matterhorn"), WithSuccess(true))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"outcome": "Booked the Hotel Matterhorn", "success": true}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			tr := as[*ReasoningTrace](t, r)
+			require.Equal(t, []string{cTrace, cConv, "Find a hotel in Zermatt", "Booked the Hotel Matterhorn", cT1}, []string{tr.ID, tr.SessionID, tr.Task, tr.Outcome, at(tr.StartedAt)})
+			assert.Empty(t, tr.Steps)
+			require.NotNil(t, tr.Success)
+			assert.True(t, *tr.Success)
+			require.NotNil(t, tr.CompletedAt)
+			assert.Equal(t, cT2, at(*tr.CompletedAt))
+		},
+	},
 	"Reasoning.GetTraceWithSteps": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.GetTraceWithSteps(ctx, cTrace)
@@ -450,6 +471,62 @@ var contractCases = map[string]contractCase{
 			}, as[*ReasoningTrace](t, r))
 		},
 	},
+	"Reasoning.ListTraces": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.ListTraces(ctx, WithTraceSessionID(cConv), WithTracesLimit(1), WithTracesOffset(2))
+		},
+		query: map[string]string{"conversationId": cConv, "limit": "1", "offset": "2"},
+		maps: func(t testing.TB, r any) {
+			success, timedOut, answered := false, 5000, 120
+			require.Equal(t, &TracePage{
+				Traces: []ReasoningTrace{{
+					ID:          cTrace,
+					SessionID:   cConv,
+					UserID:      "alice",
+					Task:        "Find a hotel in Zermatt",
+					Outcome:     "No hotel had a free room",
+					Success:     &success,
+					ErrorKind:   "no_results",
+					Metrics:     map[string]float64{"latencyMs": 820.5, "tokens": 1200},
+					Metadata:    Metadata{"channel": "web"},
+					StartedAt:   *flexTime(t, cT1),
+					CompletedAt: flexTime(t, "2026-08-26T09:16:10Z"),
+					UpdatedAt:   flexTime(t, "2026-08-26T09:16:10Z"),
+					Steps: []ReasoningStep{{
+						ID:          cStep,
+						TraceID:     cTrace,
+						SessionID:   cConv,
+						StepNumber:  1,
+						Thought:     "Look up hotels",
+						Action:      "search_hotels",
+						Observation: "No hotel has a free room",
+						Metadata:    Metadata{"model": "gpt-4o"},
+						CreatedAt:   flexTime(t, cT1),
+						ToolCalls: []ToolCall{
+							{
+								ID:         cTool,
+								ToolName:   "search_hotels",
+								Input:      `{"city":"Zermatt"}`,
+								Status:     StatusTimeout,
+								DurationMs: &timedOut,
+								Error:      "upstream timed out",
+								CreatedAt:  flexTime(t, "2026-08-26T09:15:31Z"),
+							},
+							{
+								ID:         cTool2,
+								ToolName:   "search_hotels",
+								Input:      `{"city":"Zermatt"}`,
+								Status:     StatusSuccess,
+								DurationMs: &answered,
+								CreatedAt:  flexTime(t, "2026-08-26T09:15:37Z"),
+							},
+						},
+					}},
+				}},
+				HasMore: true,
+			}, as[*TracePage](t, r))
+		},
+	},
 	"Reasoning.RecordStep": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.RecordStep(ctx, RecordStepInput{ConversationID: cConv, Reasoning: "Look up hotels", ActionTaken: "search_hotels", Result: "Found 3 hotels"})
@@ -487,6 +564,35 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, []int{3, 2, 1}, []int{s.TotalCalls, s.SuccessfulCalls, s.FailedCalls})
 			require.Equal(t, []float64{0.6667, 120.5}, []float64{s.SuccessRate, *s.AvgDurationMs})
 			require.Equal(t, cT1, at(*s.LastUsedAt))
+		},
+	},
+	"Reasoning.GetSimilarTraces": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.GetSimilarTraces(ctx, "Find a hotel in Zermatt", 3, false)
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"query": "Find a hotel in Zermatt", "limit": float64(3), "successOnly": false}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			traces := as[[]ReasoningTrace](t, r)
+			require.Len(t, traces, 1)
+			tr := traces[0]
+			require.NotNil(t, tr.Success)
+			require.NotNil(t, tr.CompletedAt)
+			assert.Equal(t,
+				[]string{cTrace, cConv, "Find a hotel in Zermatt", "Booked the Hotel Matterhorn", cT1, "2026-08-26T09:20:00Z"},
+				[]string{tr.ID, tr.SessionID, tr.Task, tr.Outcome, at(tr.StartedAt), at(*tr.CompletedAt)})
+			assert.True(t, *tr.Success)
+			durationMs := 120
+			assert.Equal(t, []ReasoningStep{{
+				ID: cStep, TraceID: cTrace, SessionID: cConv, StepNumber: 1,
+				Thought: "Look up hotels", Action: "search_hotels", Observation: "Found 3 hotels",
+				CreatedAt: flexTime(t, cT1),
+				ToolCalls: []ToolCall{{
+					ID: cTool, ToolName: "search_hotels", Input: `{"city":"Zermatt"}`, Status: "success",
+					DurationMs: &durationMs, CreatedAt: flexTime(t, cT1),
+				}},
+			}}, tr.Steps)
 		},
 	},
 	"Reasoning.ListSteps": {
@@ -609,6 +715,110 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, map[string]any{"refresh_token": "contract-refresh"}, body)
 		},
 	},
+
+	// Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+	"Skills.GetCapabilities": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetCapabilities(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills/capabilities"),
+	},
+	"Skills.Generate": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Generate(ctx,
+				SkillScope{Type: SkillScopeTraces, TraceIDs: []string{cTrace}, UserID: "alice", FocusEntityIDs: []string{cEnt1}},
+				WithSkillNameHint("book-a-hotel"), WithSkillID(cSkill), WithProcedureFormat(SkillProcedureGraph))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"scope": map[string]any{
+					"type": "traces", "traceIds": []any{cTrace}, "userId": "alice", "focusEntityIds": []any{cEnt1},
+				},
+				"nameHint": "book-a-hotel", "skillId": cSkill, "procedureFormat": "graph",
+			}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, SkillsResponse{"runId": cRun, "status": "queued"}, as[SkillsResponse](t, r))
+		},
+	},
+	"Skills.GetRun": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetRun(ctx, cRun) },
+		maps: mapsFixtureBody("GET /v1/skills/runs/{id}"),
+	},
+	"Skills.List": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.List(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills"),
+	},
+	"Skills.Get": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Get(ctx, cSkill) },
+		maps: mapsFixtureBody("GET /v1/skills/{id}"),
+	},
+	"Skills.Review": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Review(ctx, cSkill, SkillReviewApprove, WithReviewFeedback("Clear and grounded."))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"decision": "approve", "feedback": "Clear and grounded."}, body)
+		},
+		maps: mapsFixtureBody("POST /v1/skills/{id}/review"),
+	},
+	"Skills.Publish": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Publish(ctx, cSkill) },
+		maps: mapsFixtureBody("POST /v1/skills/{id}/publish"),
+	},
+	"Skills.Delete": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Delete(ctx, cSkill) },
+		maps: mapsFixtureBody("DELETE /v1/skills/{id}"),
+	},
+	"Skills.ListPublished": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.ListPublished(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills/published"),
+	},
+	// The fixture has no body: the zip's bytes are checked in the REST transport tests.
+	"Skills.Download": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Download(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps: func(t testing.TB, r any) {
+			require.Empty(t, as[[]byte](t, r))
+		},
+	},
+	"Skills.Verify": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.Verify(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps:  mapsFixtureBody("GET /v1/skills/{id}/verify"),
+	},
+	"Skills.ExplainProvenance": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.ExplainProvenance(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps:  mapsFixtureBody("GET /v1/skills/{id}/explain-provenance"),
+	},
+	"Skills.GetDrift": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.GetDrift(ctx, cSkill, WithSkillVersion(cSkillVersion))
+		},
+		query: map[string]string{"version": cSkillVersion},
+		maps:  mapsFixtureBody("GET /v1/skills/{id}/drift"),
+	},
+	"Skills.GetGovernance": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetGovernance(ctx) },
+		maps: mapsFixtureBody("GET /v1/skills/governance"),
+	},
+}
+
+// mapsFixtureBody asserts that the result is the fixture's body as it is.
+func mapsFixtureBody(operation string) func(t testing.TB, result any) {
+	return func(t testing.TB, result any) {
+		t.Helper()
+		f, err := readFixture(operation)
+		require.NoError(t, err)
+		var want SkillsResponse
+		require.NoError(t, json.Unmarshal(f.Body, &want))
+		require.Equal(t, want, as[SkillsResponse](t, result))
+	}
 }
 
 func TestEachMethodThatCoverageMapsForGoHasAContractTest(t *testing.T) {
@@ -782,18 +992,42 @@ func TestTruncatedReads(t *testing.T) {
 	}
 }
 
-func TestListConversationsReadsOnePage(t *testing.T) {
-	stub := startContractStub(t, loadContract(t))
-	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
-	require.NoError(t, err)
+// A paged read without a limit sends none, and reads the one page that NAMS
+// returns at its default size.
+func TestPagedReadsWithoutALimitSendNone(t *testing.T) {
+	c := loadContract(t)
+	tests := map[string]struct {
+		call      func(ctx context.Context, client *Client) (any, error)
+		wantItems string
+	}{
+		"ListConversations": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.ShortTerm.ListConversations(ctx, 0)
+			},
+			wantItems: "Conversations",
+		},
+		"ListTraces": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.Reasoning.ListTraces(ctx)
+			},
+			wantItems: "Traces",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
 
-	page, err := client.ShortTerm.ListConversations(context.Background(), 0)
+			page, err := tt.call(context.Background(), client)
 
-	require.NoError(t, err)
-	requests := stub.captured()
-	require.Len(t, requests, 1)
-	assert.Empty(t, requests[0].Query)
-	assert.Len(t, page.Conversations, 1)
+			require.NoError(t, err)
+			requests := stub.captured()
+			require.Len(t, requests, 1)
+			assert.Empty(t, requests[0].Query)
+			assert.Len(t, field(t, page, tt.wantItems), 1)
+		})
+	}
 }
 
 func TestMergeDuplicateEntitiesSendsOneOperationAfterTheOther(t *testing.T) {
@@ -849,6 +1083,65 @@ func TestMergeDuplicateEntitiesSendsOneOperationAfterTheOther(t *testing.T) {
 			assert.Equal(t, tt.bodies, bodies)
 			assert.Equal(t, cEnt1, e.ID)
 			assert.Equal(t, tt.wantName, e.Name)
+		})
+	}
+}
+
+// The coverage manifest maps POST /v1/reasoning/steps to Reasoning.RecordStep.
+func TestAddStepSendsTheStepUnderItsTrace(t *testing.T) {
+	c := loadContract(t)
+	stub := startContractStub(t, c)
+	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+	require.NoError(t, err)
+
+	step, err := client.Reasoning.AddStep(context.Background(), cTrace,
+		WithThought("Look up hotels"), WithAction("search_hotels"), WithObservation("Found 3 hotels"))
+
+	require.NoError(t, err)
+	requests := stub.captured()
+	require.Len(t, requests, 1)
+	assert.Equal(t, "POST /v1/reasoning/steps", c.operationOf(requests[0]))
+	require.Empty(t, c.validateRequest(requests[0]))
+	assert.Equal(t, map[string]any{
+		"traceId":     cTrace,
+		"reasoning":   "Look up hotels",
+		"actionTaken": "search_hotels",
+		"result":      "Found 3 hotels",
+	}, requests[0].Body)
+	assert.Equal(t, &ReasoningStep{
+		ID:          cStep,
+		TraceID:     cTrace,
+		SessionID:   cConv,
+		StepNumber:  1,
+		Thought:     "Look up hotels",
+		Action:      "search_hotels",
+		Observation: "Found 3 hotels",
+	}, step)
+}
+
+func TestAddStepRefusesAStepWithNoThoughtOrActionBeforeAnyRequest(t *testing.T) {
+	tests := map[string]struct {
+		opts    []AddStepOption
+		missing string
+	}{
+		"no thought":    {opts: []AddStepOption{WithAction("search_hotels")}, missing: "thought"},
+		"empty thought": {opts: []AddStepOption{WithThought(""), WithAction("search_hotels")}, missing: "thought"},
+		"no action":     {opts: []AddStepOption{WithThought("Look up hotels")}, missing: "action"},
+		"empty action":  {opts: []AddStepOption{WithThought("Look up hotels"), WithAction("")}, missing: "action"},
+	}
+	c := loadContract(t)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			_, err = client.Reasoning.AddStep(context.Background(), cTrace, tt.opts...)
+
+			var invalid *ValidationError
+			require.ErrorAs(t, err, &invalid)
+			assert.Contains(t, err.Error(), tt.missing)
+			assert.Empty(t, stub.captured())
 		})
 	}
 }

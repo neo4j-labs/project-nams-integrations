@@ -96,9 +96,13 @@ final class BridgeMethods {
                         json.optionalBoolean(body, "success")))), sessions));
         methods.put("get_trace_with_steps", body -> await(reasoning.getTraceWithSteps(json.uuid(body, "trace_id")))
                 .map(trace -> json.trace(trace, sessions)).orElse(null));
-        methods.put("list_traces", body -> json.array(await(reasoning.listTraces(new ListTraces(
-                json.optional(body, "session_id").map(sessions::bind).orElse(null), json.limit(body, 100)))),
-                trace -> json.trace(trace, sessions)));
+        methods.put("list_traces", body -> {
+            var limit = json.limit(body);
+            return json.array(await(reasoning.listTraces(new ListTraces(
+                            json.optional(body, "session_id").map(sessions::bind).orElse(null),
+                            limit.isPresent() ? limit.getAsInt() : null)))
+                    .traces(), trace -> json.trace(trace, sessions));
+        });
         methods.put("get_tool_stats", body -> json.array(await(reasoning.getToolStats(
                 json.optional(body, "tool_name").orElse(null))), json::toolStats));
 

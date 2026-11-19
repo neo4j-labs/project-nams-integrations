@@ -203,6 +203,14 @@ parse_trace <- function(data) {
   )
 }
 
+# REST answers with a page; the bridge with the traces alone.
+#' @export
+parse_trace_page <- function(data) {
+  if (is.null(data)) return(list(traces = list(), has_more = NULL))
+  if (!rest_is_object(data)) return(list(traces = lapply(data, parse_trace), has_more = NULL))
+  list(traces = lapply(data$traces %||% list(), parse_trace), has_more = data$has_more)
+}
+
 #' @export
 parse_step <- function(data) {
   if (is.null(data)) return(NULL)

@@ -90,6 +90,11 @@ and the bridge transport otherwise. The terms are those of
   maps for its language**, and a test that fails when the two differ. A case
   calls the method, checks the mapped result and, when the body carries user
   data, what was sent.
+- **The coverage manifest names one method per operation and language.** A
+  method that sends an operation that the manifest maps to another method has
+  its own contract test beside the manifest's cases: it checks each request
+  that the method sends against the pinned spec, and what the method reads
+  from the operation's fixture.
 - **A known gap is an expected failure that names the plan item that fixes
   it.** A marked test that passes fails the build, so the PR that fixes the gap
   removes the marker.
@@ -112,10 +117,10 @@ and the bridge transport otherwise. The terms are those of
   validation error refuses it before any request, on both transports. A value
   that is not a string read back is its JSON text.
 - **A method that the coverage manifest maps to a paged read returns one
-  page per call**, with the cursor or offset of the next page as NAMS returns
-  it; the method never follows it. A read that
-  NAMS caps with no cursor reports `truncated` when it returned as many items
-  as the limit, or as NAMS's default when none is sent.
+  page per call**, with what NAMS returns to reach the next page: its cursor,
+  its next offset, or whether more follow. The method never follows it. A
+  read that NAMS caps with no cursor reports `truncated` when it returned as
+  many items as the limit, or as NAMS's default when none is sent.
 - **An operation has one namespace and method name in every SDK**, each in
   that SDK's casing; an operation that an SDK maps already keeps its names.
   A route table is keyed by the bridge method name in snake_case: the TCK
@@ -125,6 +130,10 @@ and the bridge transport otherwise. The terms are those of
   TCK bridge protocol, at the pinned TCK commit, has no bridge method for it.
   Java's bridge not-supported check is the model. A PR applies this rule to
   the methods that it maps.
+- **When NAMS requires a value that the SDK method takes as optional**, the
+  REST transport refuses a call without it, or with it empty, with the SDK's
+  validation error, before any request. The bridge transport sends the call as
+  it is.
 - **Do not reformat code that a change does not touch.**
 
 ### Errors and retry
@@ -145,7 +154,8 @@ client options.
   `NULL` or an empty `Optional`. Any other failure fails.
 - **The message reads `<method> failed: HTTP <status>: <code>: <text>`**,
   without the code and text when the body has neither. Connecting and the
-  bridge transport keep their own messages.
+  bridge transport keep their own messages, but for a 400 from `connect()`,
+  which reads `connect failed: HTTP 400: <code>`.
 - **The REST transport retries at most `maxRetries` times** (default 2; 0
   turns it off), and only:
   - a refusal that carries `Retry-After`, for any HTTP method: 409
@@ -157,6 +167,17 @@ client options.
     after 0.5 seconds and then 1 second. A POST is never sent again after one.
 - **Cancelling a call stops the wait and any further attempt.** The bridge
   transport never retries.
+
+### Workspace
+
+- **A client acts on one workspace**: its workspace option, else
+  `MEMORY_WORKSPACE_ID`. An Admin API key needs one; a Workspace API key needs
+  none. The REST transport sends it as `X-Workspace-Id` on every request but
+  those of an account-level route, which the route marks (in Java, a path
+  under `/auth/`); the bridge transport sends none. An `X-Workspace-Id` in the
+  generic headers wins.
+- **`connect()` fails with the SDK's 400 kind on a 400**, which NAMS answers
+  to an Admin key without a workspace, as well as on 401 and 403.
 
 ### Conformance and e2e
 

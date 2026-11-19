@@ -176,6 +176,12 @@ type restRoute struct {
 	// minTimeout is the shortest timeout of the request; a longer client
 	// timeout wins.
 	minTimeout time.Duration
+	// binary marks a reply that is a file: the call decodes its bytes into a
+	// *[]byte.
+	binary bool
+	// accountLevel marks a route that names no workspace, so its request
+	// carries no X-Workspace-Id.
+	accountLevel bool
 	// unscoped is the route of a call that sends none of the path params.
 	unscoped *restRoute
 	// followedBy names the method and params of the request that follows
@@ -186,6 +192,21 @@ type restRoute struct {
 	// notFoundIsNil answers a 404 with no result: NAMS's not found is the
 	// method's nil.
 	notFoundIsNil bool
+	// required names the params that NAMS requires and the SDK method takes
+	// as optional: a call without one, or with it empty, is refused before
+	// any request.
+	required []string
+}
+
+// missingParam returns the first required param that params leave absent or
+// empty, and false when there is none.
+func (r *restRoute) missingParam(params map[string]any) (string, bool) {
+	for _, param := range r.required {
+		if v, ok := params[param]; !ok || v == nil || v == "" {
+			return param, true
+		}
+	}
+	return "", false
 }
 
 // scoped returns the route that serves params: the unscoped route when they
@@ -535,7 +556,15 @@ var restRoutes = map[string]*restRoute{
 	"start_trace": {method: http.MethodPost, path: "/reasoning/traces",
 		body:   fieldMap{"session_id": "conversationId", "task": "task"},
 		result: object(traceFields)},
-	"add_step": unsupportedRoute,
+	"add_step": {method: http.MethodPost, path: "/reasoning/steps",
+		body: fieldMap{
+			"trace_id":    "traceId",
+			"thought":     "reasoning",
+			"action":      "actionTaken",
+			"observation": "result",
+		},
+		required: []string{"thought", "action"},
+		result:   object(traceStepFields)},
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
 		body: fieldMap{
 			"step_id":     "stepId",
@@ -547,16 +576,23 @@ var restRoutes = map[string]*restRoute{
 			"error":       "error",
 		},
 		result: object(toolCallFields)},
-	"complete_trace": unsupportedRoute,
+	"complete_trace": {method: http.MethodPost, path: "/reasoning/traces/{traceId}/complete",
+		pathParams: fieldMap{"trace_id": "traceId"},
+		body:       fieldMap{"outcome": "outcome", "success": "success"},
+		result:     object(traceFields)},
 	"get_trace_with_steps": {method: http.MethodGet, path: "/reasoning/traces/{traceId}",
 		pathParams:    fieldMap{"trace_id": "traceId"},
 		result:        object(traceWithStepsFields),
 		notFoundIsNil: true},
-	"list_traces": unsupportedRoute,
+	"list_traces": {method: http.MethodGet, path: "/reasoning/traces",
+		query:  fieldMap{"session_id": "conversationId", "limit": "limit", "offset": "offset"},
+		result: object(fieldMap{"traces": nest{"traces", traceWithStepsFields}, "has_more": "hasMore"})},
 	"get_tool_stats": {method: http.MethodGet, path: "/reasoning/tools/stats",
 		query:  fieldMap{"tool_name": "toolName"},
 		result: listOf("tools", toolStatsFields)},
-	"get_similar_traces": unsupportedRoute,
+	"get_similar_traces": {method: http.MethodPost, path: "/reasoning/traces/similar",
+		body:   fieldMap{"task": "query", "limit": "limit", "success_only": "successOnly"},
+		result: listOf("traces", traceWithStepsFields)},
 
 	// ---- Hosted-native routes -------------------------------------------
 	"create_conversation": {method: http.MethodPost, path: "/conversations",
@@ -667,28 +703,78 @@ var restRoutes = map[string]*restRoute{
 		})},
 
 	// Auth
-	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys",
+	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys", accountLevel: true,
 		result: apiKeyList},
-	"create_api_key": {method: http.MethodPost, path: "/auth/api-keys",
+	"create_api_key": {method: http.MethodPost, path: "/auth/api-keys", accountLevel: true,
 		body: fieldMap{
 			"label": "label", "category": "category",
 			"workspace_id": "workspaceId", "allow_provision": "allowProvision",
 		},
 		result: apiKey},
-	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}",
+	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"}},
-	"rotate_api_key": {method: http.MethodPost, path: "/auth/api-keys/{id}/rotate",
+	"rotate_api_key": {method: http.MethodPost, path: "/auth/api-keys/{id}/rotate", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"},
 		result:     apiKey},
-	"reveal_api_key": {method: http.MethodGet, path: "/auth/api-keys/{id}/reveal",
+	"reveal_api_key": {method: http.MethodGet, path: "/auth/api-keys/{id}/reveal", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"},
 		result:     apiKey},
-	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh",
+	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh", accountLevel: true,
 		body: fieldMap{"refresh_token": "refresh_token"},
 		result: object(fieldMap{
 			"access_token":  "token",
 			"refresh_token": "refresh_token",
 		})},
+
+	// Skills: the pinned spec declares no response fields, so a route keeps
+	// the NAMS body as it is.
+	"get_skill_capabilities": {method: http.MethodGet, path: "/skills/capabilities"},
+	"generate_skill": {method: http.MethodPost, path: "/skills/generate",
+		body: fieldMap{
+			"scope":            nest{"scope", skillScopeFields},
+			"name_hint":        "nameHint",
+			"skill_id":         "skillId",
+			"procedure_format": "procedureFormat",
+		}},
+	"get_skill_run": {method: http.MethodGet, path: "/skills/runs/{id}",
+		pathParams: fieldMap{"run_id": "id"}},
+	"list_skills": {method: http.MethodGet, path: "/skills"},
+	"get_skill": {method: http.MethodGet, path: "/skills/{id}",
+		pathParams: fieldMap{"skill_id": "id"}},
+	"review_skill": {method: http.MethodPost, path: "/skills/{id}/review",
+		pathParams: fieldMap{"skill_id": "id"},
+		body:       fieldMap{"decision": "decision", "feedback": "feedback"}},
+	"publish_skill": {method: http.MethodPost, path: "/skills/{id}/publish",
+		pathParams: fieldMap{"skill_id": "id"}},
+	"delete_skill": {method: http.MethodDelete, path: "/skills/{id}",
+		pathParams: fieldMap{"skill_id": "id"}},
+	"list_published_skills": {method: http.MethodGet, path: "/skills/published"},
+	"download_skill": {method: http.MethodGet, path: "/skills/{id}/download",
+		pathParams: fieldMap{"skill_id": "id"},
+		query:      fieldMap{"version": "version"},
+		binary:     true},
+	"verify_skill": {method: http.MethodGet, path: "/skills/{id}/verify",
+		pathParams: fieldMap{"skill_id": "id"},
+		query:      fieldMap{"version": "version"}},
+	"explain_skill_provenance": {method: http.MethodGet, path: "/skills/{id}/explain-provenance",
+		pathParams: fieldMap{"skill_id": "id"},
+		query:      fieldMap{"version": "version"}},
+	"get_skill_drift": {method: http.MethodGet, path: "/skills/{id}/drift",
+		pathParams: fieldMap{"skill_id": "id"},
+		query:      fieldMap{"version": "version"}},
+	"get_skill_governance": {method: http.MethodGet, path: "/skills/governance"},
+}
+
+var skillScopeFields = fieldMap{
+	"type":             "type",
+	"user_id":          "userId",
+	"conversation_ids": "conversationIds",
+	"trace_ids":        "traceIds",
+	"entity_id":        "entityId",
+	"ontology_class":   "ontologyClass",
+	"from":             "from",
+	"to":               "to",
+	"focus_entity_ids": "focusEntityIds",
 }
 
 // nameTheEntityThatRemains follows a merge with the PUT that sets the

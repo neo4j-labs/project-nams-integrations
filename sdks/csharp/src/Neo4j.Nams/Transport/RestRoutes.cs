@@ -52,14 +52,28 @@ internal static class RestRoutes
     /// returns the result of the last request, and fails with the error of the
     /// first that fails.
     /// </param>
+    /// <param name="Required">
+    /// The params that NAMS requires and the SDK method takes as optional: a
+    /// call without one, or with it empty, is refused before any request.
+    /// </param>
     /// <param name="NotFoundIsNull">A 404 answers the call with null: NAMS's not found is the method's no result.</param>
+    /// <param name="Binary">The reply is a file: the call returns its bytes.</param>
+    /// <param name="AccountLevel">The route acts on the account, so it never sends the client's workspace.</param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
         Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
         TimeSpan? MinTimeout = null, Route? Unscoped = null,
         Func<IReadOnlyDictionary<string, object?>, object?, (string Method, Dictionary<string, object?> Params)?>? FollowedBy = null,
-        bool NotFoundIsNull = false)
+        string[]? Required = null,
+        bool NotFoundIsNull = false,
+        bool Binary = false,
+        bool AccountLevel = false)
     {
+        /// <summary>The first required param that <paramref name="args"/> leave absent or empty, or null.</summary>
+        internal string? MissingParam(IReadOnlyDictionary<string, object?> args) =>
+            (Required ?? Array.Empty<string>()).FirstOrDefault(param =>
+                !args.TryGetValue(param, out var v) || v == null || (v is string s && s.Length == 0));
+
         /// <summary>The route that serves <paramref name="args"/>: the unscoped one when they fill no path param.</summary>
         internal Route Scoped(IReadOnlyDictionary<string, object?> args)
         {
@@ -174,6 +188,19 @@ internal static class RestRoutes
     }
 
     // ---- Results ------------------------------------------------------------
+
+    private static readonly FieldMap SkillScope = new()
+    {
+        ["type"] = "type",
+        ["user_id"] = "userId",
+        ["conversation_ids"] = "conversationIds",
+        ["trace_ids"] = "traceIds",
+        ["entity_id"] = "entityId",
+        ["ontology_class"] = "ontologyClass",
+        ["from"] = "from",
+        ["to"] = "to",
+        ["focus_entity_ids"] = "focusEntityIds",
+    };
 
     private static readonly FieldMap Message = new()
     {
@@ -521,7 +548,16 @@ internal static class RestRoutes
         ["start_trace"] = new("POST", "/reasoning/traces",
             Body: new() { ["session_id"] = "conversationId", ["task"] = "task" },
             Result: ReadObject(Trace)),
-        ["add_step"] = Unsupported,
+        ["add_step"] = new("POST", "/reasoning/steps",
+            Body: new()
+            {
+                ["trace_id"] = "traceId",
+                ["thought"] = "reasoning",
+                ["action"] = "actionTaken",
+                ["observation"] = "result",
+            },
+            Required: ["thought", "action"],
+            Result: ReadObject(TraceStep)),
         ["record_tool_call"] = new("POST", "/reasoning/tool-calls",
             Body: new()
             {
@@ -534,16 +570,23 @@ internal static class RestRoutes
                 ["error"] = "error",
             },
             Result: ReadObject(ToolCall)),
-        ["complete_trace"] = Unsupported,
+        ["complete_trace"] = new("POST", "/reasoning/traces/{traceId}/complete",
+            PathParams: new() { ["trace_id"] = "traceId" },
+            Body: new() { ["outcome"] = "outcome", ["success"] = "success" },
+            Result: ReadObject(Trace)),
         ["get_trace_with_steps"] = new("GET", "/reasoning/traces/{traceId}",
             PathParams: new() { ["trace_id"] = "traceId" },
             Result: ReadObject(TraceWithSteps),
             NotFoundIsNull: true),
-        ["list_traces"] = Unsupported,
+        ["list_traces"] = new("GET", "/reasoning/traces",
+            Query: new() { ["session_id"] = "conversationId", ["limit"] = "limit", ["offset"] = "offset" },
+            Result: ReadObject(new FieldMap { ["traces"] = new Nest("traces", TraceWithSteps), ["has_more"] = "hasMore" })),
         ["get_tool_stats"] = new("GET", "/reasoning/tools/stats",
             Query: new() { ["tool_name"] = "toolName" },
             Result: ListOf("tools", ToolStats)),
-        ["get_similar_traces"] = Unsupported,
+        ["get_similar_traces"] = new("POST", "/reasoning/traces/similar",
+            Body: new() { ["task"] = "query", ["limit"] = "limit", ["success_only"] = "successOnly" },
+            Result: ListOf("traces", TraceWithSteps)),
 
         // ---- Hosted-native ------------------------------------------------
         ["create_conversation"] = new("POST", "/conversations",
@@ -660,8 +703,8 @@ internal static class RestRoutes
             })),
 
         // Auth
-        ["list_api_keys"] = new("GET", "/auth/api-keys", Result: ApiKeyList),
-        ["create_api_key"] = new("POST", "/auth/api-keys",
+        ["list_api_keys"] = new("GET", "/auth/api-keys", Result: ApiKeyList, AccountLevel: true),
+        ["create_api_key"] = new("POST", "/auth/api-keys", AccountLevel: true,
             Body: new()
             {
                 ["label"] = "label",
@@ -671,19 +714,58 @@ internal static class RestRoutes
             },
             Result: ApiKeyResult),
         ["revoke_api_key"] = new("DELETE", "/auth/api-keys/{id}",
-            PathParams: new() { ["key_id"] = "id" }),
-        ["rotate_api_key"] = new("POST", "/auth/api-keys/{id}/rotate",
+            PathParams: new() { ["key_id"] = "id" }, AccountLevel: true),
+        ["rotate_api_key"] = new("POST", "/auth/api-keys/{id}/rotate", AccountLevel: true,
             PathParams: new() { ["key_id"] = "id" },
             Result: ApiKeyResult),
-        ["reveal_api_key"] = new("GET", "/auth/api-keys/{id}/reveal",
+        ["reveal_api_key"] = new("GET", "/auth/api-keys/{id}/reveal", AccountLevel: true,
             PathParams: new() { ["key_id"] = "id" },
             Result: ApiKeyResult),
-        ["refresh_access_token"] = new("POST", "/auth/refresh",
+        ["refresh_access_token"] = new("POST", "/auth/refresh", AccountLevel: true,
             Body: new() { ["refresh_token"] = "refresh_token" },
             Result: ReadObject(new()
             {
                 ["access_token"] = "token",
                 ["refresh_token"] = "refresh_token",
             })),
+
+        // Skills: the pinned spec declares no response fields, so a route keeps
+        // the NAMS body as it is.
+        ["get_skill_capabilities"] = new("GET", "/skills/capabilities"),
+        ["generate_skill"] = new("POST", "/skills/generate",
+            Body: new()
+            {
+                ["scope"] = new Nest("scope", SkillScope),
+                ["name_hint"] = "nameHint",
+                ["skill_id"] = "skillId",
+                ["procedure_format"] = "procedureFormat",
+            }),
+        ["get_skill_run"] = new("GET", "/skills/runs/{id}",
+            PathParams: new() { ["run_id"] = "id" }),
+        ["list_skills"] = new("GET", "/skills"),
+        ["get_skill"] = new("GET", "/skills/{id}",
+            PathParams: new() { ["skill_id"] = "id" }),
+        ["review_skill"] = new("POST", "/skills/{id}/review",
+            PathParams: new() { ["skill_id"] = "id" },
+            Body: new() { ["decision"] = "decision", ["feedback"] = "feedback" }),
+        ["publish_skill"] = new("POST", "/skills/{id}/publish",
+            PathParams: new() { ["skill_id"] = "id" }),
+        ["delete_skill"] = new("DELETE", "/skills/{id}",
+            PathParams: new() { ["skill_id"] = "id" }),
+        ["list_published_skills"] = new("GET", "/skills/published"),
+        ["download_skill"] = new("GET", "/skills/{id}/download",
+            PathParams: new() { ["skill_id"] = "id" },
+            Query: new() { ["version"] = "version" },
+            Binary: true),
+        ["verify_skill"] = new("GET", "/skills/{id}/verify",
+            PathParams: new() { ["skill_id"] = "id" },
+            Query: new() { ["version"] = "version" }),
+        ["explain_skill_provenance"] = new("GET", "/skills/{id}/explain-provenance",
+            PathParams: new() { ["skill_id"] = "id" },
+            Query: new() { ["version"] = "version" }),
+        ["get_skill_drift"] = new("GET", "/skills/{id}/drift",
+            PathParams: new() { ["skill_id"] = "id" },
+            Query: new() { ["version"] = "version" }),
+        ["get_skill_governance"] = new("GET", "/skills/governance"),
     };
 }

@@ -11,14 +11,16 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MemoryClient } from "../../src/index.js";
+import { MemoryClient, ValidationError } from "../../src/index.js";
 import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harness.js";
 
 const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
 const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
 const REL = id(61), WS = id(71);
+const RUN = `run-${id(81)}`, SKILL = `sk-${RUN}`, SKILL_VERSION = `sv-${RUN}`;
 const T1 = "2026-08-26T09:15:30Z";
+const T2 = "2026-08-26T09:16:00Z";
 const CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
 const NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 
@@ -297,6 +299,81 @@ const cases: Record<string, Case> = {
         ],
       }),
   },
+  "reasoning.completeTrace": {
+    call: (c) => c.reasoning.completeTrace(TRACE, { outcome: "Booked the Hotel Matterhorn", success: true }),
+    sent: (body) => expect(body).toEqual({ outcome: "Booked the Hotel Matterhorn", success: true }),
+    maps: (t) =>
+      expect(t).toEqual({
+        id: TRACE,
+        sessionId: CONV,
+        task: "Find a hotel in Zermatt",
+        steps: [],
+        outcome: "Booked the Hotel Matterhorn",
+        success: true,
+        startedAt: T1,
+        completedAt: T2,
+        userId: "alice",
+        updatedAt: T2,
+      }),
+  },
+  "reasoning.listTraces": {
+    call: (c) => c.reasoning.listTraces({ sessionId: CONV, limit: 1, offset: 2 }),
+    query: (q) => expect(q).toEqual({ conversationId: CONV, limit: "1", offset: "2" }),
+    maps: (page) =>
+      expect(page).toEqual({
+        traces: [
+          {
+            id: TRACE,
+            sessionId: CONV,
+            userId: "alice",
+            task: "Find a hotel in Zermatt",
+            outcome: "No hotel had a free room",
+            success: false,
+            errorKind: "no_results",
+            metrics: { latencyMs: 820.5, tokens: 1200 },
+            metadata: { channel: "web" },
+            startedAt: T1,
+            completedAt: "2026-08-26T09:16:10Z",
+            updatedAt: "2026-08-26T09:16:10Z",
+            steps: [
+              {
+                id: STEP,
+                traceId: TRACE,
+                sessionId: CONV,
+                stepNumber: 1,
+                thought: "Look up hotels",
+                action: "search_hotels",
+                observation: "No hotel has a free room",
+                metadata: { model: "gpt-4o" },
+                createdAt: T1,
+                toolCalls: [
+                  {
+                    id: TOOL,
+                    toolName: "search_hotels",
+                    arguments: {},
+                    input: '{"city":"Zermatt"}',
+                    status: "timeout",
+                    durationMs: 5000,
+                    error: "upstream timed out",
+                    createdAt: "2026-08-26T09:15:31Z",
+                  },
+                  {
+                    id: TOOL2,
+                    toolName: "search_hotels",
+                    arguments: {},
+                    input: '{"city":"Zermatt"}',
+                    status: "success",
+                    durationMs: 120,
+                    createdAt: "2026-08-26T09:15:37Z",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        hasMore: true,
+      }),
+  },
   "reasoning.recordStep": {
     call: (c) =>
       c.reasoning.recordStep({ conversationId: CONV, reasoning: "Look up hotels", actionTaken: "search_hotels", result: "Found 3 hotels" }),
@@ -320,6 +397,48 @@ const cases: Record<string, Case> = {
           successRate: 0.6667,
           avgDurationMs: 120.5,
           lastUsedAt: T1,
+        },
+      ]),
+  },
+  "reasoning.getSimilarTraces": {
+    call: (c) => c.reasoning.getSimilarTraces("Find a hotel in Zermatt", { limit: 3, successOnly: false }),
+    sent: (body) => expect(body).toEqual({ query: "Find a hotel in Zermatt", limit: 3, successOnly: false }),
+    maps: (traces) =>
+      expect(traces).toEqual([
+        {
+          id: TRACE,
+          sessionId: CONV,
+          userId: "alice",
+          task: "Find a hotel in Zermatt",
+          outcome: "Booked the Hotel Matterhorn",
+          success: true,
+          score: 0.92,
+          startedAt: T1,
+          completedAt: "2026-08-26T09:20:00Z",
+          updatedAt: "2026-08-26T09:20:00Z",
+          steps: [
+            {
+              id: STEP,
+              traceId: TRACE,
+              sessionId: CONV,
+              stepNumber: 1,
+              thought: "Look up hotels",
+              action: "search_hotels",
+              observation: "Found 3 hotels",
+              createdAt: T1,
+              toolCalls: [
+                {
+                  id: TOOL,
+                  toolName: "search_hotels",
+                  arguments: {},
+                  input: '{"city":"Zermatt"}',
+                  status: "success",
+                  durationMs: 120,
+                  createdAt: T1,
+                },
+              ],
+            },
+          ],
         },
       ]),
   },
@@ -474,7 +593,86 @@ const cases: Record<string, Case> = {
     call: (c) => c.ontology.getMigration(JOB),
     maps: (j) => expect(j).toMatchObject({ id: JOB, status: "completed", processed: 10 }),
   },
+
+  // Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+  "skills.getCapabilities": {
+    call: (c) => c.skills.getCapabilities(),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/capabilities")),
+  },
+  "skills.generate": {
+    call: (c) =>
+      c.skills.generate(
+        { type: "traces", traceIds: [TRACE], userId: "alice", focusEntityIds: [ENT1] },
+        { nameHint: "book-a-hotel", skillId: SKILL, procedureFormat: "graph" },
+      ),
+    sent: (body) =>
+      expect(body).toEqual({
+        scope: { type: "traces", traceIds: [TRACE], userId: "alice", focusEntityIds: [ENT1] },
+        nameHint: "book-a-hotel",
+        skillId: SKILL,
+        procedureFormat: "graph",
+      }),
+    maps: (r) => expect(r).toEqual({ runId: RUN, status: "queued" }),
+  },
+  "skills.getRun": {
+    call: (c) => c.skills.getRun(RUN),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/runs/{id}")),
+  },
+  "skills.list": {
+    call: (c) => c.skills.list(),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills")),
+  },
+  "skills.get": {
+    call: (c) => c.skills.get(SKILL),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/{id}")),
+  },
+  "skills.review": {
+    call: (c) => c.skills.review(SKILL, "approve", { feedback: "Clear and grounded." }),
+    sent: (body) => expect(body).toEqual({ decision: "approve", feedback: "Clear and grounded." }),
+    maps: (r) => expect(r).toEqual({ reviewStatus: "approved", skillId: SKILL }),
+  },
+  "skills.publish": {
+    call: (c) => c.skills.publish(SKILL),
+    maps: (r) => expect(r).toEqual({ status: "published", skillId: SKILL, attested: true }),
+  },
+  "skills.delete": {
+    call: (c) => c.skills.delete(SKILL),
+    maps: (r) => expect(r).toEqual({ status: "deleted", skillId: SKILL }),
+  },
+  "skills.listPublished": {
+    call: (c) => c.skills.listPublished(),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/published")),
+  },
+  "skills.verify": {
+    call: (c) => c.skills.verify(SKILL, { version: SKILL_VERSION }),
+    query: (q) => expect(q).toEqual({ version: SKILL_VERSION }),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/{id}/verify")),
+  },
+  "skills.explainProvenance": {
+    call: (c) => c.skills.explainProvenance(SKILL, { version: SKILL_VERSION }),
+    query: (q) => expect(q).toEqual({ version: SKILL_VERSION }),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/{id}/explain-provenance")),
+  },
+  "skills.getDrift": {
+    call: (c) => c.skills.getDrift(SKILL, { version: SKILL_VERSION }),
+    query: (q) => expect(q).toEqual({ version: SKILL_VERSION }),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/{id}/drift")),
+  },
+  "skills.getGovernance": {
+    call: (c) => c.skills.getGovernance(),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/governance")),
+  },
+  "skills.download": {
+    call: (c) => c.skills.download(SKILL, { version: SKILL_VERSION }),
+    query: (q) => expect(q).toEqual({ version: SKILL_VERSION }),
+    // The fixture has no body: the zip's bytes are checked in the REST transport tests.
+    maps: (bytes) => expect(bytes).toEqual(new Uint8Array()),
+  },
 };
+
+function skillsFixture(operation: string): unknown {
+  return fixture(operation).body;
+}
 
 const mapped = coverage("typescript");
 let contract: Contract;
@@ -550,6 +748,14 @@ describe("Reads that NAMS cuts off", () => {
     expect(graph.truncated).toBe(false);
   });
 
+  it("listTraces without a limit sends none, so NAMS's default page size applies", async () => {
+    stub.reset();
+    const page = await client().reasoning.listTraces();
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]!.query).toEqual({});
+    expect(page.traces).toHaveLength(1);
+  });
+
   it("listConversations without a limit reads one page of NAMS's default size", async () => {
     stub.reset();
     const page = await client().shortTerm.listConversations();
@@ -582,5 +788,49 @@ describe("mergeDuplicateEntities, which sends more than one operation", () => {
     expect(stub.requests[1]!.body).toEqual({ name: "Alice Smith" });
     for (const request of stub.requests) expect(contract.validateRequest(request)).toEqual([]);
     expect(entity).toMatchObject({ id: ENT1, name: "Alice Smith" });
+  });
+});
+
+describe("addStep, which sends the operation that coverage.json maps to reasoning.recordStep", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it("sends the step under its trace and reads the step NAMS returns", async () => {
+    stub.reset();
+    const step = await client().reasoning.addStep(TRACE, {
+      thought: "Look up hotels",
+      action: "search_hotels",
+      observation: "Found 3 hotels",
+    });
+    expect(stub.requests.map((r) => contract.operationOf(r))).toEqual(["POST /v1/reasoning/steps"]);
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+    expect(stub.requests[0]!.body).toEqual({
+      traceId: TRACE,
+      reasoning: "Look up hotels",
+      actionTaken: "search_hotels",
+      result: "Found 3 hotels",
+    });
+    expect(step).toEqual({
+      id: STEP,
+      traceId: TRACE,
+      sessionId: CONV,
+      stepNumber: 1,
+      thought: "Look up hotels",
+      action: "search_hotels",
+      observation: "Found 3 hotels",
+      toolCalls: [],
+    });
+  });
+
+  it.each([
+    ["thought", { action: "search_hotels" }],
+    ["thought", { thought: "", action: "search_hotels" }],
+    ["action", { thought: "Look up hotels" }],
+    ["action", { thought: "Look up hotels", action: "" }],
+  ])("refuses a step with no %s, which NAMS requires, before any request", async (missing, options) => {
+    stub.reset();
+    const call = client().reasoning.addStep(TRACE, options);
+    await expect(call).rejects.toBeInstanceOf(ValidationError);
+    await expect(call).rejects.toThrow(missing);
+    expect(stub.requests).toEqual([]);
   });
 });

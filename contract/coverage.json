@@ -51,12 +51,12 @@
     "java": "pending"
   },
   "DELETE /v1/skills/{id}": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.delete",
+    "python": "skills.delete",
+    "go": "Skills.Delete",
+    "csharp": "Skills.DeleteAsync",
+    "r": "skills$delete",
+    "java": "skills().delete"
   },
   "DELETE /v1/users/me/workspaces/{workspaceId}": {
     "typescript": "pending",
@@ -94,12 +94,7 @@
     "excluded": "Keys that services use to verify NAMS tokens; SDKs do not verify them."
   },
   "GET /.well-known/skill-attest-jwks.json": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Key that verifies a skill package offline; SDKs verify with GET /v1/skills/{id}/verify."
   },
   "GET /v1/auth/api-keys": {
     "typescript": "auth.listApiKeys",
@@ -338,12 +333,12 @@
     "java": "reasoning().getTraceByConversation"
   },
   "GET /v1/reasoning/traces": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.listTraces",
+    "python": "reasoning.list_traces",
+    "go": "Reasoning.ListTraces",
+    "csharp": "Reasoning.ListTracesAsync",
+    "r": "reasoning$list_traces",
+    "java": "reasoning().listTraces"
   },
   "GET /v1/reasoning/traces/{traceId}": {
     "typescript": "reasoning.getTraceWithSteps",
@@ -386,92 +381,87 @@
     "java": "pending"
   },
   "GET /v1/skills": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.list",
+    "python": "skills.list",
+    "go": "Skills.List",
+    "csharp": "Skills.ListAsync",
+    "r": "skills$list",
+    "java": "skills().list"
   },
   "GET /v1/skills/capabilities": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.getCapabilities",
+    "python": "skills.get_capabilities",
+    "go": "Skills.GetCapabilities",
+    "csharp": "Skills.GetCapabilitiesAsync",
+    "r": "skills$get_capabilities",
+    "java": "skills().getCapabilities"
   },
   "GET /v1/skills/governance": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.getGovernance",
+    "python": "skills.get_governance",
+    "go": "Skills.GetGovernance",
+    "csharp": "Skills.GetGovernanceAsync",
+    "r": "skills$get_governance",
+    "java": "skills().getGovernance"
   },
   "GET /v1/skills/published": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.listPublished",
+    "python": "skills.list_published",
+    "go": "Skills.ListPublished",
+    "csharp": "Skills.ListPublishedAsync",
+    "r": "skills$list_published",
+    "java": "skills().listPublished"
   },
   "GET /v1/skills/runs": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Skill run activity list of the console, grouped by its create-all batch; skills.getRun reads one run."
   },
   "GET /v1/skills/runs/{id}": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.getRun",
+    "python": "skills.get_run",
+    "go": "Skills.GetRun",
+    "csharp": "Skills.GetRunAsync",
+    "r": "skills$get_run",
+    "java": "skills().getRun"
   },
   "GET /v1/skills/{id}": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.get",
+    "python": "skills.get",
+    "go": "Skills.Get",
+    "csharp": "Skills.GetAsync",
+    "r": "skills$get",
+    "java": "skills().get"
   },
   "GET /v1/skills/{id}/download": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.download",
+    "python": "skills.download",
+    "go": "Skills.Download",
+    "csharp": "Skills.DownloadAsync",
+    "r": "skills$download",
+    "java": "skills().download"
   },
   "GET /v1/skills/{id}/drift": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.getDrift",
+    "python": "skills.get_drift",
+    "go": "Skills.GetDrift",
+    "csharp": "Skills.GetDriftAsync",
+    "r": "skills$get_drift",
+    "java": "skills().getDrift"
   },
   "GET /v1/skills/{id}/explain-provenance": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.explainProvenance",
+    "python": "skills.explain_provenance",
+    "go": "Skills.ExplainProvenance",
+    "csharp": "Skills.ExplainProvenanceAsync",
+    "r": "skills$explain_provenance",
+    "java": "skills().explainProvenance"
   },
   "GET /v1/skills/{id}/verify": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.verify",
+    "python": "skills.verify",
+    "go": "Skills.Verify",
+    "csharp": "Skills.VerifyAsync",
+    "r": "skills$verify",
+    "java": "skills().verify"
   },
   "GET /v1/status": {
     "excluded": "System endpoint: version, changelog, deployment and status are not part of the SDK surface."
@@ -809,20 +799,20 @@
     "java": "reasoning().startTrace"
   },
   "POST /v1/reasoning/traces/similar": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.getSimilarTraces",
+    "python": "reasoning.get_similar_traces",
+    "go": "Reasoning.GetSimilarTraces",
+    "csharp": "Reasoning.GetSimilarTracesAsync",
+    "r": "reasoning$get_similar_traces",
+    "java": "reasoning().getSimilarTraces"
   },
   "POST /v1/reasoning/traces/{traceId}/complete": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.completeTrace",
+    "python": "reasoning.complete_trace",
+    "go": "Reasoning.CompleteTrace",
+    "csharp": "Reasoning.CompleteTraceAsync",
+    "r": "reasoning$complete_trace",
+    "java": "reasoning().completeTrace"
   },
   "POST /v1/relationships": {
     "typescript": "longTerm.addRelationship",
@@ -881,28 +871,18 @@
     "java": "pending"
   },
   "POST /v1/skills/generate": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.generate",
+    "python": "skills.generate",
+    "go": "Skills.Generate",
+    "csharp": "Skills.GenerateAsync",
+    "r": "skills$generate",
+    "java": "skills().generate"
   },
   "POST /v1/skills/review/bulk": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Bulk skill review: the console reviews a selection of skills at once; skills.review reviews one."
   },
   "POST /v1/skills/scan": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Skill auto-suggest scan: the console proposes skills from it and creates them all as one batch."
   },
   "POST /v1/skills/{id}/edit": {
     "typescript": "pending",
@@ -929,28 +909,23 @@
     "java": "pending"
   },
   "POST /v1/skills/{id}/publish": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.publish",
+    "python": "skills.publish",
+    "go": "Skills.Publish",
+    "csharp": "Skills.PublishAsync",
+    "r": "skills$publish",
+    "java": "skills().publish"
   },
   "POST /v1/skills/{id}/review": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.review",
+    "python": "skills.review",
+    "go": "Skills.Review",
+    "csharp": "Skills.ReviewAsync",
+    "r": "skills$review",
+    "java": "skills().review"
   },
   "POST /v1/skills/{id}/steps/{stepId}/repair": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Skill step repair: the console re-grounds a drifted step from its drift view."
   },
   "POST /v1/traces": {
     "excluded": "OpenTelemetry receiver: agents send to it with an OpenTelemetry exporter."

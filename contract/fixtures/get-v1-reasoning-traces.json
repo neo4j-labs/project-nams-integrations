@@ -1,0 +1,62 @@
+{
+  "operation": "GET /v1/reasoning/traces",
+  "status": 200,
+  "body": {
+    "traces": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000023",
+        "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+        "userId": "alice",
+        "task": "Find a hotel in Zermatt",
+        "outcome": "No hotel had a free room",
+        "success": false,
+        "errorKind": "no_results",
+        "metrics": {
+          "latencyMs": 820.5,
+          "tokens": 1200
+        },
+        "metadata": {
+          "channel": "web"
+        },
+        "startedAt": "2026-08-26T09:15:30Z",
+        "completedAt": "2026-08-26T09:16:10Z",
+        "updatedAt": "2026-08-26T09:16:10Z",
+        "steps": [
+          {
+            "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000021",
+            "traceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000023",
+            "conversationId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000001",
+            "stepNumber": 1,
+            "reasoning": "Look up hotels",
+            "actionTaken": "search_hotels",
+            "result": "No hotel has a free room",
+            "metadata": {
+              "model": "gpt-4o"
+            },
+            "createdAt": "2026-08-26T09:15:30Z",
+            "toolCalls": [
+              {
+                "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000022",
+                "toolName": "search_hotels",
+                "input": "{\"city\":\"Zermatt\"}",
+                "status": "timeout",
+                "durationMs": 5000,
+                "error": "upstream timed out",
+                "createdAt": "2026-08-26T09:15:31Z"
+              },
+              {
+                "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000024",
+                "toolName": "search_hotels",
+                "input": "{\"city\":\"Zermatt\"}",
+                "status": "success",
+                "durationMs": 120,
+                "createdAt": "2026-08-26T09:15:37Z"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "hasMore": true
+  }
+}

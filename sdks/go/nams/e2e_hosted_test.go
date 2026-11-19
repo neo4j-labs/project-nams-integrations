@@ -990,6 +990,86 @@ func TestE2EGetToolStatsCountsTheCallsOfOneTool(t *testing.T) {
 	}
 }
 
+func TestE2ESkillsReadsTheCapabilitiesTheSkillsThePublishedSkillsAndTheAudit(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+
+	capabilities, err := c.Skills.GetCapabilities(ctx)
+	require.NoError(t, err)
+	assert.IsType(t, true, capabilities["distillation"])
+	assert.IsType(t, 0.0, capabilities["groundingThreshold"])
+	reads := map[string]struct {
+		read func() (nams.SkillsResponse, error)
+		list string
+	}{
+		"List":          {read: func() (nams.SkillsResponse, error) { return c.Skills.List(ctx) }, list: "skills"},
+		"ListPublished": {read: func() (nams.SkillsResponse, error) { return c.Skills.ListPublished(ctx) }, list: "skills"},
+		"GetGovernance": {read: func() (nams.SkillsResponse, error) { return c.Skills.GetGovernance(ctx) }, list: "drifted"},
+	}
+	for name, r := range reads {
+		t.Run(name, func(t *testing.T) {
+			got, err := r.read()
+			require.NoError(t, err)
+			assert.IsType(t, []any{}, got[r.list])
+		})
+	}
+}
+
+func TestE2EGenerateSkillStartsARunThatGetRunReadsOrFailsWhenDistillationIsOff(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	_, err := c.ShortTerm.AddMessage(ctx, conv.ID, nams.RoleUser, "Book the cheapest hotel in Zermatt for two nights.")
+	require.NoError(t, err)
+	capabilities, err := c.Skills.GetCapabilities(ctx)
+	require.NoError(t, err)
+	scope := nams.SkillScope{Type: nams.SkillScopeConversations, ConversationIDs: []string{conv.ID}}
+
+	run, err := c.Skills.Generate(ctx, scope)
+
+	if on, _ := capabilities["distillation"].(bool); !on {
+		var te *nams.TransportError
+		require.ErrorAs(t, err, &te)
+		assert.Equal(t, []any{501, "feature_disabled"}, []any{te.StatusCode, te.Code})
+		return
+	}
+	require.NoError(t, err)
+	runID, ok := run["runId"].(string)
+	require.True(t, ok, "runId is a string")
+	got, err := c.Skills.GetRun(ctx, runID)
+	require.NoError(t, err)
+	assert.Equal(t, runID, got["id"])
+}
+
+func TestE2ESkillCallsOnAMissingSkillReachNAMSWhichAnswersNotFound(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+	skillID := "sk-e2e-missing-" + e2eRandomHex(8)
+	calls := map[string]func() error{
+		"GetRun":   func() error { _, err := c.Skills.GetRun(ctx, "run-e2e-missing-"+e2eRandomHex(8)); return err },
+		"Get":      func() error { _, err := c.Skills.Get(ctx, skillID); return err },
+		"Review":   func() error { _, err := c.Skills.Review(ctx, skillID, nams.SkillReviewApprove); return err },
+		"Publish":  func() error { _, err := c.Skills.Publish(ctx, skillID); return err },
+		"Delete":   func() error { _, err := c.Skills.Delete(ctx, skillID); return err },
+		"Download": func() error { _, err := c.Skills.Download(ctx, skillID); return err },
+		"Verify":   func() error { _, err := c.Skills.Verify(ctx, skillID); return err },
+		"GetDrift": func() error { _, err := c.Skills.GetDrift(ctx, skillID); return err },
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			var te *nams.TransportError
+			require.ErrorAs(t, call(), &te)
+			assert.Equal(t, http.StatusNotFound, te.StatusCode)
+			assert.Contains(t, te.Code, "not found")
+		})
+	}
+	t.Run("ExplainProvenance", func(t *testing.T) {
+		got, err := c.Skills.ExplainProvenance(ctx, skillID)
+		require.NoError(t, err)
+		assert.Equal(t, skillID, got["skillId"])
+	})
+}
+
 func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
 	c := e2eClient(t)
 	cases := map[string]int{
@@ -1034,6 +1114,94 @@ func TestE2EStartTraceStartsATraceUnderTheConversation(t *testing.T) {
 	assert.Nil(t, tr.CompletedAt)
 }
 
+func TestE2ECompleteTraceCompletesAStartedTrace(t *testing.T) {
+	c := e2eClient(t)
+	succeeded := true
+	tests := map[string]struct {
+		opts    []nams.CompleteTraceOption
+		outcome string
+		success *bool
+	}{
+		"with an outcome and success": {
+			opts:    []nams.CompleteTraceOption{nams.WithOutcome("Booked the Hotel Matterhorn"), nams.WithSuccess(true)},
+			outcome: "Booked the Hotel Matterhorn",
+			success: &succeeded,
+		},
+		"without either": {},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			conv := e2eNewConv(t, c, "")
+			started, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: book a hotel in Zermatt")
+			require.NoError(t, err)
+
+			tr, err := c.Reasoning.CompleteTrace(ctx, started.ID, tc.opts...)
+
+			require.NoError(t, err)
+			assert.Equal(t, started.ID, tr.ID)
+			assert.Equal(t, conv.ID, tr.SessionID)
+			assert.Equal(t, "TCK e2e: book a hotel in Zermatt", tr.Task)
+			assert.Equal(t, tc.outcome, tr.Outcome)
+			assert.Equal(t, tc.success, tr.Success)
+			assert.NotNil(t, tr.CompletedAt)
+		})
+	}
+}
+
+func TestE2EGetSimilarTracesFindsAStartedTraceByItsTask(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	task := "TCK e2e: book a chalet in Zermatt " + e2eRandomHex(8)
+	started, err := c.Reasoning.StartTrace(ctx, conv.ID, task)
+	require.NoError(t, err)
+
+	var found *nams.ReasoningTrace
+	err = e2eWaitUntil(12*time.Second, func() (bool, error) {
+		traces, err := c.Reasoning.GetSimilarTraces(ctx, task, 5, false)
+		for i := range traces {
+			if traces[i].ID == started.ID {
+				found = &traces[i]
+			}
+		}
+		return found != nil, err
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, conv.ID, found.SessionID)
+	assert.Equal(t, task, found.Task)
+	assert.Empty(t, found.Steps)
+	assert.Nil(t, found.Success)
+
+	successful, err := c.Reasoning.GetSimilarTraces(ctx, task, 5, true)
+	require.NoError(t, err)
+	for _, tr := range successful {
+		assert.NotEqual(t, started.ID, tr.ID)
+	}
+}
+
+func TestE2EAddStepAddsNumberedStepsToTheTrace(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	tr, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+
+	first, err := c.Reasoning.AddStep(ctx, tr.ID,
+		nams.WithThought("Look up hotels"), nams.WithAction("search_hotels"), nams.WithObservation("Found 3 hotels"))
+	require.NoError(t, err)
+	second, err := c.Reasoning.AddStep(ctx, tr.ID, nams.WithThought("Pick the cheapest"), nams.WithAction("compare_prices"))
+	require.NoError(t, err)
+
+	assert.NotEmpty(t, first.ID)
+	assert.Equal(t, []any{tr.ID, 1, "Look up hotels", "search_hotels", "Found 3 hotels"},
+		[]any{first.TraceID, first.StepNumber, first.Thought, first.Action, first.Observation})
+	assert.Empty(t, first.ToolCalls)
+	assert.Equal(t, []any{tr.ID, 2, "Pick the cheapest", "compare_prices"},
+		[]any{second.TraceID, second.StepNumber, second.Thought, second.Action})
+}
+
 func TestE2EGetTraceWithStepsReadsAStartedTrace(t *testing.T) {
 	c := e2eClient(t)
 	conv := e2eNewConv(t, c, "")
@@ -1062,6 +1230,44 @@ func TestE2EGetTraceWithStepsReturnsNilForAMissingTrace(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Nil(t, tr)
+}
+
+func TestE2EListTracesPagesTracesWithStepsAndToolCallsButNoOutput(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	first, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+	step, err := c.Reasoning.AddStep(ctx, first.ID, nams.WithThought("Look up hotels"), nams.WithAction("search_hotels"))
+	require.NoError(t, err)
+	call, err := c.Reasoning.RecordToolCall(ctx, step.ID, "search_hotels", map[string]any{"city": "Zermatt"},
+		nams.WithResult(map[string]any{"count": 3}))
+	require.NoError(t, err)
+	second, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: book the hotel")
+	require.NoError(t, err)
+
+	page, err := c.Reasoning.ListTraces(ctx, nams.WithTraceSessionID(conv.ID), nams.WithTracesLimit(1))
+	require.NoError(t, err)
+	next, err := c.Reasoning.ListTraces(ctx, nams.WithTraceSessionID(conv.ID), nams.WithTracesLimit(1), nams.WithTracesOffset(1))
+	require.NoError(t, err)
+
+	assert.Equal(t, []bool{true, false}, []bool{page.HasMore, next.HasMore})
+	traces := append(page.Traces, next.Traces...)
+	ids := make([]string, 0, len(traces))
+	for _, tr := range traces {
+		ids = append(ids, tr.ID)
+	}
+	assert.ElementsMatch(t, []string{first.ID, second.ID}, ids)
+	idx := slices.IndexFunc(traces, func(tr nams.ReasoningTrace) bool { return tr.ID == first.ID })
+	require.GreaterOrEqual(t, idx, 0)
+	listed := traces[idx]
+	assert.Equal(t, []string{conv.ID, "TCK e2e: find a hotel in Zermatt"}, []string{listed.SessionID, listed.Task})
+	require.Len(t, listed.Steps, 1)
+	assert.Equal(t, []string{step.ID, "Look up hotels", "search_hotels"},
+		[]string{listed.Steps[0].ID, listed.Steps[0].Thought, listed.Steps[0].Action})
+	require.Len(t, listed.Steps[0].ToolCalls, 1)
+	tc := listed.Steps[0].ToolCalls[0]
+	assert.Equal(t, []string{call.ID, "search_hotels", `{"city":"Zermatt"}`, ""}, []string{tc.ID, tc.ToolName, tc.Input, tc.Output})
 }
 
 // ===========================================================================
@@ -1143,6 +1349,40 @@ func TestE2ERefreshAccessTokenRefusesAnUnknownToken(t *testing.T) {
 	var ae *nams.AuthenticationError
 	require.ErrorAs(t, err, &ae)
 	assert.Equal(t, 401, ae.StatusCode)
+}
+
+// The e2e job's key is a workspace key, bound to the workspace of its
+// conversations.
+func TestE2EAWorkspaceKeyAcceptsItsOwnWorkspaceAndRefusesAnother(t *testing.T) {
+	settings := e2eSettingsOrSkip(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, e2eClient(t), "workspace")
+	client := func(workspaceID string) *nams.Client {
+		c, err := nams.New(
+			nams.WithEndpoint(settings.Endpoint),
+			nams.WithAPIKey(settings.APIKey),
+			nams.WithWorkspaceID(workspaceID),
+		)
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, c.Close(context.Background())) })
+		return c
+	}
+
+	own := client(conv.WorkspaceID)
+	require.NoError(t, own.Connect(ctx))
+	_, err := own.ShortTerm.ListConversations(ctx, 1)
+	require.NoError(t, err)
+
+	other := client("00000000-0000-4000-8000-000000000001")
+	require.ErrorIs(t, other.Connect(ctx), nams.ErrForbidden)
+	_, err = other.ShortTerm.ListConversations(ctx, 1)
+	var ae *nams.AuthenticationError
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, map[string]any{"error": "this key is bound to a different workspace"}, ae.Body)
+	// No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+	_, err = other.Auth.ListAPIKeys(ctx)
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, map[string]any{"error": "user token or admin API key required"}, ae.Body)
 }
 
 // ===========================================================================

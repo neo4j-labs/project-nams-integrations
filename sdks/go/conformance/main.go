@@ -376,13 +376,18 @@ func handleGetTraceWithSteps(ctx context.Context, body map[string]any) (any, err
 }
 
 func handleListTraces(ctx context.Context, body map[string]any) (any, error) {
-	opts := []nams.ListTracesOption{
-		nams.WithTracesLimit(i(body, "limit", 100)),
+	var opts []nams.ListTracesOption
+	if limit, ok := body["limit"].(float64); ok {
+		opts = append(opts, nams.WithTracesLimit(int(limit)))
 	}
 	if sid := s(body, "session_id"); sid != "" {
 		opts = append(opts, nams.WithTraceSessionID(sid))
 	}
-	return client.Reasoning.ListTraces(ctx, opts...)
+	page, err := client.Reasoning.ListTraces(ctx, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return page.Traces, nil
 }
 
 func handleGetToolStats(ctx context.Context, body map[string]any) (any, error) {

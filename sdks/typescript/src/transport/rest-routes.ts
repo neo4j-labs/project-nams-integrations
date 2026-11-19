@@ -45,8 +45,17 @@ export interface RestRoute {
   paginate?: { items: string; pageSize: number; defaultTotal: number };
   /** The shortest timeout of the request, in milliseconds; a longer client timeout wins. */
   minTimeout?: number;
+  /** The reply is a file: the call returns its bytes as a `Uint8Array`. */
+  binary?: boolean;
+  /** The route names no workspace, so its request carries no `X-Workspace-Id`. */
+  accountLevel?: boolean;
   /** The route of a call that sends none of the path params. */
   unscoped?: RestRoute;
+  /**
+   * The params that NAMS requires and the SDK method takes as optional: a call
+   * without one, or with it empty, is refused before any request.
+   */
+  required?: readonly string[];
   /**
    * The method and params of the request that follows this one, from the
    * call's params and this request's result, or undefined for none. The call
@@ -120,6 +129,11 @@ function filled(items: unknown[], params: Params, namsDefault: number): boolean 
 
 function absent(value: unknown): boolean {
   return value === undefined || value === null || value === "";
+}
+
+/** The first of the route's required params that `params` leave absent or empty. */
+export function missingParam(route: RestRoute, params: Params): string | undefined {
+  return route.required?.find((param) => absent(params[param]));
 }
 
 /** The route that serves `params`: its unscoped route when they fill no path param. */
@@ -333,6 +347,18 @@ const MESSAGE_INPUT: FieldMap = { role: "role", content: "content", metadata: "m
 /** The ontology namespace builds NAMS's snake_case body itself. */
 const prebuiltBody = (params: Params): unknown => params["body"] ?? {};
 
+const SKILL_SCOPE: FieldMap = {
+  type: "type",
+  user_id: "userId",
+  conversation_ids: "conversationIds",
+  trace_ids: "traceIds",
+  entity_id: "entityId",
+  ontology_class: "ontologyClass",
+  from: "from",
+  to: "to",
+  focus_entity_ids: "focusEntityIds",
+};
+
 /** `GET /conversations` and `GET /conversations/{id}/messages` accept `limit` 1..200. */
 const REST_PAGE_LIMIT = 200;
 
@@ -462,7 +488,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     body: { session_id: "conversationId", task: "task" },
     result: TRACE,
   },
-  add_step: "unsupported",
+  add_step: {
+    method: "POST",
+    path: "/reasoning/steps",
+    body: { trace_id: "traceId", thought: "reasoning", action: "actionTaken", observation: "result" },
+    required: ["thought", "action"],
+    result: TRACE_STEP,
+  },
   record_tool_call: {
     method: "POST",
     path: "/reasoning/tool-calls",
@@ -477,7 +509,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     },
     result: TOOL_CALL,
   },
-  complete_trace: "unsupported",
+  complete_trace: {
+    method: "POST",
+    path: "/reasoning/traces/{traceId}/complete",
+    pathParams: { trace_id: "traceId" },
+    body: { outcome: "outcome", success: "success" },
+    result: TRACE,
+  },
   get_trace_with_steps: {
     method: "GET",
     path: "/reasoning/traces/{traceId}",
@@ -485,14 +523,24 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     result: TRACE_WITH_STEPS,
     notFoundIsNull: true,
   },
-  list_traces: "unsupported",
+  list_traces: {
+    method: "GET",
+    path: "/reasoning/traces",
+    query: { session_id: "conversationId", limit: "limit", offset: "offset" },
+    result: { traces: ["traces", TRACE_WITH_STEPS], has_more: "hasMore" },
+  },
   get_tool_stats: {
     method: "GET",
     path: "/reasoning/tools/stats",
     query: { tool_name: "toolName" },
     result: listOf("tools", TOOL_STATS),
   },
-  get_similar_traces: "unsupported",
+  get_similar_traces: {
+    method: "POST",
+    path: "/reasoning/traces/similar",
+    body: { task: "query", limit: "limit", success_only: "successOnly" },
+    result: listOf("traces", TRACE_WITH_STEPS),
+  },
 
   // ---- Hosted-native methods ----------------------------------------------
   create_conversation: {
@@ -686,11 +734,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   list_api_keys: {
     method: "GET",
     path: "/auth/api-keys",
+    accountLevel: true,
     result: (raw) => (isRecord(raw) && Array.isArray(raw["keys"]) ? raw["keys"].map(apiKey) : []),
   },
   create_api_key: {
     method: "POST",
     path: "/auth/api-keys",
+    accountLevel: true,
     body: { label: "label", category: "category", workspace_id: "workspaceId", allow_provision: "allowProvision" },
     result: apiKey,
   },
@@ -698,22 +748,26 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "DELETE",
     path: "/auth/api-keys/{id}",
     pathParams: { key_id: "id" },
+    accountLevel: true,
   },
   reveal_api_key: {
     method: "GET",
     path: "/auth/api-keys/{id}/reveal",
     pathParams: { key_id: "id" },
+    accountLevel: true,
     result: apiKey,
   },
   rotate_api_key: {
     method: "POST",
     path: "/auth/api-keys/{id}/rotate",
     pathParams: { key_id: "id" },
+    accountLevel: true,
     result: apiKey,
   },
   refresh_access_token: {
     method: "POST",
     path: "/auth/refresh",
+    accountLevel: true,
     body: { refresh_token: "refresh_token" },
     result: { access_token: "token", refresh_token: "refresh_token" },
   },
@@ -741,4 +795,56 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     path: "/ontologies/migrations/{job_id}",
     pathParams: { jobId: "job_id" },
   },
+
+  // Skills: the pinned spec declares no response fields, so a route returns
+  // the NAMS body as it is.
+  get_skill_capabilities: { method: "GET", path: "/skills/capabilities" },
+  generate_skill: {
+    method: "POST",
+    path: "/skills/generate",
+    body: {
+      scope: ["scope", SKILL_SCOPE],
+      name_hint: "nameHint",
+      skill_id: "skillId",
+      procedure_format: "procedureFormat",
+    },
+  },
+  get_skill_run: { method: "GET", path: "/skills/runs/{id}", pathParams: { run_id: "id" } },
+  list_skills: { method: "GET", path: "/skills" },
+  get_skill: { method: "GET", path: "/skills/{id}", pathParams: { skill_id: "id" } },
+  review_skill: {
+    method: "POST",
+    path: "/skills/{id}/review",
+    pathParams: { skill_id: "id" },
+    body: { decision: "decision", feedback: "feedback" },
+  },
+  publish_skill: { method: "POST", path: "/skills/{id}/publish", pathParams: { skill_id: "id" } },
+  delete_skill: { method: "DELETE", path: "/skills/{id}", pathParams: { skill_id: "id" } },
+  list_published_skills: { method: "GET", path: "/skills/published" },
+  download_skill: {
+    method: "GET",
+    path: "/skills/{id}/download",
+    pathParams: { skill_id: "id" },
+    query: { version: "version" },
+    binary: true,
+  },
+  verify_skill: {
+    method: "GET",
+    path: "/skills/{id}/verify",
+    pathParams: { skill_id: "id" },
+    query: { version: "version" },
+  },
+  explain_skill_provenance: {
+    method: "GET",
+    path: "/skills/{id}/explain-provenance",
+    pathParams: { skill_id: "id" },
+    query: { version: "version" },
+  },
+  get_skill_drift: {
+    method: "GET",
+    path: "/skills/{id}/drift",
+    pathParams: { skill_id: "id" },
+    query: { version: "version" },
+  },
+  get_skill_governance: { method: "GET", path: "/skills/governance" },
 };

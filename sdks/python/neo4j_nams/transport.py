@@ -24,6 +24,7 @@ from .errors import (
     ServiceUnavailableError,
     TransportError,
     UnprocessableEntityError,
+    ValidationError,
 )
 
 
@@ -51,6 +52,20 @@ _REST_ONLY = frozenset(
         "reveal_api_key",
         "refresh_access_token",
         "get_extraction_status",
+        "get_skill_capabilities",
+        "generate_skill",
+        "get_skill_run",
+        "list_skills",
+        "get_skill",
+        "review_skill",
+        "publish_skill",
+        "delete_skill",
+        "list_published_skills",
+        "download_skill",
+        "verify_skill",
+        "explain_skill_provenance",
+        "get_skill_drift",
+        "get_skill_governance",
     }
 )
 
@@ -126,11 +141,13 @@ class RestTransport(Transport):
         headers: dict[str, str] | None = None,
         max_retries: int = _DEFAULT_MAX_RETRIES,
         max_retry_wait: float = _DEFAULT_MAX_RETRY_WAIT,
+        workspace_id: str | None = None,
     ):
         self._endpoint = endpoint.rstrip("/")
         self._api_key = api_key
         self._token_provider = token_provider
         self._headers = dict(headers or {})
+        self._workspace_id = workspace_id or None
         self._timeout = timeout
         self._client = httpx.AsyncClient(timeout=timeout)
         self._max_retries = max_retries
@@ -150,6 +167,8 @@ class RestTransport(Transport):
             raise auth_error(
                 f"Authentication failed: {resp.status_code}", resp.status_code, _safe_json(resp)
             )
+        if resp.status_code == 400:
+            raise _rest_error("connect", resp)
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -165,6 +184,11 @@ class RestTransport(Transport):
 
         params = params or {}
         route = route.scoped(params)
+        missing = route.missing_param(params)
+        if missing is not None:
+            raise ValidationError(
+                f"Method '{method}' needs '{missing}' on the REST transport: NAMS requires it"
+            )
         path = route.path
         for param, placeholder in route.path_params.items():
             v = params.get(param)
@@ -225,7 +249,7 @@ class RestTransport(Transport):
                 route.method,
                 url,
                 json=body_obj,
-                headers=await self._build_headers(),
+                headers=await self._build_headers(not route.account_level),
                 timeout=timeout,
             )
         except httpx.RequestError as e:
@@ -243,14 +267,22 @@ class RestTransport(Transport):
             return None
         if resp.status_code >= 400:
             raise _rest_error(method, resp)
+        if route.binary:
+            return resp.content
 
         if not resp.content:
             return None
 
         return resp.json()
 
-    async def _build_headers(self) -> dict[str, str]:
+    async def _build_headers(self, in_workspace: bool = True) -> dict[str, str]:
         headers = dict(self._headers)
+        if (
+            in_workspace
+            and self._workspace_id
+            and not any(k.lower() == "x-workspace-id" for k in headers)
+        ):
+            headers["X-Workspace-Id"] = self._workspace_id
         token: str | None = self._api_key
         if self._token_provider is not None:
             result = self._token_provider()

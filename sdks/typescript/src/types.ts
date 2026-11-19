@@ -288,6 +288,13 @@ export interface ReasoningTrace {
   updatedAt?: string;
 }
 
+/** One page of `reasoning.listTraces`. */
+export interface TracePage {
+  traces: ReasoningTrace[];
+  /** More traces follow this page, on REST; absent on the bridge. */
+  hasMore?: boolean;
+}
+
 export interface ReasoningStep {
   id: string;
   traceId: string;
@@ -424,11 +431,13 @@ export interface MemoryClientOptions {
   apiKey?: string;
 
   /**
-   * NAMS workspace id. When set, transmitted as the `X-Workspace-Id` header on
-   * every request — required by deployments that scope by header (e.g. the
-   * development/staging service) rather than encoding the workspace in the API
-   * key (production). Optional and harmless when unset. Falls back to the
-   * `MEMORY_WORKSPACE_ID` environment variable.
+   * REST only. The workspace that an account-wide (admin) API key acts on,
+   * sent as the `X-Workspace-Id` header on every request but those of the
+   * `auth` namespace, which act on the account. Without it NAMS refuses an
+   * admin key's workspace calls with 400 `workspace_id required`. A workspace
+   * key needs none, and NAMS refuses another workspace with 403. Falls back
+   * to the `MEMORY_WORKSPACE_ID` environment variable. An `X-Workspace-Id`
+   * entry in `headers` wins.
    */
   workspaceId?: string;
 
@@ -552,7 +561,10 @@ export interface GetRelatedEntitiesOptions {
 
 export interface ListTracesOptions {
   sessionId?: string;
+  /** Traces per page, 1 to 100 on REST; NAMS's default is 20. */
   limit?: number;
+  /** Traces to skip, on REST. */
+  offset?: number;
 }
 
 export interface RecordToolCallOptions {
@@ -578,7 +590,9 @@ export interface GetEntityByNameOptions {
 }
 
 export interface GetSimilarTracesOptions {
+  /** Maximum traces, 5 when left out. On REST, NAMS takes 1 to 20 and refuses another with `InvalidLimitError`. */
   limit?: number;
+  /** Only traces completed with `success: true`; true when left out. */
   successOnly?: boolean;
 }
 

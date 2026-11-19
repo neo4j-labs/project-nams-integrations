@@ -403,6 +403,14 @@ type ReasoningTrace struct {
 	UpdatedAt   *FlexTime `json:"updated_at,omitempty"`
 }
 
+// TracePage is one page of ListTraces.
+type TracePage struct {
+	Traces []ReasoningTrace `json:"traces"`
+	// HasMore reports traces past this page. The bridge transport does not
+	// report it, and leaves it false.
+	HasMore bool `json:"has_more,omitempty"`
+}
+
 // ReasoningStep represents a step in the agent's reasoning process.
 type ReasoningStep struct {
 	ID      string `json:"id"`

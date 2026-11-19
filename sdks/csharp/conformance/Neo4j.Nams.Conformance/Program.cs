@@ -361,10 +361,9 @@ app.MapPost("/list_traces", async (HttpRequest req) =>
 {
     var body = await ReadBody(req);
     var sid = S(body, "session_id");
-    var traces = await client.Reasoning.ListTracesAsync(
-        string.IsNullOrEmpty(sid) ? null : sid,
-        I(body, "limit", 100));
-    return Results.Ok(traces);
+    int? limit = body.ContainsKey("limit") ? I(body, "limit", 0) : null;
+    var page = await client.Reasoning.ListTracesAsync(string.IsNullOrEmpty(sid) ? null : sid, limit);
+    return Results.Ok(page.Traces);
 });
 
 app.MapPost("/get_tool_stats", async (HttpRequest req) =>

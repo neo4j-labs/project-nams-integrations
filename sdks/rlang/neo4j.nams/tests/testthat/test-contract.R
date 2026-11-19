@@ -11,12 +11,20 @@ CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
 STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); TOOL2 <- cid(24); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71)
 T1 <- "2026-08-26T09:15:30Z"
+T2 <- "2026-08-26T09:16:00Z"
 CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 NEXT_CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 
 # User data that the SDK sends, and that NAMS returns, with its keys as written.
 SENT_METADATA <- list(trip_id = "t-1")
 RETURNED_METADATA <- list(sourceApp = "docs")
+
+RUN <- paste0("run-", cid(81)); SKILL <- paste0("sk-", RUN); SKILL_VERSION <- paste0("sv-", RUN)
+
+# Asserts that the result is the fixture's body as it is.
+maps_fixture_body <- function(operation) {
+  function(r) expect_equal(r, jsonlite::fromJSON(contract_fixture(operation)$body, simplifyVector = FALSE))
+}
 
 # `query` is the query that the first request must carry, beyond the spec.
 contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NULL) {
@@ -234,6 +242,38 @@ cases <- list(
                            error_kind = "no_results", metrics = list(latencyMs = 820.5, tokens = 1200),
                            metadata = list(channel = "web"), score = NULL, updated_at = "2026-08-26T09:16:10Z"))
     }),
+  "reasoning$complete_trace" = contract_case(
+    function(c) c$reasoning$complete_trace(TRACE, outcome = "Booked the Hotel Matterhorn", success = TRUE),
+    sent = function(body) {
+      expect_equal(body, list(outcome = "Booked the Hotel Matterhorn", success = TRUE))
+    },
+    maps = function(t) {
+      expect_equal(t, list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(),
+                           outcome = "Booked the Hotel Matterhorn", success = TRUE, started_at = T1,
+                           completed_at = T2, user_id = "alice", error_kind = NULL, metrics = NULL,
+                           metadata = NULL, score = NULL, updated_at = T2))
+    }),
+  "reasoning$list_traces" = contract_case(
+    function(c) c$reasoning$list_traces(session_id = CONV, limit = 1L, offset = 2L),
+    query = list(conversationId = CONV, limit = "1", offset = "2"),
+    maps = function(page) {
+      timed_out <- list(id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
+                        status = "timeout", duration_ms = 5000L, error = "upstream timed out",
+                        input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = "2026-08-26T09:15:31Z")
+      answered <- list(id = TOOL2, tool_name = "search_hotels", arguments = list(), result = NULL,
+                       status = "success", duration_ms = 120L, error = NULL,
+                       input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = "2026-08-26T09:15:37Z")
+      step <- list(id = STEP, trace_id = TRACE, step_number = 1L, thought = "Look up hotels",
+                   action = "search_hotels", observation = "No hotel has a free room",
+                   tool_calls = list(timed_out, answered), session_id = CONV,
+                   metadata = list(model = "gpt-4o"), created_at = T1)
+      trace <- list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(step),
+                    outcome = "No hotel had a free room", success = FALSE,
+                    started_at = T1, completed_at = "2026-08-26T09:16:10Z", user_id = "alice",
+                    error_kind = "no_results", metrics = list(latencyMs = 820.5, tokens = 1200),
+                    metadata = list(channel = "web"), score = NULL, updated_at = "2026-08-26T09:16:10Z")
+      expect_equal(page, list(traces = list(trace), has_more = TRUE))
+    }),
   "reasoning$record_step" = contract_case(
     function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels"),
     maps = function(s) {
@@ -258,6 +298,30 @@ cases <- list(
         name = "search_hotels", total_calls = 3L, successful_calls = 2L, failed_calls = 1L,
         success_rate = 0.6667, avg_duration_ms = 120.5, last_used_at = T1
       ))
+    }),
+  "reasoning$get_similar_traces" = contract_case(
+    function(c) c$reasoning$get_similar_traces("Find a hotel in Zermatt", limit = 3L, success_only = FALSE),
+    sent = function(body) {
+      expect_equal(body, list(query = "Find a hotel in Zermatt", limit = 3L, successOnly = FALSE))
+    },
+    maps = function(traces) {
+      expect_equal(traces, list(list(
+        id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt",
+        steps = list(list(
+          id = STEP, trace_id = TRACE, step_number = 1L,
+          thought = "Look up hotels", action = "search_hotels", observation = "Found 3 hotels",
+          tool_calls = list(list(
+            id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
+            status = "success", duration_ms = 120L, error = NULL,
+            input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = T1
+          )),
+          session_id = CONV, metadata = NULL, created_at = T1
+        )),
+        outcome = "Booked the Hotel Matterhorn", success = TRUE,
+        started_at = T1, completed_at = "2026-08-26T09:20:00Z", user_id = "alice",
+        error_kind = NULL, metrics = NULL, metadata = NULL, score = 0.92,
+        updated_at = "2026-08-26T09:20:00Z"
+      )))
     }),
   "reasoning$list_steps" = contract_case(
     function(c) c$reasoning$list_steps(CONV),
@@ -335,7 +399,62 @@ cases <- list(
     maps = function(t) {
       expect_equal(t, list(access_token = "contract-access-token", refresh_token = "contract-refresh-token"))
     },
-    sent = function(body) expect_equal(body, list(refresh_token = "contract-refresh")))
+    sent = function(body) expect_equal(body, list(refresh_token = "contract-refresh"))),
+
+  # Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+  "skills$get_capabilities" = contract_case(
+    function(c) c$skills$get_capabilities(),
+    maps = maps_fixture_body("GET /v1/skills/capabilities")),
+  "skills$generate" = contract_case(
+    function(c) c$skills$generate(
+      skill_scope("traces", trace_ids = TRACE, user_id = "alice", focus_entity_ids = ENT1),
+      name_hint = "book-a-hotel", skill_id = SKILL, procedure_format = "graph"),
+    sent = function(body) expect_equal(body, list(
+      scope = list(type = "traces", userId = "alice", traceIds = list(TRACE), focusEntityIds = list(ENT1)),
+      nameHint = "book-a-hotel", skillId = SKILL, procedureFormat = "graph")),
+    maps = function(r) expect_equal(r, list(runId = RUN, status = "queued"))),
+  "skills$get_run" = contract_case(
+    function(c) c$skills$get_run(RUN),
+    maps = maps_fixture_body("GET /v1/skills/runs/{id}")),
+  "skills$list" = contract_case(
+    function(c) c$skills$list(),
+    maps = maps_fixture_body("GET /v1/skills")),
+  "skills$get" = contract_case(
+    function(c) c$skills$get(SKILL),
+    maps = maps_fixture_body("GET /v1/skills/{id}")),
+  "skills$review" = contract_case(
+    function(c) c$skills$review(SKILL, "approve", feedback = "Clear and grounded."),
+    sent = function(body) expect_equal(body, list(decision = "approve", feedback = "Clear and grounded.")),
+    maps = maps_fixture_body("POST /v1/skills/{id}/review")),
+  "skills$publish" = contract_case(
+    function(c) c$skills$publish(SKILL),
+    maps = maps_fixture_body("POST /v1/skills/{id}/publish")),
+  "skills$delete" = contract_case(
+    function(c) c$skills$delete(SKILL),
+    maps = maps_fixture_body("DELETE /v1/skills/{id}")),
+  "skills$list_published" = contract_case(
+    function(c) c$skills$list_published(),
+    maps = maps_fixture_body("GET /v1/skills/published")),
+  # The fixture has no body: the zip's bytes are checked in the transport tests.
+  "skills$download" = contract_case(
+    function(c) c$skills$download(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = function(bytes) expect_identical(bytes, raw(0))),
+  "skills$verify" = contract_case(
+    function(c) c$skills$verify(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = maps_fixture_body("GET /v1/skills/{id}/verify")),
+  "skills$explain_provenance" = contract_case(
+    function(c) c$skills$explain_provenance(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = maps_fixture_body("GET /v1/skills/{id}/explain-provenance")),
+  "skills$get_drift" = contract_case(
+    function(c) c$skills$get_drift(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = maps_fixture_body("GET /v1/skills/{id}/drift")),
+  "skills$get_governance" = contract_case(
+    function(c) c$skills$get_governance(),
+    maps = maps_fixture_body("GET /v1/skills/governance"))
 )
 
 mapped <- contract_coverage("r")
@@ -400,6 +519,14 @@ test_that("get_entity_graph without a limit is not truncated below NAMS's defaul
   expect_false(graph$truncated)
 })
 
+test_that("list_traces without a limit sends none", {
+  page <- rest_client()$reasoning$list_traces()
+  requests <- contract_captured(stub)
+  expect_length(requests, 1)
+  expect_equal(requests[[1]]$query, list())
+  expect_length(page$traces, 1)
+})
+
 test_that("list_conversations without a limit reads one page", {
   page <- rest_client()$short_term$list_conversations()
   requests <- contract_captured(stub)
@@ -432,4 +559,35 @@ test_that("merge_duplicate_entities names the entity that remains with a PUT", {
   expect_equal(jsonlite::fromJSON(requests[[2]]$body, simplifyVector = FALSE), list(name = "Alice Smith"))
   for (req in requests) expect_equal(contract_validate_request(req), character(0))
   expect_equal(entity[c("id", "name")], list(id = ENT1, name = "Alice Smith"))
+})
+
+# The coverage manifest maps POST /v1/reasoning/steps to reasoning$record_step.
+test_that("add_step sends the step under its trace and reads the step", {
+  step <- rest_client()$reasoning$add_step(TRACE, thought = "Look up hotels", action = "search_hotels",
+                                           observation = "Found 3 hotels")
+  requests <- contract_captured(stub)
+  expect_equal(vapply(requests, function(r) contract_operation_of(r$method, r$path), character(1)),
+               "POST /v1/reasoning/steps")
+  expect_equal(contract_validate_request(requests[[1]]), character(0))
+  expect_equal(jsonlite::fromJSON(requests[[1]]$body, simplifyVector = FALSE),
+               list(traceId = TRACE, reasoning = "Look up hotels", actionTaken = "search_hotels",
+                    result = "Found 3 hotels"))
+  expect_equal(step, list(id = STEP, trace_id = TRACE, step_number = 1L, thought = "Look up hotels",
+                          action = "search_hotels", observation = "Found 3 hotels", tool_calls = list(),
+                          session_id = CONV, metadata = NULL, created_at = NULL))
+})
+
+test_that("add_step refuses a step with no thought or action, which NAMS requires, before any request", {
+  steps <- list(
+    thought = list(action = "search_hotels"),
+    thought = list(thought = "", action = "search_hotels"),
+    action = list(thought = "Look up hotels"),
+    action = list(thought = "Look up hotels", action = "")
+  )
+  for (i in seq_along(steps)) {
+    client <- rest_client()
+    expect_error(do.call(client$reasoning$add_step, c(list(TRACE), steps[[i]])),
+                 names(steps)[[i]], class = "nams_validation_error")
+    expect_length(contract_captured(stub), 0)
+  }
 })

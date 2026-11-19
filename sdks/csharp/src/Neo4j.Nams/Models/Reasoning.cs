@@ -64,6 +64,18 @@ public class ReasoningTrace
     public string? UpdatedAt { get; set; }
 }
 
+/// <summary>One page of <c>ListTracesAsync</c>.</summary>
+public class TracePage
+{
+    [JsonPropertyName("traces")]
+    public List<ReasoningTrace> Traces { get; set; } = new();
+
+    /// <summary>More traces follow this page, on REST; null on the bridge.</summary>
+    [JsonPropertyName("has_more")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasMore { get; set; }
+}
+
 /// <summary>A step in the agent's reasoning process.</summary>
 public class ReasoningStep
 {

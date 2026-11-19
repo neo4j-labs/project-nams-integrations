@@ -51,13 +51,21 @@ import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
 import com.neo4jlabs.nams.reasoning.ConversationTrace;
 import com.neo4jlabs.nams.reasoning.EntityProvenance;
+import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningStep;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
+import com.neo4jlabs.nams.reasoning.TraceCompletion;
+import com.neo4jlabs.nams.reasoning.TracePage;
+import com.neo4jlabs.nams.skill.GenerateSkill;
+import com.neo4jlabs.nams.skill.SkillProcedureFormat;
+import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillScope;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.time.Duration;
@@ -104,7 +112,11 @@ class PinnedContractTest {
     private static final UUID REL = id(61);
     private static final String KEY = id(41).toString();
     private static final String WS = id(71).toString();
+    private static final String RUN = "run-" + id(81);
+    private static final String SKILL = "sk-" + RUN;
+    private static final String SKILL_VERSION = "sv-" + RUN;
     private static final Instant T1 = Instant.parse("2026-08-26T09:15:30Z");
+    private static final Instant T2 = Instant.parse("2026-08-26T09:16:00Z");
     private static final String CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
     private static final String NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 
@@ -438,6 +450,33 @@ class PinnedContractTest {
                                             .put("conversationId", CONV.toString())
                                             .put("task", "Find a hotel in Zermatt")))),
             Map.entry(
+                    "reasoning().completeTrace",
+                    Case.of(
+                                    c -> c.reasoning()
+                                            .completeTrace(
+                                                    TRACE, new TraceCompletion("Booked the Hotel Matterhorn", true)),
+                                    r -> assertThat(as(r, ReasoningTrace.class))
+                                            .usingRecursiveComparison()
+                                            .isEqualTo(new ReasoningTrace(
+                                                    TRACE,
+                                                    CONV,
+                                                    "Find a hotel in Zermatt",
+                                                    List.of(),
+                                                    "Booked the Hotel Matterhorn",
+                                                    true,
+                                                    T1,
+                                                    T2,
+                                                    "alice",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    T2)))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("outcome", "Booked the Hotel Matterhorn")
+                                            .put("success", true)))),
+            Map.entry(
                     "reasoning().getTraceWithSteps",
                     Case.of(
                             c -> c.reasoning().getTraceWithSteps(TRACE),
@@ -490,6 +529,62 @@ class PinnedContractTest {
                                             null,
                                             Instant.parse("2026-08-26T09:16:10Z"))))),
             Map.entry(
+                    "reasoning().listTraces",
+                    Case.of(
+                                    c -> c.reasoning().listTraces(new ListTraces(CONV, 1, 2)),
+                                    r -> assertThat(as(r, TracePage.class))
+                                            .usingRecursiveComparison()
+                                            .isEqualTo(new TracePage(
+                                                    List.of(new ReasoningTrace(
+                                                            TRACE,
+                                                            CONV,
+                                                            "Find a hotel in Zermatt",
+                                                            List.of(new ReasoningStep(
+                                                                    STEP,
+                                                                    TRACE,
+                                                                    1,
+                                                                    "Look up hotels",
+                                                                    "search_hotels",
+                                                                    "No hotel has a free room",
+                                                                    List.of(
+                                                                            new ToolCall(
+                                                                                    TOOL,
+                                                                                    null,
+                                                                                    "search_hotels",
+                                                                                    "{\"city\":\"Zermatt\"}",
+                                                                                    null,
+                                                                                    ToolCallStatus.TIMEOUT,
+                                                                                    Duration.ofMillis(5000),
+                                                                                    Instant.parse(
+                                                                                            "2026-08-26T09:15:31Z"),
+                                                                                    "upstream timed out"),
+                                                                            new ToolCall(
+                                                                                    TOOL2,
+                                                                                    null,
+                                                                                    "search_hotels",
+                                                                                    "{\"city\":\"Zermatt\"}",
+                                                                                    null,
+                                                                                    ToolCallStatus.SUCCESS,
+                                                                                    Duration.ofMillis(120),
+                                                                                    Instant.parse(
+                                                                                            "2026-08-26T09:15:37Z"),
+                                                                                    null)),
+                                                                    CONV,
+                                                                    Map.of("model", "gpt-4o"),
+                                                                    T1)),
+                                                            "No hotel had a free room",
+                                                            false,
+                                                            T1,
+                                                            Instant.parse("2026-08-26T09:16:10Z"),
+                                                            "alice",
+                                                            "no_results",
+                                                            Map.of("latencyMs", 820.5, "tokens", 1200.0),
+                                                            Map.of("channel", "web"),
+                                                            null,
+                                                            Instant.parse("2026-08-26T09:16:10Z"))),
+                                                    true)))
+                            .query(Map.of("conversationId", CONV.toString(), "limit", "1", "offset", "2"))),
+            Map.entry(
                     "reasoning().recordStep",
                     Case.of(
                             c -> c.reasoning()
@@ -528,6 +623,51 @@ class PinnedContractTest {
                                             .containsExactly(
                                                     new ToolStats("search_hotels", 3, 2, 1, 0.6667, 120.5, T1)))
                             .query(Map.of("toolName", "search_hotels"))),
+            Map.entry(
+                    "reasoning().getSimilarTraces",
+                    Case.of(
+                                    c -> c.reasoning().getSimilarTraces("Find a hotel in Zermatt", 3, false),
+                                    r -> assertThat(listOf(r, ReasoningTrace.class))
+                                            .usingRecursiveFieldByFieldElementComparator()
+                                            .containsExactly(new ReasoningTrace(
+                                                    TRACE,
+                                                    CONV,
+                                                    "Find a hotel in Zermatt",
+                                                    List.of(new ReasoningStep(
+                                                            STEP,
+                                                            TRACE,
+                                                            1,
+                                                            "Look up hotels",
+                                                            "search_hotels",
+                                                            "Found 3 hotels",
+                                                            List.of(new ToolCall(
+                                                                    TOOL,
+                                                                    null,
+                                                                    "search_hotels",
+                                                                    "{\"city\":\"Zermatt\"}",
+                                                                    null,
+                                                                    ToolCallStatus.SUCCESS,
+                                                                    Duration.ofMillis(120),
+                                                                    T1,
+                                                                    null)),
+                                                            CONV,
+                                                            null,
+                                                            T1)),
+                                                    "Booked the Hotel Matterhorn",
+                                                    true,
+                                                    T1,
+                                                    Instant.parse("2026-08-26T09:20:00Z"),
+                                                    "alice",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    0.92,
+                                                    Instant.parse("2026-08-26T09:20:00Z"))))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("query", "Find a hotel in Zermatt")
+                                            .put("limit", 3)
+                                            .put("successOnly", false)))),
             Map.entry("reasoning().listSteps", Case.of(c -> c.reasoning().listSteps(CONV), r -> {
                 List<AgentStep> steps = listOf(r, AgentStep.class);
                 assertThat(List.of(steps.get(0).id(), steps.get(0).reasoning()))
@@ -627,7 +767,86 @@ class PinnedContractTest {
                 AccessTokenPair p = as(r, AccessTokenPair.class);
                 assertThat(List.of(p.accessToken(), p.refreshToken()))
                         .containsExactly("contract-access-token", "contract-refresh-token");
-            })));
+            })),
+
+            // Skills: the service's body as it is, which the pinned spec declares as an open object.
+            Map.entry(
+                    "skills().getCapabilities",
+                    Case.of(c -> c.skills().getCapabilities(), fixtureBody("GET /v1/skills/capabilities"))),
+            Map.entry(
+                    "skills().generate",
+                    Case.of(
+                                    c -> c.skills()
+                                            .generate(new GenerateSkill(
+                                                    SkillScope.traces(List.of(TRACE))
+                                                            .withUserId("alice")
+                                                            .withFocusEntityIds(List.of(ENT1)),
+                                                    "book-a-hotel",
+                                                    SKILL,
+                                                    SkillProcedureFormat.GRAPH)),
+                                    r -> assertThat(r).isEqualTo(Map.of("runId", RUN, "status", "queued")))
+                            .sent(body -> {
+                                var scope = JSON.createObjectNode()
+                                        .put("type", "traces")
+                                        .put("userId", "alice");
+                                scope.putArray("traceIds").add(TRACE.toString());
+                                scope.putArray("focusEntityIds").add(ENT1.toString());
+                                var expected = JSON.createObjectNode();
+                                expected.set("scope", scope);
+                                expected.put("nameHint", "book-a-hotel")
+                                        .put("skillId", SKILL)
+                                        .put("procedureFormat", "graph");
+                                assertThat(body).isEqualTo(expected);
+                            })),
+            Map.entry("skills().getRun", Case.of(c -> c.skills().getRun(RUN), fixtureBody("GET /v1/skills/runs/{id}"))),
+            Map.entry("skills().list", Case.of(c -> c.skills().list(), fixtureBody("GET /v1/skills"))),
+            Map.entry("skills().get", Case.of(c -> c.skills().get(SKILL), fixtureBody("GET /v1/skills/{id}"))),
+            Map.entry(
+                    "skills().review",
+                    Case.of(
+                                    c -> c.skills().review(SKILL, SkillReviewDecision.APPROVE, "Clear and grounded."),
+                                    fixtureBody("POST /v1/skills/{id}/review"))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("decision", "approve")
+                                            .put("feedback", "Clear and grounded.")))),
+            Map.entry(
+                    "skills().publish",
+                    Case.of(c -> c.skills().publish(SKILL), fixtureBody("POST /v1/skills/{id}/publish"))),
+            Map.entry("skills().delete", Case.of(c -> c.skills().delete(SKILL), fixtureBody("DELETE /v1/skills/{id}"))),
+            Map.entry(
+                    "skills().listPublished",
+                    Case.of(c -> c.skills().listPublished(), fixtureBody("GET /v1/skills/published"))),
+            // The fixture has no body: the zip's bytes are checked in MemoryClientContractTest.
+            Map.entry(
+                    "skills().download",
+                    Case.of(
+                                    c -> c.skills().download(SKILL, SKILL_VERSION),
+                                    r -> assertThat((byte[]) r).isEmpty())
+                            .query(Map.of("version", SKILL_VERSION))),
+            Map.entry(
+                    "skills().verify",
+                    Case.of(c -> c.skills().verify(SKILL, SKILL_VERSION), fixtureBody("GET /v1/skills/{id}/verify"))
+                            .query(Map.of("version", SKILL_VERSION))),
+            Map.entry(
+                    "skills().explainProvenance",
+                    Case.of(
+                                    c -> c.skills().explainProvenance(SKILL, SKILL_VERSION),
+                                    fixtureBody("GET /v1/skills/{id}/explain-provenance"))
+                            .query(Map.of("version", SKILL_VERSION))),
+            Map.entry(
+                    "skills().getDrift",
+                    Case.of(c -> c.skills().getDrift(SKILL, SKILL_VERSION), fixtureBody("GET /v1/skills/{id}/drift"))
+                            .query(Map.of("version", SKILL_VERSION))),
+            Map.entry(
+                    "skills().getGovernance",
+                    Case.of(c -> c.skills().getGovernance(), fixtureBody("GET /v1/skills/governance"))));
+
+    /** Asserts that the result is the fixture's body as it is. */
+    private static ThrowingConsumer<Object> fixtureBody(String operation) {
+        return r -> assertThat(r)
+                .isEqualTo(JSON.readValue(OpenApiContract.fixture(operation).body(), Map.class));
+    }
 
     private static final Map<String, String> MAPPED = OpenApiContract.coverage("java");
 
@@ -734,6 +953,38 @@ class PinnedContractTest {
         assertThat(history.truncated()).isFalse();
     }
 
+    /** The coverage manifest maps {@code POST /v1/reasoning/steps} to {@code reasoning().recordStep}. */
+    @Test
+    void addStepSendsTheStepUnderItsTrace() throws Exception {
+        var step = await(restClient()
+                .reasoning()
+                .addStep(TRACE, new NewReasoningStep("Look up hotels", "search_hotels", "Found 3 hotels")));
+
+        assertThat(requests()).singleElement().satisfies(r -> {
+            assertThat(OpenApiContract.operationOf(r)).isEqualTo("POST /v1/reasoning/steps");
+            assertThat(OpenApiContract.violations(r)).isEmpty();
+            assertThat(JSON.readTree(r.getBodyAsString()))
+                    .isEqualTo(JSON.createObjectNode()
+                            .put("traceId", TRACE.toString())
+                            .put("reasoning", "Look up hotels")
+                            .put("actionTaken", "search_hotels")
+                            .put("result", "Found 3 hotels"));
+        });
+        assertThat(step)
+                .usingRecursiveComparison()
+                .isEqualTo(new ReasoningStep(
+                        STEP,
+                        TRACE,
+                        1,
+                        "Look up hotels",
+                        "search_hotels",
+                        "Found 3 hotels",
+                        List.of(),
+                        CONV,
+                        null,
+                        null));
+    }
+
     @Test
     void mergeDuplicateEntitiesMergesAndReturnsTheEntityThatRemains() throws Exception {
         var entity = await(restClient().longTerm().mergeDuplicateEntities(ENT2, ENT1));
@@ -770,6 +1021,16 @@ class PinnedContractTest {
         assertThat(sent)
                 .allSatisfy(r -> assertThat(OpenApiContract.violations(r)).isEmpty());
         assertThat(List.of(entity.id(), entity.name())).containsExactly(ENT1, "Alice Smith");
+    }
+
+    @Test
+    void listTracesWithoutALimitSendsNone() throws Exception {
+        var page = await(restClient().reasoning().listTraces());
+
+        assertThat(requests())
+                .singleElement()
+                .satisfies(r -> assertThat(r.getQueryParams()).isEmpty());
+        assertThat(page.traces()).hasSize(1);
     }
 
     @Test

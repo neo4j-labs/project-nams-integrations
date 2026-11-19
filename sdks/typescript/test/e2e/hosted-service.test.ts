@@ -781,6 +781,67 @@ describeOrSkip("hosted service e2e", () => {
       expect(trace.completedAt).toBeUndefined();
     });
 
+    it("completeTrace records the outcome and success of a started trace", async () => {
+      const conv = await newConv();
+      const started = await client.reasoning.startTrace(conv.id, "TCK e2e: book a hotel in Zermatt");
+      const trace = await client.reasoning.completeTrace(started.id, { outcome: "Booked the Hotel Matterhorn", success: true });
+      expect(trace).toMatchObject({
+        id: started.id,
+        sessionId: conv.id,
+        task: "TCK e2e: book a hotel in Zermatt",
+        outcome: "Booked the Hotel Matterhorn",
+        success: true,
+      });
+      expect(trace.completedAt).toBeTruthy();
+    });
+
+    it("completeTrace without an outcome marks the trace complete", async () => {
+      const conv = await newConv();
+      const started = await client.reasoning.startTrace(conv.id, "TCK e2e: give up on a hotel");
+      const trace = await client.reasoning.completeTrace(started.id);
+      expect(trace.id).toBe(started.id);
+      expect(trace.outcome).toBeUndefined();
+      expect(trace.success).toBeUndefined();
+      expect(trace.completedAt).toBeTruthy();
+    });
+
+    it("getSimilarTraces finds a started trace by its task, and leaves it out of the successful ones", async () => {
+      const conv = await newConv();
+      const task = `TCK e2e: book a chalet in Zermatt ${randomHex(8)}`;
+      const trace = await client.reasoning.startTrace(conv.id, task);
+
+      const found = await waitUntil(async () => {
+        const traces = await client.reasoning.getSimilarTraces(task, { successOnly: false });
+        return traces.find((t) => t.id === trace.id) ?? null;
+      });
+      expect(found).toMatchObject({ id: trace.id, sessionId: conv.id, task, steps: [] });
+      expect(found!.success).toBeUndefined();
+
+      const successful = await client.reasoning.getSimilarTraces(task);
+      expect(successful.map((t) => t.id)).not.toContain(trace.id);
+    });
+
+    it("addStep adds numbered steps to the trace", async () => {
+      const conv = await newConv();
+      const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      const first = await client.reasoning.addStep(trace.id, {
+        thought: "Look up hotels",
+        action: "search_hotels",
+        observation: "Found 3 hotels",
+      });
+      const second = await client.reasoning.addStep(trace.id, { thought: "Pick the cheapest", action: "compare_prices" });
+      expect(first.id).toBeTruthy();
+      expect(first).toMatchObject({
+        traceId: trace.id,
+        stepNumber: 1,
+        thought: "Look up hotels",
+        action: "search_hotels",
+        observation: "Found 3 hotels",
+        toolCalls: [],
+      });
+      expect(second).toMatchObject({ traceId: trace.id, stepNumber: 2, thought: "Pick the cheapest", action: "compare_prices" });
+    });
+
     it("getTraceWithSteps reads a started trace", async () => {
       const conv = await newConv();
       const started = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
@@ -802,6 +863,37 @@ describeOrSkip("hosted service e2e", () => {
       expect(await client.reasoning.getTraceWithSteps(crypto.randomUUID())).toBeNull();
     });
 
+    it("listTraces pages a conversation's traces, with their steps and tool calls but no tool output", async () => {
+      const conv = await newConv();
+      const first = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      const step = await client.reasoning.addStep(first.id, { thought: "Look up hotels", action: "search_hotels" });
+      const call = await client.reasoning.recordToolCall(step.id, "search_hotels", { city: "Zermatt" }, {
+        result: { count: 3 },
+      });
+      const second = await client.reasoning.startTrace(conv.id, "TCK e2e: book the hotel");
+
+      const page = await client.reasoning.listTraces({ sessionId: conv.id, limit: 1 });
+      const next = await client.reasoning.listTraces({ sessionId: conv.id, limit: 1, offset: 1 });
+      expect(page.hasMore).toBe(true);
+      expect(next.hasMore).toBe(false);
+      const traces = [...page.traces, ...next.traces];
+      expect(traces.map((t) => t.id).sort()).toEqual([first.id, second.id].sort());
+      const listed = traces.find((t) => t.id === first.id)!;
+      expect(listed).toMatchObject({
+        sessionId: conv.id,
+        task: "TCK e2e: find a hotel in Zermatt",
+        steps: [
+          {
+            id: step.id,
+            thought: "Look up hotels",
+            action: "search_hotels",
+            toolCalls: [{ id: call.id, toolName: "search_hotels", input: '{"city":"Zermatt"}' }],
+          },
+        ],
+      });
+      expect(listed.steps[0]!.toolCalls[0]!.output).toBeUndefined();
+    });
+
     it("getTraceByConversation works for empty conversation", async () => {
       const conv = await newConv();
       const trace = await client.reasoning.getTraceByConversation(conv.id);
@@ -819,6 +911,55 @@ describeOrSkip("hosted service e2e", () => {
       });
       const trace = await client.reasoning.getTraceByConversation(conv.id);
       expect(trace.steps.some((s) => s.reasoning.includes("r"))).toBe(true);
+    });
+  });
+
+  describe("Skills", () => {
+    it("reads the capabilities, the skills, the published skills and the audit", async () => {
+      const capabilities = await client.skills.getCapabilities();
+      expect(typeof capabilities["distillation"]).toBe("boolean");
+      expect(typeof capabilities["groundingThreshold"]).toBe("number");
+      expect(Array.isArray((await client.skills.list())["skills"])).toBe(true);
+      expect(Array.isArray((await client.skills.listPublished())["skills"])).toBe(true);
+      expect(Array.isArray((await client.skills.getGovernance())["drifted"])).toBe(true);
+    });
+
+    it("generate starts a run that getRun reads, or fails with 501 when distillation is off", async () => {
+      const conv = await newConv();
+      await client.shortTerm.addMessage(conv.id, "user", "Book the cheapest hotel in Zermatt for two nights.");
+      const { distillation } = await client.skills.getCapabilities();
+      const generate = client.skills.generate({ type: "conversations", conversationIds: [conv.id] });
+      if (!distillation) {
+        await expect(generate).rejects.toMatchObject({ statusCode: 501, code: "feature_disabled" });
+        return;
+      }
+      const { runId } = await generate;
+      expect(typeof runId).toBe("string");
+      expect((await client.skills.getRun(runId as string))["id"]).toBe(runId);
+    });
+
+    it("each call on a skill that does not exist reaches NAMS, which answers that it is not found", async () => {
+      const skillId = `sk-e2e-missing-${randomHex(8)}`;
+      const calls: Array<[string, () => Promise<unknown>]> = [
+        ["getRun", () => client.skills.getRun(`run-e2e-missing-${randomHex(8)}`)],
+        ["get", () => client.skills.get(skillId)],
+        ["review", () => client.skills.review(skillId, "approve")],
+        ["publish", () => client.skills.publish(skillId)],
+        ["delete", () => client.skills.delete(skillId)],
+        ["download", () => client.skills.download(skillId)],
+        ["verify", () => client.skills.verify(skillId)],
+        ["getDrift", () => client.skills.getDrift(skillId)],
+      ];
+      for (const [name, call] of calls) {
+        const error = await call().then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        expect(error, name).toBeInstanceOf(TransportError);
+        expect((error as TransportError).statusCode, name).toBe(404);
+        expect((error as TransportError).code, name).toMatch(/not found/);
+      }
+      expect(await client.skills.explainProvenance(skillId)).toMatchObject({ skillId });
     });
   });
 
@@ -897,6 +1038,33 @@ describeOrSkip("hosted service e2e", () => {
 
       await expect(refused).rejects.toBeInstanceOf(AuthenticationError);
       await expect(refused).rejects.toMatchObject({ statusCode: 401 });
+    });
+  });
+
+  describe("Workspace selection", () => {
+    // The e2e job's key is a workspace key, bound to the workspace of its conversations.
+    it.skipIf(WORKSPACE_ID !== undefined)("a workspace key accepts its own workspace and refuses another", async () => {
+      const conv = await newConv();
+      const own = new MemoryClient({ endpoint: ENDPOINT, apiKey: API_KEY, workspaceId: conv.workspaceId });
+      const other = new MemoryClient({ endpoint: ENDPOINT, apiKey: API_KEY, workspaceId: crypto.randomUUID() });
+      try {
+        await own.connect();
+        await expect(own.shortTerm.listConversations({ limit: 1 })).resolves.toBeDefined();
+
+        await expect(other.connect()).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(other.shortTerm.listConversations({ limit: 1 })).rejects.toMatchObject({
+          statusCode: 403,
+          responseBody: { error: "this key is bound to a different workspace" },
+        });
+        // No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+        await expect(other.auth.listApiKeys()).rejects.toMatchObject({
+          statusCode: 403,
+          responseBody: { error: "user token or admin API key required" },
+        });
+      } finally {
+        await own.close();
+        await other.close();
+      }
     });
   });
 

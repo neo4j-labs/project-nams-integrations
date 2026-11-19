@@ -1,0 +1,20 @@
+{
+  "operation": "GET /v1/skills/runs/{id}",
+  "status": 200,
+  "body": {
+    "id": "run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
+    "status": "succeeded",
+    "progress": 100,
+    "error": null,
+    "skillId": "sk-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
+    "skillVersionId": "sv-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
+    "groundingScore": 0.96,
+    "coverageScore": 0.82,
+    "failCode": "",
+    "scopeJson": "{\"type\":\"traces\",\"traceIds\":[\"3f2b8c1e-5d4a-4e7b-9c6f-000000000023\"]}",
+    "createdAt": "2026-08-26T09:15:30Z",
+    "completedAt": "2026-08-26T09:17:02Z",
+    "kind": "distill",
+    "batchId": null
+  }
+}

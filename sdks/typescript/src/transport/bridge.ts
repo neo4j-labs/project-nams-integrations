@@ -38,6 +38,20 @@ const REST_ONLY = new Set([
   "reveal_api_key",
   "refresh_access_token",
   "get_extraction_status",
+  "get_skill_capabilities",
+  "generate_skill",
+  "get_skill_run",
+  "list_skills",
+  "get_skill",
+  "review_skill",
+  "publish_skill",
+  "delete_skill",
+  "list_published_skills",
+  "download_skill",
+  "verify_skill",
+  "explain_skill_provenance",
+  "get_skill_drift",
+  "get_skill_governance",
 ]);
 
 /** Params of a bridge method that only the hosted REST API takes. */

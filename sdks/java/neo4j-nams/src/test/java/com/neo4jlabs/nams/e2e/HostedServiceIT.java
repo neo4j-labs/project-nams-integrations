@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
@@ -29,15 +30,25 @@ import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
+import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.ReasoningTrace;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
+import com.neo4jlabs.nams.reasoning.TraceCompletion;
+import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillScope;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -411,6 +422,83 @@ class HostedServiceIT {
     }
 
     @Test
+    void completesATraceWithItsOutcome() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var started = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: book a hotel in Zermatt"));
+
+        var trace = await(client.reasoning()
+                .completeTrace(started.id(), new TraceCompletion("Booked the Hotel Matterhorn", true)));
+
+        assertThat(List.of(trace.id(), trace.sessionId(), trace.task()))
+                .containsExactly(started.id(), conversation.id(), "TCK e2e: book a hotel in Zermatt");
+        assertThat(trace.getOutcome()).contains("Booked the Hotel Matterhorn");
+        assertThat(trace.getSuccess()).contains(true);
+        assertThat(trace.getCompletedAt()).isPresent();
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void completesATraceWithoutAnOutcome() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var started = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: give up on a hotel"));
+
+        var trace = await(client.reasoning().completeTrace(started.id()));
+
+        assertThat(trace.id()).isEqualTo(started.id());
+        assertThat(trace.getOutcome()).isEmpty();
+        assertThat(trace.getSuccess()).isEmpty();
+        assertThat(trace.getCompletedAt()).isPresent();
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void findsAStartedTraceByItsTask() throws InterruptedException {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var task = "TCK e2e: book a chalet in Zermatt "
+                + UUID.randomUUID().toString().substring(0, 8);
+        var started = await(client.reasoning().startTrace(conversation.id(), task));
+
+        var found = similarTrace(client, task, started.id());
+
+        assertThat(found).hasValueSatisfying(trace -> {
+            assertThat(List.of(trace.sessionId(), trace.task())).containsExactly(conversation.id(), task);
+            assertThat(trace.steps()).isEmpty();
+            assertThat(trace.getSuccess()).isEmpty();
+        });
+        assertThat(await(client.reasoning().getSimilarTraces(task)))
+                .extracting(ReasoningTrace::id)
+                .doesNotContain(started.id());
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void addsNumberedStepsToATrace() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+
+        var first = await(client.reasoning()
+                .addStep(trace.id(), new NewReasoningStep("Look up hotels", "search_hotels", "Found 3 hotels")));
+        var second = await(client.reasoning()
+                .addStep(trace.id(), new NewReasoningStep("Pick the cheapest", "compare_prices", null)));
+
+        assertThat(first.id()).isNotNull();
+        assertThat(List.of(first.traceId(), first.stepNumber(), first.thought(), first.action(), first.observation()))
+                .containsExactly(trace.id(), 1, "Look up hotels", "search_hotels", "Found 3 hotels");
+        assertThat(first.toolCalls()).isEmpty();
+        assertThat(List.of(second.traceId(), second.stepNumber(), second.thought(), second.action()))
+                .containsExactly(trace.id(), 2, "Pick the cheapest", "compare_prices");
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
     void mergesADuplicateAndNamesTheEntityThatRemains() {
         var longTerm = client().longTerm();
         var source = await(longTerm.addEntity(new NewEntity("DupA " + UUID.randomUUID(), "organization")));
@@ -459,6 +547,47 @@ class HostedServiceIT {
     }
 
     @Test
+    void pagesTracesWithTheirStepsAndToolCallsButNoToolOutput() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var first = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+        var step = await(
+                client.reasoning().addStep(first.id(), new NewReasoningStep("Look up hotels", "search_hotels", null)));
+        var call = await(client.reasoning()
+                .recordToolCall(
+                        step.id(),
+                        NewToolCall.builder("search_hotels", "{\"city\":\"Zermatt\"}")
+                                .output("{\"count\":3}")
+                                .build()));
+        var second = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: book the hotel"));
+
+        var page = await(client.reasoning().listTraces(new ListTraces(conversation.id(), 1)));
+        var next = await(client.reasoning().listTraces(new ListTraces(conversation.id(), 1, 1)));
+
+        assertThat(List.of(page.hasMore(), next.hasMore())).containsExactly(true, false);
+        var traces =
+                Stream.concat(page.traces().stream(), next.traces().stream()).toList();
+        assertThat(traces).extracting(ReasoningTrace::id).containsExactlyInAnyOrder(first.id(), second.id());
+        var listed = traces.stream()
+                .filter(trace -> trace.id().equals(first.id()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(List.of(listed.sessionId(), listed.task()))
+                .containsExactly(conversation.id(), "TCK e2e: find a hotel in Zermatt");
+        assertThat(listed.steps()).singleElement().satisfies(listedStep -> {
+            assertThat(List.of(listedStep.id(), listedStep.thought(), listedStep.action()))
+                    .containsExactly(step.id(), "Look up hotels", "search_hotels");
+            assertThat(listedStep.toolCalls()).singleElement().satisfies(tool -> {
+                assertThat(List.of(tool.id(), tool.toolName(), tool.input()))
+                        .containsExactly(call.id(), "search_hotels", "{\"city\":\"Zermatt\"}");
+                assertThat(tool.getOutput()).isEmpty();
+            });
+        });
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
     void listsAConversationsAgentStepsAndRunsCypher() {
         var client = client();
         var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
@@ -502,11 +631,103 @@ class HostedServiceIT {
                         failure -> assertThat(failure.statusCode()).isEqualTo(401));
     }
 
+    @Test
+    void readsTheSkillCapabilitiesTheSkillsThePublishedSkillsAndTheAudit() {
+        var skills = client().skills();
+
+        var capabilities = await(skills.getCapabilities());
+
+        assertThat(capabilities.get("distillation")).isInstanceOf(Boolean.class);
+        assertThat(capabilities.get("groundingThreshold")).isInstanceOf(Number.class);
+        assertThat(await(skills.list()).get("skills")).isInstanceOf(List.class);
+        assertThat(await(skills.listPublished()).get("skills")).isInstanceOf(List.class);
+        assertThat(await(skills.getGovernance()).get("drifted")).isInstanceOf(List.class);
+    }
+
+    @Test
+    void generatesASkillRunThatGetRunReadsOrIsRefusedWhenDistillationIsOff() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(uniqueUserId())));
+        await(client.shortTerm()
+                .addMessage(conversation.id(), user("Book the cheapest hotel in Zermatt for two nights.")));
+        var scope = SkillScope.conversations(List.of(conversation.id()));
+
+        if (Boolean.TRUE.equals(await(client.skills().getCapabilities()).get("distillation"))) {
+            var runId = (String) await(client.skills().generate(scope)).get("runId");
+            assertThat(await(client.skills().getRun(runId))).containsEntry("id", runId);
+        } else {
+            assertThatThrownBy(() -> await(client.skills().generate(scope)))
+                    .isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
+                        assertThat(failure.statusCode()).isEqualTo(501);
+                        assertThat(failure.code()).contains("feature_disabled");
+                    });
+        }
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void answersNotFoundForEachCallOnASkillThatDoesNotExist() {
+        var skills = client().skills();
+        var skillId = "sk-e2e-missing-" + UUID.randomUUID();
+        List<Supplier<CompletableFuture<?>>> calls = List.of(
+                () -> skills.getRun("run-e2e-missing-" + UUID.randomUUID()),
+                () -> skills.get(skillId),
+                () -> skills.review(skillId, SkillReviewDecision.APPROVE),
+                () -> skills.publish(skillId),
+                () -> skills.delete(skillId),
+                () -> skills.download(skillId),
+                () -> skills.verify(skillId),
+                () -> skills.getDrift(skillId));
+
+        for (var call : calls) {
+            assertThatThrownBy(() -> await(call.get()))
+                    .isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
+                        assertThat(failure.statusCode()).isEqualTo(404);
+                        assertThat(failure.code())
+                                .hasValueSatisfying(code -> assertThat(code).contains("not found"));
+                    });
+        }
+        assertThat(await(skills.explainProvenance(skillId))).containsEntry("skillId", skillId);
+    }
+
+    /** The job's key is a Workspace API key, so the service refuses it another workspace. */
+    @Test
+    void sendsTheWorkspaceToTheWorkspaceOperationsAndNotToTheKeyOperations() {
+        var other = MemoryClient.create(MemoryClientConfiguration.builder()
+                .workspaceId(UUID.randomUUID().toString())
+                .build());
+
+        assertThatThrownBy(() -> await(other.connect()))
+                .isInstanceOfSatisfying(
+                        ForbiddenException.class,
+                        failure -> assertThat(failure.code()).contains("this key is bound to a different workspace"));
+        assertThatThrownBy(() -> await(other.auth().listApiKeys()))
+                .isInstanceOfSatisfying(
+                        ForbiddenException.class,
+                        failure -> assertThat(failure.code()).contains("user token or admin API key required"));
+    }
+
     private static MemoryClient client() {
         return MemoryClient.create();
     }
 
     private static String uniqueUserId() {
         return "tck-e2e-java-" + UUID.randomUUID();
+    }
+
+    /** The trace among those like the task, asked for once a second until it is found or 12 seconds pass. */
+    private static Optional<ReasoningTrace> similarTrace(MemoryClient client, String task, UUID traceId)
+            throws InterruptedException {
+        var deadline = Instant.now().plusSeconds(12);
+        while (true) {
+            var found = await(client.reasoning().getSimilarTraces(task, 5, false)).stream()
+                    .filter(trace -> trace.id().equals(traceId))
+                    .findFirst();
+            if (found.isPresent() || Instant.now().isAfter(deadline)) {
+                return found;
+            }
+            Thread.sleep(1000);
+        }
     }
 }

@@ -743,11 +743,6 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   // reads itself.
   list_ontologies: { method: "GET", path: "/ontologies" },
   get_ontology: { method: "GET", path: "/ontologies/{id}", pathParams: { id: "id" } },
-  get_ontology_version: {
-    method: "GET",
-    path: "/ontologies/{id}/versions/{revision}",
-    pathParams: { id: "id", revision: "revision" },
-  },
   get_active_ontology: { method: "GET", path: "/ontologies/active" },
   clone_ontology: { method: "POST", path: "/ontologies/{id}/clone", pathParams: { name: "id" } },
   create_ontology: { method: "POST", path: "/ontologies", body: prebuiltBody },

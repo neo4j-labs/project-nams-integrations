@@ -72,7 +72,7 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
     expect(names).toContain("nams-default");
   });
 
-  it("cloneTemplate → get → getVersion → update → diff → activate → getActive → migrate", async () => {
+  it("cloneTemplate → get → update → diff → activate → getActive → migrate", async () => {
     const existingIds = new Set((await client!.ontology.list()).map((item) => item.id));
     const v = await client!.ontology.cloneTemplate(TEMPLATE);
     expect(existingIds.has(v.ontologyId)).toBe(false);
@@ -85,7 +85,6 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
     const detail = await client!.ontology.get(v.ontologyId);
     expect(detail.record).toMatchObject({ id: v.ontologyId, name: CLONE_NAME, isSystem: false });
     expect(detail.versions.map((version) => version.id)).toContain(v.id);
-    expect(await client!.ontology.getVersion(v.ontologyId, 1)).toEqual(v);
 
     const v2 = await client!.ontology.update({
       id: v.ontologyId,
@@ -93,7 +92,7 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
       validationMode: "strict",
       message: "e2e: strict validation",
     });
-    expect(v2).toMatchObject({ revision: 2, parentVersionId: v.id, message: "e2e: strict validation" });
+    expect(v2).toMatchObject({ revision: 2, message: "e2e: strict validation" });
     expect(v2.document).toEqual(v.document); // every field of the schema is kept
 
     const diff = await client!.ontology.diff(v.ontologyId, 1, 2);

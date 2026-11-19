@@ -163,15 +163,14 @@ appear in minor versions with a callout in this file.
   threw `NotSupportedError` before. Without either it still marks the trace
   complete. The bridge still sends `complete_trace`. _Code:_
   `transport/rest-routes.ts`.
-- **REST: `ontology.getVersion(id, revision)`** reads one revision of an
-  ontology (`GET /v1/ontologies/{id}/versions/{revision}`).
-- **The ontology types carry every field that the pinned spec declares**, so
+- **The ontology types carry the fields that the pinned spec declares**, so
   `update({ id, schema: version.document })` keeps them all:
   `EntityTypeDef.description` and `piiSensitive`, `PropertyDef.pii` and
   `default`, `RelationshipDef.description`, `cardinality` and `properties`,
-  `OntologyDocument.extractionAliases`, `OntologyVersion.parentVersionId`,
-  `semverTag` and `createdBy`, and `OntologyRecord.sourceSha`, `createdBy`
-  and `deletedAt`.
+  `OntologyDocument.extractionAliases`, `OntologyVersion.semverTag` and
+  `createdBy`, and `OntologyRecord.sourceSha`, `createdBy` and `deletedAt`.
+  A version has no parent version id: NAMS never sets the
+  `parent_version_id` that the spec declares.
 - **`create` and `update` send `message`**, the revision's commit-style note.
   `CreateOntologyOptions.name`, which was never sent, is optional and
   deprecated: NAMS takes the identity from `schema.domain`.

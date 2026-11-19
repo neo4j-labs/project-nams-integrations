@@ -9,7 +9,6 @@
  *
  *   GET    /ontologies                          → list (summaries)
  *   GET    /ontologies/{id}                      → { record, versions[] }
- *   GET    /ontologies/{id}/versions/{revision}  → version
  *   GET    /ontologies/active                    → { ontology, version }
  *   POST   /ontologies/{name}/clone              → version
  *   POST   /ontologies        { ontology, validation_mode?, message? } → version
@@ -94,7 +93,6 @@ export interface OntologyVersion {
   validationMode: string; // strict | permissive | review
   document?: OntologyDocument;
   schemaHash?: string;
-  parentVersionId?: string;
   semverTag?: string;
   createdBy?: string;
   createdAt?: string;
@@ -314,7 +312,6 @@ interface WireVersion {
   validation_mode: string;
   schema_json?: string | null;
   schema_hash?: string;
-  parent_version_id?: string;
   semver_tag?: string;
   created_by?: string;
   created_at?: string;
@@ -433,7 +430,6 @@ function toVersion(raw: WireVersion): OntologyVersion {
     id: raw.id,
     ontologyId: raw.ontology_id,
     revision: raw.revision,
-    parentVersionId: raw.parent_version_id,
     message: raw.message,
     schemaHash: raw.schema_hash,
     semverTag: raw.semver_tag,
@@ -678,12 +674,6 @@ export class OntologyClient {
       record: toRecord(raw.record ?? ({} as WireRecord)),
       versions: (raw.versions ?? []).map(toVersion),
     };
-  }
-
-  /** One revision of an ontology. */
-  async getVersion(id: string, revision: number): Promise<OntologyVersion> {
-    const raw = await this.transport.request<WireVersion>("get_ontology_version", { id, revision });
-    return toVersion(raw);
   }
 
   /**

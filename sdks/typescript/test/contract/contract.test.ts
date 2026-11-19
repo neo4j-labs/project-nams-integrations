@@ -65,7 +65,6 @@ const VERSION = {
   id: VER,
   ontologyId: ONT,
   revision: 2,
-  parentVersionId: VER0,
   message: "Add Guest",
   schemaHash: "sha256:1f2e",
   semverTag: "1.1.0",
@@ -599,10 +598,6 @@ const cases: Record<string, Case> = {
         versions: [VERSION],
       }),
   },
-  "ontology.getVersion": {
-    call: (c) => c.ontology.getVersion(ONT, 2),
-    maps: (v) => expect(v).toEqual(VERSION),
-  },
   "ontology.getActive": {
     call: (c) => c.ontology.getActive(),
     maps: (a) =>
@@ -755,6 +750,13 @@ async function check(method: string, c: Case): Promise<void> {
 describe("REST contract", () => {
   it("has one contract test for each method that coverage.json maps for TypeScript", () => {
     expect(Object.keys(cases).sort()).toEqual([...mapped.keys()].sort());
+  });
+
+  it("has no ontology method that coverage.json does not map for TypeScript", () => {
+    const { ontology } = new MemoryClient({ endpoint: "http://nams.test/v1", transport: "rest" });
+    const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(ontology)).filter((name) => name !== "constructor");
+    expect(methods).toContain("get");
+    expect(methods.map((name) => `ontology.${name}`).filter((method) => !mapped.has(method))).toEqual([]);
   });
 
   for (const [method, c] of Object.entries(cases)) {

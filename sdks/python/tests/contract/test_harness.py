@@ -77,3 +77,13 @@ def test_accepts_a_fixture_and_rejects_a_response_body_of_the_wrong_shape(
         search["operation"], 200, {"messages": [{"id": 1}]}
     )
     assert "id" in "\n".join(errors)
+
+
+def test_accepts_a_file_response_without_a_json_body_and_rejects_one_with_a_body(
+    contract: Contract,
+) -> None:
+    operation = "GET /v1/skills/{id}/download"
+    assert contract.validate_response(operation, 200, None) == []
+    assert contract.validate_response(operation, 200, {"zip": "PK"}) == [
+        f"{operation} 200 declares no JSON body"
+    ]

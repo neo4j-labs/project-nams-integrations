@@ -502,3 +502,19 @@ async def test_merge_duplicate_entities_fails_with_the_put_error_and_undoes_noth
     assert merge.call_count == 1
     assert rename.call_count == 1
     assert len(respx.calls) == 2
+
+
+@pytest.mark.integration
+@respx.mock
+async def test_download_returns_the_zip_bytes_of_the_served_version_when_none_is_given(
+    client: MemoryClient,
+):
+    zip_bytes = b"PK\x05\x06" + bytes(18) + b"\xff"
+    route = respx.get(f"{ENDPOINT}/skills/sk-1/download").mock(
+        return_value=httpx.Response(
+            200, content=zip_bytes, headers={"Content-Type": "application/zip"}
+        )
+    )
+
+    assert await client.skills.download("sk-1") == zip_bytes
+    assert route.calls.last.request.url.query == b""

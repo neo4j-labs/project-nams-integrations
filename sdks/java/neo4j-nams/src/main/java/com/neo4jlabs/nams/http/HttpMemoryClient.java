@@ -7,6 +7,7 @@ import com.neo4jlabs.nams.conversation.ShortTermMemory;
 import com.neo4jlabs.nams.entity.LongTermMemory;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
+import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.net.URI;
 import java.time.Duration;
@@ -25,6 +26,7 @@ public final class HttpMemoryClient implements MemoryClient {
     private final ReasoningMemory reasoning;
     private final QueryConsole query;
     private final AuthClient auth;
+    private final SkillsClient skills;
 
     HttpMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
         this(
@@ -54,6 +56,7 @@ public final class HttpMemoryClient implements MemoryClient {
         this.reasoning = new RestReasoningMemory(this, rest);
         this.query = new RestQueryConsole(rest);
         this.auth = new RestAuthClient(rest);
+        this.skills = new RestSkillsClient(rest);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
 
@@ -94,6 +97,11 @@ public final class HttpMemoryClient implements MemoryClient {
     @Override
     public AuthClient auth() {
         return auth;
+    }
+
+    @Override
+    public SkillsClient skills() {
+        return skills;
     }
 
     @Override

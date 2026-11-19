@@ -182,6 +182,16 @@
   REST before. The bridge still sends `get_tool_stats`.
 * Tool statistics have `last_used_at`, when the tool was last called. NAMS
   sends it; it is `NULL` on the bridge transport.
+* `client$skills`, a namespace for the skills that NAMS distills from a
+  workspace's memory: `get_capabilities()`, `generate()`, `get_run()`,
+  `list()`, `get()`, `review()`, `publish()`, `delete()`, `list_published()`,
+  `download()`, `verify()`, `explain_provenance()`, `get_drift()` and
+  `get_governance()`, with `skill_scope()` to build the scope that
+  `generate()` takes. Each returns the list that NAMS's JSON parses to, with
+  NAMS's field names, because the pinned spec declares no fields for these
+  responses; `download()` returns the zip's bytes as a raw vector. They are
+  REST only: the bridge transport stops with a `nams_rest_only_error` before
+  any request.
 
 ## Minor improvements
 

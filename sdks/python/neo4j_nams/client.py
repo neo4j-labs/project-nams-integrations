@@ -38,6 +38,9 @@ from .types import (
     Reflection,
     Relationship,
     SessionInfo,
+    SkillProcedureFormat,
+    SkillReviewDecision,
+    SkillScope,
     ToolCall,
     ToolStats,
     TracePage,
@@ -638,6 +641,149 @@ class _Auth:
         return P.parse_token_pair(d or {})
 
 
+class _Skills:
+    """Skills that NAMS distills from a workspace's memory, each grounded in
+    the reasoning, messages and entities it came from, and served as an
+    agentskills.io ``SKILL.md`` package once a person approves and publishes
+    it. REST only: the bridge transport raises :class:`NotSupportedError`.
+
+    The pinned spec declares each Skills response as an open object, with no
+    fields, so each method returns the JSON object as NAMS sends it.
+    """
+
+    def __init__(self, transport: Transport):
+        self._t = transport
+
+    async def get_capabilities(self) -> dict[str, Any]:
+        """The skill features that this NAMS enables (``distillation``,
+        ``composition``, ``autosuggest``, ``attestationConfigured``) and the
+        publish thresholds (``groundingThreshold``, ``coverageThreshold``). A
+        call to a feature that is off fails with HTTP 501."""
+        return await self._t.request("get_skill_capabilities", {})
+
+    async def generate(
+        self,
+        scope: SkillScope,
+        *,
+        name_hint: str | None = None,
+        skill_id: str | None = None,
+        procedure_format: SkillProcedureFormat | None = None,
+    ) -> dict[str, Any]:
+        """Start distilling a skill from ``scope``. NAMS answers at once with
+        the ``runId`` to follow with :meth:`get_run`. The same scope and skill
+        sent again within two minutes, while that run is in flight, return
+        that run with ``deduplicated``.
+
+        ``skill_id`` distills a new version of that skill, and
+        ``procedure_format`` overrides the procedure format of this run.
+        """
+        return await self._t.request(
+            "generate_skill",
+            {
+                "scope": {
+                    "type": scope.type,
+                    "user_id": scope.user_id,
+                    "conversation_ids": scope.conversation_ids,
+                    "trace_ids": scope.trace_ids,
+                    "entity_id": scope.entity_id,
+                    "ontology_class": scope.ontology_class,
+                    "from": scope.from_,
+                    "to": scope.to,
+                    "focus_entity_ids": scope.focus_entity_ids,
+                },
+                "name_hint": name_hint,
+                "skill_id": skill_id,
+                "procedure_format": procedure_format,
+            },
+        )
+
+    async def get_run(self, run_id: str) -> dict[str, Any]:
+        """A distillation run: its ``status`` (``queued``, then the stage it is
+        in, then ``succeeded`` or ``failed``), its ``progress``, and once it
+        succeeds its scores and the ``skillId`` and ``skillVersionId`` it made."""
+        return await self._t.request("get_skill_run", {"run_id": run_id})
+
+    async def list(self) -> dict[str, Any]:
+        """The workspace's skills, each with a summary of its latest version,
+        under ``skills``."""
+        return await self._t.request("list_skills", {})
+
+    async def get(self, skill_id: str) -> dict[str, Any]:
+        """A skill (``skill``, with the ``SKILL.md`` of its served version), its
+        ``versions``, and the ``steps`` of its served version."""
+        return await self._t.request("get_skill", {"skill_id": skill_id})
+
+    async def review(
+        self, skill_id: str, decision: SkillReviewDecision, *, feedback: str | None = None
+    ) -> dict[str, Any]:
+        """Approve or reject the latest version of a skill, which must be
+        pending review: a second decision fails with HTTP 409. An approved
+        version can be published; a rejected skill returns to draft."""
+        return await self._t.request(
+            "review_skill",
+            {"skill_id": skill_id, "decision": decision, "feedback": feedback},
+        )
+
+    async def publish(self, skill_id: str) -> dict[str, Any]:
+        """Publish the latest version of a skill, which must be approved, as
+        must every skill that it calls (HTTP 409 otherwise). NAMS signs it when
+        it has an attestation key."""
+        return await self._t.request("publish_skill", {"skill_id": skill_id})
+
+    async def delete(self, skill_id: str) -> dict[str, Any]:
+        """Delete a skill with all its versions; the memory it came from stays.
+        NAMS refuses with HTTP 409 while another skill calls it or a run for it
+        is in flight."""
+        return await self._t.request("delete_skill", {"skill_id": skill_id})
+
+    async def list_published(self) -> dict[str, Any]:
+        """The workspace's published skills as an agentskills.io discovery
+        list: each with its served version, digest, whether it is attested,
+        and its download path."""
+        return await self._t.request("list_published_skills", {})
+
+    async def download(self, skill_id: str, *, version: str | None = None) -> bytes:
+        """The skill's package as zip bytes: ``SKILL.md``, ``references/*.md``
+        and ``provenance.json``, and ``attestation.jws`` when the version was
+        signed. Without ``version``, the served version: the published one,
+        else the latest."""
+        return await self._t.request(
+            "download_skill", {"skill_id": skill_id, "version": version}
+        ) or b""
+
+    async def verify(self, skill_id: str, *, version: str | None = None) -> dict[str, Any]:
+        """Whether a version's attestation verifies and binds its current
+        digest: ``verified``, and a ``reason`` when it does not. Without
+        ``version``, the served version."""
+        return await self._t.request(
+            "verify_skill", {"skill_id": skill_id, "version": version}
+        )
+
+    async def explain_provenance(
+        self, skill_id: str, *, version: str | None = None
+    ) -> dict[str, Any]:
+        """Each claim and step of a version with the decisions, entities and
+        messages that ground it. Without ``version``, the served version."""
+        return await self._t.request(
+            "explain_skill_provenance", {"skill_id": skill_id, "version": version}
+        )
+
+    async def get_drift(self, skill_id: str, *, version: str | None = None) -> dict[str, Any]:
+        """A version's provenance checked against the memory now: the claims
+        and steps whose sources were deleted or merged, a sign to distill it
+        again. Without ``version``, the served version."""
+        return await self._t.request(
+            "get_skill_drift", {"skill_id": skill_id, "version": version}
+        )
+
+    async def get_governance(self) -> dict[str, Any]:
+        """An audit of the workspace's skills: ungrounded steps, published
+        skills with no validation, skills that share sources
+        (``reuseCandidates``) or nearly all of them (``duplicateSkills``), and
+        the drifted ones."""
+        return await self._t.request("get_skill_governance", {})
+
+
 class MemoryClient:
     """Async client for the Neo4j Agent Memory Service."""
 
@@ -691,6 +837,7 @@ class MemoryClient:
         self.reasoning = _Reasoning(self._transport)
         self.query = _Query(self._transport)
         self.auth = _Auth(self._transport)
+        self.skills = _Skills(self._transport)
 
     async def connect(self) -> None:
         await self._transport.connect()

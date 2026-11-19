@@ -612,6 +612,55 @@ test_that("e2e: getToolStats counts the calls of one tool", {
   expect_true(nchar(s$last_used_at) > 0)
 })
 
+test_that("e2e: skills reads the capabilities, the skills, the published skills and the audit", {
+  client <- new_e2e_client()
+  capabilities <- client$skills$get_capabilities()
+  expect_true(is.logical(capabilities$distillation))
+  expect_true(is.numeric(capabilities$groundingThreshold))
+  expect_true(is.list(client$skills$list()$skills))
+  expect_true(is.list(client$skills$list_published()$skills))
+  expect_true(is.list(client$skills$get_governance()$drifted))
+})
+
+test_that("e2e: skills generate starts a run that get_run reads, or fails when distillation is off", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  client$short_term$add_message(conv$id, "user", "Book the cheapest hotel in Zermatt for two nights.")
+  scope <- skill_scope("conversations", conversation_ids = conv$id)
+
+  if (isTRUE(client$skills$get_capabilities()$distillation)) {
+    run <- client$skills$generate(scope)
+    expect_true(is.character(run$runId))
+    expect_equal(client$skills$get_run(run$runId)$id, run$runId)
+  } else {
+    off <- tryCatch(client$skills$generate(scope), nams_transport_error = identity)
+    expect_s3_class(off, "nams_transport_error")
+    expect_equal(list(off$status, off$code), list(501L, "feature_disabled"))
+  }
+})
+
+test_that("e2e: each skills call on a missing skill reaches NAMS, which answers not found", {
+  client <- new_e2e_client()
+  skill_id <- paste0("sk-e2e-missing-", random_hex(8))
+  calls <- list(
+    get_run = function() client$skills$get_run(paste0("run-e2e-missing-", random_hex(8))),
+    get = function() client$skills$get(skill_id),
+    review = function() client$skills$review(skill_id, "approve"),
+    publish = function() client$skills$publish(skill_id),
+    delete = function() client$skills$delete(skill_id),
+    download = function() client$skills$download(skill_id),
+    verify = function() client$skills$verify(skill_id),
+    get_drift = function() client$skills$get_drift(skill_id)
+  )
+  for (name in names(calls)) {
+    missing <- tryCatch(calls[[name]](), nams_transport_error = identity)
+    expect_s3_class(missing, "nams_transport_error")
+    expect_equal(missing$status, 404L, info = name)
+    expect_match(missing$code, "not found", info = name)
+  }
+  expect_equal(client$skills$explain_provenance(skill_id)$skillId, skill_id)
+})
+
 test_that("e2e: explainStep returns tool_calls + influenced_entities", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))

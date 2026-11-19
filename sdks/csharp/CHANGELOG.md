@@ -199,6 +199,16 @@ follows [Semantic Versioning](https://semver.org).
   bridge still sends `get_tool_stats`.
 - **`ToolStats.LastUsedAt`** is when the tool was last called. NAMS sends
   it; it is null on the bridge transport.
+- **`MemoryClient.Skills`**, a namespace for the skills that NAMS distills
+  from a workspace's memory: `GetCapabilitiesAsync`, `GenerateAsync`,
+  `GetRunAsync`, `ListAsync`, `GetAsync`, `ReviewAsync`, `PublishAsync`,
+  `DeleteAsync`, `ListPublishedAsync`, `DownloadAsync`, `VerifyAsync`,
+  `ExplainProvenanceAsync`, `GetDriftAsync` and `GetGovernanceAsync`, with
+  `SkillScope`, `SkillScopeType`, `SkillProcedureFormat` and
+  `SkillReviewDecision`. Each returns the JSON object that NAMS sends, as a
+  `JsonElement`, because the pinned spec declares no fields for these
+  responses; `DownloadAsync` returns the zip's bytes. They are REST only: the
+  bridge transport throws `NotSupportedException` before any request.
 
 ### Changed
 

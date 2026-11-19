@@ -65,18 +65,22 @@ func TestContractHarnessValidatesARequestAgainstThePinnedSpec(t *testing.T) {
 func TestContractHarnessValidatesAResponseBodyAgainstThePinnedSpec(t *testing.T) {
 	c := loadContract(t)
 	f := loadFixture(t, "POST /v1/conversations/{id}/search")
+	const download = "GET /v1/skills/{id}/download"
 	cases := map[string]struct {
-		status int
-		body   []byte
+		operation string
+		status    int
+		body      []byte
 		// want is text that an error names; "" means the body is valid.
 		want string
 	}{
-		"the operation's fixture": {status: f.Status, body: f.Body},
-		"an id of the wrong type": {status: 200, body: []byte(`{"messages":[{"id":1}]}`), want: "id"},
+		"the operation's fixture":   {operation: f.Operation, status: f.Status, body: f.Body},
+		"an id of the wrong type":   {operation: f.Operation, status: 200, body: []byte(`{"messages":[{"id":1}]}`), want: "id"},
+		"a file with no JSON body":  {operation: download, status: 200, body: []byte("null")},
+		"a file answered with JSON": {operation: download, status: 200, body: []byte(`{"zip":"PK"}`), want: "declares no JSON body"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			errs := c.validateResponse(f.Operation, tc.status, tc.body)
+			errs := c.validateResponse(tc.operation, tc.status, tc.body)
 
 			if tc.want == "" {
 				require.Empty(t, errs)

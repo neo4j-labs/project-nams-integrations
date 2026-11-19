@@ -1,6 +1,9 @@
 # Methods of the hosted REST API that the TCK bridge protocol has no method for.
 bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key",
-  "reveal_api_key", "refresh_access_token")
+  "reveal_api_key", "refresh_access_token",
+  "get_skill_capabilities", "generate_skill", "get_skill_run", "list_skills", "get_skill",
+  "review_skill", "publish_skill", "delete_skill", "list_published_skills", "download_skill",
+  "verify_skill", "explain_skill_provenance", "get_skill_drift", "get_skill_governance")
 
 #' @title BridgeTransport — TCK bridge protocol HTTP transport
 #'

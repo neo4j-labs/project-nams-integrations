@@ -957,6 +957,86 @@ func TestE2EGetToolStatsCountsTheCallsOfOneTool(t *testing.T) {
 	}
 }
 
+func TestE2ESkillsReadsTheCapabilitiesTheSkillsThePublishedSkillsAndTheAudit(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+
+	capabilities, err := c.Skills.GetCapabilities(ctx)
+	require.NoError(t, err)
+	assert.IsType(t, true, capabilities["distillation"])
+	assert.IsType(t, 0.0, capabilities["groundingThreshold"])
+	reads := map[string]struct {
+		read func() (nams.SkillsResponse, error)
+		list string
+	}{
+		"List":          {read: func() (nams.SkillsResponse, error) { return c.Skills.List(ctx) }, list: "skills"},
+		"ListPublished": {read: func() (nams.SkillsResponse, error) { return c.Skills.ListPublished(ctx) }, list: "skills"},
+		"GetGovernance": {read: func() (nams.SkillsResponse, error) { return c.Skills.GetGovernance(ctx) }, list: "drifted"},
+	}
+	for name, r := range reads {
+		t.Run(name, func(t *testing.T) {
+			got, err := r.read()
+			require.NoError(t, err)
+			assert.IsType(t, []any{}, got[r.list])
+		})
+	}
+}
+
+func TestE2EGenerateSkillStartsARunThatGetRunReadsOrFailsWhenDistillationIsOff(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	_, err := c.ShortTerm.AddMessage(ctx, conv.ID, nams.RoleUser, "Book the cheapest hotel in Zermatt for two nights.")
+	require.NoError(t, err)
+	capabilities, err := c.Skills.GetCapabilities(ctx)
+	require.NoError(t, err)
+	scope := nams.SkillScope{Type: nams.SkillScopeConversations, ConversationIDs: []string{conv.ID}}
+
+	run, err := c.Skills.Generate(ctx, scope)
+
+	if on, _ := capabilities["distillation"].(bool); !on {
+		var te *nams.TransportError
+		require.ErrorAs(t, err, &te)
+		assert.Equal(t, []any{501, "feature_disabled"}, []any{te.StatusCode, te.Code})
+		return
+	}
+	require.NoError(t, err)
+	runID, ok := run["runId"].(string)
+	require.True(t, ok, "runId is a string")
+	got, err := c.Skills.GetRun(ctx, runID)
+	require.NoError(t, err)
+	assert.Equal(t, runID, got["id"])
+}
+
+func TestE2ESkillCallsOnAMissingSkillReachNAMSWhichAnswersNotFound(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+	skillID := "sk-e2e-missing-" + e2eRandomHex(8)
+	calls := map[string]func() error{
+		"GetRun":   func() error { _, err := c.Skills.GetRun(ctx, "run-e2e-missing-"+e2eRandomHex(8)); return err },
+		"Get":      func() error { _, err := c.Skills.Get(ctx, skillID); return err },
+		"Review":   func() error { _, err := c.Skills.Review(ctx, skillID, nams.SkillReviewApprove); return err },
+		"Publish":  func() error { _, err := c.Skills.Publish(ctx, skillID); return err },
+		"Delete":   func() error { _, err := c.Skills.Delete(ctx, skillID); return err },
+		"Download": func() error { _, err := c.Skills.Download(ctx, skillID); return err },
+		"Verify":   func() error { _, err := c.Skills.Verify(ctx, skillID); return err },
+		"GetDrift": func() error { _, err := c.Skills.GetDrift(ctx, skillID); return err },
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			var te *nams.TransportError
+			require.ErrorAs(t, call(), &te)
+			assert.Equal(t, http.StatusNotFound, te.StatusCode)
+			assert.Contains(t, te.Code, "not found")
+		})
+	}
+	t.Run("ExplainProvenance", func(t *testing.T) {
+		got, err := c.Skills.ExplainProvenance(ctx, skillID)
+		require.NoError(t, err)
+		assert.Equal(t, skillID, got["skillId"])
+	})
+}
+
 func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
 	c := e2eClient(t)
 	cases := map[string]int{

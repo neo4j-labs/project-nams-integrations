@@ -63,6 +63,7 @@ public class RestTransport : ITransport, IDisposable
         var (success, raw) = await ExecuteAsync(method, parameters, ct);
         if (!success) return default;
         if (raw == null) return default;
+        if (raw is byte[] bytes && bytes is T file) return file;
 
         // Re-marshal to typed result.
         var json = JsonSerializer.Serialize(raw, JsonOptions);
@@ -216,6 +217,7 @@ public class RestTransport : ITransport, IDisposable
             throw AuthFailure(status, body, FailedMessage(method, status, ErrorBody.Parse(body)));
         }
         if (resp.StatusCode == System.Net.HttpStatusCode.NoContent) return (true, null);
+        if (route.Binary && resp.IsSuccessStatusCode) return (true, await resp.Content.ReadAsByteArrayAsync(ct));
 
         var body2 = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)

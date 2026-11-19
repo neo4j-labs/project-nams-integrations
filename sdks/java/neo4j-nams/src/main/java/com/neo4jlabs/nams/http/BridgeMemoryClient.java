@@ -8,6 +8,7 @@ import com.neo4jlabs.nams.entity.LongTermMemory;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
+import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.net.URI;
 import java.util.Objects;
@@ -30,6 +31,7 @@ public final class BridgeMemoryClient implements MemoryClient {
     private final ReasoningMemory reasoning;
     private final QueryConsole query;
     private final AuthClient auth;
+    private final SkillsClient skills;
 
     BridgeMemoryClient(
             URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
@@ -39,6 +41,7 @@ public final class BridgeMemoryClient implements MemoryClient {
         this.reasoning = new BridgeReasoningMemory(this, bridge);
         this.query = new BridgeQueryConsole(bridge);
         this.auth = new BridgeAuthClient(bridge);
+        this.skills = new BridgeSkillsClient(bridge);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
 
@@ -75,6 +78,11 @@ public final class BridgeMemoryClient implements MemoryClient {
     @Override
     public AuthClient auth() {
         return auth;
+    }
+
+    @Override
+    public SkillsClient skills() {
+        return skills;
     }
 
     @Override

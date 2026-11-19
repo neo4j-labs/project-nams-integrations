@@ -129,6 +129,16 @@ export type {
   TypeMapping,
   MigrationJob,
 } from "./ontology/index.js";
+export { SkillsClient } from "./skills/index.js";
+export type {
+  SkillsResponse,
+  SkillScope,
+  SkillScopeType,
+  GenerateSkillOptions,
+  SkillReviewDecision,
+  ReviewSkillOptions,
+  SkillVersionOptions,
+} from "./skills/index.js";
 
 // Errors
 export {

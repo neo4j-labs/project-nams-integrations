@@ -221,6 +221,14 @@ appear in minor versions with a callout in this file.
 - **`ToolStats.lastUsedAt`** is when the tool was last called. NAMS sends it;
   the bridge does not. A null `avgDurationMs` reads as absent. _Code:_ `reasoning/index.ts`,
   `transport/rest-routes.ts`.
+- **`client.skills`**, a namespace for the skills that NAMS distills from a
+  workspace's memory: `getCapabilities`, `generate`, `getRun`, `list`, `get`,
+  `review`, `publish`, `delete`, `listPublished`, `download`, `verify`,
+  `explainProvenance`, `getDrift` and `getGovernance`. Each returns the JSON
+  object that NAMS sends, as `SkillsResponse`, because the pinned spec declares
+  no fields for these responses; `download` returns the zip's bytes as a
+  `Uint8Array`. They are REST only: the bridge transport throws
+  `NotSupportedError` before any request.
 
 ### Changed
 

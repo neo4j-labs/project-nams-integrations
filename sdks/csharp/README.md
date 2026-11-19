@@ -39,8 +39,14 @@ The client mirrors the TypeScript and Go implementations:
 MemoryClient
 ├── ShortTerm   — AddMessage, GetConversation, SearchMessages, ListSessions, DeleteMessage, ClearSession
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
-└── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces
+├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces
+└── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance
 ```
+
+`Skills` is REST only: on the bridge transport each method throws
+`NotSupportedException`. Its methods return NAMS's JSON object as a
+`JsonElement`, because the pinned spec declares no fields for these responses,
+and `DownloadAsync` returns the skill package's zip bytes.
 
 All methods are `async Task<T>` with optional `CancellationToken`. The client implements `IAsyncDisposable` for deterministic cleanup.
 
@@ -151,6 +157,7 @@ sdks/csharp/
 │   ├── ShortTerm/                   # Short-term memory operations
 │   ├── LongTerm/                    # Long-term memory operations
 │   ├── Reasoning/                   # Reasoning memory operations
+│   ├── Skills/                      # Skills distilled from memory
 │   ├── Models/                      # Data models (Message, Entity, etc.)
 │   └── Errors/                      # Exception hierarchy
 ├── conformance/                     # TCK bridge conformance server

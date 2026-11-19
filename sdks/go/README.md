@@ -194,6 +194,34 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
 | `GetSimilarTraces(ctx, task, limit, successOnly)` | Traces whose task is like `task`, each with its steps; a `limit` of 0 asks for 5 |
 
+### Skills
+
+Hosted only: on the bridge transport each method returns a
+`*NotSupportedError`. A method returns NAMS's JSON object as a
+`SkillsResponse` (a `map[string]any`), because the pinned spec declares no
+fields for these responses.
+
+| Method | Description |
+|--------|-------------|
+| `GetCapabilities(ctx)` | The skill features this NAMS enables, and the publish thresholds |
+| `Generate(ctx, scope, opts...)` | Start distilling a skill from a `SkillScope`; returns the `runId` |
+| `GetRun(ctx, runID)` | A distillation run's status, progress and scores |
+| `List(ctx)` | The workspace's skills |
+| `Get(ctx, skillID)` | A skill, its versions and the steps of its served version |
+| `Review(ctx, skillID, decision, opts...)` | Approve or reject the latest version |
+| `Publish(ctx, skillID)` | Publish the approved latest version |
+| `Delete(ctx, skillID)` | Delete a skill with all its versions |
+| `ListPublished(ctx)` | The published skills, as an agentskills.io discovery list |
+| `Download(ctx, skillID, opts...)` | The skill's package as zip bytes |
+| `Verify(ctx, skillID, opts...)` | Whether a version's attestation verifies |
+| `ExplainProvenance(ctx, skillID, opts...)` | The sources that ground each claim and step |
+| `GetDrift(ctx, skillID, opts...)` | The claims and steps whose sources were deleted or merged |
+| `GetGovernance(ctx)` | An audit of the workspace's skills |
+
+`WithSkillVersion(versionID)` picks the version that `Download`, `Verify`,
+`ExplainProvenance` and `GetDrift` read; without it, NAMS reads the published
+version, else the latest.
+
 ## TCK Compliance
 
 ```bash

@@ -1,0 +1,5 @@
+{
+  "operation": "GET /v1/skills/{id}/download",
+  "status": 200,
+  "body": null
+}

@@ -57,13 +57,15 @@ internal static class RestRoutes
     /// call without one, or with it empty, is refused before any request.
     /// </param>
     /// <param name="NotFoundIsNull">A 404 answers the call with null: NAMS's not found is the method's no result.</param>
+    /// <param name="Binary">The reply is a file: the call returns its bytes.</param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
         Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
         TimeSpan? MinTimeout = null, Route? Unscoped = null,
         Func<IReadOnlyDictionary<string, object?>, object?, (string Method, Dictionary<string, object?> Params)?>? FollowedBy = null,
         string[]? Required = null,
-        bool NotFoundIsNull = false)
+        bool NotFoundIsNull = false,
+        bool Binary = false)
     {
         /// <summary>The first required param that <paramref name="args"/> leave absent or empty, or null.</summary>
         internal string? MissingParam(IReadOnlyDictionary<string, object?> args) =>
@@ -184,6 +186,19 @@ internal static class RestRoutes
     }
 
     // ---- Results ------------------------------------------------------------
+
+    private static readonly FieldMap SkillScope = new()
+    {
+        ["type"] = "type",
+        ["user_id"] = "userId",
+        ["conversation_ids"] = "conversationIds",
+        ["trace_ids"] = "traceIds",
+        ["entity_id"] = "entityId",
+        ["ontology_class"] = "ontologyClass",
+        ["from"] = "from",
+        ["to"] = "to",
+        ["focus_entity_ids"] = "focusEntityIds",
+    };
 
     private static readonly FieldMap Message = new()
     {
@@ -685,5 +700,44 @@ internal static class RestRoutes
                 ["access_token"] = "token",
                 ["refresh_token"] = "refresh_token",
             })),
+
+        // Skills: the pinned spec declares no response fields, so a route keeps
+        // the NAMS body as it is.
+        ["get_skill_capabilities"] = new("GET", "/skills/capabilities"),
+        ["generate_skill"] = new("POST", "/skills/generate",
+            Body: new()
+            {
+                ["scope"] = new Nest("scope", SkillScope),
+                ["name_hint"] = "nameHint",
+                ["skill_id"] = "skillId",
+                ["procedure_format"] = "procedureFormat",
+            }),
+        ["get_skill_run"] = new("GET", "/skills/runs/{id}",
+            PathParams: new() { ["run_id"] = "id" }),
+        ["list_skills"] = new("GET", "/skills"),
+        ["get_skill"] = new("GET", "/skills/{id}",
+            PathParams: new() { ["skill_id"] = "id" }),
+        ["review_skill"] = new("POST", "/skills/{id}/review",
+            PathParams: new() { ["skill_id"] = "id" },
+            Body: new() { ["decision"] = "decision", ["feedback"] = "feedback" }),
+        ["publish_skill"] = new("POST", "/skills/{id}/publish",
+            PathParams: new() { ["skill_id"] = "id" }),
+        ["delete_skill"] = new("DELETE", "/skills/{id}",
+            PathParams: new() { ["skill_id"] = "id" }),
+        ["list_published_skills"] = new("GET", "/skills/published"),
+        ["download_skill"] = new("GET", "/skills/{id}/download",
+            PathParams: new() { ["skill_id"] = "id" },
+            Query: new() { ["version"] = "version" },
+            Binary: true),
+        ["verify_skill"] = new("GET", "/skills/{id}/verify",
+            PathParams: new() { ["skill_id"] = "id" },
+            Query: new() { ["version"] = "version" }),
+        ["explain_skill_provenance"] = new("GET", "/skills/{id}/explain-provenance",
+            PathParams: new() { ["skill_id"] = "id" },
+            Query: new() { ["version"] = "version" }),
+        ["get_skill_drift"] = new("GET", "/skills/{id}/drift",
+            PathParams: new() { ["skill_id"] = "id" },
+            Query: new() { ["version"] = "version" }),
+        ["get_skill_governance"] = new("GET", "/skills/governance"),
     };
 }

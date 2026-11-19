@@ -207,7 +207,6 @@ REST only: on the bridge transport each method returns a `*NotSupportedError`.
 |--------|-------------|
 | `List(ctx)` | System templates and the workspace's own ontologies |
 | `Get(ctx, ontologyID)` | One ontology with its version history |
-| `GetVersion(ctx, ontologyID, revision)` | One revision of an ontology |
 | `GetActive(ctx)` | The active document and the version it is bound to |
 | `CloneTemplate(ctx, templateName)` | Copy a system template into the workspace |
 | `Create(ctx, OntologyInput)` | Store a schema as a new ontology |

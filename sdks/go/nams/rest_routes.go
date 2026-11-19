@@ -406,16 +406,15 @@ var (
 		"extraction_aliases": "extraction_aliases",
 	}
 	ontologyVersionFields = fieldMap{
-		"id":                "id",
-		"ontology_id":       "ontology_id",
-		"revision":          "revision",
-		"parent_version_id": "parent_version_id",
-		"message":           "message",
-		"schema_hash":       "schema_hash",
-		"semver_tag":        "semver_tag",
-		"validation_mode":   "validation_mode",
-		"created_by":        "created_by",
-		"created_at":        "created_at",
+		"id":              "id",
+		"ontology_id":     "ontology_id",
+		"revision":        "revision",
+		"message":         "message",
+		"schema_hash":     "schema_hash",
+		"semver_tag":      "semver_tag",
+		"validation_mode": "validation_mode",
+		"created_by":      "created_by",
+		"created_at":      "created_at",
 	}
 	ontologyRevisionBody = fieldMap{"ontology": "ontology", "validation_mode": "validation_mode", "message": "message"}
 	fromToFields         = fieldMap{"from": "from", "to": "to"}
@@ -841,9 +840,6 @@ var restRoutes = map[string]*restRoute{
 	"get_ontology": {method: http.MethodGet, path: "/ontologies/{id}",
 		pathParams: fieldMap{"ontology_id": "id"},
 		result:     ontologyDetail},
-	"get_ontology_version": {method: http.MethodGet, path: "/ontologies/{id}/versions/{revision}",
-		pathParams: fieldMap{"ontology_id": "id", "revision": "revision"},
-		result:     ontologyVersion},
 	"get_active_ontology": {method: http.MethodGet, path: "/ontologies/active",
 		result: activeOntology},
 	"clone_ontology": {method: http.MethodPost, path: "/ontologies/{id}/clone",

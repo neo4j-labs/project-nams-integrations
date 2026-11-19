@@ -97,7 +97,7 @@ var travelSent = map[string]any{
 func travelVersion(revision int) OntologyVersion {
 	doc := travel
 	return OntologyVersion{
-		ID: cVer, OntologyID: cOnt, Revision: revision, ParentVersionID: cVer0, Message: "Add Guest",
+		ID: cVer, OntologyID: cOnt, Revision: revision, Message: "Add Guest",
 		SchemaHash: "sha256:1f2e", SemverTag: "1.1.0", ValidationMode: "strict", CreatedBy: "alice",
 		CreatedAt: ontologyTime(cT1), Document: &doc,
 	}
@@ -791,13 +791,6 @@ var contractCases = map[string]contractCase{
 			}, r)
 		},
 	},
-	"Ontology.GetVersion": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.GetVersion(ctx, cOnt, 2) },
-		maps: func(t testing.TB, r any) {
-			v := travelVersion(2)
-			require.Equal(t, &v, r)
-		},
-	},
 	"Ontology.GetActive": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.GetActive(ctx) },
 		maps: func(t testing.TB, r any) {
@@ -941,6 +934,19 @@ func TestEachMethodThatCoverageMapsForGoHasAContractTest(t *testing.T) {
 		got = append(got, m)
 	}
 	assert.ElementsMatch(t, want, got)
+}
+
+func TestNoOntologyMethodIsOneThatCoverageDoesNotMapForGo(t *testing.T) {
+	mapped := contractCoverage(t, "go")
+	ontology := reflect.TypeOf(&OntologyClient{})
+	require.Positive(t, ontology.NumMethod())
+	var unmapped []string
+	for i := range ontology.NumMethod() {
+		if name := "Ontology." + ontology.Method(i).Name; mapped[name] == "" {
+			unmapped = append(unmapped, name)
+		}
+	}
+	assert.Empty(t, unmapped)
 }
 
 func TestContract(t *testing.T) {

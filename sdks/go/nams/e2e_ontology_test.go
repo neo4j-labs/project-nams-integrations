@@ -71,15 +71,12 @@ func TestE2EOntologyIsClonedRevisedDiffedAndDeleted(t *testing.T) {
 		versionIDs = append(versionIDs, v.ID)
 	}
 	assert.Contains(t, versionIDs, v1.ID)
-	got, err := c.Ontology.GetVersion(ctx, v1.OntologyID, 1)
-	require.NoError(t, err)
-	assert.Equal(t, v1, got)
 
 	v2, err := c.Ontology.Update(ctx, v1.OntologyID, nams.OntologyInput{
 		Schema: *v1.Document, ValidationMode: "strict", Message: "e2e: strict validation",
 	})
 	require.NoError(t, err)
-	assert.Equal(t, []any{2, v1.ID, "e2e: strict validation"}, []any{v2.Revision, v2.ParentVersionID, v2.Message})
+	assert.Equal(t, []any{2, "e2e: strict validation"}, []any{v2.Revision, v2.Message})
 	assert.Equal(t, v1.Document, v2.Document)
 
 	diff, err := c.Ontology.Diff(ctx, v1.OntologyID, 1, 2)

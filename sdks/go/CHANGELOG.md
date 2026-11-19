@@ -156,9 +156,9 @@ follows [Semantic Versioning](https://semver.org).
   when NAMS answers 400**, as it does for an admin key without a workspace
   (`workspace_id required`). It returned nil before, and the next call failed.
 - **REST: `Client.Ontology`**, the ontologies that extraction validates
-  against: `List`, `Get`, `GetVersion`, `GetActive`, `CloneTemplate`,
-  `Create`, `Update`, `Activate`, `Delete`, `ImportDocument`, `Diff`,
-  `Migrate` and `GetMigration`, with the types `OntologySummary`, `Ontology`,
+  against: `List`, `Get`, `GetActive`, `CloneTemplate`, `Create`,
+  `Update`, `Activate`, `Delete`, `ImportDocument`, `Diff`, `Migrate` and
+  `GetMigration`, with the types `OntologySummary`, `Ontology`,
   `OntologyRecord`, `OntologyVersion`, `OntologyDocument`, `DomainInfo`,
   `EntityTypeDef`, `PropertyDef`, `RelationshipDef`, `ActiveOntology`,
   `OntologyInput`, `ImportDocumentInput`, `OntologyImportResult`,

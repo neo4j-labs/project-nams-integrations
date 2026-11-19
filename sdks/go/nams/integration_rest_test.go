@@ -557,10 +557,6 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			_, err := c.Ontology.Get(ctx, "ont_1")
 			return err
 		},
-		"Ontology.GetVersion": func(ctx context.Context, c *nams.Client) error {
-			_, err := c.Ontology.GetVersion(ctx, "ont_1", 1)
-			return err
-		},
 		"Ontology.GetActive": func(ctx context.Context, c *nams.Client) error {
 			_, err := c.Ontology.GetActive(ctx)
 			return err

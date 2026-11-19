@@ -23,7 +23,6 @@ var restOnly = map[string]bool{
 
 	"list_ontologies":        true,
 	"get_ontology":           true,
-	"get_ontology_version":   true,
 	"get_active_ontology":    true,
 	"clone_ontology":         true,
 	"create_ontology":        true,

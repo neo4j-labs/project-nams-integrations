@@ -87,13 +87,12 @@ type OntologyVersion struct {
 	OntologyID string `json:"ontology_id"`
 	Revision   int    `json:"revision"`
 	// ValidationMode is strict, permissive or review.
-	ValidationMode  string            `json:"validation_mode"`
-	Document        *OntologyDocument `json:"document,omitempty"`
-	SchemaHash      string            `json:"schema_hash,omitempty"`
-	ParentVersionID string            `json:"parent_version_id,omitempty"`
-	SemverTag       string            `json:"semver_tag,omitempty"`
-	CreatedBy       string            `json:"created_by,omitempty"`
-	CreatedAt       FlexTime          `json:"created_at"`
+	ValidationMode string            `json:"validation_mode"`
+	Document       *OntologyDocument `json:"document,omitempty"`
+	SchemaHash     string            `json:"schema_hash,omitempty"`
+	SemverTag      string            `json:"semver_tag,omitempty"`
+	CreatedBy      string            `json:"created_by,omitempty"`
+	CreatedAt      FlexTime          `json:"created_at"`
 	// Message is the revision's commit-style note.
 	Message string `json:"message,omitempty"`
 }
@@ -270,11 +269,6 @@ func (o *OntologyClient) Get(ctx context.Context, ontologyID string) (*Ontology,
 		return nil, err
 	}
 	return &result, nil
-}
-
-// GetVersion returns one revision of an ontology.
-func (o *OntologyClient) GetVersion(ctx context.Context, ontologyID string, revision int) (*OntologyVersion, error) {
-	return o.version(ctx, "get_ontology_version", map[string]any{"ontology_id": ontologyID, "revision": revision})
 }
 
 // GetActive returns the active document and the version it is bound to.

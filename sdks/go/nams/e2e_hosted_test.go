@@ -1046,7 +1046,7 @@ func TestE2EGetSimilarTracesFindsAStartedTraceByItsTask(t *testing.T) {
 
 	var found *nams.ReasoningTrace
 	err = e2eWaitUntil(12*time.Second, func() (bool, error) {
-		traces, err := c.Reasoning.GetSimilarTraces(ctx, task, 5, false)
+		traces, err := c.Reasoning.GetSimilarTraces(ctx, nams.SimilarTracesInput{Task: task})
 		for i := range traces {
 			if traces[i].ID == started.ID {
 				found = &traces[i]
@@ -1061,7 +1061,7 @@ func TestE2EGetSimilarTracesFindsAStartedTraceByItsTask(t *testing.T) {
 	assert.Empty(t, found.Steps)
 	assert.Nil(t, found.Success)
 
-	successful, err := c.Reasoning.GetSimilarTraces(ctx, task, 5, true)
+	successful, err := c.Reasoning.GetSimilarTraces(ctx, nams.SimilarTracesInput{Task: task, SuccessOnly: true})
 	require.NoError(t, err)
 	for _, tr := range successful {
 		assert.NotEqual(t, started.ID, tr.ID)
@@ -1155,6 +1155,151 @@ func TestE2EListTracesPagesTracesWithStepsAndToolCallsButNoOutput(t *testing.T) 
 	require.Len(t, listed.Steps[0].ToolCalls, 1)
 	tc := listed.Steps[0].ToolCalls[0]
 	assert.Equal(t, []string{call.ID, "search_hotels", `{"city":"Zermatt"}`, ""}, []string{tc.ID, tc.ToolName, tc.Input, tc.Output})
+}
+
+func TestE2EStartTraceKeepsItsMetadataAndLinksTheStartingMessage(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	msg, err := c.ShortTerm.AddMessage(ctx, conv.ID, nams.RoleUser, "Find me a hotel in Zermatt")
+	require.NoError(t, err)
+
+	tr, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: find a hotel in Zermatt",
+		nams.WithTraceMetadata(nams.Metadata{"channel": "tck_e2e"}), nams.WithTriggeredByMessageID(msg.ID))
+	require.NoError(t, err)
+	assert.Equal(t, nams.Metadata{"channel": "tck_e2e"}, tr.Metadata)
+
+	later, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: book the hotel")
+	require.NoError(t, err)
+	require.NoError(t, c.Reasoning.LinkTraceToMessage(ctx, later.ID, msg.ID))
+}
+
+func TestE2ERecordStepRecordsAStepWithItsMetadataUnderATrace(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	tr, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+
+	step, err := c.Reasoning.RecordStep(ctx, nams.RecordStepInput{
+		ConversationID: conv.ID,
+		TraceID:        tr.ID,
+		Reasoning:      "Look up hotels",
+		ActionTaken:    "search_hotels",
+		Metadata:       nams.Metadata{"model": "tck_e2e"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []any{conv.ID, tr.ID, 1}, []any{step.ConversationID, step.TraceID, step.StepNumber})
+
+	read, err := c.Reasoning.GetTraceWithSteps(ctx, tr.ID)
+	require.NoError(t, err)
+	require.NotNil(t, read)
+	require.Len(t, read.Steps, 1)
+	assert.Equal(t, []any{step.ID, 1, nams.Metadata{"model": "tck_e2e"}},
+		[]any{read.Steps[0].ID, read.Steps[0].StepNumber, read.Steps[0].Metadata})
+}
+
+func TestE2ERecordToolCallRecordsItsMessageAndTheEntitiesItTouched(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	msg, err := c.ShortTerm.AddMessage(ctx, conv.ID, nams.RoleUser, "Find me a hotel in Zermatt")
+	require.NoError(t, err)
+	hotel := e2eNewEntity(t, c, "", "", "")
+	tr, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+	step, err := c.Reasoning.AddStep(ctx, tr.ID, nams.WithThought("Look up hotels"), nams.WithAction("search_hotels"))
+	require.NoError(t, err)
+
+	_, err = c.Reasoning.RecordToolCall(ctx, step.ID, "search_hotels", map[string]any{"city": "Zermatt"},
+		nams.WithStatus(nams.StatusFailure), nams.WithError("upstream timed out"),
+		nams.WithMessageID(msg.ID), nams.WithTouchedEntityIDs(hotel.ID))
+	require.NoError(t, err)
+
+	read, err := c.Reasoning.GetTraceWithSteps(ctx, tr.ID)
+	require.NoError(t, err)
+	require.NotNil(t, read)
+	require.Len(t, read.Steps, 1)
+	require.Len(t, read.Steps[0].ToolCalls, 1)
+	assert.Equal(t, []any{nams.StatusFailure, "upstream timed out"},
+		[]any{read.Steps[0].ToolCalls[0].Status, read.Steps[0].ToolCalls[0].Error})
+	ex, err := c.Reasoning.ExplainStep(ctx, step.ID)
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(ex.InfluencedEntities, func(e nams.BaseEntity) bool { return e.ID == hotel.ID }),
+		"entity %s not among the step's influenced entities", hotel.ID)
+}
+
+func TestE2ECompleteTraceRecordsErrorKindMetricsAndRelatedEntities(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	hotel := e2eNewEntity(t, c, "", "", "")
+	tr, err := c.Reasoning.StartTrace(ctx, conv.ID, "TCK e2e: find a hotel in Zermatt")
+	require.NoError(t, err)
+	step, err := c.Reasoning.AddStep(ctx, tr.ID, nams.WithThought("Look up hotels"), nams.WithAction("search_hotels"))
+	require.NoError(t, err)
+
+	completed, err := c.Reasoning.CompleteTrace(ctx, tr.ID, nams.WithSuccess(false), nams.WithErrorKind("no_results"),
+		nams.WithMetrics(map[string]float64{"latency_ms": 820.5, "tokens": 1200}), nams.WithRelatedEntityIDs(hotel.ID))
+
+	require.NoError(t, err)
+	require.NotNil(t, completed.Success)
+	assert.Equal(t, []any{false, "no_results", map[string]float64{"latency_ms": 820.5, "tokens": 1200}},
+		[]any{*completed.Success, completed.ErrorKind, completed.Metrics})
+	ex, err := c.Reasoning.ExplainStep(ctx, step.ID)
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(ex.InfluencedEntities, func(e nams.BaseEntity) bool { return e.ID == hotel.ID }),
+		"entity %s not among the last step's influenced entities", hotel.ID)
+}
+
+func TestE2EGetSimilarTracesNarrowsToASessionAndTakesAMinScore(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	other := e2eNewConv(t, c, "")
+	task := "TCK e2e: book a chalet in Saas-Fee " + e2eRandomHex(8)
+	started, err := c.Reasoning.StartTrace(ctx, conv.ID, task)
+	require.NoError(t, err)
+	_, err = c.Reasoning.StartTrace(ctx, other.ID, task)
+	require.NoError(t, err)
+
+	var traces []nams.ReasoningTrace
+	err = e2eWaitUntil(12*time.Second, func() (bool, error) {
+		var err error
+		traces, err = c.Reasoning.GetSimilarTraces(ctx, nams.SimilarTracesInput{Task: task, SessionID: conv.ID, MinScore: 0.01})
+		return slices.ContainsFunc(traces, func(tr nams.ReasoningTrace) bool { return tr.ID == started.ID }), err
+	})
+
+	require.NoError(t, err)
+	for _, tr := range traces {
+		assert.Equal(t, conv.ID, tr.SessionID)
+	}
+}
+
+func TestE2ESearchStepsFindsAStepWithItsTracesTask(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, c, "")
+	tag := e2eRandomHex(8)
+	task := "TCK e2e: find a chalet " + tag
+	tr, err := c.Reasoning.StartTrace(ctx, conv.ID, task)
+	require.NoError(t, err)
+	step, err := c.Reasoning.AddStep(ctx, tr.ID, nams.WithThought("Look up chalets "+tag), nams.WithAction("search_chalets"))
+	require.NoError(t, err)
+
+	var found *nams.StepMatch
+	err = e2eWaitUntil(12*time.Second, func() (bool, error) {
+		matches, err := c.Reasoning.SearchSteps(ctx, nams.SearchStepsInput{Query: "chalets " + tag, Limit: 50, MinScore: 0.01})
+		for i := range matches {
+			if matches[i].Step.ID == step.ID {
+				found = &matches[i]
+			}
+		}
+		return found != nil, err
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{task, tr.ID, "Look up chalets " + tag}, []string{found.Task, found.Step.TraceID, found.Step.Thought})
 }
 
 // ===========================================================================

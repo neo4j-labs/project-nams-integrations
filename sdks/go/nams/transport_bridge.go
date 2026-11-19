@@ -14,12 +14,24 @@ import (
 // restOnly holds the methods of the hosted REST API that the TCK bridge
 // protocol has no method for.
 var restOnly = map[string]bool{
-	"list_api_keys":        true,
-	"create_api_key":       true,
-	"revoke_api_key":       true,
-	"rotate_api_key":       true,
-	"reveal_api_key":       true,
-	"refresh_access_token": true,
+	"list_api_keys":         true,
+	"create_api_key":        true,
+	"revoke_api_key":        true,
+	"rotate_api_key":        true,
+	"reveal_api_key":        true,
+	"refresh_access_token":  true,
+	"search_steps":          true,
+	"link_trace_to_message": true,
+}
+
+// restOnlyParams holds the params that only NAMS takes: the TCK bridge
+// protocol has no field for them in these methods.
+var restOnlyParams = map[string][]string{
+	"start_trace":        {"metadata", "triggered_by_message_id"},
+	"record_step":        {"trace_id", "metadata"},
+	"record_tool_call":   {"message_id", "touched_entity_ids"},
+	"complete_trace":     {"error_kind", "metrics", "related_entity_ids"},
+	"get_similar_traces": {"min_score", "session_id"},
 }
 
 // bridgeTransport speaks the TCK bridge protocol.
@@ -49,6 +61,11 @@ func (*bridgeTransport) Close(context.Context) error { return nil }
 func (t *bridgeTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
 	if restOnly[method] {
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q is not supported by BridgeTransport: it is REST-only", method)}}
+	}
+	for _, param := range restOnlyParams[method] {
+		if _, ok := params[param]; ok {
+			return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q takes no %q on BridgeTransport: it is REST-only", method, param)}}
+		}
 	}
 	body, err := json.Marshal(params)
 	if err != nil {

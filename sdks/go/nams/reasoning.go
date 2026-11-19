@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 )
 
 // ReasoningMemory provides trace, step, and tool call operations.
@@ -12,15 +13,47 @@ type ReasoningMemory struct {
 }
 
 // StartTrace begins a new reasoning trace for a task.
-func (r *ReasoningMemory) StartTrace(ctx context.Context, sessionID, task string) (*ReasoningTrace, error) {
-	var result ReasoningTrace
-	if err := r.transport.Call(ctx, "start_trace", map[string]any{
+func (r *ReasoningMemory) StartTrace(ctx context.Context, sessionID, task string, opts ...StartTraceOption) (*ReasoningTrace, error) {
+	p := startTraceParams{}
+	for _, o := range opts {
+		o(&p)
+	}
+	params := map[string]any{
 		"session_id": sessionID,
 		"task":       task,
-	}, &result); err != nil {
+	}
+	if p.metadata != nil {
+		params["metadata"] = p.metadata
+	}
+	if p.triggeredByMessageID != "" {
+		params["triggered_by_message_id"] = p.triggeredByMessageID
+	}
+	var result ReasoningTrace
+	if err := r.transport.Call(ctx, "start_trace", params, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
+}
+
+// StartTraceOption sets an optional field of StartTrace.
+type StartTraceOption func(*startTraceParams)
+
+type startTraceParams struct {
+	metadata             Metadata
+	triggeredByMessageID string
+}
+
+// WithTraceMetadata sets the trace's metadata. REST only: the bridge
+// transport fails with a *NotSupportedError before any request.
+func WithTraceMetadata(m Metadata) StartTraceOption {
+	return func(p *startTraceParams) { p.metadata = m }
+}
+
+// WithTriggeredByMessageID links the trace to the message that started it.
+// REST only: the bridge transport fails with a *NotSupportedError before any
+// request.
+func WithTriggeredByMessageID(id string) StartTraceOption {
+	return func(p *startTraceParams) { p.triggeredByMessageID = id }
 }
 
 // AddStep adds the next reasoning step to a trace. On REST, NAMS requires a
@@ -96,6 +129,12 @@ func (r *ReasoningMemory) RecordToolCall(ctx context.Context, stepID, toolName s
 	if p.errMsg != "" {
 		params["error"] = p.errMsg
 	}
+	if p.messageID != "" {
+		params["message_id"] = p.messageID
+	}
+	if p.touchedEntityIDs != nil {
+		params["touched_entity_ids"] = p.touchedEntityIDs
+	}
 	var result ToolCall
 	if err := r.transport.Call(ctx, "record_tool_call", params, &result); err != nil {
 		return nil, err
@@ -107,10 +146,12 @@ func (r *ReasoningMemory) RecordToolCall(ctx context.Context, stepID, toolName s
 type RecordToolCallOption func(*recordToolCallParams)
 
 type recordToolCallParams struct {
-	result     any
-	status     ToolCallStatus
-	durationMs *int
-	errMsg     string
+	result           any
+	status           ToolCallStatus
+	durationMs       *int
+	errMsg           string
+	messageID        string
+	touchedEntityIDs []string
 }
 
 // WithResult sets the tool call result. The REST transport sends it in output:
@@ -134,6 +175,20 @@ func WithError(e string) RecordToolCallOption {
 	return func(p *recordToolCallParams) { p.errMsg = e }
 }
 
+// WithMessageID links the tool call to the message that triggered it. REST
+// only: the bridge transport fails with a *NotSupportedError before any
+// request.
+func WithMessageID(id string) RecordToolCallOption {
+	return func(p *recordToolCallParams) { p.messageID = id }
+}
+
+// WithTouchedEntityIDs records the entities the tool call touched, from its
+// step; NAMS skips an id that names no entity. REST only: the bridge
+// transport fails with a *NotSupportedError before any request.
+func WithTouchedEntityIDs(ids ...string) RecordToolCallOption {
+	return func(p *recordToolCallParams) { p.touchedEntityIDs = ids }
+}
+
 // CompleteTrace completes a reasoning trace with outcome.
 func (r *ReasoningMemory) CompleteTrace(ctx context.Context, traceID string, opts ...CompleteTraceOption) (*ReasoningTrace, error) {
 	p := completeTraceParams{}
@@ -149,6 +204,18 @@ func (r *ReasoningMemory) CompleteTrace(ctx context.Context, traceID string, opt
 	if p.success != nil {
 		params["success"] = *p.success
 	}
+	if p.errorKind != "" {
+		params["error_kind"] = p.errorKind
+	}
+	if p.metrics != nil {
+		if err := requireFiniteMetrics("CompleteTrace", p.metrics); err != nil {
+			return nil, err
+		}
+		params["metrics"] = p.metrics
+	}
+	if p.relatedEntityIDs != nil {
+		params["related_entity_ids"] = p.relatedEntityIDs
+	}
 	var result ReasoningTrace
 	if err := r.transport.Call(ctx, "complete_trace", params, &result); err != nil {
 		return nil, err
@@ -160,8 +227,11 @@ func (r *ReasoningMemory) CompleteTrace(ctx context.Context, traceID string, opt
 type CompleteTraceOption func(*completeTraceParams)
 
 type completeTraceParams struct {
-	outcome string
-	success *bool
+	outcome          string
+	success          *bool
+	errorKind        string
+	metrics          map[string]float64
+	relatedEntityIDs []string
 }
 
 // WithOutcome sets the trace outcome.
@@ -172,6 +242,37 @@ func WithOutcome(o string) CompleteTraceOption {
 // WithSuccess sets whether the trace succeeded.
 func WithSuccess(s bool) CompleteTraceOption {
 	return func(p *completeTraceParams) { p.success = &s }
+}
+
+// WithErrorKind sets the trace's error category, such as timeout or
+// no_results. REST only: the bridge transport fails with a *NotSupportedError
+// before any request.
+func WithErrorKind(kind string) CompleteTraceOption {
+	return func(p *completeTraceParams) { p.errorKind = kind }
+}
+
+// WithMetrics sets the trace's metrics, by the caller's names. A NaN or an
+// infinity fails with a *ValidationError before any request. REST only: the
+// bridge transport fails with a *NotSupportedError before any request.
+func WithMetrics(m map[string]float64) CompleteTraceOption {
+	return func(p *completeTraceParams) { p.metrics = m }
+}
+
+// WithRelatedEntityIDs records the entities the run touched, from the trace's
+// last step. REST only: the bridge transport fails with a *NotSupportedError
+// before any request.
+func WithRelatedEntityIDs(ids ...string) CompleteTraceOption {
+	return func(p *completeTraceParams) { p.relatedEntityIDs = ids }
+}
+
+// requireFiniteMetrics refuses a metric that JSON cannot carry.
+func requireFiniteMetrics(method string, metrics map[string]float64) error {
+	for key, value := range metrics {
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return &ValidationError{MemoryError{Message: fmt.Sprintf("%s: metric %q must be a finite number", method, key)}}
+		}
+	}
+	return nil
 }
 
 // GetTraceWithSteps retrieves a full trace including steps and tool calls.
@@ -259,22 +360,95 @@ func (r *ReasoningMemory) GetToolStats(ctx context.Context, toolName string) ([]
 	return result, nil
 }
 
-// GetSimilarTraces returns reasoning traces similar to the given task, each
-// with its steps. A limit of 0 or less asks for 5; on REST, NAMS takes 1 to 20
-// and refuses another with ErrInvalidLimit.
-func (r *ReasoningMemory) GetSimilarTraces(ctx context.Context, task string, limit int, successOnly bool) ([]ReasoningTrace, error) {
+// SimilarTracesInput is the input to GetSimilarTraces.
+type SimilarTracesInput struct {
+	Task string
+	// Limit is the maximum number of traces; 0 or less asks for 5. On REST,
+	// NAMS takes 1 to 20 and refuses another with ErrInvalidLimit.
+	Limit int
+	// SuccessOnly keeps only the traces completed with success.
+	SuccessOnly bool
+	// MinScore drops vector hits whose similarity is below it, 0 to 1; 0 keeps
+	// every hit. REST only: the bridge transport fails with a
+	// *NotSupportedError before any request.
+	MinScore float64
+	// SessionID keeps only the traces of this session. REST only, as MinScore.
+	SessionID string
+}
+
+// GetSimilarTraces returns reasoning traces for tasks like in.Task, each with
+// its steps.
+func (r *ReasoningMemory) GetSimilarTraces(ctx context.Context, in SimilarTracesInput) ([]ReasoningTrace, error) {
+	limit := in.Limit
 	if limit <= 0 {
 		limit = 5
 	}
-	var result []ReasoningTrace
-	if err := r.transport.Call(ctx, "get_similar_traces", map[string]any{
-		"task":         task,
+	params := map[string]any{
+		"task":         in.Task,
 		"limit":        limit,
-		"success_only": successOnly,
-	}, &result); err != nil {
+		"success_only": in.SuccessOnly,
+	}
+	if in.MinScore != 0 {
+		params["min_score"] = in.MinScore
+	}
+	if in.SessionID != "" {
+		params["session_id"] = in.SessionID
+	}
+	var result []ReasoningTrace
+	if err := r.transport.Call(ctx, "get_similar_traces", params, &result); err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// SearchStepsInput is the input to SearchSteps.
+type SearchStepsInput struct {
+	Query string
+	// Limit is the maximum number of steps, 1 to 50; 0 leaves NAMS's default
+	// of 10.
+	Limit int
+	// SuccessOnly keeps only the steps of traces completed with success,
+	// which leaves out a step recorded without a trace.
+	SuccessOnly bool
+	// MinScore drops vector hits whose similarity is below it, 0 to 1; 0 keeps
+	// every hit.
+	MinScore float64
+}
+
+// SearchSteps returns the steps like in.Query, each with its score and its
+// trace's task, outcome and success. NAMS ranks the steps by similarity when
+// its embedding service answers, and otherwise matches the text of their
+// thought, action and observation. REST only: the bridge transport fails with
+// a *NotSupportedError before any request.
+func (r *ReasoningMemory) SearchSteps(ctx context.Context, in SearchStepsInput) ([]StepMatch, error) {
+	params := map[string]any{"query": in.Query}
+	if in.Limit != 0 {
+		params["limit"] = in.Limit
+	}
+	if in.SuccessOnly {
+		params["success_only"] = true
+	}
+	if in.MinScore != 0 {
+		params["min_score"] = in.MinScore
+	}
+	var result []StepMatch
+	if err := r.transport.Call(ctx, "search_steps", params, &result); err != nil {
+		return nil, err
+	}
+	if result == nil {
+		return []StepMatch{}, nil
+	}
+	return result, nil
+}
+
+// LinkTraceToMessage records the message that started a trace, for a trace
+// started before the message was known. REST only: the bridge transport fails
+// with a *NotSupportedError before any request.
+func (r *ReasoningMemory) LinkTraceToMessage(ctx context.Context, traceID, messageID string) error {
+	return r.transport.Call(ctx, "link_trace_to_message", map[string]any{
+		"trace_id":   traceID,
+		"message_id": messageID,
+	}, nil)
 }
 
 // ============================================================================
@@ -284,9 +458,15 @@ func (r *ReasoningMemory) GetSimilarTraces(ctx context.Context, task string, lim
 // RecordStepInput is the input to RecordStep.
 type RecordStepInput struct {
 	ConversationID string `json:"conversation_id"`
-	Reasoning      string `json:"reasoning"`
-	ActionTaken    string `json:"action_taken"`
-	Result         string `json:"result,omitempty"`
+	// TraceID records the step as the next step of this trace of the
+	// conversation. REST only: the bridge transport fails with a
+	// *NotSupportedError before any request.
+	TraceID     string `json:"trace_id,omitempty"`
+	Reasoning   string `json:"reasoning"`
+	ActionTaken string `json:"action_taken"`
+	Result      string `json:"result,omitempty"`
+	// Metadata is REST only, as TraceID.
+	Metadata Metadata `json:"metadata,omitempty"`
 }
 
 // RecordStep records one reasoning step under a conversation (hosted REACT model).
@@ -296,8 +476,14 @@ func (r *ReasoningMemory) RecordStep(ctx context.Context, in RecordStepInput) (*
 		"reasoning":       in.Reasoning,
 		"action_taken":    in.ActionTaken,
 	}
+	if in.TraceID != "" {
+		params["trace_id"] = in.TraceID
+	}
 	if in.Result != "" {
 		params["result"] = in.Result
+	}
+	if in.Metadata != nil {
+		params["metadata"] = in.Metadata
 	}
 	var result AgentStep
 	if err := r.transport.Call(ctx, "record_step", params, &result); err != nil {

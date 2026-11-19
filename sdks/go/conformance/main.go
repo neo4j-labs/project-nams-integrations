@@ -412,7 +412,9 @@ func handleGetSimilarTraces(ctx context.Context, body map[string]any) (any, erro
 	if v, ok := body["success_only"].(bool); ok {
 		successOnly = v
 	}
-	return client.Reasoning.GetSimilarTraces(ctx, s(body, "task"), i(body, "limit", 5), successOnly)
+	return client.Reasoning.GetSimilarTraces(ctx, nams.SimilarTracesInput{
+		Task: s(body, "task"), Limit: i(body, "limit", 5), SuccessOnly: successOnly,
+	})
 }
 
 // ---- Volume 5 / Platinum -----------------------------------------------

@@ -29,6 +29,7 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import java.time.Duration;
@@ -215,7 +216,11 @@ class BridgeTransportTest {
                 operation("revokeApiKey", client -> client.auth().revokeApiKey("key-1")),
                 operation("rotateApiKey", client -> client.auth().rotateApiKey("key-1")),
                 operation("revealApiKey", client -> client.auth().revealApiKey("key-1")),
-                operation("refreshAccessToken", client -> client.auth().refreshAccessToken("refresh-1")));
+                operation("refreshAccessToken", client -> client.auth().refreshAccessToken("refresh-1")),
+                operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("hotels"))),
+                operation(
+                        "linkTraceToMessage",
+                        client -> client.reasoning().linkTraceToMessage(CONVERSATION, CONVERSATION)));
     }
 
     @Test

@@ -43,9 +43,12 @@ import com.neo4jlabs.nams.http.JsonCodecUnderTest;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningTrace;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
+import com.neo4jlabs.nams.reasoning.TraceSearch;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import java.time.Duration;
 import java.util.Arrays;
@@ -471,6 +474,50 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void startTraceWithItsMetadataAndTheMessageThatStartedIt() {
+        var sessionId = UUID.randomUUID();
+        var messageId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/traces"))
+                .withRequestBody(equalToJson("{\"conversationId\":\"" + sessionId
+                        + "\",\"task\":\"plan a trip\",\"metadata\":{\"channel\":\"web\"},\"triggeredByMessageId\":\""
+                        + messageId + "\"}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces")));
+
+        assertThat(await(client.reasoning()
+                                .startTrace(
+                                        sessionId,
+                                        new NewReasoningTrace("plan a trip", Map.of("channel", "web"), messageId)))
+                        .id())
+                .isNotNull();
+    }
+
+    @Test
+    void linkTraceToMessage() {
+        var traceId = UUID.randomUUID();
+        var messageId = UUID.randomUUID();
+        stubFor(put(urlEqualTo("/v1/reasoning/traces/" + traceId + "/message"))
+                .withRequestBody(equalToJson("{\"messageId\":\"" + messageId + "\"}"))
+                .willReturn(OpenApiContract.response("put", "/v1/reasoning/traces/{traceId}/message")));
+
+        assertThatNoException().isThrownBy(() -> await(client.reasoning().linkTraceToMessage(traceId, messageId)));
+    }
+
+    @Test
+    void completeTraceWithAnErrorKindMetricsAndRelatedEntities() {
+        var traceId = UUID.randomUUID();
+        var entityId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/traces/" + traceId + "/complete"))
+                .withRequestBody(equalToJson("{\"success\":false,\"errorKind\":\"no_results\","
+                        + "\"metrics\":{\"tokens\":1200.0},\"relatedEntityIds\":[\"" + entityId + "\"]}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces/{traceId}/complete")));
+
+        var completion = new TraceCompletion(null, false, "no_results", Map.of("tokens", 1200.0), List.of(entityId));
+
+        assertThat(await(client.reasoning().completeTrace(traceId, completion)).getCompletedAt())
+                .isPresent();
+    }
+
+    @Test
     void completeTrace() {
         var traceId = UUID.randomUUID();
         stubFor(post(urlEqualTo("/v1/reasoning/traces/" + traceId + "/complete"))
@@ -539,6 +586,41 @@ class MemoryClientContractTest {
         var step = await(conversation().recordStep(new NewAgentStep("why", "what", "done")));
 
         assertThat(step.id()).isNotNull();
+    }
+
+    @Test
+    void recordStepUnderATraceWithItsMetadata() {
+        var traceId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/steps"))
+                .withRequestBody(matchingJsonPath("$.traceId", equalTo(traceId.toString())))
+                .withRequestBody(matchingJsonPath("$.metadata.model", equalTo("gpt-4o")))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps")));
+
+        var step = await(
+                conversation().recordStep(new NewAgentStep("why", "what", null, traceId, Map.of("model", "gpt-4o"))));
+
+        assertThat(step.traceId()).isPresent();
+        assertThat(step.stepNumber()).isPresent();
+    }
+
+    @Test
+    void recordToolCallWithItsMessageAndTheEntitiesItTouched() {
+        var messageId = UUID.randomUUID();
+        var entityId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/tool-calls"))
+                .withRequestBody(matchingJsonPath("$.messageId", equalTo(messageId.toString())))
+                .withRequestBody(matchingJsonPath("$.touchedEntityIds[0]", equalTo(entityId.toString())))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/tool-calls")));
+
+        var call = await(client.reasoning()
+                .recordToolCall(
+                        UUID.randomUUID(),
+                        NewToolCall.builder("search", "{}")
+                                .messageId(messageId)
+                                .touchedEntityIds(List.of(entityId))
+                                .build()));
+
+        assertThat(call.id()).isNotNull();
     }
 
     @Test
@@ -619,6 +701,33 @@ class MemoryClientContractTest {
                 .satisfies(trace -> assertThat(trace.steps())
                         .singleElement()
                         .satisfies(step -> assertThat(step.toolCalls()).hasSize(1)));
+    }
+
+    @Test
+    void getSimilarTracesOfOneSessionAboveAScore() {
+        var sessionId = UUID.randomUUID();
+        stubFor(post(urlEqualTo("/v1/reasoning/traces/similar"))
+                .withRequestBody(equalToJson("{\"query\":\"plan a trip\",\"limit\":3,\"successOnly\":false,"
+                        + "\"minScore\":0.5,\"conversationId\":\"" + sessionId + "\"}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces/similar")));
+
+        assertThat(await(client.reasoning().getSimilarTraces(new TraceSearch("plan a trip", 3, false, 0.5, sessionId))))
+                .hasSize(1);
+    }
+
+    @Test
+    void searchSteps() {
+        stubFor(post(urlEqualTo("/v1/reasoning/steps/search"))
+                .withRequestBody(equalToJson("{\"query\":\"plan a trip\",\"limit\":5,\"minScore\":0.5}"))
+                .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps/search")));
+
+        var matches = await(client.reasoning().searchSteps(new StepSearch("plan a trip", 5, null, 0.5)));
+
+        assertThat(matches).singleElement().satisfies(match -> {
+            assertThat(match.step().id()).isNotNull();
+            assertThat(match.step().toolCalls()).hasSize(1);
+            assertThat(match.getTask()).isPresent();
+        });
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.e2e.assertions.ConversationAssert;
 import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
+import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityRelationship;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
@@ -31,11 +32,16 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningTrace;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.StepMatch;
+import com.neo4jlabs.nams.reasoning.StepSearch;
+import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
+import com.neo4jlabs.nams.reasoning.TraceSearch;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -461,6 +467,174 @@ class HostedServiceIT {
                 .containsExactly(trace.id(), 2, "Pick the cheapest", "compare_prices");
 
         await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void startsATraceWithItsMetadataAndLinksTheMessageThatStartedIt() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var message = await(client.shortTerm().addMessage(conversation.id(), user("Find me a hotel")));
+
+        var trace = await(client.reasoning()
+                .startTrace(
+                        conversation.id(),
+                        new NewReasoningTrace(
+                                "TCK e2e: find a hotel in Zermatt", Map.of("channel", "tck_e2e"), message.id())));
+        var later = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: book the hotel"));
+
+        assertThat(trace.metadata()).isEqualTo(Map.of("channel", "tck_e2e"));
+        assertThatCode(() -> await(client.reasoning().linkTraceToMessage(later.id(), message.id())))
+                .doesNotThrowAnyException();
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void recordsAStepWithItsMetadataUnderATrace() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+
+        var step = await(client.reasoning()
+                .recordStep(
+                        conversation.id(),
+                        new NewAgentStep(
+                                "Look up hotels", "search_hotels", null, trace.id(), Map.of("model", "tck_e2e"))));
+
+        assertThat(List.of(step.traceId(), step.stepNumber())).containsExactly(Optional.of(trace.id()), Optional.of(1));
+        var read = await(client.reasoning().getTraceWithSteps(trace.id())).orElseThrow();
+        assertThat(read.steps()).singleElement().satisfies(listed -> {
+            assertThat(List.of(listed.id(), listed.stepNumber())).containsExactly(step.id(), 1);
+            assertThat(listed.metadata()).isEqualTo(Map.of("model", "tck_e2e"));
+        });
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    @Test
+    void recordsAToolCallWithItsMessageAndTheEntitiesItTouched() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var message = await(client.shortTerm().addMessage(conversation.id(), user("Find me a hotel")));
+        var hotel = await(client.longTerm().addEntity(new NewEntity("Hotel " + UUID.randomUUID(), "location")));
+        try {
+            var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+            var step = await(client.reasoning()
+                    .addStep(trace.id(), new NewReasoningStep("Look up hotels", "search_hotels", null)));
+
+            await(client.reasoning()
+                    .recordToolCall(
+                            step.id(),
+                            NewToolCall.builder("search_hotels", "{\"city\":\"Zermatt\"}")
+                                    .status(ToolCallStatus.FAILURE)
+                                    .error("upstream timed out")
+                                    .messageId(message.id())
+                                    .touchedEntityIds(List.of(hotel.id()))
+                                    .build()));
+
+            var read = await(client.reasoning().getTraceWithSteps(trace.id())).orElseThrow();
+            assertThat(read.steps().get(0).toolCalls())
+                    .singleElement()
+                    .extracting(ToolCall::status, ToolCall::error)
+                    .containsExactly(ToolCallStatus.FAILURE, "upstream timed out");
+            assertThat(await(client.reasoning().explainStep(step.id())).influencedEntities())
+                    .extracting(Entity::id)
+                    .contains(hotel.id());
+        } finally {
+            await(client.longTerm().deleteEntity(hotel.id()));
+            await(client.shortTerm().deleteConversation(conversation.id()));
+        }
+    }
+
+    @Test
+    void completesATraceWithItsErrorKindMetricsAndRelatedEntities() {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var hotel = await(client.longTerm().addEntity(new NewEntity("Hotel " + UUID.randomUUID(), "location")));
+        try {
+            var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
+            var step = await(client.reasoning()
+                    .addStep(trace.id(), new NewReasoningStep("Look up hotels", "search_hotels", null)));
+
+            var completed = await(client.reasoning()
+                    .completeTrace(
+                            trace.id(),
+                            new TraceCompletion(
+                                    null,
+                                    false,
+                                    "no_results",
+                                    Map.of("latency_ms", 820.5, "tokens", 1200.0),
+                                    List.of(hotel.id()))));
+
+            assertThat(completed.getSuccess()).contains(false);
+            assertThat(completed.errorKind()).isEqualTo("no_results");
+            assertThat(completed.metrics()).isEqualTo(Map.of("latency_ms", 820.5, "tokens", 1200.0));
+            assertThat(await(client.reasoning().explainStep(step.id())).influencedEntities())
+                    .extracting(Entity::id)
+                    .contains(hotel.id());
+        } finally {
+            await(client.longTerm().deleteEntity(hotel.id()));
+            await(client.shortTerm().deleteConversation(conversation.id()));
+        }
+    }
+
+    @Test
+    void findsTheTracesOfOneSessionAboveAScore() throws InterruptedException {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var other = await(client.shortTerm().createConversation(new CreateConversation()));
+        var task = "TCK e2e: book a chalet in Saas-Fee "
+                + UUID.randomUUID().toString().substring(0, 8);
+        var started = await(client.reasoning().startTrace(conversation.id(), task));
+        await(client.reasoning().startTrace(other.id(), task));
+        var search = new TraceSearch(task, 5, false, 0.01, conversation.id());
+
+        var deadline = Instant.now().plusSeconds(12);
+        var traces = await(client.reasoning().getSimilarTraces(search));
+        while (traces.stream().noneMatch(trace -> trace.id().equals(started.id()))
+                && Instant.now().isBefore(deadline)) {
+            Thread.sleep(1000);
+            traces = await(client.reasoning().getSimilarTraces(search));
+        }
+
+        assertThat(traces).extracting(ReasoningTrace::id).contains(started.id());
+        assertThat(traces).extracting(ReasoningTrace::sessionId).containsOnly(conversation.id());
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+        await(client.shortTerm().deleteConversation(other.id()));
+    }
+
+    @Test
+    void findsAStepWithItsTracesTask() throws InterruptedException {
+        var client = client();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var tag = UUID.randomUUID().toString().substring(0, 8);
+        var task = "TCK e2e: find a chalet " + tag;
+        var trace = await(client.reasoning().startTrace(conversation.id(), task));
+        var step = await(client.reasoning()
+                .addStep(trace.id(), new NewReasoningStep("Look up chalets " + tag, "search_chalets", null)));
+        var search = new StepSearch("chalets " + tag, 50, null, 0.01);
+
+        var deadline = Instant.now().plusSeconds(12);
+        var found = stepMatch(client, search, step.id());
+        while (found.isEmpty() && Instant.now().isBefore(deadline)) {
+            Thread.sleep(1000);
+            found = stepMatch(client, search, step.id());
+        }
+
+        assertThat(found).hasValueSatisfying(match -> {
+            assertThat(match.getTask()).contains(task);
+            assertThat(List.of(match.step().traceId(), match.step().thought()))
+                    .containsExactly(trace.id(), "Look up chalets " + tag);
+        });
+
+        await(client.shortTerm().deleteConversation(conversation.id()));
+    }
+
+    private static Optional<StepMatch> stepMatch(MemoryClient client, StepSearch search, UUID stepId) {
+        return await(client.reasoning().searchSteps(search)).stream()
+                .filter(match -> match.step().id().equals(stepId))
+                .findFirst();
     }
 
     @Test

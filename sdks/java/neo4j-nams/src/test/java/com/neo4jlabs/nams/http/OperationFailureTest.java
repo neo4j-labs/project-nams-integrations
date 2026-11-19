@@ -24,6 +24,7 @@ import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.StepSearch;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -162,7 +163,11 @@ class OperationFailureTest {
                         operation("revokeApiKey", client -> client.auth().revokeApiKey("key")),
                         operation("rotateApiKey", client -> client.auth().rotateApiKey("key")),
                         operation("revealApiKey", client -> client.auth().revealApiKey("key")),
-                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token"))));
+                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token")),
+                        operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("q"))),
+                        operation(
+                                "linkTraceToMessage",
+                                client -> client.reasoning().linkTraceToMessage(ID, ID))));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

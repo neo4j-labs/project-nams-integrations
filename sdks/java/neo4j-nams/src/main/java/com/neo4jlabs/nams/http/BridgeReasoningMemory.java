@@ -13,15 +13,19 @@ import com.neo4jlabs.nams.reasoning.EntityProvenance;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningTrace;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.reasoning.ReasoningStep;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.StepMatch;
+import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TracePage;
+import com.neo4jlabs.nams.reasoning.TraceSearch;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -31,7 +35,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-/** Reasoning memory over the TCK bridge protocol. */
+/**
+ * Reasoning memory over the TCK bridge protocol, which has no step search, no link from a trace to its message, and
+ * none of the parts that only the hosted service takes: each fails with {@code NotSupportedException} before any
+ * request.
+ */
 final class BridgeReasoningMemory implements ReasoningMemory {
     private final MemoryClient client;
     private final BridgeCalls bridge;
@@ -42,9 +50,34 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     }
 
     @Override
-    public CompletableFuture<ReasoningTrace> startTrace(UUID sessionId, String task) {
+    public CompletableFuture<ReasoningTrace> startTrace(UUID sessionId, NewReasoningTrace trace) {
+        if (!trace.metadata().isEmpty()) {
+            return restOnlyPart("startTrace", "metadata");
+        }
+        if (trace.triggeredByMessageId() != null) {
+            return restOnlyPart("startTrace", "triggeredByMessageId");
+        }
         return bridge.call(
-                "startTrace", "start_trace", () -> new StartTrace(sessionId, task), TraceResponse.class, this::trace);
+                "startTrace",
+                "start_trace",
+                () -> new StartTrace(sessionId, trace.task()),
+                TraceResponse.class,
+                this::trace);
+    }
+
+    @Override
+    public CompletableFuture<Void> linkTraceToMessage(UUID traceId, UUID messageId) {
+        return bridge.notSupported("linkTraceToMessage");
+    }
+
+    @Override
+    public CompletableFuture<List<StepMatch>> searchSteps(StepSearch search) {
+        return bridge.notSupported("searchSteps");
+    }
+
+    private <T> CompletableFuture<T> restOnlyPart(String operation, String part) {
+        return bridge.notSupported(
+                operation, operation + " takes no " + part + " on the bridge transport: it is REST-only");
     }
 
     @Override
@@ -59,6 +92,15 @@ final class BridgeReasoningMemory implements ReasoningMemory {
 
     @Override
     public CompletableFuture<ReasoningTrace> completeTrace(UUID traceId, TraceCompletion completion) {
+        if (completion.errorKind() != null) {
+            return restOnlyPart("completeTrace", "errorKind");
+        }
+        if (!completion.metrics().isEmpty()) {
+            return restOnlyPart("completeTrace", "metrics");
+        }
+        if (!completion.relatedEntityIds().isEmpty()) {
+            return restOnlyPart("completeTrace", "relatedEntityIds");
+        }
         return bridge.call(
                 "completeTrace",
                 "complete_trace",
@@ -108,17 +150,29 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     }
 
     @Override
-    public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly) {
+    public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(TraceSearch search) {
+        if (search.minScore() != null) {
+            return restOnlyPart("getSimilarTraces", "minScore");
+        }
+        if (search.sessionId() != null) {
+            return restOnlyPart("getSimilarTraces", "sessionId");
+        }
         return bridge.call(
                 "getSimilarTraces",
                 "get_similar_traces",
-                () -> new SimilarTraces(task, limit, successOnly),
+                () -> new SimilarTraces(search.task(), search.limit(), search.successOnly()),
                 TraceResponse[].class,
                 this::traces);
     }
 
     @Override
     public CompletableFuture<AgentStep> recordStep(UUID conversationId, NewAgentStep step) {
+        if (step.traceId() != null) {
+            return restOnlyPart("recordStep", "traceId");
+        }
+        if (!step.metadata().isEmpty()) {
+            return restOnlyPart("recordStep", "metadata");
+        }
         return bridge.call(
                 "recordStep",
                 "record_step",
@@ -143,6 +197,12 @@ final class BridgeReasoningMemory implements ReasoningMemory {
      */
     @Override
     public CompletableFuture<ToolCall> recordToolCall(UUID stepId, NewToolCall call) {
+        if (call.messageId() != null) {
+            return restOnlyPart("recordToolCall", "messageId");
+        }
+        if (!call.touchedEntityIds().isEmpty()) {
+            return restOnlyPart("recordToolCall", "touchedEntityIds");
+        }
         return bridge.call(
                 "recordToolCall",
                 "record_tool_call",

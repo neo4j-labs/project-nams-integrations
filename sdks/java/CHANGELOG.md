@@ -9,6 +9,15 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`ReasoningMemory` has new abstract methods**:
+  `startTrace(UUID, NewReasoningTrace)`, `getSimilarTraces(TraceSearch)`,
+  `searchSteps(StepSearch)` and `linkTraceToMessage(UUID, UUID)`.
+  `startTrace(UUID, String)` and `getSimilarTraces(String, int, boolean)` are
+  now default methods that delegate to the new ones, so a custom
+  implementation of the interface implements those instead.
+- **`NewAgentStep`, `NewToolCall` and `TraceCompletion` have new record
+  components** (see Added). Their earlier constructors stay; a record pattern
+  that deconstructs one names the new components.
 - **The artifact is now `com.neo4jlabs:neo4j-nams`, in the package
   `com.neo4jlabs.nams`.** It was `org.neo4j:agent-memory-client`, in
   `org.neo4j.agentmemory`, up to 0.1.1. The client's `System.Logger` names
@@ -64,6 +73,34 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`reasoning().searchSteps(StepSearch)`** sends
+  `POST /reasoning/steps/search` and returns the Reasoning Steps like the
+  query as `StepMatch` values: each step read as a trace reads its steps, with
+  its score and its trace's task, outcome and success beside it. The service
+  ranks the steps by similarity when its embedding service answers, and
+  otherwise matches the text of their thought, action and observation. A
+  `StepSearch` sends only the limit (1 to 50, the service's default 10),
+  success filter and minimum score that it is given. REST only: the bridge
+  fails with `NotSupportedException` before any request.
+- **`reasoning().linkTraceToMessage(traceId, messageId)`** sends
+  `PUT /reasoning/traces/{traceId}/message`: it records the message that
+  started a Reasoning Trace that was started before the message was known.
+  REST only.
+- **Traces, steps and Tool Calls take the parts that only the hosted service
+  takes.** `startTrace(sessionId, NewReasoningTrace)` takes metadata and the
+  triggering message; `NewAgentStep` takes the Reasoning Trace to record the
+  Agent Step under, as its next step, and metadata; `NewToolCall` and its
+  builder take the triggering message and the touched Entities;
+  `TraceCompletion` takes an error kind, metrics and the related Entities;
+  `getSimilarTraces(TraceSearch)` takes a minimum score and a Session, which
+  REST sends as `conversationId`. A metric that is null, NaN or infinite
+  makes `TraceCompletion` throw `IllegalArgumentException`. The TCK bridge
+  protocol has no field for any of them, so the bridge fails with
+  `NotSupportedException`, before any request, when one is given. See
+  [ADR 0051](docs/adr/0051-carry-the-reasoning-parts-that-only-nams-takes-and-search-steps-over-rest.md).
+- **`AgentStep` has `traceId()` and `stepNumber()`** on REST, from
+  `recordStep`, `listSteps` and `getTraceByConversation`, for an Agent Step
+  recorded under a Reasoning Trace.
 - **`reasoning().listTraces` works on REST.** It sends
   `GET /reasoning/traces` with the session as `conversationId`, and reads each
   trace with its steps and their Tool Calls, as `getTraceWithSteps` does; it

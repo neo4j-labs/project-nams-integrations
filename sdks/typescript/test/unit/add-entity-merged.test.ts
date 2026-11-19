@@ -66,6 +66,16 @@ describe("LongTermMemory.addEntity merged resolution", () => {
     expect(entity.metadata).toBeUndefined();
   });
 
+  it("reads the canonical entity in the memory of the add's user", async () => {
+    const t = mockTransport((method) => {
+      if (method === "add_entity") return MERGED_WIRE;
+      throw new TransportError("get_entity failed: HTTP 404", 404);
+    });
+    const entity = await new LongTermMemory(t as never).addEntity("Alice Smith", "person", { userId: "alice" });
+    expect(t.request.mock.calls[1]?.[1]).toEqual({ entity_id: ENTITY_ID, user_id: "alice" });
+    expect(entity.userId).toBe("alice");
+  });
+
   it("accepts a canonical entity whose relationships have the hosted shape", async () => {
     const t = mockTransport((method) => method === "add_entity" ? MERGED_WIRE : {
       ...CANONICAL_WIRE,

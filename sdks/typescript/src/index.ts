@@ -54,6 +54,8 @@ export type {
   Preference,
   Fact,
   Relationship,
+  UserMemoryDeletion,
+  UserMemoryCounts,
 } from "./types.js";
 
 // Types — reasoning
@@ -96,7 +98,10 @@ export type {
   ConversationPurge,
   BulkMessageInput,
   ListEntitiesOptions,
+  GetEntityOptions,
+  GetEntityHistoryOptions,
   GetEntityGraphOptions,
+  ExpandGraphOptions,
   UpdateEntityOptions,
   SetEntityFeedbackOptions,
   RecordStepInput,

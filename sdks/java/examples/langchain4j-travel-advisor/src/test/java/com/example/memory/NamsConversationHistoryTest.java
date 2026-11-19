@@ -147,7 +147,7 @@ class NamsConversationHistoryTest {
         }
         var history = new NamsConversationHistory(client, new NamsMemoryConfiguration());
         var summaries = history.listConversations();
-        verify(client.shortTerm()).listConversations(new ListConversations(50));
+        verify(client.shortTerm()).listConversations(new ListConversations(50, null));
         assertEquals(List.of(fourth, third, second, first).stream().map(UUID::toString).toList(),
             summaries.stream().map(NamsConversationHistory.ConversationSummary::conversationId).toList());
         assertEquals("x".repeat(95) + "…", summaries.getFirst().preview());
@@ -170,7 +170,7 @@ class NamsConversationHistoryTest {
         var laterId = UUID.fromString("00000000-0000-0000-0000-000000000010");
         var earlier = conversation(earlierId, Map.of(), Instant.EPOCH, Instant.EPOCH);
         var later = conversation(laterId, Map.of(), Instant.EPOCH, Instant.EPOCH);
-        when(client.shortTerm().listConversations(new ListConversations(50))).thenReturn(
+        when(client.shortTerm().listConversations(new ListConversations(50, null))).thenReturn(
             CompletableFuture.completedFuture(new ConversationPage(List.of(earlier, later), null)));
         when(earlier.messages(1)).thenReturn(CompletableFuture.completedFuture(List.of()));
         when(later.messages(1)).thenReturn(CompletableFuture.completedFuture(List.of()));

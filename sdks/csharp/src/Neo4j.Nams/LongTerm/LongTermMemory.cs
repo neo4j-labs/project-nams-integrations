@@ -18,14 +18,21 @@ public class LongTermMemory
     /// <summary>Create an entity. When NAMS merges the name onto an existing entity, return that
     /// entity, read with <see cref="GetEntityAsync"/>, with <see cref="Entity.Resolution"/> set; when
     /// that entity is gone, the name and type sent, under its id.</summary>
-    public async Task<Entity> AddEntityAsync(string name, string entityType, string? description = null, CancellationToken ct = default)
+    /// <param name="userId">
+    /// The user whose memory the entity belongs to; the name resolves only
+    /// against that user's entities. Null shares the entity, and it resolves
+    /// only against shared ones. REST only.
+    /// </param>
+    public async Task<Entity> AddEntityAsync(string name, string entityType, string? description = null, string? userId = null,
+        CancellationToken ct = default)
     {
         var result = (await _transport.RequestAsync<AddedEntity>("add_entity", new()
         {
             ["name"] = name,
             ["entity_type"] = entityType,
             ["type"] = entityType,
-            ["description"] = description
+            ["description"] = description,
+            ["user_id"] = User.Param("AddEntityAsync", userId),
         }, ct))!;
         if (result.Outcome != "merged") return result;
 
@@ -38,11 +45,11 @@ public class LongTermMemory
         Entity entity;
         try
         {
-            entity = await GetEntityAsync(resolution.MergedInto, ct);
+            entity = await GetEntityAsync(resolution.MergedInto, userId, ct);
         }
         catch (NotFoundException)
         {
-            entity = new Entity { Id = resolution.MergedInto, Name = name, Type = entityType };
+            entity = new Entity { Id = resolution.MergedInto, Name = name, Type = entityType, UserId = userId };
         }
         entity.Resolution = resolution;
         return entity;
@@ -81,13 +88,21 @@ public class LongTermMemory
         return result!;
     }
 
-    public async Task<List<Entity>> SearchEntitiesAsync(string query, int limit = 10, string? type = null, CancellationToken ct = default)
+    /// <param name="userId">
+    /// Only this user's memory, by exact match: shared entities are left out.
+    /// Null for every user's memory and the shared one. REST only: on the
+    /// bridge a user throws <see cref="NotSupportedException"/>, and a blank
+    /// one throws <see cref="ValidationException"/>, before any request.
+    /// </param>
+    public async Task<List<Entity>> SearchEntitiesAsync(string query, int limit = 10, string? type = null, string? userId = null,
+        CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<List<Entity>>("search_entities", new()
         {
             ["query"] = query,
             ["limit"] = limit,
-            ["type"] = type
+            ["type"] = type,
+            ["user_id"] = User.Param("SearchEntitiesAsync", userId),
         }, ct);
         return result ?? new List<Entity>();
     }
@@ -108,9 +123,21 @@ public class LongTermMemory
     /// follows NAMS's resolver: case, punctuation and corporate suffixes are ignored, aliases count, and
     /// one name can match entities of several types.
     /// </summary>
-    public async Task<Entity?> GetEntityByNameAsync(string name, CancellationToken ct = default)
+    /// <param name="type">Keeps the matches of this type.</param>
+    /// <param name="userId">
+    /// Only this user's memory, by exact match: shared entities are left out.
+    /// Null for every user's memory and the shared one. REST only: on the
+    /// bridge a user throws <see cref="NotSupportedException"/>, and a blank
+    /// one throws <see cref="ValidationException"/>, before any request.
+    /// </param>
+    public async Task<Entity?> GetEntityByNameAsync(string name, string? type = null, string? userId = null, CancellationToken ct = default)
     {
-        return await _transport.RequestAsync<Entity>("get_entity_by_name", new() { ["name"] = name }, ct);
+        return await _transport.RequestAsync<Entity>("get_entity_by_name", new()
+        {
+            ["name"] = name,
+            ["type"] = type,
+            ["user_id"] = User.Param("GetEntityByNameAsync", userId),
+        }, ct);
     }
 
     public async Task<List<Entity>> GetRelatedEntitiesAsync(string entityId, string? relationshipType = null, int depth = 1, CancellationToken ct = default)
@@ -124,14 +151,20 @@ public class LongTermMemory
         return result ?? new List<Entity>();
     }
 
-    public async Task<Relationship> AddRelationshipAsync(string sourceId, string targetId, string relationshipType, Dictionary<string, object?>? properties = null, CancellationToken ct = default)
+    /// <param name="userId">
+    /// The user whose memory both entities must belong to. Null: both must
+    /// still belong to one user, or both be shared. REST only.
+    /// </param>
+    public async Task<Relationship> AddRelationshipAsync(string sourceId, string targetId, string relationshipType,
+        Dictionary<string, object?>? properties = null, string? userId = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<Relationship>("add_relationship", new()
         {
             ["source_id"] = sourceId,
             ["target_id"] = targetId,
             ["relationship_type"] = relationshipType,
-            ["properties"] = properties
+            ["properties"] = properties,
+            ["user_id"] = User.Param("AddRelationshipAsync", userId),
         }, ct);
         return result!;
     }
@@ -166,12 +199,20 @@ public class LongTermMemory
     /// <paramref name="limit"/> of them (50 by default, 200 at most) and has no
     /// cursor; <see cref="EntityList.Truncated"/> tells that there may be more.
     /// </summary>
-    public async Task<EntityList> ListEntitiesAsync(string? type = null, int? limit = null, CancellationToken ct = default)
+    /// <param name="userId">
+    /// Only this user's memory, by exact match: shared entities are left out.
+    /// Null for every user's memory and the shared one. REST only: on the
+    /// bridge a user throws <see cref="NotSupportedException"/>, and a blank
+    /// one throws <see cref="ValidationException"/>, before any request.
+    /// </param>
+    public async Task<EntityList> ListEntitiesAsync(string? type = null, int? limit = null, string? userId = null,
+        CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<JsonElement>("list_entities", new()
         {
             ["type"] = type,
-            ["limit"] = limit
+            ["limit"] = limit,
+            ["user_id"] = User.Param("ListEntitiesAsync", userId),
         }, ct);
         // REST answers with the list and whether it is full; the bridge with the entities alone.
         return result.ValueKind switch
@@ -182,9 +223,14 @@ public class LongTermMemory
         };
     }
 
-    public async Task<Entity> GetEntityAsync(string entityId, CancellationToken ct = default)
+    /// <param name="userId">Only within this user's memory: an entity outside it is not found. REST only.</param>
+    public async Task<Entity> GetEntityAsync(string entityId, string? userId = null, CancellationToken ct = default)
     {
-        var result = await _transport.RequestAsync<Entity>("get_entity", new() { ["entity_id"] = entityId }, ct);
+        var result = await _transport.RequestAsync<Entity>("get_entity", new()
+        {
+            ["entity_id"] = entityId,
+            ["user_id"] = User.Param("GetEntityAsync", userId),
+        }, ct);
         return result!;
     }
 
@@ -216,9 +262,17 @@ public class LongTermMemory
         return result!;
     }
 
-    public async Task<EntityHistory> GetEntityHistoryAsync(string entityId, CancellationToken ct = default)
+    /// <param name="userId">
+    /// Only within this user's memory: an entity outside it has no history, and
+    /// only that user's conversations are read. REST only.
+    /// </param>
+    public async Task<EntityHistory> GetEntityHistoryAsync(string entityId, string? userId = null, CancellationToken ct = default)
     {
-        var result = await _transport.RequestAsync<EntityHistory>("get_entity_history", new() { ["entity_id"] = entityId }, ct);
+        var result = await _transport.RequestAsync<EntityHistory>("get_entity_history", new()
+        {
+            ["entity_id"] = entityId,
+            ["user_id"] = User.Param("GetEntityHistoryAsync", userId),
+        }, ct);
         return result ?? new EntityHistory { EntityId = entityId };
     }
 
@@ -237,9 +291,14 @@ public class LongTermMemory
     /// nodes (250 by default, 1000 at most); <see cref="EntityGraph.Truncated"/>
     /// tells that there may be more.
     /// </summary>
-    public async Task<EntityGraph> GetEntityGraphAsync(int? limit = null, CancellationToken ct = default)
+    /// <param name="userId">Only this user's entities and the relationships among them. REST only.</param>
+    public async Task<EntityGraph> GetEntityGraphAsync(int? limit = null, string? userId = null, CancellationToken ct = default)
     {
-        var parameters = limit == null ? null : new Dictionary<string, object?> { ["limit"] = limit };
+        var parameters = new Dictionary<string, object?>
+        {
+            ["limit"] = limit,
+            ["user_id"] = User.Param("GetEntityGraphAsync", userId),
+        };
         var result = await _transport.RequestAsync<EntityGraph>("get_entity_graph", parameters, ct);
         return result ?? new EntityGraph();
     }

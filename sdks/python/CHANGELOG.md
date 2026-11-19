@@ -9,6 +9,9 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **A user on the bridge transport raises `NotSupportedError`**, before any
+  request, on every method but `short_term.create_conversation`: the TCK
+  bridge protocol gives no other method a user.
 - **The package is now `neo4j-nams`, imported as `neo4j_nams`.** It was
   `neo4j-agent-memory-client`, imported as `neo4j_agent_memory_client`.
 - **REST: user data keeps its keys in both directions.** The REST transport
@@ -70,6 +73,29 @@ follows [Semantic Versioning](https://semver.org).
   `get_trace_with_steps` does; it raised `NotSupportedError` before. NAMS
   sends no tool output in the list, so a listed tool call's `output` is None.
   The bridge still sends `list_traces`.
+- **`user_id` on every method whose NAMS operation takes it**, keyword-only:
+  `short_term.list_conversations` and `search_messages`,
+  `long_term.add_entity`, `search_entities`, `get_entity_by_name`,
+  `list_entities`, `get_entity`, `get_entity_history`, `get_entity_graph` and
+  `add_relationship`, and `reasoning.get_similar_traces` and `list_traces`. A
+  read with a user returns only that user's memory, so shared entities are
+  left out; a read without one returns every user's memory and the shared one.
+  `Entity.user_id` is the user whose memory holds the entity, and `None` on a
+  shared one. `search_messages` with a session and a user sends
+  `POST /v1/messages/search` with both, since the session's route takes no
+  user. An `add_entity` with a user that NAMS merges reads the merged entity
+  in that user's memory. A blank `user_id`, empty or whitespace only, raises
+  `ValidationError` before any request, on both transports. REST only.
+- **`long_term.get_entity_by_name` takes `type`**, which keeps the matches of
+  that type.
+- **`client.delete_user_memory(user_id)`** deletes one user's memory: the
+  conversations created with `user_id`, with everything they own, and the
+  entities in that user's memory. It sends `DELETE /v1/memory` again while
+  NAMS answers `incomplete`, and returns a `UserMemoryDeletion`, whose
+  `deleted` adds up what every call deleted. Each call can take up to about a
+  minute, so its request times out after 60 seconds, or after the client's
+  `timeout` when that is longer. REST only: it raises `NotSupportedError` on
+  the bridge.
 - **`short_term.get_extraction_status(conversation_id)`** reads where entity
   extraction stands for each of the conversation's messages, oldest first:
   an `ExtractionStatus` with `messages`, each a `MessageExtractionStatus`

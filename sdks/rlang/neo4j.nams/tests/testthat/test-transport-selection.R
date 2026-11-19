@@ -60,6 +60,27 @@ test_that("clear_all_data deletes again while NAMS answers incomplete", {
   expect_equal(sent, rep("DELETE https://memory.test/v1/memory/all", 3))
 })
 
+test_that("delete_user_memory deletes again while NAMS answers incomplete, and adds up the counts", {
+  client <- MemoryClient$new(endpoint = "https://memory.test/v1", api_key = "k")
+  replies <- list(
+    list(status = "incomplete", userId = "alice", deleted = list(conversations = 1L, messages = 40L)),
+    list(status = "incomplete", userId = "alice", deleted = list(messages = 40L, toolCalls = 3L)),
+    list(status = "deleted", userId = "alice", deleted = list(messages = 1L, entities = 2L))
+  )
+  sent <- character()
+  httr2::local_mocked_responses(function(req) {
+    sent <<- c(sent, paste(req$method, req$url))
+    httr2::response_json(body = replies[[length(sent)]])
+  })
+
+  result <- client$delete_user_memory("alice")
+
+  expect_equal(sent, rep("DELETE https://memory.test/v1/memory?userId=alice", 3))
+  expect_equal(result, list(user_id = "alice", deleted = list(
+    conversations = 1L, messages = 81L, entities = 2L, relationships = 0L, aliases = 0L,
+    observations = 0L, reflections = 0L, reasoning_traces = 0L, agent_steps = 0L, tool_calls = 3L)))
+})
+
 test_that("clear_all_data on REST raises when NAMS refuses", {
   client <- MemoryClient$new(endpoint = "https://memory.test/v1", api_key = "k", max_retries = 0L)
   httr2::local_mocked_responses(function(req) {

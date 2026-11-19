@@ -22,13 +22,20 @@ import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationPurge;
+import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageRole;
+import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.entity.EntityLookup;
+import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.ListEntities;
+import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
+import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
@@ -261,6 +268,77 @@ class BridgeTransportTest {
         assertThatThrownBy(() -> client.skills().review("sk-1", null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("decision");
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("userScopedOperations")
+    void aUserFailsWithoutARequest(
+            String operation, Function<MemoryClient, CompletableFuture<?>> call, WireMockRuntimeInfo server) {
+        var future = call.apply(bridge(server));
+
+        assertThatThrownBy(() -> await(future)).isInstanceOfSatisfying(NotSupportedException.class, failure -> {
+            assertThat(failure.operation()).isEqualTo(operation);
+            assertThat(failure).hasMessageContaining("bridge transport");
+        });
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+
+    static Stream<Arguments> userScopedOperations() {
+        return Stream.of(
+                operation(
+                        "listConversations",
+                        client -> client.shortTerm().listConversations(new ListConversations(10, "alice"))),
+                operation(
+                        "searchMessages",
+                        client -> client.shortTerm()
+                                .searchMessages(new MessageSearch("hotels", null, 10, null, "alice"))),
+                operation(
+                        "addEntity",
+                        client -> client.longTerm().addEntity(new NewEntity("Acme", "ORGANIZATION", null, "alice"))),
+                operation(
+                        "searchEntities",
+                        client -> client.longTerm().searchEntities(new EntitySearch("Acme", null, 10, "alice"))),
+                operation(
+                        "listEntities",
+                        client -> client.longTerm().listEntities(new ListEntities(null, null, "alice"))),
+                operation("getEntity", client -> client.longTerm().getEntity(CONVERSATION, "alice")),
+                operation("getEntityHistory", client -> client.longTerm().getEntityHistory(CONVERSATION, "alice")),
+                operation("getEntityGraph", client -> client.longTerm().getEntityGraph("alice")),
+                operation(
+                        "getEntityByName",
+                        client -> client.longTerm().getEntityByName(new EntityLookup("Acme", null, "alice"))),
+                operation(
+                        "addRelationship",
+                        client -> client.longTerm()
+                                .addRelationship(CONVERSATION, CONVERSATION, "KNOWS", Map.of(), "alice")),
+                operation(
+                        "getSimilarTraces",
+                        client -> client.reasoning().getSimilarTraces("Find a hotel", 5, true, "alice")),
+                operation(
+                        "listTraces",
+                        client -> client.reasoning().listTraces(new ListTraces(null, null, null, "alice"))));
+    }
+
+    @Test
+    void aBlankUserIsRefusedBeforeAnyRequest(WireMockRuntimeInfo server) {
+        var client = bridge(server);
+
+        assertThatThrownBy(() -> client.longTerm().getEntity(CONVERSATION, " "))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> client.longTerm().getEntityHistory(CONVERSATION, ""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> client.longTerm().getEntityGraph(10, ""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> client.longTerm().addRelationship(CONVERSATION, CONVERSATION, "KNOWS", Map.of(), ""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> client.reasoning().getSimilarTraces("Find a hotel", 5, true, ""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
         assertThat(getAllServeEvents()).isEmpty();
     }
 

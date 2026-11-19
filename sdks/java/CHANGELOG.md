@@ -9,6 +9,30 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`deleteUserMemory` sends its call again while the service answers
+  `incomplete`**, and returns a `UserMemoryDeletion` of the user ID and a
+  `UserMemoryCounts`, the counts that the service reports, added up over the
+  calls. `UserMemoryDeletion.complete()` is removed: when the future
+  completes, the user's memory is deleted.
+- **`EntitySearch`, `NewEntity`, `ListEntities`, `MessageSearch` and
+  `ListTraces` take a `userId` component**, and their constructors without one
+  are removed: pass null for every user's memory. `Entity` gains a `userId`
+  component after `resolution`; its constructors without `resolution` stay.
+- **Every overload of an operation whose NAMS route takes a user takes a user
+  ID**, so a call names its user, or passes null, where it is written. The
+  overloads without one are removed: `searchEntities(String)`,
+  `getEntityByName(String)`, `listEntities()`, `getEntity(UUID)`,
+  `getEntityHistory(UUID)`, `getEntityGraph()`, `getEntityGraph(int)`,
+  `addRelationship` without a user, `searchMessages(String)`, `listTraces()`,
+  `getSimilarTraces(String)` and `getSimilarTraces(String, int, boolean)`, with
+  the constructors `ListConversations(int)` and `CreateConversation()`.
+- **A blank user ID throws `IllegalArgumentException`**, before any request,
+  on both transports. `ListConversations` read a blank user ID as absent,
+  which listed every user's Conversations. `CreateConversation` is unchanged.
+- **A user ID on the bridge transport fails with `NotSupportedException`**,
+  before any request, on every operation but `createConversation`: the TCK
+  bridge protocol gives no other Bridge Method a user. `listConversations`
+  sent its user ID to the bridge.
 - **The artifact is now `com.neo4jlabs:neo4j-nams`, in the package
   `com.neo4jlabs.nams`.** It was `org.neo4j:agent-memory-client`, in
   `org.neo4j.agentmemory`, up to 0.1.1. The client's `System.Logger` names
@@ -44,7 +68,7 @@ follows [Semantic Versioning](https://semver.org).
   sent with HTTP 404. REST is unchanged.
 - **`shortTerm().listConversations` returns a `ConversationPage`**, with
   `conversations()` and `nextCursor()`. `ListConversations` takes the cursor
-  as its third component; the one- and two-argument constructors stay.
+  as its third component; the constructor of the limit and the user stays.
 - **`longTerm().listEntities` returns an `EntityList`**, with `entities()` and
   `truncated()`.
 - **`reasoning().listTraces` returns a `TracePage`**, with `traces()` and
@@ -54,8 +78,7 @@ follows [Semantic Versioning](https://semver.org).
   service's default of 20, and the service refuses a limit outside 1 to 100.
   The service pages this read by offset, with no cursor: read the next page
   from the offset plus the traces read while `hasMore()` is true. The bridge
-  sends no offset and reports `hasMore()` as false. The constructors with
-  none, one and two arguments stay. ADR 0044 records this.
+  sends no offset and reports `hasMore()` as false. ADR 0044 records this.
 - **`ConversationHistory`, `EntityGraph` and `CypherResult` have more record
   components** (`truncated`; `offset`, `hasMore` and `nextOffset`). Their
   earlier constructors stay. `QueryConsole.cypher(String, Map)` is a default
@@ -70,6 +93,17 @@ follows [Semantic Versioning](https://semver.org).
   failed with `NotSupportedException` before. The service sends no Tool Call
   output in the list, so a listed Tool Call has none. The bridge still posts
   `list_traces`. ADR 0044 records this.
+- **A user ID on every operation whose NAMS route takes one**: the
+  `userId` component of `EntitySearch`, `NewEntity`, `ListEntities`,
+  `MessageSearch` and `ListTraces`, `getEntityByName(EntityLookup)`, which also takes a type,
+  and a trailing `String userId` on `getEntity`, `getEntityHistory`,
+  `getEntityGraph`, `addRelationship` and `getSimilarTraces`. A read with a user returns only that user's memory, so
+  shared Entities are left out; a read without one returns every user's
+  memory and the shared one. `Entity.userId()` is the user whose memory holds
+  the Entity, and null for a shared one. `searchMessages` with a session and a
+  user sends `POST /messages/search` with both, since the session's route
+  takes no user. An `addEntity` with a user that the service merges reads the
+  merged Entity in that user's memory. ADR 0050 records it.
 - **`shortTerm().getExtractionStatus(conversationId)`** reads where entity
   extraction stands for each Message of a Conversation, oldest first: an
   `ExtractionStatus` with `messages`, each a `MessageExtractionStatus` (`id`,

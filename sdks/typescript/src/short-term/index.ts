@@ -7,6 +7,7 @@
 
 import { ValidationError } from "../errors.js";
 import type { Transport } from "../transport/index.js";
+import { userParam } from "../user-id.js";
 import type {
   AddMessageOptions,
   BulkMessageInput,
@@ -259,6 +260,7 @@ export class ShortTermMemory {
       session_id: conv,
       limit: options?.limit ?? 10,
       threshold,
+      user_id: userParam("searchMessages", options?.userId),
     });
     const messages = wire.map(toMessage);
     // Hosted NAMS takes no threshold, so the score is checked here.
@@ -307,7 +309,7 @@ export class ShortTermMemory {
   async listConversations(options?: ListConversationsOptions): Promise<ConversationPage> {
     const wire = await this.transport.request<WireConversationPage>("list_conversations", {
       limit: options?.limit,
-      userId: options?.userId,
+      user_id: userParam("listConversations", options?.userId),
       cursor: options?.cursor,
     });
     if (Array.isArray(wire)) return { conversations: wire.map(toConversation) };

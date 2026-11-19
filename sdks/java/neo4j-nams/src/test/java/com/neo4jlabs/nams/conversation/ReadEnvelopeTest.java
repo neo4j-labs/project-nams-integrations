@@ -31,7 +31,7 @@ class ReadEnvelopeTest {
     void listConversationsRejectsMissingOrNullArray(String body, WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20")).willReturn(okJson(body)));
 
-        assertDecodingFailure(client(server).shortTerm().listConversations(new ListConversations(20)));
+        assertDecodingFailure(client(server).shortTerm().listConversations(new ListConversations(20, null)));
     }
 
     @ParameterizedTest
@@ -91,7 +91,7 @@ class ReadEnvelopeTest {
                 ]}
                 """)));
 
-        assertThat(await(client(server).shortTerm().listConversations(new ListConversations(20)))
+        assertThat(await(client(server).shortTerm().listConversations(new ListConversations(20, null)))
                         .conversations())
                 .extracting(Conversation::id)
                 .containsExactly(
@@ -103,7 +103,7 @@ class ReadEnvelopeTest {
         if (read.equals("conversations")) {
             return client(server)
                     .shortTerm()
-                    .listConversations(new ListConversations(20))
+                    .listConversations(new ListConversations(20, null))
                     .thenApply(ConversationPage::conversations);
         }
         var conversation = conversation(server);

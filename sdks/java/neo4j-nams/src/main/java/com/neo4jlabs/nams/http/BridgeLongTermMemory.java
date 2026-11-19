@@ -8,6 +8,7 @@ import com.neo4jlabs.nams.entity.EntityGraphEdge;
 import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityHistory;
 import com.neo4jlabs.nams.entity.EntityList;
+import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntitySearch;
@@ -38,6 +39,9 @@ final class BridgeLongTermMemory implements LongTermMemory {
 
     @Override
     public CompletableFuture<List<Entity>> searchEntities(EntitySearch search) {
+        if (search.userId() != null) {
+            return userNotSupported("searchEntities");
+        }
         return bridge.call(
                 "searchEntities",
                 "search_entities",
@@ -49,6 +53,9 @@ final class BridgeLongTermMemory implements LongTermMemory {
     /** The TCK adapter reads {@code entity_type} and the hosted service {@code type}, so both are sent. */
     @Override
     public CompletableFuture<Entity> addEntity(NewEntity entity) {
+        if (entity.userId() != null) {
+            return userNotSupported("addEntity");
+        }
         return bridge.call(
                 "addEntity",
                 "add_entity",
@@ -58,17 +65,23 @@ final class BridgeLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<Optional<Entity>> getEntityByName(String name) {
+    public CompletableFuture<Optional<Entity>> getEntityByName(EntityLookup lookup) {
+        if (lookup.userId() != null) {
+            return userNotSupported("getEntityByName");
+        }
         return bridge.call(
                 "getEntityByName",
                 "get_entity_by_name",
-                () -> new EntityName(name),
+                () -> new EntityName(lookup.name(), lookup.type()),
                 BridgeEntity.class,
                 entity -> Optional.ofNullable(entity).map(BridgeEntity::entity));
     }
 
     @Override
     public CompletableFuture<EntityList> listEntities(ListEntities request) {
+        if (request.userId() != null) {
+            return userNotSupported("listEntities");
+        }
         return bridge.call(
                 "listEntities",
                 "list_entities",
@@ -78,7 +91,10 @@ final class BridgeLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<Entity> getEntity(UUID entityId) {
+    public CompletableFuture<Entity> getEntity(UUID entityId, String userId) {
+        if (UserScope.requireNotBlank(userId) != null) {
+            return userNotSupported("getEntity");
+        }
         return bridge.call(
                 "getEntity", "get_entity", () -> new EntityRequest(entityId), BridgeEntity.class, BridgeEntity::entity);
     }
@@ -99,7 +115,7 @@ final class BridgeLongTermMemory implements LongTermMemory {
                         entity -> entity)
                 .thenCompose(entity -> entity != null && entity.id() != null
                         ? CompletableFuture.completedFuture(entity.entity())
-                        : getEntity(entityId));
+                        : getEntity(entityId, null));
     }
 
     @Override
@@ -115,7 +131,10 @@ final class BridgeLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<EntityHistory> getEntityHistory(UUID entityId) {
+    public CompletableFuture<EntityHistory> getEntityHistory(UUID entityId, String userId) {
+        if (UserScope.requireNotBlank(userId) != null) {
+            return userNotSupported("getEntityHistory");
+        }
         return bridge.call(
                 "getEntityHistory",
                 "get_entity_history",
@@ -145,7 +164,10 @@ final class BridgeLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<EntityGraph> getEntityGraph() {
+    public CompletableFuture<EntityGraph> getEntityGraph(String userId) {
+        if (UserScope.requireNotBlank(userId) != null) {
+            return userNotSupported("getEntityGraph");
+        }
         return bridge.call(
                 "getEntityGraph",
                 "get_entity_graph",
@@ -156,14 +178,17 @@ final class BridgeLongTermMemory implements LongTermMemory {
 
     /** The bridge protocol's get_entity_graph takes no limit. */
     @Override
-    public CompletableFuture<EntityGraph> getEntityGraph(int limit) {
-        return getEntityGraph();
+    public CompletableFuture<EntityGraph> getEntityGraph(int limit, String userId) {
+        return getEntityGraph(userId);
     }
 
     @Override
     public CompletableFuture<Relationship> addRelationship(
-            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties) {
+            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties, String userId) {
         Objects.requireNonNull(properties, "properties");
+        if (UserScope.requireNotBlank(userId) != null) {
+            return userNotSupported("addRelationship");
+        }
         return bridge.call(
                 "addRelationship",
                 "add_relationship",
@@ -224,12 +249,16 @@ final class BridgeLongTermMemory implements LongTermMemory {
                 stored -> Objects.requireNonNull(stored, "fact"));
     }
 
+    private <T> CompletableFuture<T> userNotSupported(String operation) {
+        return bridge.notSupported(operation, UserScope.notSupportedOnTheBridge(operation));
+    }
+
     private record SearchEntities(String query, String type, int limit) {}
 
     private record AddEntity(
             String name, @JsonProperty("entity_type") String entityType, String type, String description) {}
 
-    private record EntityName(String name) {}
+    private record EntityName(String name, String type) {}
 
     private record ListEntitiesRequest(String type, Integer limit) {}
 

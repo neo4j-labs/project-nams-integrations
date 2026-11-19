@@ -175,6 +175,8 @@
                 <configuration>
                     <release>17</release>
                     <showWarnings>true</showWarnings>
+                    <!-- UserScopeRulesTest reads the parameter names. -->
+                    <parameters>true</parameters>
                     <compilerArgs>
                         <arg>-XDcompilePolicy=simple</arg>
                         <arg>--should-stop=ifError=FLOW</arg>

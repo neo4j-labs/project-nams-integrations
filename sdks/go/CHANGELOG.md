@@ -10,6 +10,14 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **The option types are interfaces.** `AddEntityOption`,
+  `AddRelationshipOption`, `GetEntityGraphOption`, `SearchMessagesOption`,
+  `ListConversationsOption` and `ListTracesOption` were function types; each
+  `With…` option still returns its type, so a call that passes options
+  compiles as before.
+- **A user on the bridge transport fails with `*NotSupportedError`**, before
+  any request, on every method but `ShortTerm.CreateConversation`: the TCK
+  bridge protocol gives no other method a user.
 - **`ShortTerm.DeleteConversation` returns a `*DeleteConversationResult`**
   with the error, and takes `DeleteConversationOption`s. `WithPurge(PurgeExtracted)`
   also removes what was extracted only from the conversation: its entities
@@ -121,6 +129,31 @@ follows [Semantic Versioning](https://semver.org).
   `GetTraceWithSteps` does; it returned a `*NotSupportedError` before. NAMS
   sends no tool output in the list, so a listed tool call's `Output` is
   empty. The bridge still sends `list_traces`.
+- **`WithUserID(userID)` on every method whose NAMS operation takes a user**:
+  `ShortTerm.ListConversations` and `SearchMessages`, `LongTerm.AddEntity`,
+  `SearchEntities`, `GetEntityByName`, `ListEntities`, `GetEntity`,
+  `GetEntityHistory`, `GetEntityGraph` and `AddRelationship`, and
+  `Reasoning.GetSimilarTraces` and `ListTraces`. `SearchEntities`,
+  `GetEntityByName`, `ListEntities`, `GetEntity`, `GetEntityHistory` and
+  `GetSimilarTraces` take options for it. A read with a user returns only that
+  user's memory, so shared entities are left out; a read without one returns
+  every user's memory and the shared one. `Entity.UserID` is the user whose
+  memory holds the entity, and empty on a shared one. `SearchMessages` with a
+  session and a user sends `POST /v1/messages/search` with both, since the
+  session's route takes no user. An `AddEntity` with a user that NAMS merges
+  reads the merged entity in that user's memory. A blank user, empty or
+  whitespace only, fails with `*ValidationError` before any request, on both
+  transports. REST only.
+- **`WithEntityType(t)` for `LongTerm.GetEntityByName`**, which keeps the
+  matches of that type.
+- **`Client.DeleteUserMemory(ctx, userID)`** deletes one user's memory: the
+  conversations created with that user, with everything they own, and the
+  entities in that user's memory. It sends `DELETE /v1/memory` again while
+  NAMS answers `incomplete`, and returns a `*UserMemoryDeletion`, whose
+  `Deleted` adds up what every call deleted. Each call can take up to about a
+  minute, so its request times out after a minute, or after the
+  `WithTimeout` timeout when that is longer. REST only: it fails with
+  `*NotSupportedError` on the bridge.
 - **`ShortTerm.GetExtractionStatus(ctx, conversationID)`** reads where entity
   extraction stands for each of the conversation's messages, oldest first: an
   `*ExtractionStatus` with `Messages`, each a `MessageExtractionStatus` (`ID`,

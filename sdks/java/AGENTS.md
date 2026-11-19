@@ -25,6 +25,7 @@ Tests, and `java` in E2E.
 - **The REST kinds subclass the sealed `MemoryServiceException`.** A 404, a
   500 and every bridge failure are a plain `MemoryServiceException`. Its
   `code()` and `retryAfter()` carry the NAMS code and the retry delay.
-- **The client options are `maxRetries` and `maxRetryWait`.**
+- **The client options are `maxRetries` and `maxRetryWait`.** The workspace option is
+  `workspaceId`.
 
 The changelog is the SDK's, under `[Unreleased]`.

@@ -68,9 +68,9 @@ sets no request timeout of its own, so an HTTP client that you supply needs a
 request timeout of at least 60 seconds for this call, and a wait on its future
 needs room for every round.
 
-`MemoryClient.create()` uses the default configuration, that resolves environment settings: for the hosted REST API, `MEMORY_API_KEY` must contain a nonblank Workspace API key. `MEMORY_ENDPOINT` is optional: when absent or blank, the client uses `https://memory.neo4jlabs.com/v1` and emits a WARN identifying the default URL on each successful build. Explicit builder settings take precedence over environment settings. The default JDK http transport is used.
+`MemoryClient.create()` uses the default configuration, that resolves environment settings: for the hosted REST API, `MEMORY_API_KEY` must contain a nonblank Workspace API key, or an Admin API key with a workspace ID. `MEMORY_ENDPOINT` is optional: when absent or blank, the client uses `https://memory.neo4jlabs.com/v1` and emits a WARN identifying the default URL on each successful build. Explicit builder settings take precedence over environment settings. The default JDK http transport is used.
 
-The client expects a **Workspace API key** bound to the target workspace. It does not yet support an Admin key combined with an explicitly provided workspace ID.
+A **Workspace API key** is bound to its workspace and needs no workspace ID; the service refuses another one with 403. An **Admin API key** is account-wide and names the workspace that it acts on with `workspaceId(String)`, or `MEMORY_WORKSPACE_ID` when the builder sets none; an absent or blank environment value means none, and an explicit blank one fails `build()`. The REST transport sends it as the `X-Workspace-Id` header on every request but those of `auth()`, which act on the account. Without one, the service refuses an Admin key's workspace operations with 400 `workspace_id required`, and `connect()` fails with `BadRequestException`. One client acts on one workspace; the bridge transport sends none.
 
 The only other factory is `MemoryClient.create(MemoryClientConfiguration)`. Use the fluent builder to override either setting; omitted settings still come from the environment:
 
@@ -85,7 +85,7 @@ var configuration = MemoryClientConfiguration.builder()
 var client = MemoryClient.create(configuration);
 ```
 
-`apiKey(String)` and `baseUrl(String)` override their environment variables.
+`apiKey(String)`, `baseUrl(String)` and `workspaceId(String)` override their environment variables.
 
 ### REST and bridge transports
 

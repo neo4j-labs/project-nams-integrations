@@ -26,7 +26,7 @@ CI, `typescript-conformance` in TCK Tests, and `typescript`,
   `ValidationError` is the SDK's own check, before any request.
 - **The client options are `maxRetries`, `maxRetryWait` (seconds) and
   `signal`.** Aborting the `AbortSignal` stops a request and the wait before a
-  retry.
+  retry. The workspace option is `workspaceId`.
 - **The bridge transport is exported only from the testing subpath.**
 
 ## Tests

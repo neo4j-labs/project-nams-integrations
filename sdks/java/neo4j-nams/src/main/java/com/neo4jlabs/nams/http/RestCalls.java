@@ -28,9 +28,10 @@ final class RestCalls {
     private final ClientLogging logging;
     private final int maxRetries;
     private final Duration maxRetryWait;
+    private final String workspaceId;
 
     RestCalls(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
-        this(endpoint, apiKey, transport, jsonCodec, logging, DEFAULT_MAX_RETRIES, DEFAULT_MAX_RETRY_WAIT);
+        this(endpoint, apiKey, transport, jsonCodec, logging, DEFAULT_MAX_RETRIES, DEFAULT_MAX_RETRY_WAIT, null);
     }
 
     RestCalls(
@@ -40,9 +41,11 @@ final class RestCalls {
             JsonCodec jsonCodec,
             ClientLogging logging,
             int maxRetries,
-            Duration maxRetryWait) {
+            Duration maxRetryWait,
+            String workspaceId) {
         this.endpoint = endpoint;
         this.apiKey = apiKey;
+        this.workspaceId = workspaceId;
         this.exchange = new JsonExchange(transport, jsonCodec, new RestFailures(jsonCodec)::of);
         this.logging = logging;
         this.maxRetries = maxRetries;
@@ -57,7 +60,7 @@ final class RestCalls {
                         "GET",
                         () -> exchange.send(
                                 operation,
-                                HttpCall.get(uriTemplate(path), variables, headers()),
+                                HttpCall.get(uriTemplate(path), variables, headers(path)),
                                 wireType,
                                 transform,
                                 log)));
@@ -72,7 +75,7 @@ final class RestCalls {
                         "GET",
                         () -> exchange.send(
                                         operation,
-                                        HttpCall.get(uriTemplate(path), variables, headers()),
+                                        HttpCall.get(uriTemplate(path), variables, headers(path)),
                                         wireType,
                                         transform.andThen(Optional::of),
                                         log)
@@ -103,7 +106,7 @@ final class RestCalls {
                                 operation,
                                 uriTemplate(path),
                                 variables,
-                                headers(),
+                                headers(path),
                                 () -> wireRequest,
                                 wireType,
                                 transform,
@@ -118,7 +121,7 @@ final class RestCalls {
                         "POST",
                         () -> exchange.send(
                                 operation,
-                                HttpCall.post(uriTemplate(path), variables, headers(), new HttpCall.NoBody()),
+                                HttpCall.post(uriTemplate(path), variables, headers(path), new HttpCall.NoBody()),
                                 wireType,
                                 transform,
                                 log)));
@@ -139,7 +142,7 @@ final class RestCalls {
                                 operation,
                                 uriTemplate(path),
                                 variables,
-                                headers(),
+                                headers(path),
                                 () -> wireRequest,
                                 wireType,
                                 transform,
@@ -154,7 +157,7 @@ final class RestCalls {
                         "DELETE",
                         () -> exchange.send(
                                 operation,
-                                HttpCall.delete(uriTemplate(path), variables, headers()),
+                                HttpCall.delete(uriTemplate(path), variables, headers(path)),
                                 wireType,
                                 transform,
                                 log)));
@@ -168,7 +171,7 @@ final class RestCalls {
                 operation,
                 log -> exchange.<Void, Void>send(
                                 operation,
-                                HttpCall.get(uriTemplate(path), variables, headers()),
+                                HttpCall.get(uriTemplate(path), variables, headers(path)),
                                 null,
                                 ignored -> null,
                                 log)
@@ -183,6 +186,9 @@ final class RestCalls {
         }
         throw failure instanceof CompletionException completion ? completion : new CompletionException(failure);
     }
+
+    /** The service's routes under this prefix act on the account and name no workspace. */
+    private static final String ACCOUNT_LEVEL_PATHS = "/auth/";
 
     static final int DEFAULT_MAX_RETRIES = 2;
     static final Duration DEFAULT_MAX_RETRY_WAIT = Duration.ofMinutes(2);
@@ -287,11 +293,15 @@ final class RestCalls {
         return endpoint.toString().replaceAll("/+$", "") + path;
     }
 
-    private Map<String, String> headers() {
+    /** The memory headers of a request to {@code path}. */
+    private Map<String, String> headers(String path) {
         var headers = new LinkedHashMap<String, String>();
         headers.put("Authorization", "Bearer " + apiKey);
         headers.put("Accept", "application/json");
         headers.put("Content-Type", "application/json");
+        if (workspaceId != null && !path.startsWith(ACCOUNT_LEVEL_PATHS)) {
+            headers.put("X-Workspace-Id", workspaceId);
+        }
         return headers;
     }
 

@@ -87,6 +87,12 @@ export interface RestTransportOptions {
   /** Additional headers to include in every request. */
   headers?: Record<string, string>;
 
+  /**
+   * Sent as `X-Workspace-Id` on every request but those of the account-level
+   * `/auth` routes. An `X-Workspace-Id` entry in `headers` wins.
+   */
+  workspaceId?: string;
+
   /** Per-request logger; see {@link Logger}. */
   logger?: Logger;
 }
@@ -116,6 +122,29 @@ function codeAndText(body: unknown): { code?: string; said?: string } {
   const fields = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
   const field = (name: string) => (typeof fields[name] === "string" ? (fields[name] as string) : undefined);
   return { code: field("code") ?? field("error"), said: field("message") ?? field("error") };
+}
+
+/** The typed error of a NAMS reply with a failure status other than 401 or 403. */
+function statusFailure(
+  method: string,
+  response: Response,
+  errorBody: unknown,
+  requestId: string | undefined,
+): TransportError {
+  const { code, said } = codeAndText(errorBody);
+  const message = failedMessage(method, response.status, code, said);
+  const retryAfter = retryAfterSeconds(response.headers);
+  if (response.status === 400 && code === "invalid_limit") {
+    const max = (errorBody as { max?: unknown }).max;
+    return new InvalidLimitError(message, response.status, errorBody, {
+      requestId,
+      code,
+      retryAfter,
+      max: typeof max === "number" ? max : undefined,
+    });
+  }
+  const Type = STATUS_ERRORS[response.status] ?? TransportError;
+  return new Type(message, response.status, errorBody, { requestId, code, retryAfter });
 }
 
 const DEFAULT_MAX_RETRIES = 2;
@@ -191,6 +220,7 @@ export class RestTransport implements Transport {
   private readonly maxRetryWait: number;
   private readonly signal?: AbortSignal;
   private readonly headers: Record<string, string>;
+  private readonly workspaceId?: string;
   private readonly logger?: Logger;
 
   constructor(options: RestTransportOptions) {
@@ -202,6 +232,7 @@ export class RestTransport implements Transport {
     this.maxRetryWait = options.maxRetryWait ?? DEFAULT_MAX_RETRY_WAIT;
     this.signal = options.signal;
     this.headers = options.headers ?? {};
+    this.workspaceId = options.workspaceId || undefined;
     this.logger = options.logger;
   }
 
@@ -253,6 +284,11 @@ export class RestTransport implements Transport {
         durationMs,
         message: err.message,
       });
+      throw err;
+    }
+    if (response.status === 400) {
+      const err = statusFailure("connect", response, parseBody(await response.text()), requestId);
+      this.emit({ kind: "error", method: "connect", url, status: 400, requestId, durationMs, message: err.message });
       throw err;
     }
     if (!response.ok && response.status >= 500) {
@@ -407,7 +443,7 @@ export class RestTransport implements Transport {
     try {
       response = await fetch(url, {
         method: route.method,
-        headers: await this.buildHeaders(body !== undefined),
+        headers: await this.buildHeaders(body !== undefined, !route.accountLevel),
         body,
         signal: this.signal
           ? AbortSignal.any([this.signal, AbortSignal.timeout(timeout)])
@@ -458,23 +494,7 @@ export class RestTransport implements Transport {
     const text = await response.text();
 
     if (!response.ok) {
-      const errorBody = parseBody(text);
-      const { code, said } = codeAndText(errorBody);
-      const message = failedMessage(method, response.status, code, said);
-      const retryAfter = retryAfterSeconds(response.headers);
-      let err: TransportError;
-      if (response.status === 400 && code === "invalid_limit") {
-        const max = (errorBody as { max?: unknown }).max;
-        err = new InvalidLimitError(message, response.status, errorBody, {
-          requestId,
-          code,
-          retryAfter,
-          max: typeof max === "number" ? max : undefined,
-        });
-      } else {
-        const Type = STATUS_ERRORS[response.status] ?? TransportError;
-        err = new Type(message, response.status, errorBody, { requestId, code, retryAfter });
-      }
+      const err = statusFailure(method, response, parseBody(text), requestId);
       this.emit({
         kind: "error",
         method,
@@ -501,12 +521,15 @@ export class RestTransport implements Transport {
     }
   }
 
-  private async buildHeaders(includeContentType = false): Promise<Record<string, string>> {
+  private async buildHeaders(includeContentType = false, inWorkspace = true): Promise<Record<string, string>> {
     const headers: Record<string, string> = {};
     const canSendUserAgent = supportsUserAgentHeader();
     for (const [key, value] of Object.entries(this.headers)) {
       if (key.toLowerCase() === "user-agent" && !canSendUserAgent) continue;
       headers[key] = value;
+    }
+    if (inWorkspace && this.workspaceId && !Object.keys(headers).some((key) => key.toLowerCase() === "x-workspace-id")) {
+      headers["X-Workspace-Id"] = this.workspaceId;
     }
     if (canSendUserAgent && !Object.keys(headers).some((key) => key.toLowerCase() === "user-agent")) {
       headers["User-Agent"] = defaultUserAgent();

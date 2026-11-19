@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
@@ -594,6 +595,23 @@ class HostedServiceIT {
                 .isInstanceOfSatisfying(
                         AuthenticationException.class,
                         failure -> assertThat(failure.statusCode()).isEqualTo(401));
+    }
+
+    /** The job's key is a Workspace API key, so the service refuses it another workspace. */
+    @Test
+    void sendsTheWorkspaceToTheWorkspaceOperationsAndNotToTheKeyOperations() {
+        var other = MemoryClient.create(MemoryClientConfiguration.builder()
+                .workspaceId(UUID.randomUUID().toString())
+                .build());
+
+        assertThatThrownBy(() -> await(other.connect()))
+                .isInstanceOfSatisfying(
+                        ForbiddenException.class,
+                        failure -> assertThat(failure.code()).contains("this key is bound to a different workspace"));
+        assertThatThrownBy(() -> await(other.auth().listApiKeys()))
+                .isInstanceOfSatisfying(
+                        ForbiddenException.class,
+                        failure -> assertThat(failure.code()).contains("user token or admin API key required"));
     }
 
     private static MemoryClient client() {

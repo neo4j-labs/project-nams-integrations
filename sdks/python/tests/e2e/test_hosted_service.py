@@ -961,6 +961,33 @@ class TestAuthApiKeys:
         assert refused.value.status_code == 401
 
 
+class TestWorkspaceSelection:
+    async def test_a_workspace_key_accepts_its_own_workspace_and_refuses_another(self, conv):
+        """The e2e job's key is a workspace key, bound to the workspace of its conversations."""
+        own = MemoryClient(
+            endpoint=SETTINGS.endpoint, api_key=SETTINGS.api_key, workspace_id=conv.workspace_id
+        )
+        other = MemoryClient(
+            endpoint=SETTINGS.endpoint, api_key=SETTINGS.api_key, workspace_id=str(uuid.uuid4())
+        )
+        try:
+            await own.connect()
+            await own.short_term.list_conversations(limit=1)
+
+            with pytest.raises(ForbiddenError):
+                await other.connect()
+            with pytest.raises(ForbiddenError) as bound:
+                await other.short_term.list_conversations(limit=1)
+            assert bound.value.body == {"error": "this key is bound to a different workspace"}
+            # No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+            with pytest.raises(ForbiddenError) as account:
+                await other.auth.list_api_keys()
+            assert account.value.body == {"error": "user token or admin API key required"}
+        finally:
+            await own.close()
+            await other.close()
+
+
 # ===========================================================================
 # 10. Cross-feature workflows
 # ===========================================================================

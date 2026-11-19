@@ -25,6 +25,7 @@ import pytest
 from neo4j_nams import (
     BulkMessageInput,
     MemoryClient,
+    SkillScope,
 )
 from neo4j_nams.errors import (
     AuthenticationError,
@@ -899,6 +900,59 @@ class TestReasoningTrace:
         await client.reasoning.record_step(conversation_id=conv.id, reasoning="r", action_taken="a")
         trace = await client.reasoning.get_trace_by_conversation(conv.id)
         assert any("r" in s.reasoning for s in trace.steps)
+
+
+class TestSkills:
+    async def test_reads_the_capabilities_the_skills_the_published_skills_and_the_audit(
+        self, client: MemoryClient
+    ):
+        capabilities = await client.skills.get_capabilities()
+        assert isinstance(capabilities["distillation"], bool)
+        assert isinstance(capabilities["groundingThreshold"], float | int)
+        assert isinstance((await client.skills.list())["skills"], list)
+        assert isinstance((await client.skills.list_published())["skills"], list)
+        assert isinstance((await client.skills.get_governance())["drifted"], list)
+
+    async def test_generate_starts_a_run_that_get_run_reads_or_fails_with_501_when_off(
+        self, client: MemoryClient, conv
+    ):
+        await client.short_term.add_message(
+            conv.id, "user", "Book the cheapest hotel in Zermatt for two nights."
+        )
+        scope = SkillScope("conversations", conversation_ids=[conv.id])
+        if not (await client.skills.get_capabilities())["distillation"]:
+            with pytest.raises(TransportError) as failure:
+                await client.skills.generate(scope)
+            assert (failure.value.status_code, failure.value.code) == (
+                501,
+                "feature_disabled",
+            )
+            return
+        run_id = (await client.skills.generate(scope))["runId"]
+        assert isinstance(run_id, str)
+        assert (await client.skills.get_run(run_id))["id"] == run_id
+
+    async def test_each_call_on_a_missing_skill_reaches_nams_which_answers_not_found(
+        self, client: MemoryClient
+    ):
+        skill_id = f"sk-e2e-missing-{uuid.uuid4().hex[:8]}"
+        calls = {
+            "get_run": lambda: client.skills.get_run(f"run-e2e-missing-{uuid.uuid4().hex[:8]}"),
+            "get": lambda: client.skills.get(skill_id),
+            "review": lambda: client.skills.review(skill_id, "approve"),
+            "publish": lambda: client.skills.publish(skill_id),
+            "delete": lambda: client.skills.delete(skill_id),
+            "download": lambda: client.skills.download(skill_id),
+            "verify": lambda: client.skills.verify(skill_id),
+            "get_drift": lambda: client.skills.get_drift(skill_id),
+        }
+        for name, call in calls.items():
+            with pytest.raises(TransportError) as failure:
+                await call()
+            assert failure.value.status_code == 404, name
+            assert "not found" in (failure.value.code or ""), name
+        provenance = await client.skills.explain_provenance(skill_id)
+        assert provenance["skillId"] == skill_id
 
 
 # ===========================================================================

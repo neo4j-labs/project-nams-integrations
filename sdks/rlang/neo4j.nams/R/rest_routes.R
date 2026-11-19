@@ -176,6 +176,21 @@ rest_reflection <- list(
   created_at = "createdAt"
 )
 
+rest_message_extraction <- list(
+  id = "id",
+  role = "role",
+  status = "status",
+  last_run_at = "lastRunAt",
+  attempts = "attempts",
+  error = "error"
+)
+
+rest_purge_counts <- list(
+  entities = "entities",
+  relationships = "relationships",
+  aliases = "aliases"
+)
+
 rest_relationship_ref <- list(
   id = "id",
   type = "relationshipType",
@@ -355,16 +370,31 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 # `required` names the params that NAMS requires and the SDK method takes as
 # optional: a call without one, or with it empty, is refused before any request.
 # not_found_is_null answers a 404 with NULL: NAMS's not found is the method's
-# no result. An account-level route names no workspace, so its request carries
-# no X-Workspace-Id.
+# no result.
+# A `binary` route's reply is a file: the call returns its bytes as a raw vector.
+# An account-level route names no workspace, so its request carries no
+# X-Workspace-Id.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
                        min_timeout = NULL, unscoped = NULL, followed_by = NULL, required = NULL,
-                       not_found_is_null = FALSE, account_level = FALSE, unscoped_params = NULL) {
+                       not_found_is_null = FALSE, binary = FALSE, account_level = FALSE,
+                       unscoped_params = NULL) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
     min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by, required = required,
-    not_found_is_null = not_found_is_null, account_level = account_level,
+    not_found_is_null = not_found_is_null, binary = binary, account_level = account_level,
     unscoped_params = unscoped_params)
 }
+
+rest_skill_scope <- list(
+  type = "type",
+  user_id = "userId",
+  conversation_ids = "conversationIds",
+  trace_ids = "traceIds",
+  entity_id = "entityId",
+  ontology_class = "ontologyClass",
+  from = "from",
+  to = "to",
+  focus_entity_ids = "focusEntityIds"
+)
 
 rest_absent <- function(v) is.null(v) || (is.character(v) && nchar(v) == 0)
 
@@ -498,7 +528,15 @@ rest_routes <- list(
     path_params = list(conversation_id = "id"),
     result = rest_object(rest_conversation)),
   delete_conversation = rest_route("DELETE", "/conversations/{id}",
-    path_params = list(conversation_id = "id")),
+    path_params = list(conversation_id = "id"),
+    query = list(purge = "purge"),
+    result = rest_object(list(purged = rest_nest("purged", rest_purge_counts)))),
+  get_extraction_status = rest_route("GET", "/conversations/{id}/extraction-status",
+    path_params = list(conversation_id = "id"),
+    result = rest_object(list(
+      messages = rest_nest("messages", rest_message_extraction),
+      summary = "summary"
+    ))),
   get_context = rest_route("GET", "/conversations/{id}/context",
     path_params = list(conversation_id = "id"),
     result = rest_object(list(
@@ -608,5 +646,30 @@ rest_routes <- list(
   refresh_access_token = rest_route("POST", "/auth/refresh",
     body = list(refresh_token = "refresh_token"),
     result = rest_object(list(access_token = "token", refresh_token = "refresh_token")),
-    account_level = TRUE)
+    account_level = TRUE),
+
+  # Skills: the pinned spec declares no response fields, so a route returns
+  # the NAMS body as it is.
+  get_skill_capabilities = rest_route("GET", "/skills/capabilities"),
+  generate_skill = rest_route("POST", "/skills/generate",
+    body = list(scope = rest_nest("scope", rest_skill_scope), name_hint = "nameHint",
+      skill_id = "skillId", procedure_format = "procedureFormat")),
+  get_skill_run = rest_route("GET", "/skills/runs/{id}", path_params = list(run_id = "id")),
+  list_skills = rest_route("GET", "/skills"),
+  get_skill = rest_route("GET", "/skills/{id}", path_params = list(skill_id = "id")),
+  review_skill = rest_route("POST", "/skills/{id}/review",
+    path_params = list(skill_id = "id"),
+    body = list(decision = "decision", feedback = "feedback")),
+  publish_skill = rest_route("POST", "/skills/{id}/publish", path_params = list(skill_id = "id")),
+  delete_skill = rest_route("DELETE", "/skills/{id}", path_params = list(skill_id = "id")),
+  list_published_skills = rest_route("GET", "/skills/published"),
+  download_skill = rest_route("GET", "/skills/{id}/download",
+    path_params = list(skill_id = "id"), query = list(version = "version"), binary = TRUE),
+  verify_skill = rest_route("GET", "/skills/{id}/verify",
+    path_params = list(skill_id = "id"), query = list(version = "version")),
+  explain_skill_provenance = rest_route("GET", "/skills/{id}/explain-provenance",
+    path_params = list(skill_id = "id"), query = list(version = "version")),
+  get_skill_drift = rest_route("GET", "/skills/{id}/drift",
+    path_params = list(skill_id = "id"), query = list(version = "version")),
+  get_skill_governance = rest_route("GET", "/skills/governance")
 )

@@ -112,6 +112,21 @@ test_that("get_tool_stats without a tool name sends no filter", {
   expect_null(stats[[1]]$last_used_at)
 })
 
+test_that("skills download returns the zip's bytes of the served version when none is given", {
+  client <- MemoryClient$new(endpoint = "https://memory.test/v1", api_key = "k")
+  zip <- as.raw(c(0x50, 0x4b, 0x05, 0x06, rep(0, 18), 0xff))
+  sent <- NULL
+  httr2::local_mocked_responses(function(req) {
+    sent <<- req$url
+    httr2::response(headers = list(`Content-Type` = "application/zip"), body = zip)
+  })
+
+  bytes <- client$skills$download("sk-1")
+
+  expect_equal(sent, "https://memory.test/v1/skills/sk-1/download")
+  expect_identical(bytes, zip)
+})
+
 test_that("RestTransport returns the newest-first listing in insertion order", {
   rt <- RestTransport$new("https://memory.test/v1", api_key = "k")
   httr2::local_mocked_responses(function(req) {

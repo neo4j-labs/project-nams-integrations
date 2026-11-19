@@ -241,6 +241,17 @@ describeOrSkip("hosted service e2e", () => {
       // Second call must not throw
       await client.shortTerm.deleteConversation(conv.id);
     });
+
+    it("delete with purge reports what it removed", async () => {
+      const conv = await newConv();
+      await client.shortTerm.addMessage(conv.id, "user", "Alice moved to Zermatt.");
+      const result = await client.shortTerm.deleteConversation(conv.id, { purge: "extracted" });
+      expect(result.purged).toEqual({
+        entities: expect.any(Number),
+        relationships: expect.any(Number),
+        aliases: expect.any(Number),
+      });
+    });
   });
 
   // =====================================================================
@@ -398,6 +409,15 @@ describeOrSkip("hosted service e2e", () => {
       expect(ctx).toHaveProperty("observations");
       expect(ctx).toHaveProperty("recentMessages");
       expect(Array.isArray(ctx.recentMessages)).toBe(true);
+    });
+
+    it("getExtractionStatus reports each message", async () => {
+      const conv = await newConv();
+      const message = await client.shortTerm.addMessage(conv.id, "user", "Alice moved to Zermatt.");
+      const status = await client.shortTerm.getExtractionStatus(conv.id);
+      expect(status.messages.map((m) => m.id)).toEqual([message.id]);
+      expect(["pending", "processing", "done", "error", "skipped"]).toContain(status.messages[0]!.status);
+      expect(status.summary).toEqual({ [status.messages[0]!.status]: 1 });
     });
 
     it("getObservations returns list", async () => {
@@ -894,6 +914,55 @@ describeOrSkip("hosted service e2e", () => {
     });
   });
 
+  describe("Skills", () => {
+    it("reads the capabilities, the skills, the published skills and the audit", async () => {
+      const capabilities = await client.skills.getCapabilities();
+      expect(typeof capabilities["distillation"]).toBe("boolean");
+      expect(typeof capabilities["groundingThreshold"]).toBe("number");
+      expect(Array.isArray((await client.skills.list())["skills"])).toBe(true);
+      expect(Array.isArray((await client.skills.listPublished())["skills"])).toBe(true);
+      expect(Array.isArray((await client.skills.getGovernance())["drifted"])).toBe(true);
+    });
+
+    it("generate starts a run that getRun reads, or fails with 501 when distillation is off", async () => {
+      const conv = await newConv();
+      await client.shortTerm.addMessage(conv.id, "user", "Book the cheapest hotel in Zermatt for two nights.");
+      const { distillation } = await client.skills.getCapabilities();
+      const generate = client.skills.generate({ type: "conversations", conversationIds: [conv.id] });
+      if (!distillation) {
+        await expect(generate).rejects.toMatchObject({ statusCode: 501, code: "feature_disabled" });
+        return;
+      }
+      const { runId } = await generate;
+      expect(typeof runId).toBe("string");
+      expect((await client.skills.getRun(runId as string))["id"]).toBe(runId);
+    });
+
+    it("each call on a skill that does not exist reaches NAMS, which answers that it is not found", async () => {
+      const skillId = `sk-e2e-missing-${randomHex(8)}`;
+      const calls: Array<[string, () => Promise<unknown>]> = [
+        ["getRun", () => client.skills.getRun(`run-e2e-missing-${randomHex(8)}`)],
+        ["get", () => client.skills.get(skillId)],
+        ["review", () => client.skills.review(skillId, "approve")],
+        ["publish", () => client.skills.publish(skillId)],
+        ["delete", () => client.skills.delete(skillId)],
+        ["download", () => client.skills.download(skillId)],
+        ["verify", () => client.skills.verify(skillId)],
+        ["getDrift", () => client.skills.getDrift(skillId)],
+      ];
+      for (const [name, call] of calls) {
+        const error = await call().then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        expect(error, name).toBeInstanceOf(TransportError);
+        expect((error as TransportError).statusCode, name).toBe(404);
+        expect((error as TransportError).code, name).toMatch(/not found/);
+      }
+      expect(await client.skills.explainProvenance(skillId)).toMatchObject({ skillId });
+    });
+  });
+
   // =====================================================================
   // 8. Cypher console (skipped on 403)
   // =====================================================================
@@ -1017,24 +1086,24 @@ describeOrSkip("hosted service e2e", () => {
         "assistant",
         `Yes, ${uniqueName} has a thin atmosphere.`,
       );
-      const found = await waitUntil(
+      const extracted = await waitUntil(
         async () => {
-          const hits = await client.longTerm.searchEntities(uniqueName, { limit: 10 });
-          return hits.find((h) =>
-            h.name.toLowerCase().includes(uniqueName.toLowerCase()),
-          )
-            ? hits
-            : null;
+          const { messages } = await client.shortTerm.getExtractionStatus(conv.id);
+          const ended = messages.every((m) => ["done", "error", "skipped"].includes(m.status));
+          return messages.length === 2 && ended ? messages : null;
         },
         { timeout: 20_000, interval: 2_000 },
       );
-      if (!found) {
+      if (!extracted) {
         ctx.skip();
         return;
       }
-      expect(
-        found.some((e) => e.name.toLowerCase().includes(uniqueName.toLowerCase())),
-      ).toBe(true);
+      const found = await client.longTerm.searchEntities(uniqueName, { limit: 10 });
+      if (!found.some((e) => e.name.toLowerCase().includes(uniqueName.toLowerCase()))) {
+        ctx.skip();
+        return;
+      }
+      expect(extracted.some((m) => m.status === "done")).toBe(true);
     });
 
     it("multi-step reasoning trace round-trip", async () => {

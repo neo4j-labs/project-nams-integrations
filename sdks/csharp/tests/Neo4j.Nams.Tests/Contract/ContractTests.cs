@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
+using Neo4j.Nams.Skills;
 using Xunit;
 
 namespace Neo4j.Nams.Tests.Contract;
@@ -42,6 +43,7 @@ public class ContractTests
 
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
         Tool = Id(22), Trace = Id(23), Tool2 = Id(24), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71);
+    private static readonly string Run = $"run-{Id(81)}", Skill = $"sk-run-{Id(81)}", SkillVersion = $"sv-run-{Id(81)}";
     private const string T1 = "2026-08-26T09:15:30Z";
     private const string T2 = "2026-08-26T09:16:00Z";
     private const string Cursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
@@ -155,7 +157,26 @@ public class ContractTests
                 Assert.Equal(ReturnedMetadata, conv.Metadata);
             }),
         ["ShortTerm.DeleteConversationAsync"] = new(
-            async c => { await c.ShortTerm.DeleteConversationAsync(Conv); return null; }),
+            async c => await c.ShortTerm.DeleteConversationAsync(Conv, ConversationPurge.Extracted),
+            r =>
+            {
+                var purged = ((DeleteConversationResult)r!).Purged!;
+                Assert.Equal((4, 6, 2), (purged.Entities, purged.Relationships, purged.Aliases));
+            },
+            Query: new() { ["purge"] = "extracted" }),
+        ["ShortTerm.GetExtractionStatusAsync"] = new(
+            async c => await c.ShortTerm.GetExtractionStatusAsync(Conv),
+            r =>
+            {
+                var status = (ExtractionStatus)r!;
+                Assert.Equal(2, status.Messages.Count);
+                var (done, failed) = (status.Messages[0], status.Messages[1]);
+                Assert.Equal((Msg1, "user", ExtractionState.Done, "2026-08-26T09:15:42.517Z", 1, (string?)null),
+                    (done.Id, done.Role, done.Status, done.LastRunAt, done.Attempts, done.Error));
+                Assert.Equal((Msg2, "assistant", ExtractionState.Error, "2026-08-26T09:16:05.031Z", 2, "extraction timed out"),
+                    (failed.Id, failed.Role, failed.Status, failed.LastRunAt, failed.Attempts, failed.Error));
+                Assert.Equal(new Dictionary<string, int> { ["done"] = 1, ["error"] = 1 }, status.Summary);
+            }),
         ["ShortTerm.GetContextAsync"] = new(
             async c => await c.ShortTerm.GetContextAsync(Conv),
             r =>
@@ -588,7 +609,78 @@ public class ContractTests
                 Assert.Null(Property(p, "ExpiresIn"));
             },
             body => Assert.Equal("""{"refresh_token":"contract-refresh"}""", body!.ToJsonString())),
+
+        // Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+        ["Skills.GetCapabilitiesAsync"] = new(
+            async c => await c.Skills.GetCapabilitiesAsync(),
+            FixtureBody("GET /v1/skills/capabilities")),
+        ["Skills.GenerateAsync"] = new(
+            async c => await c.Skills.GenerateAsync(
+                new SkillScope(SkillScopeType.Traces)
+                {
+                    TraceIds = [Trace], UserId = "alice", FocusEntityIds = [Ent1],
+                },
+                nameHint: "book-a-hotel", skillId: Skill, procedureFormat: SkillProcedureFormat.Graph),
+            r => Assert.True(JsonNode.DeepEquals(
+                new JsonObject { ["runId"] = Run, ["status"] = "queued" }, JsonNode.Parse(((JsonElement)r!).GetRawText()))),
+            body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject
+                {
+                    ["scope"] = new JsonObject
+                    {
+                        ["type"] = "traces", ["traceIds"] = new JsonArray(Trace), ["userId"] = "alice",
+                        ["focusEntityIds"] = new JsonArray(Ent1),
+                    },
+                    ["nameHint"] = "book-a-hotel", ["skillId"] = Skill, ["procedureFormat"] = "graph",
+                },
+                body), body!.ToJsonString())),
+        ["Skills.GetRunAsync"] = new(
+            async c => await c.Skills.GetRunAsync(Run),
+            FixtureBody("GET /v1/skills/runs/{id}")),
+        ["Skills.ListAsync"] = new(
+            async c => await c.Skills.ListAsync(),
+            FixtureBody("GET /v1/skills")),
+        ["Skills.GetAsync"] = new(
+            async c => await c.Skills.GetAsync(Skill),
+            FixtureBody("GET /v1/skills/{id}")),
+        ["Skills.ReviewAsync"] = new(
+            async c => await c.Skills.ReviewAsync(Skill, SkillReviewDecision.Approve, feedback: "Clear and grounded."),
+            FixtureBody("POST /v1/skills/{id}/review"),
+            body => Assert.Equal("""{"decision":"approve","feedback":"Clear and grounded."}""", body!.ToJsonString())),
+        ["Skills.PublishAsync"] = new(
+            async c => await c.Skills.PublishAsync(Skill),
+            FixtureBody("POST /v1/skills/{id}/publish")),
+        ["Skills.DeleteAsync"] = new(
+            async c => await c.Skills.DeleteAsync(Skill),
+            FixtureBody("DELETE /v1/skills/{id}")),
+        ["Skills.ListPublishedAsync"] = new(
+            async c => await c.Skills.ListPublishedAsync(),
+            FixtureBody("GET /v1/skills/published")),
+        // The fixture has no body: the zip's bytes are checked in the REST transport tests.
+        ["Skills.DownloadAsync"] = new(
+            async c => await c.Skills.DownloadAsync(Skill, version: SkillVersion),
+            r => Assert.Empty((byte[])r!),
+            Query: new() { ["version"] = SkillVersion }),
+        ["Skills.VerifyAsync"] = new(
+            async c => await c.Skills.VerifyAsync(Skill, version: SkillVersion),
+            FixtureBody("GET /v1/skills/{id}/verify"),
+            Query: new() { ["version"] = SkillVersion }),
+        ["Skills.ExplainProvenanceAsync"] = new(
+            async c => await c.Skills.ExplainProvenanceAsync(Skill, version: SkillVersion),
+            FixtureBody("GET /v1/skills/{id}/explain-provenance"),
+            Query: new() { ["version"] = SkillVersion }),
+        ["Skills.GetDriftAsync"] = new(
+            async c => await c.Skills.GetDriftAsync(Skill, version: SkillVersion),
+            FixtureBody("GET /v1/skills/{id}/drift"),
+            Query: new() { ["version"] = SkillVersion }),
+        ["Skills.GetGovernanceAsync"] = new(
+            async c => await c.Skills.GetGovernanceAsync(),
+            FixtureBody("GET /v1/skills/governance")),
     };
+
+    /// <summary>Asserts that the result is the fixture's body as it is.</summary>
+    private static Action<object?> FixtureBody(string operation) => r =>
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Fixture.For(operation).Body!), JsonNode.Parse(((JsonElement)r!).GetRawText())));
 
     private static readonly Dictionary<string, string> Mapped = PinnedSpec.Coverage("csharp");
 

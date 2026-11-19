@@ -683,6 +683,53 @@ export interface ListConversationsOptions {
   cursor?: string;
 }
 
+/** Where entity extraction stands for a message: `done` and `skipped` are final. */
+export type ExtractionState = "pending" | "processing" | "done" | "error" | "skipped";
+
+/** Entity extraction for one message of a conversation. */
+export interface MessageExtractionStatus {
+  id: string;
+  role: MessageRole;
+  status: ExtractionState;
+  /** When extraction last ran on the message; absent before the first run. */
+  lastRunAt?: string;
+  attempts: number;
+  /** Why the last run failed; absent unless `status` is `error`. */
+  error?: string;
+}
+
+/** Entity extraction for a conversation's messages. */
+export interface ExtractionStatus {
+  /** The conversation's messages, oldest first. */
+  messages: MessageExtractionStatus[];
+  /** The number of messages in each status that at least one message has. */
+  summary: Partial<Record<ExtractionState, number>>;
+}
+
+/** What a conversation delete also removes: `extracted` is what was extracted only from it. */
+export type ConversationPurge = "extracted";
+
+export interface DeleteConversationOptions {
+  /**
+   * Also remove what was extracted only from this conversation. Only the
+   * delete that removes the conversation can purge: a later one finds
+   * nothing to purge. REST only.
+   */
+  purge?: ConversationPurge;
+}
+
+/** What a purge removed beyond the conversation's own content. */
+export interface PurgeCounts {
+  entities: number;
+  relationships: number;
+  aliases: number;
+}
+
+export interface DeleteConversationResult {
+  /** Present when the delete asked for a purge. */
+  purged?: PurgeCounts;
+}
+
 /** Options of `longTerm.getEntityGraph`. */
 export interface GetEntityGraphOptions {
   /** Maximum nodes, 1 to 1000 (NAMS's default is 250). */

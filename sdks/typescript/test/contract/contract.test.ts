@@ -18,6 +18,7 @@ const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStar
 const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
 const REL = id(61), WS = id(71);
+const RUN = `run-${id(81)}`, SKILL = `sk-${RUN}`, SKILL_VERSION = `sv-${RUN}`;
 const T1 = "2026-08-26T09:15:30Z";
 const T2 = "2026-08-26T09:16:00Z";
 const CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
@@ -116,7 +117,27 @@ const cases: Record<string, Case> = {
       expect(conv).toMatchObject({ id: CONV, userId: "alice", workspaceId: WS, createdAt: T1, metadata: RETURNED_METADATA }),
   },
   "shortTerm.deleteConversation": {
-    call: (c) => c.shortTerm.deleteConversation(CONV),
+    call: (c) => c.shortTerm.deleteConversation(CONV, { purge: "extracted" }),
+    query: (q) => expect(q.purge).toBe("extracted"),
+    maps: (result) => expect(result).toEqual({ purged: { entities: 4, relationships: 6, aliases: 2 } }),
+  },
+  "shortTerm.getExtractionStatus": {
+    call: (c) => c.shortTerm.getExtractionStatus(CONV),
+    maps: (status) =>
+      expect(status).toEqual({
+        messages: [
+          { id: MSG1, role: "user", status: "done", lastRunAt: "2026-08-26T09:15:42.517Z", attempts: 1 },
+          {
+            id: MSG2,
+            role: "assistant",
+            status: "error",
+            lastRunAt: "2026-08-26T09:16:05.031Z",
+            attempts: 2,
+            error: "extraction timed out",
+          },
+        ],
+        summary: { done: 1, error: 1 },
+      }),
   },
   "shortTerm.getContext": {
     call: (c) => c.shortTerm.getContext(CONV),
@@ -601,7 +622,86 @@ const cases: Record<string, Case> = {
     call: (c) => c.ontology.getMigration(JOB),
     maps: (j) => expect(j).toMatchObject({ id: JOB, status: "completed", processed: 10 }),
   },
+
+  // Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+  "skills.getCapabilities": {
+    call: (c) => c.skills.getCapabilities(),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/capabilities")),
+  },
+  "skills.generate": {
+    call: (c) =>
+      c.skills.generate(
+        { type: "traces", traceIds: [TRACE], userId: "alice", focusEntityIds: [ENT1] },
+        { nameHint: "book-a-hotel", skillId: SKILL, procedureFormat: "graph" },
+      ),
+    sent: (body) =>
+      expect(body).toEqual({
+        scope: { type: "traces", traceIds: [TRACE], userId: "alice", focusEntityIds: [ENT1] },
+        nameHint: "book-a-hotel",
+        skillId: SKILL,
+        procedureFormat: "graph",
+      }),
+    maps: (r) => expect(r).toEqual({ runId: RUN, status: "queued" }),
+  },
+  "skills.getRun": {
+    call: (c) => c.skills.getRun(RUN),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/runs/{id}")),
+  },
+  "skills.list": {
+    call: (c) => c.skills.list(),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills")),
+  },
+  "skills.get": {
+    call: (c) => c.skills.get(SKILL),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/{id}")),
+  },
+  "skills.review": {
+    call: (c) => c.skills.review(SKILL, "approve", { feedback: "Clear and grounded." }),
+    sent: (body) => expect(body).toEqual({ decision: "approve", feedback: "Clear and grounded." }),
+    maps: (r) => expect(r).toEqual({ reviewStatus: "approved", skillId: SKILL }),
+  },
+  "skills.publish": {
+    call: (c) => c.skills.publish(SKILL),
+    maps: (r) => expect(r).toEqual({ status: "published", skillId: SKILL, attested: true }),
+  },
+  "skills.delete": {
+    call: (c) => c.skills.delete(SKILL),
+    maps: (r) => expect(r).toEqual({ status: "deleted", skillId: SKILL }),
+  },
+  "skills.listPublished": {
+    call: (c) => c.skills.listPublished(),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/published")),
+  },
+  "skills.verify": {
+    call: (c) => c.skills.verify(SKILL, { version: SKILL_VERSION }),
+    query: (q) => expect(q).toEqual({ version: SKILL_VERSION }),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/{id}/verify")),
+  },
+  "skills.explainProvenance": {
+    call: (c) => c.skills.explainProvenance(SKILL, { version: SKILL_VERSION }),
+    query: (q) => expect(q).toEqual({ version: SKILL_VERSION }),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/{id}/explain-provenance")),
+  },
+  "skills.getDrift": {
+    call: (c) => c.skills.getDrift(SKILL, { version: SKILL_VERSION }),
+    query: (q) => expect(q).toEqual({ version: SKILL_VERSION }),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/{id}/drift")),
+  },
+  "skills.getGovernance": {
+    call: (c) => c.skills.getGovernance(),
+    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/governance")),
+  },
+  "skills.download": {
+    call: (c) => c.skills.download(SKILL, { version: SKILL_VERSION }),
+    query: (q) => expect(q).toEqual({ version: SKILL_VERSION }),
+    // The fixture has no body: the zip's bytes are checked in the REST transport tests.
+    maps: (bytes) => expect(bytes).toEqual(new Uint8Array()),
+  },
 };
+
+function skillsFixture(operation: string): unknown {
+  return fixture(operation).body;
+}
 
 const mapped = coverage("typescript");
 let contract: Contract;

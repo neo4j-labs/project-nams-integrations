@@ -1,0 +1,28 @@
+{
+  "operation": "GET /v1/conversations/{id}/extraction-status",
+  "status": 200,
+  "body": {
+    "messages": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000002",
+        "role": "user",
+        "status": "done",
+        "lastRunAt": "2026-08-26T09:15:42.517Z",
+        "attempts": 1,
+        "error": null
+      },
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000003",
+        "role": "assistant",
+        "status": "error",
+        "lastRunAt": "2026-08-26T09:16:05.031Z",
+        "attempts": 2,
+        "error": "extraction timed out"
+      }
+    ],
+    "summary": {
+      "done": 1,
+      "error": 1
+    }
+  }
+}

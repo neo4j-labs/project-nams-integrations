@@ -1,0 +1,41 @@
+{
+  "operation": "GET /v1/skills/governance",
+  "status": 200,
+  "body": {
+    "ungroundedSteps": [
+      {
+        "skillId": "sk-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000082",
+        "skillName": "compare-hotel-prices",
+        "stepId": "step-003",
+        "stepName": "Pick a hotel"
+      }
+    ],
+    "missingValidation": [],
+    "reuseCandidates": [],
+    "duplicateSkills": [
+      {
+        "skillIds": [
+          "sk-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
+          "sk-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000082"
+        ],
+        "skillNames": [
+          "book-a-hotel",
+          "compare-hotel-prices"
+        ],
+        "sharedSourceCount": 4,
+        "sampleSources": [
+          {
+            "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000022",
+            "sourceLabel": "ToolCall"
+          },
+          {
+            "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+            "sourceLabel": "Entity"
+          }
+        ],
+        "overlapRatio": 0.8
+      }
+    ],
+    "drifted": []
+  }
+}

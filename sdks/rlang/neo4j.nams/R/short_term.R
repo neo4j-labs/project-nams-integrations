@@ -100,11 +100,26 @@ ShortTermMemory <- R6::R6Class("ShortTermMemory",
       parse_conversation(result)
     },
 
-    delete_conversation = function(conversation_id) {
-      private$transport$request("delete_conversation", list(
+    # The entities extracted from the conversation stay unless purge =
+    # "extracted" asks for their removal; only the delete that removes the
+    # conversation can purge. The purge is REST-only.
+    delete_conversation = function(conversation_id, purge = NULL) {
+      result <- private$transport$request("delete_conversation", list(
+        conversation_id = as.character(conversation_id),
+        purge = purge
+      ))
+      invisible(if (rest_is_object(result) && !is.null(result$purged)) list(purged = result$purged) else list())
+    },
+
+    # Where entity extraction stands for each of the conversation's messages,
+    # oldest first: each message's status is pending, processing, done, error
+    # or skipped. A conversation that does not exist has no messages. The
+    # bridge transport stops with a nams_rest_only_error.
+    get_extraction_status = function(conversation_id) {
+      result <- private$transport$request("get_extraction_status", list(
         conversation_id = as.character(conversation_id)
       ))
-      invisible(NULL)
+      list(messages = result$messages %||% list(), summary = result$summary %||% list())
     },
 
     get_context = function(conversation_id) {

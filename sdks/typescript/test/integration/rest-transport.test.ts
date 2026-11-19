@@ -609,6 +609,26 @@ describe("RestTransport — merged entity creation", () => {
   });
 });
 
+describe("RestTransport — skills", () => {
+  it("download returns the zip's bytes as NAMS sends them, for the served version when none is given", async () => {
+    const zip = new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...new Array<number>(18).fill(0), 0xff]);
+    let observedQuery = "unset";
+    server.use(
+      http.get(`${ENDPOINT}/skills/sk-1/download`, ({ request }) => {
+        observedQuery = new URL(request.url).search;
+        return new HttpResponse(zip, { headers: { "Content-Type": "application/zip" } });
+      }),
+    );
+
+    const client = newClient();
+    const bytes = await client.skills.download("sk-1");
+    await client.close();
+
+    expect(observedQuery).toBe("");
+    expect(bytes).toEqual(zip);
+  });
+});
+
 describe("RestTransport — reasoning", () => {
   it("getToolStats without a tool name sends no filter, and a tool with no durations has no average", async () => {
     let observedQuery = "unset";

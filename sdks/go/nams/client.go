@@ -22,6 +22,10 @@ type Client struct {
 	// Auth manages API keys and OAuth refresh (hosted service only).
 	Auth *AuthClient
 
+	// Skills reads and manages the skills distilled from the workspace's
+	// memory (hosted service only).
+	Skills *SkillsClient
+
 	transport Transport
 }
 
@@ -49,6 +53,7 @@ func New(opts ...Option) (*Client, error) {
 		Reasoning: &ReasoningMemory{transport: t},
 		Query:     &QueryConsole{transport: t},
 		Auth:      &AuthClient{transport: t},
+		Skills:    &SkillsClient{transport: t},
 		transport: t,
 	}, nil
 }

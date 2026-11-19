@@ -25,6 +25,11 @@ export type {
   SessionInfo,
   ConversationPage,
   ConversationContext,
+  DeleteConversationResult,
+  PurgeCounts,
+  ExtractionState,
+  ExtractionStatus,
+  MessageExtractionStatus,
   Observation,
   Reflection,
   MessageRole,
@@ -89,6 +94,8 @@ export type {
   GetSimilarTracesOptions,
   CreateConversationOptions,
   ListConversationsOptions,
+  DeleteConversationOptions,
+  ConversationPurge,
   BulkMessageInput,
   ListEntitiesOptions,
   GetEntityOptions,
@@ -134,6 +141,16 @@ export type {
   TypeMapping,
   MigrationJob,
 } from "./ontology/index.js";
+export { SkillsClient } from "./skills/index.js";
+export type {
+  SkillsResponse,
+  SkillScope,
+  SkillScopeType,
+  GenerateSkillOptions,
+  SkillReviewDecision,
+  ReviewSkillOptions,
+  SkillVersionOptions,
+} from "./skills/index.js";
 
 // Errors
 export {

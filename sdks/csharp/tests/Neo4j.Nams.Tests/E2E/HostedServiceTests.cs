@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using DotNetEnv;
+using System.Text.Json;
 using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
 using Xunit;
@@ -218,6 +219,17 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         await Client.ShortTerm.DeleteConversationAsync(conv.Id);
     }
 
+    [SkippableFact]
+    public async Task Delete_WithPurge_ReportsWhatItRemoved()
+    {
+        var conv = await NewConvAsync("purge");
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Alice moved to Zermatt.");
+
+        var result = await Client.ShortTerm.DeleteConversationAsync(conv.Id, ConversationPurge.Extracted);
+
+        Assert.NotNull(result.Purged);
+    }
+
     // ====================================================================
     // 3. Short-term: messages
     // ====================================================================
@@ -395,6 +407,20 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.NotNull(ctx.Reflections);
         Assert.NotNull(ctx.Observations);
         Assert.NotNull(ctx.RecentMessages);
+    }
+
+    [SkippableFact]
+    public async Task GetExtractionStatus_ReportsEachMessage()
+    {
+        var conv = await NewConvAsync();
+        var message = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Alice moved to Zermatt.");
+
+        var status = await Client.ShortTerm.GetExtractionStatusAsync(conv.Id);
+
+        var only = Assert.Single(status.Messages);
+        Assert.Equal(message.Id, only.Id);
+        Assert.NotEqual(ExtractionState.Unknown, only.Status);
+        Assert.Equal(1, Assert.Single(status.Summary).Value);
     }
 
     [SkippableFact]
@@ -750,6 +776,71 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task Skills_ReadsTheCapabilitiesTheSkillsThePublishedSkillsAndTheAudit()
+    {
+        var capabilities = await Client.Skills.GetCapabilitiesAsync();
+        Assert.True(capabilities.GetProperty("distillation").ValueKind is JsonValueKind.True or JsonValueKind.False);
+        Assert.Equal(JsonValueKind.Number, capabilities.GetProperty("groundingThreshold").ValueKind);
+        Assert.Equal(JsonValueKind.Array, (await Client.Skills.ListAsync()).GetProperty("skills").ValueKind);
+        Assert.Equal(JsonValueKind.Array, (await Client.Skills.ListPublishedAsync()).GetProperty("skills").ValueKind);
+        Assert.Equal(JsonValueKind.Array, (await Client.Skills.GetGovernanceAsync()).GetProperty("drifted").ValueKind);
+    }
+
+    [SkippableFact]
+    public async Task GenerateSkill_StartsARunThatGetRunReads_OrFailsWhenDistillationIsOff()
+    {
+        var conv = await NewConvAsync();
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Book the cheapest hotel in Zermatt for two nights.");
+        var scope = new SkillScope(SkillScopeType.Conversations) { ConversationIds = [conv.Id] };
+        var distillation = (await Client.Skills.GetCapabilitiesAsync()).GetProperty("distillation").GetBoolean();
+
+        if (!distillation)
+        {
+            var off = await Assert.ThrowsAnyAsync<TransportException>(() => Client.Skills.GenerateAsync(scope));
+            Assert.Equal((501, "feature_disabled"), (off.StatusCode, off.Code));
+            return;
+        }
+        var runId = (await Client.Skills.GenerateAsync(scope)).GetProperty("runId").GetString()!;
+        Assert.Equal(runId, (await Client.Skills.GetRunAsync(runId)).GetProperty("id").GetString());
+    }
+
+    public static TheoryData<string> SkillCallsOnAMissingSkill => new()
+    {
+        "GetRunAsync", "GetAsync", "ReviewAsync", "PublishAsync", "DeleteAsync", "DownloadAsync", "VerifyAsync",
+        "GetDriftAsync",
+    };
+
+    [SkippableTheory]
+    [MemberData(nameof(SkillCallsOnAMissingSkill))]
+    public async Task SkillCall_OnAMissingSkill_ReachesNamsWhichAnswersNotFound(string method)
+    {
+        var skillId = $"sk-e2e-missing-{RandomHex(8)}";
+        Func<Task> call = method switch
+        {
+            "GetRunAsync" => () => Client.Skills.GetRunAsync($"run-e2e-missing-{RandomHex(8)}"),
+            "GetAsync" => () => Client.Skills.GetAsync(skillId),
+            "ReviewAsync" => () => Client.Skills.ReviewAsync(skillId, SkillReviewDecision.Approve),
+            "PublishAsync" => () => Client.Skills.PublishAsync(skillId),
+            "DeleteAsync" => () => Client.Skills.DeleteAsync(skillId),
+            "DownloadAsync" => () => Client.Skills.DownloadAsync(skillId),
+            "VerifyAsync" => () => Client.Skills.VerifyAsync(skillId),
+            "GetDriftAsync" => () => Client.Skills.GetDriftAsync(skillId),
+            _ => throw new ArgumentOutOfRangeException(nameof(method)),
+        };
+
+        var missing = await Assert.ThrowsAsync<NotFoundException>(call);
+        Assert.Matches("HTTP 404: .*not found", missing.Message);
+    }
+
+    [SkippableFact]
+    public async Task ExplainProvenance_OfAMissingSkill_NamesTheSkill()
+    {
+        var skillId = $"sk-e2e-missing-{RandomHex(8)}";
+        var provenance = await Client.Skills.ExplainProvenanceAsync(skillId);
+        Assert.Equal(skillId, provenance.GetProperty("skillId").GetString());
+    }
+
+    [SkippableFact]
     public async Task StartTrace_StartsATraceUnderTheConversation()
     {
         var conv = await NewConvAsync();
@@ -1099,12 +1190,18 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
             $"{uniqueName} is the smallest planet in the solar system.");
         await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.Assistant,
             $"Yes, {uniqueName} has a thin atmosphere.");
-        var found = await WaitUntilAsync(async () =>
+        var ended = new[] { ExtractionState.Done, ExtractionState.Error, ExtractionState.Skipped };
+        List<MessageExtractionStatus> extracted = new();
+        var finished = await WaitUntilAsync(async () =>
         {
-            var hits = await Client.LongTerm.SearchEntitiesAsync(uniqueName, limit: 10);
-            return hits.Any(h => h.Name.Contains(uniqueName, StringComparison.OrdinalIgnoreCase));
+            extracted = (await Client.ShortTerm.GetExtractionStatusAsync(conv.Id)).Messages;
+            return extracted.Count == 2 && extracted.All(m => ended.Contains(m.Status));
         }, TimeSpan.FromSeconds(20));
-        Skip.If(!found, "extracted entity not indexed within 20s");
+        Skip.If(!finished, "extraction did not finish within 20s");
+        var hits = await Client.LongTerm.SearchEntitiesAsync(uniqueName, limit: 10);
+        Skip.If(!hits.Any(h => h.Name.Contains(uniqueName, StringComparison.OrdinalIgnoreCase)),
+            "extraction found no entity named after the message");
+        Assert.Contains(extracted, m => m.Status == ExtractionState.Done);
     }
 
     [SkippableFact]

@@ -137,12 +137,35 @@ public class ShortTermMemory
         return result!;
     }
 
-    public async Task DeleteConversationAsync(string conversationId, CancellationToken ct = default)
+    /// <summary>
+    /// Deletes a conversation and all its messages. The entities extracted from
+    /// it stay unless <paramref name="purge"/> asks for their removal; only the
+    /// delete that removes the conversation can purge. The bridge transport
+    /// refuses a purge with <see cref="NotSupportedException"/>.
+    /// </summary>
+    public async Task<DeleteConversationResult> DeleteConversationAsync(
+        string conversationId, ConversationPurge? purge = null, CancellationToken ct = default)
     {
-        await _transport.RequestAsync("delete_conversation", new()
+        var result = await _transport.RequestAsync<DeleteConversationResult>("delete_conversation", new()
+        {
+            ["conversation_id"] = conversationId,
+            ["purge"] = purge?.ToWireString(),
+        }, ct);
+        return result ?? new DeleteConversationResult();
+    }
+
+    /// <summary>
+    /// Where entity extraction stands for each of the conversation's messages,
+    /// oldest first. A conversation that does not exist has no messages. The
+    /// bridge transport throws <see cref="NotSupportedException"/>.
+    /// </summary>
+    public async Task<ExtractionStatus> GetExtractionStatusAsync(string conversationId, CancellationToken ct = default)
+    {
+        var result = await _transport.RequestAsync<ExtractionStatus>("get_extraction_status", new()
         {
             ["conversation_id"] = conversationId,
         }, ct);
+        return result ?? new ExtractionStatus();
     }
 
     /// <summary>Three-tier context (reflections + observations + recent messages).</summary>
@@ -211,10 +234,41 @@ internal static class EnumExtensions
         _ => throw new ArgumentOutOfRangeException(nameof(status))
     };
 
+    public static string ToWireString(this ConversationPurge purge) => purge switch
+    {
+        ConversationPurge.Extracted => "extracted",
+        _ => throw new ArgumentOutOfRangeException(nameof(purge))
+    };
+
     public static string ToWireString(this ApiKeyCategory category) => category switch
     {
         ApiKeyCategory.Workspace => "workspace",
         ApiKeyCategory.Admin => "admin",
         _ => throw new ArgumentOutOfRangeException(nameof(category))
+    };
+
+    public static string ToWireString(this SkillScopeType type) => type switch
+    {
+        SkillScopeType.Workspace => "workspace",
+        SkillScopeType.Conversations => "conversations",
+        SkillScopeType.Traces => "traces",
+        SkillScopeType.Entity => "entity",
+        SkillScopeType.OntologyClass => "ontology_class",
+        SkillScopeType.Time => "time",
+        _ => throw new ArgumentOutOfRangeException(nameof(type))
+    };
+
+    public static string ToWireString(this SkillProcedureFormat format) => format switch
+    {
+        SkillProcedureFormat.Graph => "graph",
+        SkillProcedureFormat.Prose => "prose",
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
+
+    public static string ToWireString(this SkillReviewDecision decision) => decision switch
+    {
+        SkillReviewDecision.Approve => "approve",
+        SkillReviewDecision.Reject => "reject",
+        _ => throw new ArgumentOutOfRangeException(nameof(decision))
     };
 }

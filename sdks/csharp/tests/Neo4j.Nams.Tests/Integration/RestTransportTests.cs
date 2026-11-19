@@ -107,6 +107,27 @@ public class RestTransportTests
     }
 
     [Fact]
+    public async Task DownloadSkill_ReturnsTheZipBytes_OfTheServedVersionWhenNoneIsGiven()
+    {
+        byte[] zip = [0x50, 0x4b, 0x05, 0x06, .. new byte[18], 0xff];
+        Uri? requested = null;
+        var handler = new RecordingHandler(req =>
+        {
+            requested = req.RequestUri;
+            var content = new ByteArrayContent(zip);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        });
+        var http = new HttpClient(handler) { BaseAddress = new Uri(Endpoint) };
+        var client = new MemoryClient(new RestTransportWithHttpClient(Endpoint, ApiKey, http));
+
+        var bytes = await client.Skills.DownloadAsync("sk-1");
+
+        Assert.Equal(("/v1/skills/sk-1/download", ""), (requested!.AbsolutePath, requested.Query));
+        Assert.Equal(zip, bytes);
+    }
+
+    [Fact]
     public async Task SetEntityFeedback_PutsCamelCaseBody()
     {
         var (handler, client) = NewClient(new StubResponse(

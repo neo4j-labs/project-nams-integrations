@@ -8,13 +8,16 @@ import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.ConversationHistory;
 import com.neo4jlabs.nams.conversation.ConversationPage;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ExtractionStatus;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
 import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
+import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.conversation.ShortTermMemory;
@@ -91,6 +94,13 @@ final class BridgeShortTermMemory implements ShortTermMemory {
     public CompletableFuture<Void> deleteConversation(UUID conversationId) {
         return bridge.call(
                 "deleteConversation", "clear_session", () -> new ClearSession(conversationId), null, ignored -> null);
+    }
+
+    @Override
+    public CompletableFuture<PurgeCounts> deleteConversation(UUID conversationId, ConversationPurge purge) {
+        Objects.requireNonNull(purge, "purge");
+        return bridge.notSupported(
+                "deleteConversation", "a purge on deleteConversation is not supported by the bridge transport");
     }
 
     @Override
@@ -210,6 +220,11 @@ final class BridgeShortTermMemory implements ShortTermMemory {
                 ContextResponse.class,
                 response -> new ConversationContext(
                         response.reflections(), response.observations(), messages(response.recentMessages())));
+    }
+
+    @Override
+    public CompletableFuture<ExtractionStatus> getExtractionStatus(UUID conversationId) {
+        return bridge.notSupported("getExtractionStatus");
     }
 
     private CompletableFuture<ConversationHistory> readHistory(GetConversation request) {

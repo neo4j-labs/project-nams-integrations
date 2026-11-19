@@ -17,9 +17,12 @@ import pytest
 import respx
 
 from neo4j_nams import (
+    ExtractionStatus,
     MemoryClient,
+    MessageExtractionStatus,
     ReasoningStep,
     ReasoningTrace,
+    SkillScope,
     ToolCall,
     TracePage,
     UserMemoryCounts,
@@ -47,6 +50,8 @@ CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE, TOOL2 = (
     _id(24),
 )
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
+RUN = f"run-{_id(81)}"
+SKILL, SKILL_VERSION = f"sk-{RUN}", f"sv-{RUN}"
 T1 = "2026-08-26T09:15:30Z"
 T2 = "2026-08-26T09:16:00Z"
 CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
@@ -344,7 +349,35 @@ CASES: dict[str, Case] = {
         ),
     ),
     "short_term.delete_conversation": Case(
-        call=lambda c: c.short_term.delete_conversation(CONV)
+        call=lambda c: c.short_term.delete_conversation(CONV, purge="extracted"),
+        query=lambda q: _equals(q, {"purge": "extracted"}),
+        maps=lambda result: _has(result.purged, entities=4, relationships=6, aliases=2),
+    ),
+    "short_term.get_extraction_status": Case(
+        call=lambda c: c.short_term.get_extraction_status(CONV),
+        maps=lambda status: _equals(
+            status,
+            ExtractionStatus(
+                messages=[
+                    MessageExtractionStatus(
+                        id=MSG1,
+                        role="user",
+                        status="done",
+                        last_run_at="2026-08-26T09:15:42.517Z",
+                        attempts=1,
+                    ),
+                    MessageExtractionStatus(
+                        id=MSG2,
+                        role="assistant",
+                        status="error",
+                        last_run_at="2026-08-26T09:16:05.031Z",
+                        attempts=2,
+                        error="extraction timed out",
+                    ),
+                ],
+                summary={"done": 1, "error": 1},
+            ),
+        ),
     ),
     "short_term.get_context": Case(
         call=lambda c: c.short_term.get_context(CONV), maps=_maps_context
@@ -712,7 +745,99 @@ CASES: dict[str, Case] = {
         ),
         sent=lambda body: _equals(body, {"refresh_token": "contract-refresh"}),
     ),
+    # Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+    "skills.get_capabilities": Case(
+        call=lambda c: c.skills.get_capabilities(),
+        maps=lambda r: _equals(r, _body("GET /v1/skills/capabilities")),
+    ),
+    "skills.generate": Case(
+        call=lambda c: c.skills.generate(
+            SkillScope(
+                "traces", trace_ids=[TRACE], user_id="alice", focus_entity_ids=[ENT1]
+            ),
+            name_hint="book-a-hotel",
+            skill_id=SKILL,
+            procedure_format="graph",
+        ),
+        sent=lambda body: _equals(
+            body,
+            {
+                "scope": {
+                    "type": "traces",
+                    "traceIds": [TRACE],
+                    "userId": "alice",
+                    "focusEntityIds": [ENT1],
+                },
+                "nameHint": "book-a-hotel",
+                "skillId": SKILL,
+                "procedureFormat": "graph",
+            },
+        ),
+        maps=lambda r: _equals(r, {"runId": RUN, "status": "queued"}),
+    ),
+    "skills.get_run": Case(
+        call=lambda c: c.skills.get_run(RUN),
+        maps=lambda r: _equals(r, _body("GET /v1/skills/runs/{id}")),
+    ),
+    "skills.list": Case(
+        call=lambda c: c.skills.list(),
+        maps=lambda r: _equals(r, _body("GET /v1/skills")),
+    ),
+    "skills.get": Case(
+        call=lambda c: c.skills.get(SKILL),
+        maps=lambda r: _equals(r, _body("GET /v1/skills/{id}")),
+    ),
+    "skills.review": Case(
+        call=lambda c: c.skills.review(SKILL, "approve", feedback="Clear and grounded."),
+        sent=lambda body: _equals(
+            body, {"decision": "approve", "feedback": "Clear and grounded."}
+        ),
+        maps=lambda r: _equals(r, {"reviewStatus": "approved", "skillId": SKILL}),
+    ),
+    "skills.publish": Case(
+        call=lambda c: c.skills.publish(SKILL),
+        maps=lambda r: _equals(
+            r, {"status": "published", "skillId": SKILL, "attested": True}
+        ),
+    ),
+    "skills.delete": Case(
+        call=lambda c: c.skills.delete(SKILL),
+        maps=lambda r: _equals(r, {"status": "deleted", "skillId": SKILL}),
+    ),
+    "skills.list_published": Case(
+        call=lambda c: c.skills.list_published(),
+        maps=lambda r: _equals(r, _body("GET /v1/skills/published")),
+    ),
+    # The fixture has no body: the zip's bytes are checked in the REST transport tests.
+    "skills.download": Case(
+        call=lambda c: c.skills.download(SKILL, version=SKILL_VERSION),
+        query=lambda q: _equals(q, {"version": SKILL_VERSION}),
+        maps=lambda r: _equals(r, b""),
+    ),
+    "skills.verify": Case(
+        call=lambda c: c.skills.verify(SKILL, version=SKILL_VERSION),
+        query=lambda q: _equals(q, {"version": SKILL_VERSION}),
+        maps=lambda r: _equals(r, _body("GET /v1/skills/{id}/verify")),
+    ),
+    "skills.explain_provenance": Case(
+        call=lambda c: c.skills.explain_provenance(SKILL, version=SKILL_VERSION),
+        query=lambda q: _equals(q, {"version": SKILL_VERSION}),
+        maps=lambda r: _equals(r, _body("GET /v1/skills/{id}/explain-provenance")),
+    ),
+    "skills.get_drift": Case(
+        call=lambda c: c.skills.get_drift(SKILL, version=SKILL_VERSION),
+        query=lambda q: _equals(q, {"version": SKILL_VERSION}),
+        maps=lambda r: _equals(r, _body("GET /v1/skills/{id}/drift")),
+    ),
+    "skills.get_governance": Case(
+        call=lambda c: c.skills.get_governance(),
+        maps=lambda r: _equals(r, _body("GET /v1/skills/governance")),
+    ),
 }
+
+
+def _body(operation: str) -> Any:
+    return fixture(operation)["body"]
 
 
 def _has_key(body: Any, key: str, expected: Any) -> None:

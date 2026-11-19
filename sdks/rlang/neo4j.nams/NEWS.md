@@ -99,6 +99,23 @@
   request times out after 60 seconds, or after the client's `timeout` when
   that is longer. REST only: it stops with a `nams_rest_only_error` on the
   bridge.
+* `short_term$get_extraction_status(conversation_id)` reads where entity
+  extraction stands for each of the conversation's messages, oldest first:
+  `list(messages, summary)`, where each message has `id`, `role`, `status`
+  (`pending`, `processing`, `done`, `error` or `skipped`), `last_run_at`,
+  `attempts` and `error`, and `summary` is the number of messages in each
+  status. It sends `GET /v1/conversations/{id}/extraction-status`. On the
+  bridge transport, whose protocol has no such method, it stops with a
+  `nams_rest_only_error` before any request.
+* `short_term$delete_conversation(conversation_id, purge = "extracted")`
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted`, and returns, invisibly, `list(purged = list(entities,
+  relationships, aliases))` with the counts NAMS removed; without `purge` it
+  returns `list()` and the entities stay. Only the delete that removes the
+  conversation can purge. On the bridge transport, whose
+  `delete_conversation` takes no purge, a purge stops with a
+  `nams_rest_only_error` before any request.
 * `reasoning$get_trace_with_steps()` works on the REST transport. It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it stopped with an
@@ -210,6 +227,16 @@
   REST before. The bridge still sends `get_tool_stats`.
 * Tool statistics have `last_used_at`, when the tool was last called. NAMS
   sends it; it is `NULL` on the bridge transport.
+* `client$skills`, a namespace for the skills that NAMS distills from a
+  workspace's memory: `get_capabilities()`, `generate()`, `get_run()`,
+  `list()`, `get()`, `review()`, `publish()`, `delete()`, `list_published()`,
+  `download()`, `verify()`, `explain_provenance()`, `get_drift()` and
+  `get_governance()`, with `skill_scope()` to build the scope that
+  `generate()` takes. Each returns the list that NAMS's JSON parses to, with
+  NAMS's field names, because the pinned spec declares no fields for these
+  responses; `download()` returns the zip's bytes as a raw vector. They are
+  REST only: the bridge transport stops with a `nams_rest_only_error` before
+  any request.
 
 ## Minor improvements
 

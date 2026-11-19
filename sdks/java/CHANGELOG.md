@@ -104,6 +104,25 @@ follows [Semantic Versioning](https://semver.org).
   user sends `POST /messages/search` with both, since the session's route
   takes no user. An `addEntity` with a user that the service merges reads the
   merged Entity in that user's memory. ADR 0050 records it.
+- **`shortTerm().getExtractionStatus(conversationId)`** reads where entity
+  extraction stands for each Message of a Conversation, oldest first: an
+  `ExtractionStatus` with `messages`, each a `MessageExtractionStatus` (`id`,
+  `role`, `status`, `lastRunAt`, `attempts`, `error`), and `summary`, the
+  number of Messages in each state as the service names it. `status` is an
+  `ExtractionState` (`PENDING`, `PROCESSING`, `DONE`, `ERROR`, `SKIPPED`), or
+  null for a state this client does not know. It sends
+  `GET /conversations/{id}/extraction-status`. On the bridge transport, whose
+  protocol has no such method, it fails with `NotSupportedException` before
+  any request. ADR 0047 records this.
+- **`shortTerm().deleteConversation(conversationId, ConversationPurge.EXTRACTED)`**
+  also removes what was extracted only from the Conversation: its Entities
+  and their aliases, and the relationships between them. It sends
+  `DELETE /conversations/{id}?purge=extracted` and completes with the
+  `PurgeCounts` (`entities`, `relationships`, `aliases`) that the service
+  removed. `deleteConversation(conversationId)` is unchanged and keeps the
+  Entities. Only the delete that removes the Conversation can purge. On the
+  bridge transport, whose `delete_conversation` takes no purge, a purge fails
+  with `NotSupportedException` before any request. ADR 0047 records this.
 - **`reasoning().getTraceWithSteps` works on REST.** It sends
   `GET /reasoning/traces/{traceId}` and reads the trace with its steps in step
   order, each with its Tool Calls in time order; it failed with
@@ -235,6 +254,18 @@ follows [Semantic Versioning](https://semver.org).
 - **`ToolStats.lastUsedAt()`** is when the tool was last called, with
   `getLastUsedAt()` as its optional view. NAMS sends it; it is null on the
   bridge transport. The record's constructor takes it as a seventh argument.
+- **`MemoryClient.skills()`**, a namespace for the Skills that NAMS distills
+  from a workspace's memory: `getCapabilities`, `generate`, `getRun`, `list`,
+  `get`, `review`, `publish`, `delete`, `listPublished`, `download`, `verify`,
+  `explainProvenance`, `getDrift` and `getGovernance`, in the new
+  `com.neo4jlabs.nams.skill` package with `SkillScope`, `GenerateSkill`,
+  `SkillProcedureFormat` and `SkillReviewDecision`. Each returns the JSON
+  object that NAMS sends as an immutable `Map<String, Object>`, because the
+  pinned spec declares no fields for these responses; `download` returns the
+  zip's bytes. They are REST only: on the bridge transport each fails with
+  `NotSupportedException` before any request. `MemoryClient` gains the
+  abstract `skills()` method, which another implementation must add. See
+  [ADR 0049](docs/adr/0049-manage-skills-on-rest-only-as-nams-returns-them.md).
 
 ### Changed
 

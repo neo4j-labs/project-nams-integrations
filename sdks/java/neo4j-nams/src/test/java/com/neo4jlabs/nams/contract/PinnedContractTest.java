@@ -22,13 +22,18 @@ import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.ConversationHistory;
 import com.neo4jlabs.nams.conversation.ConversationPage;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ExtractionState;
+import com.neo4jlabs.nams.conversation.ExtractionStatus;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
+import com.neo4jlabs.nams.conversation.MessageExtractionStatus;
 import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
+import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityFeedbackResult;
@@ -58,6 +63,10 @@ import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TracePage;
+import com.neo4jlabs.nams.skill.GenerateSkill;
+import com.neo4jlabs.nams.skill.SkillProcedureFormat;
+import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillScope;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import com.neo4jlabs.nams.user.UserMemoryCounts;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
@@ -105,6 +114,9 @@ class PinnedContractTest {
     private static final UUID REL = id(61);
     private static final String KEY = id(41).toString();
     private static final String WS = id(71).toString();
+    private static final String RUN = "run-" + id(81);
+    private static final String SKILL = "sk-" + RUN;
+    private static final String SKILL_VERSION = "sv-" + RUN;
     private static final Instant T1 = Instant.parse("2026-08-26T09:15:30Z");
     private static final Instant T2 = Instant.parse("2026-08-26T09:16:00Z");
     private static final String CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
@@ -245,7 +257,33 @@ class PinnedContractTest {
                         assertThat(conv.metadata()).isEqualTo(RETURNED_METADATA);
                     })),
             Map.entry(
-                    "shortTerm().deleteConversation", Case.of(c -> c.shortTerm().deleteConversation(CONV), r -> {})),
+                    "shortTerm().deleteConversation",
+                    Case.of(
+                                    c -> c.shortTerm().deleteConversation(CONV, ConversationPurge.EXTRACTED),
+                                    r -> assertThat(r).isEqualTo(new PurgeCounts(4, 6, 2)))
+                            .query(Map.of("purge", "extracted"))),
+            Map.entry(
+                    "shortTerm().getExtractionStatus",
+                    Case.of(
+                            c -> c.shortTerm().getExtractionStatus(CONV),
+                            r -> assertThat(r)
+                                    .isEqualTo(new ExtractionStatus(
+                                            List.of(
+                                                    new MessageExtractionStatus(
+                                                            MSG1,
+                                                            MessageRole.USER,
+                                                            ExtractionState.DONE,
+                                                            Instant.parse("2026-08-26T09:15:42.517Z"),
+                                                            1,
+                                                            null),
+                                                    new MessageExtractionStatus(
+                                                            MSG2,
+                                                            MessageRole.ASSISTANT,
+                                                            ExtractionState.ERROR,
+                                                            Instant.parse("2026-08-26T09:16:05.031Z"),
+                                                            2,
+                                                            "extraction timed out")),
+                                            Map.of("done", 1L, "error", 1L))))),
             Map.entry("shortTerm().getContext", Case.of(c -> c.shortTerm().getContext(CONV), r -> {
                 ConversationContext ctx = as(r, ConversationContext.class);
                 assertThat(ctx.recentMessages().get(0).id()).isEqualTo(MSG2);
@@ -779,7 +817,86 @@ class PinnedContractTest {
                 AccessTokenPair p = as(r, AccessTokenPair.class);
                 assertThat(List.of(p.accessToken(), p.refreshToken()))
                         .containsExactly("contract-access-token", "contract-refresh-token");
-            })));
+            })),
+
+            // Skills: the service's body as it is, which the pinned spec declares as an open object.
+            Map.entry(
+                    "skills().getCapabilities",
+                    Case.of(c -> c.skills().getCapabilities(), fixtureBody("GET /v1/skills/capabilities"))),
+            Map.entry(
+                    "skills().generate",
+                    Case.of(
+                                    c -> c.skills()
+                                            .generate(new GenerateSkill(
+                                                    SkillScope.traces(List.of(TRACE))
+                                                            .withUserId("alice")
+                                                            .withFocusEntityIds(List.of(ENT1)),
+                                                    "book-a-hotel",
+                                                    SKILL,
+                                                    SkillProcedureFormat.GRAPH)),
+                                    r -> assertThat(r).isEqualTo(Map.of("runId", RUN, "status", "queued")))
+                            .sent(body -> {
+                                var scope = JSON.createObjectNode()
+                                        .put("type", "traces")
+                                        .put("userId", "alice");
+                                scope.putArray("traceIds").add(TRACE.toString());
+                                scope.putArray("focusEntityIds").add(ENT1.toString());
+                                var expected = JSON.createObjectNode();
+                                expected.set("scope", scope);
+                                expected.put("nameHint", "book-a-hotel")
+                                        .put("skillId", SKILL)
+                                        .put("procedureFormat", "graph");
+                                assertThat(body).isEqualTo(expected);
+                            })),
+            Map.entry("skills().getRun", Case.of(c -> c.skills().getRun(RUN), fixtureBody("GET /v1/skills/runs/{id}"))),
+            Map.entry("skills().list", Case.of(c -> c.skills().list(), fixtureBody("GET /v1/skills"))),
+            Map.entry("skills().get", Case.of(c -> c.skills().get(SKILL), fixtureBody("GET /v1/skills/{id}"))),
+            Map.entry(
+                    "skills().review",
+                    Case.of(
+                                    c -> c.skills().review(SKILL, SkillReviewDecision.APPROVE, "Clear and grounded."),
+                                    fixtureBody("POST /v1/skills/{id}/review"))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("decision", "approve")
+                                            .put("feedback", "Clear and grounded.")))),
+            Map.entry(
+                    "skills().publish",
+                    Case.of(c -> c.skills().publish(SKILL), fixtureBody("POST /v1/skills/{id}/publish"))),
+            Map.entry("skills().delete", Case.of(c -> c.skills().delete(SKILL), fixtureBody("DELETE /v1/skills/{id}"))),
+            Map.entry(
+                    "skills().listPublished",
+                    Case.of(c -> c.skills().listPublished(), fixtureBody("GET /v1/skills/published"))),
+            // The fixture has no body: the zip's bytes are checked in MemoryClientContractTest.
+            Map.entry(
+                    "skills().download",
+                    Case.of(
+                                    c -> c.skills().download(SKILL, SKILL_VERSION),
+                                    r -> assertThat((byte[]) r).isEmpty())
+                            .query(Map.of("version", SKILL_VERSION))),
+            Map.entry(
+                    "skills().verify",
+                    Case.of(c -> c.skills().verify(SKILL, SKILL_VERSION), fixtureBody("GET /v1/skills/{id}/verify"))
+                            .query(Map.of("version", SKILL_VERSION))),
+            Map.entry(
+                    "skills().explainProvenance",
+                    Case.of(
+                                    c -> c.skills().explainProvenance(SKILL, SKILL_VERSION),
+                                    fixtureBody("GET /v1/skills/{id}/explain-provenance"))
+                            .query(Map.of("version", SKILL_VERSION))),
+            Map.entry(
+                    "skills().getDrift",
+                    Case.of(c -> c.skills().getDrift(SKILL, SKILL_VERSION), fixtureBody("GET /v1/skills/{id}/drift"))
+                            .query(Map.of("version", SKILL_VERSION))),
+            Map.entry(
+                    "skills().getGovernance",
+                    Case.of(c -> c.skills().getGovernance(), fixtureBody("GET /v1/skills/governance"))));
+
+    /** Asserts that the result is the fixture's body as it is. */
+    private static ThrowingConsumer<Object> fixtureBody(String operation) {
+        return r -> assertThat(r)
+                .isEqualTo(JSON.readValue(OpenApiContract.fixture(operation).body(), Map.class));
+    }
 
     private static final Map<String, String> MAPPED = OpenApiContract.coverage("java");
 

@@ -115,6 +115,8 @@ class Route:
     result: Result | None = None
     # The shortest timeout of the request, in seconds; a longer client timeout wins.
     min_timeout: float | None = None
+    # The reply is a file: the call returns its bytes.
+    binary: bool = False
     # The route names no workspace, so its request carries no X-Workspace-Id.
     account_level: bool = False
     # The route of a call that sends none of the path params.
@@ -199,6 +201,21 @@ REFLECTION: FieldMap = {
     "source_obs_ids": "sourceObsIds",
     "superseded_by_id": "supersededById",
     "created_at": "createdAt",
+}
+
+MESSAGE_EXTRACTION: FieldMap = {
+    "id": "id",
+    "role": "role",
+    "status": "status",
+    "last_run_at": "lastRunAt",
+    "attempts": "attempts",
+    "error": "error",
+}
+
+PURGE_COUNTS: FieldMap = {
+    "entities": "entities",
+    "relationships": "relationships",
+    "aliases": "aliases",
 }
 
 RELATIONSHIP_REF: FieldMap = {
@@ -349,6 +366,18 @@ def _api_keys(raw: Any, _: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 MESSAGE_INPUT: FieldMap = {"role": "role", "content": "content", "metadata": "metadata"}
+
+SKILL_SCOPE: FieldMap = {
+    "type": "type",
+    "user_id": "userId",
+    "conversation_ids": "conversationIds",
+    "trace_ids": "traceIds",
+    "entity_id": "entityId",
+    "ontology_class": "ontologyClass",
+    "from": "from",
+    "to": "to",
+    "focus_entity_ids": "focusEntityIds",
+}
 
 
 def _filled(items: list[Any], params: Mapping[str, Any], nams_default: int) -> bool:
@@ -631,7 +660,17 @@ ROUTES: dict[str, Route] = {
         result=CONVERSATION,
     ),
     "delete_conversation": Route(
-        "DELETE", "/conversations/{id}", path_params={"conversation_id": "id"}
+        "DELETE",
+        "/conversations/{id}",
+        path_params={"conversation_id": "id"},
+        query={"purge": "purge"},
+        result={"purged": ("purged", PURGE_COUNTS)},
+    ),
+    "get_extraction_status": Route(
+        "GET",
+        "/conversations/{id}/extraction-status",
+        path_params={"conversation_id": "id"},
+        result={"messages": ("messages", MESSAGE_EXTRACTION), "summary": "summary"},
     ),
     "get_context": Route(
         "GET",
@@ -808,4 +847,57 @@ ROUTES: dict[str, Route] = {
         result={"access_token": "token", "refresh_token": "refresh_token"},
         account_level=True,
     ),
+    # Skills: the pinned spec declares no response fields, so a route returns
+    # the NAMS body as it is.
+    "get_skill_capabilities": Route("GET", "/skills/capabilities"),
+    "generate_skill": Route(
+        "POST",
+        "/skills/generate",
+        body={
+            "scope": ("scope", SKILL_SCOPE),
+            "name_hint": "nameHint",
+            "skill_id": "skillId",
+            "procedure_format": "procedureFormat",
+        },
+    ),
+    "get_skill_run": Route("GET", "/skills/runs/{id}", path_params={"run_id": "id"}),
+    "list_skills": Route("GET", "/skills"),
+    "get_skill": Route("GET", "/skills/{id}", path_params={"skill_id": "id"}),
+    "review_skill": Route(
+        "POST",
+        "/skills/{id}/review",
+        path_params={"skill_id": "id"},
+        body={"decision": "decision", "feedback": "feedback"},
+    ),
+    "publish_skill": Route(
+        "POST", "/skills/{id}/publish", path_params={"skill_id": "id"}
+    ),
+    "delete_skill": Route("DELETE", "/skills/{id}", path_params={"skill_id": "id"}),
+    "list_published_skills": Route("GET", "/skills/published"),
+    "download_skill": Route(
+        "GET",
+        "/skills/{id}/download",
+        path_params={"skill_id": "id"},
+        query={"version": "version"},
+        binary=True,
+    ),
+    "verify_skill": Route(
+        "GET",
+        "/skills/{id}/verify",
+        path_params={"skill_id": "id"},
+        query={"version": "version"},
+    ),
+    "explain_skill_provenance": Route(
+        "GET",
+        "/skills/{id}/explain-provenance",
+        path_params={"skill_id": "id"},
+        query={"version": "version"},
+    ),
+    "get_skill_drift": Route(
+        "GET",
+        "/skills/{id}/drift",
+        path_params={"skill_id": "id"},
+        query={"version": "version"},
+    ),
+    "get_skill_governance": Route("GET", "/skills/governance"),
 }

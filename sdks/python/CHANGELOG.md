@@ -96,6 +96,25 @@ follows [Semantic Versioning](https://semver.org).
   minute, so its request times out after 60 seconds, or after the client's
   `timeout` when that is longer. REST only: it raises `NotSupportedError` on
   the bridge.
+- **`short_term.get_extraction_status(conversation_id)`** reads where entity
+  extraction stands for each of the conversation's messages, oldest first:
+  an `ExtractionStatus` with `messages`, each a `MessageExtractionStatus`
+  (`id`, `role`, `status`, `last_run_at`, `attempts`, `error`), and
+  `summary`, the number of messages in each status. `status` is an
+  `ExtractionState`: `pending`, `processing`, `done`, `error` or `skipped`.
+  It sends `GET /v1/conversations/{id}/extraction-status`. The bridge
+  transport raises `NotSupportedError` before any request, since the bridge
+  protocol has no such method.
+- **`short_term.delete_conversation(conversation_id, purge="extracted")`**
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted`, and the result's `purged` holds the `PurgeCounts`
+  (`entities`, `relationships`, `aliases`) that NAMS removed. The method now
+  returns a `DeleteConversationResult`, whose `purged` is None without a
+  purge, when the entities stay. Only the delete that removes the
+  conversation can purge. On the bridge transport, whose
+  `delete_conversation` takes no purge, a purge raises `NotSupportedError`
+  before any request.
 - **`reasoning.get_trace_with_steps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it raised
@@ -212,6 +231,14 @@ follows [Semantic Versioning](https://semver.org).
   bridge still sends `get_tool_stats`.
 - **`ToolStats.last_used_at`** is when the tool was last called. NAMS sends
   it; it is `None` on the bridge transport.
+- **`client.skills`**, a namespace for the skills that NAMS distills from a
+  workspace's memory: `get_capabilities`, `generate`, `get_run`, `list`,
+  `get`, `review`, `publish`, `delete`, `list_published`, `download`,
+  `verify`, `explain_provenance`, `get_drift` and `get_governance`, with the
+  `SkillScope` that `generate` takes. Each returns the JSON object that NAMS
+  sends, as a `dict`, because the pinned spec declares no fields for these
+  responses; `download` returns the zip's `bytes`. They are REST only: the
+  bridge transport raises `NotSupportedError` before any request.
 
 ### Changed
 

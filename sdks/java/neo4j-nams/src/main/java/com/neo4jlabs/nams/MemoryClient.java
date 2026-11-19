@@ -15,6 +15,7 @@ import com.neo4jlabs.nams.http.HttpMemoryClient;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
+import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.time.Duration;
 import java.util.Objects;
@@ -24,9 +25,9 @@ import java.util.concurrent.CompletableFuture;
  * Provides asynchronous operations on agent memory, grouped as in the other SDKs:
  * {@link #shortTerm()} for Conversations and Messages, {@link #longTerm()} for
  * Entities, relationships, preferences, and facts, {@link #reasoning()} for traces,
- * Agent Steps, and Tool Calls, {@link #query()} for the Cypher console, and
- * {@link #auth()} for API keys. The client itself connects, closes, clears all data,
- * and deletes a user's memory.
+ * Agent Steps, and Tool Calls, {@link #query()} for the Cypher console,
+ * {@link #auth()} for API keys, and {@link #skills()} for Skills. The client itself
+ * connects, closes, clears all data, and deletes a user's memory.
  *
  * <p>Implementations return domain values and live handles. Every returned
  * {@link Conversation} and {@link AgentStep}, including steps inside
@@ -162,6 +163,9 @@ public interface MemoryClient {
 
     /** API-key management and token refresh. */
     AuthClient auth();
+
+    /** The Skills distilled from the workspace's memory. */
+    SkillsClient skills();
 
     /**
      * Checks that the endpoint answers and accepts the configured key. REST reads one

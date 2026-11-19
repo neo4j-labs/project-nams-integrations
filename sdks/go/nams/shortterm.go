@@ -287,11 +287,52 @@ func (s *ShortTermMemory) GetConversationMetadata(ctx context.Context, conversat
 	return &result, nil
 }
 
-// DeleteConversation deletes a conversation and all its messages.
-func (s *ShortTermMemory) DeleteConversation(ctx context.Context, conversationID string) error {
-	return s.transport.Call(ctx, "delete_conversation", map[string]any{
+// DeleteConversation deletes a conversation and all its messages. The
+// entities extracted from it stay unless WithPurge asks for their removal.
+func (s *ShortTermMemory) DeleteConversation(ctx context.Context, conversationID string, opts ...DeleteConversationOption) (*DeleteConversationResult, error) {
+	p := deleteConversationParams{}
+	for _, o := range opts {
+		o(&p)
+	}
+	params := map[string]any{"conversation_id": conversationID}
+	if p.purge != "" {
+		params["purge"] = string(p.purge)
+	}
+	var result DeleteConversationResult
+	if err := s.transport.Call(ctx, "delete_conversation", params, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// DeleteConversationOption sets an optional field of DeleteConversation.
+type DeleteConversationOption func(*deleteConversationParams)
+
+type deleteConversationParams struct {
+	purge ConversationPurge
+}
+
+// WithPurge also removes what purge names. Only the delete that removes the
+// conversation can purge: a later one finds nothing to purge. The bridge
+// transport refuses it with a *NotSupportedError.
+func WithPurge(purge ConversationPurge) DeleteConversationOption {
+	return func(p *deleteConversationParams) { p.purge = purge }
+}
+
+// GetExtractionStatus reports where entity extraction stands for each of the
+// conversation's messages, oldest first. A conversation that does not exist
+// has no messages. The bridge transport refuses it with a *NotSupportedError.
+func (s *ShortTermMemory) GetExtractionStatus(ctx context.Context, conversationID string) (*ExtractionStatus, error) {
+	var result ExtractionStatus
+	if err := s.transport.Call(ctx, "get_extraction_status", map[string]any{
 		"conversation_id": conversationID,
-	}, nil)
+	}, &result); err != nil {
+		return nil, err
+	}
+	if result.Messages == nil {
+		result.Messages = []MessageExtractionStatus{}
+	}
+	return &result, nil
 }
 
 // GetContext returns the three-tier context (reflections + observations +

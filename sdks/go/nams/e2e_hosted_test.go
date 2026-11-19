@@ -120,7 +120,8 @@ func e2eNewConv(t *testing.T, c *nams.Client, suffix string) *nams.Conversation 
 	require.NoError(t, err)
 	tckRecordProvenanceStep(t, c, conv.ID, t.Name(), "setup", "create_conversation")
 	e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
-		return c.ShortTerm.DeleteConversation(ctx, conv.ID)
+		_, err := c.ShortTerm.DeleteConversation(ctx, conv.ID)
+		return err
 	})
 	return conv
 }
@@ -235,7 +236,8 @@ func TestE2ECreateReturnsIDsAndUserID(t *testing.T) {
 	})
 	require.NoError(t, err)
 	e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
-		return c.ShortTerm.DeleteConversation(ctx, conv.ID)
+		_, err := c.ShortTerm.DeleteConversation(ctx, conv.ID)
+		return err
 	})
 	assert.GreaterOrEqual(t, len(conv.ID), 8, "conv.ID %q is too short", conv.ID)
 	assert.Equal(t, uid, conv.UserID)
@@ -288,8 +290,22 @@ func TestE2EDeleteIsIdempotent(t *testing.T) {
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{UserID: e2eUserID("del")})
 	require.NoError(t, err)
 
-	require.NoError(t, c.ShortTerm.DeleteConversation(context.Background(), conv.ID), "first delete")
-	assert.NoError(t, c.ShortTerm.DeleteConversation(context.Background(), conv.ID), "second delete")
+	_, err = c.ShortTerm.DeleteConversation(context.Background(), conv.ID)
+	require.NoError(t, err, "first delete")
+	_, err = c.ShortTerm.DeleteConversation(context.Background(), conv.ID)
+	assert.NoError(t, err, "second delete")
+}
+
+func TestE2EDeleteWithPurgeReportsWhatItRemoved(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "purge")
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "Alice moved to Zermatt.")
+	require.NoError(t, err)
+
+	result, err := c.ShortTerm.DeleteConversation(context.Background(), conv.ID, nams.WithPurge(nams.PurgeExtracted))
+
+	require.NoError(t, err)
+	assert.NotNil(t, result.Purged)
 }
 
 // ===========================================================================
@@ -494,6 +510,23 @@ func TestE2EContextThreeTierShape(t *testing.T) {
 	assert.NotNil(t, ctx.Reflections)
 	assert.NotNil(t, ctx.Observations)
 	assert.NotNil(t, ctx.RecentMessages)
+}
+
+func TestE2EExtractionStatusReportsEachMessage(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "Alice moved to Zermatt.")
+	require.NoError(t, err)
+
+	status, err := c.ShortTerm.GetExtractionStatus(context.Background(), conv.ID)
+
+	require.NoError(t, err)
+	require.Len(t, status.Messages, 1)
+	assert.Equal(t, msg.ID, status.Messages[0].ID)
+	assert.Contains(t, []nams.ExtractionState{
+		nams.ExtractionPending, nams.ExtractionProcessing, nams.ExtractionDone, nams.ExtractionError, nams.ExtractionSkipped,
+	}, status.Messages[0].Status)
+	assert.Equal(t, map[nams.ExtractionState]int{status.Messages[0].Status: 1}, status.Summary)
 }
 
 func TestE2ESummariesOfANewConversationAreNotNil(t *testing.T) {
@@ -957,6 +990,86 @@ func TestE2EGetToolStatsCountsTheCallsOfOneTool(t *testing.T) {
 	}
 }
 
+func TestE2ESkillsReadsTheCapabilitiesTheSkillsThePublishedSkillsAndTheAudit(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+
+	capabilities, err := c.Skills.GetCapabilities(ctx)
+	require.NoError(t, err)
+	assert.IsType(t, true, capabilities["distillation"])
+	assert.IsType(t, 0.0, capabilities["groundingThreshold"])
+	reads := map[string]struct {
+		read func() (nams.SkillsResponse, error)
+		list string
+	}{
+		"List":          {read: func() (nams.SkillsResponse, error) { return c.Skills.List(ctx) }, list: "skills"},
+		"ListPublished": {read: func() (nams.SkillsResponse, error) { return c.Skills.ListPublished(ctx) }, list: "skills"},
+		"GetGovernance": {read: func() (nams.SkillsResponse, error) { return c.Skills.GetGovernance(ctx) }, list: "drifted"},
+	}
+	for name, r := range reads {
+		t.Run(name, func(t *testing.T) {
+			got, err := r.read()
+			require.NoError(t, err)
+			assert.IsType(t, []any{}, got[r.list])
+		})
+	}
+}
+
+func TestE2EGenerateSkillStartsARunThatGetRunReadsOrFailsWhenDistillationIsOff(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	_, err := c.ShortTerm.AddMessage(ctx, conv.ID, nams.RoleUser, "Book the cheapest hotel in Zermatt for two nights.")
+	require.NoError(t, err)
+	capabilities, err := c.Skills.GetCapabilities(ctx)
+	require.NoError(t, err)
+	scope := nams.SkillScope{Type: nams.SkillScopeConversations, ConversationIDs: []string{conv.ID}}
+
+	run, err := c.Skills.Generate(ctx, scope)
+
+	if on, _ := capabilities["distillation"].(bool); !on {
+		var te *nams.TransportError
+		require.ErrorAs(t, err, &te)
+		assert.Equal(t, []any{501, "feature_disabled"}, []any{te.StatusCode, te.Code})
+		return
+	}
+	require.NoError(t, err)
+	runID, ok := run["runId"].(string)
+	require.True(t, ok, "runId is a string")
+	got, err := c.Skills.GetRun(ctx, runID)
+	require.NoError(t, err)
+	assert.Equal(t, runID, got["id"])
+}
+
+func TestE2ESkillCallsOnAMissingSkillReachNAMSWhichAnswersNotFound(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+	skillID := "sk-e2e-missing-" + e2eRandomHex(8)
+	calls := map[string]func() error{
+		"GetRun":   func() error { _, err := c.Skills.GetRun(ctx, "run-e2e-missing-"+e2eRandomHex(8)); return err },
+		"Get":      func() error { _, err := c.Skills.Get(ctx, skillID); return err },
+		"Review":   func() error { _, err := c.Skills.Review(ctx, skillID, nams.SkillReviewApprove); return err },
+		"Publish":  func() error { _, err := c.Skills.Publish(ctx, skillID); return err },
+		"Delete":   func() error { _, err := c.Skills.Delete(ctx, skillID); return err },
+		"Download": func() error { _, err := c.Skills.Download(ctx, skillID); return err },
+		"Verify":   func() error { _, err := c.Skills.Verify(ctx, skillID); return err },
+		"GetDrift": func() error { _, err := c.Skills.GetDrift(ctx, skillID); return err },
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			var te *nams.TransportError
+			require.ErrorAs(t, call(), &te)
+			assert.Equal(t, http.StatusNotFound, te.StatusCode)
+			assert.Contains(t, te.Code, "not found")
+		})
+	}
+	t.Run("ExplainProvenance", func(t *testing.T) {
+		got, err := c.Skills.ExplainProvenance(ctx, skillID)
+		require.NoError(t, err)
+		assert.Equal(t, skillID, got["skillId"])
+	})
+}
+
 func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
 	c := e2eClient(t)
 	cases := map[string]int{
@@ -1287,22 +1400,34 @@ func TestE2EMessageFlowToExtractedEntities(t *testing.T) {
 		"Yes, "+uniqueName+" has a thin atmosphere.")
 	require.NoError(t, err)
 
+	var extracted []nams.MessageExtractionStatus
 	err = e2eWaitUntil(20*time.Second, func() (bool, error) {
-		hits, err := c.LongTerm.SearchEntities(context.Background(), uniqueName, 10)
+		status, err := c.ShortTerm.GetExtractionStatus(context.Background(), conv.ID)
 		if err != nil {
 			return false, err
 		}
-		for _, h := range hits {
-			if strings.Contains(strings.ToLower(h.Name), strings.ToLower(uniqueName)) {
-				return true, nil
-			}
-		}
-		return false, nil
+		extracted = status.Messages
+		return len(extracted) == 2 && !slices.ContainsFunc(extracted, extractionRunning), nil
 	})
-
 	if err != nil {
-		t.Skipf("extracted entity not indexed within 20s: %v", err)
+		t.Skipf("extraction did not finish within 20s: %v", err)
 	}
+	hits, err := c.LongTerm.SearchEntities(context.Background(), uniqueName, 10)
+	require.NoError(t, err)
+	if !slices.ContainsFunc(hits, func(h nams.BaseEntity) bool {
+		return strings.Contains(strings.ToLower(h.Name), strings.ToLower(uniqueName))
+	}) {
+		t.Skip("extraction found no entity named after the message")
+	}
+	assert.True(t, slices.ContainsFunc(extracted, func(m nams.MessageExtractionStatus) bool {
+		return m.Status == nams.ExtractionDone
+	}))
+}
+
+// extractionRunning reports whether extraction has yet to run, or is running,
+// on a message.
+func extractionRunning(m nams.MessageExtractionStatus) bool {
+	return m.Status == nams.ExtractionPending || m.Status == nams.ExtractionProcessing
 }
 
 func TestE2EMultiTurnConversationAppearsInContext(t *testing.T) {
@@ -1368,7 +1493,8 @@ func TestE2EConcurrentCallsEachMakeOne(t *testing.T) {
 						return "", err
 					}
 					e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
-						return c.ShortTerm.DeleteConversation(ctx, conv.ID)
+						_, err := c.ShortTerm.DeleteConversation(ctx, conv.ID)
+						return err
 					})
 					return conv.ID, nil
 				}

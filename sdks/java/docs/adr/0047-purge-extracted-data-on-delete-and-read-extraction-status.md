@@ -1,0 +1,15 @@
+---
+status: accepted
+---
+
+# Purge extracted data on delete, and read extraction status, over REST
+
+NAMS deletes a Conversation with `DELETE /v1/conversations/{id}` and keeps the Entities extracted from it. With `purge=extracted`, the same transaction also removes the Entities and relationships that were extracted only from the Conversation, as the pinned spec defines them, with the aliases of those Entities. The response then reports how many Entities, relationships and aliases it removed. Extracted data is known by the Messages it came from, so only the delete that removes the Conversation can purge: once they are gone, a later delete finds nothing to purge.
+
+`shortTerm().deleteConversation(conversationId, ConversationPurge.EXTRACTED)` sends that purge and completes with the counts as `PurgeCounts`. `deleteConversation(conversationId)` is unchanged: it sends no purge, completes with null, and the Entities stay. An overload keeps the plain delete's `CompletableFuture<Void>`, which `Conversation.delete()` returns, and gives the purge a result that is never null; a purge response without its counts fails the future with `ResponseDecodingException`. `ConversationPurge` names the service's value, so another kind of purge would be a new constant. The other five SDKs take the purge as an option of their one delete method and return the counts in a result that has none without a purge.
+
+A purge is a DELETE, so the REST client sends it again after a refusal the service made before acting, or after its exchange failed ([ADR 0030](0030-type-rest-failures-and-retry-refusals.md)). When the first attempt removed the Conversation, the second reports zero for what the first removed.
+
+`shortTerm().getExtractionStatus(conversationId)` sends `GET /v1/conversations/{id}/extraction-status` and completes with an `ExtractionStatus`: each Message of the Conversation, oldest first, with its role, where extraction stands, when it last ran, how many times it ran and why the last run failed, and the number of Messages in each state. A Conversation that does not exist has no Messages, and a response without the messages array fails the future with `ResponseDecodingException`, as other required read arrays do ([ADR 0015](0015-distinguish-missing-read-results-from-empty-memory.md)). The state is the closed enum `ExtractionState`, the five values the pinned spec declares; a state the client does not know is null rather than a guess, and the summary keeps the service's names as its keys so that such a state is still counted.
+
+The TCK bridge protocol has no extraction-status method, and its `delete_conversation` takes only the Conversation; the bridge transport deletes a Conversation with `clear_session` ([ADR 0028](0028-speak-the-tck-bridge-protocol-as-a-second-transport.md)). On the bridge, `getExtractionStatus` and a purge complete their future with `NotSupportedException` before any request, as the REST-only operations of [ADR 0034](0034-manage-api-keys-on-rest-only.md) do; a purge is refused rather than sent as a delete that keeps the Entities.

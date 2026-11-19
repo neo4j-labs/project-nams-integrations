@@ -139,6 +139,24 @@ appear in minor versions with a callout in this file.
   request times out after 60 seconds, or after the client's `timeout` when
   that is longer. REST only: it fails with `NotSupportedError` on the bridge.
   _Code:_ `client.ts`, `transport/rest-routes.ts`.
+- **`shortTerm.getExtractionStatus(conversationId)`** reads where entity
+  extraction stands for each of the conversation's messages, oldest first:
+  `id`, `role`, `status` (`ExtractionState`: `pending`, `processing`,
+  `done`, `error` or `skipped`), `lastRunAt`, `attempts` and `error`, with
+  `summary`, the number of messages in each status. It sends
+  `GET /v1/conversations/{id}/extraction-status`. The bridge transport fails
+  with `NotSupportedError` before any request, since the bridge protocol has
+  no such method. _Code:_ `short-term/index.ts`, `transport/rest-routes.ts`,
+  `transport/bridge.ts`.
+- **`shortTerm.deleteConversation(conversationId, { purge: "extracted" })`**
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted` and returns `{ purged: { entities, relationships,
+  aliases } }`, the counts NAMS removed; without `purge` it returns `{}` and
+  the entities stay. Only the delete that removes the conversation can purge.
+  On the bridge transport, whose `delete_conversation` takes no purge, a purge
+  fails with `NotSupportedError` before any request. _Code:_
+  `short-term/index.ts`, `transport/rest-routes.ts`, `transport/bridge.ts`.
 - **`reasoning.getTraceWithSteps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it threw
@@ -255,6 +273,14 @@ appear in minor versions with a callout in this file.
 - **`ToolStats.lastUsedAt`** is when the tool was last called. NAMS sends it;
   the bridge does not. A null `avgDurationMs` reads as absent. _Code:_ `reasoning/index.ts`,
   `transport/rest-routes.ts`.
+- **`client.skills`**, a namespace for the skills that NAMS distills from a
+  workspace's memory: `getCapabilities`, `generate`, `getRun`, `list`, `get`,
+  `review`, `publish`, `delete`, `listPublished`, `download`, `verify`,
+  `explainProvenance`, `getDrift` and `getGovernance`. Each returns the JSON
+  object that NAMS sends, as `SkillsResponse`, because the pinned spec declares
+  no fields for these responses; `download` returns the zip's bytes as a
+  `Uint8Array`. They are REST only: the bridge transport throws
+  `NotSupportedError` before any request.
 
 ### Changed
 

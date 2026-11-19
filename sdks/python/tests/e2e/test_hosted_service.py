@@ -19,12 +19,15 @@ import contextlib
 import os
 import time
 import uuid
+from typing import get_args
 
 import pytest
 
 from neo4j_nams import (
     BulkMessageInput,
+    ExtractionState,
     MemoryClient,
+    SkillScope,
 )
 from neo4j_nams.errors import (
     AuthenticationError,
@@ -56,6 +59,9 @@ pytestmark = [
     pytest.mark.skipif(SETTINGS is None, reason=SETUP.skip_reason or ""),
 ]
 
+
+# The statuses after which a message's extraction has run, successfully or not.
+_EXTRACTION_ENDED = {"done", "error", "skipped"}
 
 UNIQUE_TAG = uuid.uuid4().hex[:8]
 USER_PREFIX = "tck-e2e-py"
@@ -288,6 +294,15 @@ class TestConversationLifecycle:
         # Second call must not raise
         await client.short_term.delete_conversation(c.id)
 
+    async def test_delete_with_purge_reports_what_it_removed(
+        self, client: MemoryClient, conv_factory
+    ):
+        c = await conv_factory()
+        await client.short_term.add_message(c.id, "user", "Alice moved to Zermatt.")
+        result = await client.short_term.delete_conversation(c.id, purge="extracted")
+        assert result.purged is not None
+        assert all(isinstance(n, int) for n in vars(result.purged).values())
+
 
 # ===========================================================================
 # 3. Short-term memory: messages
@@ -421,6 +436,15 @@ class TestContextEndpoints:
         assert hasattr(ctx, "observations")
         assert hasattr(ctx, "recent_messages")
         assert isinstance(ctx.recent_messages, list)
+
+    async def test_get_extraction_status_reports_each_message(
+        self, client: MemoryClient, conv
+    ):
+        message = await client.short_term.add_message(conv.id, "user", "Alice moved.")
+        status = await client.short_term.get_extraction_status(conv.id)
+        assert [m.id for m in status.messages] == [message.id]
+        assert status.messages[0].status in get_args(ExtractionState)
+        assert status.summary == {status.messages[0].status: 1}
 
     async def test_get_observations_returns_list(self, client: MemoryClient, conv):
         # Observations are generated asynchronously after enough messages.
@@ -1017,6 +1041,59 @@ class TestReasoningTrace:
         assert any("r" in s.reasoning for s in trace.steps)
 
 
+class TestSkills:
+    async def test_reads_the_capabilities_the_skills_the_published_skills_and_the_audit(
+        self, client: MemoryClient
+    ):
+        capabilities = await client.skills.get_capabilities()
+        assert isinstance(capabilities["distillation"], bool)
+        assert isinstance(capabilities["groundingThreshold"], float | int)
+        assert isinstance((await client.skills.list())["skills"], list)
+        assert isinstance((await client.skills.list_published())["skills"], list)
+        assert isinstance((await client.skills.get_governance())["drifted"], list)
+
+    async def test_generate_starts_a_run_that_get_run_reads_or_fails_with_501_when_off(
+        self, client: MemoryClient, conv
+    ):
+        await client.short_term.add_message(
+            conv.id, "user", "Book the cheapest hotel in Zermatt for two nights."
+        )
+        scope = SkillScope("conversations", conversation_ids=[conv.id])
+        if not (await client.skills.get_capabilities())["distillation"]:
+            with pytest.raises(TransportError) as failure:
+                await client.skills.generate(scope)
+            assert (failure.value.status_code, failure.value.code) == (
+                501,
+                "feature_disabled",
+            )
+            return
+        run_id = (await client.skills.generate(scope))["runId"]
+        assert isinstance(run_id, str)
+        assert (await client.skills.get_run(run_id))["id"] == run_id
+
+    async def test_each_call_on_a_missing_skill_reaches_nams_which_answers_not_found(
+        self, client: MemoryClient
+    ):
+        skill_id = f"sk-e2e-missing-{uuid.uuid4().hex[:8]}"
+        calls = {
+            "get_run": lambda: client.skills.get_run(f"run-e2e-missing-{uuid.uuid4().hex[:8]}"),
+            "get": lambda: client.skills.get(skill_id),
+            "review": lambda: client.skills.review(skill_id, "approve"),
+            "publish": lambda: client.skills.publish(skill_id),
+            "delete": lambda: client.skills.delete(skill_id),
+            "download": lambda: client.skills.download(skill_id),
+            "verify": lambda: client.skills.verify(skill_id),
+            "get_drift": lambda: client.skills.get_drift(skill_id),
+        }
+        for name, call in calls.items():
+            with pytest.raises(TransportError) as failure:
+                await call()
+            assert failure.value.status_code == 404, name
+            assert "not found" in (failure.value.code or ""), name
+        provenance = await client.skills.explain_provenance(skill_id)
+        assert provenance["skillId"] == skill_id
+
+
 # ===========================================================================
 # 8. Cypher console (skipped on 403)
 # ===========================================================================
@@ -1124,14 +1201,18 @@ class TestAgentWorkflow:
             c.id, "assistant", f"Yes, {unique_name} has a thin atmosphere."
         )
 
-        async def _try():
-            ents = await client.long_term.search_entities(unique_name, limit=10)
-            return ents if any(unique_name.lower() in e.name.lower() for e in ents) else None
+        async def _extracted():
+            status = await client.short_term.get_extraction_status(c.id)
+            ended = all(m.status in _EXTRACTION_ENDED for m in status.messages)
+            return status.messages if len(status.messages) == 2 and ended else None
 
-        found = await _wait_until(_try, timeout=20.0, interval=2.0)
-        if found is None:
-            pytest.skip("extracted entity not indexed within 20s")
-        assert any(unique_name.lower() in e.name.lower() for e in found)
+        extracted = await _wait_until(_extracted, timeout=20.0, interval=2.0)
+        if extracted is None:
+            pytest.skip("extraction did not finish within 20s")
+        found = await client.long_term.search_entities(unique_name, limit=10)
+        if not any(unique_name.lower() in e.name.lower() for e in found):
+            pytest.skip("extraction found no entity named after the message")
+        assert any(m.status == "done" for m in extracted)
 
     async def test_record_steps_then_get_full_trace(self, client: MemoryClient, conv):
         """Simulate a multi-step reasoning chain and verify it round-trips."""

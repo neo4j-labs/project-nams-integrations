@@ -18,6 +18,15 @@ follows [Semantic Versioning](https://semver.org).
 - **A user on the bridge transport fails with `*NotSupportedError`**, before
   any request, on every method but `ShortTerm.CreateConversation`: the TCK
   bridge protocol gives no other method a user.
+- **`ShortTerm.DeleteConversation` returns a `*DeleteConversationResult`**
+  with the error, and takes `DeleteConversationOption`s. `WithPurge(PurgeExtracted)`
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted`, and `Purged` holds the `PurgeCounts` (`Entities`,
+  `Relationships`, `Aliases`) that NAMS removed; without a purge `Purged` is
+  nil and the entities stay. Only the delete that removes the conversation can
+  purge. On the bridge transport, whose `delete_conversation` takes no purge,
+  a purge fails with a `*NotSupportedError` before any request.
 - **`ShortTerm.ListConversations` returns one page**, a `*ConversationPage`
   with `Conversations` and `NextCursor`. Pass `NextCursor` to the new
   `WithCursor` option to read the next page; it is empty on the last one.
@@ -145,6 +154,16 @@ follows [Semantic Versioning](https://semver.org).
   minute, so its request times out after a minute, or after the
   `WithTimeout` timeout when that is longer. REST only: it fails with
   `*NotSupportedError` on the bridge.
+- **`ShortTerm.GetExtractionStatus(ctx, conversationID)`** reads where entity
+  extraction stands for each of the conversation's messages, oldest first: an
+  `*ExtractionStatus` with `Messages`, each a `MessageExtractionStatus` (`ID`,
+  `Role`, `Status`, `LastRunAt`, `Attempts`, `Error`), and `Summary`, the
+  number of messages in each state. `Status` is an `ExtractionState`:
+  `ExtractionPending`, `ExtractionProcessing`, `ExtractionDone`,
+  `ExtractionError` or `ExtractionSkipped`. It sends
+  `GET /v1/conversations/{id}/extraction-status`. The bridge transport fails
+  with a `*NotSupportedError` before any request, since the bridge protocol
+  has no such method.
 - **`Reasoning.GetTraceWithSteps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it returned a
@@ -266,6 +285,16 @@ follows [Semantic Versioning](https://semver.org).
   on REST. The bridge still sends `get_tool_stats`.
 - **`ToolStats.LastUsedAt`** is when the tool was last called. NAMS sends
   it; it is nil on the bridge transport.
+- **`Client.Skills`**, a namespace for the skills that NAMS distills from a
+  workspace's memory: `GetCapabilities`, `Generate`, `GetRun`, `List`, `Get`,
+  `Review`, `Publish`, `Delete`, `ListPublished`, `Download`, `Verify`,
+  `ExplainProvenance`, `GetDrift` and `GetGovernance`, with `SkillScope`, its
+  `SkillScopeType` constants and the options `WithSkillNameHint`,
+  `WithSkillID`, `WithProcedureFormat`, `WithReviewFeedback` and
+  `WithSkillVersion`. Each returns the JSON object that NAMS sends, as a
+  `SkillsResponse`, because the pinned spec declares no fields for these
+  responses; `Download` returns the zip's bytes. They are REST only: the
+  bridge transport returns a `*NotSupportedError` before any request.
 
 ### Changed
 

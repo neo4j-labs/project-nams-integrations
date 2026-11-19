@@ -50,11 +50,10 @@ public class OntologyTests : IClassFixture<HostedServiceFixture>
             var detail = await Client.Ontology.GetAsync(v1.OntologyId);
             Assert.Equal(CloneName, detail.Record.Name);
             Assert.Contains(v1.Id, detail.Versions.Select(v => v.Id));
-            Assert.Equal(Json(v1), Json(await Client.Ontology.GetVersionAsync(v1.OntologyId, 1)));
 
             var v2 = await Client.Ontology.UpdateAsync(v1.OntologyId, v1.Document!, validationMode: "strict",
                 message: "e2e: strict validation");
-            Assert.Equal((2, v1.Id, "e2e: strict validation"), (v2.Revision, v2.ParentVersionId, v2.Message));
+            Assert.Equal((2, "e2e: strict validation"), (v2.Revision, v2.Message));
             Assert.Equal(Json(v1.Document), Json(v2.Document));
 
             var diff = await Client.Ontology.DiffAsync(v1.OntologyId, 1, 2);

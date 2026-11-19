@@ -120,12 +120,16 @@ public class ContractTests
 
     private static JsonNode TravelWire() => FixtureBody("GET /v1/ontologies/active")["ontology"]!;
 
-    /// <summary>A version as the SDK reads it: with the document that NAMS sends as JSON text in schema_json.</summary>
+    /// <summary>
+    /// A version as the SDK reads it: with the document that NAMS sends as JSON text in schema_json, and without
+    /// the parent_version_id that NAMS never sets.
+    /// </summary>
     private static JsonObject VersionRead(JsonNode wire)
     {
         var version = wire.DeepClone().AsObject();
         var text = version["schema_json"]!.GetValue<string>();
         version.Remove("schema_json");
+        version.Remove("parent_version_id");
         version["document"] = JsonNode.Parse(text);
         return version;
     }
@@ -646,9 +650,6 @@ public class ContractTests
                     ["versions"] = new JsonArray(VersionRead(wire["versions"]![0]!)),
                 }, r);
             }),
-        ["Ontology.GetVersionAsync"] = new(
-            async c => await c.Ontology.GetVersionAsync(Ont, 2),
-            r => AssertReads(VersionRead(FixtureBody("GET /v1/ontologies/{id}/versions/{revision}")), r)),
         ["Ontology.GetActiveAsync"] = new(
             async c => await c.Ontology.GetActiveAsync(),
             r => AssertReads(new JsonObject
@@ -732,6 +733,17 @@ public class ContractTests
     public void EachMethodThatCoverageMapsForCSharpHasAContractTest()
     {
         Assert.Equal(Mapped.Keys.OrderBy(k => k, StringComparer.Ordinal), Cases.Keys.OrderBy(k => k, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void NoOntologyMethodIsOneThatCoverageDoesNotMapForCSharp()
+    {
+        var methods = typeof(MemoryClient).GetProperty(nameof(MemoryClient.Ontology))!.PropertyType
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Select(m => $"Ontology.{m.Name}")
+            .ToList();
+        Assert.Contains("Ontology.GetAsync", methods);
+        Assert.Empty(methods.Where(m => !Mapped.ContainsKey(m)));
     }
 
     [Theory]

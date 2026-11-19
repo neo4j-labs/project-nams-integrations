@@ -162,9 +162,6 @@ public class OntologyVersion
     [JsonPropertyName("revision")]
     public int Revision { get; set; }
 
-    [JsonPropertyName("parent_version_id")]
-    public string? ParentVersionId { get; set; }
-
     /// <summary>The revision's commit-style note.</summary>
     [JsonPropertyName("message")]
     public string? Message { get; set; }

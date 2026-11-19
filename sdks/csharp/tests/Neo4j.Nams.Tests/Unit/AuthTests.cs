@@ -10,7 +10,7 @@ public class AuthTests
     {
         "ListApiKeysAsync", "CreateApiKeyAsync", "RevokeApiKeyAsync", "RotateApiKeyAsync", "RevealApiKeyAsync",
         "RefreshAccessTokenAsync",
-        "Ontology.ListAsync", "Ontology.GetAsync", "Ontology.GetVersionAsync", "Ontology.GetActiveAsync",
+        "Ontology.ListAsync", "Ontology.GetAsync", "Ontology.GetActiveAsync",
         "Ontology.CloneTemplateAsync", "Ontology.CreateAsync", "Ontology.UpdateAsync", "Ontology.ActivateAsync",
         "Ontology.DeleteAsync", "Ontology.ImportDocumentAsync", "Ontology.DiffAsync", "Ontology.MigrateAsync",
         "Ontology.GetMigrationAsync",
@@ -26,7 +26,6 @@ public class AuthTests
         "RefreshAccessTokenAsync" => client.Auth.RefreshAccessTokenAsync("r1"),
         "Ontology.ListAsync" => client.Ontology.ListAsync(),
         "Ontology.GetAsync" => client.Ontology.GetAsync("ont_1"),
-        "Ontology.GetVersionAsync" => client.Ontology.GetVersionAsync("ont_1", 1),
         "Ontology.GetActiveAsync" => client.Ontology.GetActiveAsync(),
         "Ontology.CloneTemplateAsync" => client.Ontology.CloneTemplateAsync("legal"),
         "Ontology.CreateAsync" => client.Ontology.CreateAsync(new OntologyDocument()),

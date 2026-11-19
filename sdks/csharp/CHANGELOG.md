@@ -122,10 +122,10 @@ follows [Semantic Versioning](https://semver.org).
   as it does for an admin key without a workspace (`workspace_id required`).
   It returned before, and the next call failed.
 - **REST: `MemoryClient.Ontology`**, the ontologies that extraction
-  validates against: `ListAsync`, `GetAsync`, `GetVersionAsync`,
-  `GetActiveAsync`, `CloneTemplateAsync`, `CreateAsync`, `UpdateAsync`,
-  `ActivateAsync`, `DeleteAsync`, `ImportDocumentAsync`, `DiffAsync`,
-  `MigrateAsync` and `GetMigrationAsync`, on `Neo4j.Nams.Ontologies.OntologyClient`,
+  validates against: `ListAsync`, `GetAsync`, `GetActiveAsync`,
+  `CloneTemplateAsync`, `CreateAsync`, `UpdateAsync`, `ActivateAsync`,
+  `DeleteAsync`, `ImportDocumentAsync`, `DiffAsync`, `MigrateAsync` and
+  `GetMigrationAsync`, on `Neo4j.Nams.Ontologies.OntologyClient`,
   with the models `OntologySummary`, `Ontology`, `OntologyRecord`,
   `OntologyVersion`, `OntologyDocument`, `DomainInfo`, `EntityTypeDef`,
   `PropertyDef`, `RelationshipDef`, `ActiveOntology`, `OntologyImportResult`,

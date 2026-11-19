@@ -343,12 +343,15 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 # A `binary` route's reply is a file: the call returns its bytes as a raw vector.
 # An account-level route names no workspace, so its request carries no
 # X-Workspace-Id.
+# `invalid` names what NAMS requires of the params beyond `required`, or
+# returns NULL when they have it; a call that it names is refused before any
+# request.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
                        min_timeout = NULL, unscoped = NULL, followed_by = NULL, required = NULL,
-                       not_found_is_null = FALSE, binary = FALSE, account_level = FALSE) {
+                       not_found_is_null = FALSE, binary = FALSE, account_level = FALSE, invalid = NULL) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
     min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by, required = required,
-    not_found_is_null = not_found_is_null, binary = binary, account_level = account_level)
+    not_found_is_null = not_found_is_null, binary = binary, account_level = account_level, invalid = invalid)
 }
 
 rest_skill_scope <- list(
@@ -363,7 +366,87 @@ rest_skill_scope <- list(
   focus_entity_ids = "focusEntityIds"
 )
 
+rest_workspace <- list(
+  id = "id",
+  name = "name",
+  status = "status",
+  status_message = "statusMessage",
+  role = "role",
+  db_mode = "dbMode",
+  plan = "plan",
+  created_at = "createdAt",
+  managed_db_inactivity_days = "managedDbInactivityDays"
+)
+
+rest_provision <- list(status = "status", adopted = "adopted", retry = "retry", message = "message")
+
+rest_archive <- list(id = "id", created_at = "createdAt", expires_at = "expiresAt", nodes = "nodes",
+                     relationships = "relationships")
+
+rest_member <- list(id = "id", email = "email", name = "name", role = "role", joined_at = "joinedAt")
+
+rest_invitation <- list(
+  id = "id",
+  workspace_id = "workspaceId",
+  workspace_name = "workspaceName",
+  email = "email",
+  invitee_user_id = "inviteeUserId",
+  role = "role",
+  status = "status",
+  invited_by = "invitedBy",
+  invited_by_name = "invitedByName",
+  created_at = "createdAt",
+  expires_at = "expiresAt"
+)
+
+rest_connection <- list(uri = "uri", database = "database", username = "username", password = "password",
+                        expires_at = "expiresAt")
+
+rest_database_config <- list(
+  mode = "mode",
+  connection = rest_nest("connection", rest_connection),
+  connections = rest_nest("connections", list(rw = rest_nest("rw", rest_connection), ro = rest_nest("ro", rest_connection)))
+)
+
+rest_connection_input <- list(uri = "uri", username = "username", password = "password", database = "database")
+
+rest_resolution_config <- list(
+  enabled = "enabled",
+  auto_merge_threshold = "auto_merge_threshold",
+  review_threshold = "review_threshold",
+  embedding_weight = "embedding_weight",
+  fuzzy_weight = "fuzzy_weight",
+  fuzzy_min_score = "fuzzy_min_score",
+  semantic_min_score = "semantic_min_score",
+  top_k = "top_k",
+  type_strict = "type_strict"
+)
+
+rest_relations_config_input <- list(
+  enabled = "enabled",
+  allowed_types = "allowed_types",
+  fallback_type = "fallback_type",
+  min_confidence = "min_confidence",
+  custom_descriptions = "custom_descriptions"
+)
+
+rest_relations_config <- c(rest_relations_config_input, list(
+  ontology_types = "ontology_types",
+  effective_allowed_types = "effective_allowed_types"
+))
+
 rest_absent <- function(v) is.null(v) || (is.character(v) && nchar(v) == 0)
+
+# NAMS invites by exactly one of an email and a user id.
+rest_one_invitee <- function(params) {
+  given <- sum(!vapply(c("email", "user_id"), function(p) rest_absent(params[[p]]), logical(1)))
+  if (given == 1L) NULL else "exactly one of 'email' and 'user_id'"
+}
+
+# NAMS switches to an external database only with its connection.
+rest_external_connection <- function(params) {
+  if (identical(params$mode, "external") && is.null(params$connection)) "'connection' for an external database" else NULL
+}
 
 # The first required param of `route` that `params` leave absent or empty, or NULL.
 rest_missing_param <- function(route, params) {
@@ -616,5 +699,63 @@ rest_routes <- list(
     path_params = list(skill_id = "id"), query = list(version = "version")),
   get_skill_drift = rest_route("GET", "/skills/{id}/drift",
     path_params = list(skill_id = "id"), query = list(version = "version")),
-  get_skill_governance = rest_route("GET", "/skills/governance")
+  get_skill_governance = rest_route("GET", "/skills/governance"),
+
+  # Workspace. The routes under /users/me, and creating a workspace, act on the
+  # caller rather than a workspace.
+  create_workspace = rest_route("POST", "/workspaces", body = list(name = "name"),
+    result = rest_object(rest_workspace), account_level = TRUE),
+  list_workspaces = rest_route("GET", "/users/me/workspaces",
+    result = rest_list_of("workspaces", rest_workspace), account_level = TRUE),
+  get_workspace = rest_route("GET", "/workspace", result = rest_object(rest_workspace)),
+  rename_workspace = rest_route("PUT", "/workspace", body = list(name = "name")),
+  delete_workspace = rest_route("DELETE", "/workspace"),
+  provision_workspace = rest_route("POST", "/workspace/provision",
+    body = list(restore_from_archive = "restoreFromArchive"), result = rest_object(rest_provision),
+    min_timeout = 60),
+  reprovision_workspace = rest_route("POST", "/workspace/reprovision", result = rest_object(rest_provision),
+    min_timeout = 60),
+  list_workspace_archives = rest_route("GET", "/workspace/archives",
+    result = rest_list_of("archives", rest_archive)),
+  list_workspace_members = rest_route("GET", "/workspace/members",
+    result = rest_list_of("members", rest_member)),
+  invite_workspace_member = rest_route("POST", "/workspace/members",
+    body = list(email = "email", user_id = "user_id", role = "role"),
+    invalid = rest_one_invitee,
+    result = rest_object(list(status = "status", invitation = rest_nest("invitation", rest_invitation),
+      invite_token = "invite_token", invite_url = "invite_url"))),
+  remove_workspace_member = rest_route("DELETE", "/workspace/members/{userId}",
+    path_params = list(user_id = "userId")),
+  list_workspace_invitations = rest_route("GET", "/workspace/invitations",
+    result = rest_list_of("invitations", rest_invitation)),
+  revoke_workspace_invitation = rest_route("DELETE", "/workspace/invitations/{invitationId}",
+    path_params = list(invitation_id = "invitationId")),
+  list_my_invitations = rest_route("GET", "/users/me/invitations",
+    result = rest_list_of("invitations", rest_invitation), account_level = TRUE),
+  accept_invitation = rest_route("POST", "/users/me/invitations/{invitationId}/accept",
+    path_params = list(invitation_id = "invitationId"),
+    result = rest_object_of("invitation", rest_invitation), account_level = TRUE),
+  decline_invitation = rest_route("POST", "/users/me/invitations/{invitationId}/decline",
+    path_params = list(invitation_id = "invitationId"), account_level = TRUE),
+  leave_workspace = rest_route("DELETE", "/users/me/workspaces/{workspaceId}",
+    path_params = list(workspace_id = "workspaceId"), account_level = TRUE),
+  get_workspace_database = rest_route("GET", "/workspace/database",
+    result = rest_object(rest_database_config)),
+  switch_workspace_database = rest_route("PUT", "/workspace/database",
+    body = list(mode = "mode", connection = rest_nest("connection", rest_connection_input)),
+    invalid = rest_external_connection,
+    result = rest_object(list(mode = "mode", status = "status", reused = "reused")),
+    min_timeout = 60),
+  test_workspace_database_connection = rest_route("POST", "/workspace/database/test",
+    body = rest_connection_input, result = rest_object(list(success = "success", error = "error"))),
+  reveal_workspace_database_credentials = rest_route("GET", "/workspace/database/credentials",
+    result = rest_object(rest_database_config)),
+  get_resolution_config = rest_route("GET", "/workspace/resolution",
+    result = rest_object(rest_resolution_config)),
+  set_resolution_config = rest_route("PUT", "/workspace/resolution",
+    body = rest_resolution_config, result = rest_object(rest_resolution_config)),
+  get_relations_config = rest_route("GET", "/workspace/relations",
+    result = rest_object(rest_relations_config)),
+  set_relations_config = rest_route("PUT", "/workspace/relations",
+    body = rest_relations_config_input, result = rest_object(rest_relations_config))
 )

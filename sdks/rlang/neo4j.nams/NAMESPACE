@@ -9,6 +9,8 @@ export(QueryConsole)
 export(AuthClient)
 export(SkillsClient)
 export(skill_scope)
+export(WorkspaceClient)
+export(database_connection)
 
 export(parse_message)
 export(parse_conversation)

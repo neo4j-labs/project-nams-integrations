@@ -192,6 +192,25 @@
   responses; `download()` returns the zip's bytes as a raw vector. They are
   REST only: the bridge transport stops with a `nams_rest_only_error` before
   any request.
+* `client$workspace`, a namespace for workspace administration: `create()`,
+  `list()`, `get()`, `rename()`, `delete()`, `provision()`, `reprovision()`,
+  `list_archives()`, `list_members()`, `invite_member()`, `remove_member()`,
+  `list_invitations()`, `revoke_invitation()`, `list_my_invitations()`,
+  `accept_invitation()`, `decline_invitation()`, `leave()`, `get_database()`,
+  `switch_database()`, `test_database_connection()`,
+  `reveal_database_credentials()`, `get_resolution_config()`,
+  `set_resolution_config()`, `get_relations_config()` and
+  `set_relations_config()`, with `database_connection()` to build an external
+  Neo4j. Each returns a list with snake_case names. Most need a user token,
+  which the client sends as it sends an API key, from `api_key` or
+  `token_provider`; NAMS refuses an API key with a `nams_forbidden_error`.
+  `create()`, `list()`, `list_my_invitations()`, `accept_invitation()`,
+  `decline_invitation()` and `leave()` act on the caller and send no
+  `X-Workspace-Id`. On REST, `invite_member()` without exactly one of `email`
+  and `user_id`, and a switch to an external database without its
+  connection, stop with a `nams_validation_error` before any request. They
+  are REST only: the bridge transport stops with a `nams_rest_only_error`
+  before any request.
 
 ## Minor improvements
 

@@ -77,6 +77,42 @@ test_that("each skills method stops on the bridge transport before any request",
   }
 })
 
+test_that("each workspace method stops on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  workspace <- client$workspace
+  connection <- database_connection("neo4j+s://db.example.com", "nams", "secret")
+  calls <- list(
+    create = function() workspace$create("travel"),
+    list = function() workspace$list(),
+    get = function() workspace$get(),
+    rename = function() workspace$rename("travel"),
+    delete = function() workspace$delete(),
+    provision = function() workspace$provision(),
+    reprovision = function() workspace$reprovision(),
+    list_archives = function() workspace$list_archives(),
+    list_members = function() workspace$list_members(),
+    invite_member = function() workspace$invite_member("viewer", email = "ivy@example.com"),
+    remove_member = function() workspace$remove_member("u-1"),
+    list_invitations = function() workspace$list_invitations(),
+    revoke_invitation = function() workspace$revoke_invitation("i-1"),
+    list_my_invitations = function() workspace$list_my_invitations(),
+    accept_invitation = function() workspace$accept_invitation("i-1"),
+    decline_invitation = function() workspace$decline_invitation("i-1"),
+    leave = function() workspace$leave("ws-1"),
+    get_database = function() workspace$get_database(),
+    switch_database = function() workspace$switch_database("external", connection),
+    test_database_connection = function() workspace$test_database_connection(connection),
+    reveal_database_credentials = function() workspace$reveal_database_credentials(),
+    get_resolution_config = function() workspace$get_resolution_config(),
+    set_resolution_config = function() workspace$set_resolution_config(list(top_k = 10L)),
+    get_relations_config = function() workspace$get_relations_config(),
+    set_relations_config = function() workspace$set_relations_config(list(allowed_types = "WORKS_AT"))
+  )
+  for (method in names(calls)) {
+    expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)
+  }
+})
+
 test_that("skills download returns the package's bytes as the service sent them", {
   zip <- as.raw(c(0x50, 0x4b, 0x05, 0x06, rep(0x00, 18), 0xff))
   app <- webfakes::new_app()

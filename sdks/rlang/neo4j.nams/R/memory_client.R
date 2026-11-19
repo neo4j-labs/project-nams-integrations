@@ -17,6 +17,7 @@ MemoryClient <- R6::R6Class("MemoryClient",
     query = NULL,
     auth = NULL,
     skills = NULL,
+    workspace = NULL,
 
     #' @param endpoint Service URL (`http://localhost:3001` or
     #'   `https://memory.neo4jlabs.com/v1`).
@@ -35,8 +36,9 @@ MemoryClient <- R6::R6Class("MemoryClient",
     #'   asking for longer fails at once, with its `retry_after` set.
     #' @param workspace_id The workspace that an account-wide (admin) API key
     #'   acts on, sent by the REST transport as the `X-Workspace-Id` header on
-    #'   every request but those of `auth`, which act on the account; the
-    #'   bridge transport sends none. A workspace key needs none, and NAMS
+    #'   every request but those that act on the account, those of `auth` and
+    #'   the `workspace` methods that create, list, join or leave a workspace;
+    #'   the bridge transport sends none. A workspace key needs none, and NAMS
     #'   refuses another workspace with 403. `NULL` reads
     #'   `MEMORY_WORKSPACE_ID`. An `X-Workspace-Id` in `headers` wins.
     initialize = function(endpoint = NULL, api_key = NULL, transport = NULL,
@@ -70,6 +72,7 @@ MemoryClient <- R6::R6Class("MemoryClient",
       self$query <- QueryConsole$new(private$transport)
       self$auth <- AuthClient$new(private$transport)
       self$skills <- SkillsClient$new(private$transport)
+      self$workspace <- WorkspaceClient$new(private$transport)
     },
 
     connect = function() { private$transport$connect(); invisible(self) },

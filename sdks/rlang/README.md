@@ -50,11 +50,45 @@ NAMS refuses another one with 403. An account-wide (admin) key names the
 workspace that it acts on with `MemoryClient$new(..., workspace_id = "...")`,
 or the `MEMORY_WORKSPACE_ID` environment variable when the argument is
 `NULL`. The REST transport sends it as the `X-Workspace-Id` header on every
-request but those of `auth`, which act on the account. Without one, NAMS
+request but those that act on the account: `auth`, and the `workspace`
+methods `create()`, `list()`, `list_my_invitations()`, `accept_invitation()`,
+`decline_invitation()` and `leave()`. Without one, NAMS
 refuses an admin key's workspace calls with 400 `workspace_id required`, and
 `connect()` stops with a `nams_bad_request_error`. One client acts on one
 workspace; the bridge transport sends none. An `X-Workspace-Id` in `headers`
 wins, and goes on every request.
+
+### Workspace administration
+
+`mem$workspace` creates and provisions workspaces, and manages their members,
+invitations, database and settings. Its methods are REST only: the bridge
+transport stops with a `nams_rest_only_error`. NAMS decides which credential
+may call each one, and refuses another with 403 (a `nams_forbidden_error`):
+
+| Credential | Methods |
+|---|---|
+| Any | `list()`, `list_my_invitations()`, `get_resolution_config()`, `get_relations_config()` |
+| A user token or an Admin API key | `create()`, `get()`, `list_archives()`, `list_members()`, `get_database()` |
+| As above, or a Workspace API key created with `allow_provision` | `provision()`, `reprovision()` |
+| A user token | every other method: `rename()`, `delete()`, `invite_member()`, `remove_member()`, `list_invitations()`, `revoke_invitation()`, `accept_invitation()`, `decline_invitation()`, `leave()`, `switch_database()`, `test_database_connection()`, `reveal_database_credentials()`, `set_resolution_config()`, `set_relations_config()` |
+
+On a workspace, the caller must also be an owner or admin, or an owner to
+`delete()` it; reading the resolution and relations settings needs only
+membership. `set_resolution_config()` and `set_relations_config()` take a
+named list as the get methods return it; a field left out takes NAMS's
+default, not its stored value. `database_connection()` builds the external
+Neo4j that `switch_database()` and `test_database_connection()` take.
+
+A user token is an access token of the deployment's identity provider, as the
+console sends it, or a NAMS access token that `auth$refresh_access_token()`
+returns. Pass it as `api_key`, or return it from `token_provider` to replace
+it when it expires. Name the workspace of an identity-provider token with
+`workspace_id`; a NAMS access token acts on the workspace that it was issued
+for. The SDK has no sign-in flow.
+
+`reveal_database_credentials()` returns the database password. The client
+logs no request or response body, and an error carries only NAMS's error
+body: keep the result out of your logs too.
 
 ### Deleting all memory
 
@@ -152,7 +186,8 @@ neo4j.nams/
 │   ├── short_term.R      # ShortTermMemory (6 methods)
 │   ├── long_term.R       # LongTermMemory (9 methods)
 │   ├── reasoning.R       # ReasoningMemory (8 methods)
-│   └── skills.R          # SkillsClient (14 methods) and skill_scope()
+│   ├── skills.R          # SkillsClient (14 methods) and skill_scope()
+│   └── workspace.R       # WorkspaceClient (25 methods) and database_connection()
 ├── tests/testthat/       # Unit tests
 ├── DESCRIPTION
 └── NAMESPACE

@@ -21,6 +21,20 @@ RETURNED_METADATA <- list(sourceApp = "docs")
 
 RUN <- paste0("run-", cid(81)); SKILL <- paste0("sk-", RUN); SKILL_VERSION <- paste0("sv-", RUN)
 
+WS2 <- cid(72); INV <- cid(91); INV2 <- cid(92)
+ALICE <- "auth0|65f1c2d4e5f6a7b8c9d0e1f1"; IVY <- "auth0|65f1c2d4e5f6a7b8c9d0e1f2"
+# Relation types are user data: their keys go to NAMS and come back as written.
+RELATION_DESCRIPTIONS <- list(WORKS_AT = "Employment, current or past", "located-in" = "Kept as written")
+EXTERNAL <- database_connection("neo4j+s://db.example.com", "nams", "external-password", database = "memory")
+RESOLUTION <- list(enabled = TRUE, auto_merge_threshold = 0.92, embedding_weight = 0.6, fuzzy_weight = 0.4,
+                   fuzzy_min_score = 0.5, semantic_min_score = 0.55, top_k = 25L, type_strict = TRUE)
+maps_resolution <- function(review) {
+  function(r) {
+    expect_equal(r[names(RESOLUTION)], RESOLUTION)
+    expect_equal(r$review_threshold, review)
+  }
+}
+
 # Asserts that the result is the fixture's body as it is.
 maps_fixture_body <- function(operation) {
   function(r) expect_equal(r, jsonlite::fromJSON(contract_fixture(operation)$body, simplifyVector = FALSE))
@@ -439,7 +453,171 @@ cases <- list(
     maps = maps_fixture_body("GET /v1/skills/{id}/drift")),
   "skills$get_governance" = contract_case(
     function(c) c$skills$get_governance(),
-    maps = maps_fixture_body("GET /v1/skills/governance"))
+    maps = maps_fixture_body("GET /v1/skills/governance")),
+
+  # Workspace
+  "workspace$create" = contract_case(
+    function(c) c$workspace$create("travel-agents"),
+    maps = function(w) expect_equal(w[c("id", "name", "status")], list(id = WS2, name = "travel-agents", status = "pending")),
+    sent = function(body) expect_equal(body, list(name = "travel-agents"))),
+  "workspace$list" = contract_case(
+    function(c) c$workspace$list(),
+    maps = function(list) {
+      fields <- c("id", "name", "status", "role", "db_mode")
+      expect_equal(list[[1]][fields], list(id = WS, name = "default", status = "active", role = "owner", db_mode = "managed"))
+      expect_equal(list[[2]][fields],
+                   list(id = WS2, name = "travel-agents", status = "pending", role = "admin", db_mode = "external"))
+    }),
+  "workspace$get" = contract_case(
+    function(c) c$workspace$get(),
+    maps = function(w) {
+      expect_equal(w[c("id", "name", "status", "status_message", "db_mode", "created_at", "plan", "managed_db_inactivity_days")],
+                   list(id = WS, name = "default", status = "error", status_message = "The database did not answer.",
+                        db_mode = "managed", created_at = T1, plan = "free", managed_db_inactivity_days = 30L))
+    }),
+  "workspace$rename" = contract_case(
+    function(c) c$workspace$rename("travel"),
+    maps = function(r) expect_null(r),
+    sent = function(body) expect_equal(body, list(name = "travel"))),
+  "workspace$delete" = contract_case(
+    function(c) c$workspace$delete(),
+    maps = function(r) expect_null(r)),
+  "workspace$provision" = contract_case(
+    function(c) c$workspace$provision(restore_from_archive = "Jm9xk2Lr0a8Q"),
+    maps = function(r) expect_equal(r[c("status", "adopted")], list(status = "restoring", adopted = FALSE)),
+    sent = function(body) expect_equal(body, list(restoreFromArchive = "Jm9xk2Lr0a8Q"))),
+  "workspace$reprovision" = contract_case(
+    function(c) c$workspace$reprovision(),
+    maps = function(r) {
+      expect_equal(r[c("status", "retry", "message")],
+                   list(status = "provisioning", retry = TRUE, message = "The database is still starting. Call again to continue."))
+    }),
+  "workspace$list_archives" = contract_case(
+    function(c) c$workspace$list_archives(),
+    maps = function(list) {
+      expect_equal(list[[1]][c("id", "created_at", "expires_at", "nodes", "relationships")],
+                   list(id = "Jm9xk2Lr0a8Q", created_at = "2026-10-01T03:00:00Z", expires_at = "2026-10-31T03:00:00Z",
+                        nodes = 1520L, relationships = 3410L))
+    }),
+  "workspace$list_members" = contract_case(
+    function(c) c$workspace$list_members(),
+    maps = function(list) {
+      fields <- c("id", "email", "name", "role", "joined_at")
+      expect_equal(list[[1]][fields], list(id = ALICE, email = "alice@example.com", name = "Alice", role = "owner", joined_at = T1))
+      expect_equal(list[[2]][fields], list(id = IVY, email = "ivy@example.com", name = "Ivy", role = "developer", joined_at = T2))
+    }),
+  "workspace$invite_member" = contract_case(
+    function(c) c$workspace$invite_member("developer", email = "ivy@example.com"),
+    maps = function(r) {
+      expect_equal(r[c("status", "invite_token", "invite_url")],
+                   list(status = "invited", invite_token = "inv_3f9a6c0d2b7e4f18a5c1",
+                        invite_url = "https://memory.neo4jlabs.com/invite/inv_3f9a6c0d2b7e4f18a5c1"))
+      expect_equal(r$invitation[c("id", "workspace_id", "workspace_name", "email", "role", "status", "invited_by",
+                                  "invited_by_name", "created_at", "expires_at")],
+                   list(id = INV, workspace_id = WS, workspace_name = "default", email = "ivy@example.com",
+                        role = "developer", status = "pending", invited_by = ALICE, invited_by_name = "Alice",
+                        created_at = "2026-10-16T12:00:00Z", expires_at = "2026-10-23T12:00:00Z"))
+      expect_null(r$invitation$invitee_user_id)
+    },
+    sent = function(body) expect_equal(body[c("email", "role")], list(email = "ivy@example.com", role = "developer"))),
+  "workspace$remove_member" = contract_case(
+    function(c) c$workspace$remove_member(IVY),
+    maps = function(r) expect_null(r)),
+  "workspace$list_invitations" = contract_case(
+    function(c) c$workspace$list_invitations(),
+    maps = function(list) {
+      expect_equal(vapply(list, `[[`, "", "id"), c(INV, INV2))
+      expect_equal(list[[2]][c("invitee_user_id", "role", "status")],
+                   list(invitee_user_id = IVY, role = "viewer", status = "expired"))
+      expect_null(list[[2]]$email)
+    }),
+  "workspace$revoke_invitation" = contract_case(
+    function(c) c$workspace$revoke_invitation(INV),
+    maps = function(r) expect_null(r)),
+  "workspace$list_my_invitations" = contract_case(
+    function(c) c$workspace$list_my_invitations(),
+    maps = function(list) {
+      expect_equal(list[[1]][c("id", "workspace_id", "workspace_name", "status")],
+                   list(id = INV, workspace_id = WS2, workspace_name = "travel-agents", status = "pending"))
+    }),
+  "workspace$accept_invitation" = contract_case(
+    function(c) c$workspace$accept_invitation(INV),
+    maps = function(i) {
+      expect_equal(i[c("id", "workspace_id", "status", "role")],
+                   list(id = INV, workspace_id = WS2, status = "accepted", role = "developer"))
+    }),
+  "workspace$decline_invitation" = contract_case(
+    function(c) c$workspace$decline_invitation(INV),
+    maps = function(r) expect_null(r)),
+  "workspace$leave" = contract_case(
+    function(c) c$workspace$leave(WS2),
+    maps = function(r) expect_null(r)),
+  "workspace$get_database" = contract_case(
+    function(c) c$workspace$get_database(),
+    maps = function(d) {
+      expect_equal(d$mode, "managed")
+      expect_null(d[["connection"]])
+      expect_null(d$connections$ro)
+      expect_equal(d$connections$rw[c("uri", "database", "username", "expires_at")],
+                   list(uri = "neo4j+s://abc123.databases.neo4j.io", database = "neo4j", username = "ws_rw",
+                        expires_at = "2026-06-10T12:00:00Z"))
+      expect_null(d$connections$rw$password)
+    }),
+  "workspace$switch_database" = contract_case(
+    function(c) c$workspace$switch_database("external", connection = EXTERNAL),
+    maps = function(r) expect_equal(r[c("mode", "status", "reused")], list(mode = "managed", status = "active", reused = TRUE)),
+    sent = function(body) {
+      expect_equal(body$mode, "external")
+      expect_equal(body$connection[c("uri", "username", "password", "database")],
+                   list(uri = "neo4j+s://db.example.com", username = "nams", password = "external-password",
+                        database = "memory"))
+    }),
+  "workspace$test_database_connection" = contract_case(
+    function(c) c$workspace$test_database_connection(
+      database_connection("neo4j+s://db.example.com", "nams", "external-password")),
+    maps = function(r) expect_equal(r[c("success", "error")], list(success = FALSE, error = "connection failed")),
+    sent = function(body) {
+      expect_equal(body[order(names(body))],
+                   list(password = "external-password", uri = "neo4j+s://db.example.com", username = "nams"))
+    }),
+  "workspace$reveal_database_credentials" = contract_case(
+    function(c) c$workspace$reveal_database_credentials(),
+    maps = function(d) {
+      expect_equal(d$mode, "external")
+      expect_null(d$connections)
+      expect_equal(d$connection[c("uri", "database", "username", "password")],
+                   list(uri = "neo4j+s://db.example.com", database = "memory", username = "nams",
+                        password = "fixture-password"))
+    }),
+  "workspace$get_resolution_config" = contract_case(
+    function(c) c$workspace$get_resolution_config(),
+    maps = maps_resolution(0.78)),
+  "workspace$set_resolution_config" = contract_case(
+    function(c) c$workspace$set_resolution_config(list(review_threshold = 0.8, top_k = 25L)),
+    maps = maps_resolution(0.8),
+    sent = function(body) expect_equal(body[order(names(body))], list(review_threshold = 0.8, top_k = 25L))),
+  "workspace$get_relations_config" = contract_case(
+    function(c) c$workspace$get_relations_config(),
+    maps = function(r) {
+      expect_equal(r[c("enabled", "fallback_type", "min_confidence")],
+                   list(enabled = TRUE, fallback_type = "RELATED_TO", min_confidence = 0.5))
+      expect_equal(r$allowed_types, list("WORKS_AT", "LOCATED_IN"))
+      expect_equal(r$custom_descriptions, RELATION_DESCRIPTIONS)
+      expect_equal(r$ontology_types, list("STAYS_AT"))
+      expect_equal(r$effective_allowed_types, list("WORKS_AT", "LOCATED_IN", "STAYS_AT"))
+    }),
+  "workspace$set_relations_config" = contract_case(
+    function(c) c$workspace$set_relations_config(list(
+      allowed_types = "WORKS_AT", custom_descriptions = RELATION_DESCRIPTIONS,
+      ontology_types = list("STAYS_AT"), effective_allowed_types = list("WORKS_AT", "STAYS_AT"))),
+    maps = function(r) {
+      expect_equal(r$allowed_types, list("WORKS_AT"))
+      expect_equal(r$effective_allowed_types, list("WORKS_AT", "STAYS_AT"))
+    },
+    sent = function(body) {
+      expect_equal(body[order(names(body))],
+                   list(allowed_types = list("WORKS_AT"), custom_descriptions = RELATION_DESCRIPTIONS))
+    })
 )
 
 mapped <- contract_coverage("r")
@@ -574,5 +752,38 @@ test_that("add_step refuses a step with no thought or action, which NAMS require
     expect_error(do.call(client$reasoning$add_step, c(list(TRACE), steps[[i]])),
                  names(steps)[[i]], class = "nams_validation_error")
     expect_length(contract_captured(stub), 0)
+  }
+})
+
+test_that("invite_member refuses other than one of an email or a user id before any request", {
+  calls <- list(
+    function(c) c$workspace$invite_member("developer"),
+    function(c) c$workspace$invite_member("developer", email = ""),
+    function(c) c$workspace$invite_member("developer", email = "ivy@example.com", user_id = IVY)
+  )
+  for (call in calls) {
+    expect_error(call(rest_client()), "user_id", class = "nams_validation_error")
+    expect_length(contract_captured(stub), 0)
+  }
+})
+
+test_that("switch_database refuses external without its connection before any request", {
+  expect_error(rest_client()$workspace$switch_database("external"), "connection", class = "nams_validation_error")
+  expect_length(contract_captured(stub), 0)
+})
+
+test_that("a workspace call sends only what it is given", {
+  calls <- list(
+    list(call = function(c) c$workspace$invite_member("viewer", user_id = IVY), body = list(role = "viewer", user_id = IVY)),
+    list(call = function(c) c$workspace$switch_database("managed"), body = list(mode = "managed")),
+    list(call = function(c) c$workspace$provision(), body = structure(list(), names = character(0)))
+  )
+  for (case in calls) {
+    case$call(rest_client())
+    requests <- contract_captured(stub)
+    expect_length(requests, 1)
+    expect_equal(contract_validate_request(requests[[1]]), character(0))
+    body <- jsonlite::fromJSON(requests[[1]]$body, simplifyVector = FALSE)
+    expect_equal(body[order(names(body))], case$body)
   }
 })

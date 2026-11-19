@@ -1,0 +1,57 @@
+{
+  "number": 56,
+  "html_url": "https://github.com/neo4j-labs/project-nams-integrations/pull/56",
+  "state": "open",
+  "title": "[N4] Short-term memory: extraction status and purge on delete",
+  "user": {
+    "login": "rafaljanicki",
+    "id": 7746477,
+    "type": "User"
+  },
+  "labels": [],
+  "merged_at": null,
+  "merge_commit_sha": null,
+  "author_association": "MEMBER",
+  "head": {
+    "label": "neo4j-labs:corral/your-pr-n4-short-term",
+    "ref": "corral/your-pr-n4-short-term",
+    "sha": "b6d1aec191d598ff619916dc34684a52637cedc4",
+    "user": {
+      "login": "neo4j-labs",
+      "id": 42673396,
+      "type": "Organization"
+    },
+    "repo": {
+      "id": 1447015751,
+      "name": "project-nams-integrations",
+      "full_name": "neo4j-labs/project-nams-integrations",
+      "owner": {
+        "login": "neo4j-labs"
+      },
+      "fork": false,
+      "default_branch": "main",
+      "visibility": "internal"
+    }
+  },
+  "base": {
+    "label": "neo4j-labs:main",
+    "ref": "main",
+    "sha": "3b1e23765a352d221cc76b5813d01282899047d1",
+    "user": {
+      "login": "neo4j-labs",
+      "id": 42673396,
+      "type": "Organization"
+    },
+    "repo": {
+      "id": 1447015751,
+      "name": "project-nams-integrations",
+      "full_name": "neo4j-labs/project-nams-integrations",
+      "owner": {
+        "login": "neo4j-labs"
+      },
+      "fork": false,
+      "default_branch": "main",
+      "visibility": "internal"
+    }
+  }
+}

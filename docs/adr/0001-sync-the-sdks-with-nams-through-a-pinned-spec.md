@@ -45,6 +45,22 @@ coverage manifest, which CI enforces.
    spec disagree, and reports the `pending` operations in the job summary. It
    does not read SDK source: the contract tests tie each mapped method to its
    operation.
+4. **SDK work.** When a bot PR merges into `main`, the Claude workflow
+   (`.github/workflows/claude.yml`) runs Claude Code on Amazon Bedrock. Claude
+   maps the operations that the bot PR added as `pending`, in all six SDKs,
+   with a failing contract test first, and the job opens one chunk PR that
+   links the bot PR and the NAMS PR. A person reviews and merges it.
+5. **Fixes.** A comment with `@claude` on a PR's conversation, from someone
+   with write access, starts Claude on that PR's branch, and Claude pushes to
+   it. A person fixes a bot PR.
+
+The workflow authenticates to Bedrock with GitHub OIDC: an IAM role that may
+only invoke models, and that trusts only this workflow file on `main`, in the
+`claude` environment, for this repository's ID. A push to `main`, a comment
+and a dispatch from `main` run on `main`; a review comment runs on the PR's
+merge ref, so the role refuses it, and `@claude` works only in the
+conversation. The `nams-sdk-sync` App token pushes Claude's commits, because
+CI does not start on a push made with the workflow token.
 
 Every PR that changes what an SDK sends updates the coverage manifest.
 
@@ -70,3 +86,10 @@ release notes state the NAMS version from `/v1/version`, because the
   so CI keeps testing the SDKs against the old spec, and a changed operation
   fails nowhere until someone acts on the issue. A bot PR runs the contract tests
   against the new spec at once.
+- **Claude in the bot PR.** Claude would map the new operations in the bot PR
+  itself, before its merge. A bot PR whose changed operations fail CI needs a
+  person, and Claude's work would mix with that fix. Mapping after the merge
+  gives each its own PR, and a bot PR merges as soon as CI passes.
+- **An API key for Claude.** A long-lived Anthropic key in the repository's
+  secrets would outlive every run. The Bedrock role gives each run credentials
+  that last an hour, and only this workflow on `main` can get them.

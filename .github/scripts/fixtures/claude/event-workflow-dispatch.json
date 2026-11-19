@@ -1,0 +1,23 @@
+{
+  "inputs": {
+    "bot-pr": "54"
+  },
+  "ref": "refs/heads/main",
+  "repository": {
+    "id": 1447015751,
+    "name": "project-nams-integrations",
+    "full_name": "neo4j-labs/project-nams-integrations",
+    "owner": {
+      "login": "neo4j-labs"
+    },
+    "fork": false,
+    "default_branch": "main",
+    "visibility": "internal"
+  },
+  "sender": {
+    "login": "rafaljanicki",
+    "id": 7746477,
+    "type": "User"
+  },
+  "workflow": ".github/workflows/claude.yml"
+}

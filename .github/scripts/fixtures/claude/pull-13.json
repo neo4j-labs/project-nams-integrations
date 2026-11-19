@@ -1,0 +1,57 @@
+{
+  "number": 13,
+  "html_url": "https://github.com/neo4j-labs/project-nams-integrations/pull/13",
+  "state": "closed",
+  "title": "build(java): publish releases to Maven Central",
+  "user": {
+    "login": "kubamarchwicki",
+    "id": 637628,
+    "type": "User"
+  },
+  "labels": [],
+  "merged_at": null,
+  "merge_commit_sha": null,
+  "author_association": "COLLABORATOR",
+  "head": {
+    "label": "neo4j-labs:release_java_sdk",
+    "ref": "release_java_sdk",
+    "sha": "c52642d97c4575f4b52deaebc298bb4de0de8e4c",
+    "user": {
+      "login": "neo4j-labs",
+      "id": 42673396,
+      "type": "Organization"
+    },
+    "repo": {
+      "id": 1447015751,
+      "name": "project-nams-integrations",
+      "full_name": "neo4j-labs/project-nams-integrations",
+      "owner": {
+        "login": "neo4j-labs"
+      },
+      "fork": false,
+      "default_branch": "main",
+      "visibility": "internal"
+    }
+  },
+  "base": {
+    "label": "neo4j-labs:main",
+    "ref": "main",
+    "sha": "6b39181c467cf20bd10fc0837a0b9fbff7caeb10",
+    "user": {
+      "login": "neo4j-labs",
+      "id": 42673396,
+      "type": "Organization"
+    },
+    "repo": {
+      "id": 1447015751,
+      "name": "project-nams-integrations",
+      "full_name": "neo4j-labs/project-nams-integrations",
+      "owner": {
+        "login": "neo4j-labs"
+      },
+      "fork": false,
+      "default_branch": "main",
+      "visibility": "internal"
+    }
+  }
+}

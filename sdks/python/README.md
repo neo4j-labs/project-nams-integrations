@@ -42,6 +42,14 @@ NAMS answers `deleted`. Each round can take up to about a minute, so its
 request times out after 60 seconds, or after the client's `timeout` when that
 is longer.
 
+### Ontologies
+
+`client.ontology` manages the ontologies that extraction validates against,
+on REST only: `list`, `get`, `get_version`, `get_active`, `clone_template`,
+`create`, `update`, `activate`, `delete`, `import_document`, `diff`, `migrate`
+and `get_migration`. A migration runs as a job: poll `get_migration` until its
+`status` is `completed` or `failed`.
+
 ## Errors and retries
 
 A failed REST call raises a `TransportError` subclass, or an
@@ -65,6 +73,11 @@ transport keep their own messages.
 | 429 | `RateLimitError` |
 | 503 | `ServiceUnavailableError` |
 | other | `TransportError` |
+
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, raises `UnprocessableEntityError` with the
+code `schema_violation`; `body` holds the rest of what NAMS reports, such as
+`declared_types`.
 
 `ValidationError` is raised by the client itself, before anything is sent.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import re
 from typing import Any
 
@@ -11,6 +12,15 @@ from .errors import TransportError, ValidationError
 from .transport import BridgeTransport, RestTransport, TokenProvider, Transport
 from .types import (
     AccessTokenPair,
+    ActiveOntology,
+    MigrationJob,
+    Ontology,
+    OntologyDiff,
+    OntologyDocument,
+    OntologyImportResult,
+    OntologySummary,
+    OntologyVersion,
+    TypeMapping,
     AgentStep,
     AgentStepExplanation,
     ApiKey,
@@ -622,6 +632,159 @@ class _Auth:
         return P.parse_token_pair(d or {})
 
 
+class _Ontology:
+    """Typed, versioned domain schemas that extraction validates against.
+
+    Hosted only: on the bridge transport each method raises
+    :class:`NotSupportedError` before any request.
+    """
+
+    def __init__(self, transport: Transport):
+        self._t = transport
+
+    async def list(self) -> list[OntologySummary]:
+        """The system templates and the workspace's own ontologies."""
+        d = await self._t.request("list_ontologies", {})
+        return [P.parse_ontology_summary(x) for x in d or []]
+
+    async def get(self, ontology_id: str) -> Ontology:
+        """One ontology, system or workspace-owned, with its version history."""
+        d = await self._t.request("get_ontology", {"ontology_id": ontology_id})
+        return P.parse_ontology(d or {})
+
+    async def get_version(self, ontology_id: str, revision: int) -> OntologyVersion:
+        d = await self._t.request(
+            "get_ontology_version", {"ontology_id": ontology_id, "revision": revision}
+        )
+        return P.parse_ontology_version(d or {})
+
+    async def get_active(self) -> ActiveOntology:
+        """The active document and the version it is bound to, which can be
+        older than the ontology's latest revision."""
+        d = await self._t.request("get_active_ontology", {})
+        return P.parse_active_ontology(d or {})
+
+    async def clone_template(self, template_name: str) -> OntologyVersion:
+        """Copy a system template into a workspace-owned ontology; returns its
+        first revision."""
+        d = await self._t.request("clone_ontology", {"template_name": template_name})
+        return P.parse_ontology_version(d or {})
+
+    async def create(
+        self,
+        schema: OntologyDocument,
+        *,
+        validation_mode: str | None = None,
+        message: str | None = None,
+    ) -> OntologyVersion:
+        """Store ``schema`` as a new ontology. NAMS takes its identity from
+        ``schema.domain``. ``message`` is a commit-style note on the revision."""
+        d = await self._t.request(
+            "create_ontology",
+            {
+                "ontology": dataclasses.asdict(schema),
+                "validation_mode": validation_mode,
+                "message": message,
+            },
+        )
+        return P.parse_ontology_version(d or {})
+
+    async def update(
+        self,
+        ontology_id: str,
+        schema: OntologyDocument,
+        *,
+        validation_mode: str | None = None,
+        message: str | None = None,
+    ) -> OntologyVersion:
+        """Mint a new revision of a workspace-owned ontology."""
+        d = await self._t.request(
+            "update_ontology",
+            {
+                "ontology_id": ontology_id,
+                "ontology": dataclasses.asdict(schema),
+                "validation_mode": validation_mode,
+                "message": message,
+            },
+        )
+        return P.parse_ontology_version(d or {})
+
+    async def activate(self, version_id: str) -> OntologyVersion:
+        """Bind a version: extraction validates against it from now on."""
+        d = await self._t.request("activate_ontology", {"version_id": version_id})
+        return P.parse_ontology_version(d or {})
+
+    async def delete(self, ontology_id: str) -> None:
+        await self._t.request("delete_ontology", {"ontology_id": ontology_id})
+
+    async def import_document(
+        self,
+        *,
+        content: str | None = None,
+        url: str | None = None,
+        format: str | None = None,
+    ) -> OntologyImportResult:
+        """Convert an Arrows, Neo4j Data Importer, RDF, GraphQL, Cypher, LinkML
+        or native document into a draft, which NAMS does not store; pass its
+        ``document`` to :meth:`create`.
+
+        Give one of ``content`` and ``url``, which NAMS fetches (https only).
+        ``format`` names the converter; NAMS detects it when it is None.
+        """
+        if not content and not url:
+            raise ValidationError("import_document: content or url is required")
+        d = await self._t.request(
+            "import_ontology", {"content": content, "url": url, "format": format}
+        )
+        return P.parse_ontology_import(d or {})
+
+    async def diff(
+        self, ontology_id: str, from_revision: int, to_revision: int
+    ) -> OntologyDiff:
+        d = await self._t.request(
+            "diff_ontology",
+            {
+                "ontology_id": ontology_id,
+                "from_revision": from_revision,
+                "to_revision": to_revision,
+            },
+        )
+        return P.parse_ontology_diff(d or {})
+
+    async def migrate(
+        self,
+        ontology_id: str,
+        from_version_id: str,
+        to_version_id: str,
+        type_mappings: list[TypeMapping],
+        *,
+        dry_run: bool = False,
+        batch_size: int | None = None,
+        dedup_by_name: bool | None = None,
+    ) -> MigrationJob:
+        """Queue a migration that re-labels the entities of the graph; poll
+        :meth:`get_migration` for its progress. A dry run only counts."""
+        d = await self._t.request(
+            "migrate_ontology",
+            {
+                "ontology_id": ontology_id,
+                "spec": {
+                    "from_version_id": from_version_id,
+                    "to_version_id": to_version_id,
+                    "type_mappings": [dataclasses.asdict(m) for m in type_mappings],
+                    "dry_run": dry_run,
+                    "batch_size": batch_size,
+                    "dedup_by_name": dedup_by_name,
+                },
+            },
+        )
+        return P.parse_migration_job(d or {})
+
+    async def get_migration(self, job_id: str) -> MigrationJob:
+        d = await self._t.request("get_ontology_migration", {"job_id": job_id})
+        return P.parse_migration_job(d or {})
+
+
 class MemoryClient:
     """Async client for the Neo4j Agent Memory Service."""
 
@@ -669,6 +832,7 @@ class MemoryClient:
         self.reasoning = _Reasoning(self._transport)
         self.query = _Query(self._transport)
         self.auth = _Auth(self._transport)
+        self.ontology = _Ontology(self._transport)
 
     async def connect(self) -> None:
         await self._transport.connect()

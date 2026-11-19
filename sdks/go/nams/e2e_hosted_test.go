@@ -1200,6 +1200,40 @@ func TestE2ERefreshAccessTokenRefusesAnUnknownToken(t *testing.T) {
 	assert.Equal(t, 401, ae.StatusCode)
 }
 
+// The e2e job's key is a workspace key, bound to the workspace of its
+// conversations.
+func TestE2EAWorkspaceKeyAcceptsItsOwnWorkspaceAndRefusesAnother(t *testing.T) {
+	settings := e2eSettingsOrSkip(t)
+	ctx := context.Background()
+	conv := e2eNewConv(t, e2eClient(t), "workspace")
+	client := func(workspaceID string) *nams.Client {
+		c, err := nams.New(
+			nams.WithEndpoint(settings.Endpoint),
+			nams.WithAPIKey(settings.APIKey),
+			nams.WithWorkspaceID(workspaceID),
+		)
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, c.Close(context.Background())) })
+		return c
+	}
+
+	own := client(conv.WorkspaceID)
+	require.NoError(t, own.Connect(ctx))
+	_, err := own.ShortTerm.ListConversations(ctx, 1)
+	require.NoError(t, err)
+
+	other := client("00000000-0000-4000-8000-000000000001")
+	require.ErrorIs(t, other.Connect(ctx), nams.ErrForbidden)
+	_, err = other.ShortTerm.ListConversations(ctx, 1)
+	var ae *nams.AuthenticationError
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, map[string]any{"error": "this key is bound to a different workspace"}, ae.Body)
+	// No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+	_, err = other.Auth.ListAPIKeys(ctx)
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, map[string]any{"error": "user token or admin API key required"}, ae.Body)
+}
+
 // ===========================================================================
 // 11. Cross-feature workflows
 // ===========================================================================

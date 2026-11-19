@@ -45,9 +45,9 @@ Verified supported application frameworks are:
 
 The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, and `client.auth()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
 
-List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`. It returns one page; pass its `nextCursor()` as the third component of the next `ListConversations` to read the next one. `getConversation`, `listEntities` and `getEntityGraph` have no cursor in NAMS, and report `truncated()` when they returned as many items as their limit. `query().cypher(cypher, params, offset)` reads the rows from an offset, and its result carries `hasMore()` and `nextOffset()`. `reasoning().listTraces(new ListTraces(sessionId, limit, offset))` returns one page of traces, 20 when no limit is given; while its `hasMore()` is true, read the next page from the offset plus the traces read.
+List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`. It returns one page; pass its `nextCursor()` as the third component of the next `ListConversations` to read the next one. `getConversation`, `listEntities` and `getEntityGraph` have no cursor in NAMS, and report `truncated()` when they returned as many items as their limit. `query().cypher(cypher, params, offset)` reads the rows from an offset, and its result carries `hasMore()` and `nextOffset()`. `reasoning().listTraces(new ListTraces(sessionId, limit, offset, userId))` returns one page of traces, 20 when no limit is given; while its `hasMore()` is true, read the next page from the offset plus the traces read.
 
-Each operation whose NAMS route takes a user takes a user ID: a request record's `userId` component, or an overload with a trailing `String userId`. A read with a user returns only that user's memory, so shared Entities are left out; a read with a null user ID returns every user's memory and the shared one. `Entity.userId()` is the user whose memory holds the Entity, and null for a shared Entity. A create with a user puts the Entity in that user's memory, and without one shares it. A user ID scopes data for a trusted backend; it is not access control. A blank user ID throws `IllegalArgumentException`, and on the bridge any user ID but `createConversation`'s fails the future with `NotSupportedException` without a request. See [ADR 0050](docs/adr/0050-scope-each-operation-to-one-user.md).
+Each operation whose NAMS route takes a user takes a user ID in every overload: a request record's `userId` component, or a trailing `String userId`. Pass null for no user, so that leaving it out shows at the call site. A read with a user returns only that user's memory, so shared Entities are left out; a read with a null user ID returns every user's memory and the shared one. `Entity.userId()` is the user whose memory holds the Entity, and null for a shared Entity. A create with a user puts the Entity in that user's memory, and without one shares it. A user ID scopes data for a trusted backend; it is not access control. A blank user ID throws `IllegalArgumentException`, and on the bridge any user ID but `createConversation`'s fails the future with `NotSupportedException` without a request. See [ADR 0050](docs/adr/0050-scope-each-operation-to-one-user.md).
 
 ```java
 client.longTerm().addEntity(new NewEntity("Acme", "organization", null, "alice"));
@@ -181,26 +181,26 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `longTerm()` | `addFact(subject, predicate, object)` | `add_fact` | not supported |
 | `longTerm()` | `searchEntities(search)` | `search_entities` | `POST /entities/search` |
 | `longTerm()` | `searchPreferences(search)` | `search_preferences` | not supported |
-| `longTerm()` | `getEntityByName(name \| lookup)` | `get_entity_by_name` | `GET /entities/by-name`, with `&type=` and `&userId=` when given |
+| `longTerm()` | `getEntityByName(lookup)` | `get_entity_by_name` | `GET /entities/by-name`, with `&type=` and `&userId=` when given |
 | `longTerm()` | `getRelatedEntities(entityId[, type, depth])` | `get_related_entities` | not supported |
-| `longTerm()` | `addRelationship(sourceId, targetId, type[, properties[, userId]])` | `add_relationship` | `POST /relationships` |
+| `longTerm()` | `addRelationship(sourceId, targetId, type, properties, userId)` | `add_relationship` | `POST /relationships` |
 | `longTerm()` | `mergeDuplicateEntities(sourceId, targetId[, canonicalName])` | `merge_duplicate_entities` | `POST /entities/{sourceId}/merge`, then, with a canonical name, `PUT /entities/{id}` on the Entity that remains |
-| `longTerm()` | `listEntities([request])` | `list_entities` | `GET /entities` |
-| `longTerm()` | `getEntity(entityId[, userId])` | `get_entity` | `GET /entities/{id}`, with `?userId=` when given |
+| `longTerm()` | `listEntities(request)` | `list_entities` | `GET /entities` |
+| `longTerm()` | `getEntity(entityId, userId)` | `get_entity` | `GET /entities/{id}`, with `?userId=` when given |
 | `longTerm()` | `updateEntity(entityId, update)` | `update_entity` | `PUT /entities/{id}` |
 | `longTerm()` | `deleteEntity(entityId)` | `delete_entity` | `DELETE /entities/{id}` |
 | `longTerm()` | `setEntityFeedback(entityId, userScore, confirmed)` | `set_entity_feedback` | `PUT /entities/{id}/feedback` |
-| `longTerm()` | `getEntityHistory(entityId[, userId])` | `get_entity_history` | `GET /entities/{id}/history`, with `?userId=` when given |
+| `longTerm()` | `getEntityHistory(entityId, userId)` | `get_entity_history` | `GET /entities/{id}/history`, with `?userId=` when given |
 | `longTerm()` | `mergeEntities(sourceId, targetId)` | `merge_entities` | `POST /entities/{sourceId}/merge` |
-| `longTerm()` | `getEntityGraph([limit][, userId])` | `get_entity_graph` | `GET /entities/graph`, with `?limit=` and `userId=` when given |
+| `longTerm()` | `getEntityGraph([limit, ]userId)` | `get_entity_graph` | `GET /entities/graph`, with `?limit=` and `userId=` when given |
 | `reasoning()` | `startTrace(sessionId, task)` | `start_trace` | `POST /reasoning/traces`, with the session as `conversationId` |
 | `reasoning()` | `addStep(traceId, step)` | `add_step` | `POST /reasoning/steps`, with the trace as `traceId`; the thought and the action are required |
 | `reasoning()` | `recordToolCall(stepId, call)` | `record_tool_call` | `POST /reasoning/tool-calls` |
 | `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | `POST /reasoning/traces/{traceId}/complete` |
 | `reasoning()` | `getTraceWithSteps(traceId)` | `get_trace_with_steps` | `GET /reasoning/traces/{traceId}`; empty on a 404 |
-| `reasoning()` | `listTraces([request])` | `list_traces` | `GET /reasoning/traces`, with the session as `conversationId`, and `?limit=`, `?offset=` and `?userId=` when given |
+| `reasoning()` | `listTraces(request)` | `list_traces` | `GET /reasoning/traces`, with the session as `conversationId`, and `?limit=`, `?offset=` and `?userId=` when given |
 | `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | `GET /reasoning/tools/stats`, with `?toolName=` when given |
-| `reasoning()` | `getSimilarTraces(task[, limit, successOnly[, userId]])` | `get_similar_traces` | `POST /reasoning/traces/similar`, with the task as `query` |
+| `reasoning()` | `getSimilarTraces(task, limit, successOnly, userId)` | `get_similar_traces` | `POST /reasoning/traces/similar`, with the task as `query` |
 | `reasoning()` | `recordStep(conversationId, step)` | `record_step` | `POST /reasoning/steps` |
 | `reasoning()` | `listSteps(conversationId)` | `list_steps` | `GET /reasoning/steps?conversation_id=` |
 | `reasoning()` | `explainStep(stepId)` | `explain_step` | `GET /reasoning/explain/{stepId}` |

@@ -14,7 +14,7 @@ class ConversationIdentityTest {
     @Test
     void representsKnownAndUnknownConversationUsersExplicitly() {
         assertThat(CreateConversation.class.isRecord()).isTrue();
-        var absent = new CreateConversation();
+        var absent = new CreateConversation(null);
         var explicitNull = new CreateConversation((String) null);
         var blank = new CreateConversation(" \t");
         var known = new CreateConversation(" alice ");

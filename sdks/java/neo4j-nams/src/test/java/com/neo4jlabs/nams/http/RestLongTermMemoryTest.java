@@ -28,10 +28,12 @@ import com.neo4jlabs.nams.entity.EntityGraph;
 import com.neo4jlabs.nams.entity.EntityGraphEdge;
 import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityHistory;
+import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntityRelationship;
 import com.neo4jlabs.nams.entity.EntityResolution;
+import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.Relationship;
@@ -143,7 +145,7 @@ class RestLongTermMemoryTest {
     void searchEntitiesReadsTheCreationTime(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/v1/entities/search")).willReturn(okJson("{\"entities\":[" + ACME + "]}")));
 
-        assertThat(await(rest(server).longTerm().searchEntities("Acme")))
+        assertThat(await(rest(server).longTerm().searchEntities(new EntitySearch("Acme", null, 10, null))))
                 .singleElement()
                 .satisfies(entity -> assertThat(entity.createdAt()).isEqualTo(Instant.parse("2026-11-09T10:00:00Z")));
     }
@@ -155,9 +157,10 @@ class RestLongTermMemoryTest {
                 """.formatted(ACME, OTHER))));
         stubFor(get(urlEqualTo("/v1/entities/by-name?name=Nobody")).willReturn(okJson("{\"entities\":[]}")));
 
-        assertThat(await(rest(server).longTerm().getEntityByName("Acme Inc")))
+        assertThat(await(rest(server).longTerm().getEntityByName(new EntityLookup("Acme Inc", null, null))))
                 .hasValueSatisfying(entity -> assertThat(entity.id()).isEqualTo(ENTITY));
-        assertThat(await(rest(server).longTerm().getEntityByName("Nobody"))).isEmpty();
+        assertThat(await(rest(server).longTerm().getEntityByName(new EntityLookup("Nobody", null, null))))
+                .isEmpty();
     }
 
     @Test
@@ -169,7 +172,7 @@ class RestLongTermMemoryTest {
                   {"id":"rel-2","relType":"LOCATED_IN","targetId":"%s"}]}
                 """.formatted(ENTITY, OTHER, OTHER))));
 
-        var entity = await(rest(server).longTerm().getEntity(ENTITY));
+        var entity = await(rest(server).longTerm().getEntity(ENTITY, null));
 
         assertThat(entity.relationships())
                 .containsExactly(
@@ -186,7 +189,9 @@ class RestLongTermMemoryTest {
         assertThat(await(rest(server).longTerm().listEntities(new ListEntities("organization", 5, null)))
                         .entities())
                 .hasSize(1);
-        assertThat(await(rest(server).longTerm().listEntities()).entities()).isEmpty();
+        assertThat(await(rest(server).longTerm().listEntities(new ListEntities(null, null, null)))
+                        .entities())
+                .isEmpty();
     }
 
     @Test
@@ -208,7 +213,7 @@ class RestLongTermMemoryTest {
                   "content":"Acme rocks","createdAt":"2026-11-09T10:00:00Z"}]}
                 """.formatted(ENTITY, conversation, message))));
 
-        assertThat(await(rest(server).longTerm().getEntityHistory(ENTITY)))
+        assertThat(await(rest(server).longTerm().getEntityHistory(ENTITY, null)))
                 .isEqualTo(new EntityHistory(
                         ENTITY,
                         List.of(new EntityMention(
@@ -261,7 +266,7 @@ class RestLongTermMemoryTest {
                  "edges":[{"id":"%s|EMPLOYS|%s","sourceId":"%s","targetId":"%s","type":"EMPLOYS"}],"truncated":false}
                 """.formatted(ENTITY, ENTITY, OTHER, ENTITY, OTHER))));
 
-        var graph = await(rest(server).longTerm().getEntityGraph());
+        var graph = await(rest(server).longTerm().getEntityGraph(null));
 
         assertThat(graph)
                 .isEqualTo(new EntityGraph(
@@ -281,7 +286,7 @@ class RestLongTermMemoryTest {
                         "predicate":"","confidence":1,"created":false}
                         """.formatted(relationship, ENTITY, OTHER))));
 
-        assertThat(await(rest(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS")))
+        assertThat(await(rest(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of(), null)))
                 .isEqualTo(new Relationship(relationship.toString(), ENTITY, OTHER, "EMPLOYS", null, 1.0, false));
         verify(postRequestedFor(urlEqualTo("/v1/relationships"))
                 .withRequestBody(equalToJson("""
@@ -299,7 +304,7 @@ class RestLongTermMemoryTest {
                         {"id":"%s","sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","created":true}
                         """.formatted(UUID.randomUUID(), ENTITY, OTHER))));
 
-        await(rest(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of("since", 2020)));
+        await(rest(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of("since", 2020), null));
 
         verify(postRequestedFor(urlEqualTo("/v1/relationships"))
                 .withRequestBody(equalToJson("""

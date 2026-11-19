@@ -39,7 +39,7 @@ class ListConversationsTest {
 
     @Test
     void limitOnlyConstructorHasNoUser() {
-        var request = new ListConversations(25);
+        var request = new ListConversations(25, null);
         assertThat(request.limit()).isEqualTo(25);
         assertThat(request.getUserId()).isEmpty();
     }

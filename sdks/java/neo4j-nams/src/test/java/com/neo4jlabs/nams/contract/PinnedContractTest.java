@@ -977,7 +977,7 @@ class PinnedContractTest {
 
     @Test
     void listTracesWithoutALimitSendsNone() throws Exception {
-        var page = await(restClient().reasoning().listTraces());
+        var page = await(restClient().reasoning().listTraces(new ListTraces(null, null, null, null)));
 
         assertThat(requests())
                 .singleElement()
@@ -987,7 +987,7 @@ class PinnedContractTest {
 
     @Test
     void getEntityGraphWithoutALimitIsNotTruncatedBelowTheDefaultOf250() throws Exception {
-        var graph = await(restClient().longTerm().getEntityGraph());
+        var graph = await(restClient().longTerm().getEntityGraph(null));
 
         assertThat(requests())
                 .singleElement()

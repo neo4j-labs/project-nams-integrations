@@ -20,6 +20,7 @@ import com.neo4jlabs.nams.entity.EntityGraph;
 import com.neo4jlabs.nams.entity.EntityGraphEdge;
 import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityHistory;
+import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntityRelationship;
@@ -91,9 +92,10 @@ class BridgeLongTermMemoryTest {
                 .withRequestBody(equalToJson("{\"name\":\"Nobody\"}"))
                 .willReturn(okJson("null")));
 
-        assertThat(await(bridge(server).longTerm().getEntityByName("Acme")))
+        assertThat(await(bridge(server).longTerm().getEntityByName(new EntityLookup("Acme", null, null))))
                 .hasValueSatisfying(entity -> assertThat(entity.name()).isEqualTo("Acme"));
-        assertThat(await(bridge(server).longTerm().getEntityByName("Nobody"))).isEmpty();
+        assertThat(await(bridge(server).longTerm().getEntityByName(new EntityLookup("Nobody", null, null))))
+                .isEmpty();
     }
 
     @Test
@@ -103,7 +105,7 @@ class BridgeLongTermMemoryTest {
                  "relationships":[{"id":"rel-1","type":"EMPLOYS","target_id":"%s","target_name":"Alice"}]}
                 """.formatted(ENTITY, OTHER))));
 
-        var entity = await(bridge(server).longTerm().getEntity(ENTITY));
+        var entity = await(bridge(server).longTerm().getEntity(ENTITY, null));
 
         assertThat(entity.relationships()).containsExactly(new EntityRelationship("rel-1", "EMPLOYS", OTHER, "Alice"));
         verify(postRequestedFor(urlEqualTo("/get_entity"))
@@ -117,7 +119,9 @@ class BridgeLongTermMemoryTest {
         assertThat(await(bridge(server).longTerm().listEntities(new ListEntities("ORGANIZATION", 5, null)))
                         .entities())
                 .hasSize(1);
-        assertThat(await(bridge(server).longTerm().listEntities()).entities()).hasSize(1);
+        assertThat(await(bridge(server).longTerm().listEntities(new ListEntities(null, null, null)))
+                        .entities())
+                .hasSize(1);
 
         verify(postRequestedFor(urlEqualTo("/list_entities"))
                 .withRequestBody(equalToJson("{\"type\":\"ORGANIZATION\",\"limit\":5}")));
@@ -181,7 +185,7 @@ class BridgeLongTermMemoryTest {
                   "timestamp":"2026-11-09T10:00:00Z"},{"conversation_id":"%s","content":"Acme again"}]}
                 """.formatted(ENTITY, conversation, message, conversation))));
 
-        var history = await(bridge(server).longTerm().getEntityHistory(ENTITY));
+        var history = await(bridge(server).longTerm().getEntityHistory(ENTITY, null));
 
         assertThat(history)
                 .isEqualTo(new EntityHistory(
@@ -215,7 +219,7 @@ class BridgeLongTermMemoryTest {
                  "edges":[{"id":"edge-1","source":"%s","target":"%s","type":"EMPLOYS"}]}
                 """.formatted(ENTITY, ENTITY, OTHER))));
 
-        var graph = await(bridge(server).longTerm().getEntityGraph());
+        var graph = await(bridge(server).longTerm().getEntityGraph(null));
 
         assertThat(graph)
                 .isEqualTo(new EntityGraph(
@@ -230,7 +234,7 @@ class BridgeLongTermMemoryTest {
                 {"id":"rel-1","source_id":"%s","target_id":"%s","relationship_type":"EMPLOYS","properties":{}}
                 """.formatted(ENTITY, OTHER))));
 
-        assertThat(await(bridge(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS")))
+        assertThat(await(bridge(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of(), null)))
                 .isEqualTo(new Relationship("rel-1", ENTITY, OTHER, "EMPLOYS", null, null, null));
         verify(postRequestedFor(urlEqualTo("/add_relationship"))
                 .withRequestBody(equalToJson("""
@@ -244,7 +248,7 @@ class BridgeLongTermMemoryTest {
                 {"id":"rel-1","source_id":"%s","target_id":"%s","relationship_type":"EMPLOYS","properties":{}}
                 """.formatted(ENTITY, OTHER))));
 
-        await(bridge(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of("since", 2020)));
+        await(bridge(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of("since", 2020), null));
 
         verify(postRequestedFor(urlEqualTo("/add_relationship"))
                 .withRequestBody(equalToJson("""

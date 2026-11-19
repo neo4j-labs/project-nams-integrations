@@ -19,22 +19,6 @@ public record ListTraces(UUID sessionId, Integer limit, Integer offset, String u
         }
     }
 
-    public ListTraces() {
-        this(null, null, null, null);
-    }
-
-    public ListTraces(UUID sessionId) {
-        this(sessionId, null, null, null);
-    }
-
-    public ListTraces(UUID sessionId, Integer limit) {
-        this(sessionId, limit, null, null);
-    }
-
-    public ListTraces(UUID sessionId, Integer limit, Integer offset) {
-        this(sessionId, limit, offset, null);
-    }
-
     public Optional<UUID> getSessionId() {
         return Optional.ofNullable(sessionId);
     }

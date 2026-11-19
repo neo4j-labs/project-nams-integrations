@@ -154,8 +154,8 @@ class RestErrorsAndRetryTest {
                 .willReturn(json(
                         400, "{\"error\":\"invalid_limit\",\"message\":\"limit must be at most 100\",\"max\":100}")));
 
-        var failure =
-                catchThrowable(() -> await(client(server).shortTerm().listConversations(new ListConversations(500))));
+        var failure = catchThrowable(
+                () -> await(client(server).shortTerm().listConversations(new ListConversations(500, null))));
 
         assertThat(failure).isInstanceOf(InvalidLimitException.class).isInstanceOf(BadRequestException.class);
         assertThat(((InvalidLimitException) failure).max()).isEqualTo(OptionalInt.of(100));
@@ -614,7 +614,7 @@ class RestErrorsAndRetryTest {
 
     private static java.util.concurrent.CompletableFuture<com.neo4jlabs.nams.conversation.ConversationPage>
             listConversations(MemoryClient client) {
-        return client.shortTerm().listConversations(new ListConversations(20));
+        return client.shortTerm().listConversations(new ListConversations(20, null));
     }
 
     private static MemoryClient client(WireMockRuntimeInfo server) {

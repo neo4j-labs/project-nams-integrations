@@ -105,7 +105,7 @@ class BridgeShortTermMemoryTest {
                   "updated_at":null,"user_id":"alice","metadata":{"source":"tck"},"message_count":2}]
                 """.formatted(UUID.randomUUID(), SESSION))));
 
-        var conversations = await(bridge(server).shortTerm().listConversations(new ListConversations(25)))
+        var conversations = await(bridge(server).shortTerm().listConversations(new ListConversations(25, null)))
                 .conversations();
 
         assertThat(conversations).singleElement().satisfies(conversation -> {
@@ -145,7 +145,7 @@ class BridgeShortTermMemoryTest {
                  {"id":"%s","role":"user","content":"below the threshold","score":0.2}]
                 """.formatted(FIRST, SECOND))));
 
-        assertThat(await(bridge(server).shortTerm().searchMessages("Python")))
+        assertThat(await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", null, 10, null, null))))
                 .extracting(Message::content)
                 .containsExactly("kept", "below the threshold");
         assertThat(await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", null, 10, 0.5, null))))
@@ -300,7 +300,7 @@ class BridgeShortTermMemoryTest {
                   "metadata":{"source":"tck","similarity":0.899,"active":true,"nested":{"a":1}}}]
                 """.formatted(FIRST))));
 
-        assertThat(await(bridge(server).shortTerm().searchMessages("Python")))
+        assertThat(await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", null, 10, null, null))))
                 .singleElement()
                 .extracting(Message::metadata)
                 .isEqualTo(Map.of("source", "tck", "similarity", "0.899", "active", "true", "nested", "{\"a\":1}"));
@@ -316,7 +316,7 @@ class BridgeShortTermMemoryTest {
                 {"messages":[{"id":"%s","role":"user","content":"hi","metadata":{"num":99}}]}
                 """.formatted(FIRST))));
 
-        assertThat(await(bridge(server).shortTerm().listConversations(new ListConversations(25)))
+        assertThat(await(bridge(server).shortTerm().listConversations(new ListConversations(25, null)))
                         .conversations())
                 .singleElement()
                 .extracting(Conversation::metadata)

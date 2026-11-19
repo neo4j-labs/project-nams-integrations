@@ -90,17 +90,6 @@ public interface ShortTermMemory {
     CompletableFuture<Void> clearSession(UUID sessionId);
 
     /**
-     * Searches Messages with a limit of 10 in every Session.
-     * Delegates to {@link #searchMessages(MessageSearch)}.
-     *
-     * @param query the search text
-     * @return a future containing an immutable list of matching Messages
-     */
-    default CompletableFuture<List<Message>> searchMessages(String query) {
-        return searchMessages(new MessageSearch(query, null, 10, null, null));
-    }
-
-    /**
      * Searches Messages by similarity, in one Session or in every Session. Preserves
      * service result order. The bridge receives the threshold; the hosted service
      * takes none. On both transports the client drops each result whose score is

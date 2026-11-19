@@ -68,7 +68,7 @@ class MemoryClientLoggingTest {
                 HttpTransports.select(HttpClient.newHttpClient()),
                 new Jackson3JsonCodec(),
                 new ClientLogging(sink));
-        assertThatThrownBy(() -> await(client.shortTerm().listConversations(new ListConversations(20))))
+        assertThatThrownBy(() -> await(client.shortTerm().listConversations(new ListConversations(20, null))))
                 .isInstanceOf(ResponseDecodingException.class);
         var events = sink.awaitEvents(3);
         assertThat(events.get(2).message())
@@ -100,7 +100,7 @@ class MemoryClientLoggingTest {
     void emptyListCountsAndRespectsThreshold(String threshold, WireMockRuntimeInfo server) throws Exception {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20")).willReturn(okJson("{\"conversations\":[]}")));
         var sink = new RecordingClientLogger(System.Logger.Level.valueOf(threshold));
-        assertThat(await(client(server, sink).shortTerm().listConversations(new ListConversations(20)))
+        assertThat(await(client(server, sink).shortTerm().listConversations(new ListConversations(20, null)))
                         .conversations())
                 .isEmpty();
         if (threshold.equals("DEBUG")) {
@@ -195,7 +195,7 @@ class MemoryClientLoggingTest {
                         .withHeader("x-request-id", "req-http")
                         .withBody("body-secret")));
         var sink = debug();
-        var future = client(server, sink).shortTerm().listConversations(new ListConversations(20));
+        var future = client(server, sink).shortTerm().listConversations(new ListConversations(20, null));
         var failure = catchThrowable(() -> await(future));
         assertThat(failure).isInstanceOf(MemoryServiceException.class);
         var service = (MemoryServiceException) failure;
@@ -220,7 +220,8 @@ class MemoryClientLoggingTest {
     void invalidDomainResponseIsDecodingFailure(String body, WireMockRuntimeInfo server) throws Exception {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20")).willReturn(okJson(body)));
         var sink = debug();
-        assertThatThrownBy(() -> await(client(server, sink).shortTerm().listConversations(new ListConversations(20))))
+        assertThatThrownBy(() ->
+                        await(client(server, sink).shortTerm().listConversations(new ListConversations(20, null))))
                 .isInstanceOf(ResponseDecodingException.class);
         assertThat(terminal(sink, "listConversations", "phase=decode", "outcome=failure"))
                 .doesNotContain("outcome=success", "invalid-uuid-secret");
@@ -252,7 +253,7 @@ class MemoryClientLoggingTest {
                 HttpTransports.select(HttpClient.newHttpClient()),
                 codec,
                 new ClientLogging(sink));
-        var future = client.shortTerm().createConversation(new CreateConversation());
+        var future = client.shortTerm().createConversation(new CreateConversation(null));
         assertThat(catchThrowable(() -> await(future)))
                 .isInstanceOf(MemoryClientException.class)
                 .hasCause(original);
@@ -265,7 +266,7 @@ class MemoryClientLoggingTest {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20"))
                 .willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
         var sink = debug();
-        var future = client(server, sink).shortTerm().listConversations(new ListConversations(20));
+        var future = client(server, sink).shortTerm().listConversations(new ListConversations(20, null));
         assertThatThrownBy(() -> future.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(MemoryClientException.class);
         assertThat(terminal(sink, "listConversations", "phase=transport", "outcome=failure"))
                 .doesNotContain("status=", "requestId=");
@@ -297,12 +298,14 @@ class MemoryClientLoggingTest {
         var requestCase = switch (method) {
             case "post" ->
                 new RequestCase(
-                        "createConversation", () -> client.shortTerm().createConversation(new CreateConversation()));
+                        "createConversation",
+                        () -> client.shortTerm().createConversation(new CreateConversation(null)));
             case "delete" ->
                 new RequestCase("deleteConversation", () -> client.shortTerm().deleteConversation(ID));
             default ->
                 new RequestCase(
-                        "listConversations", () -> client.shortTerm().listConversations(new ListConversations(20)));
+                        "listConversations",
+                        () -> client.shortTerm().listConversations(new ListConversations(20, null)));
         };
         var future = requestCase.invoke().get();
         assertThatThrownBy(() -> await(future)).isInstanceOf(MemoryClientException.class);
@@ -363,7 +366,7 @@ class MemoryClientLoggingTest {
         stubFor(post(urlEqualTo("/v1/conversations"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations")));
         var sink = debug();
-        assertThat(await(client(server, sink).shortTerm().createConversation(new CreateConversation())))
+        assertThat(await(client(server, sink).shortTerm().createConversation(new CreateConversation(null))))
                 .isNotNull();
         terminal(sink, "createConversation", "outcome=success");
         assertContract();

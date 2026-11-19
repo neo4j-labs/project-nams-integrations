@@ -14,11 +14,18 @@ follows [Semantic Versioning](https://semver.org).
   `UserMemoryCounts`, the counts that the service reports, added up over the
   calls. `UserMemoryDeletion.complete()` is removed: when the future
   completes, the user's memory is deleted.
-- **`EntitySearch`, `NewEntity`, `ListEntities` and `MessageSearch` take a
-  `userId` component**, and their constructors without one are removed: pass
-  null for every user's memory. `ListTraces` takes one too, and keeps its
-  constructors without one. `Entity` gains a `userId` component after
-  `resolution`; its constructors without `resolution` stay.
+- **`EntitySearch`, `NewEntity`, `ListEntities`, `MessageSearch` and
+  `ListTraces` take a `userId` component**, and their constructors without one
+  are removed: pass null for every user's memory. `Entity` gains a `userId`
+  component after `resolution`; its constructors without `resolution` stay.
+- **Every overload of an operation whose NAMS route takes a user takes a user
+  ID**, so a call names its user, or passes null, where it is written. The
+  overloads without one are removed: `searchEntities(String)`,
+  `getEntityByName(String)`, `listEntities()`, `getEntity(UUID)`,
+  `getEntityHistory(UUID)`, `getEntityGraph()`, `getEntityGraph(int)`,
+  `addRelationship` without a user, `searchMessages(String)`, `listTraces()`,
+  `getSimilarTraces(String)` and `getSimilarTraces(String, int, boolean)`, with
+  the constructors `ListConversations(int)` and `CreateConversation()`.
 - **A blank user ID throws `IllegalArgumentException`**, before any request,
   on both transports. `ListConversations` read a blank user ID as absent,
   which listed every user's Conversations. `CreateConversation` is unchanged.
@@ -61,7 +68,7 @@ follows [Semantic Versioning](https://semver.org).
   sent with HTTP 404. REST is unchanged.
 - **`shortTerm().listConversations` returns a `ConversationPage`**, with
   `conversations()` and `nextCursor()`. `ListConversations` takes the cursor
-  as its third component; the one- and two-argument constructors stay.
+  as its third component; the constructor of the limit and the user stays.
 - **`longTerm().listEntities` returns an `EntityList`**, with `entities()` and
   `truncated()`.
 - **`reasoning().listTraces` returns a `TracePage`**, with `traces()` and
@@ -71,8 +78,7 @@ follows [Semantic Versioning](https://semver.org).
   service's default of 20, and the service refuses a limit outside 1 to 100.
   The service pages this read by offset, with no cursor: read the next page
   from the offset plus the traces read while `hasMore()` is true. The bridge
-  sends no offset and reports `hasMore()` as false. The constructors with
-  none, one and two arguments stay. ADR 0044 records this.
+  sends no offset and reports `hasMore()` as false. ADR 0044 records this.
 - **`ConversationHistory`, `EntityGraph` and `CypherResult` have more record
   components** (`truncated`; `offset`, `hasMore` and `nextOffset`). Their
   earlier constructors stay. `QueryConsole.cypher(String, Map)` is a default
@@ -90,9 +96,8 @@ follows [Semantic Versioning](https://semver.org).
 - **A user ID on every operation whose NAMS route takes one**: the
   `userId` component of `EntitySearch`, `NewEntity`, `ListEntities`,
   `MessageSearch` and `ListTraces`, `getEntityByName(EntityLookup)`, which also takes a type,
-  and overloads with a trailing `String userId` of `getEntity`,
-  `getEntityHistory`, `getEntityGraph`, `addRelationship` and
-  `getSimilarTraces`. A read with a user returns only that user's memory, so
+  and a trailing `String userId` on `getEntity`, `getEntityHistory`,
+  `getEntityGraph`, `addRelationship` and `getSimilarTraces`. A read with a user returns only that user's memory, so
   shared Entities are left out; a read without one returns every user's
   memory and the shared one. `Entity.userId()` is the user whose memory holds
   the Entity, and null for a shared one. `searchMessages` with a session and a

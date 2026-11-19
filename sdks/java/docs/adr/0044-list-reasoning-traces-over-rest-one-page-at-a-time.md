@@ -4,7 +4,7 @@ status: accepted
 
 # List reasoning traces over REST, one page at a time
 
-> Amended by [ADR 0050](0050-scope-each-operation-to-one-user.md): `ListTraces` also takes a user ID, sent as `userId`; on the bridge a user ID fails with `NotSupportedException` without a request.
+> Amended by [ADR 0050](0050-scope-each-operation-to-one-user.md): `ListTraces` also takes a user ID, sent as `userId`, in its only constructor, and `listTraces()` is removed. On the bridge a user ID fails with `NotSupportedException` without a request.
 
 NAMS has `GET /v1/reasoning/traces`, which lists the workspace's Reasoning Traces, newest first, each with its Reasoning Steps in step order and their Tool Calls in time order. It leaves out each Tool Call's output, which `GET /v1/reasoning/traces/{traceId}` carries. Over REST, `listTraces` sends it, where [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md) had it fail with `NotSupportedException`. The bridge still posts `list_traces`.
 

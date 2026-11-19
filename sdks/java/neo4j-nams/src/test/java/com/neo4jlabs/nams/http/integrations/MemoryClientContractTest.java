@@ -35,6 +35,7 @@ import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
@@ -128,7 +129,7 @@ class MemoryClientContractTest {
                 .withQueryParam("userId", absent())
                 .willReturn(OpenApiContract.response("get", "/v1/conversations", "next_cursor", "")));
 
-        var page = await(client.shortTerm().listConversations(new ListConversations(25)));
+        var page = await(client.shortTerm().listConversations(new ListConversations(25, null)));
 
         assertThat(page.conversations()).isNotEmpty();
         assertThat(page.nextCursor()).isNull();
@@ -231,7 +232,8 @@ class MemoryClientContractTest {
                 .withRequestBody(equalToJson("{\"query\":\"trip\",\"limit\":10}"))
                 .willReturn(OpenApiContract.response("post", "/v1/messages/search")));
 
-        assertThat(await(client.shortTerm().searchMessages("trip"))).isNotEmpty();
+        assertThat(await(client.shortTerm().searchMessages(new MessageSearch("trip", null, 10, null, null))))
+                .isNotEmpty();
     }
 
     @Test
@@ -328,7 +330,8 @@ class MemoryClientContractTest {
                 .withQueryParam("name", equalTo("Acme"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/by-name")));
 
-        assertThat(await(client.longTerm().getEntityByName("Acme"))).isPresent();
+        assertThat(await(client.longTerm().getEntityByName(new EntityLookup("Acme", null, null))))
+                .isPresent();
     }
 
     @Test
@@ -337,7 +340,8 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/" + entityId))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/{id}")));
 
-        assertThat(await(client.longTerm().getEntity(entityId)).relationships()).isNotEmpty();
+        assertThat(await(client.longTerm().getEntity(entityId, null)).relationships())
+                .isNotEmpty();
     }
 
     @Test
@@ -389,7 +393,7 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/" + entityId + "/history"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/{id}/history")));
 
-        assertThat(await(client.longTerm().getEntityHistory(entityId)).entityId())
+        assertThat(await(client.longTerm().getEntityHistory(entityId, null)).entityId())
                 .isNotNull();
     }
 
@@ -425,7 +429,7 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/graph"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/graph")));
 
-        assertThat(await(client.longTerm().getEntityGraph()).edges()).isNotEmpty();
+        assertThat(await(client.longTerm().getEntityGraph(null)).edges()).isNotEmpty();
     }
 
     @Test
@@ -433,7 +437,7 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/graph?limit=1"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/graph")));
 
-        assertThat(await(client.longTerm().getEntityGraph(1)).nodes()).isNotEmpty();
+        assertThat(await(client.longTerm().getEntityGraph(1, null)).nodes()).isNotEmpty();
     }
 
     @Test
@@ -441,7 +445,8 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/relationships"))
                 .willReturn(OpenApiContract.response("post", "/v1/relationships")));
 
-        assertThat(await(client.longTerm().addRelationship(UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS"))
+        assertThat(await(client.longTerm()
+                                .addRelationship(UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of(), null))
                         .id())
                 .isNotNull();
     }
@@ -454,7 +459,7 @@ class MemoryClientContractTest {
 
         assertThat(await(client.longTerm()
                                 .addRelationship(
-                                        UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of("since", 2020)))
+                                        UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of("since", 2020), null))
                         .id())
                 .isNotNull();
     }
@@ -525,7 +530,7 @@ class MemoryClientContractTest {
                 .withQueryParam("offset", equalTo("10"))
                 .willReturn(OpenApiContract.response("get", "/v1/reasoning/traces")));
 
-        var page = await(client.reasoning().listTraces(new ListTraces(sessionId, 5, 10)));
+        var page = await(client.reasoning().listTraces(new ListTraces(sessionId, 5, 10, null)));
 
         assertThat(page.traces())
                 .singleElement()
@@ -613,7 +618,7 @@ class MemoryClientContractTest {
                 .withRequestBody(equalToJson("{\"query\":\"plan a trip\",\"limit\":5,\"successOnly\":true}"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces/similar")));
 
-        var traces = await(client.reasoning().getSimilarTraces("plan a trip"));
+        var traces = await(client.reasoning().getSimilarTraces("plan a trip", 5, true, null));
 
         assertThat(traces)
                 .singleElement()
@@ -713,6 +718,6 @@ class MemoryClientContractTest {
     private Conversation conversation() {
         stubFor(post(urlEqualTo("/v1/conversations"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations")));
-        return await(client.shortTerm().createConversation(new CreateConversation()));
+        return await(client.shortTerm().createConversation(new CreateConversation(null)));
     }
 }

@@ -12,10 +12,6 @@ import java.util.Optional;
  * @param cursor the {@link ConversationPage#nextCursor()} of the previous page, or null
  */
 public record ListConversations(int limit, String userId, String cursor) {
-    public ListConversations(int limit) {
-        this(limit, null, null);
-    }
-
     public ListConversations(int limit, String userId) {
         this(limit, userId, null);
     }

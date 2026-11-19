@@ -4,6 +4,7 @@ import com.neo4jlabs.nams.MemoryClient;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.MessageSearch;
+import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
@@ -77,7 +78,8 @@ final class BridgeMethods {
         methods.put("search_preferences", body -> json.array(await(longTerm.searchPreferences(new PreferenceSearch(
                 json.required(body, "query"), json.optional(body, "category").orElse(null),
                 json.limit(body, 10)))), json::preference));
-        methods.put("get_entity_by_name", body -> await(longTerm.getEntityByName(json.required(body, "name")))
+        methods.put("get_entity_by_name", body -> await(longTerm.getEntityByName(
+                        new EntityLookup(json.required(body, "name"), null, null)))
                 .map(json::entity).orElse(null));
         methods.put("get_related_entities", body -> json.array(await(longTerm.getRelatedEntities(
                 json.uuid(body, "entity_id"), json.optional(body, "relationship_type").orElse(null),
@@ -100,7 +102,7 @@ final class BridgeMethods {
             var limit = json.limit(body);
             return json.array(await(reasoning.listTraces(new ListTraces(
                             json.optional(body, "session_id").map(sessions::bind).orElse(null),
-                            limit.isPresent() ? limit.getAsInt() : null)))
+                            limit.isPresent() ? limit.getAsInt() : null, null, null)))
                     .traces(), trace -> json.trace(trace, sessions));
         });
         methods.put("get_tool_stats", body -> json.array(await(reasoning.getToolStats(
@@ -108,19 +110,19 @@ final class BridgeMethods {
 
         methods.put("add_relationship", body -> json.relationship(await(longTerm.addRelationship(
                 json.uuid(body, "source_id"), json.uuid(body, "target_id"), json.required(body, "relationship_type"),
-                json.objectArgument(body, "properties")))));
+                json.objectArgument(body, "properties"), null))));
         methods.put("merge_duplicate_entities", body -> json.entity(await(longTerm.mergeDuplicateEntities(
                 json.uuid(body, "source_id"), json.uuid(body, "target_id"),
                 json.optional(body, "canonical_name").orElse(null)))));
         methods.put("get_similar_traces", body -> json.array(await(reasoning.getSimilarTraces(
-                json.required(body, "task"), json.limit(body, 5), json.flag(body, "success_only", true))),
+                json.required(body, "task"), json.limit(body, 5), json.flag(body, "success_only", true), null)),
                 trace -> json.trace(trace, sessions)));
 
         methods.put("create_conversation", body -> json.conversation(await(shortTerm.createConversation(
                 new CreateConversation(json.optional(body, "user_id").orElse(null), json.metadata(body)))),
                 sessions));
         methods.put("list_conversations", body -> json.array(await(shortTerm.listConversations(
-                new ListConversations(json.limit(body, 100)))).conversations(), conversation -> json.conversation(
+                new ListConversations(json.limit(body, 100), null))).conversations(), conversation -> json.conversation(
                 conversation, sessions)));
         methods.put("get_conversation_metadata", body -> json.conversation(await(shortTerm.getConversationMetadata(
                 json.uuid(body, "conversation_id"))), sessions));
@@ -150,7 +152,7 @@ final class BridgeMethods {
             return json.array(await(longTerm.listEntities(new ListEntities(json.optional(body, "type").orElse(null),
                     limit.isPresent() ? limit.getAsInt() : null, null))).entities(), json::entity);
         });
-        methods.put("get_entity", body -> json.entity(await(longTerm.getEntity(json.uuid(body, "entity_id")))));
+        methods.put("get_entity", body -> json.entity(await(longTerm.getEntity(json.uuid(body, "entity_id"), null))));
         methods.put("update_entity", body -> json.entity(await(longTerm.updateEntity(json.uuid(body, "entity_id"),
                 new EntityUpdate(json.optional(body, "name").orElse(null),
                         json.optional(body, "description").orElse(null))))));
@@ -164,13 +166,13 @@ final class BridgeMethods {
             return json.object().put("id", result.id().toString()).put("updated", result.updated());
         });
         methods.put("get_entity_history", body -> json.history(await(longTerm.getEntityHistory(
-                json.uuid(body, "entity_id")))));
+                json.uuid(body, "entity_id"), null))));
         methods.put("merge_entities", body -> {
             var result = await(longTerm.mergeEntities(json.uuid(body, "source_id"), json.uuid(body, "target_id")));
             return json.object().put("source_id", result.sourceId().toString())
                     .put("target_id", result.targetId().toString()).put("status", result.status());
         });
-        methods.put("get_entity_graph", body -> json.graph(await(longTerm.getEntityGraph())));
+        methods.put("get_entity_graph", body -> json.graph(await(longTerm.getEntityGraph(null))));
 
         methods.put("record_step", body -> json.agentStep(await(reasoning.recordStep(
                 json.uuid(body, "conversation_id"), new NewAgentStep(json.required(body, "reasoning"),

@@ -85,7 +85,7 @@ class HostedServiceIT {
 
         ConversationAssert.assertThat(created).hasId().hasUserId(userId);
 
-        var conversations = await(client.shortTerm().listConversations(new ListConversations(200)));
+        var conversations = await(client.shortTerm().listConversations(new ListConversations(200, null)));
 
         assertThat(conversations.conversations()).extracting(Conversation::id).contains(created.id());
 
@@ -173,11 +173,11 @@ class HostedServiceIT {
     void supportsMemorySkillPrimitivesAndReasoningTrace() {
         var marker = UUID.randomUUID().toString();
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
 
         assertThat(conversation.userId()).isEmpty();
 
-        var priorEntities = await(client.longTerm().searchEntities(marker));
+        var priorEntities = await(client.longTerm().searchEntities(new EntitySearch(marker, null, 10, null)));
         assertThatThrownBy(priorEntities::clear).isInstanceOf(UnsupportedOperationException.class);
 
         var firstUser = await(conversation.addMessages(List.of(user("first user " + marker))))
@@ -229,7 +229,7 @@ class HostedServiceIT {
     @Test
     void countsTheCallsOfOneTool() {
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
         var tool = "e2e_tool_" + UUID.randomUUID().toString().substring(0, 8);
         var step = await(conversation.recordStep(new NewAgentStep("r", tool)));
         await(step.recordToolCall(NewToolCall.builder(tool, "{\"q\":1}")
@@ -272,7 +272,7 @@ class HostedServiceIT {
                 .isInstanceOfSatisfying(
                         MemoryServiceException.class,
                         failure -> assertThat(failure.statusCode()).isEqualTo(404));
-        assertThatThrownBy(() -> await(client.longTerm().getEntity(entity.id())))
+        assertThatThrownBy(() -> await(client.longTerm().getEntity(entity.id(), null)))
                 .isInstanceOfSatisfying(
                         MemoryServiceException.class,
                         failure -> assertThat(failure.statusCode()).isEqualTo(404));
@@ -318,15 +318,17 @@ class HostedServiceIT {
         var acme = await(longTerm.addEntity(new NewEntity("Acme " + marker, "organization", "A company", null)));
         var alice = await(longTerm.addEntity(new NewEntity("Alice " + marker, "person", null, null)));
         try {
-            assertThat(await(longTerm.getEntity(acme.id())).name()).isEqualTo(acme.name());
-            assertThat(await(longTerm.getEntityByName(acme.name()))).isPresent();
+            assertThat(await(longTerm.getEntity(acme.id(), null)).name()).isEqualTo(acme.name());
+            assertThat(await(longTerm.getEntityByName(new EntityLookup(acme.name(), null, null))))
+                    .isPresent();
             assertThat(await(longTerm.listEntities(new ListEntities("organization", 200, null))))
                     .isNotNull();
             var one = await(longTerm.listEntities(new ListEntities(null, 1, null)));
             assertThat(one.entities()).hasSize(1);
             assertThat(one.truncated()).isTrue();
 
-            assertThat(await(longTerm.getEntityHistory(acme.id())).entityId()).isEqualTo(acme.id());
+            assertThat(await(longTerm.getEntityHistory(acme.id(), null)).entityId())
+                    .isEqualTo(acme.id());
 
             var renamed = await(longTerm.updateEntity(acme.id(), new EntityUpdate("Acme Corp " + marker, null)));
             assertThat(renamed.id()).isEqualTo(acme.id());
@@ -334,18 +336,18 @@ class HostedServiceIT {
             var feedback = await(longTerm.setEntityFeedback(acme.id(), 0.9, true));
             assertThat(feedback.updated()).isTrue();
 
-            var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT"));
+            var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT", Map.of(), null));
             assertThat(relationship.sourceId()).isEqualTo(alice.id());
             assertThat(relationship.targetId()).isEqualTo(acme.id());
             assertThat(relationship.created()).isTrue();
             assertThat(relationship.confidence()).isEqualTo(1.0);
-            assertThat(await(longTerm.getEntity(alice.id())).relationships())
+            assertThat(await(longTerm.getEntity(alice.id(), null)).relationships())
                     .filteredOn(r -> acme.id().equals(r.targetId()))
                     .extracting(EntityRelationship::direction)
                     .containsExactly("out");
-            assertThat(await(longTerm.getEntityGraph()).edges())
+            assertThat(await(longTerm.getEntityGraph(null)).edges())
                     .anyMatch(e -> e.source().equals(alice.id()) && e.target().equals(acme.id()));
-            var graph = await(longTerm.getEntityGraph(1));
+            var graph = await(longTerm.getEntityGraph(1, null));
             assertThat(graph.nodes()).hasSize(1);
             assertThat(graph.truncated()).isTrue();
             assertThat(await(client.reasoning().getEntityProvenance(acme.id())).entityId())
@@ -376,7 +378,7 @@ class HostedServiceIT {
     @Test
     void startsATraceUnderAConversation() {
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
 
         var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
 
@@ -395,7 +397,7 @@ class HostedServiceIT {
     @Test
     void completesATraceWithItsOutcome() {
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
         var started = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: book a hotel in Zermatt"));
 
         var trace = await(client.reasoning()
@@ -413,7 +415,7 @@ class HostedServiceIT {
     @Test
     void completesATraceWithoutAnOutcome() {
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
         var started = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: give up on a hotel"));
 
         var trace = await(client.reasoning().completeTrace(started.id()));
@@ -429,7 +431,7 @@ class HostedServiceIT {
     @Test
     void findsAStartedTraceByItsTask() throws InterruptedException {
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
         var task = "TCK e2e: book a chalet in Zermatt "
                 + UUID.randomUUID().toString().substring(0, 8);
         var started = await(client.reasoning().startTrace(conversation.id(), task));
@@ -441,7 +443,7 @@ class HostedServiceIT {
             assertThat(trace.steps()).isEmpty();
             assertThat(trace.getSuccess()).isEmpty();
         });
-        assertThat(await(client.reasoning().getSimilarTraces(task)))
+        assertThat(await(client.reasoning().getSimilarTraces(task, 5, true, null)))
                 .extracting(ReasoningTrace::id)
                 .doesNotContain(started.id());
 
@@ -451,7 +453,7 @@ class HostedServiceIT {
     @Test
     void addsNumberedStepsToATrace() {
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
         var trace = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
 
         var first = await(client.reasoning()
@@ -483,7 +485,7 @@ class HostedServiceIT {
             var remaining = await(longTerm.mergeDuplicateEntities(source.id(), target.id(), canonical));
 
             assertThat(List.of(remaining.id(), remaining.name())).containsExactly(target.id(), canonical);
-            assertThat(await(longTerm.getEntity(target.id())).name()).isEqualTo(canonical);
+            assertThat(await(longTerm.getEntity(target.id(), null)).name()).isEqualTo(canonical);
         } finally {
             // When the precondition fails both ids name one entity, and a second delete would hide the failure.
             List.of(source.id(), target.id()).stream().distinct().forEach(id -> await(longTerm.deleteEntity(id)));
@@ -520,7 +522,7 @@ class HostedServiceIT {
     @Test
     void pagesTracesWithTheirStepsAndToolCallsButNoToolOutput() {
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
         var first = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: find a hotel in Zermatt"));
         var step = await(
                 client.reasoning().addStep(first.id(), new NewReasoningStep("Look up hotels", "search_hotels", null)));
@@ -532,8 +534,8 @@ class HostedServiceIT {
                                 .build()));
         var second = await(client.reasoning().startTrace(conversation.id(), "TCK e2e: book the hotel"));
 
-        var page = await(client.reasoning().listTraces(new ListTraces(conversation.id(), 1)));
-        var next = await(client.reasoning().listTraces(new ListTraces(conversation.id(), 1, 1)));
+        var page = await(client.reasoning().listTraces(new ListTraces(conversation.id(), 1, null, null)));
+        var next = await(client.reasoning().listTraces(new ListTraces(conversation.id(), 1, 1, null)));
 
         assertThat(List.of(page.hasMore(), next.hasMore())).containsExactly(true, false);
         var traces =
@@ -561,7 +563,7 @@ class HostedServiceIT {
     @Test
     void listsAConversationsAgentStepsAndRunsCypher() {
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
         var step = await(conversation.recordStep(new NewAgentStep("why", "act", "done")));
 
         assertThat(await(client.reasoning().listSteps(conversation.id()))).contains(step);
@@ -770,7 +772,7 @@ class HostedServiceIT {
             throws InterruptedException {
         var deadline = Instant.now().plusSeconds(12);
         while (true) {
-            var found = await(client.reasoning().getSimilarTraces(task, 5, false)).stream()
+            var found = await(client.reasoning().getSimilarTraces(task, 5, false, null)).stream()
                     .filter(trace -> trace.id().equals(traceId))
                     .findFirst();
             if (found.isPresent() || Instant.now().isAfter(deadline)) {

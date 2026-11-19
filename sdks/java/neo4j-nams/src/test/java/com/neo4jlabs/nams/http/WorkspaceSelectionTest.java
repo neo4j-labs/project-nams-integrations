@@ -64,7 +64,7 @@ class WorkspaceSelectionTest {
                         client -> client.reasoning().getTraceWithSteps(id)),
                 operation(
                         "POST /v1/conversations",
-                        client -> client.shortTerm().createConversation(new CreateConversation())),
+                        client -> client.shortTerm().createConversation(new CreateConversation(null))),
                 operation(
                         "PUT /v1/entities/{id}",
                         client -> client.longTerm().updateEntity(id, new EntityUpdate("Alice", null))),

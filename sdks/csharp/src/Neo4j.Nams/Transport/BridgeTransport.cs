@@ -16,7 +16,13 @@ public class BridgeTransport : ITransport, IDisposable
     private static readonly HashSet<string> RestOnly = new()
     {
         "list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key", "reveal_api_key",
-        "refresh_access_token",
+        "refresh_access_token", "get_extraction_status",
+    };
+
+    /// <summary>Params of a bridge method that only the hosted REST API takes.</summary>
+    private static readonly Dictionary<string, string[]> RestOnlyParams = new()
+    {
+        ["delete_conversation"] = new[] { "purge" },
     };
 
     private readonly string _endpoint;
@@ -71,6 +77,15 @@ public class BridgeTransport : ITransport, IDisposable
     {
         if (RestOnly.Contains(method))
             throw new NotSupportedException($"Method '{method}' is not supported by BridgeTransport: it is REST-only.");
+        if (RestOnlyParams.TryGetValue(method, out var restOnlyParams))
+        {
+            foreach (var param in restOnlyParams)
+            {
+                if (parameters?.GetValueOrDefault(param) != null)
+                    throw new NotSupportedException(
+                        $"Parameter '{param}' of '{method}' is not supported by BridgeTransport: it is REST-only.");
+            }
+        }
         var url = $"{_endpoint}/{method}";
 
         Dictionary<string, object?>? cleanParams = null;

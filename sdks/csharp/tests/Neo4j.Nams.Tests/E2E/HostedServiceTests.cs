@@ -213,6 +213,17 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         await Client.ShortTerm.DeleteConversationAsync(conv.Id);
     }
 
+    [SkippableFact]
+    public async Task Delete_WithPurge_ReportsWhatItRemoved()
+    {
+        var conv = await NewConvAsync("purge");
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Alice moved to Zermatt.");
+
+        var result = await Client.ShortTerm.DeleteConversationAsync(conv.Id, ConversationPurge.Extracted);
+
+        Assert.NotNull(result.Purged);
+    }
+
     // ====================================================================
     // 3. Short-term: messages
     // ====================================================================
@@ -390,6 +401,20 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.NotNull(ctx.Reflections);
         Assert.NotNull(ctx.Observations);
         Assert.NotNull(ctx.RecentMessages);
+    }
+
+    [SkippableFact]
+    public async Task GetExtractionStatus_ReportsEachMessage()
+    {
+        var conv = await NewConvAsync();
+        var message = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Alice moved to Zermatt.");
+
+        var status = await Client.ShortTerm.GetExtractionStatusAsync(conv.Id);
+
+        var only = Assert.Single(status.Messages);
+        Assert.Equal(message.Id, only.Id);
+        Assert.NotEqual(ExtractionState.Unknown, only.Status);
+        Assert.Equal(1, Assert.Single(status.Summary).Value);
     }
 
     [SkippableFact]
@@ -889,12 +914,18 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
             $"{uniqueName} is the smallest planet in the solar system.");
         await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.Assistant,
             $"Yes, {uniqueName} has a thin atmosphere.");
-        var found = await WaitUntilAsync(async () =>
+        var ended = new[] { ExtractionState.Done, ExtractionState.Error, ExtractionState.Skipped };
+        List<MessageExtractionStatus> extracted = new();
+        var finished = await WaitUntilAsync(async () =>
         {
-            var hits = await Client.LongTerm.SearchEntitiesAsync(uniqueName, limit: 10);
-            return hits.Any(h => h.Name.Contains(uniqueName, StringComparison.OrdinalIgnoreCase));
+            extracted = (await Client.ShortTerm.GetExtractionStatusAsync(conv.Id)).Messages;
+            return extracted.Count == 2 && extracted.All(m => ended.Contains(m.Status));
         }, TimeSpan.FromSeconds(20));
-        Skip.If(!found, "extracted entity not indexed within 20s");
+        Skip.If(!finished, "extraction did not finish within 20s");
+        var hits = await Client.LongTerm.SearchEntitiesAsync(uniqueName, limit: 10);
+        Skip.If(!hits.Any(h => h.Name.Contains(uniqueName, StringComparison.OrdinalIgnoreCase)),
+            "extraction found no entity named after the message");
+        Assert.Contains(extracted, m => m.Status == ExtractionState.Done);
     }
 
     [SkippableFact]

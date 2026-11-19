@@ -9,6 +9,17 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`ShortTerm.DeleteConversationAsync` returns a `DeleteConversationResult`**,
+  and takes an optional `ConversationPurge? purge` before the
+  `CancellationToken`: a call that passed the token by position names it
+  (`ct: token`). `ConversationPurge.Extracted` also removes what was extracted
+  only from the conversation: its entities and their aliases, and the
+  relationships between them. It sends `purge=extracted`, and `Purged` holds
+  the `PurgeCounts` (`Entities`, `Relationships`, `Aliases`) that NAMS
+  removed; without a purge `Purged` is null and the entities stay. Only the
+  delete that removes the conversation can purge. On the bridge transport,
+  whose `delete_conversation` takes no purge, a purge throws
+  `NotSupportedException` before any request.
 - **`ShortTerm.ListConversationsAsync` returns one page**, a
   `ConversationPage` with `Conversations` and `NextCursor`. Pass `NextCursor`
   as the new `cursor` parameter to read the next page; it is null on the last
@@ -62,6 +73,16 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`ShortTerm.GetExtractionStatusAsync(conversationId)`** reads where entity
+  extraction stands for each of the conversation's messages, oldest first: an
+  `ExtractionStatus` with `Messages`, each a `MessageExtractionStatus` (`Id`,
+  `Role`, `Status`, `LastRunAt`, `Attempts`, `Error`), and `Summary`, the
+  number of messages in each state keyed as NAMS names it. `Status` is an
+  `ExtractionState`: `Pending`, `Processing`, `Done`, `Error` or `Skipped`, and
+  `Unknown` for a state this SDK does not know. It sends
+  `GET /v1/conversations/{id}/extraction-status`. The bridge transport throws
+  `NotSupportedException` before any request, since the bridge protocol has no
+  such method.
 - **`Reasoning.GetTraceWithStepsAsync` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it threw

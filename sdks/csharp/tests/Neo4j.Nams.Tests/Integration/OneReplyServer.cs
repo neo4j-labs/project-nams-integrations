@@ -16,6 +16,8 @@ internal sealed class OneReplyServer : IDisposable
 
     public JsonElement? Sent { get; private set; }
 
+    public string? SentQuery { get; private set; }
+
     public OneReplyServer(int status, string body)
     {
         _status = status;
@@ -41,6 +43,7 @@ internal sealed class OneReplyServer : IDisposable
             HttpListenerContext context;
             try { context = await _listener.GetContextAsync(); }
             catch (Exception) { return; }
+            SentQuery = context.Request.Url?.Query;
             using (var reader = new StreamReader(context.Request.InputStream))
             {
                 var text = await reader.ReadToEndAsync();

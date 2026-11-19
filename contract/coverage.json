@@ -338,12 +338,12 @@
     "java": "reasoning().getTraceByConversation"
   },
   "GET /v1/reasoning/traces": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.listTraces",
+    "python": "reasoning.list_traces",
+    "go": "Reasoning.ListTraces",
+    "csharp": "Reasoning.ListTracesAsync",
+    "r": "reasoning$list_traces",
+    "java": "reasoning().listTraces"
   },
   "GET /v1/reasoning/traces/{traceId}": {
     "typescript": "reasoning.getTraceWithSteps",

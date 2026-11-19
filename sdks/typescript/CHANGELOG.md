@@ -27,6 +27,13 @@ appear in minor versions with a callout in this file.
   read the next page; it is absent on the last one. Without a `limit` the page
   holds NAMS's default of 50, and a `limit` above 200 fails with
   `InvalidLimitError`. On REST the call no longer follows the cursor itself.
+- **`reasoning.listTraces` returns one page**, as `{ traces, hasMore }`, and
+  takes an `offset`. It sends no `limit` unless you pass one, where it sent
+  100: on REST the page holds NAMS's default of 20, and NAMS refuses a
+  `limit` outside 1 to 100 with a 400. NAMS pages by offset, with no cursor:
+  read the next page from `offset` plus the traces read while `hasMore` is
+  true. The bridge transport returns the traces alone, with no `hasMore`.
+  _Code:_ `reasoning/index.ts`, `types.ts`.
 - **`longTerm.listEntities` returns `{ entities, truncated }`.** NAMS returns
   at most `limit` entities (50 by default, 200 at most) and has no cursor for
   them; `truncated` is true when the list is full, so there may be more.
@@ -91,6 +98,13 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **`reasoning.listTraces` works on REST.** It sends
+  `GET /v1/reasoning/traces` with the session id as `conversationId`, and
+  reads each trace with its steps and their tool calls, as
+  `getTraceWithSteps` does; it threw `NotSupportedError` before. NAMS sends
+  no tool output in the list, so a listed tool call has no `output`. The
+  bridge still sends `list_traces`. _Code:_ `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
 - **`reasoning.getTraceWithSteps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it threw

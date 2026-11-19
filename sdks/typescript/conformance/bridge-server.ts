@@ -158,10 +158,12 @@ function createHandlers(client: MemoryClient): Record<string, Handler> {
       client.reasoning.getTraceWithSteps(body["trace_id"] as string),
 
     list_traces: async (body) =>
-      client.reasoning.listTraces({
-        sessionId: body["session_id"] as string | undefined,
-        limit: (body["limit"] as number) ?? 100,
-      }),
+      (
+        await client.reasoning.listTraces({
+          sessionId: body["session_id"] as string | undefined,
+          limit: body["limit"] as number | undefined,
+        })
+      ).traces,
 
     get_tool_stats: async (body) =>
       client.reasoning.getToolStats(body["tool_name"] as string | undefined),

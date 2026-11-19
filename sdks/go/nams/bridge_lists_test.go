@@ -43,6 +43,18 @@ func TestBridgeListsReadTheBareList(t *testing.T) {
 			},
 			want: []string{"e1", "Alice"},
 		},
+		"ListTraces": {
+			reply: `[{"id":"t1","session_id":"s1","task":"Find a hotel","steps":[],"started_at":"2026-05-07T00:00:00Z"}]`,
+			call: func(ctx context.Context, c *nams.Client) ([]string, error) {
+				page, err := c.Reasoning.ListTraces(ctx, nams.WithTracesLimit(5))
+				if err != nil {
+					return nil, err
+				}
+				assert.False(t, page.HasMore)
+				return []string{page.Traces[0].ID, page.Traces[0].Task}, nil
+			},
+			want: []string{"t1", "Find a hotel"},
+		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

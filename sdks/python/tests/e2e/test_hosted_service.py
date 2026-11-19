@@ -856,6 +856,39 @@ class TestReasoningTrace:
     ):
         assert await client.reasoning.get_trace_with_steps(str(uuid.uuid4())) is None
 
+    async def test_list_traces_pages_traces_with_steps_and_tool_calls_but_no_output(
+        self, client: MemoryClient, conv
+    ):
+        first = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        step = await client.reasoning.add_step(
+            first.id, thought="Look up hotels", action="search_hotels"
+        )
+        call = await client.reasoning.record_tool_call(
+            step.id, "search_hotels", {"city": "Zermatt"}, result={"count": 3}
+        )
+        second = await client.reasoning.start_trace(conv.id, "TCK e2e: book the hotel")
+
+        page = await client.reasoning.list_traces(session_id=conv.id, limit=1)
+        following = await client.reasoning.list_traces(
+            session_id=conv.id, limit=1, offset=1
+        )
+        assert (page.has_more, following.has_more) == (True, False)
+        traces = page.traces + following.traces
+        assert sorted(t.id for t in traces) == sorted([first.id, second.id])
+        listed = next(t for t in traces if t.id == first.id)
+        assert (listed.session_id, listed.task) == (
+            conv.id,
+            "TCK e2e: find a hotel in Zermatt",
+        )
+        assert [(s.id, s.thought, s.action) for s in listed.steps] == [
+            (step.id, "Look up hotels", "search_hotels")
+        ]
+        assert [
+            (t.id, t.tool_name, t.input, t.output) for t in listed.steps[0].tool_calls
+        ] == [(call.id, "search_hotels", '{"city":"Zermatt"}', None)]
+
     async def test_get_trace_for_empty_conv(self, client: MemoryClient, conv):
         trace = await client.reasoning.get_trace_by_conversation(conv.id)
         assert trace.conversation_id == conv.id

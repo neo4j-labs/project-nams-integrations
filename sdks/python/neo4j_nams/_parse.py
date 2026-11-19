@@ -37,6 +37,7 @@ from .types import (
     SessionInfo,
     ToolCall,
     ToolStats,
+    TracePage,
 )
 
 
@@ -310,6 +311,18 @@ def parse_trace(d: dict[str, Any] | None) -> ReasoningTrace | None:
         score=d.get("score"),
         updated_at=d.get("updated_at"),
     )
+
+
+def parse_trace_page(d: Any) -> TracePage:
+    # REST answers with a page; the bridge with the traces alone.
+    if isinstance(d, list):
+        return TracePage(traces=_traces(d))
+    d = d or {}
+    return TracePage(traces=_traces(d.get("traces") or []), has_more=d.get("has_more"))
+
+
+def _traces(items: list[Any]) -> list[ReasoningTrace]:
+    return [t for t in (parse_trace(x) for x in items) if t]
 
 
 def parse_tool_stats(d: dict[str, Any]) -> ToolStats:

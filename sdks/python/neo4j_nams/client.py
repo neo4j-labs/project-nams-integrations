@@ -40,6 +40,7 @@ from .types import (
     SessionInfo,
     ToolCall,
     ToolStats,
+    TracePage,
 )
 from .types import Observation as Observation
 
@@ -484,10 +485,21 @@ class _Reasoning:
         return P.parse_trace(d) if d else None
 
     async def list_traces(
-        self, *, session_id: str | None = None, limit: int = 100
-    ) -> list[ReasoningTrace]:
-        d = await self._t.request("list_traces", {"session_id": session_id, "limit": limit})
-        return [t for t in (P.parse_trace(x) for x in d or []) if t]
+        self,
+        *,
+        session_id: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> TracePage:
+        """One page of traces, newest first, each with its steps and their tool
+        calls. On REST NAMS sends no tool output, which ``get_trace_with_steps``
+        reads; it returns ``limit`` traces (20 by default, 100 at most) from
+        ``offset`` and has no cursor: read the next page from ``offset`` plus
+        the traces read while ``has_more`` is true."""
+        d = await self._t.request(
+            "list_traces", {"session_id": session_id, "limit": limit, "offset": offset}
+        )
+        return P.parse_trace_page(d)
 
     async def get_tool_stats(self, tool_name: str | None = None) -> list[ToolStats]:
         d = await self._t.request("get_tool_stats", {"tool_name": tool_name})

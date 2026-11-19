@@ -498,7 +498,12 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     result: TRACE_WITH_STEPS,
     notFoundIsNull: true,
   },
-  list_traces: "unsupported",
+  list_traces: {
+    method: "GET",
+    path: "/reasoning/traces",
+    query: { session_id: "conversationId", limit: "limit", offset: "offset" },
+    result: { traces: ["traces", TRACE_WITH_STEPS], has_more: "hasMore" },
+  },
   get_tool_stats: {
     method: "GET",
     path: "/reasoning/tools/stats",

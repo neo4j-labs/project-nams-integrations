@@ -295,6 +295,64 @@ const cases: Record<string, Case> = {
         updatedAt: T2,
       }),
   },
+  "reasoning.listTraces": {
+    call: (c) => c.reasoning.listTraces({ sessionId: CONV, limit: 1, offset: 2 }),
+    query: (q) => expect(q).toEqual({ conversationId: CONV, limit: "1", offset: "2" }),
+    maps: (page) =>
+      expect(page).toEqual({
+        traces: [
+          {
+            id: TRACE,
+            sessionId: CONV,
+            userId: "alice",
+            task: "Find a hotel in Zermatt",
+            outcome: "No hotel had a free room",
+            success: false,
+            errorKind: "no_results",
+            metrics: { latencyMs: 820.5, tokens: 1200 },
+            metadata: { channel: "web" },
+            startedAt: T1,
+            completedAt: "2026-08-26T09:16:10Z",
+            updatedAt: "2026-08-26T09:16:10Z",
+            steps: [
+              {
+                id: STEP,
+                traceId: TRACE,
+                sessionId: CONV,
+                stepNumber: 1,
+                thought: "Look up hotels",
+                action: "search_hotels",
+                observation: "No hotel has a free room",
+                metadata: { model: "gpt-4o" },
+                createdAt: T1,
+                toolCalls: [
+                  {
+                    id: TOOL,
+                    toolName: "search_hotels",
+                    arguments: {},
+                    input: '{"city":"Zermatt"}',
+                    status: "timeout",
+                    durationMs: 5000,
+                    error: "upstream timed out",
+                    createdAt: "2026-08-26T09:15:31Z",
+                  },
+                  {
+                    id: TOOL2,
+                    toolName: "search_hotels",
+                    arguments: {},
+                    input: '{"city":"Zermatt"}',
+                    status: "success",
+                    durationMs: 120,
+                    createdAt: "2026-08-26T09:15:37Z",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        hasMore: true,
+      }),
+  },
   "reasoning.recordStep": {
     call: (c) =>
       c.reasoning.recordStep({ conversationId: CONV, reasoning: "Look up hotels", actionTaken: "search_hotels", result: "Found 3 hotels" }),
@@ -588,6 +646,14 @@ describe("Reads that NAMS cuts off", () => {
     const graph = await client().longTerm.getEntityGraph();
     expect(stub.requests[0]!.query).toEqual({});
     expect(graph.truncated).toBe(false);
+  });
+
+  it("listTraces without a limit sends none, so NAMS's default page size applies", async () => {
+    stub.reset();
+    const page = await client().reasoning.listTraces();
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]!.query).toEqual({});
+    expect(page.traces).toHaveLength(1);
   });
 
   it("listConversations without a limit reads one page of NAMS's default size", async () => {

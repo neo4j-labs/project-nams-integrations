@@ -16,7 +16,14 @@ from typing import Any
 import pytest
 import respx
 
-from neo4j_nams import MemoryClient, ReasoningStep, ReasoningTrace, ToolCall, ValidationError
+from neo4j_nams import (
+    MemoryClient,
+    ReasoningStep,
+    ReasoningTrace,
+    ToolCall,
+    TracePage,
+    ValidationError,
+)
 from tests.contract.harness import Contract, Stub, coverage, fixture
 
 pytestmark = pytest.mark.contract
@@ -168,6 +175,60 @@ def _maps_similar_traces(traces: Any) -> None:
             ],
         )
     ]
+
+
+def _maps_trace_page(page: Any) -> None:
+    assert page == TracePage(
+        traces=[
+            ReasoningTrace(
+                id=TRACE,
+                session_id=CONV,
+                user_id="alice",
+                task="Find a hotel in Zermatt",
+                outcome="No hotel had a free room",
+                success=False,
+                error_kind="no_results",
+                metrics={"latencyMs": 820.5, "tokens": 1200},
+                metadata={"channel": "web"},
+                started_at=T1,
+                completed_at="2026-08-26T09:16:10Z",
+                updated_at="2026-08-26T09:16:10Z",
+                steps=[
+                    ReasoningStep(
+                        id=STEP,
+                        trace_id=TRACE,
+                        session_id=CONV,
+                        step_number=1,
+                        thought="Look up hotels",
+                        action="search_hotels",
+                        observation="No hotel has a free room",
+                        metadata={"model": "gpt-4o"},
+                        created_at=T1,
+                        tool_calls=[
+                            ToolCall(
+                                id=TOOL,
+                                tool_name="search_hotels",
+                                input='{"city":"Zermatt"}',
+                                status="timeout",
+                                duration_ms=5000,
+                                error="upstream timed out",
+                                created_at="2026-08-26T09:15:31Z",
+                            ),
+                            ToolCall(
+                                id=TOOL2,
+                                tool_name="search_hotels",
+                                input='{"city":"Zermatt"}',
+                                status="success",
+                                duration_ms=120,
+                                created_at="2026-08-26T09:15:37Z",
+                            ),
+                        ],
+                    )
+                ],
+            )
+        ],
+        has_more=True,
+    )
 
 
 def _maps_cypher(result: Any) -> None:
@@ -462,6 +523,13 @@ CASES: dict[str, Case] = {
             ),
         ),
     ),
+    "reasoning.list_traces": Case(
+        call=lambda c: c.reasoning.list_traces(session_id=CONV, limit=1, offset=2),
+        query=lambda q: _equals(
+            q, {"conversationId": CONV, "limit": "1", "offset": "2"}
+        ),
+        maps=_maps_trace_page,
+    ),
     "reasoning.record_step": Case(
         call=lambda c: c.reasoning.record_step(
             conversation_id=CONV,
@@ -692,6 +760,13 @@ async def test_list_conversations_without_a_limit_reads_one_page() -> None:
     assert len(requests) == 1
     assert requests[0].query == {}
     assert len(page.conversations) == 1
+
+
+async def test_list_traces_without_a_limit_sends_none() -> None:
+    page, requests = await _called(lambda c: c.reasoning.list_traces())
+    assert len(requests) == 1
+    assert requests[0].query == {}
+    assert len(page.traces) == 1
 
 
 MERGE, PUT_ENTITY = "POST /v1/entities/{id}/merge", "PUT /v1/entities/{id}"

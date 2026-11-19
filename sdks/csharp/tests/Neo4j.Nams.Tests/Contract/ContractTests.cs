@@ -357,6 +357,68 @@ public class ContractTests
                     },
                 },
             }, (ReasoningTrace)r!, strict: true)),
+        ["Reasoning.ListTracesAsync"] = new(
+            async c => await c.Reasoning.ListTracesAsync(Conv, limit: 1, offset: 2),
+            r => Assert.Equivalent(new TracePage
+            {
+                Traces =
+                {
+                    new ReasoningTrace
+                    {
+                        Id = Trace,
+                        SessionId = Conv,
+                        UserId = "alice",
+                        Task = "Find a hotel in Zermatt",
+                        Outcome = "No hotel had a free room",
+                        Success = false,
+                        ErrorKind = "no_results",
+                        Metrics = new() { ["latencyMs"] = 820.5, ["tokens"] = 1200 },
+                        Metadata = new() { ["channel"] = "web" },
+                        StartedAt = T1,
+                        CompletedAt = "2026-08-26T09:16:10Z",
+                        UpdatedAt = "2026-08-26T09:16:10Z",
+                        Steps =
+                        {
+                            new ReasoningStep
+                            {
+                                Id = Step,
+                                TraceId = Trace,
+                                SessionId = Conv,
+                                StepNumber = 1,
+                                Thought = "Look up hotels",
+                                Action = "search_hotels",
+                                Observation = "No hotel has a free room",
+                                Metadata = new() { ["model"] = "gpt-4o" },
+                                CreatedAt = T1,
+                                ToolCalls =
+                                {
+                                    new ToolCall
+                                    {
+                                        Id = Tool,
+                                        ToolName = "search_hotels",
+                                        Input = "{\"city\":\"Zermatt\"}",
+                                        Status = ToolCallStatus.Timeout,
+                                        DurationMs = 5000,
+                                        Error = "upstream timed out",
+                                        CreatedAt = "2026-08-26T09:15:31Z",
+                                    },
+                                    new ToolCall
+                                    {
+                                        Id = Tool2,
+                                        ToolName = "search_hotels",
+                                        Input = "{\"city\":\"Zermatt\"}",
+                                        Status = ToolCallStatus.Success,
+                                        DurationMs = 120,
+                                        CreatedAt = "2026-08-26T09:15:37Z",
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+                HasMore = true,
+            }, (TracePage)r!, strict: true),
+            Query: new() { ["conversationId"] = Conv, ["limit"] = "1", ["offset"] = "2" }),
         ["Reasoning.RecordStepAsync"] = new(
             async c => await c.Reasoning.RecordStepAsync(Conv, "Look up hotels", "search_hotels", "Found 3 hotels"),
             r =>
@@ -661,6 +723,24 @@ public class ContractTests
 
         Assert.Contains(missing, error.Message);
         Assert.Empty(stub.Requests);
+    }
+
+    [Fact]
+    public async Task ListTracesAsyncWithoutALimitSendsNone()
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var page = await client.Reasoning.ListTracesAsync();
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Empty(request.QueryValues);
+        Assert.Single(page.Traces);
     }
 
     [Fact]

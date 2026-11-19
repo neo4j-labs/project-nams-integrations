@@ -1352,6 +1352,52 @@ func TestE2EAWorkspaceKeyAcceptsItsOwnWorkspaceAndRefusesAnother(t *testing.T) {
 	assert.Equal(t, map[string]any{"error": "user token or admin API key required"}, ae.Body)
 }
 
+// The e2e job's key is a workspace key: it lists its own workspace and reads
+// its settings, and NAMS refuses it what needs workspace:admin.
+func TestE2EWorkspaceListReturnsOnlyTheWorkspaceOfTheKey(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "workspace-list")
+
+	workspaces, err := c.Workspace.List(context.Background())
+
+	require.NoError(t, err)
+	require.Len(t, workspaces, 1)
+	assert.Equal(t, conv.WorkspaceID, workspaces[0].ID)
+	assert.NotEmpty(t, workspaces[0].Name)
+	assert.NotEmpty(t, workspaces[0].Role)
+}
+
+func TestE2EWorkspaceReadsTheSettingsAndTheCallersInvitations(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+
+	resolution, err := c.Workspace.GetResolutionConfig(ctx)
+	require.NoError(t, err)
+	assert.NotNil(t, resolution.Enabled)
+	assert.NotNil(t, resolution.AutoMergeThreshold)
+	relations, err := c.Workspace.GetRelationsConfig(ctx)
+	require.NoError(t, err)
+	assert.NotEmpty(t, relations.EffectiveAllowedTypes)
+	assert.Subset(t, relations.EffectiveAllowedTypes, append(append([]string{}, relations.AllowedTypes...), relations.OntologyTypes...))
+	_, err = c.Workspace.ListMyInvitations(ctx)
+	require.NoError(t, err)
+}
+
+func TestE2EWorkspaceRefusesAWorkspaceKeyWhatNeedsAUserTokenOrAnAdminKey(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+
+	_, err := c.Workspace.Get(ctx)
+	var ae *nams.AuthenticationError
+	require.ErrorAs(t, err, &ae)
+	require.ErrorIs(t, err, nams.ErrForbidden)
+	assert.Equal(t, map[string]any{"error": "insufficient scope"}, ae.Body)
+	_, err = c.Workspace.ListMembers(ctx)
+	require.ErrorIs(t, err, nams.ErrForbidden)
+	_, err = c.Workspace.RevealDatabaseCredentials(ctx)
+	require.ErrorIs(t, err, nams.ErrForbidden)
+}
+
 // ===========================================================================
 // 11. Cross-feature workflows
 // ===========================================================================

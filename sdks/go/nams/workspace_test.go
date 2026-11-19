@@ -15,6 +15,7 @@ const workspace = "6f1c2a7e-0d4b-4c8e-9a51-3b7d2e8f4c10"
 
 func TestTheWorkspaceGoesToTheRoutesThatNameOne(t *testing.T) {
 	keys := reply{status: 200, body: `{"keys":[],"id":"k1","label":"ci","token":"t","refresh_token":"r"}`}
+	workspaces := reply{status: 200, body: `{"id":"w2","name":"travel","status":"active","workspaces":[],"invitations":[],"invitation":{"id":"i1"}}`}
 	cases := map[string]struct {
 		opts []nams.Option
 		// env is MEMORY_WORKSPACE_ID.
@@ -76,6 +77,49 @@ func TestTheWorkspaceGoesToTheRoutesThatNameOne(t *testing.T) {
 				_, err := c.Auth.RefreshAccessToken(ctx, "r1")
 				return err
 			},
+		},
+		"none on Workspace.Create": {
+			opts: []nams.Option{nams.WithWorkspaceID(workspace)}, reply: workspaces,
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Workspace.Create(ctx, "travel")
+				return err
+			},
+		},
+		"none on Workspace.List": {
+			opts: []nams.Option{nams.WithWorkspaceID(workspace)}, reply: workspaces,
+			call: func(ctx context.Context, c *nams.Client) error { _, err := c.Workspace.List(ctx); return err },
+		},
+		"none on Workspace.ListMyInvitations": {
+			opts: []nams.Option{nams.WithWorkspaceID(workspace)}, reply: workspaces,
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Workspace.ListMyInvitations(ctx)
+				return err
+			},
+		},
+		"none on Workspace.AcceptInvitation": {
+			opts: []nams.Option{nams.WithWorkspaceID(workspace)}, reply: workspaces,
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Workspace.AcceptInvitation(ctx, "i1")
+				return err
+			},
+		},
+		"none on Workspace.DeclineInvitation": {
+			opts: []nams.Option{nams.WithWorkspaceID(workspace)}, reply: workspaces,
+			call: func(ctx context.Context, c *nams.Client) error { return c.Workspace.DeclineInvitation(ctx, "i1") },
+		},
+		"none on Workspace.Leave": {
+			opts: []nams.Option{nams.WithWorkspaceID(workspace)}, reply: workspaces,
+			call: func(ctx context.Context, c *nams.Client) error { return c.Workspace.Leave(ctx, "w2") },
+		},
+		"WithWorkspaceID on Workspace.Get": {
+			opts: []nams.Option{nams.WithWorkspaceID(workspace)}, reply: workspaces,
+			call: func(ctx context.Context, c *nams.Client) error { _, err := c.Workspace.Get(ctx); return err },
+			want: workspace,
+		},
+		"WithWorkspaceID on Workspace.Provision": {
+			opts: []nams.Option{nams.WithWorkspaceID(workspace)}, reply: workspaces,
+			call: func(ctx context.Context, c *nams.Client) error { _, err := c.Workspace.Provision(ctx); return err },
+			want: workspace,
 		},
 	}
 	for name, tc := range cases {

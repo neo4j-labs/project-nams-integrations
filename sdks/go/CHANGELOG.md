@@ -243,6 +243,27 @@ follows [Semantic Versioning](https://semver.org).
   `SkillsResponse`, because the pinned spec declares no fields for these
   responses; `Download` returns the zip's bytes. They are REST only: the
   bridge transport returns a `*NotSupportedError` before any request.
+- **`Client.Workspace`**, a namespace for workspace administration:
+  `Create`, `List`, `Get`, `Rename`, `Delete`, `Provision`, `Reprovision`,
+  `ListArchives`, `ListMembers`, `InviteMember`, `RemoveMember`,
+  `ListInvitations`, `RevokeInvitation`, `ListMyInvitations`,
+  `AcceptInvitation`, `DeclineInvitation`, `Leave`, `GetDatabase`,
+  `SwitchDatabase`, `TestDatabaseConnection`, `RevealDatabaseCredentials`,
+  `GetResolutionConfig`, `SetResolutionConfig`, `GetRelationsConfig` and
+  `SetRelationsConfig`, with their types (`Workspace`, `ProvisionResult`,
+  `WorkspaceMember`, `WorkspaceInvitation`, `InviteMemberInput`,
+  `MemberInvite`, `DatabaseConfig`, `DatabaseConnectionInput`,
+  `ResolutionConfig`, `RelationsConfig` and others), the `WorkspaceRole` and
+  `DatabaseMode` constants, and the options `WithRestoreFromArchive` and
+  `WithDatabaseConnection`. Most need a user token, which the client sends as
+  it sends an API key, from `WithAPIKey` or `WithTokenProvider`; NAMS refuses
+  an API key with 403 (`ErrForbidden`). `Create`, `List`,
+  `ListMyInvitations`, `AcceptInvitation`, `DeclineInvitation` and `Leave` act
+  on the caller and send no `X-Workspace-Id`. On REST, `InviteMember` without
+  exactly one of `Email` and `UserID`, and a switch to an external database
+  without `WithDatabaseConnection`, return a `*ValidationError` before any
+  request. They are REST only: the bridge transport returns a
+  `*NotSupportedError` before any request.
 
 ### Changed
 

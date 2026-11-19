@@ -26,6 +26,10 @@ type Client struct {
 	// memory (hosted service only).
 	Skills *SkillsClient
 
+	// Workspace administers workspaces: their members, database and
+	// settings (hosted service only).
+	Workspace *WorkspaceClient
+
 	transport Transport
 }
 
@@ -54,6 +58,7 @@ func New(opts ...Option) (*Client, error) {
 		Query:     &QueryConsole{transport: t},
 		Auth:      &AuthClient{transport: t},
 		Skills:    &SkillsClient{transport: t},
+		Workspace: &WorkspaceClient{transport: t},
 		transport: t,
 	}, nil
 }

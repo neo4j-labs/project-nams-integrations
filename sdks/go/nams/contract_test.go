@@ -34,6 +34,9 @@ var (
 	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
+	cWS2, cInv, cInv2         = cid(72), cid(91), cid(92)
+	cAlice                    = "auth0|65f1c2d4e5f6a7b8c9d0e1f1"
+	cIvy                      = "auth0|65f1c2d4e5f6a7b8c9d0e1f2"
 	cRun                      = "run-" + cid(81)
 	cSkill, cSkillVersion     = "sk-" + cRun, "sv-" + cRun
 	cT1                       = "2026-08-26T09:15:30Z"
@@ -43,6 +46,11 @@ var (
 	sentMetadata              = Metadata{"trip_id": "t-1"}
 	sentMetadataBody          = map[string]any{"trip_id": "t-1"}
 	returnedMetadata          = Metadata{"sourceApp": "docs"}
+	// Relation types are user data: their keys go to NAMS and come back as written.
+	relationDescriptions = map[string]string{"WORKS_AT": "Employment, current or past", "located-in": "Kept as written"}
+	externalDatabase     = DatabaseConnectionInput{
+		URI: "neo4j+s://db.example.com", Username: "nams", Password: "external-password", Database: "memory",
+	}
 )
 
 type contractCase struct {
@@ -788,6 +796,256 @@ var contractCases = map[string]contractCase{
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetGovernance(ctx) },
 		maps: mapsFixtureBody("GET /v1/skills/governance"),
 	},
+
+	// Workspace
+	"Workspace.Create": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.Create(ctx, "travel-agents") },
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"name": "travel-agents"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &Workspace{ID: cWS2, Name: "travel-agents", Status: "pending"}, r)
+		},
+	},
+	"Workspace.List": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.List(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, []Workspace{
+				{ID: cWS, Name: "default", Status: "active", Role: WorkspaceRoleOwner, DBMode: DatabaseModeManaged},
+				{ID: cWS2, Name: "travel-agents", Status: "pending", Role: WorkspaceRoleAdmin, DBMode: DatabaseModeExternal},
+			}, r)
+		},
+	},
+	"Workspace.Get": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.Get(ctx) },
+		maps: func(t testing.TB, r any) {
+			days := 30
+			require.Equal(t, &Workspace{
+				ID: cWS, Name: "default", Status: "error", StatusMessage: "The database did not answer.",
+				DBMode: DatabaseModeManaged, Plan: "free", CreatedAt: flexTime(t, cT1), ManagedDBInactivityDays: &days,
+			}, r)
+		},
+	},
+	"Workspace.Rename": {
+		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Workspace.Rename(ctx, "travel") },
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"name": "travel"}, body)
+		},
+	},
+	"Workspace.Delete": {
+		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Workspace.Delete(ctx) },
+	},
+	"Workspace.Provision": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Workspace.Provision(ctx, WithRestoreFromArchive("Jm9xk2Lr0a8Q"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"restoreFromArchive": "Jm9xk2Lr0a8Q"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &ProvisionResult{Status: "restoring"}, r)
+		},
+	},
+	"Workspace.Reprovision": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.Reprovision(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &ProvisionResult{
+				Status: "provisioning", Retry: true, Message: "The database is still starting. Call again to continue.",
+			}, r)
+		},
+	},
+	"Workspace.ListArchives": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.ListArchives(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, []WorkspaceArchive{{
+				ID: "Jm9xk2Lr0a8Q", CreatedAt: flexTime(t, "2026-10-01T03:00:00Z"),
+				ExpiresAt: flexTime(t, "2026-10-31T03:00:00Z"), Nodes: 1520, Relationships: 3410,
+			}}, r)
+		},
+	},
+	"Workspace.ListMembers": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.ListMembers(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, []WorkspaceMember{
+				{ID: cAlice, Email: "alice@example.com", Name: "Alice", Role: WorkspaceRoleOwner, JoinedAt: flexTime(t, cT1)},
+				{ID: cIvy, Email: "ivy@example.com", Name: "Ivy", Role: WorkspaceRoleDeveloper, JoinedAt: flexTime(t, cT2)},
+			}, r)
+		},
+	},
+	"Workspace.InviteMember": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Workspace.InviteMember(ctx, InviteMemberInput{Role: WorkspaceRoleDeveloper, Email: "ivy@example.com"})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"email": "ivy@example.com", "role": "developer"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &MemberInvite{
+				Status: "invited",
+				Invitation: &WorkspaceInvitation{
+					ID: cInv, WorkspaceID: cWS, WorkspaceName: "default", Email: "ivy@example.com",
+					Role: WorkspaceRoleDeveloper, Status: "pending", InvitedBy: cAlice, InvitedByName: "Alice",
+					CreatedAt: flexTime(t, "2026-10-16T12:00:00Z"), ExpiresAt: flexTime(t, "2026-10-23T12:00:00Z"),
+				},
+				InviteToken: "inv_3f9a6c0d2b7e4f18a5c1",
+				InviteURL:   "https://memory.neo4jlabs.com/invite/inv_3f9a6c0d2b7e4f18a5c1",
+			}, r)
+		},
+	},
+	"Workspace.RemoveMember": {
+		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Workspace.RemoveMember(ctx, cIvy) },
+	},
+	"Workspace.ListInvitations": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.ListInvitations(ctx) },
+		maps: func(t testing.TB, r any) {
+			invitations := as[[]WorkspaceInvitation](t, r)
+			require.Len(t, invitations, 2)
+			require.Equal(t, []string{cInv, cInv2}, []string{invitations[0].ID, invitations[1].ID})
+			require.Equal(t, []string{"", cIvy, "viewer", "expired"},
+				[]string{invitations[1].Email, invitations[1].InviteeUserID, string(invitations[1].Role), invitations[1].Status})
+		},
+	},
+	"Workspace.RevokeInvitation": {
+		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Workspace.RevokeInvitation(ctx, cInv) },
+	},
+	"Workspace.ListMyInvitations": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.ListMyInvitations(ctx) },
+		maps: func(t testing.TB, r any) {
+			i := first[WorkspaceInvitation](t, r)
+			require.Equal(t, []string{cInv, cWS2, "travel-agents", "pending"}, []string{i.ID, i.WorkspaceID, i.WorkspaceName, i.Status})
+		},
+	},
+	"Workspace.AcceptInvitation": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.AcceptInvitation(ctx, cInv) },
+		maps: func(t testing.TB, r any) {
+			i := as[*WorkspaceInvitation](t, r)
+			require.Equal(t, []string{cInv, cWS2, "accepted", "developer"}, []string{i.ID, i.WorkspaceID, i.Status, string(i.Role)})
+		},
+	},
+	"Workspace.DeclineInvitation": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return nil, c.Workspace.DeclineInvitation(ctx, cInv)
+		},
+	},
+	"Workspace.Leave": {
+		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Workspace.Leave(ctx, cWS2) },
+	},
+	"Workspace.GetDatabase": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.GetDatabase(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &DatabaseConfig{
+				Mode: DatabaseModeManaged,
+				Connections: &DatabaseConnections{RW: &DatabaseConnection{
+					URI: "neo4j+s://abc123.databases.neo4j.io", Database: "neo4j", Username: "ws_rw",
+					ExpiresAt: flexTime(t, "2026-06-10T12:00:00Z"),
+				}},
+			}, r)
+		},
+	},
+	"Workspace.SwitchDatabase": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Workspace.SwitchDatabase(ctx, DatabaseModeExternal, WithDatabaseConnection(externalDatabase))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"mode": "external",
+				"connection": map[string]any{
+					"uri": "neo4j+s://db.example.com", "username": "nams", "password": "external-password", "database": "memory",
+				},
+			}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &DatabaseSwitch{Mode: DatabaseModeManaged, Status: "active", Reused: true}, r)
+		},
+	},
+	"Workspace.TestDatabaseConnection": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Workspace.TestDatabaseConnection(ctx, DatabaseConnectionInput{
+				URI: "neo4j+s://db.example.com", Username: "nams", Password: "external-password",
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"uri": "neo4j+s://db.example.com", "username": "nams", "password": "external-password"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &DatabaseConnectionTest{Error: "connection failed"}, r)
+		},
+	},
+	"Workspace.RevealDatabaseCredentials": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.RevealDatabaseCredentials(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &DatabaseConfig{
+				Mode: DatabaseModeExternal,
+				Connection: &DatabaseConnection{
+					URI: "neo4j+s://db.example.com", Database: "memory", Username: "nams", Password: "fixture-password",
+				},
+			}, r)
+		},
+	},
+	"Workspace.GetResolutionConfig": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.GetResolutionConfig(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, resolutionConfig(0.78), r)
+		},
+	},
+	"Workspace.SetResolutionConfig": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			review, topK := 0.8, 25
+			return c.Workspace.SetResolutionConfig(ctx, ResolutionConfig{ReviewThreshold: &review, TopK: &topK})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"review_threshold": 0.8, "top_k": float64(25)}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, resolutionConfig(0.8), r)
+		},
+	},
+	"Workspace.GetRelationsConfig": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.GetRelationsConfig(ctx) },
+		maps: func(t testing.TB, r any) {
+			enabled, minConfidence := true, 0.5
+			require.Equal(t, &RelationsConfig{
+				Enabled:               &enabled,
+				AllowedTypes:          []string{"WORKS_AT", "LOCATED_IN"},
+				FallbackType:          "RELATED_TO",
+				MinConfidence:         &minConfidence,
+				CustomDescriptions:    relationDescriptions,
+				OntologyTypes:         []string{"STAYS_AT"},
+				EffectiveAllowedTypes: []string{"WORKS_AT", "LOCATED_IN", "STAYS_AT"},
+			}, r)
+		},
+	},
+	"Workspace.SetRelationsConfig": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Workspace.SetRelationsConfig(ctx, RelationsConfig{
+				AllowedTypes:          []string{"WORKS_AT"},
+				CustomDescriptions:    relationDescriptions,
+				OntologyTypes:         []string{"STAYS_AT"},
+				EffectiveAllowedTypes: []string{"WORKS_AT", "STAYS_AT"},
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"allowed_types":       []any{"WORKS_AT"},
+				"custom_descriptions": map[string]any{"WORKS_AT": "Employment, current or past", "located-in": "Kept as written"},
+			}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			cfg := as[*RelationsConfig](t, r)
+			require.Equal(t, []string{"WORKS_AT"}, cfg.AllowedTypes)
+			require.Equal(t, []string{"WORKS_AT", "STAYS_AT"}, cfg.EffectiveAllowedTypes)
+		},
+	},
+}
+
+// resolutionConfig is the resolution fixture, with its review threshold.
+func resolutionConfig(review float64) *ResolutionConfig {
+	enabled, typeStrict, topK := true, true, 25
+	autoMerge, embedding, fuzzy, fuzzyMin, semanticMin := 0.92, 0.6, 0.4, 0.5, 0.55
+	return &ResolutionConfig{
+		Enabled: &enabled, AutoMergeThreshold: &autoMerge, ReviewThreshold: &review, EmbeddingWeight: &embedding,
+		FuzzyWeight: &fuzzy, FuzzyMinScore: &fuzzyMin, SemanticMinScore: &semanticMin, TopK: &topK, TypeStrict: &typeStrict,
+	}
 }
 
 // mapsFixtureBody asserts that the result is the fixture's body as it is.
@@ -1123,6 +1381,94 @@ func TestAddStepRefusesAStepWithNoThoughtOrActionBeforeAnyRequest(t *testing.T) 
 			require.ErrorAs(t, err, &invalid)
 			assert.Contains(t, err.Error(), tt.missing)
 			assert.Empty(t, stub.captured())
+		})
+	}
+}
+
+func TestWorkspaceRefusesACallWithoutWhatNAMSRequiresBeforeAnyRequest(t *testing.T) {
+	tests := map[string]struct {
+		call    func(ctx context.Context, c *Client) error
+		missing string
+	}{
+		"InviteMember with neither email nor user id": {
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.Workspace.InviteMember(ctx, InviteMemberInput{Role: WorkspaceRoleDeveloper})
+				return err
+			},
+			missing: "user_id",
+		},
+		"InviteMember with both email and user id": {
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.Workspace.InviteMember(ctx, InviteMemberInput{Role: WorkspaceRoleDeveloper, Email: "ivy@example.com", UserID: cIvy})
+				return err
+			},
+			missing: "user_id",
+		},
+		"SwitchDatabase to external without its connection": {
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.Workspace.SwitchDatabase(ctx, DatabaseModeExternal)
+				return err
+			},
+			missing: "connection",
+		},
+	}
+	c := loadContract(t)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			err = tt.call(context.Background(), client)
+
+			var invalid *ValidationError
+			require.ErrorAs(t, err, &invalid)
+			assert.Contains(t, err.Error(), tt.missing)
+			assert.Empty(t, stub.captured())
+		})
+	}
+}
+
+func TestWorkspaceSendsWhatACallLeavesOptional(t *testing.T) {
+	tests := map[string]struct {
+		call     func(ctx context.Context, c *Client) error
+		wantBody map[string]any
+	}{
+		"InviteMember by user id": {
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.Workspace.InviteMember(ctx, InviteMemberInput{Role: WorkspaceRoleViewer, UserID: cIvy})
+				return err
+			},
+			wantBody: map[string]any{"user_id": cIvy, "role": "viewer"},
+		},
+		"SwitchDatabase to managed": {
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.Workspace.SwitchDatabase(ctx, DatabaseModeManaged)
+				return err
+			},
+			wantBody: map[string]any{"mode": "managed"},
+		},
+		"Provision without a snapshot": {
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.Workspace.Provision(ctx)
+				return err
+			},
+			wantBody: map[string]any{},
+		},
+	}
+	c := loadContract(t)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			require.NoError(t, tt.call(context.Background(), client))
+
+			requests := stub.captured()
+			require.Len(t, requests, 1)
+			require.Empty(t, c.validateRequest(requests[0]))
+			assert.Equal(t, tt.wantBody, requests[0].Body)
 		})
 	}
 }

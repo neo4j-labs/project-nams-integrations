@@ -602,6 +602,81 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 		"Skills.GetGovernance": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
 			return s.GetGovernance(ctx)
 		}),
+		"Workspace.Create": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.Create(ctx, "travel")
+		}),
+		"Workspace.List": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.List(ctx)
+		}),
+		"Workspace.Get": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.Get(ctx)
+		}),
+		"Workspace.Rename": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return nil, w.Rename(ctx, "travel")
+		}),
+		"Workspace.Delete": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return nil, w.Delete(ctx)
+		}),
+		"Workspace.Provision": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.Provision(ctx)
+		}),
+		"Workspace.Reprovision": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.Reprovision(ctx)
+		}),
+		"Workspace.ListArchives": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.ListArchives(ctx)
+		}),
+		"Workspace.ListMembers": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.ListMembers(ctx)
+		}),
+		"Workspace.InviteMember": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.InviteMember(ctx, nams.InviteMemberInput{Role: nams.WorkspaceRoleViewer, Email: "ivy@example.com"})
+		}),
+		"Workspace.RemoveMember": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return nil, w.RemoveMember(ctx, "u-1")
+		}),
+		"Workspace.ListInvitations": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.ListInvitations(ctx)
+		}),
+		"Workspace.RevokeInvitation": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return nil, w.RevokeInvitation(ctx, "i-1")
+		}),
+		"Workspace.ListMyInvitations": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.ListMyInvitations(ctx)
+		}),
+		"Workspace.AcceptInvitation": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.AcceptInvitation(ctx, "i-1")
+		}),
+		"Workspace.DeclineInvitation": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return nil, w.DeclineInvitation(ctx, "i-1")
+		}),
+		"Workspace.Leave": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return nil, w.Leave(ctx, "ws-1")
+		}),
+		"Workspace.GetDatabase": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.GetDatabase(ctx)
+		}),
+		"Workspace.SwitchDatabase": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.SwitchDatabase(ctx, nams.DatabaseModeExternal, nams.WithDatabaseConnection(nams.DatabaseConnectionInput{URI: "neo4j+s://db.example.com", Username: "nams", Password: "secret"}))
+		}),
+		"Workspace.TestDatabaseConnection": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.TestDatabaseConnection(ctx, nams.DatabaseConnectionInput{URI: "neo4j+s://db.example.com", Username: "nams", Password: "secret"})
+		}),
+		"Workspace.RevealDatabaseCredentials": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.RevealDatabaseCredentials(ctx)
+		}),
+		"Workspace.GetResolutionConfig": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.GetResolutionConfig(ctx)
+		}),
+		"Workspace.SetResolutionConfig": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.SetResolutionConfig(ctx, nams.ResolutionConfig{})
+		}),
+		"Workspace.GetRelationsConfig": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.GetRelationsConfig(ctx)
+		}),
+		"Workspace.SetRelationsConfig": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
+			return w.SetRelationsConfig(ctx, nams.RelationsConfig{AllowedTypes: []string{"WORKS_AT"}})
+		}),
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
@@ -619,6 +694,13 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 func skillsCall(call func(context.Context, *nams.SkillsClient) (any, error)) func(context.Context, *nams.Client) error {
 	return func(ctx context.Context, c *nams.Client) error {
 		_, err := call(ctx, c.Skills)
+		return err
+	}
+}
+
+func workspaceCall(call func(context.Context, *nams.WorkspaceClient) (any, error)) func(context.Context, *nams.Client) error {
+	return func(ctx context.Context, c *nams.Client) error {
+		_, err := call(ctx, c.Workspace)
 		return err
 	}
 }

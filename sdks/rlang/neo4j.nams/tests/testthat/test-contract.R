@@ -19,6 +19,13 @@ NEXT_CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 SENT_METADATA <- list(trip_id = "t-1")
 RETURNED_METADATA <- list(sourceApp = "docs")
 
+RUN <- paste0("run-", cid(81)); SKILL <- paste0("sk-", RUN); SKILL_VERSION <- paste0("sv-", RUN)
+
+# Asserts that the result is the fixture's body as it is.
+maps_fixture_body <- function(operation) {
+  function(r) expect_equal(r, jsonlite::fromJSON(contract_fixture(operation)$body, simplifyVector = FALSE))
+}
+
 # `query` is the query that the first request must carry, beyond the spec.
 contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NULL) {
   list(call = call, maps = maps, sent = sent, gap = gap, query = query)
@@ -377,7 +384,62 @@ cases <- list(
     maps = function(t) {
       expect_equal(t, list(access_token = "contract-access-token", refresh_token = "contract-refresh-token"))
     },
-    sent = function(body) expect_equal(body, list(refresh_token = "contract-refresh")))
+    sent = function(body) expect_equal(body, list(refresh_token = "contract-refresh"))),
+
+  # Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+  "skills$get_capabilities" = contract_case(
+    function(c) c$skills$get_capabilities(),
+    maps = maps_fixture_body("GET /v1/skills/capabilities")),
+  "skills$generate" = contract_case(
+    function(c) c$skills$generate(
+      skill_scope("traces", trace_ids = TRACE, user_id = "alice", focus_entity_ids = ENT1),
+      name_hint = "book-a-hotel", skill_id = SKILL, procedure_format = "graph"),
+    sent = function(body) expect_equal(body, list(
+      scope = list(type = "traces", userId = "alice", traceIds = list(TRACE), focusEntityIds = list(ENT1)),
+      nameHint = "book-a-hotel", skillId = SKILL, procedureFormat = "graph")),
+    maps = function(r) expect_equal(r, list(runId = RUN, status = "queued"))),
+  "skills$get_run" = contract_case(
+    function(c) c$skills$get_run(RUN),
+    maps = maps_fixture_body("GET /v1/skills/runs/{id}")),
+  "skills$list" = contract_case(
+    function(c) c$skills$list(),
+    maps = maps_fixture_body("GET /v1/skills")),
+  "skills$get" = contract_case(
+    function(c) c$skills$get(SKILL),
+    maps = maps_fixture_body("GET /v1/skills/{id}")),
+  "skills$review" = contract_case(
+    function(c) c$skills$review(SKILL, "approve", feedback = "Clear and grounded."),
+    sent = function(body) expect_equal(body, list(decision = "approve", feedback = "Clear and grounded.")),
+    maps = maps_fixture_body("POST /v1/skills/{id}/review")),
+  "skills$publish" = contract_case(
+    function(c) c$skills$publish(SKILL),
+    maps = maps_fixture_body("POST /v1/skills/{id}/publish")),
+  "skills$delete" = contract_case(
+    function(c) c$skills$delete(SKILL),
+    maps = maps_fixture_body("DELETE /v1/skills/{id}")),
+  "skills$list_published" = contract_case(
+    function(c) c$skills$list_published(),
+    maps = maps_fixture_body("GET /v1/skills/published")),
+  # The fixture has no body: the zip's bytes are checked in the transport tests.
+  "skills$download" = contract_case(
+    function(c) c$skills$download(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = function(bytes) expect_identical(bytes, raw(0))),
+  "skills$verify" = contract_case(
+    function(c) c$skills$verify(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = maps_fixture_body("GET /v1/skills/{id}/verify")),
+  "skills$explain_provenance" = contract_case(
+    function(c) c$skills$explain_provenance(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = maps_fixture_body("GET /v1/skills/{id}/explain-provenance")),
+  "skills$get_drift" = contract_case(
+    function(c) c$skills$get_drift(SKILL, version = SKILL_VERSION),
+    query = list(version = SKILL_VERSION),
+    maps = maps_fixture_body("GET /v1/skills/{id}/drift")),
+  "skills$get_governance" = contract_case(
+    function(c) c$skills$get_governance(),
+    maps = maps_fixture_body("GET /v1/skills/governance"))
 )
 
 mapped <- contract_coverage("r")

@@ -133,6 +133,9 @@ RestTransport <- R6::R6Class("RestTransport",
       status <- httr2::resp_status(resp)
       if (status == 401L || status == 403L) stop(nams_auth_error(resp, method))
       if (status == 204L) return(invisible(NULL))
+      if (isTRUE(route$binary) && status < 400L) {
+        return(if (httr2::resp_has_body(resp)) httr2::resp_body_raw(resp) else raw(0))
+      }
 
       body_str <- tryCatch(httr2::resp_body_string(resp), error = function(e) "")
       if (status >= 400L) stop(nams_rest_error(method, resp))

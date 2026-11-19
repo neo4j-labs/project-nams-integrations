@@ -16,6 +16,7 @@ MemoryClient <- R6::R6Class("MemoryClient",
     reasoning = NULL,
     query = NULL,
     auth = NULL,
+    skills = NULL,
 
     #' @param endpoint Service URL (`http://localhost:3001` or
     #'   `https://memory.neo4jlabs.com/v1`).
@@ -60,6 +61,7 @@ MemoryClient <- R6::R6Class("MemoryClient",
       self$reasoning <- ReasoningMemory$new(private$transport)
       self$query <- QueryConsole$new(private$transport)
       self$auth <- AuthClient$new(private$transport)
+      self$skills <- SkillsClient$new(private$transport)
     },
 
     connect = function() { private$transport$connect(); invisible(self) },

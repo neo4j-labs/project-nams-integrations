@@ -37,6 +37,10 @@ trace <- mem$reasoning$start_trace("session-1", "Analyze data")
 step <- mem$reasoning$add_step(trace$id, thought = "Running regression")
 mem$reasoning$record_tool_call(step$id, "lm", list(formula = "y ~ x"))
 mem$reasoning$complete_trace(trace$id, outcome = "Analysis complete", success = TRUE)
+
+# Skills distilled from memory (REST only)
+run <- mem$skills$generate(skill_scope("conversations", conversation_ids = "conv-1"))
+mem$skills$get_run(run$runId)$status
 ```
 
 ### Deleting all memory
@@ -134,7 +138,8 @@ neo4j.nams/
 │   ├── memory_client.R   # MemoryClient (composes sub-clients)
 │   ├── short_term.R      # ShortTermMemory (6 methods)
 │   ├── long_term.R       # LongTermMemory (9 methods)
-│   └── reasoning.R       # ReasoningMemory (8 methods)
+│   ├── reasoning.R       # ReasoningMemory (8 methods)
+│   └── skills.R          # SkillsClient (14 methods) and skill_scope()
 ├── tests/testthat/       # Unit tests
 ├── DESCRIPTION
 └── NAMESPACE

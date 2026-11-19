@@ -37,7 +37,7 @@ test_that("HttpTransport request errors on unreachable server", {
 })
 
 # Nothing listens on the endpoint, so a request would fail with an httr2 error instead.
-test_that("each REST-only auth method stops on the bridge transport before any request", {
+test_that("each REST-only method stops on the bridge transport before any request", {
   client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
   calls <- list(
     list_api_keys = function() client$auth$list_api_keys(),
@@ -45,7 +45,20 @@ test_that("each REST-only auth method stops on the bridge transport before any r
     revoke_api_key = function() client$auth$revoke_api_key("k1"),
     rotate_api_key = function() client$auth$rotate_api_key("k1"),
     reveal_api_key = function() client$auth$reveal_api_key("k1"),
-    refresh_access_token = function() client$auth$refresh_access_token("r1")
+    refresh_access_token = function() client$auth$refresh_access_token("r1"),
+    list_ontologies = function() client$ontology$list(),
+    get_ontology = function() client$ontology$get("ont_1"),
+    get_ontology_version = function() client$ontology$get_version("ont_1", 1L),
+    get_active_ontology = function() client$ontology$get_active(),
+    clone_ontology = function() client$ontology$clone_template("legal"),
+    create_ontology = function() client$ontology$create(list()),
+    update_ontology = function() client$ontology$update("ont_1", list()),
+    activate_ontology = function() client$ontology$activate("ov_1"),
+    delete_ontology = function() client$ontology$delete("ont_1"),
+    import_ontology = function() client$ontology$import_document(content = "{}"),
+    diff_ontology = function() client$ontology$diff("ont_1", 1L, 2L),
+    migrate_ontology = function() client$ontology$migrate("ont_1", "ov_1", "ov_2", list()),
+    get_ontology_migration = function() client$ontology$get_migration("mig_1")
   )
   for (method in names(calls)) {
     expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)

@@ -39,6 +39,22 @@ mem$reasoning$record_tool_call(step$id, "lm", list(formula = "y ~ x"))
 mem$reasoning$complete_trace(trace$id, outcome = "Analysis complete", success = TRUE)
 ```
 
+### Ontologies
+
+`mem$ontology` manages the ontologies that extraction validates against, on
+REST only: on the bridge transport each method stops with a
+`nams_rest_only_error`. Its methods are `list()`, `get()`, `get_version()`,
+`get_active()`, `clone_template()`, `create()`, `update()`, `activate()`,
+`delete()`, `import_document()`, `diff()`, `migrate()` and `get_migration()`.
+A schema is a list named as NAMS names its fields:
+
+```r
+mem <- MemoryClient$new(endpoint = "https://memory.neo4jlabs.com/v1", api_key = "nams_...")
+v1 <- mem$ontology$clone_template("conservation")
+v2 <- mem$ontology$update(v1$ontology_id, v1$document, validation_mode = "strict")
+mem$ontology$diff(v1$ontology_id, 1L, 2L)$entity_types$added
+```
+
 ### Deleting all memory
 
 `mem$clear_all_data()` deletes the memory of the whole workspace, for every
@@ -73,6 +89,11 @@ Each condition carries `status` and `body`, the parsed response. A
 (`NULL` when there is none, or when it is an HTTP date). Its message reads
 `<method> failed: HTTP <status>: <code>: <text>`, leaving out the code and
 text when the body has neither.
+
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, is a `nams_unprocessable_entity_error` with
+the `code` `schema_violation`; `body` holds the rest of what NAMS reports,
+such as `declared_types`.
 
 ```r
 tryCatch(
@@ -134,7 +155,8 @@ neo4j.nams/
 │   ├── memory_client.R   # MemoryClient (composes sub-clients)
 │   ├── short_term.R      # ShortTermMemory (6 methods)
 │   ├── long_term.R       # LongTermMemory (9 methods)
-│   └── reasoning.R       # ReasoningMemory (8 methods)
+│   ├── reasoning.R       # ReasoningMemory (8 methods)
+│   └── ontology.R        # OntologyClient (13 methods)
 ├── tests/testthat/       # Unit tests
 ├── DESCRIPTION
 └── NAMESPACE

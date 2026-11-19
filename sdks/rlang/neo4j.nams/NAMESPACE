@@ -7,6 +7,7 @@ export(LongTermMemory)
 export(ReasoningMemory)
 export(QueryConsole)
 export(AuthClient)
+export(OntologyClient)
 
 export(parse_message)
 export(parse_conversation)

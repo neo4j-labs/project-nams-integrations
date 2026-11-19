@@ -229,5 +229,5 @@ jobs:
             # Skip integration + e2e here — they need a live endpoint.
             testthat::test_dir('tests/testthat', reporter = 'summary',
               stop_on_failure = TRUE,
-              filter = '^(transport-selection|short-term|long-term|reasoning|models|memory-client|transport|e2e-settings|contract-harness|contract|errors-retry|user-data)$')
+              filter = '^(transport-selection|short-term|long-term|reasoning|ontology|models|memory-client|transport|e2e-settings|contract-harness|contract|errors-retry|user-data)$')
           "

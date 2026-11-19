@@ -1,0 +1,25 @@
+{
+  "operation": "GET /v1/workspace/relations",
+  "status": 200,
+  "body": {
+    "enabled": true,
+    "allowed_types": [
+      "WORKS_AT",
+      "LOCATED_IN"
+    ],
+    "fallback_type": "RELATED_TO",
+    "min_confidence": 0.5,
+    "custom_descriptions": {
+      "WORKS_AT": "Employment, current or past",
+      "located-in": "Kept as written"
+    },
+    "ontology_types": [
+      "STAYS_AT"
+    ],
+    "effective_allowed_types": [
+      "WORKS_AT",
+      "LOCATED_IN",
+      "STAYS_AT"
+    ]
+  }
+}

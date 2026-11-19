@@ -1,0 +1,8 @@
+{
+  "operation": "POST /v1/workspace/provision",
+  "status": 200,
+  "body": {
+    "status": "restoring",
+    "adopted": false
+  }
+}

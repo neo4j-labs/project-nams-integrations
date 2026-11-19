@@ -1,0 +1,15 @@
+{
+  "operation": "GET /v1/workspace/database",
+  "status": 200,
+  "body": {
+    "mode": "managed",
+    "connections": {
+      "rw": {
+        "uri": "neo4j+s://abc123.databases.neo4j.io",
+        "database": "neo4j",
+        "username": "ws_rw",
+        "expiresAt": "2026-06-10T12:00:00Z"
+      }
+    }
+  }
+}

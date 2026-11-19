@@ -1,0 +1,22 @@
+{
+  "operation": "GET /v1/workspace/members",
+  "status": 200,
+  "body": {
+    "members": [
+      {
+        "id": "auth0|65f1c2d4e5f6a7b8c9d0e1f1",
+        "email": "alice@example.com",
+        "name": "Alice",
+        "role": "owner",
+        "joinedAt": "2026-08-26T09:15:30Z"
+      },
+      {
+        "id": "auth0|65f1c2d4e5f6a7b8c9d0e1f2",
+        "email": "ivy@example.com",
+        "name": "Ivy",
+        "role": "developer",
+        "joinedAt": "2026-08-26T09:16:00Z"
+      }
+    ]
+  }
+}

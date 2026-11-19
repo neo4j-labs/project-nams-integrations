@@ -1,0 +1,14 @@
+{
+  "operation": "GET /v1/workspace",
+  "status": 200,
+  "body": {
+    "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000071",
+    "name": "default",
+    "status": "error",
+    "statusMessage": "The database did not answer.",
+    "dbMode": "managed",
+    "createdAt": "2026-08-26T09:15:30Z",
+    "plan": "free",
+    "managedDbInactivityDays": 30
+  }
+}

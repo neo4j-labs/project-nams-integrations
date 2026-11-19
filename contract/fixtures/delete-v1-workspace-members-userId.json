@@ -1,0 +1,7 @@
+{
+  "operation": "DELETE /v1/workspace/members/{userId}",
+  "status": 200,
+  "body": {
+    "status": "removed"
+  }
+}

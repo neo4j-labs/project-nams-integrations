@@ -1,0 +1,22 @@
+{
+  "operation": "GET /v1/users/me/workspaces",
+  "status": 200,
+  "body": {
+    "workspaces": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000071",
+        "name": "default",
+        "status": "active",
+        "role": "owner",
+        "dbMode": "managed"
+      },
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000072",
+        "name": "travel-agents",
+        "status": "pending",
+        "role": "admin",
+        "dbMode": "external"
+      }
+    ]
+  }
+}

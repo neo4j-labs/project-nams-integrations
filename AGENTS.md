@@ -174,10 +174,17 @@ client options.
   `MEMORY_WORKSPACE_ID`. An Admin API key needs one; a Workspace API key needs
   none. The REST transport sends it as `X-Workspace-Id` on every request but
   those of an account-level route, which the route marks (in Java, a path
-  under `/auth/`); the bridge transport sends none. An `X-Workspace-Id` in the
-  generic headers wins.
+  under `/auth/` or `/users/me/`, or `/workspaces`); the bridge transport
+  sends none. An `X-Workspace-Id` in the generic headers wins.
+- **A route that acts on the caller rather than a workspace is
+  account-level**: the API-key and refresh routes, the routes under
+  `/users/me/`, and creating a workspace.
 - **`connect()` fails with the SDK's 400 kind on a 400**, which NAMS answers
   to an Admin key without a workspace, as well as on 401 and 403.
+- **A user token goes where an API key goes**: the API key option, or the
+  token provider, which the REST transport asks for a token before each
+  request. The SDKs have no sign-in flow, and NAMS's refusal of an API key is
+  the SDK's 403 kind, with no check in the client.
 
 ### Conformance and e2e
 

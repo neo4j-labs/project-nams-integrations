@@ -71,6 +71,23 @@
   `reasoning$get_trace_with_steps()` does; it stopped with an error before.
   NAMS sends no tool output in the list, so a listed tool call's `output` is
   `NULL`. The bridge transport still sends `list_traces`.
+* `short_term$get_extraction_status(conversation_id)` reads where entity
+  extraction stands for each of the conversation's messages, oldest first:
+  `list(messages, summary)`, where each message has `id`, `role`, `status`
+  (`pending`, `processing`, `done`, `error` or `skipped`), `last_run_at`,
+  `attempts` and `error`, and `summary` is the number of messages in each
+  status. It sends `GET /v1/conversations/{id}/extraction-status`. On the
+  bridge transport, whose protocol has no such method, it stops with a
+  `nams_rest_only_error` before any request.
+* `short_term$delete_conversation(conversation_id, purge = "extracted")`
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted`, and returns, invisibly, `list(purged = list(entities,
+  relationships, aliases))` with the counts NAMS removed; without `purge` it
+  returns `list()` and the entities stay. Only the delete that removes the
+  conversation can purge. On the bridge transport, whose
+  `delete_conversation` takes no purge, a purge stops with a
+  `nams_rest_only_error` before any request.
 * `reasoning$get_trace_with_steps()` works on the REST transport. It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it stopped with an

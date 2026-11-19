@@ -20,6 +20,7 @@ from .types import (
     DatabaseConnections,
     DatabaseConnectionTest,
     DatabaseSwitch,
+    DeleteConversationResult,
     Entity,
     EntityFeedbackResult,
     EntityGraph,
@@ -31,12 +32,15 @@ from .types import (
     EntityMergeResult,
     EntityProvenance,
     EntityRelationshipRef,
+    ExtractionStatus,
     Fact,
     MemberInvite,
     Message,
+    MessageExtractionStatus,
     Observation,
     Preference,
     ProvisionResult,
+    PurgeCounts,
     ReasoningStep,
     ReasoningTrace,
     Reflection,
@@ -107,6 +111,37 @@ def parse_conversation_page(d: Any) -> ConversationPage:
     return ConversationPage(
         conversations=_conversations(d.get("conversations") or []),
         next_cursor=d.get("next_cursor") or None,
+    )
+
+
+def parse_delete_conversation(d: Any) -> DeleteConversationResult:
+    purged = d.get("purged") if isinstance(d, dict) else None
+    if not isinstance(purged, dict):
+        return DeleteConversationResult()
+    return DeleteConversationResult(
+        purged=PurgeCounts(
+            entities=purged.get("entities", 0),
+            relationships=purged.get("relationships", 0),
+            aliases=purged.get("aliases", 0),
+        )
+    )
+
+
+def parse_extraction_status(d: Any) -> ExtractionStatus:
+    d = d if isinstance(d, dict) else {}
+    return ExtractionStatus(
+        messages=[
+            MessageExtractionStatus(
+                id=m["id"],
+                role=m.get("role", ""),
+                status=m.get("status", "pending"),
+                last_run_at=m.get("last_run_at"),
+                attempts=m.get("attempts") or 0,
+                error=m.get("error"),
+            )
+            for m in d.get("messages") or []
+        ],
+        summary=dict(d.get("summary") or {}),
     )
 
 

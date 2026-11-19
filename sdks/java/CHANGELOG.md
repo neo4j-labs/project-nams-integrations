@@ -97,6 +97,25 @@ follows [Semantic Versioning](https://semver.org).
   failed with `NotSupportedException` before. The service sends no Tool Call
   output in the list, so a listed Tool Call has none. The bridge still posts
   `list_traces`. ADR 0044 records this.
+- **`shortTerm().getExtractionStatus(conversationId)`** reads where entity
+  extraction stands for each Message of a Conversation, oldest first: an
+  `ExtractionStatus` with `messages`, each a `MessageExtractionStatus` (`id`,
+  `role`, `status`, `lastRunAt`, `attempts`, `error`), and `summary`, the
+  number of Messages in each state as the service names it. `status` is an
+  `ExtractionState` (`PENDING`, `PROCESSING`, `DONE`, `ERROR`, `SKIPPED`), or
+  null for a state this client does not know. It sends
+  `GET /conversations/{id}/extraction-status`. On the bridge transport, whose
+  protocol has no such method, it fails with `NotSupportedException` before
+  any request. ADR 0047 records this.
+- **`shortTerm().deleteConversation(conversationId, ConversationPurge.EXTRACTED)`**
+  also removes what was extracted only from the Conversation: its Entities
+  and their aliases, and the relationships between them. It sends
+  `DELETE /conversations/{id}?purge=extracted` and completes with the
+  `PurgeCounts` (`entities`, `relationships`, `aliases`) that the service
+  removed. `deleteConversation(conversationId)` is unchanged and keeps the
+  Entities. Only the delete that removes the Conversation can purge. On the
+  bridge transport, whose `delete_conversation` takes no purge, a purge fails
+  with `NotSupportedException` before any request. ADR 0047 records this.
 - **`reasoning().getTraceWithSteps` works on REST.** It sends
   `GET /reasoning/traces/{traceId}` and reads the trace with its steps in step
   order, each with its Tool Calls in time order; it failed with

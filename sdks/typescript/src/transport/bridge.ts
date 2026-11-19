@@ -37,6 +37,7 @@ const REST_ONLY = new Set([
   "rotate_api_key",
   "reveal_api_key",
   "refresh_access_token",
+  "get_extraction_status",
   "get_skill_capabilities",
   "generate_skill",
   "get_skill_run",
@@ -77,6 +78,11 @@ const REST_ONLY = new Set([
   "get_relations_config",
   "set_relations_config",
 ]);
+
+/** Params of a bridge method that only the hosted REST API takes. */
+const REST_ONLY_PARAMS: Readonly<Record<string, readonly string[]>> = {
+  delete_conversation: ["purge"],
+};
 
 export interface BridgeTransportOptions {
   /** Base URL of the bridge endpoint (no trailing /v1). */
@@ -174,6 +180,12 @@ export class BridgeTransport implements Transport {
   async request<T>(method: string, params: Record<string, unknown>): Promise<T> {
     if (REST_ONLY.has(method)) {
       throw new NotSupportedError(`Method '${method}' is not supported by BridgeTransport: it is REST-only.`);
+    }
+    const restOnlyParam = REST_ONLY_PARAMS[method]?.find((param) => params[param] != null);
+    if (restOnlyParam !== undefined) {
+      throw new NotSupportedError(
+        `Parameter '${restOnlyParam}' of '${method}' is not supported by BridgeTransport: it is REST-only.`,
+      );
     }
     const url = `${this.endpoint}/${method}`;
 

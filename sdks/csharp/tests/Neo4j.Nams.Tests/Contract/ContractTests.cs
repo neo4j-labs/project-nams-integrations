@@ -167,7 +167,26 @@ public class ContractTests
                 Assert.Equal(ReturnedMetadata, conv.Metadata);
             }),
         ["ShortTerm.DeleteConversationAsync"] = new(
-            async c => { await c.ShortTerm.DeleteConversationAsync(Conv); return null; }),
+            async c => await c.ShortTerm.DeleteConversationAsync(Conv, ConversationPurge.Extracted),
+            r =>
+            {
+                var purged = ((DeleteConversationResult)r!).Purged!;
+                Assert.Equal((4, 6, 2), (purged.Entities, purged.Relationships, purged.Aliases));
+            },
+            Query: new() { ["purge"] = "extracted" }),
+        ["ShortTerm.GetExtractionStatusAsync"] = new(
+            async c => await c.ShortTerm.GetExtractionStatusAsync(Conv),
+            r =>
+            {
+                var status = (ExtractionStatus)r!;
+                Assert.Equal(2, status.Messages.Count);
+                var (done, failed) = (status.Messages[0], status.Messages[1]);
+                Assert.Equal((Msg1, "user", ExtractionState.Done, "2026-08-26T09:15:42.517Z", 1, (string?)null),
+                    (done.Id, done.Role, done.Status, done.LastRunAt, done.Attempts, done.Error));
+                Assert.Equal((Msg2, "assistant", ExtractionState.Error, "2026-08-26T09:16:05.031Z", 2, "extraction timed out"),
+                    (failed.Id, failed.Role, failed.Status, failed.LastRunAt, failed.Attempts, failed.Error));
+                Assert.Equal(new Dictionary<string, int> { ["done"] = 1, ["error"] = 1 }, status.Summary);
+            }),
         ["ShortTerm.GetContextAsync"] = new(
             async c => await c.ShortTerm.GetContextAsync(Conv),
             r =>

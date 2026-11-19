@@ -112,7 +112,27 @@ const cases: Record<string, Case> = {
       expect(conv).toMatchObject({ id: CONV, userId: "alice", workspaceId: WS, createdAt: T1, metadata: RETURNED_METADATA }),
   },
   "shortTerm.deleteConversation": {
-    call: (c) => c.shortTerm.deleteConversation(CONV),
+    call: (c) => c.shortTerm.deleteConversation(CONV, { purge: "extracted" }),
+    query: (q) => expect(q.purge).toBe("extracted"),
+    maps: (result) => expect(result).toEqual({ purged: { entities: 4, relationships: 6, aliases: 2 } }),
+  },
+  "shortTerm.getExtractionStatus": {
+    call: (c) => c.shortTerm.getExtractionStatus(CONV),
+    maps: (status) =>
+      expect(status).toEqual({
+        messages: [
+          { id: MSG1, role: "user", status: "done", lastRunAt: "2026-08-26T09:15:42.517Z", attempts: 1 },
+          {
+            id: MSG2,
+            role: "assistant",
+            status: "error",
+            lastRunAt: "2026-08-26T09:16:05.031Z",
+            attempts: 2,
+            error: "extraction timed out",
+          },
+        ],
+        summary: { done: 1, error: 1 },
+      }),
   },
   "shortTerm.getContext": {
     call: (c) => c.shortTerm.getContext(CONV),

@@ -52,6 +52,17 @@ test_that("each REST-only auth method stops on the bridge transport before any r
   }
 })
 
+test_that("a purge stops on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  expect_error(client$short_term$delete_conversation("c1", purge = "extracted"),
+    class = "nams_rest_only_error")
+})
+
+test_that("get_extraction_status stops on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  expect_error(client$short_term$get_extraction_status("c1"), class = "nams_rest_only_error")
+})
+
 # Nothing listens on the endpoint, so a request would fail with an httr2 error instead.
 test_that("each skills method stops on the bridge transport before any request", {
   client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")

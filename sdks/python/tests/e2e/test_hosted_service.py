@@ -19,11 +19,13 @@ import contextlib
 import os
 import time
 import uuid
+from typing import get_args
 
 import pytest
 
 from neo4j_nams import (
     BulkMessageInput,
+    ExtractionState,
     MemoryClient,
     SkillScope,
 )
@@ -57,6 +59,9 @@ pytestmark = [
     pytest.mark.skipif(SETTINGS is None, reason=SETUP.skip_reason or ""),
 ]
 
+
+# The statuses after which a message's extraction has run, successfully or not.
+_EXTRACTION_ENDED = {"done", "error", "skipped"}
 
 UNIQUE_TAG = uuid.uuid4().hex[:8]
 USER_PREFIX = "tck-e2e-py"
@@ -289,6 +294,15 @@ class TestConversationLifecycle:
         # Second call must not raise
         await client.short_term.delete_conversation(c.id)
 
+    async def test_delete_with_purge_reports_what_it_removed(
+        self, client: MemoryClient, conv_factory
+    ):
+        c = await conv_factory()
+        await client.short_term.add_message(c.id, "user", "Alice moved to Zermatt.")
+        result = await client.short_term.delete_conversation(c.id, purge="extracted")
+        assert result.purged is not None
+        assert all(isinstance(n, int) for n in vars(result.purged).values())
+
 
 # ===========================================================================
 # 3. Short-term memory: messages
@@ -422,6 +436,15 @@ class TestContextEndpoints:
         assert hasattr(ctx, "observations")
         assert hasattr(ctx, "recent_messages")
         assert isinstance(ctx.recent_messages, list)
+
+    async def test_get_extraction_status_reports_each_message(
+        self, client: MemoryClient, conv
+    ):
+        message = await client.short_term.add_message(conv.id, "user", "Alice moved.")
+        status = await client.short_term.get_extraction_status(conv.id)
+        assert [m.id for m in status.messages] == [message.id]
+        assert status.messages[0].status in get_args(ExtractionState)
+        assert status.summary == {status.messages[0].status: 1}
 
     async def test_get_observations_returns_list(self, client: MemoryClient, conv):
         # Observations are generated asynchronously after enough messages.
@@ -1094,14 +1117,18 @@ class TestAgentWorkflow:
             c.id, "assistant", f"Yes, {unique_name} has a thin atmosphere."
         )
 
-        async def _try():
-            ents = await client.long_term.search_entities(unique_name, limit=10)
-            return ents if any(unique_name.lower() in e.name.lower() for e in ents) else None
+        async def _extracted():
+            status = await client.short_term.get_extraction_status(c.id)
+            ended = all(m.status in _EXTRACTION_ENDED for m in status.messages)
+            return status.messages if len(status.messages) == 2 and ended else None
 
-        found = await _wait_until(_try, timeout=20.0, interval=2.0)
-        if found is None:
-            pytest.skip("extracted entity not indexed within 20s")
-        assert any(unique_name.lower() in e.name.lower() for e in found)
+        extracted = await _wait_until(_extracted, timeout=20.0, interval=2.0)
+        if extracted is None:
+            pytest.skip("extraction did not finish within 20s")
+        found = await client.long_term.search_entities(unique_name, limit=10)
+        if not any(unique_name.lower() in e.name.lower() for e in found):
+            pytest.skip("extraction found no entity named after the message")
+        assert any(m.status == "done" for m in extracted)
 
     async def test_record_steps_then_get_full_trace(self, client: MemoryClient, conv):
         """Simulate a multi-step reasoning chain and verify it round-trips."""

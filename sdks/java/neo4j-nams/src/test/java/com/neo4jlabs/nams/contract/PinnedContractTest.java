@@ -22,13 +22,18 @@ import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.ConversationHistory;
 import com.neo4jlabs.nams.conversation.ConversationPage;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ExtractionState;
+import com.neo4jlabs.nams.conversation.ExtractionStatus;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
+import com.neo4jlabs.nams.conversation.MessageExtractionStatus;
 import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
+import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityFeedbackResult;
@@ -290,7 +295,33 @@ class PinnedContractTest {
                         assertThat(conv.metadata()).isEqualTo(RETURNED_METADATA);
                     })),
             Map.entry(
-                    "shortTerm().deleteConversation", Case.of(c -> c.shortTerm().deleteConversation(CONV), r -> {})),
+                    "shortTerm().deleteConversation",
+                    Case.of(
+                                    c -> c.shortTerm().deleteConversation(CONV, ConversationPurge.EXTRACTED),
+                                    r -> assertThat(r).isEqualTo(new PurgeCounts(4, 6, 2)))
+                            .query(Map.of("purge", "extracted"))),
+            Map.entry(
+                    "shortTerm().getExtractionStatus",
+                    Case.of(
+                            c -> c.shortTerm().getExtractionStatus(CONV),
+                            r -> assertThat(r)
+                                    .isEqualTo(new ExtractionStatus(
+                                            List.of(
+                                                    new MessageExtractionStatus(
+                                                            MSG1,
+                                                            MessageRole.USER,
+                                                            ExtractionState.DONE,
+                                                            Instant.parse("2026-08-26T09:15:42.517Z"),
+                                                            1,
+                                                            null),
+                                                    new MessageExtractionStatus(
+                                                            MSG2,
+                                                            MessageRole.ASSISTANT,
+                                                            ExtractionState.ERROR,
+                                                            Instant.parse("2026-08-26T09:16:05.031Z"),
+                                                            2,
+                                                            "extraction timed out")),
+                                            Map.of("done", 1L, "error", 1L))))),
             Map.entry("shortTerm().getContext", Case.of(c -> c.shortTerm().getContext(CONV), r -> {
                 ConversationContext ctx = as(r, ConversationContext.class);
                 assertThat(ctx.recentMessages().get(0).id()).isEqualTo(MSG2);

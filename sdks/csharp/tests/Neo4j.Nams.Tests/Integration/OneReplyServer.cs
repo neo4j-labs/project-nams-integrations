@@ -16,6 +16,8 @@ internal sealed class OneReplyServer : IDisposable
 
     public JsonElement? Sent { get; private set; }
 
+    public string? SentQuery { get; private set; }
+
     /// <summary>The X-Workspace-Id of each request, null where there was none.</summary>
     public List<string?> WorkspaceHeaders { get; } = new();
 
@@ -48,6 +50,7 @@ internal sealed class OneReplyServer : IDisposable
             HttpListenerContext context;
             try { context = await _listener.GetContextAsync(); }
             catch (Exception) { return; }
+            SentQuery = context.Request.Url?.Query;
             WorkspaceHeaders.Add(context.Request.Headers["X-Workspace-Id"]);
             using (var reader = new StreamReader(context.Request.InputStream))
             {

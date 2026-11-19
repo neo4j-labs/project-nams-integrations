@@ -102,7 +102,22 @@ cases <- list(
       expect_equal(conv$metadata, RETURNED_METADATA)
     }),
   "short_term$delete_conversation" = contract_case(
-    function(c) c$short_term$delete_conversation(CONV)),
+    function(c) c$short_term$delete_conversation(CONV, purge = "extracted"),
+    query = list(purge = "extracted"),
+    maps = function(result) {
+      expect_equal(result$purged, list(entities = 4, relationships = 6, aliases = 2))
+    }),
+  "short_term$get_extraction_status" = contract_case(
+    function(c) c$short_term$get_extraction_status(CONV),
+    maps = function(status) {
+      expect_equal(status, list(
+        messages = list(
+          list(id = MSG1, role = "user", status = "done", last_run_at = "2026-08-26T09:15:42.517Z",
+               attempts = 1L, error = NULL),
+          list(id = MSG2, role = "assistant", status = "error", last_run_at = "2026-08-26T09:16:05.031Z",
+               attempts = 2L, error = "extraction timed out")),
+        summary = list(done = 1L, error = 1L)))
+    }),
   "short_term$get_context" = contract_case(
     function(c) c$short_term$get_context(CONV),
     maps = function(ctx) {

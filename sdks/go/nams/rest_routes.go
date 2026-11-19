@@ -273,6 +273,19 @@ var (
 		"superseded_by_id": "supersededById",
 		"created_at":       "createdAt",
 	}
+	messageExtractionFields = fieldMap{
+		"id":          "id",
+		"role":        "role",
+		"status":      "status",
+		"last_run_at": "lastRunAt",
+		"attempts":    "attempts",
+		"error":       "error",
+	}
+	purgeCountsFields = fieldMap{
+		"entities":      "entities",
+		"relationships": "relationships",
+		"aliases":       "aliases",
+	}
 	relationshipRefFields = fieldMap{
 		"id":          "id",
 		"type":        "relationshipType",
@@ -596,7 +609,15 @@ var restRoutes = map[string]*restRoute{
 		pathParams: fieldMap{"conversation_id": "id"},
 		result:     object(conversationFields)},
 	"delete_conversation": {method: http.MethodDelete, path: "/conversations/{id}",
-		pathParams: fieldMap{"conversation_id": "id"}},
+		pathParams: fieldMap{"conversation_id": "id"},
+		query:      fieldMap{"purge": "purge"},
+		result:     object(fieldMap{"purged": nest{"purged", purgeCountsFields}})},
+	"get_extraction_status": {method: http.MethodGet, path: "/conversations/{id}/extraction-status",
+		pathParams: fieldMap{"conversation_id": "id"},
+		result: object(fieldMap{
+			"messages": nest{"messages", messageExtractionFields},
+			"summary":  "summary",
+		})},
 	"get_context": {method: http.MethodGet, path: "/conversations/{id}/context",
 		pathParams: fieldMap{"conversation_id": "id"},
 		result: object(fieldMap{

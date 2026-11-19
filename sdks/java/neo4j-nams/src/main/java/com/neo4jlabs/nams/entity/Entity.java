@@ -16,6 +16,7 @@ import java.util.UUID;
  * @param relationships its relationships when the response lists them; empty otherwise
  * @param resolution how the service resolved the name that {@code addEntity} sent, when it merged
  *     the Entity onto an existing one; null otherwise
+ * @param userId the user whose memory holds the Entity, or null for a shared Entity and on the bridge
  */
 public record Entity(
         UUID id,
@@ -24,7 +25,8 @@ public record Entity(
         String description,
         Instant createdAt,
         List<EntityRelationship> relationships,
-        EntityResolution resolution) {
+        EntityResolution resolution,
+        String userId) {
     public Entity {
         relationships = relationships == null ? List.of() : List.copyOf(relationships);
     }
@@ -36,11 +38,11 @@ public record Entity(
             String description,
             Instant createdAt,
             List<EntityRelationship> relationships) {
-        this(id, name, type, description, createdAt, relationships, null);
+        this(id, name, type, description, createdAt, relationships, null, null);
     }
 
     public Entity(UUID id, String name, String type, String description) {
-        this(id, name, type, description, null, null, null);
+        this(id, name, type, description, null, null, null, null);
     }
 
     public Optional<String> getDescription() {
@@ -53,6 +55,10 @@ public record Entity(
 
     public Optional<EntityResolution> getResolution() {
         return Optional.ofNullable(resolution);
+    }
+
+    public Optional<String> getUserId() {
+        return Optional.ofNullable(userId);
     }
 
     @Override

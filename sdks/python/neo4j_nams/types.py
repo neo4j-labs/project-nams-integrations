@@ -171,6 +171,8 @@ class Entity:
     relationships: list[EntityRelationshipRef] | None = None
     # Set by add_entity when NAMS merged the entity it sent onto an existing one.
     resolution: EntityResolution | None = None
+    # The user whose memory holds the entity; None for a shared entity.
+    user_id: str | None = None
 
 
 @dataclass
@@ -209,6 +211,30 @@ class EntityGraph:
     # NAMS returned as many nodes as the limit (250 when none is given), so the
     # graph may have more. None on the bridge transport.
     truncated: bool | None = None
+
+
+@dataclass
+class UserMemoryCounts:
+    conversations: int = 0
+    messages: int = 0
+    entities: int = 0
+    # Relationships between entities, not the links from an entity to the
+    # messages it was extracted from.
+    relationships: int = 0
+    aliases: int = 0
+    observations: int = 0
+    reflections: int = 0
+    reasoning_traces: int = 0
+    agent_steps: int = 0
+    tool_calls: int = 0
+
+
+@dataclass
+class UserMemoryDeletion:
+    """The result of ``delete_user_memory``: what every call it sent deleted."""
+
+    user_id: str
+    deleted: UserMemoryCounts = field(default_factory=UserMemoryCounts)
 
 
 @dataclass

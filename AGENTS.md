@@ -130,6 +130,19 @@ and the bridge transport otherwise. The terms are those of
   TCK bridge protocol, at the pinned TCK commit, has no bridge method for it.
   Java's bridge not-supported check is the model. A PR applies this rule to
   the methods that it maps.
+- **A user is a per-call option of each method whose NAMS operation takes
+  `userId`**, and the method returns what NAMS returns for it: with a user,
+  only that user's memory, so shared entities are left out. The client has no
+  default user. A user on the bridge transport fails with the SDK's
+  `NotSupported` error, before any request, on every method but create
+  conversation, the only bridge method that the TCK bridge protocol gives a
+  user. A blank user, empty or whitespace only, fails with the SDK's
+  validation error, before any request, on both transports, since NAMS reads
+  an empty one as no user. A read that the SDK sends after a write, such as
+  the entity that NAMS merged an add into, carries the write's user.
+- **A delete that NAMS answers `incomplete` is sent again until NAMS answers
+  `deleted`.** `deleteUserMemory` returns the counts that NAMS reports, added
+  up over the calls; `clearAllData` returns nothing.
 - **When NAMS requires a value that the SDK method takes as optional**, the
   REST transport refuses a call without it, or with it empty, with the SDK's
   validation error, before any request. The bridge transport sends the call as

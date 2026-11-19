@@ -150,7 +150,7 @@ public class RestTransportTests
         var handler = new RecordingHandler(req =>
         {
             var (status, body) = replies[Math.Min(sent.Count, replies.Length - 1)];
-            sent.Add($"{req.Method} {req.RequestUri!.AbsolutePath}");
+            sent.Add($"{req.Method} {req.RequestUri!.PathAndQuery}");
             return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         });
         var http = new HttpClient(handler) { BaseAddress = new Uri(Endpoint) };
@@ -171,6 +171,17 @@ public class RestTransportTests
         Assert.Equal(("e1", name, type, description), (e.Id, e.Name, e.Type, e.Description));
         Assert.Equal(("merged", "e1", (double?)0.93),
             (e.Resolution!.Outcome, e.Resolution.MergedInto, e.Resolution.Confidence));
+    }
+
+    [Fact]
+    public async Task AddEntity_ReadsTheMergedEntityInTheMemoryOfTheUsersAdd()
+    {
+        var (sent, client) = NewClient((HttpStatusCode.OK, Merged), (HttpStatusCode.NotFound, "{\"error\":\"entity not found\"}"));
+
+        var e = await client.LongTerm.AddEntityAsync("Alice Smith", "PERSON", userId: "alice");
+
+        Assert.Equal(new[] { "POST /v1/entities", "GET /v1/entities/e1?userId=alice" }, sent);
+        Assert.Equal("alice", e.UserId);
     }
 
     [Fact]
@@ -327,6 +338,34 @@ public class RestTransportTests
         await client.ClearAllDataAsync();
 
         Assert.Equal(Enumerable.Repeat("DELETE /v1/memory/all", 3), sent);
+    }
+
+    [Fact]
+    public async Task DeleteUserMemory_DeletesAgainWhileNamsAnswersIncomplete_AndAddsUpTheCounts()
+    {
+        var replies = new Queue<string>([
+            """{"status":"incomplete","userId":"alice","deleted":{"conversations":1,"messages":40}}""",
+            """{"status":"incomplete","userId":"alice","deleted":{"messages":40,"toolCalls":3}}""",
+            """{"status":"deleted","userId":"alice","deleted":{"messages":1,"entities":2}}""",
+        ]);
+        var sent = new List<string>();
+        var handler = new RecordingHandler(req =>
+        {
+            sent.Add($"{req.Method} {req.RequestUri!.PathAndQuery}");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(replies.Dequeue(), Encoding.UTF8, "application/json"),
+            };
+        });
+        var http = new HttpClient(handler) { BaseAddress = new Uri(Endpoint) };
+        var client = new MemoryClient(new RestTransportWithHttpClient(Endpoint, ApiKey, http));
+
+        var result = await client.DeleteUserMemoryAsync("alice");
+
+        Assert.Equal(Enumerable.Repeat("DELETE /v1/memory?userId=alice", 3), sent);
+        Assert.Equal("alice", result.UserId);
+        Assert.Equal((1, 81, 2, 3, 0), (result.Deleted.Conversations, result.Deleted.Messages, result.Deleted.Entities,
+            result.Deleted.ToolCalls, result.Deleted.Relationships));
     }
 
     [Fact]

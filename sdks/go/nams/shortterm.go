@@ -84,7 +84,7 @@ func WithLimit(n int) GetConversationOption {
 func (s *ShortTermMemory) SearchMessages(ctx context.Context, query string, opts ...SearchMessagesOption) ([]Message, error) {
 	p := searchMessagesParams{limit: 10}
 	for _, o := range opts {
-		o(&p)
+		o.applySearchMessages(&p)
 	}
 
 	params := map[string]any{
@@ -97,6 +97,9 @@ func (s *ShortTermMemory) SearchMessages(ctx context.Context, query string, opts
 	if p.threshold != nil {
 		params["threshold"] = *p.threshold
 	}
+	if err := p.user.addTo("search_messages", params); err != nil {
+		return nil, err
+	}
 
 	var result []Message
 	if err := s.transport.Call(ctx, "search_messages", params, &result); err != nil {
@@ -108,30 +111,37 @@ func (s *ShortTermMemory) SearchMessages(ctx context.Context, query string, opts
 	return result, nil
 }
 
-// SearchMessagesOption sets an optional field of SearchMessages.
-type SearchMessagesOption func(*searchMessagesParams)
+// SearchMessagesOption sets an optional field of SearchMessages:
+// WithSessionID, WithSearchLimit, WithThreshold, or WithUserID for only the
+// conversations created with that user.
+type SearchMessagesOption interface{ applySearchMessages(*searchMessagesParams) }
 
 type searchMessagesParams struct {
 	sessionID string
 	limit     int
 	threshold *float64
+	user      userScope
 }
+
+type searchMessagesFunc func(*searchMessagesParams)
+
+func (f searchMessagesFunc) applySearchMessages(p *searchMessagesParams) { f(p) }
 
 // WithSessionID filters search results by session.
 func WithSessionID(id string) SearchMessagesOption {
-	return func(p *searchMessagesParams) { p.sessionID = id }
+	return searchMessagesFunc(func(p *searchMessagesParams) { p.sessionID = id })
 }
 
 // WithSearchLimit sets the maximum number of search results.
 func WithSearchLimit(n int) SearchMessagesOption {
-	return func(p *searchMessagesParams) { p.limit = n }
+	return searchMessagesFunc(func(p *searchMessagesParams) { p.limit = n })
 }
 
 // WithThreshold keeps only the results scored at or above t. NAMS takes no
 // threshold, so the REST transport drops each result scored below it and
 // keeps a result without a score; the bridge transport sends it.
 func WithThreshold(t float64) SearchMessagesOption {
-	return func(p *searchMessagesParams) { p.threshold = &t }
+	return searchMessagesFunc(func(p *searchMessagesParams) { p.threshold = &t })
 }
 
 // ListSessions lists all active sessions.
@@ -219,7 +229,7 @@ func (s *ShortTermMemory) CreateConversation(ctx context.Context, p CreateConver
 func (s *ShortTermMemory) ListConversations(ctx context.Context, limit int, opts ...ListConversationsOption) (*ConversationPage, error) {
 	p := listConversationsParams{}
 	for _, o := range opts {
-		o(&p)
+		o.applyListConversations(&p)
 	}
 	params := map[string]any{}
 	if limit > 0 {
@@ -227,6 +237,9 @@ func (s *ShortTermMemory) ListConversations(ctx context.Context, limit int, opts
 	}
 	if p.cursor != "" {
 		params["cursor"] = p.cursor
+	}
+	if err := p.user.addTo("list_conversations", params); err != nil {
+		return nil, err
 	}
 	var raw json.RawMessage
 	if err := s.transport.Call(ctx, "list_conversations", params, &raw); err != nil {
@@ -242,16 +255,25 @@ func (s *ShortTermMemory) ListConversations(ctx context.Context, limit int, opts
 	return &page, nil
 }
 
-// ListConversationsOption sets an optional field of ListConversations.
-type ListConversationsOption func(*listConversationsParams)
+// ListConversationsOption sets an optional field of ListConversations:
+// WithCursor, or WithUserID for only the conversations created with that
+// user.
+type ListConversationsOption interface {
+	applyListConversations(*listConversationsParams)
+}
 
 type listConversationsParams struct {
 	cursor string
+	user   userScope
 }
+
+type listConversationsFunc func(*listConversationsParams)
+
+func (f listConversationsFunc) applyListConversations(p *listConversationsParams) { f(p) }
 
 // WithCursor reads the page after the one whose NextCursor is cursor.
 func WithCursor(cursor string) ListConversationsOption {
-	return func(p *listConversationsParams) { p.cursor = cursor }
+	return listConversationsFunc(func(p *listConversationsParams) { p.cursor = cursor })
 }
 
 // GetConversationMetadata fetches conversation metadata (no messages).

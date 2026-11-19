@@ -21,6 +21,7 @@ var restOnly = map[string]bool{
 	"reveal_api_key":        true,
 	"refresh_access_token":  true,
 	"get_extraction_status": true,
+	"delete_user_memory":    true,
 
 	"get_skill_capabilities":   true,
 	"generate_skill":           true,
@@ -43,6 +44,10 @@ var restOnly = map[string]bool{
 var restOnlyParams = map[string][]string{
 	"delete_conversation": {"purge"},
 }
+
+// takesUser is the only bridge method that the TCK bridge protocol gives a
+// user.
+const takesUser = "create_conversation"
 
 // bridgeTransport speaks the TCK bridge protocol.
 type bridgeTransport struct {
@@ -71,6 +76,9 @@ func (*bridgeTransport) Close(context.Context) error { return nil }
 func (t *bridgeTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
 	if restOnly[method] {
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q is not supported by BridgeTransport: it is REST-only", method)}}
+	}
+	if _, user := params["user_id"]; user && method != takesUser {
+		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q takes no user on BridgeTransport: a user is REST-only", method)}}
 	}
 	for _, param := range restOnlyParams[method] {
 		if _, ok := params[param]; ok {

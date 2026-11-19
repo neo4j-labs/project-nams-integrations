@@ -189,13 +189,17 @@ func (r *ReasoningMemory) GetTraceWithSteps(ctx context.Context, traceID string)
 // and their tool calls. On REST, NAMS sends no tool output, which
 // GetTraceWithSteps reads; it returns 20 traces unless WithTracesLimit asks
 // for 1 to 100, and has no cursor: read the next page with WithTracesOffset,
-// from the offset plus the traces read, while HasMore is true.
+// from the offset plus the traces read, while HasMore is true. WithUserID
+// keeps the traces of that user's conversations.
 func (r *ReasoningMemory) ListTraces(ctx context.Context, opts ...ListTracesOption) (*TracePage, error) {
 	p := listTracesParams{}
 	for _, o := range opts {
-		o(&p)
+		o.applyListTraces(&p)
 	}
 	params := map[string]any{}
+	if err := p.user.addTo("list_traces", params); err != nil {
+		return nil, err
+	}
 	if p.sessionID != "" {
 		params["session_id"] = p.sessionID
 	}
@@ -219,28 +223,35 @@ func (r *ReasoningMemory) ListTraces(ctx context.Context, opts ...ListTracesOpti
 	return &page, nil
 }
 
-// ListTracesOption sets an optional field of ListTraces.
-type ListTracesOption func(*listTracesParams)
+// ListTracesOption sets an optional field of ListTraces: WithTraceSessionID,
+// WithTracesLimit, WithTracesOffset, or WithUserID for only the traces of
+// that user's conversations.
+type ListTracesOption interface{ applyListTraces(*listTracesParams) }
 
 type listTracesParams struct {
 	sessionID string
 	limit     *int
 	offset    *int
+	user      userScope
 }
+
+type listTracesFunc func(*listTracesParams)
+
+func (f listTracesFunc) applyListTraces(p *listTracesParams) { f(p) }
 
 // WithTraceSessionID filters traces by session.
 func WithTraceSessionID(id string) ListTracesOption {
-	return func(p *listTracesParams) { p.sessionID = id }
+	return listTracesFunc(func(p *listTracesParams) { p.sessionID = id })
 }
 
 // WithTracesLimit sets the page size; NAMS takes 1 to 100.
 func WithTracesLimit(n int) ListTracesOption {
-	return func(p *listTracesParams) { p.limit = &n }
+	return listTracesFunc(func(p *listTracesParams) { p.limit = &n })
 }
 
 // WithTracesOffset skips the first n traces.
 func WithTracesOffset(n int) ListTracesOption {
-	return func(p *listTracesParams) { p.offset = &n }
+	return listTracesFunc(func(p *listTracesParams) { p.offset = &n })
 }
 
 // GetToolStats returns aggregated tool usage statistics.
@@ -262,20 +273,34 @@ func (r *ReasoningMemory) GetToolStats(ctx context.Context, toolName string) ([]
 // GetSimilarTraces returns reasoning traces similar to the given task, each
 // with its steps. A limit of 0 or less asks for 5; on REST, NAMS takes 1 to 20
 // and refuses another with ErrInvalidLimit.
-func (r *ReasoningMemory) GetSimilarTraces(ctx context.Context, task string, limit int, successOnly bool) ([]ReasoningTrace, error) {
+func (r *ReasoningMemory) GetSimilarTraces(ctx context.Context, task string, limit int, successOnly bool, opts ...GetSimilarTracesOption) ([]ReasoningTrace, error) {
+	p := getSimilarTracesParams{}
+	for _, o := range opts {
+		o.applyGetSimilarTraces(&p)
+	}
 	if limit <= 0 {
 		limit = 5
 	}
-	var result []ReasoningTrace
-	if err := r.transport.Call(ctx, "get_similar_traces", map[string]any{
+	params := map[string]any{
 		"task":         task,
 		"limit":        limit,
 		"success_only": successOnly,
-	}, &result); err != nil {
+	}
+	if err := p.user.addTo("get_similar_traces", params); err != nil {
+		return nil, err
+	}
+	var result []ReasoningTrace
+	if err := r.transport.Call(ctx, "get_similar_traces", params, &result); err != nil {
 		return nil, err
 	}
 	return result, nil
 }
+
+// GetSimilarTracesOption sets an optional field of GetSimilarTraces:
+// WithUserID, for only the traces of that user's conversations.
+type GetSimilarTracesOption interface{ applyGetSimilarTraces(*getSimilarTracesParams) }
+
+type getSimilarTracesParams struct{ user userScope }
 
 // ============================================================================
 // Volume 5 / hosted-native methods

@@ -180,6 +180,24 @@ test_that("add_entity returns what was sent when the merged entity is gone", {
   expect_equal(e$resolution, list(outcome = "merged", merged_into = "e1", confidence = 0.93))
 })
 
+test_that("add_entity reads the merged entity in the memory of the user's add", {
+  mock <- MockTransport$new()
+  mock$set_response("add_entity", list(id = "e1", resolution = "merged", merged_into = "e1"))
+  mock$set_response("get_entity", list(id = "e1", name = "Alice", type = "person", user_id = "alice"))
+
+  LongTermMemory$new(mock)$add_entity("Alice Smith", "PERSON", user_id = "alice")
+
+  expect_equal(mock$last_call(), list(method = "get_entity", params = list(entity_id = "e1", user_id = "alice")))
+})
+
+test_that("add_entity keeps the user of what was sent when the merged entity is gone", {
+  stub <- reply_stub(merged_reply, list(status = 404L, body = '{"error":"entity not found"}'))
+
+  e <- stub_client(stub)$long_term$add_entity("Alice Smith", "PERSON", user_id = "alice")
+
+  expect_equal(e$user_id, "alice")
+})
+
 test_that("add_entity fails when the merged entity cannot be read", {
   stub <- reply_stub(merged_reply, list(status = 500L, body = '{"error":"internal"}'))
 

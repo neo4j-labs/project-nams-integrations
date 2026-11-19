@@ -16,7 +16,7 @@ public class BridgeTransport : ITransport, IDisposable
     private static readonly HashSet<string> RestOnly = new()
     {
         "list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key", "reveal_api_key",
-        "refresh_access_token", "get_extraction_status",
+        "refresh_access_token", "delete_user_memory", "get_extraction_status",
         "get_skill_capabilities", "generate_skill", "get_skill_run", "list_skills", "get_skill", "review_skill",
         "publish_skill", "delete_skill", "list_published_skills", "download_skill", "verify_skill",
         "explain_skill_provenance", "get_skill_drift", "get_skill_governance",
@@ -27,6 +27,9 @@ public class BridgeTransport : ITransport, IDisposable
     {
         ["delete_conversation"] = new[] { "purge" },
     };
+
+    /// <summary>The only bridge method that the TCK bridge protocol gives a user.</summary>
+    private const string TakesUser = "create_conversation";
 
     private readonly string _endpoint;
     private readonly HttpClient _httpClient;
@@ -80,6 +83,8 @@ public class BridgeTransport : ITransport, IDisposable
     {
         if (RestOnly.Contains(method))
             throw new NotSupportedException($"Method '{method}' is not supported by BridgeTransport: it is REST-only.");
+        if (method != TakesUser && parameters != null && parameters.TryGetValue("user_id", out var user) && user != null)
+            throw new NotSupportedException($"Method '{method}' takes no user on BridgeTransport: a user is REST-only.");
         if (RestOnlyParams.TryGetValue(method, out var restOnlyParams))
         {
             foreach (var param in restOnlyParams)

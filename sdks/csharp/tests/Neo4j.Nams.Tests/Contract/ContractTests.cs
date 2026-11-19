@@ -79,6 +79,18 @@ public class ContractTests
     {
         ["ClearAllDataAsync"] = new(
             async c => { await c.ClearAllDataAsync(); return null; }),
+        ["DeleteUserMemoryAsync"] = new(
+            async c => await c.DeleteUserMemoryAsync("alice"),
+            r =>
+            {
+                var d = (UserMemoryDeletion)r!;
+                Assert.Equal("alice", d.UserId);
+                Assert.Equal(
+                    (2, 7, 3, 1, 0, 1, 1, 1, 2, 1),
+                    (d.Deleted.Conversations, d.Deleted.Messages, d.Deleted.Entities, d.Deleted.Relationships, d.Deleted.Aliases,
+                        d.Deleted.Observations, d.Deleted.Reflections, d.Deleted.ReasoningTraces, d.Deleted.AgentSteps, d.Deleted.ToolCalls));
+            },
+            Query: new() { ["userId"] = "alice" }),
 
         // Short-term memory
         ["ShortTerm.AddMessageAsync"] = new(
@@ -108,14 +120,14 @@ public class ContractTests
                 Assert.Equal(ReturnedMetadata, m.Metadata);
             }),
         ["ShortTerm.SearchMessagesAsync (POST /v1/messages/search)"] = new(
-            async c => await c.ShortTerm.SearchMessagesAsync("hotels", limit: 5, threshold: 0.5),
+            async c => await c.ShortTerm.SearchMessagesAsync("hotels", limit: 5, threshold: 0.5, userId: "alice"),
             r =>
             {
                 var m = ((List<Message>)r!)[0];
                 Assert.Equal((Msg1, Conv), (m.Id, m.ConversationId));
                 Assert.Equal(ReturnedMetadata, m.Metadata);
             },
-            body => Assert.Equal("""{"query":"hotels","limit":5}""", body!.ToJsonString())),
+            body => Assert.Equal("""{"query":"hotels","limit":5,"userId":"alice"}""", body!.ToJsonString())),
         ["ShortTerm.CreateConversationAsync"] = new(
             async c => await c.ShortTerm.CreateConversationAsync("alice", SentMetadata()),
             r =>
@@ -126,7 +138,7 @@ public class ContractTests
             },
             body => Assert.Equal(SentStrings, Strings(body!["metadata"]))),
         ["ShortTerm.ListConversationsAsync"] = new(
-            async c => await c.ShortTerm.ListConversationsAsync(1, Cursor),
+            async c => await c.ShortTerm.ListConversationsAsync(1, Cursor, userId: "alice"),
             r =>
             {
                 var page = (ConversationPage)r!;
@@ -135,7 +147,7 @@ public class ContractTests
                 Assert.Equal(ReturnedMetadata, conv.Metadata);
                 Assert.Equal(NextCursor, page.NextCursor);
             },
-            Query: new() { ["limit"] = "1", ["cursor"] = Cursor }),
+            Query: new() { ["limit"] = "1", ["cursor"] = Cursor, ["userId"] = "alice" }),
         ["ShortTerm.GetConversationMetadataAsync"] = new(
             async c => await c.ShortTerm.GetConversationMetadataAsync(Conv),
             r =>
@@ -208,30 +220,32 @@ public class ContractTests
 
         // Long-term memory
         ["LongTerm.AddEntityAsync"] = new(
-            async c => await c.LongTerm.AddEntityAsync("Alice", "PERSON", "A traveller"),
+            async c => await c.LongTerm.AddEntityAsync("Alice", "PERSON", "A traveller", userId: "alice"),
             r =>
             {
                 var e = (Entity)r!;
-                Assert.Equal((Ent1, "Alice", "PERSON", "A traveller"), (e.Id, e.Name, e.Type, e.Description));
+                Assert.Equal((Ent1, "Alice", "PERSON", "A traveller", "alice"), (e.Id, e.Name, e.Type, e.Description, e.UserId));
                 Assert.Null(e.Resolution);
-            }),
+            },
+            body => Assert.Equal("""{"name":"Alice","type":"PERSON","description":"A traveller","userId":"alice"}""", body!.ToJsonString())),
         ["LongTerm.SearchEntitiesAsync"] = new(
-            async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5),
+            async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5, userId: "alice"),
             r =>
             {
                 var e = ((List<Entity>)r!)[0];
-                Assert.Equal((Ent1, "Alice", "PERSON", 0.9), (e.Id, e.Name, e.Type, e.Confidence));
-            }),
+                Assert.Equal((Ent1, "Alice", "PERSON", 0.9, "alice"), (e.Id, e.Name, e.Type, e.Confidence, e.UserId));
+            },
+            body => Assert.Equal("""{"query":"Alice","limit":5,"userId":"alice"}""", body!.ToJsonString())),
         ["LongTerm.GetEntityByNameAsync"] = new(
-            async c => await c.LongTerm.GetEntityByNameAsync("Alice"),
+            async c => await c.LongTerm.GetEntityByNameAsync("Alice", type: "PERSON", userId: "alice"),
             r =>
             {
                 var e = (Entity)r!;
                 Assert.Equal((Ent1, "Alice", "PERSON", "extraction"), (e.Id, e.Name, e.Type, e.SourceStage));
             },
-            Query: new() { ["name"] = "Alice" }),
+            Query: new() { ["name"] = "Alice", ["type"] = "PERSON", ["userId"] = "alice" }),
         ["LongTerm.ListEntitiesAsync"] = new(
-            async c => await c.LongTerm.ListEntitiesAsync("PERSON", 1),
+            async c => await c.LongTerm.ListEntitiesAsync("PERSON", 1, userId: "alice"),
             r =>
             {
                 var list = (EntityList)r!;
@@ -239,9 +253,9 @@ public class ContractTests
                 Assert.Equal((Ent1, "Alice", T1, "extraction"), (e.Id, e.Name, e.CreatedAt, e.SourceStage));
                 Assert.True(list.Truncated);
             },
-            Query: new() { ["type"] = "PERSON", ["limit"] = "1" }),
+            Query: new() { ["type"] = "PERSON", ["limit"] = "1", ["userId"] = "alice" }),
         ["LongTerm.GetEntityAsync"] = new(
-            async c => await c.LongTerm.GetEntityAsync(Ent1),
+            async c => await c.LongTerm.GetEntityAsync(Ent1, userId: "alice"),
             r =>
             {
                 var e = (Entity)r!;
@@ -249,7 +263,8 @@ public class ContractTests
                 var rel = e.Relationships![0];
                 Assert.Equal((Rel, "VISITED", Ent2, "Zermatt"), (rel.Id, rel.Type, rel.TargetId, rel.TargetName));
                 Assert.Equal("out", Property(rel, "Direction"));
-            }),
+            },
+            Query: new() { ["userId"] = "alice" }),
         ["LongTerm.UpdateEntityAsync"] = new(
             async c => await c.LongTerm.UpdateEntityAsync(Ent1, "Alice Smith", "A frequent traveller"),
             r =>
@@ -268,14 +283,15 @@ public class ContractTests
                 Assert.Equal((Ent1, true), (f.Id, f.Updated));
             }),
         ["LongTerm.GetEntityHistoryAsync"] = new(
-            async c => await c.LongTerm.GetEntityHistoryAsync(Ent1),
+            async c => await c.LongTerm.GetEntityHistoryAsync(Ent1, userId: "alice"),
             r =>
             {
                 var h = (EntityHistory)r!;
                 Assert.Equal(Ent1, h.EntityId);
                 var m = h.Mentions[0];
                 Assert.Equal((Conv, Msg1, T1), (m.ConversationId, m.MessageId, m.Timestamp));
-            }),
+            },
+            Query: new() { ["userId"] = "alice" }),
         ["LongTerm.MergeEntitiesAsync"] = new(
             async c => await c.LongTerm.MergeEntitiesAsync(Ent2, Ent1),
             r =>
@@ -284,22 +300,30 @@ public class ContractTests
                 Assert.Equal((Ent2, Ent1, "merged"), (m.SourceId, m.TargetId, m.Status));
             }),
         ["LongTerm.GetEntityGraphAsync"] = new(
-            async c => await c.LongTerm.GetEntityGraphAsync(),
+            async c => await c.LongTerm.GetEntityGraphAsync(userId: "alice"),
             r =>
             {
                 var g = (EntityGraph)r!;
                 Assert.Equal((Ent1, "Alice"), (g.Nodes[0].Id, g.Nodes[0].Name));
                 Assert.Equal((Rel, Ent1, Ent2, "VISITED"), (g.Edges[0].Id, g.Edges[0].Source, g.Edges[0].Target, g.Edges[0].Type));
-            }),
+            },
+            Query: new() { ["userId"] = "alice" }),
         ["LongTerm.AddRelationshipAsync"] = new(
-            async c => await c.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", new() { ["trip_id"] = "t-1" }),
+            async c => await c.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", new() { ["trip_id"] = "t-1" }, userId: "alice"),
             r =>
             {
                 var rel = (Relationship)r!;
                 Assert.Equal((Rel, Ent1, Ent2, "VISITED"), (rel.Id, rel.SourceId, rel.TargetId, rel.RelationshipType));
                 Assert.Equal(("visited", 0.8, true), (rel.Predicate, rel.Confidence, rel.Created));
             },
-            body => Assert.Equal(SentStrings, Strings(body!["properties"]))),
+            body =>
+            {
+                Assert.Equal(SentStrings, Strings(body!["properties"]));
+                Assert.Equal(
+                    new[] { "properties", "relationshipType", "sourceId", "targetId", "userId" },
+                    body.AsObject().Select(kv => kv.Key).Order());
+                Assert.Equal("alice", body["userId"]!.GetValue<string>());
+            }),
 
         // Reasoning memory
         ["Reasoning.StartTraceAsync"] = new(
@@ -379,7 +403,7 @@ public class ContractTests
                 },
             }, (ReasoningTrace)r!, strict: true)),
         ["Reasoning.ListTracesAsync"] = new(
-            async c => await c.Reasoning.ListTracesAsync(Conv, limit: 1, offset: 2),
+            async c => await c.Reasoning.ListTracesAsync(Conv, limit: 1, offset: 2, userId: "alice"),
             r => Assert.Equivalent(new TracePage
             {
                 Traces =
@@ -439,7 +463,7 @@ public class ContractTests
                 },
                 HasMore = true,
             }, (TracePage)r!, strict: true),
-            Query: new() { ["conversationId"] = Conv, ["limit"] = "1", ["offset"] = "2" }),
+            Query: new() { ["conversationId"] = Conv, ["limit"] = "1", ["offset"] = "2", ["userId"] = "alice" }),
         ["Reasoning.RecordStepAsync"] = new(
             async c => await c.Reasoning.RecordStepAsync(Conv, "Look up hotels", "search_hotels", "Found 3 hotels"),
             r =>
@@ -468,7 +492,7 @@ public class ContractTests
             },
             Query: new() { ["toolName"] = "search_hotels" }),
         ["Reasoning.GetSimilarTracesAsync"] = new(
-            async c => await c.Reasoning.GetSimilarTracesAsync("Find a hotel in Zermatt", limit: 3, successOnly: false),
+            async c => await c.Reasoning.GetSimilarTracesAsync("Find a hotel in Zermatt", limit: 3, successOnly: false, userId: "alice"),
             r =>
             {
                 var t = Assert.Single((List<ReasoningTrace>)r!);
@@ -485,9 +509,10 @@ public class ContractTests
             body =>
             {
                 var sent = body!.AsObject();
-                Assert.Equal(new[] { "limit", "query", "successOnly" }, sent.Select(kv => kv.Key).Order());
-                Assert.Equal(("Find a hotel in Zermatt", 3, false),
-                    (sent["query"]!.GetValue<string>(), sent["limit"]!.GetValue<int>(), sent["successOnly"]!.GetValue<bool>()));
+                Assert.Equal(new[] { "limit", "query", "successOnly", "userId" }, sent.Select(kv => kv.Key).Order());
+                Assert.Equal(("Find a hotel in Zermatt", 3, false, "alice"),
+                    (sent["query"]!.GetValue<string>(), sent["limit"]!.GetValue<int>(), sent["successOnly"]!.GetValue<bool>(),
+                        sent["userId"]!.GetValue<string>()));
             }),
         ["Reasoning.ListStepsAsync"] = new(
             async c => await c.Reasoning.ListStepsAsync(Conv),
@@ -815,6 +840,29 @@ public class ContractTests
 
         Assert.Contains(missing, error.Message);
         Assert.Empty(stub.Requests);
+    }
+
+    // The session's route takes no user; POST /v1/messages/search takes both.
+    [Fact]
+    public async Task SearchMessagesAsyncWithASessionAndAUserSearchesThroughMessagesSearch()
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var messages = await client.ShortTerm.SearchMessagesAsync("hotels", Conv, 5, userId: "alice");
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal("POST /v1/messages/search", spec.OperationOf(request));
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        Assert.Equal($$"""{"query":"hotels","limit":5,"conversationId":"{{Conv}}","userId":"alice"}""",
+            JsonNode.Parse(request.Body!)!.ToJsonString());
+        Assert.Equal(Msg1, messages[0].Id);
     }
 
     [Fact]

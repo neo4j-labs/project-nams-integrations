@@ -177,6 +177,17 @@ const REFLECTION: FieldMap = {
   created_at: "createdAt",
 };
 
+const PURGE_COUNTS: FieldMap = { entities: "entities", relationships: "relationships", aliases: "aliases" };
+
+const MESSAGE_EXTRACTION: FieldMap = {
+  id: "id",
+  role: "role",
+  status: "status",
+  last_run_at: "lastRunAt",
+  attempts: "attempts",
+  error: "error",
+};
+
 const RELATIONSHIP_REF: FieldMap = {
   id: "id",
   relationship_type: "relationshipType",
@@ -509,6 +520,14 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "DELETE",
     path: "/conversations/{id}",
     pathParams: { conversation_id: "id" },
+    query: { purge: "purge" },
+    result: { purged: ["purged", PURGE_COUNTS] },
+  },
+  get_extraction_status: {
+    method: "GET",
+    path: "/conversations/{id}/extraction-status",
+    pathParams: { conversation_id: "id" },
+    result: { messages: ["messages", MESSAGE_EXTRACTION], summary: "summary" },
   },
   get_context: {
     method: "GET",

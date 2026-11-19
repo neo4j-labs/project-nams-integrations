@@ -91,6 +91,24 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **`shortTerm.getExtractionStatus(conversationId)`** reads where entity
+  extraction stands for each of the conversation's messages, oldest first:
+  `id`, `role`, `status` (`ExtractionState`: `pending`, `processing`,
+  `done`, `error` or `skipped`), `lastRunAt`, `attempts` and `error`, with
+  `summary`, the number of messages in each status. It sends
+  `GET /v1/conversations/{id}/extraction-status`. The bridge transport fails
+  with `NotSupportedError` before any request, since the bridge protocol has
+  no such method. _Code:_ `short-term/index.ts`, `transport/rest-routes.ts`,
+  `transport/bridge.ts`.
+- **`shortTerm.deleteConversation(conversationId, { purge: "extracted" })`**
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted` and returns `{ purged: { entities, relationships,
+  aliases } }`, the counts NAMS removed; without `purge` it returns `{}` and
+  the entities stay. Only the delete that removes the conversation can purge.
+  On the bridge transport, whose `delete_conversation` takes no purge, a purge
+  fails with `NotSupportedError` before any request. _Code:_
+  `short-term/index.ts`, `transport/rest-routes.ts`, `transport/bridge.ts`.
 - **`reasoning.getTraceWithSteps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it threw

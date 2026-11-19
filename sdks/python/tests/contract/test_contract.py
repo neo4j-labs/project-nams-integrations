@@ -17,9 +17,11 @@ import pytest
 import respx
 
 from neo4j_nams import (
+    AgentStep,
     MemoryClient,
     ReasoningStep,
     ReasoningTrace,
+    StepMatch,
     ToolCall,
     TracePage,
     ValidationError,
@@ -54,6 +56,7 @@ ENDPOINT = "http://nams.stub/v1"
 # User data that the SDK sends, and that NAMS returns, with its keys as written.
 SENT_METADATA = {"trip_id": "t-1"}
 RETURNED_METADATA = {"sourceApp": "docs"}
+SENT_METRICS = {"latency_ms": 820.5, "tokens": 1200}
 
 
 @dataclass
@@ -129,7 +132,13 @@ def _maps_explanation(step: Any) -> None:
 
 def _maps_trace(trace: Any) -> None:
     assert trace.conversation_id == CONV
-    _has(trace.steps[0], id=STEP, reasoning="Look up hotels")
+    _has(
+        trace.steps[0],
+        id=STEP,
+        trace_id=TRACE,
+        step_number=1,
+        reasoning="Look up hotels",
+    )
     _has(trace.tool_calls[0], id=TOOL, tool_name="search_hotels")
 
 
@@ -173,6 +182,38 @@ def _maps_similar_traces(traces: Any) -> None:
                     ],
                 )
             ],
+        )
+    ]
+
+
+def _maps_step_matches(matches: Any) -> None:
+    assert matches == [
+        StepMatch(
+            step=ReasoningStep(
+                id=STEP,
+                trace_id=TRACE,
+                session_id=CONV,
+                step_number=1,
+                thought="Look up hotels",
+                action="search_hotels",
+                observation="Found 3 hotels",
+                metadata={"model": "gpt-4o"},
+                created_at=T1,
+                tool_calls=[
+                    ToolCall(
+                        id=TOOL,
+                        tool_name="search_hotels",
+                        input='{"city":"Zermatt"}',
+                        status="success",
+                        duration_ms=120,
+                        created_at=T1,
+                    )
+                ],
+            ),
+            score=0.88,
+            task="Find a hotel in Zermatt",
+            outcome="Booked the Hotel Matterhorn",
+            success=True,
         )
     ]
 
@@ -435,9 +476,20 @@ CASES: dict[str, Case] = {
     ),
     # Reasoning memory
     "reasoning.start_trace": Case(
-        call=lambda c: c.reasoning.start_trace(CONV, "Find a hotel in Zermatt"),
+        call=lambda c: c.reasoning.start_trace(
+            CONV,
+            "Find a hotel in Zermatt",
+            metadata=SENT_METADATA,
+            triggered_by_message_id=MSG1,
+        ),
         sent=lambda body: _equals(
-            body, {"conversationId": CONV, "task": "Find a hotel in Zermatt"}
+            body,
+            {
+                "conversationId": CONV,
+                "task": "Find a hotel in Zermatt",
+                "metadata": SENT_METADATA,
+                "triggeredByMessageId": MSG1,
+            },
         ),
         maps=lambda t: _has(
             t,
@@ -453,10 +505,22 @@ CASES: dict[str, Case] = {
     ),
     "reasoning.complete_trace": Case(
         call=lambda c: c.reasoning.complete_trace(
-            TRACE, outcome="Booked the Hotel Matterhorn", success=True
+            TRACE,
+            outcome="Booked the Hotel Matterhorn",
+            success=True,
+            error_kind="none",
+            metrics=SENT_METRICS,
+            related_entity_ids=[ENT2],
         ),
         sent=lambda body: _equals(
-            body, {"outcome": "Booked the Hotel Matterhorn", "success": True}
+            body,
+            {
+                "outcome": "Booked the Hotel Matterhorn",
+                "success": True,
+                "errorKind": "none",
+                "metrics": SENT_METRICS,
+                "relatedEntityIds": [ENT2],
+            },
         ),
         maps=lambda t: _has(
             t,
@@ -533,16 +597,34 @@ CASES: dict[str, Case] = {
     "reasoning.record_step": Case(
         call=lambda c: c.reasoning.record_step(
             conversation_id=CONV,
+            trace_id=TRACE,
             reasoning="Look up hotels",
             action_taken="search_hotels",
             result="Found 3 hotels",
+            metadata=SENT_METADATA,
         ),
-        maps=lambda s: _has(
+        sent=lambda body: _equals(
+            body,
+            {
+                "conversationId": CONV,
+                "traceId": TRACE,
+                "reasoning": "Look up hotels",
+                "actionTaken": "search_hotels",
+                "result": "Found 3 hotels",
+                "metadata": SENT_METADATA,
+            },
+        ),
+        maps=lambda s: _equals(
             s,
-            id=STEP,
-            conversation_id=CONV,
-            reasoning="Look up hotels",
-            action_taken="search_hotels",
+            AgentStep(
+                id=STEP,
+                conversation_id=CONV,
+                trace_id=TRACE,
+                step_number=1,
+                reasoning="Look up hotels",
+                action_taken="search_hotels",
+                result="Found 3 hotels",
+            ),
         ),
     ),
     "reasoning.record_tool_call": Case(
@@ -552,9 +634,21 @@ CASES: dict[str, Case] = {
             {"city": "Zermatt"},
             result='{"count":3}',
             duration_ms=120,
+            message_id=MSG1,
+            touched_entity_ids=[ENT2],
         ),
-        sent=lambda body: _has_keys(
-            body, input='{"city":"Zermatt"}', output='{"count":3}'
+        sent=lambda body: _equals(
+            body,
+            {
+                "stepId": STEP,
+                "toolName": "search_hotels",
+                "input": '{"city":"Zermatt"}',
+                "output": '{"count":3}',
+                "status": "success",
+                "durationMs": 120,
+                "messageId": MSG1,
+                "touchedEntityIds": [ENT2],
+            },
         ),
         maps=lambda t: _has(t, id=TOOL, tool_name="search_hotels", status="success"),
     ),
@@ -565,17 +659,53 @@ CASES: dict[str, Case] = {
     ),
     "reasoning.get_similar_traces": Case(
         call=lambda c: c.reasoning.get_similar_traces(
-            "Find a hotel in Zermatt", limit=3, success_only=False
+            "Find a hotel in Zermatt",
+            limit=3,
+            success_only=False,
+            min_score=0.5,
+            session_id=CONV,
         ),
         sent=lambda body: _equals(
-            body, {"query": "Find a hotel in Zermatt", "limit": 3, "successOnly": False}
+            body,
+            {
+                "query": "Find a hotel in Zermatt",
+                "limit": 3,
+                "successOnly": False,
+                "minScore": 0.5,
+                "conversationId": CONV,
+            },
         ),
         maps=_maps_similar_traces,
+    ),
+    "reasoning.search_steps": Case(
+        call=lambda c: c.reasoning.search_steps(
+            "hotels in Zermatt", limit=5, success_only=True, min_score=0.5
+        ),
+        sent=lambda body: _equals(
+            body,
+            {
+                "query": "hotels in Zermatt",
+                "limit": 5,
+                "successOnly": True,
+                "minScore": 0.5,
+            },
+        ),
+        maps=_maps_step_matches,
+    ),
+    "reasoning.link_trace_to_message": Case(
+        call=lambda c: c.reasoning.link_trace_to_message(TRACE, MSG1),
+        sent=lambda body: _equals(body, {"messageId": MSG1}),
+        maps=lambda result: _equals(result, None),
     ),
     "reasoning.list_steps": Case(
         call=lambda c: c.reasoning.list_steps(CONV),
         maps=lambda steps: _has(
-            steps[0], id=STEP, reasoning="Look up hotels", action_taken="search_hotels"
+            steps[0],
+            id=STEP,
+            trace_id=TRACE,
+            step_number=1,
+            reasoning="Look up hotels",
+            action_taken="search_hotels",
         ),
     ),
     "reasoning.explain_step": Case(

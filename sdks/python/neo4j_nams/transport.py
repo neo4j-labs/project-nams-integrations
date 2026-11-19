@@ -51,8 +51,20 @@ _REST_ONLY = frozenset(
         "rotate_api_key",
         "reveal_api_key",
         "refresh_access_token",
+        "search_steps",
+        "link_trace_to_message",
     }
 )
+
+# Params that only NAMS takes: the TCK bridge protocol has no field for them in
+# these methods.
+_REST_ONLY_PARAMS: dict[str, tuple[str, ...]] = {
+    "start_trace": ("metadata", "triggered_by_message_id"),
+    "record_step": ("trace_id", "metadata"),
+    "record_tool_call": ("message_id", "touched_entity_ids"),
+    "complete_trace": ("error_kind", "metrics", "related_entity_ids"),
+    "get_similar_traces": ("min_score", "session_id"),
+}
 
 
 class BridgeTransport(Transport):
@@ -84,6 +96,11 @@ class BridgeTransport(Transport):
             raise NotSupportedError(
                 f"Method '{method}' is not supported by BridgeTransport: it is REST-only"
             )
+        for param in _REST_ONLY_PARAMS.get(method, ()):
+            if (params or {}).get(param) is not None:
+                raise NotSupportedError(
+                    f"Method '{method}' takes no '{param}' on BridgeTransport: it is REST-only"
+                )
         url = f"{self._endpoint}/{method}"
         body = {k: v for k, v in (params or {}).items() if v is not None}
 

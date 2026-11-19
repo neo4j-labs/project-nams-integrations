@@ -895,6 +895,149 @@ class TestReasoningTrace:
         assert isinstance(trace.steps, list)
         assert isinstance(trace.tool_calls, list)
 
+    async def test_start_trace_keeps_its_metadata_and_links_the_starting_message(
+        self, client: MemoryClient, conv
+    ):
+        message = await client.short_term.add_message(
+            conv.id, "user", "Find me a hotel in Zermatt"
+        )
+        trace = await client.reasoning.start_trace(
+            conv.id,
+            "TCK e2e: find a hotel in Zermatt",
+            metadata={"channel": "tck_e2e"},
+            triggered_by_message_id=message.id,
+        )
+        assert trace.metadata == {"channel": "tck_e2e"}
+
+        later = await client.reasoning.start_trace(conv.id, "TCK e2e: book the hotel")
+        linked = await client.reasoning.link_trace_to_message(later.id, message.id)
+        assert linked is None
+
+    async def test_record_step_records_a_step_with_its_metadata_under_a_trace(
+        self, client: MemoryClient, conv
+    ):
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        step = await client.reasoning.record_step(
+            conversation_id=conv.id,
+            trace_id=trace.id,
+            reasoning="Look up hotels",
+            action_taken="search_hotels",
+            metadata={"model": "tck_e2e"},
+        )
+        assert (step.conversation_id, step.trace_id, step.step_number) == (
+            conv.id,
+            trace.id,
+            1,
+        )
+
+        read = await client.reasoning.get_trace_with_steps(trace.id)
+        assert read is not None
+        assert [(s.id, s.step_number, s.metadata) for s in read.steps] == [
+            (step.id, 1, {"model": "tck_e2e"})
+        ]
+
+    async def test_record_tool_call_records_its_message_and_the_entities_it_touched(
+        self, client: MemoryClient, conv, entity_factory
+    ):
+        message = await client.short_term.add_message(
+            conv.id, "user", "Find me a hotel in Zermatt"
+        )
+        hotel = await entity_factory()
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        step = await client.reasoning.add_step(
+            trace.id, thought="Look up hotels", action="search_hotels"
+        )
+        await client.reasoning.record_tool_call(
+            step.id,
+            "search_hotels",
+            {"city": "Zermatt"},
+            status="failure",
+            error="upstream timed out",
+            message_id=message.id,
+            touched_entity_ids=[hotel.id],
+        )
+
+        read = await client.reasoning.get_trace_with_steps(trace.id)
+        assert read is not None
+        assert [(t.status, t.error) for t in read.steps[0].tool_calls] == [
+            ("failure", "upstream timed out")
+        ]
+        explanation = await client.reasoning.explain_step(step.id)
+        assert hotel.id in [e.id for e in explanation.influenced_entities]
+
+    async def test_complete_trace_records_error_kind_metrics_and_related_entities(
+        self, client: MemoryClient, conv, entity_factory
+    ):
+        hotel = await entity_factory()
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        step = await client.reasoning.add_step(
+            trace.id, thought="Look up hotels", action="search_hotels"
+        )
+        completed = await client.reasoning.complete_trace(
+            trace.id,
+            success=False,
+            error_kind="no_results",
+            metrics={"latency_ms": 820.5, "tokens": 1200},
+            related_entity_ids=[hotel.id],
+        )
+        assert (completed.success, completed.error_kind, completed.metrics) == (
+            False,
+            "no_results",
+            {"latency_ms": 820.5, "tokens": 1200},
+        )
+
+        explanation = await client.reasoning.explain_step(step.id)
+        assert hotel.id in [e.id for e in explanation.influenced_entities]
+
+    async def test_get_similar_traces_narrows_to_a_session_and_takes_a_min_score(
+        self, client: MemoryClient, conv_factory
+    ):
+        conv = await conv_factory()
+        other = await conv_factory()
+        task = f"TCK e2e: book a chalet in Saas-Fee {uuid.uuid4().hex[:8]}"
+        trace = await client.reasoning.start_trace(conv.id, task)
+        await client.reasoning.start_trace(other.id, task)
+
+        async def found():
+            traces = await client.reasoning.get_similar_traces(
+                task, success_only=False, session_id=conv.id, min_score=0.01
+            )
+            return traces if any(t.id == trace.id for t in traces) else None
+
+        similar = await _wait_until(found, timeout=12.0, interval=1.0)
+        assert similar is not None
+        assert {t.session_id for t in similar} == {conv.id}
+
+    async def test_search_steps_finds_a_step_with_its_traces_task(
+        self, client: MemoryClient, conv
+    ):
+        tag = uuid.uuid4().hex[:8]
+        task = f"TCK e2e: find a chalet {tag}"
+        trace = await client.reasoning.start_trace(conv.id, task)
+        step = await client.reasoning.add_step(
+            trace.id, thought=f"Look up chalets {tag}", action="search_chalets"
+        )
+
+        async def found():
+            matches = await client.reasoning.search_steps(
+                f"chalets {tag}", limit=50, min_score=0.01
+            )
+            return next((m for m in matches if m.step.id == step.id), None)
+
+        match = await _wait_until(found, timeout=12.0, interval=1.0)
+        assert match is not None
+        assert (match.task, match.step.trace_id, match.step.thought) == (
+            task,
+            trace.id,
+            f"Look up chalets {tag}",
+        )
+
     async def test_get_trace_with_one_step(self, client: MemoryClient, conv):
         await client.reasoning.record_step(conversation_id=conv.id, reasoning="r", action_taken="a")
         trace = await client.reasoning.get_trace_by_conversation(conv.id)

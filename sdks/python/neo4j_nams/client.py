@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import math
 import re
 from typing import Any
 
@@ -37,6 +38,7 @@ from .types import (
     Reflection,
     Relationship,
     SessionInfo,
+    StepMatch,
     ToolCall,
     ToolStats,
     TracePage,
@@ -52,6 +54,21 @@ def _string_metadata(method: str, metadata: dict[str, str] | None) -> dict[str, 
         if not isinstance(value, str):
             raise ValidationError(f'{method}: metadata "{key}" must be a string')
     return metadata
+
+
+def _number_metrics(
+    method: str, metrics: dict[str, float] | None
+) -> dict[str, float] | None:
+    # NAMS stores numbers only, and JSON has no NaN or Infinity; a bool is an
+    # int in Python but true or false in JSON.
+    for key, value in (metrics or {}).items():
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+        ):
+            raise ValidationError(f'{method}: metric "{key}" must be a finite number')
+    return metrics
 
 
 class _ShortTerm:
@@ -415,8 +432,26 @@ class _Reasoning:
     def __init__(self, transport: Transport):
         self._t = transport
 
-    async def start_trace(self, session_id: str, task: str) -> ReasoningTrace:
-        d = await self._t.request("start_trace", {"session_id": session_id, "task": task})
+    async def start_trace(
+        self,
+        session_id: str,
+        task: str,
+        *,
+        metadata: dict[str, str] | None = None,
+        triggered_by_message_id: str | None = None,
+    ) -> ReasoningTrace:
+        """Start a trace for a task in a session. ``metadata`` (strings only)
+        and ``triggered_by_message_id`` are REST only: the bridge raises
+        ``NotSupportedError`` for either before any request."""
+        d = await self._t.request(
+            "start_trace",
+            {
+                "session_id": session_id,
+                "task": task,
+                "metadata": _string_metadata("start_trace", metadata),
+                "triggered_by_message_id": triggered_by_message_id,
+            },
+        )
         return P.parse_trace(d)  # type: ignore[return-value]
 
     async def add_step(
@@ -451,7 +486,13 @@ class _Reasoning:
         status: str = "success",
         duration_ms: int | None = None,
         error: str | None = None,
+        message_id: str | None = None,
+        touched_entity_ids: list[str] | None = None,
     ) -> ToolCall:
+        """Record a tool call of a step. ``message_id``, the message that
+        triggered the call, and ``touched_entity_ids``, the entities it
+        touched, are REST only: the bridge raises ``NotSupportedError`` for
+        either before any request."""
         d = await self._t.request(
             "record_tool_call",
             {
@@ -462,19 +503,35 @@ class _Reasoning:
                 "status": status,
                 "duration_ms": duration_ms,
                 "error": error,
+                "message_id": message_id,
+                "touched_entity_ids": touched_entity_ids,
             },
         )
         return P.parse_tool_call(d or {})
 
     async def complete_trace(
-        self, trace_id: str, *, outcome: str | None = None, success: bool | None = None
+        self,
+        trace_id: str,
+        *,
+        outcome: str | None = None,
+        success: bool | None = None,
+        error_kind: str | None = None,
+        metrics: dict[str, float] | None = None,
+        related_entity_ids: list[str] | None = None,
     ) -> ReasoningTrace:
+        """Complete a trace. ``error_kind``, an indexable error category,
+        ``metrics`` (finite numbers only) and ``related_entity_ids``, recorded
+        from the trace's last step, are REST only: the bridge raises
+        ``NotSupportedError`` for any of them before any request."""
         d = await self._t.request(
             "complete_trace",
             {
                 "trace_id": trace_id,
                 "outcome": outcome,
                 "success": success,
+                "error_kind": error_kind,
+                "metrics": _number_metrics("complete_trace", metrics),
+                "related_entity_ids": related_entity_ids,
             },
         )
         return P.parse_trace(d)  # type: ignore[return-value]
@@ -505,17 +562,61 @@ class _Reasoning:
         return [P.parse_tool_stats(x) for x in d or []]
 
     async def get_similar_traces(
-        self, task: str, *, limit: int = 5, success_only: bool = True
+        self,
+        task: str,
+        *,
+        limit: int = 5,
+        success_only: bool = True,
+        min_score: float | None = None,
+        session_id: str | None = None,
     ) -> list[ReasoningTrace]:
+        """Traces for tasks like this one. ``min_score`` drops vector hits
+        below it, 0 to 1, and ``session_id`` keeps one session's traces; both
+        are REST only: the bridge raises ``NotSupportedError`` for either
+        before any request."""
         d = await self._t.request(
             "get_similar_traces",
             {
                 "task": task,
                 "limit": limit,
                 "success_only": success_only,
+                "min_score": min_score,
+                "session_id": session_id,
             },
         )
         return [t for t in (P.parse_trace(x) for x in d or []) if t]
+
+    async def search_steps(
+        self,
+        query: str,
+        *,
+        limit: int | None = None,
+        success_only: bool | None = None,
+        min_score: float | None = None,
+    ) -> list[StepMatch]:
+        """Steps like the query, each with its score and its trace's task,
+        outcome and success. NAMS ranks the steps by similarity when its
+        embedding service answers, and otherwise matches the text of their
+        thought, action and observation. ``limit`` is 1 to 50 (NAMS's default
+        is 10), ``success_only`` leaves out a step recorded without a trace,
+        and ``min_score`` drops vector hits below it. REST only."""
+        d = await self._t.request(
+            "search_steps",
+            {
+                "query": query,
+                "limit": limit,
+                "success_only": success_only,
+                "min_score": min_score,
+            },
+        )
+        return [P.parse_step_match(x) for x in d or []]
+
+    async def link_trace_to_message(self, trace_id: str, message_id: str) -> None:
+        """Record the message that started a trace, for a trace started before
+        it was known. REST only."""
+        await self._t.request(
+            "link_trace_to_message", {"trace_id": trace_id, "message_id": message_id}
+        )
 
     # ---- Volume 5 / hosted-native -----------------------------------------
 
@@ -526,14 +627,22 @@ class _Reasoning:
         reasoning: str,
         action_taken: str,
         result: str | None = None,
+        trace_id: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> AgentStep:
+        """Record a step of a conversation. ``trace_id`` records it as that
+        trace's next step, and ``metadata`` holds strings only; both are REST
+        only: the bridge raises ``NotSupportedError`` for either before any
+        request."""
         d = await self._t.request(
             "record_step",
             {
                 "conversation_id": conversation_id,
+                "trace_id": trace_id,
                 "reasoning": reasoning,
                 "action_taken": action_taken,
                 "result": result,
+                "metadata": _string_metadata("record_step", metadata),
             },
         )
         return P.parse_agent_step(d or {})

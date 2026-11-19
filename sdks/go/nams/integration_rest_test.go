@@ -619,6 +619,8 @@ func TestImportDocumentNeedsContentOrURLAndSendsNothing(t *testing.T) {
 
 	_, err := c.Ontology.ImportDocument(context.Background(), nams.ImportDocumentInput{Format: "arrows"})
 
+	var ve *nams.ValidationError
+	require.ErrorAs(t, err, &ve)
 	require.EqualError(t, err, "ImportDocument needs Content or URL")
 	assert.Zero(t, stub.count())
 }

@@ -166,7 +166,8 @@ follows [Semantic Versioning](https://semver.org).
   `TypeRename`, `RelationshipDiff`, `ModeChange`, `TypeMapping`,
   `MigrationSpec` and `MigrationJob`. On the bridge transport each method
   returns a `*NotSupportedError` before any request: the TCK bridge protocol
-  has no ontology methods.
+  has no ontology methods. `ImportDocument` without `Content` or `URL`
+  returns a `*ValidationError` before any request.
 - **`Reasoning.StartTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it returned a `*NotSupportedError`

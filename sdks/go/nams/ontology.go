@@ -321,7 +321,7 @@ func (o *OntologyClient) Delete(ctx context.Context, ontologyID string) error {
 // Pass the draft's Document to Create to store it.
 func (o *OntologyClient) ImportDocument(ctx context.Context, in ImportDocumentInput) (*OntologyImportResult, error) {
 	if in.Content == "" && in.URL == "" {
-		return nil, &MemoryError{Message: "ImportDocument needs Content or URL"}
+		return nil, &ValidationError{MemoryError{Message: "ImportDocument needs Content or URL"}}
 	}
 	params := map[string]any{}
 	for name, value := range map[string]string{"content": in.Content, "url": in.URL, "format": in.Format} {

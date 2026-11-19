@@ -278,6 +278,11 @@ public final class OpenApiContract {
 
     private static void declaredViolations(JsonNode actual, JsonNode schema, String where, List<String> errors) {
         var resolved = resolve(schema);
+        // The spec wraps a $ref in a one-member allOf to give it a description.
+        if (resolved.path("allOf").size() == 1) {
+            declaredViolations(actual, resolved.get("allOf").get(0), where, errors);
+            return;
+        }
         if (actual.isArray()) {
             var items = resolved.get("items");
             if (items != null) {

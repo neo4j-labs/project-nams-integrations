@@ -21,6 +21,10 @@ import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
+import com.neo4jlabs.nams.ontology.ImportDocument;
+import com.neo4jlabs.nams.ontology.MigrationSpec;
+import com.neo4jlabs.nams.ontology.NewOntologyRevision;
+import com.neo4jlabs.nams.ontology.OntologyDocument;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
@@ -167,7 +171,41 @@ class OperationFailureTest {
                         operation("revokeApiKey", client -> client.auth().revokeApiKey("key")),
                         operation("rotateApiKey", client -> client.auth().rotateApiKey("key")),
                         operation("revealApiKey", client -> client.auth().revealApiKey("key")),
-                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token"))));
+                        operation("refreshAccessToken", client -> client.auth().refreshAccessToken("token")),
+                        operation("listOntologies", client -> client.ontology().list()),
+                        operation("getOntology", client -> client.ontology().get("ont-1")),
+                        operation(
+                                "getOntologyVersion",
+                                client -> client.ontology().getVersion("ont-1", 1)),
+                        operation(
+                                "getActiveOntology", client -> client.ontology().getActive()),
+                        operation(
+                                "cloneOntologyTemplate",
+                                client -> client.ontology().cloneTemplate("legal")),
+                        operation(
+                                "createOntology",
+                                client -> client.ontology()
+                                        .create(new NewOntologyRevision(new OntologyDocument(null, null, null, null)))),
+                        operation(
+                                "updateOntology",
+                                client -> client.ontology()
+                                        .update(
+                                                "ont-1",
+                                                new NewOntologyRevision(new OntologyDocument(null, null, null, null)))),
+                        operation(
+                                "activateOntology", client -> client.ontology().activate("ov-1")),
+                        operation("deleteOntology", client -> client.ontology().delete("ont-1")),
+                        operation(
+                                "importOntologyDocument",
+                                client -> client.ontology().importDocument(ImportDocument.ofContent("{}", null))),
+                        operation("diffOntology", client -> client.ontology().diff("ont-1", 1, 2)),
+                        operation(
+                                "migrateOntology",
+                                client -> client.ontology()
+                                        .migrate("ont-1", new MigrationSpec("ov-1", "ov-2", List.of()))),
+                        operation(
+                                "getOntologyMigration",
+                                client -> client.ontology().getMigration("mig-1"))));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

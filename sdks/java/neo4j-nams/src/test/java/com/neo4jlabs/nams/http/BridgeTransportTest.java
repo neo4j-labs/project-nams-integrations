@@ -28,12 +28,17 @@ import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
+import com.neo4jlabs.nams.ontology.ImportDocument;
+import com.neo4jlabs.nams.ontology.MigrationSpec;
+import com.neo4jlabs.nams.ontology.NewOntologyRevision;
+import com.neo4jlabs.nams.ontology.OntologyDocument;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -215,7 +220,32 @@ class BridgeTransportTest {
                 operation("revokeApiKey", client -> client.auth().revokeApiKey("key-1")),
                 operation("rotateApiKey", client -> client.auth().rotateApiKey("key-1")),
                 operation("revealApiKey", client -> client.auth().revealApiKey("key-1")),
-                operation("refreshAccessToken", client -> client.auth().refreshAccessToken("refresh-1")));
+                operation("refreshAccessToken", client -> client.auth().refreshAccessToken("refresh-1")),
+                operation("listOntologies", client -> client.ontology().list()),
+                operation("getOntology", client -> client.ontology().get("ont-1")),
+                operation("getOntologyVersion", client -> client.ontology().getVersion("ont-1", 1)),
+                operation("getActiveOntology", client -> client.ontology().getActive()),
+                operation("cloneOntologyTemplate", client -> client.ontology().cloneTemplate("legal")),
+                operation(
+                        "createOntology",
+                        client -> client.ontology()
+                                .create(new NewOntologyRevision(new OntologyDocument(null, null, null, null)))),
+                operation(
+                        "updateOntology",
+                        client -> client.ontology()
+                                .update(
+                                        "ont-1",
+                                        new NewOntologyRevision(new OntologyDocument(null, null, null, null)))),
+                operation("activateOntology", client -> client.ontology().activate("ov-1")),
+                operation("deleteOntology", client -> client.ontology().delete("ont-1")),
+                operation(
+                        "importOntologyDocument",
+                        client -> client.ontology().importDocument(ImportDocument.ofContent("{}", null))),
+                operation("diffOntology", client -> client.ontology().diff("ont-1", 1, 2)),
+                operation(
+                        "migrateOntology",
+                        client -> client.ontology().migrate("ont-1", new MigrationSpec("ov-1", "ov-2", List.of()))),
+                operation("getOntologyMigration", client -> client.ontology().getMigration("mig-1")));
     }
 
     @Test

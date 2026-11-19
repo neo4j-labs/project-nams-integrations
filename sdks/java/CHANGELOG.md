@@ -55,6 +55,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `client.ontology()`**, an `OntologyClient` for the Ontologies that
+  extraction validates against: `list`, `get`, `getVersion`, `getActive`,
+  `cloneTemplate`, `create`, `update`, `activate`, `delete`,
+  `importDocument`, `diff`, `migrate` and `getMigration`, with the records of
+  the `com.neo4jlabs.nams.ontology` package. On the bridge transport each
+  operation fails with `NotSupportedException` before any request: the TCK
+  bridge protocol has no ontology methods. See ADR 0048.
 - **`reasoning().startTrace` works on REST.** It sends
   `POST /reasoning/traces` with the session as `conversationId` and the task,
   and reads the trace the service returns; it failed with

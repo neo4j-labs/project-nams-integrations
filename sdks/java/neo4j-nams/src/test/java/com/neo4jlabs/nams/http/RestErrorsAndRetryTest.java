@@ -33,6 +33,7 @@ import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.RateLimitException;
 import com.neo4jlabs.nams.exception.ServiceUnavailableException;
+import com.neo4jlabs.nams.exception.UnprocessableEntityException;
 import com.neo4jlabs.nams.http.internal.HttpTransports;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import java.io.IOException;
@@ -124,6 +125,22 @@ class RestErrorsAndRetryTest {
 
         assertThat(failure.getClass()).isEqualTo(MemoryServiceException.class);
         assertThat(failure).hasMessage("listConversations failed with HTTP 403");
+    }
+
+    @Test
+    void aTypeTheActiveOntologyDoesNotDeclareIsASchemaViolation(WireMockRuntimeInfo server) {
+        var body = "{\"error\":\"schema_violation\",\"message\":\"Type Spaceship is not declared\","
+                + "\"declared_types\":[\"Person\",\"Hotel\"]}";
+        stubFor(post(urlEqualTo("/v1/entities")).willReturn(json(422, body)));
+
+        var failure = catchThrowable(
+                () -> await(client(server).longTerm().addEntity(new NewEntity("Enterprise", "Spaceship"))));
+
+        assertThat(failure).isInstanceOfSatisfying(UnprocessableEntityException.class, unprocessable -> {
+            assertThat(unprocessable.statusCode()).isEqualTo(422);
+            assertThat(unprocessable.code()).isEqualTo(Optional.of("schema_violation"));
+            assertThat(unprocessable.responseBodyExcerpt()).isEqualTo(body);
+        });
     }
 
     @Test

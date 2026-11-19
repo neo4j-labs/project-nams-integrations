@@ -40,6 +40,13 @@ import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
+import com.neo4jlabs.nams.ontology.DomainInfo;
+import com.neo4jlabs.nams.ontology.EntityTypeDef;
+import com.neo4jlabs.nams.ontology.ImportDocument;
+import com.neo4jlabs.nams.ontology.MigrationSpec;
+import com.neo4jlabs.nams.ontology.NewOntologyRevision;
+import com.neo4jlabs.nams.ontology.OntologyDocument;
+import com.neo4jlabs.nams.ontology.TypeMapping;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
@@ -628,6 +635,121 @@ class MemoryClientContractTest {
 
         assertThat(await(client.auth().refreshAccessToken("refresh-fixture")).accessToken())
                 .isNotNull();
+    }
+
+    private static final OntologyDocument SCHEMA = new OntologyDocument(
+            new DomainInfo("travel", "Travel"), List.of(new EntityTypeDef("Hotel", "LOCATION")), List.of(), Map.of());
+
+    @Test
+    void listOntologies() {
+        stubFor(get(urlEqualTo("/v1/ontologies")).willReturn(OpenApiContract.response("get", "/v1/ontologies")));
+
+        assertThat(await(client.ontology().list())).isNotEmpty();
+    }
+
+    @Test
+    void getOntology() {
+        stubFor(get(urlEqualTo("/v1/ontologies/ont-1"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/{id}")));
+
+        assertThat(await(client.ontology().get("ont-1")).versions()).isNotEmpty();
+    }
+
+    @Test
+    void getOntologyVersion() {
+        stubFor(get(urlEqualTo("/v1/ontologies/ont-1/versions/2"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/{id}/versions/{revision}")));
+
+        assertThat(await(client.ontology().getVersion("ont-1", 2)).id()).isNotNull();
+    }
+
+    @Test
+    void getActiveOntology() {
+        stubFor(get(urlEqualTo("/v1/ontologies/active"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/active")));
+
+        assertThat(await(client.ontology().getActive()).versionId()).isNotNull();
+    }
+
+    @Test
+    void cloneOntologyTemplate() {
+        stubFor(post(urlEqualTo("/v1/ontologies/conservation/clone"))
+                .willReturn(OpenApiContract.response("post", "/v1/ontologies/{id}/clone")));
+
+        assertThat(await(client.ontology().cloneTemplate("conservation")).id()).isNotNull();
+    }
+
+    @Test
+    void createOntology() {
+        stubFor(post(urlEqualTo("/v1/ontologies")).willReturn(OpenApiContract.response("post", "/v1/ontologies")));
+
+        assertThat(await(client.ontology().create(new NewOntologyRevision(SCHEMA, "strict", "first")))
+                        .id())
+                .isNotNull();
+        verify(postRequestedFor(urlEqualTo("/v1/ontologies"))
+                .withRequestBody(matchingJsonPath("$.ontology.entity_types[0].pole_type", equalTo("LOCATION"))));
+    }
+
+    @Test
+    void updateOntology() {
+        stubFor(put(urlEqualTo("/v1/ontologies/ont-1"))
+                .willReturn(OpenApiContract.response("put", "/v1/ontologies/{id}")));
+
+        assertThat(await(client.ontology().update("ont-1", new NewOntologyRevision(SCHEMA)))
+                        .id())
+                .isNotNull();
+    }
+
+    @Test
+    void activateOntology() {
+        stubFor(post(urlEqualTo("/v1/ontologies/active"))
+                .willReturn(OpenApiContract.response("post", "/v1/ontologies/active")));
+
+        assertThat(await(client.ontology().activate("ov-1")).id()).isNotNull();
+    }
+
+    @Test
+    void deleteOntology() {
+        stubFor(delete(urlEqualTo("/v1/ontologies/ont-1"))
+                .willReturn(OpenApiContract.response("delete", "/v1/ontologies/{id}")));
+
+        assertThatNoException().isThrownBy(() -> await(client.ontology().delete("ont-1")));
+    }
+
+    @Test
+    void importOntologyDocument() {
+        stubFor(post(urlEqualTo("/v1/ontologies/import"))
+                .willReturn(OpenApiContract.response("post", "/v1/ontologies/import")));
+
+        assertThat(await(client.ontology().importDocument(ImportDocument.ofContent("{}", "native")))
+                        .warnings())
+                .isNotEmpty();
+    }
+
+    @Test
+    void diffOntology() {
+        stubFor(get(urlEqualTo("/v1/ontologies/ont-1/diff?from=1&to=2"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/{id}/diff")));
+
+        assertThat(await(client.ontology().diff("ont-1", 1, 2)).entityTypes().added())
+                .isNotEmpty();
+    }
+
+    @Test
+    void migrateOntology() {
+        stubFor(post(urlEqualTo("/v1/ontologies/ont-1/migrate"))
+                .willReturn(OpenApiContract.response("post", "/v1/ontologies/{id}/migrate")));
+
+        var spec = new MigrationSpec("ov-1", "ov-2", List.of(new TypeMapping("Lodging", "Hotel")));
+        assertThat(await(client.ontology().migrate("ont-1", spec)).id()).isNotNull();
+    }
+
+    @Test
+    void getOntologyMigration() {
+        stubFor(get(urlEqualTo("/v1/ontologies/migrations/mig-1"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/migrations/{job_id}")));
+
+        assertThat(await(client.ontology().getMigration("mig-1")).id()).isNotNull();
     }
 
     private Conversation conversation() {

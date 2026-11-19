@@ -43,7 +43,7 @@ Verified supported application frameworks are:
 
 ## Public API
 
-The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, and `client.auth()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
+The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, `client.auth()`, and `client.ontology()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
 
 List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`. It returns one page; pass its `nextCursor()` as the third component of the next `ListConversations` to read the next one. `getConversation`, `listEntities` and `getEntityGraph` have no cursor in NAMS, and report `truncated()` when they returned as many items as their limit. `query().cypher(cypher, params, offset)` reads the rows from an offset, and its result carries `hasMore()` and `nextOffset()`.
 
@@ -213,8 +213,23 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `auth()` | `rotateApiKey(keyId)` | not supported | `POST /auth/api-keys/{id}/rotate` |
 | `auth()` | `revealApiKey(keyId)` | not supported | `GET /auth/api-keys/{id}/reveal` |
 | `auth()` | `refreshAccessToken(refreshToken)` | not supported | `POST /auth/refresh` |
+| `ontology()` | `list()` | not supported | `GET /ontologies` |
+| `ontology()` | `get(ontologyId)` | not supported | `GET /ontologies/{id}` |
+| `ontology()` | `getVersion(ontologyId, revision)` | not supported | `GET /ontologies/{id}/versions/{revision}` |
+| `ontology()` | `getActive()` | not supported | `GET /ontologies/active` |
+| `ontology()` | `cloneTemplate(templateName)` | not supported | `POST /ontologies/{name}/clone` |
+| `ontology()` | `create(revision)` | not supported | `POST /ontologies` |
+| `ontology()` | `update(ontologyId, revision)` | not supported | `PUT /ontologies/{id}` |
+| `ontology()` | `activate(versionId)` | not supported | `POST /ontologies/active` |
+| `ontology()` | `delete(ontologyId)` | not supported | `DELETE /ontologies/{id}` |
+| `ontology()` | `importDocument(document)` | not supported | `POST /ontologies/import` |
+| `ontology()` | `diff(ontologyId, fromRevision, toRevision)` | not supported | `GET /ontologies/{id}/diff?from=&to=` |
+| `ontology()` | `migrate(ontologyId, spec)` | not supported | `POST /ontologies/{id}/migrate` |
+| `ontology()` | `getMigration(jobId)` | not supported | `GET /ontologies/migrations/{job_id}` |
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
+
+`ontology()` reads and writes the Ontologies that extraction validates against, with every field that the pinned spec declares, so `update(id, new NewOntologyRevision(version.document()))` keeps them all. A version's schema is its `document()`, which the service sends as JSON text. See [ADR 0048](docs/adr/0048-manage-ontologies-over-rest.md).
 
 On REST, the `Relationship` that `addRelationship` returns carries what the service reports: `predicate`, the type as written when the service stored the relationship under its fallback type `RELATED_TO`; `confidence`; and `created`, false when the service re-asserted a relationship that already existed. The bridge transport leaves the three null. See [ADR 0038](docs/adr/0038-return-what-nams-reports-for-a-relationship.md).
 
@@ -326,6 +341,8 @@ A non-success response fails the operation with a `MemoryServiceException`, whic
 | 424 | `ExternalDatabaseException` |
 | 429 | `RateLimitException` |
 | 503 | `ServiceUnavailableException` |
+
+A write whose type the active Ontology does not declare, or that lacks a property the Ontology requires, fails with `UnprocessableEntityException` whose `code()` is `schema_violation`; its body excerpt holds the rest of what NAMS reports, such as `declared_types`.
 
 Any other status, 404 included, stays a `MemoryServiceException`; the bridge transport uses it for every status. `code()` returns the NAMS error code, such as `database_busy`, and `retryAfter()` the `Retry-After` delay when the response gives it in seconds; an HTTP date counts as absent. A REST failure's message reads `<operation> failed: HTTP <status>: <code>: <text>`, for example `listConversations failed: HTTP 409: database_busy: the workspace database is busy`, leaving out the code and text when the body has neither; a bridge failure's reads `<operation> failed with HTTP <status>`.
 

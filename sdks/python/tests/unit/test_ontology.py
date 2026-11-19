@@ -20,7 +20,6 @@ SCHEMA = OntologyDocument()
 REST_ONLY_METHODS: dict[str, Callable[[MemoryClient], Awaitable[Any]]] = {
     "list": lambda c: c.ontology.list(),
     "get": lambda c: c.ontology.get("ont_1"),
-    "get_version": lambda c: c.ontology.get_version("ont_1", 1),
     "get_active": lambda c: c.ontology.get_active(),
     "clone_template": lambda c: c.ontology.clone_template("legal"),
     "create": lambda c: c.ontology.create(SCHEMA),

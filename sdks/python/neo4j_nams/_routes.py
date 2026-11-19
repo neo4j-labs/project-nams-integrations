@@ -457,7 +457,6 @@ ONTOLOGY_VERSION: FieldMap = {
     "id": "id",
     "ontology_id": "ontology_id",
     "revision": "revision",
-    "parent_version_id": "parent_version_id",
     "message": "message",
     "schema_hash": "schema_hash",
     "semver_tag": "semver_tag",
@@ -919,12 +918,6 @@ ROUTES: dict[str, Route] = {
         "/ontologies/{id}",
         path_params={"ontology_id": "id"},
         result=_ontology_detail,
-    ),
-    "get_ontology_version": Route(
-        "GET",
-        "/ontologies/{id}/versions/{revision}",
-        path_params={"ontology_id": "id", "revision": "revision"},
-        result=_ontology_version,
     ),
     "get_active_ontology": Route(
         "GET", "/ontologies/active", result=_active_ontology

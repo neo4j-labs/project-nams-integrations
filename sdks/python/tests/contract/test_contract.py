@@ -137,7 +137,6 @@ VERSION = OntologyVersion(
     validation_mode="strict",
     document=TRAVEL,
     schema_hash="sha256:1f2e",
-    parent_version_id=VER0,
     semver_tag="1.1.0",
     created_by="alice",
     created_at=T1,
@@ -794,10 +793,6 @@ CASES: dict[str, Case] = {
             ),
         ),
     ),
-    "ontology.get_version": Case(
-        call=lambda c: c.ontology.get_version(ONT, 2),
-        maps=lambda v: _equals(v, VERSION),
-    ),
     "ontology.get_active": Case(
         call=lambda c: c.ontology.get_active(),
         maps=lambda a: _equals(
@@ -993,6 +988,16 @@ def contract() -> Contract:
 
 def test_each_method_that_coverage_maps_for_python_has_a_contract_test() -> None:
     assert sorted(CASES) == sorted(MAPPED)
+
+
+async def test_no_ontology_method_is_one_that_coverage_does_not_map_for_python() -> None:
+    client = MemoryClient(endpoint=ENDPOINT, transport_mode="rest")
+    try:
+        methods = [n for n in dir(type(client.ontology)) if not n.startswith("_")]
+    finally:
+        await client.close()
+    assert "get" in methods
+    assert [m for m in methods if f"ontology.{m}" not in MAPPED] == []
 
 
 @pytest.mark.parametrize("method", _params())

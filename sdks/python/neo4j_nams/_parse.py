@@ -535,7 +535,6 @@ def parse_ontology_version(d: dict[str, Any]) -> OntologyVersion:
         validation_mode=d.get("validation_mode", ""),
         document=parse_ontology_document(d.get("document")),
         schema_hash=d.get("schema_hash"),
-        parent_version_id=d.get("parent_version_id"),
         semver_tag=d.get("semver_tag"),
         created_by=d.get("created_by"),
         created_at=d.get("created_at"),

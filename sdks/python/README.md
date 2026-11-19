@@ -58,9 +58,9 @@ is longer.
 ### Ontologies
 
 `client.ontology` manages the ontologies that extraction validates against,
-on REST only: `list`, `get`, `get_version`, `get_active`, `clone_template`,
-`create`, `update`, `activate`, `delete`, `import_document`, `diff`, `migrate`
-and `get_migration`. A migration runs as a job: poll `get_migration` until its
+on REST only: `list`, `get`, `get_active`, `clone_template`, `create`,
+`update`, `activate`, `delete`, `import_document`, `diff`, `migrate` and
+`get_migration`. A migration runs as a job: poll `get_migration` until its
 `status` is `completed` or `failed`.
 
 ## Errors and retries

@@ -448,7 +448,6 @@ class OntologyVersion:
     validation_mode: str
     document: OntologyDocument | None = None
     schema_hash: str | None = None
-    parent_version_id: str | None = None
     semver_tag: str | None = None
     created_by: str | None = None
     created_at: str | None = None

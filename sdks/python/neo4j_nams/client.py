@@ -668,12 +668,6 @@ class _Ontology:
         d = await self._t.request("get_ontology", {"ontology_id": ontology_id})
         return P.parse_ontology(d or {})
 
-    async def get_version(self, ontology_id: str, revision: int) -> OntologyVersion:
-        d = await self._t.request(
-            "get_ontology_version", {"ontology_id": ontology_id, "revision": revision}
-        )
-        return P.parse_ontology_version(d or {})
-
     async def get_active(self) -> ActiveOntology:
         """The active document and the version it is bound to, which can be
         older than the ontology's latest revision."""

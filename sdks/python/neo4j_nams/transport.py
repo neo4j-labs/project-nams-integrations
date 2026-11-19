@@ -53,7 +53,6 @@ _REST_ONLY = frozenset(
         "refresh_access_token",
         "list_ontologies",
         "get_ontology",
-        "get_ontology_version",
         "get_active_ontology",
         "clone_ontology",
         "create_ontology",

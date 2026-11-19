@@ -110,9 +110,9 @@ follows [Semantic Versioning](https://semver.org).
   does for an admin key without a workspace (`workspace_id required`). It
   returned before, and the next call failed.
 - **REST: `client.ontology`**, the ontologies that extraction validates
-  against: `list`, `get`, `get_version`, `get_active`, `clone_template`,
-  `create`, `update`, `activate`, `delete`, `import_document`, `diff`,
-  `migrate` and `get_migration`, with the types `OntologySummary`,
+  against: `list`, `get`, `get_active`, `clone_template`, `create`,
+  `update`, `activate`, `delete`, `import_document`, `diff`, `migrate` and
+  `get_migration`, with the types `OntologySummary`,
   `Ontology`, `OntologyRecord`, `OntologyVersion`, `OntologyDocument`,
   `DomainInfo`, `EntityTypeDef`, `PropertyDef`, `RelationshipDef`,
   `ActiveOntology`, `OntologyImportResult`, `ImportWarning`, `OntologyDiff`,

@@ -62,7 +62,6 @@ async def test_an_ontology_is_cloned_revised_diffed_and_deleted(
         detail = await client.ontology.get(v1.ontology_id)
         assert detail.record.name == CLONE_NAME
         assert v1.id in [version.id for version in detail.versions]
-        assert await client.ontology.get_version(v1.ontology_id, 1) == v1
 
         v2 = await client.ontology.update(
             v1.ontology_id,
@@ -70,11 +69,7 @@ async def test_an_ontology_is_cloned_revised_diffed_and_deleted(
             validation_mode="strict",
             message="e2e: strict validation",
         )
-        assert (v2.revision, v2.parent_version_id, v2.message) == (
-            2,
-            v1.id,
-            "e2e: strict validation",
-        )
+        assert (v2.revision, v2.message) == (2, "e2e: strict validation")
         assert v2.document == v1.document
 
         diff = await client.ontology.diff(v1.ontology_id, 1, 2)

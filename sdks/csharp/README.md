@@ -44,6 +44,19 @@ MemoryClient
 
 All methods are `async Task<T>` with optional `CancellationToken`. The client implements `IAsyncDisposable` for deterministic cleanup.
 
+### Workspace
+
+A workspace API key is bound to its workspace and needs no `WorkspaceId`;
+NAMS refuses another one with 403. An account-wide (admin) key names the
+workspace that it acts on with `MemoryClientOptions.WorkspaceId`, or the
+`MEMORY_WORKSPACE_ID` environment variable when the option is null. The REST
+transport sends it as the `X-Workspace-Id` header on every request but those
+of `client.Auth`, which act on the account. Without one, NAMS refuses an admin
+key's workspace calls with 400 `workspace_id required`, and `ConnectAsync`
+throws `BadRequestException`. One client acts on one workspace; the bridge
+transport sends none. An `X-Workspace-Id` in `Headers` wins, and goes on every
+request.
+
 ### Deleting all memory
 
 `await client.ClearAllDataAsync()` deletes the memory of the whole workspace,

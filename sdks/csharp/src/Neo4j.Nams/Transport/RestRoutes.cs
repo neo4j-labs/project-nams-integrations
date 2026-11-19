@@ -57,13 +57,15 @@ internal static class RestRoutes
     /// call without one, or with it empty, is refused before any request.
     /// </param>
     /// <param name="NotFoundIsNull">A 404 answers the call with null: NAMS's not found is the method's no result.</param>
+    /// <param name="AccountLevel">The route acts on the account, so it never sends the client's workspace.</param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
         Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
         TimeSpan? MinTimeout = null, Route? Unscoped = null,
         Func<IReadOnlyDictionary<string, object?>, object?, (string Method, Dictionary<string, object?> Params)?>? FollowedBy = null,
         string[]? Required = null,
-        bool NotFoundIsNull = false)
+        bool NotFoundIsNull = false,
+        bool AccountLevel = false)
     {
         /// <summary>The first required param that <paramref name="args"/> leave absent or empty, or null.</summary>
         internal string? MissingParam(IReadOnlyDictionary<string, object?> args) =>
@@ -658,8 +660,8 @@ internal static class RestRoutes
             })),
 
         // Auth
-        ["list_api_keys"] = new("GET", "/auth/api-keys", Result: ApiKeyList),
-        ["create_api_key"] = new("POST", "/auth/api-keys",
+        ["list_api_keys"] = new("GET", "/auth/api-keys", Result: ApiKeyList, AccountLevel: true),
+        ["create_api_key"] = new("POST", "/auth/api-keys", AccountLevel: true,
             Body: new()
             {
                 ["label"] = "label",
@@ -669,14 +671,14 @@ internal static class RestRoutes
             },
             Result: ApiKeyResult),
         ["revoke_api_key"] = new("DELETE", "/auth/api-keys/{id}",
-            PathParams: new() { ["key_id"] = "id" }),
-        ["rotate_api_key"] = new("POST", "/auth/api-keys/{id}/rotate",
+            PathParams: new() { ["key_id"] = "id" }, AccountLevel: true),
+        ["rotate_api_key"] = new("POST", "/auth/api-keys/{id}/rotate", AccountLevel: true,
             PathParams: new() { ["key_id"] = "id" },
             Result: ApiKeyResult),
-        ["reveal_api_key"] = new("GET", "/auth/api-keys/{id}/reveal",
+        ["reveal_api_key"] = new("GET", "/auth/api-keys/{id}/reveal", AccountLevel: true,
             PathParams: new() { ["key_id"] = "id" },
             Result: ApiKeyResult),
-        ["refresh_access_token"] = new("POST", "/auth/refresh",
+        ["refresh_access_token"] = new("POST", "/auth/refresh", AccountLevel: true,
             Body: new() { ["refresh_token"] = "refresh_token" },
             Result: ReadObject(new()
             {

@@ -45,6 +45,8 @@ export interface RestRoute {
   paginate?: { items: string; pageSize: number; defaultTotal: number };
   /** The shortest timeout of the request, in milliseconds; a longer client timeout wins. */
   minTimeout?: number;
+  /** The reply is a file: the call returns its bytes as a `Uint8Array`. */
+  binary?: boolean;
   /** The route of a call that sends none of the path params. */
   unscoped?: RestRoute;
   /**
@@ -331,6 +333,18 @@ const MESSAGE_INPUT: FieldMap = { role: "role", content: "content", metadata: "m
 
 /** The ontology namespace builds NAMS's snake_case body itself. */
 const prebuiltBody = (params: Params): unknown => params["body"] ?? {};
+
+const SKILL_SCOPE: FieldMap = {
+  type: "type",
+  user_id: "userId",
+  conversation_ids: "conversationIds",
+  trace_ids: "traceIds",
+  entity_id: "entityId",
+  ontology_class: "ontologyClass",
+  from: "from",
+  to: "to",
+  focus_entity_ids: "focusEntityIds",
+};
 
 /** `GET /conversations` and `GET /conversations/{id}/messages` accept `limit` 1..200. */
 const REST_PAGE_LIMIT = 200;
@@ -754,4 +768,56 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     path: "/ontologies/migrations/{job_id}",
     pathParams: { jobId: "job_id" },
   },
+
+  // Skills: the pinned spec declares no response fields, so a route returns
+  // the NAMS body as it is.
+  get_skill_capabilities: { method: "GET", path: "/skills/capabilities" },
+  generate_skill: {
+    method: "POST",
+    path: "/skills/generate",
+    body: {
+      scope: ["scope", SKILL_SCOPE],
+      name_hint: "nameHint",
+      skill_id: "skillId",
+      procedure_format: "procedureFormat",
+    },
+  },
+  get_skill_run: { method: "GET", path: "/skills/runs/{id}", pathParams: { run_id: "id" } },
+  list_skills: { method: "GET", path: "/skills" },
+  get_skill: { method: "GET", path: "/skills/{id}", pathParams: { skill_id: "id" } },
+  review_skill: {
+    method: "POST",
+    path: "/skills/{id}/review",
+    pathParams: { skill_id: "id" },
+    body: { decision: "decision", feedback: "feedback" },
+  },
+  publish_skill: { method: "POST", path: "/skills/{id}/publish", pathParams: { skill_id: "id" } },
+  delete_skill: { method: "DELETE", path: "/skills/{id}", pathParams: { skill_id: "id" } },
+  list_published_skills: { method: "GET", path: "/skills/published" },
+  download_skill: {
+    method: "GET",
+    path: "/skills/{id}/download",
+    pathParams: { skill_id: "id" },
+    query: { version: "version" },
+    binary: true,
+  },
+  verify_skill: {
+    method: "GET",
+    path: "/skills/{id}/verify",
+    pathParams: { skill_id: "id" },
+    query: { version: "version" },
+  },
+  explain_skill_provenance: {
+    method: "GET",
+    path: "/skills/{id}/explain-provenance",
+    pathParams: { skill_id: "id" },
+    query: { version: "version" },
+  },
+  get_skill_drift: {
+    method: "GET",
+    path: "/skills/{id}/drift",
+    pathParams: { skill_id: "id" },
+    query: { version: "version" },
+  },
+  get_skill_governance: { method: "GET", path: "/skills/governance" },
 };

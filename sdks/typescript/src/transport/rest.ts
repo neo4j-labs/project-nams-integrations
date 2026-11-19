@@ -455,6 +455,12 @@ export class RestTransport implements Transport {
       return undefined;
     }
 
+    if (response.ok && route.binary) {
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      this.emit({ kind: "response", method, url, status: response.status, requestId, durationMs });
+      return bytes;
+    }
+
     const text = await response.text();
 
     if (!response.ok) {

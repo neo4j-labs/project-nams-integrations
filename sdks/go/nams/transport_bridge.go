@@ -20,6 +20,20 @@ var restOnly = map[string]bool{
 	"rotate_api_key":       true,
 	"reveal_api_key":       true,
 	"refresh_access_token": true,
+
+	"list_ontologies":        true,
+	"get_ontology":           true,
+	"get_ontology_version":   true,
+	"get_active_ontology":    true,
+	"clone_ontology":         true,
+	"create_ontology":        true,
+	"update_ontology":        true,
+	"activate_ontology":      true,
+	"delete_ontology":        true,
+	"import_ontology":        true,
+	"diff_ontology":          true,
+	"migrate_ontology":       true,
+	"get_ontology_migration": true,
 }
 
 // bridgeTransport speaks the TCK bridge protocol.

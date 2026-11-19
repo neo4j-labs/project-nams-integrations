@@ -100,6 +100,11 @@ kinds apart with `errors.Is`:
 | 429 | `ErrRateLimited` |
 | 503 | `ErrServiceUnavailable` |
 
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, matches `ErrUnprocessableEntity` with the
+`Code` `schema_violation`; `Body` holds the rest of what NAMS reports, such
+as `declared_types`.
+
 ```go
 var te *nams.TransportError
 if errors.Is(err, nams.ErrConflict) && errors.As(err, &te) && te.Code == "database_unavailable" {
@@ -179,6 +184,26 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `GetTraceWithSteps(ctx, traceID)` | Get full trace |
 | `ListTraces(ctx, opts...)` | List traces |
 | `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
+
+### Ontology
+
+REST only: on the bridge transport each method returns a `*NotSupportedError`.
+
+| Method | Description |
+|--------|-------------|
+| `List(ctx)` | System templates and the workspace's own ontologies |
+| `Get(ctx, ontologyID)` | One ontology with its version history |
+| `GetVersion(ctx, ontologyID, revision)` | One revision of an ontology |
+| `GetActive(ctx)` | The active document and the version it is bound to |
+| `CloneTemplate(ctx, templateName)` | Copy a system template into the workspace |
+| `Create(ctx, OntologyInput)` | Store a schema as a new ontology |
+| `Update(ctx, ontologyID, OntologyInput)` | Store a schema as the next revision |
+| `Activate(ctx, versionID)` | Bind a version for extraction |
+| `Delete(ctx, ontologyID)` | Delete a workspace-owned ontology |
+| `ImportDocument(ctx, ImportDocumentInput)` | Convert an external document into a draft, which NAMS does not store |
+| `Diff(ctx, ontologyID, fromRevision, toRevision)` | How two revisions differ |
+| `Migrate(ctx, ontologyID, MigrationSpec)` | Queue a migration that re-labels entities |
+| `GetMigration(ctx, jobID)` | A migration job's progress |
 
 ## TCK Compliance
 

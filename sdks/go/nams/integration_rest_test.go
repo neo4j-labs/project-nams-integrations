@@ -495,7 +495,7 @@ func TestEachRequestSendsTheHeadersGivenToNew(t *testing.T) {
 	}
 }
 
-func TestRESTOnlyAuthMethodsAreNotSupportedOnTheBridge(t *testing.T) {
+func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 	calls := map[string]func(context.Context, *nams.Client) error{
 		"ListAPIKeys": func(ctx context.Context, c *nams.Client) error {
 			_, err := c.Auth.ListAPIKeys(ctx)
@@ -520,6 +520,57 @@ func TestRESTOnlyAuthMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			_, err := c.Auth.RefreshAccessToken(ctx, "r1")
 			return err
 		},
+		"Ontology.List": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.List(ctx)
+			return err
+		},
+		"Ontology.Get": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Get(ctx, "ont_1")
+			return err
+		},
+		"Ontology.GetVersion": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.GetVersion(ctx, "ont_1", 1)
+			return err
+		},
+		"Ontology.GetActive": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.GetActive(ctx)
+			return err
+		},
+		"Ontology.CloneTemplate": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.CloneTemplate(ctx, "legal")
+			return err
+		},
+		"Ontology.Create": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Create(ctx, nams.OntologyInput{})
+			return err
+		},
+		"Ontology.Update": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Update(ctx, "ont_1", nams.OntologyInput{})
+			return err
+		},
+		"Ontology.Activate": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Activate(ctx, "ov_1")
+			return err
+		},
+		"Ontology.Delete": func(ctx context.Context, c *nams.Client) error {
+			return c.Ontology.Delete(ctx, "ont_1")
+		},
+		"Ontology.ImportDocument": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.ImportDocument(ctx, nams.ImportDocumentInput{Content: "{}"})
+			return err
+		},
+		"Ontology.Diff": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Diff(ctx, "ont_1", 1, 2)
+			return err
+		},
+		"Ontology.Migrate": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Migrate(ctx, "ont_1", nams.MigrationSpec{})
+			return err
+		},
+		"Ontology.GetMigration": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.GetMigration(ctx, "mig_1")
+			return err
+		},
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
@@ -530,6 +581,39 @@ func TestRESTOnlyAuthMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			var notSupported *nams.NotSupportedError
 			require.ErrorAs(t, err, &notSupported)
 			assert.Zero(t, stub.count())
+		})
+	}
+}
+
+func TestImportDocumentNeedsContentOrURLAndSendsNothing(t *testing.T) {
+	c, stub := newRESTClient(t, nil, reply{status: 200, body: "{}"})
+
+	_, err := c.Ontology.ImportDocument(context.Background(), nams.ImportDocumentInput{Format: "arrows"})
+
+	require.EqualError(t, err, "ImportDocument needs Content or URL")
+	assert.Zero(t, stub.count())
+}
+
+func TestGetActiveReturnsNoDocumentWhenNAMSSendsNone(t *testing.T) {
+	cases := map[string]struct {
+		body string
+		want nams.ActiveOntology
+	}{
+		"no ontology and no version": {body: `{}`},
+		"a version and no ontology": {
+			body: `{"version":{"id":"ov_1","ontology_id":"ont_1","revision":1,"validation_mode":"strict"}}`,
+			want: nams.ActiveOntology{VersionID: "ov_1", OntologyID: "ont_1", Revision: 1, ValidationMode: "strict"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, _ := newRESTClient(t, nil, reply{status: 200, body: tc.body})
+
+			active, err := c.Ontology.GetActive(context.Background())
+
+			require.NoError(t, err)
+			assert.Nil(t, active.Document)
+			assert.Equal(t, tc.want, *active)
 		})
 	}
 }

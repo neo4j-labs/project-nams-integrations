@@ -96,6 +96,18 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `Client.Ontology`**, the ontologies that extraction validates
+  against: `List`, `Get`, `GetVersion`, `GetActive`, `CloneTemplate`,
+  `Create`, `Update`, `Activate`, `Delete`, `ImportDocument`, `Diff`,
+  `Migrate` and `GetMigration`, with the types `OntologySummary`, `Ontology`,
+  `OntologyRecord`, `OntologyVersion`, `OntologyDocument`, `DomainInfo`,
+  `EntityTypeDef`, `PropertyDef`, `RelationshipDef`, `ActiveOntology`,
+  `OntologyInput`, `ImportDocumentInput`, `OntologyImportResult`,
+  `ImportWarning`, `OntologyDiff`, `EntityTypeDiff`, `EntityTypeChange`,
+  `TypeRename`, `RelationshipDiff`, `ModeChange`, `TypeMapping`,
+  `MigrationSpec` and `MigrationJob`. On the bridge transport each method
+  returns a `*NotSupportedError` before any request: the TCK bridge protocol
+  has no ontology methods.
 - **`Reasoning.StartTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it returned a `*NotSupportedError`

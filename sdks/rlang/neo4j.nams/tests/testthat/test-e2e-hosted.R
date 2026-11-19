@@ -946,11 +946,10 @@ test_that("e2e: an ontology is cloned, revised, diffed and deleted", {
   detail <- client$ontology$get(v1$ontology_id)
   expect_equal(detail$record$name, ONTOLOGY_CLONE)
   expect_true(v1$id %in% vapply(detail$versions, function(v) v$id, ""))
-  expect_equal(client$ontology$get_version(v1$ontology_id, 1L), v1)
 
   v2 <- client$ontology$update(v1$ontology_id, v1$document, validation_mode = "strict",
     message = "e2e: strict validation")
-  expect_equal(list(v2$revision, v2$parent_version_id, v2$message), list(2L, v1$id, "e2e: strict validation"))
+  expect_equal(list(v2$revision, v2$message), list(2L, "e2e: strict validation"))
   expect_equal(v2$document, v1$document)
 
   diff <- client$ontology$diff(v1$ontology_id, 1L, 2L)

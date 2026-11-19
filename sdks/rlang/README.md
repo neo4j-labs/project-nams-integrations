@@ -56,9 +56,9 @@ wins, and goes on every request.
 
 `mem$ontology` manages the ontologies that extraction validates against, on
 REST only: on the bridge transport each method stops with a
-`nams_rest_only_error`. Its methods are `list()`, `get()`, `get_version()`,
-`get_active()`, `clone_template()`, `create()`, `update()`, `activate()`,
-`delete()`, `import_document()`, `diff()`, `migrate()` and `get_migration()`.
+`nams_rest_only_error`. Its methods are `list()`, `get()`, `get_active()`,
+`clone_template()`, `create()`, `update()`, `activate()`, `delete()`,
+`import_document()`, `diff()`, `migrate()` and `get_migration()`.
 A schema is a list named as NAMS names its fields:
 
 ```r

@@ -48,7 +48,6 @@ test_that("each REST-only method stops on the bridge transport before any reques
     refresh_access_token = function() client$auth$refresh_access_token("r1"),
     list_ontologies = function() client$ontology$list(),
     get_ontology = function() client$ontology$get("ont_1"),
-    get_ontology_version = function() client$ontology$get_version("ont_1", 1L),
     get_active_ontology = function() client$ontology$get_active(),
     clone_ontology = function() client$ontology$clone_template("legal"),
     create_ontology = function() client$ontology$create(list()),

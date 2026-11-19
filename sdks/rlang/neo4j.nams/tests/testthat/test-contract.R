@@ -28,10 +28,11 @@ fixture_body <- function(operation) {
 TRAVEL <- fixture_body("GET /v1/ontologies/active")$ontology
 
 # A version as the SDK reads it: with the document that NAMS sends as JSON
-# text in schema_json.
+# text in schema_json, and without the parent_version_id that NAMS never sets.
 version_read <- function(wire) {
   document <- jsonlite::fromJSON(wire$schema_json, simplifyVector = FALSE)
   wire$schema_json <- NULL
+  wire$parent_version_id <- NULL
   c(wire, list(document = document))
 }
 
@@ -405,9 +406,6 @@ cases <- list(
       wire <- fixture_body("GET /v1/ontologies/{id}")
       expect_equal(o, list(record = wire$record, versions = list(version_read(wire$versions[[1]]))))
     }),
-  "ontology$get_version" = contract_case(
-    function(c) c$ontology$get_version(ONT, 2L),
-    maps = function(v) expect_equal(v, version_read(fixture_body("GET /v1/ontologies/{id}/versions/{revision}")))),
   "ontology$get_active" = contract_case(
     function(c) c$ontology$get_active(),
     maps = function(a) {
@@ -471,6 +469,12 @@ mapped <- contract_coverage("r")
 
 test_that("each method that coverage.json maps for R has a contract test", {
   expect_equal(sort(names(cases)), sort(names(mapped)))
+})
+
+test_that("no ontology method is one that coverage.json does not map for R", {
+  methods <- setdiff(names(OntologyClient$public_methods), c("initialize", "clone"))
+  expect_true("get" %in% methods)
+  expect_equal(setdiff(paste0("ontology$", methods), names(mapped)), character())
 })
 
 stub <- contract_stub()

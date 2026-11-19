@@ -11,11 +11,13 @@
       "type_mappings": [
         {
           "from": "Lodging",
-          "to": "Hotel"
+          "to": "Hotel",
+          "match_by": "property",
+          "to_pole": "Location"
         }
       ],
       "batch_size": 500,
-      "dry_run": false,
+      "dry_run": true,
       "dedup_by_name": true
     },
     "status": "pending",

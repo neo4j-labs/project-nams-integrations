@@ -63,6 +63,9 @@ class WorkspaceSelectionTest {
                         "GET /v1/reasoning/traces/{traceId}",
                         client -> client.reasoning().getTraceWithSteps(id)),
                 operation(
+                        "GET /v1/skills/{id}/download",
+                        client -> client.skills().download("sk-1")),
+                operation(
                         "POST /v1/conversations",
                         client -> client.shortTerm().createConversation(new CreateConversation())),
                 operation(

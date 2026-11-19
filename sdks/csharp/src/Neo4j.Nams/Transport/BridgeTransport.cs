@@ -16,7 +16,17 @@ public class BridgeTransport : ITransport, IDisposable
     private static readonly HashSet<string> RestOnly = new()
     {
         "list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key", "reveal_api_key",
-        "refresh_access_token",
+        "refresh_access_token", "search_steps", "link_trace_to_message",
+    };
+
+    /// <summary>Params that only NAMS takes: the TCK bridge protocol has no field for them in these methods.</summary>
+    private static readonly Dictionary<string, string[]> RestOnlyParams = new()
+    {
+        ["start_trace"] = ["metadata", "triggered_by_message_id"],
+        ["record_step"] = ["trace_id", "metadata"],
+        ["record_tool_call"] = ["message_id", "touched_entity_ids"],
+        ["complete_trace"] = ["error_kind", "metrics", "related_entity_ids"],
+        ["get_similar_traces"] = ["min_score", "session_id"],
     };
 
     private readonly string _endpoint;
@@ -71,6 +81,10 @@ public class BridgeTransport : ITransport, IDisposable
     {
         if (RestOnly.Contains(method))
             throw new NotSupportedException($"Method '{method}' is not supported by BridgeTransport: it is REST-only.");
+        var restOnlyParam = RestOnlyParams.GetValueOrDefault(method, [])
+            .FirstOrDefault(param => parameters != null && parameters.TryGetValue(param, out var value) && value != null);
+        if (restOnlyParam != null)
+            throw new NotSupportedException($"Method '{method}' takes no '{restOnlyParam}' on BridgeTransport: it is REST-only.");
         var url = $"{_endpoint}/{method}";
 
         Dictionary<string, object?>? cleanParams = null;

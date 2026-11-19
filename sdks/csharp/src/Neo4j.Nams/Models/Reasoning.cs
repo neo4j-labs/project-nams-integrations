@@ -203,6 +203,16 @@ public class AgentStep
     [JsonPropertyName("conversation_id")]
     public string ConversationId { get; set; } = "";
 
+    /// <summary>The trace the step was recorded under; null without one and on the bridge transport.</summary>
+    [JsonPropertyName("trace_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TraceId { get; set; }
+
+    /// <summary>The step's place in its trace, from 1; null when <see cref="TraceId"/> is.</summary>
+    [JsonPropertyName("step_number")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? StepNumber { get; set; }
+
     [JsonPropertyName("reasoning")]
     public string Reasoning { get; set; } = "";
 
@@ -215,6 +225,33 @@ public class AgentStep
 
     [JsonPropertyName("created_at")]
     public string CreatedAt { get; set; } = "";
+}
+
+/// <summary>A step that <c>SearchStepsAsync</c> found, with what the search adds beside it.</summary>
+public class StepMatch
+{
+    [JsonPropertyName("step")]
+    public ReasoningStep Step { get; set; } = new();
+
+    /// <summary>The similarity the search ranked the step by; null for a text match.</summary>
+    [JsonPropertyName("score")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Score { get; set; }
+
+    /// <summary>The task of the step's trace; null for a step recorded without a trace.</summary>
+    [JsonPropertyName("task")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Task { get; set; }
+
+    /// <summary>The outcome of the step's trace; null until it is completed.</summary>
+    [JsonPropertyName("outcome")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Outcome { get; set; }
+
+    /// <summary>Whether the step's trace succeeded; null until it is completed.</summary>
+    [JsonPropertyName("success")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Success { get; set; }
 }
 
 /// <summary>Detailed step explanation: tool calls + influenced entities.</summary>

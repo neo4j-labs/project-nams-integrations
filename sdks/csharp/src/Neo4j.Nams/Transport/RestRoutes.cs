@@ -295,6 +295,9 @@ internal static class RestRoutes
         ["created_at"] = "createdAt",
     };
 
+    /// <summary>A step with the trace NAMS recorded it under, and its place there, when it has one.</summary>
+    private static readonly FieldMap ConversationStep = new(Step, new FieldMap { ["trace_id"] = "traceId", ["step_number"] = "stepNumber" });
+
     private static readonly FieldMap ToolCall = new()
     {
         ["id"] = "id",
@@ -352,6 +355,20 @@ internal static class RestRoutes
     };
 
     private static readonly FieldMap TraceWithSteps = new(Trace, new FieldMap { ["steps"] = new Nest("steps", TraceStep) });
+
+    /// <summary>What a step search adds to the step it found: its score, and its trace's task and outcome.</summary>
+    private static readonly FieldMap StepMatch = new()
+    {
+        ["score"] = "score",
+        ["task"] = "task",
+        ["outcome"] = "outcome",
+        ["success"] = "success",
+    };
+
+    private static object? StepMatches(object? raw, IReadOnlyDictionary<string, object?> _) =>
+        raw is IReadOnlyDictionary<string, object?> m && m.TryGetValue("steps", out var items) && items is List<object?> list
+            ? EachObject(list, item => new Dictionary<string, object?>(Read(item, StepMatch)) { ["step"] = Read(item, TraceStep) })
+            : new List<object?>();
 
     private static readonly FieldMap ApiKey = new()
     {
@@ -512,7 +529,13 @@ internal static class RestRoutes
 
         // Reasoning
         ["start_trace"] = new("POST", "/reasoning/traces",
-            Body: new() { ["session_id"] = "conversationId", ["task"] = "task" },
+            Body: new()
+            {
+                ["session_id"] = "conversationId",
+                ["task"] = "task",
+                ["metadata"] = "metadata",
+                ["triggered_by_message_id"] = "triggeredByMessageId",
+            },
             Result: ReadObject(Trace)),
         ["add_step"] = new("POST", "/reasoning/steps",
             Body: new()
@@ -534,11 +557,20 @@ internal static class RestRoutes
                 ["status"] = "status",
                 ["duration_ms"] = "durationMs",
                 ["error"] = "error",
+                ["message_id"] = "messageId",
+                ["touched_entity_ids"] = "touchedEntityIds",
             },
             Result: ReadObject(ToolCall)),
         ["complete_trace"] = new("POST", "/reasoning/traces/{traceId}/complete",
             PathParams: new() { ["trace_id"] = "traceId" },
-            Body: new() { ["outcome"] = "outcome", ["success"] = "success" },
+            Body: new()
+            {
+                ["outcome"] = "outcome",
+                ["success"] = "success",
+                ["error_kind"] = "errorKind",
+                ["metrics"] = "metrics",
+                ["related_entity_ids"] = "relatedEntityIds",
+            },
             Result: ReadObject(Trace)),
         ["get_trace_with_steps"] = new("GET", "/reasoning/traces/{traceId}",
             PathParams: new() { ["trace_id"] = "traceId" },
@@ -551,8 +583,21 @@ internal static class RestRoutes
             Query: new() { ["tool_name"] = "toolName" },
             Result: ListOf("tools", ToolStats)),
         ["get_similar_traces"] = new("POST", "/reasoning/traces/similar",
-            Body: new() { ["task"] = "query", ["limit"] = "limit", ["success_only"] = "successOnly" },
+            Body: new()
+            {
+                ["task"] = "query",
+                ["limit"] = "limit",
+                ["success_only"] = "successOnly",
+                ["min_score"] = "minScore",
+                ["session_id"] = "conversationId",
+            },
             Result: ListOf("traces", TraceWithSteps)),
+        ["search_steps"] = new("POST", "/reasoning/steps/search",
+            Body: new() { ["query"] = "query", ["limit"] = "limit", ["success_only"] = "successOnly", ["min_score"] = "minScore" },
+            Result: StepMatches),
+        ["link_trace_to_message"] = new("PUT", "/reasoning/traces/{traceId}/message",
+            PathParams: new() { ["trace_id"] = "traceId" },
+            Body: new() { ["message_id"] = "messageId" }),
 
         // ---- Hosted-native ------------------------------------------------
         ["create_conversation"] = new("POST", "/conversations",
@@ -629,7 +674,7 @@ internal static class RestRoutes
             Result: ReadObject(new()
             {
                 ["conversation_id"] = "conversationId",
-                ["steps"] = new Nest("steps", Step),
+                ["steps"] = new Nest("steps", ConversationStep),
                 ["tool_calls"] = new Nest("toolCalls", ToolCall),
             })),
         ["get_entity_provenance"] = new("GET", "/reasoning/provenance/{entityId}",
@@ -639,14 +684,16 @@ internal static class RestRoutes
             Body: new()
             {
                 ["conversation_id"] = "conversationId",
+                ["trace_id"] = "traceId",
                 ["reasoning"] = "reasoning",
                 ["action_taken"] = "actionTaken",
                 ["result"] = "result",
+                ["metadata"] = "metadata",
             },
-            Result: ReadObject(Step)),
+            Result: ReadObject(ConversationStep)),
         ["list_steps"] = new("GET", "/reasoning/steps",
             Query: new() { ["conversation_id"] = "conversation_id" },
-            Result: ListOf("steps", Step)),
+            Result: ListOf("steps", ConversationStep)),
         ["cypher_query"] = new("POST", "/query",
             Body: new() { ["cypher"] = "cypher", ["params"] = "params", ["offset"] = "offset" },
             Result: ReadObject(new()

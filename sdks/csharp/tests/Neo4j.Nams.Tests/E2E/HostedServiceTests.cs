@@ -793,6 +793,114 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task StartTrace_KeepsItsMetadataAndLinksTheStartingMessage()
+    {
+        var conv = await NewConvAsync();
+        var msg = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Find me a hotel in Zermatt");
+
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt",
+            metadata: new() { ["channel"] = "tck_e2e" }, triggeredByMessageId: msg.Id);
+        Assert.Equal(new Dictionary<string, string> { ["channel"] = "tck_e2e" }, trace.Metadata);
+
+        var later = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: book the hotel");
+        await Client.Reasoning.LinkTraceToMessageAsync(later.Id, msg.Id);
+    }
+
+    [SkippableFact]
+    public async Task RecordStep_RecordsAStepWithItsMetadataUnderATrace()
+    {
+        var conv = await NewConvAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+
+        var step = await Client.Reasoning.RecordStepAsync(conv.Id, "Look up hotels", "search_hotels",
+            traceId: trace.Id, metadata: new() { ["model"] = "tck_e2e" });
+        Assert.Equal((conv.Id, (string?)trace.Id, (int?)1), (step.ConversationId, step.TraceId, step.StepNumber));
+
+        var read = await Client.Reasoning.GetTraceWithStepsAsync(trace.Id);
+        var listed = Assert.Single(read!.Steps);
+        Assert.Equal((step.Id, 1), (listed.Id, listed.StepNumber));
+        Assert.Equal(new Dictionary<string, string> { ["model"] = "tck_e2e" }, listed.Metadata);
+    }
+
+    [SkippableFact]
+    public async Task RecordToolCall_RecordsItsMessageAndTheEntitiesItTouched()
+    {
+        var conv = await NewConvAsync();
+        var msg = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Find me a hotel in Zermatt");
+        var hotel = await NewEntityAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+        var step = await Client.Reasoning.AddStepAsync(trace.Id, thought: "Look up hotels", action: "search_hotels");
+
+        await Client.Reasoning.RecordToolCallAsync(step.Id, "search_hotels",
+            new Dictionary<string, object?> { ["city"] = "Zermatt" }, status: ToolCallStatus.Failure,
+            error: "upstream timed out", messageId: msg.Id, touchedEntityIds: [hotel.Id]);
+
+        var read = await Client.Reasoning.GetTraceWithStepsAsync(trace.Id);
+        var call = Assert.Single(Assert.Single(read!.Steps).ToolCalls);
+        Assert.Equal((ToolCallStatus.Failure, "upstream timed out"), (call.Status, call.Error));
+        var explanation = await Client.Reasoning.ExplainStepAsync(step.Id);
+        Assert.Contains(explanation.InfluencedEntities, e => e.Id == hotel.Id);
+    }
+
+    [SkippableFact]
+    public async Task CompleteTrace_RecordsErrorKindMetricsAndRelatedEntities()
+    {
+        var conv = await NewConvAsync();
+        var hotel = await NewEntityAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+        var step = await Client.Reasoning.AddStepAsync(trace.Id, thought: "Look up hotels", action: "search_hotels");
+
+        var completed = await Client.Reasoning.CompleteTraceAsync(trace.Id, success: false, errorKind: "no_results",
+            metrics: new() { ["latency_ms"] = 820.5, ["tokens"] = 1200 }, relatedEntityIds: [hotel.Id]);
+
+        Assert.Equal(((bool?)false, "no_results"), (completed.Success, completed.ErrorKind));
+        Assert.Equal(new Dictionary<string, double> { ["latency_ms"] = 820.5, ["tokens"] = 1200 }, completed.Metrics);
+        var explanation = await Client.Reasoning.ExplainStepAsync(step.Id);
+        Assert.Contains(explanation.InfluencedEntities, e => e.Id == hotel.Id);
+    }
+
+    [SkippableFact]
+    public async Task GetSimilarTraces_NarrowsToASessionAndTakesAMinScore()
+    {
+        var conv = await NewConvAsync();
+        var other = await NewConvAsync();
+        var task = $"TCK e2e: book a chalet in Saas-Fee {RandomHex(8)}";
+        var started = await Client.Reasoning.StartTraceAsync(conv.Id, task);
+        await Client.Reasoning.StartTraceAsync(other.Id, task);
+
+        List<ReasoningTrace> traces = new();
+        var seen = await WaitUntilAsync(async () =>
+        {
+            traces = await Client.Reasoning.GetSimilarTracesAsync(task, successOnly: false, minScore: 0.01, sessionId: conv.Id);
+            return traces.Any(t => t.Id == started.Id);
+        }, TimeSpan.FromSeconds(12));
+
+        Assert.True(seen, $"trace {started.Id} not found by its task in its session");
+        Assert.All(traces, t => Assert.Equal(conv.Id, t.SessionId));
+    }
+
+    [SkippableFact]
+    public async Task SearchSteps_FindsAStepWithItsTracesTask()
+    {
+        var conv = await NewConvAsync();
+        var tag = RandomHex(8);
+        var task = $"TCK e2e: find a chalet {tag}";
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, task);
+        var step = await Client.Reasoning.AddStepAsync(trace.Id, thought: $"Look up chalets {tag}", action: "search_chalets");
+
+        StepMatch? found = null;
+        var seen = await WaitUntilAsync(async () =>
+        {
+            var matches = await Client.Reasoning.SearchStepsAsync($"chalets {tag}", limit: 50, minScore: 0.01);
+            found = matches.FirstOrDefault(m => m.Step.Id == step.Id);
+            return found != null;
+        }, TimeSpan.FromSeconds(12));
+
+        Assert.True(seen, $"step {step.Id} not found by its thought");
+        Assert.Equal((task, trace.Id, $"Look up chalets {tag}"), (found!.Task, found.Step.TraceId, found.Step.Thought));
+    }
+
+    [SkippableFact]
     public async Task AddStep_AddsNumberedStepsToTheTrace()
     {
         var conv = await NewConvAsync();

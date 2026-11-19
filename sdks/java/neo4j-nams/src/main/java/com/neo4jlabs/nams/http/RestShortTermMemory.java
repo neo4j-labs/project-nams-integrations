@@ -123,10 +123,13 @@ final class RestShortTermMemory implements ShortTermMemory {
 
     @Override
     public CompletableFuture<List<Message>> searchMessages(MessageSearch search) {
-        var body = new SearchMessagesRequest(search.query(), search.limit());
-        var path = search.sessionId() == null ? "/messages/search" : "/conversations/{conversationId}/search";
-        Map<String, Object> variables =
-                search.sessionId() == null ? Map.of() : Map.of("conversationId", search.sessionId());
+        // The Conversation's route takes no user; the workspace route takes a Conversation and a user.
+        var acrossConversations = search.sessionId() == null || search.userId() != null;
+        var body = acrossConversations
+                ? new SearchMessagesRequest(search.query(), search.limit(), search.sessionId(), search.userId())
+                : new SearchMessagesRequest(search.query(), search.limit(), null, null);
+        var path = acrossConversations ? "/messages/search" : "/conversations/{conversationId}/search";
+        Map<String, Object> variables = acrossConversations ? Map.of() : Map.of("conversationId", search.sessionId());
         return rest.post(
                 "searchMessages",
                 path,
@@ -294,7 +297,7 @@ final class RestShortTermMemory implements ShortTermMemory {
 
     private record ReflectionsResponse(List<Reflection> reflections) {}
 
-    private record SearchMessagesRequest(String query, int limit) {}
+    private record SearchMessagesRequest(String query, int limit, UUID conversationId, String userId) {}
 
     private record SearchMessagesResponse(List<ScoredMessage> messages) {}
 }

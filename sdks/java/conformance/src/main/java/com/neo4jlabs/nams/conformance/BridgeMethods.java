@@ -51,7 +51,7 @@ final class BridgeMethods {
         });
         methods.put("search_messages", body -> json.array(await(shortTerm.searchMessages(new MessageSearch(
                 json.required(body, "query"), json.optional(body, "session_id").map(sessions::bind).orElse(null),
-                json.limit(body, 10), json.optionalNumber(body, "threshold")))), json::message));
+                json.limit(body, 10), json.optionalNumber(body, "threshold"), null))), json::message));
         methods.put("list_sessions", body -> {
             var result = json.array();
             sessions.all(json.limit(body, 100)).forEach((name, session) -> result.add(json.session(name, session)));
@@ -66,14 +66,14 @@ final class BridgeMethods {
 
         methods.put("add_entity", body -> json.entity(await(longTerm.addEntity(new NewEntity(
                 json.required(body, "name"), json.required(body, "entity_type"),
-                json.optional(body, "description").orElse(null))))));
+                json.optional(body, "description").orElse(null), null)))));
         methods.put("add_preference", body -> json.preference(await(longTerm.addPreference(new NewPreference(
                 json.required(body, "category"), json.required(body, "preference"),
                 json.optional(body, "context").orElse(null))))));
         methods.put("add_fact", body -> json.fact(await(longTerm.addFact(json.required(body, "subject"),
                 json.required(body, "predicate"), json.required(body, "obj")))));
         methods.put("search_entities", body -> json.array(await(longTerm.searchEntities(
-                new EntitySearch(json.required(body, "query"), json.limit(body, 10)))), json::entity));
+                new EntitySearch(json.required(body, "query"), null, json.limit(body, 10), null))), json::entity));
         methods.put("search_preferences", body -> json.array(await(longTerm.searchPreferences(new PreferenceSearch(
                 json.required(body, "query"), json.optional(body, "category").orElse(null),
                 json.limit(body, 10)))), json::preference));
@@ -148,7 +148,7 @@ final class BridgeMethods {
         methods.put("list_entities", body -> {
             var limit = json.limit(body);
             return json.array(await(longTerm.listEntities(new ListEntities(json.optional(body, "type").orElse(null),
-                    limit.isPresent() ? limit.getAsInt() : null))).entities(), json::entity);
+                    limit.isPresent() ? limit.getAsInt() : null, null))).entities(), json::entity);
         });
         methods.put("get_entity", body -> json.entity(await(longTerm.getEntity(json.uuid(body, "entity_id")))));
         methods.put("update_entity", body -> json.entity(await(longTerm.updateEntity(json.uuid(body, "entity_id"),

@@ -191,7 +191,8 @@ class MemoryClientContractTest {
         var result = await(client.deleteUserMemory("alice"));
 
         assertThat(result.userId()).isEqualTo(body.get("userId").asText());
-        assertThat(result.complete()).isTrue();
+        assertThat(result.deleted().entities())
+                .isEqualTo(body.get("deleted").get("entities").asLong());
         verify(1, deleteRequestedFor(urlPathEqualTo("/v1/memory")).withQueryParam("userId", equalTo("alice")));
     }
 
@@ -220,7 +221,7 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/conversations/" + conversationId + "/search"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations/{id}/search")));
 
-        assertThat(await(client.shortTerm().searchMessages(new MessageSearch("trip", conversationId))))
+        assertThat(await(client.shortTerm().searchMessages(new MessageSearch("trip", conversationId, 10, null, null))))
                 .isNotEmpty();
     }
 
@@ -308,7 +309,7 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/entities/search"))
                 .willReturn(OpenApiContract.response("post", "/v1/entities/search")));
 
-        assertThat(await(client.longTerm().searchEntities(new EntitySearch("neo4j", "person", 5))))
+        assertThat(await(client.longTerm().searchEntities(new EntitySearch("neo4j", "person", 5, null))))
                 .isNotEmpty();
     }
 
@@ -316,7 +317,7 @@ class MemoryClientContractTest {
     void addEntity() {
         stubFor(post(urlEqualTo("/v1/entities")).willReturn(OpenApiContract.response("post", "/v1/entities", 201)));
 
-        assertThat(await(client.longTerm().addEntity(new NewEntity("Acme", "organization", "A company")))
+        assertThat(await(client.longTerm().addEntity(new NewEntity("Acme", "organization", "A company", null)))
                         .id())
                 .isNotNull();
     }
@@ -343,7 +344,7 @@ class MemoryClientContractTest {
     void listEntities() {
         stubFor(get(urlPathEqualTo("/v1/entities")).willReturn(OpenApiContract.response("get", "/v1/entities")));
 
-        assertThat(await(client.longTerm().listEntities(new ListEntities("organization", 5)))
+        assertThat(await(client.longTerm().listEntities(new ListEntities("organization", 5, null)))
                         .entities())
                 .isNotEmpty();
     }

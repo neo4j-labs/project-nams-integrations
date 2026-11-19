@@ -49,10 +49,13 @@ final class BridgeShortTermMemory implements ShortTermMemory {
 
     @Override
     public CompletableFuture<ConversationPage> listConversations(ListConversations request) {
+        if (request.userId() != null) {
+            return bridge.notSupported("listConversations", UserScope.notSupportedOnTheBridge("listConversations"));
+        }
         return bridge.call(
                 "listConversations",
                 "list_conversations",
-                () -> new ListConversationsRequest(request.limit(), request.userId()),
+                () -> new ListConversationsRequest(request.limit()),
                 ConversationResponse[].class,
                 response -> new ConversationPage(
                         Arrays.stream(response).map(this::conversation).toList(), null));
@@ -97,6 +100,9 @@ final class BridgeShortTermMemory implements ShortTermMemory {
 
     @Override
     public CompletableFuture<List<Message>> searchMessages(MessageSearch search) {
+        if (search.userId() != null) {
+            return bridge.notSupported("searchMessages", UserScope.notSupportedOnTheBridge("searchMessages"));
+        }
         return bridge.call(
                 "searchMessages",
                 "search_messages",
@@ -306,7 +312,7 @@ final class BridgeShortTermMemory implements ShortTermMemory {
             @JsonProperty("created_at") String createdAt,
             @JsonProperty("updated_at") String updatedAt) {}
 
-    private record ListConversationsRequest(int limit, String userId) {}
+    private record ListConversationsRequest(int limit) {}
 
     private record ClearSession(@JsonProperty("session_id") UUID sessionId) {}
 

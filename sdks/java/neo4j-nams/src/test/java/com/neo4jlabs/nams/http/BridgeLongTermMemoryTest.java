@@ -55,7 +55,8 @@ class BridgeLongTermMemoryTest {
     void addEntitySendsTheTypeUnderBothNames(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/add_entity")).willReturn(okJson(ACME)));
 
-        var entity = await(bridge(server).longTerm().addEntity(new NewEntity("Acme", "ORGANIZATION", "A company")));
+        var entity =
+                await(bridge(server).longTerm().addEntity(new NewEntity("Acme", "ORGANIZATION", "A company", null)));
 
         assertThat(entity)
                 .usingRecursiveComparison()
@@ -70,7 +71,8 @@ class BridgeLongTermMemoryTest {
     void searchEntitiesPostsTheQueryTypeAndLimit(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/search_entities")).willReturn(okJson("[" + ACME + "]")));
 
-        var entities = await(bridge(server).longTerm().searchEntities(new EntitySearch("Acme", "ORGANIZATION", 5)));
+        var entities =
+                await(bridge(server).longTerm().searchEntities(new EntitySearch("Acme", "ORGANIZATION", 5, null)));
 
         assertThat(entities).singleElement().satisfies(entity -> {
             assertThat(entity.id()).isEqualTo(ENTITY);
@@ -112,7 +114,7 @@ class BridgeLongTermMemoryTest {
     void listEntitiesPostsTheTypeAndLimitWhenGiven(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_entities")).willReturn(okJson("[" + ACME + "]")));
 
-        assertThat(await(bridge(server).longTerm().listEntities(new ListEntities("ORGANIZATION", 5)))
+        assertThat(await(bridge(server).longTerm().listEntities(new ListEntities("ORGANIZATION", 5, null)))
                         .entities())
                 .hasSize(1);
         assertThat(await(bridge(server).longTerm().listEntities()).entities()).hasSize(1);

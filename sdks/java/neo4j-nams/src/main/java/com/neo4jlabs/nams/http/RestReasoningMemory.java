@@ -104,6 +104,7 @@ final class RestReasoningMemory implements ReasoningMemory {
         request.getSessionId().ifPresent(sessionId -> variables.put("conversationId", sessionId));
         request.getLimit().ifPresent(limit -> variables.put("limit", limit));
         request.getOffset().ifPresent(offset -> variables.put("offset", offset));
+        request.getUserId().ifPresent(userId -> variables.put("userId", userId));
         var query = variables.keySet().stream()
                 .map(name -> name + "={" + name + "}")
                 .collect(Collectors.joining("&"));
@@ -140,12 +141,14 @@ final class RestReasoningMemory implements ReasoningMemory {
 
     /** The service takes the task as {@code query}. */
     @Override
-    public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly) {
+    public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(
+            String task, int limit, boolean successOnly, String userId) {
+        UserScope.requireNotBlank(userId);
         return rest.post(
                 "getSimilarTraces",
                 "/reasoning/traces/similar",
                 Map.of(),
-                new SimilarTracesRequest(task, limit, successOnly),
+                new SimilarTracesRequest(task, limit, successOnly, userId),
                 SimilarTracesResponse.class,
                 response -> nullToEmpty(response.traces()).stream()
                         .map(RestReasoningMemory::trace)
@@ -387,7 +390,7 @@ final class RestReasoningMemory implements ReasoningMemory {
 
     private record AddStepRequest(UUID traceId, String reasoning, String actionTaken, String result) {}
 
-    private record SimilarTracesRequest(String query, int limit, boolean successOnly) {}
+    private record SimilarTracesRequest(String query, int limit, boolean successOnly, String userId) {}
 
     private record SimilarTracesResponse(List<TraceResponse> traces) {}
 

@@ -98,8 +98,12 @@ class OperationFailureTest {
                         client -> client.shortTerm().bulkAddMessages(ID, List.of(NewMessage.user("hi")))),
                 operation("getObservations", client -> client.shortTerm().getObservations(ID)),
                 operation("getReflections", client -> client.shortTerm().getReflections(ID)),
-                operation("searchMessages", client -> client.shortTerm().searchMessages(new MessageSearch("q", ID))),
-                operation("addEntity", client -> client.longTerm().addEntity(new NewEntity("Acme", "organization"))),
+                operation(
+                        "searchMessages",
+                        client -> client.shortTerm().searchMessages(new MessageSearch("q", ID, 10, null, null))),
+                operation(
+                        "addEntity",
+                        client -> client.longTerm().addEntity(new NewEntity("Acme", "organization", null, null))),
                 operation("searchEntities", client -> client.longTerm().searchEntities("Acme")),
                 operation("getEntityByName", client -> client.longTerm().getEntityByName("Acme")),
                 operation("addRelationship", client -> client.longTerm().addRelationship(ID, ID, "KNOWS")),

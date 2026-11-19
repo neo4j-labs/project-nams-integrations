@@ -82,9 +82,10 @@ public interface ReasoningMemory {
      * {@link #getTraceWithSteps(UUID)} reads; it returns the limit's Reasoning Traces (20 when none is sent) from
      * the offset, refuses a limit outside 1 to 100, and has no cursor: read the next page from the offset plus the
      * Reasoning Traces read while {@link TracePage#hasMore()} is true. The call performs one request and never
-     * follows the next page.
+     * follows the next page. With a user ID, only the Reasoning Traces of that user's Conversations are read; on the
+     * bridge a user ID fails the future with {@link NotSupportedException} without a request.
      *
-     * @param request the optional Session, limit and offset
+     * @param request the optional Session, limit, offset and user ID
      * @return a future containing the page
      */
     CompletableFuture<TracePage> listTraces(ListTraces request);
@@ -128,7 +129,23 @@ public interface ReasoningMemory {
      * @param successOnly whether to keep only successful traces
      * @return a future containing an immutable list of traces, most similar first when ranked by similarity
      */
-    CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly);
+    default CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly) {
+        return getSimilarTraces(task, limit, successOnly, null);
+    }
+
+    /**
+     * As {@link #getSimilarTraces(String, int, boolean)}, among the traces of one user's Conversations. On the bridge, a user ID fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
+     *
+     * @param task the task
+     * @param limit the maximum number of traces
+     * @param successOnly whether to keep only successful traces
+     * @param userId the user whose Conversations' traces to search, or null for every user's
+     * @return a future containing an immutable list of traces, most similar first when ranked by similarity
+     * @throws IllegalArgumentException if userId is blank, with message {@code userId must not be blank}; thrown
+     *     before this method returns a future
+     */
+    CompletableFuture<List<ReasoningTrace>> getSimilarTraces(
+            String task, int limit, boolean successOnly, String userId);
 
     /**
      * Persists an Agent Step in the identified Conversation.

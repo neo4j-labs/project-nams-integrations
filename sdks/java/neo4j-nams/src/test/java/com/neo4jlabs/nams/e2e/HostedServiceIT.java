@@ -22,7 +22,11 @@ import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.e2e.assertions.ConversationAssert;
 import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
+import com.neo4jlabs.nams.entity.Entity;
+import com.neo4jlabs.nams.entity.EntityGraphNode;
+import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityRelationship;
+import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
@@ -259,8 +263,8 @@ class HostedServiceIT {
         var client = client();
         var conversation = await(client.shortTerm().createConversation(new CreateConversation(uniqueUserId())));
         await(conversation.addMessage(user("Find hotels in Zermatt")));
-        var entity =
-                await(client.longTerm().addEntity(new NewEntity("Clear-All-Data-" + conversation.id(), "concept")));
+        var entity = await(client.longTerm()
+                .addEntity(new NewEntity("Clear-All-Data-" + conversation.id(), "concept", null, null)));
 
         assertThat(await(client.clearAllData())).isNull();
 
@@ -294,7 +298,8 @@ class HostedServiceIT {
         assertThat(await(client.shortTerm().listSessions(200)))
                 .extracting(SessionInfo::sessionId)
                 .contains(conversation.id());
-        assertThat(await(client.shortTerm().searchMessages(new MessageSearch(marker, conversation.id(), 5))))
+        assertThat(await(
+                        client.shortTerm().searchMessages(new MessageSearch(marker, conversation.id(), 5, null, null))))
                 .isNotNull();
         assertThat(await(client.shortTerm().getObservations(conversation.id(), 5)))
                 .isNotNull();
@@ -310,14 +315,14 @@ class HostedServiceIT {
         var marker = UUID.randomUUID().toString();
         var client = client();
         var longTerm = client.longTerm();
-        var acme = await(longTerm.addEntity(new NewEntity("Acme " + marker, "organization", "A company")));
-        var alice = await(longTerm.addEntity(new NewEntity("Alice " + marker, "person")));
+        var acme = await(longTerm.addEntity(new NewEntity("Acme " + marker, "organization", "A company", null)));
+        var alice = await(longTerm.addEntity(new NewEntity("Alice " + marker, "person", null, null)));
         try {
             assertThat(await(longTerm.getEntity(acme.id())).name()).isEqualTo(acme.name());
             assertThat(await(longTerm.getEntityByName(acme.name()))).isPresent();
-            assertThat(await(longTerm.listEntities(new ListEntities("organization", 200))))
+            assertThat(await(longTerm.listEntities(new ListEntities("organization", 200, null))))
                     .isNotNull();
-            var one = await(longTerm.listEntities(new ListEntities(1)));
+            var one = await(longTerm.listEntities(new ListEntities(null, 1, null)));
             assertThat(one.entities()).hasSize(1);
             assertThat(one.truncated()).isTrue();
 
@@ -354,9 +359,9 @@ class HostedServiceIT {
     @Test
     void reportsAnEntityThatTheServiceMerged() {
         var longTerm = client().longTerm();
-        var first = await(longTerm.addEntity(new NewEntity("TCK Merge " + UUID.randomUUID(), "concept")));
+        var first = await(longTerm.addEntity(new NewEntity("TCK Merge " + UUID.randomUUID(), "concept", null, null)));
         try {
-            var again = await(longTerm.addEntity(new NewEntity(first.name(), "concept")));
+            var again = await(longTerm.addEntity(new NewEntity(first.name(), "concept", null, null)));
 
             assertThat(first.getResolution()).isEmpty();
             assertThat(again.getResolution())
@@ -467,8 +472,8 @@ class HostedServiceIT {
     @Test
     void mergesADuplicateAndNamesTheEntityThatRemains() {
         var longTerm = client().longTerm();
-        var source = await(longTerm.addEntity(new NewEntity("DupA " + UUID.randomUUID(), "organization")));
-        var target = await(longTerm.addEntity(new NewEntity("DupB " + UUID.randomUUID(), "organization")));
+        var source = await(longTerm.addEntity(new NewEntity("DupA " + UUID.randomUUID(), "organization", null, null)));
+        var target = await(longTerm.addEntity(new NewEntity("DupB " + UUID.randomUUID(), "organization", null, null)));
         try {
             assertThat(target.id())
                     .as("addEntity created a second entity, which NAMS entity resolution did not merge into the first")
@@ -612,6 +617,144 @@ class HostedServiceIT {
                 .isInstanceOfSatisfying(
                         ForbiddenException.class,
                         failure -> assertThat(failure.code()).contains("user token or admin API key required"));
+    }
+
+    @Test
+    void readsOnlyTheEntitiesOfOneUser() throws InterruptedException {
+        var client = client();
+        var longTerm = client.longTerm();
+        var alice = uniqueUserId();
+        var bob = uniqueUserId();
+        try {
+            var person = addUserEntity(client, "TCK N1 Person", "person", alice);
+            var company = addUserEntity(client, "TCK N1 Acme", "organization", alice);
+            assertThat(List.of(person.userId(), company.userId())).containsExactly(alice, alice);
+
+            assertThat(until(() -> ids(await(longTerm.searchEntities(new EntitySearch(person.name(), null, 10, alice))))
+                            .contains(person.id())))
+                    .isTrue();
+            assertThat(ids(await(longTerm.searchEntities(new EntitySearch(person.name(), null, 10, bob)))))
+                    .doesNotContain(person.id());
+            assertThat(ids(await(longTerm.listEntities(new ListEntities(null, null, alice)))
+                            .entities()))
+                    .containsExactlyInAnyOrder(person.id(), company.id());
+            assertThat(await(longTerm.getEntityByName(new EntityLookup(person.name(), null, alice))))
+                    .hasValueSatisfying(found -> assertThat(found.id()).isEqualTo(person.id()));
+            assertThat(await(longTerm.getEntityByName(new EntityLookup(person.name(), null, bob))))
+                    .isEmpty();
+            assertThat(await(longTerm.getEntity(person.id(), alice)).userId()).isEqualTo(alice);
+            assertThatThrownBy(() -> await(longTerm.getEntity(person.id(), bob)))
+                    .isInstanceOfSatisfying(
+                            MemoryServiceException.class,
+                            failure -> assertThat(failure.statusCode()).isEqualTo(404));
+            assertThat(await(longTerm.getEntityHistory(person.id(), alice)).entityId())
+                    .isEqualTo(person.id());
+            assertThat(await(longTerm.getEntityGraph(alice)).nodes())
+                    .extracting(EntityGraphNode::id)
+                    .containsExactlyInAnyOrder(person.id(), company.id());
+        } finally {
+            await(client.deleteUserMemory(alice));
+        }
+    }
+
+    @Test
+    void relatesTwoEntitiesOfOneUser() {
+        var client = client();
+        var alice = uniqueUserId();
+        try {
+            var person = addUserEntity(client, "TCK N1 Person", "person", alice);
+            var company = addUserEntity(client, "TCK N1 Acme", "organization", alice);
+
+            var relationship =
+                    await(client.longTerm().addRelationship(person.id(), company.id(), "WORKS_AT", Map.of(), alice));
+
+            assertThat(List.of(relationship.sourceId(), relationship.targetId()))
+                    .containsExactly(person.id(), company.id());
+        } finally {
+            await(client.deleteUserMemory(alice));
+        }
+    }
+
+    @Test
+    void readsOnlyTheConversationsOfOneUser() throws InterruptedException {
+        var client = client();
+        var alice = uniqueUserId();
+        var bob = uniqueUserId();
+        try {
+            var conversation = await(client.shortTerm().createConversation(new CreateConversation(alice)));
+            var text =
+                    "TCK N1 chalet in Zermatt " + UUID.randomUUID().toString().substring(0, 8);
+            var message = await(client.shortTerm().addMessage(conversation.id(), user(text)));
+            var trace = await(client.reasoning().startTrace(conversation.id(), text));
+
+            assertThat(until(() -> await(client.shortTerm()
+                                    .searchMessages(new MessageSearch(text, conversation.id(), 10, null, alice)))
+                            .stream()
+                            .anyMatch(found -> found.id().equals(message.id()))))
+                    .isTrue();
+            assertThat(await(client.shortTerm().searchMessages(new MessageSearch(text, null, 10, null, bob))))
+                    .extracting(Message::id)
+                    .doesNotContain(message.id());
+            assertThat(until(() -> await(client.reasoning().getSimilarTraces(text, 5, false, alice)).stream()
+                            .anyMatch(found -> found.id().equals(trace.id())
+                                    && found.getUserId().equals(Optional.of(alice)))))
+                    .isTrue();
+            assertThat(await(client.reasoning().getSimilarTraces(text, 5, false, bob)))
+                    .extracting(ReasoningTrace::id)
+                    .doesNotContain(trace.id());
+            var alicesPage = await(client.reasoning().listTraces(new ListTraces(null, null, null, alice)));
+            assertThat(alicesPage.traces()).extracting(ReasoningTrace::id).contains(trace.id());
+            assertThat(alicesPage.traces())
+                    .allSatisfy(found -> assertThat(found.getUserId()).contains(alice));
+            assertThat(await(client.reasoning().listTraces(new ListTraces(null, null, null, bob)))
+                            .traces())
+                    .extracting(ReasoningTrace::id)
+                    .doesNotContain(trace.id());
+        } finally {
+            await(client.deleteUserMemory(alice));
+        }
+    }
+
+    @Test
+    void deletesTheMemoryOfOneUser() {
+        var client = client();
+        var alice = uniqueUserId();
+        addUserEntity(client, "TCK N1 Person", "person", alice);
+        addUserEntity(client, "TCK N1 Acme", "organization", alice);
+        await(client.shortTerm().createConversation(new CreateConversation(alice)));
+
+        var deletion = await(client.deleteUserMemory(alice));
+
+        assertThat(deletion.userId()).isEqualTo(alice);
+        assertThat(deletion.deleted().entities()).isGreaterThanOrEqualTo(2);
+        assertThat(deletion.deleted().conversations()).isGreaterThanOrEqualTo(1);
+        assertThat(await(client.longTerm().listEntities(new ListEntities(null, null, alice)))
+                        .entities())
+                .isEmpty();
+    }
+
+    private static Entity addUserEntity(MemoryClient client, String name, String type, String userId) {
+        return await(client.longTerm()
+                .addEntity(
+                        new NewEntity(name + " " + UUID.randomUUID().toString().substring(0, 8), type, null, userId)));
+    }
+
+    private static List<UUID> ids(List<Entity> entities) {
+        return entities.stream().map(Entity::id).toList();
+    }
+
+    /** Asks the condition once a second until it holds or 12 seconds pass. */
+    private static boolean until(java.util.function.BooleanSupplier condition) throws InterruptedException {
+        var deadline = Instant.now().plusSeconds(12);
+        while (true) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+            if (Instant.now().isAfter(deadline)) {
+                return false;
+            }
+            Thread.sleep(1000);
+        }
     }
 
     private static MemoryClient client() {

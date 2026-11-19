@@ -63,7 +63,7 @@ class RestLongTermMemoryTest {
                         .withHeader("Content-Type", "application/json")
                         .withBody(ACME)));
 
-        var entity = await(rest(server).longTerm().addEntity(new NewEntity("Acme", "organization", "A company")));
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("Acme", "organization", "A company", null)));
 
         assertThat(entity)
                 .usingRecursiveComparison()
@@ -81,7 +81,7 @@ class RestLongTermMemoryTest {
                 """.formatted(OTHER, ENTITY))));
         stubFor(get(urlEqualTo("/v1/entities/" + ENTITY)).willReturn(okJson(ACME)));
 
-        var entity = await(rest(server).longTerm().addEntity(new NewEntity("ACME Inc", "organization")));
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("ACME Inc", "organization", null, null)));
 
         assertThat(entity.id()).isEqualTo(ENTITY);
         assertThat(entity.name()).isEqualTo("Acme");
@@ -95,7 +95,7 @@ class RestLongTermMemoryTest {
                 """.formatted(OTHER, ENTITY))));
         stubFor(get(urlEqualTo("/v1/entities/" + ENTITY)).willReturn(notFound()));
 
-        var entity = await(rest(server).longTerm().addEntity(new NewEntity("ACME Inc", "Organization")));
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("ACME Inc", "Organization", null, null)));
 
         assertThat(entity)
                 .usingRecursiveComparison()
@@ -106,7 +106,21 @@ class RestLongTermMemoryTest {
                         null,
                         null,
                         null,
-                        new EntityResolution("merged", ENTITY, null)));
+                        new EntityResolution("merged", ENTITY, null),
+                        null));
+    }
+
+    @Test
+    void addEntityReadsTheMergedEntityInTheSameUsersMemory(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/entities")).willReturn(okJson("""
+                {"id":"%s","resolution":"merged","merged_into":"%s"}
+                """.formatted(OTHER, ENTITY))));
+        stubFor(get(urlEqualTo("/v1/entities/" + ENTITY + "?userId=alice")).willReturn(notFound()));
+
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("ACME Inc", "organization", null, "alice")));
+
+        verify(getRequestedFor(urlEqualTo("/v1/entities/" + ENTITY + "?userId=alice")));
+        assertThat(entity.userId()).isEqualTo("alice");
     }
 
     @Test
@@ -119,7 +133,7 @@ class RestLongTermMemoryTest {
                         {"id":"%s","name":"Acme","type":"organization","resolution":"review_pending","duplicate_of":"%s"}
                         """.formatted(ENTITY, OTHER))));
 
-        var entity = await(rest(server).longTerm().addEntity(new NewEntity("Acme", "organization")));
+        var entity = await(rest(server).longTerm().addEntity(new NewEntity("Acme", "organization", null, null)));
 
         assertThat(entity.getResolution()).isEmpty();
         verify(0, getRequestedFor(urlEqualTo("/v1/entities/" + OTHER)));
@@ -169,7 +183,7 @@ class RestLongTermMemoryTest {
                 .willReturn(okJson("{\"entities\":[" + ACME + "]}")));
         stubFor(get(urlEqualTo("/v1/entities")).willReturn(okJson("{\"entities\":[]}")));
 
-        assertThat(await(rest(server).longTerm().listEntities(new ListEntities("organization", 5)))
+        assertThat(await(rest(server).longTerm().listEntities(new ListEntities("organization", 5, null)))
                         .entities())
                 .hasSize(1);
         assertThat(await(rest(server).longTerm().listEntities()).entities()).isEmpty();

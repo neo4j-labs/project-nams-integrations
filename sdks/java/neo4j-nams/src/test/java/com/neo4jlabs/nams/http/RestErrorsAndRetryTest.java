@@ -505,7 +505,7 @@ class RestErrorsAndRetryTest {
                 "/v1/entities",
                 refusal(409, "database_busy", "1"),
                 OpenApiContract.response("post", "/v1/entities"));
-        var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person"));
+        var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person", null, null));
         awaitRequests("POST", "/v1/entities", 1);
 
         future.cancel(true);
@@ -527,7 +527,7 @@ class RestErrorsAndRetryTest {
                 "/v1/entities/" + merged,
                 refusal(503, "writes_paused", "1"),
                 OpenApiContract.response("get", "/v1/entities/{id}"));
-        var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person"));
+        var future = client(server).longTerm().addEntity(new NewEntity("Alice", "person", null, null));
         awaitRequests("GET", "/v1/entities/" + merged, 1);
 
         future.cancel(true);

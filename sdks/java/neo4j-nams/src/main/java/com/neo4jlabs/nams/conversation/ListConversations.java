@@ -3,8 +3,9 @@ package com.neo4jlabs.nams.conversation;
 import java.util.Optional;
 
 /**
- * Listing input; a null or blank user ID leaves Conversations unfiltered, and a
- * null or blank cursor reads the first page.
+ * Listing input; a null user ID leaves Conversations unfiltered, and a null or
+ * blank cursor reads the first page. A user ID is trimmed and REST only.
+ * A blank user ID throws {@link IllegalArgumentException} with the message {@code userId must not be blank}.
  *
  * @param limit the maximum number of Conversations, from 1 through 200
  * @param userId the user whose Conversations to list, or null for every user
@@ -20,6 +21,9 @@ public record ListConversations(int limit, String userId, String cursor) {
     }
 
     public ListConversations {
+        if (userId != null && userId.isBlank()) {
+            throw new IllegalArgumentException("userId must not be blank");
+        }
         userId = blankToNull(userId);
         cursor = blankToNull(cursor);
     }

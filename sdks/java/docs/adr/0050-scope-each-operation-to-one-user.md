@@ -1,0 +1,21 @@
+---
+status: accepted
+---
+
+# Scope each operation to one user
+
+NAMS takes a `userId` on entity create, search, list, get, history and graph, on the lookup by name, on message search, on relationship create, on similar-trace search, on `GET /v1/reasoning/traces`, on `GET /v1/conversations`, and on `DELETE /v1/memory`, where it is required. A read with a user returns only that user's memory, so shared Entities are left out; a read without one returns every user's memory and the shared one. A create with a user puts the Entity in that user's memory, and its name resolves only against that user's Entities; without one, the Entity is shared. The client sent a user only when it created or listed Conversations, so an Entity search returned the Entities of every user. The six SDKs now carry a user on each of these operations, and Java does so in the shapes of [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md): a component of the request record where there is one, and an overload with a trailing `String userId` elsewhere.
+
+- `EntitySearch`, `NewEntity`, `ListEntities` and `MessageSearch` gain a `userId` component with a `getUserId()` view. Their constructors without a user are removed, so a caller states the user, or null, at each call site. `ListTraces` gains one too and, like `ListConversations`, keeps its constructors without one, which page every user's Reasoning Traces. `getEntityByName(EntityLookup)` takes the name, an optional type and an optional user, since two nullable Strings next to each other are easy to swap; `getEntityByName(String)` delegates to it.
+- `getEntity`, `getEntityHistory`, `getEntityGraph`, `addRelationship` and `getSimilarTraces` gain an overload with a trailing `String userId`, and their overloads without one delegate with null. `getEntityGraph(String)` reads the default number of nodes.
+- `Entity` gains a `userId` component, the user whose memory holds the Entity, with a `getUserId()` view. It is null for a shared Entity, also when the service sends an empty one, and on the bridge.
+
+There is no default user on the client. A client often serves many users, and NAMS has no value that means every user, so a client-wide default would need a second client to read across users. A default can be added later without breaking a call; removing one would.
+
+A blank user ID throws `IllegalArgumentException` with the message `userId must not be blank`, before a future is returned, on both transports: the service reads an empty user as no user, which would widen a read to every user's memory. `ListConversations` refused nothing and read a blank user ID as absent; it now throws too. `CreateConversation` still reads a blank user ID as a shared Conversation.
+
+The TCK bridge protocol, at the pinned TCK commit, gives a user only to `create_conversation`. On the bridge, every other operation that carries a user ID completes its future with `NotSupportedException` without a request, as a REST-only operation does under [ADR 0034](0034-manage-api-keys-on-rest-only.md), since a dropped user filter would return other users' memory. `listConversations`, which sent its user ID to the bridge, now fails the same way. A call without a user ID posts its Bridge Method as before.
+
+On REST, `searchMessages` with a session and a user sends `POST /messages/search` with the session as `conversationId` and the user, since `POST /conversations/{id}/search` takes no user. Without a user, a search in one session still uses the session's route. When NAMS merges an `addEntity` with a user into an existing Entity, the client reads that Entity with the same user, so a read that the client adds stays in that user's memory.
+
+`deleteUserMemory` sends `DELETE /memory?userId=` again while the service answers `incomplete`, as `clearAllData` does under [ADR 0035](0035-clear-the-whole-workspace-over-rest.md), so when its future completes the user's memory is gone. `UserMemoryDeletion` holds the user ID and a `UserMemoryCounts`, the counts that the service reports for each kind of memory, added up over the calls; it no longer has `complete()`. A missing count reads as zero, and a status other than `deleted` or `incomplete` fails the future with `ResponseDecodingException`. A cancel of the future cancels the call in flight and sends no further call.

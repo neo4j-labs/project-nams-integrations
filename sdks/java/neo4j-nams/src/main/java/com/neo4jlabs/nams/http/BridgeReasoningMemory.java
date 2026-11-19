@@ -80,6 +80,9 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     /** The bridge protocol's list_traces takes no offset and reports no more pages. */
     @Override
     public CompletableFuture<TracePage> listTraces(ListTraces request) {
+        if (request.userId() != null) {
+            return bridge.notSupported("listTraces", UserScope.notSupportedOnTheBridge("listTraces"));
+        }
         return bridge.call(
                 "listTraces",
                 "list_traces",
@@ -108,7 +111,11 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     }
 
     @Override
-    public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly) {
+    public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(
+            String task, int limit, boolean successOnly, String userId) {
+        if (UserScope.requireNotBlank(userId) != null) {
+            return bridge.notSupported("getSimilarTraces", UserScope.notSupportedOnTheBridge("getSimilarTraces"));
+        }
         return bridge.call(
                 "getSimilarTraces",
                 "get_similar_traces",

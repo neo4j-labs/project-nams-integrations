@@ -385,7 +385,9 @@ class MemoryClientLoggingTest {
         stubFor(post(urlEqualTo("/v1/entities/search"))
                 .willReturn(OpenApiContract.response("post", "/v1/entities/search")));
         var sink = debug();
-        assertThat(await(client(server, sink).longTerm().searchEntities(new EntitySearch("payload-secret"))))
+        assertThat(await(client(server, sink)
+                        .longTerm()
+                        .searchEntities(new EntitySearch("payload-secret", null, 10, null))))
                 .isNotNull();
         terminal(sink, "searchEntities", "outcome=success");
         assertContract();

@@ -26,7 +26,8 @@ final class EntityWire {
             String type,
             String description,
             String createdAt,
-            List<RestRelationship> relationships) {
+            List<RestRelationship> relationships,
+            String userId) {
         Entity entity() {
             return new Entity(
                     id,
@@ -39,7 +40,9 @@ final class EntityWire {
                             : relationships.stream()
                                     .map(relationship -> Objects.requireNonNull(relationship, "relationship")
                                             .relationship())
-                                    .toList());
+                                    .toList(),
+                    null,
+                    userId == null || userId.isEmpty() ? null : userId);
         }
     }
 

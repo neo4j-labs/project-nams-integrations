@@ -30,6 +30,19 @@ async def main():
 asyncio.run(main())
 ```
 
+### Workspace
+
+A workspace API key is bound to its workspace and needs no `workspace_id`;
+NAMS refuses another one with 403. An account-wide (admin) key names the
+workspace that it acts on with `MemoryClient(..., workspace_id="...")`, or
+the `MEMORY_WORKSPACE_ID` environment variable when the argument is `None`.
+The REST transport sends it as the `X-Workspace-Id` header on every request
+but those of `client.auth`, which act on the account. Without one, NAMS
+refuses an admin key's workspace calls with 400 `workspace_id required`, and
+`connect()` raises `BadRequestError`. One client acts on one workspace; the
+bridge transport sends none. An `X-Workspace-Id` entry in `headers` wins, and
+goes on every request.
+
 ### Deleting all memory
 
 `await client.clear_all_data()` deletes the memory of the whole workspace,

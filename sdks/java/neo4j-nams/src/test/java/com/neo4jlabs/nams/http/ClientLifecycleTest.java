@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.exception.BadRequestException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,7 +68,7 @@ class ClientLifecycleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {200, 400, 404})
+    @ValueSource(ints = {200, 404})
     void connectOverRestPassesUnlessTheServiceRefusesTheKeyOrFails(int status, WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo("/v1/conversations?limit=1"))
                 .willReturn(aResponse()
@@ -90,6 +91,23 @@ class ClientLifecycleTest {
                 .isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
                     assertThat(failure.operation()).isEqualTo("connect");
                     assertThat(failure.statusCode()).isEqualTo(status);
+                });
+    }
+
+    @Test
+    void connectOverRestFailsWithBadRequestAsTheServiceAnswersAnAdminKeyThatNamesNoWorkspace(
+            WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/conversations?limit=1"))
+                .willReturn(aResponse()
+                        .withStatus(400)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":\"workspace_id required\"}")));
+
+        assertThatThrownBy(() -> await(rest(server).connect()))
+                .isInstanceOfSatisfying(BadRequestException.class, failure -> {
+                    assertThat(failure.operation()).isEqualTo("connect");
+                    assertThat(failure.code()).contains("workspace_id required");
+                    assertThat(failure).hasMessage("connect failed: HTTP 400: workspace_id required");
                 });
     }
 

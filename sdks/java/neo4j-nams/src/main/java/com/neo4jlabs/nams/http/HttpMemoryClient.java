@@ -34,7 +34,8 @@ public final class HttpMemoryClient implements MemoryClient {
                 jsonCodec,
                 logging,
                 RestCalls.DEFAULT_MAX_RETRIES,
-                RestCalls.DEFAULT_MAX_RETRY_WAIT);
+                RestCalls.DEFAULT_MAX_RETRY_WAIT,
+                null);
     }
 
     HttpMemoryClient(
@@ -44,8 +45,10 @@ public final class HttpMemoryClient implements MemoryClient {
             JsonCodec jsonCodec,
             ClientLogging logging,
             int maxRetries,
-            Duration maxRetryWait) {
-        this.rest = new RestCalls(endpoint, apiKey, transport, jsonCodec, logging, maxRetries, maxRetryWait);
+            Duration maxRetryWait,
+            String workspaceId) {
+        this.rest =
+                new RestCalls(endpoint, apiKey, transport, jsonCodec, logging, maxRetries, maxRetryWait, workspaceId);
         this.shortTerm = new RestShortTermMemory(this, rest);
         this.longTerm = new RestLongTermMemory(rest);
         this.reasoning = new RestReasoningMemory(this, rest);
@@ -64,7 +67,8 @@ public final class HttpMemoryClient implements MemoryClient {
                 jsonCodec,
                 new ClientLogging(),
                 configuration.maxRetries(),
-                configuration.maxRetryWait());
+                configuration.maxRetryWait(),
+                configuration.workspaceId());
     }
 
     @Override
@@ -98,7 +102,7 @@ public final class HttpMemoryClient implements MemoryClient {
                 "connect",
                 "/conversations?limit={limit}",
                 Map.of("limit", 1),
-                status -> status == 401 || status == 403 || status >= 500);
+                status -> status == 400 || status == 401 || status == 403 || status >= 500);
     }
 
     @Override

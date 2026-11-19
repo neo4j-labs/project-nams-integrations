@@ -92,6 +92,16 @@ follows [Semantic Versioning](https://semver.org).
   failed with `NotSupportedException` before. Without either it still marks
   the trace complete. The bridge still posts `complete_trace`. ADR 0042
   records this.
+- **`MemoryClientConfiguration.Builder.workspaceId(String)` names the
+  workspace that an Admin API key acts on**, read from `MEMORY_WORKSPACE_ID`
+  when the builder sets none; `MemoryClientConfiguration.workspaceId()`
+  returns it. The REST transport sends it as `X-Workspace-Id` on every request
+  but those of `auth()`, which act on the account; the bridge transport sends
+  none. A Workspace API key needs none, and the service refuses another
+  workspace with 403. An explicit blank workspace fails `build()`. ADR 0046.
+- **REST: `connect()` fails with `BadRequestException` when the service
+  answers 400**, as it does for an Admin key without a workspace
+  (`workspace_id required`). It passed before, and the next operation failed.
 - **`reasoning().startTrace` works on REST.** It sends
   `POST /reasoning/traces` with the session as `conversationId` and the task,
   and reads the trace the service returns; it failed with

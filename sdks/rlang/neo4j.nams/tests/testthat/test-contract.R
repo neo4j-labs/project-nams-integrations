@@ -231,6 +231,27 @@ cases <- list(
                            completed_at = T2, user_id = "alice", error_kind = NULL, metrics = NULL,
                            metadata = NULL, score = NULL, updated_at = T2))
     }),
+  "reasoning$list_traces" = contract_case(
+    function(c) c$reasoning$list_traces(session_id = CONV, limit = 1L, offset = 2L),
+    query = list(conversationId = CONV, limit = "1", offset = "2"),
+    maps = function(page) {
+      timed_out <- list(id = TOOL, tool_name = "search_hotels", arguments = list(), result = NULL,
+                        status = "timeout", duration_ms = 5000L, error = "upstream timed out",
+                        input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = "2026-08-26T09:15:31Z")
+      answered <- list(id = TOOL2, tool_name = "search_hotels", arguments = list(), result = NULL,
+                       status = "success", duration_ms = 120L, error = NULL,
+                       input = "{\"city\":\"Zermatt\"}", output = NULL, created_at = "2026-08-26T09:15:37Z")
+      step <- list(id = STEP, trace_id = TRACE, step_number = 1L, thought = "Look up hotels",
+                   action = "search_hotels", observation = "No hotel has a free room",
+                   tool_calls = list(timed_out, answered), session_id = CONV,
+                   metadata = list(model = "gpt-4o"), created_at = T1)
+      trace <- list(id = TRACE, session_id = CONV, task = "Find a hotel in Zermatt", steps = list(step),
+                    outcome = "No hotel had a free room", success = FALSE,
+                    started_at = T1, completed_at = "2026-08-26T09:16:10Z", user_id = "alice",
+                    error_kind = "no_results", metrics = list(latencyMs = 820.5, tokens = 1200),
+                    metadata = list(channel = "web"), score = NULL, updated_at = "2026-08-26T09:16:10Z")
+      expect_equal(page, list(traces = list(trace), has_more = TRUE))
+    }),
   "reasoning$record_step" = contract_case(
     function(c) c$reasoning$record_step(CONV, "Look up hotels", "search_hotels", result = "Found 3 hotels"),
     maps = function(s) {
@@ -419,6 +440,14 @@ test_that("get_entity_graph without a limit is not truncated below NAMS's defaul
   graph <- rest_client()$long_term$get_entity_graph()
   expect_equal(contract_captured(stub)[[1]]$query, list())
   expect_false(graph$truncated)
+})
+
+test_that("list_traces without a limit sends none", {
+  page <- rest_client()$reasoning$list_traces()
+  requests <- contract_captured(stub)
+  expect_length(requests, 1)
+  expect_equal(requests[[1]]$query, list())
+  expect_length(page$traces, 1)
 })
 
 test_that("list_conversations without a limit reads one page", {

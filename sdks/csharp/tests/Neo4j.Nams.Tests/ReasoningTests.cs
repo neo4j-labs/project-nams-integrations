@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Neo4j.Nams.Models;
 using Neo4j.Nams.Transport;
 using NSubstitute;
@@ -71,11 +72,11 @@ public class ReasoningTests
     [Fact]
     public async Task ListTraces_ReturnsEmptyOnNull()
     {
-        _transport.RequestAsync<List<ReasoningTrace>>("list_traces", Arg.Any<Dictionary<string, object?>?>(), Arg.Any<CancellationToken>())
-            .Returns((List<ReasoningTrace>?)null);
+        _transport.RequestAsync<JsonElement>("list_traces", Arg.Any<Dictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+            .Returns(JsonDocument.Parse("null").RootElement);
 
         var result = await _client.Reasoning.ListTracesAsync();
-        Assert.Empty(result);
+        Assert.Empty(result.Traces);
     }
 
     [Fact]

@@ -719,6 +719,35 @@ test_that("e2e: get_trace_with_steps returns NULL for a trace that does not exis
   expect_null(client$reasoning$get_trace_with_steps(missing))
 })
 
+test_that("e2e: list_traces pages traces with their steps and tool calls but no tool output", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  first <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  step <- client$reasoning$add_step(first$id, thought = "Look up hotels", action = "search_hotels")
+  call <- client$reasoning$record_tool_call(step$id, "search_hotels", list(city = "Zermatt"),
+                                            result = list(count = 3L))
+  second <- client$reasoning$start_trace(conv$id, "TCK e2e: book the hotel")
+
+  page <- client$reasoning$list_traces(session_id = conv$id, limit = 1L)
+  following <- client$reasoning$list_traces(session_id = conv$id, limit = 1L, offset = 1L)
+
+  expect_equal(list(page$has_more, following$has_more), list(TRUE, FALSE))
+  traces <- c(page$traces, following$traces)
+  ids <- vapply(traces, `[[`, "", "id")
+  expect_setequal(ids, c(first$id, second$id))
+  listed <- traces[[match(first$id, ids)]]
+  expect_equal(listed[c("session_id", "task")],
+               list(session_id = conv$id, task = "TCK e2e: find a hotel in Zermatt"))
+  expect_length(listed$steps, 1)
+  expect_equal(listed$steps[[1]][c("id", "thought", "action")],
+               list(id = step$id, thought = "Look up hotels", action = "search_hotels"))
+  expect_length(listed$steps[[1]]$tool_calls, 1)
+  tool <- listed$steps[[1]]$tool_calls[[1]]
+  expect_equal(tool[c("id", "tool_name", "input")],
+               list(id = call$id, tool_name = "search_hotels", input = "{\"city\":\"Zermatt\"}"))
+  expect_null(tool$output)
+})
+
 test_that("e2e: getTraceByConversation empty conv", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))

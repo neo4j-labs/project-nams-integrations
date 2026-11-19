@@ -288,6 +288,13 @@ export interface ReasoningTrace {
   updatedAt?: string;
 }
 
+/** One page of `reasoning.listTraces`. */
+export interface TracePage {
+  traces: ReasoningTrace[];
+  /** More traces follow this page, on REST; absent on the bridge. */
+  hasMore?: boolean;
+}
+
 export interface ReasoningStep {
   id: string;
   traceId: string;
@@ -552,7 +559,10 @@ export interface GetRelatedEntitiesOptions {
 
 export interface ListTracesOptions {
   sessionId?: string;
+  /** Traces per page, 1 to 100 on REST; NAMS's default is 20. */
   limit?: number;
+  /** Traces to skip, on REST. */
+  offset?: number;
 }
 
 export interface RecordToolCallOptions {

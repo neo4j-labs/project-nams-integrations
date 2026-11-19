@@ -153,7 +153,7 @@ class BridgeMethodMappingTest {
                 method("get_trace_with_steps", "{\"trace_id\":\"%s\"}".formatted(ID),
                         "{\"trace_id\":\"%s\"}".formatted(ID), UNBOUND_TRACE, UNBOUND_TRACE),
                 method("list_traces", "{\"session_id\":\"alpha\"}",
-                        "{\"session_id\":\"%s\",\"limit\":100}".formatted(SESSION), "[" + UPSTREAM_TRACE + "]",
+                        "{\"session_id\":\"%s\"}".formatted(SESSION), "[" + UPSTREAM_TRACE + "]",
                         "[" + TRACE + "]"),
                 method("get_tool_stats", "{\"tool_name\":\"search\"}", "{\"tool_name\":\"search\"}", """
                         [{"name":"search","total_calls":3,"successful_calls":2,"failed_calls":1,"success_rate":0.5,

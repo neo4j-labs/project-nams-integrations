@@ -23,6 +23,7 @@ import type {
   ToolCall,
   ToolCallStatus,
   ToolStats,
+  TracePage,
 } from "../types.js";
 
 /** NAMS takes tool-call input and output as JSON text: a string as it is, any other value encoded. */
@@ -74,6 +75,11 @@ interface WireTrace {
   started_at?: string;
   completed_at?: string | null;
   updated_at?: string;
+}
+
+interface WireTracePage {
+  traces?: WireTrace[];
+  has_more?: boolean;
 }
 
 interface WireToolStats {
@@ -253,12 +259,21 @@ export class ReasoningMemory {
     return wire ? toTrace(wire) : null;
   }
 
-  async listTraces(options?: ListTracesOptions): Promise<ReasoningTrace[]> {
-    const wire = await this.transport.request<WireTrace[]>("list_traces", {
+  /**
+   * One page of traces, newest first, each with its steps and their tool
+   * calls. On REST NAMS sends no tool output, which `getTraceWithSteps`
+   * reads, and pages by offset: read the next page from `offset` plus the
+   * traces read while `hasMore` is true.
+   */
+  async listTraces(options?: ListTracesOptions): Promise<TracePage> {
+    const wire = await this.transport.request<WireTrace[] | WireTracePage>("list_traces", {
       session_id: options?.sessionId,
-      limit: options?.limit ?? 100,
+      limit: options?.limit,
+      offset: options?.offset,
     });
-    return wire.map(toTrace);
+    // REST answers with a page; the bridge with the traces alone.
+    if (Array.isArray(wire)) return { traces: wire.map(toTrace) };
+    return { traces: (wire.traces ?? []).map(toTrace), hasMore: wire.has_more };
   }
 
   async getToolStats(toolName?: string): Promise<ToolStats[]> {

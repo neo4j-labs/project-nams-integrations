@@ -54,6 +54,7 @@ export type {
 // Types — reasoning
 export type {
   ReasoningTrace,
+  TracePage,
   ReasoningStep,
   ToolCall,
   ToolCallStatus,

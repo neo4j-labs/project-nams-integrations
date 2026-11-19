@@ -18,6 +18,14 @@ follows [Semantic Versioning](https://semver.org).
   and `Truncated`. NAMS returns at most `limit` entities (50 by default, 200 at
   most) and has no cursor for them; `Truncated` is true when the list is full,
   so there may be more.
+- **`Reasoning.ListTracesAsync` returns one page**, a `TracePage` with
+  `Traces` and `HasMore`, and takes a new `offset` parameter before `ct`, so a
+  call that passes the token by position names it now: `ct: token`. `limit`
+  is an `int?` that sends no limit when null, where it sent 100: on REST the
+  page holds NAMS's default of 20, and NAMS refuses a `limit` outside 1 to 100
+  with a 400. NAMS pages by offset, with no cursor: read the next page from
+  `offset` plus the traces read while `HasMore` is true. On the bridge
+  `HasMore` is null.
 - **`LongTerm.GetEntityGraphAsync` and `Query.CypherAsync` take a new
   parameter before `ct`** (`limit` and `offset`), so a call that passes the
   token by position names it now: `ct: token`.
@@ -62,6 +70,12 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.ListTracesAsync` works on REST.** It sends
+  `GET /v1/reasoning/traces` with the session id as `conversationId`, and
+  reads each trace with its steps and their tool calls, as
+  `GetTraceWithStepsAsync` does; it threw `NotSupportedException` before.
+  NAMS sends no tool output in the list, so a listed tool call's `Output` is
+  null. The bridge still sends `list_traces`.
 - **`Reasoning.GetTraceWithStepsAsync` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it threw

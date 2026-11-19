@@ -174,15 +174,19 @@ class BridgeReasoningMemoryTest {
     }
 
     @Test
-    void listTracesPostsTheSessionAndLimit(WireMockRuntimeInfo server) {
+    void listTracesPostsTheSessionAndTheLimitWhenGiven(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_traces")).willReturn(okJson("[" + TRACE_JSON + "]")));
 
-        assertThat(await(bridge(server).reasoning().listTraces(new ListTraces(SESSION, 5))))
-                .hasSize(1);
-        assertThat(await(bridge(server).reasoning().listTraces())).hasSize(1);
+        assertThat(await(bridge(server).reasoning().listTraces(new ListTraces(SESSION, 5, 10))))
+                .satisfies(page -> assertThat(page.traces())
+                        .singleElement()
+                        .usingRecursiveComparison()
+                        .isEqualTo(TRACE_VALUE))
+                .satisfies(page -> assertThat(page.hasMore()).isFalse());
+        assertThat(await(bridge(server).reasoning().listTraces()).traces()).hasSize(1);
         verify(postRequestedFor(urlEqualTo("/list_traces"))
                 .withRequestBody(equalToJson("{\"session_id\":\"%s\",\"limit\":5}".formatted(SESSION))));
-        verify(postRequestedFor(urlEqualTo("/list_traces")).withRequestBody(equalToJson("{\"limit\":100}")));
+        verify(postRequestedFor(urlEqualTo("/list_traces")).withRequestBody(equalToJson("{}")));
     }
 
     @Test

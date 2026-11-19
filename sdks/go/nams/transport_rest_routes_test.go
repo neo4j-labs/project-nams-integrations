@@ -35,7 +35,7 @@ func TestRestRouteTable(t *testing.T) {
 	for _, m := range []string{
 		"add_preference", "add_fact", "search_preferences",
 		"get_related_entities",
-		"list_traces", "delete_message",
+		"delete_message",
 	} {
 		assert.Samef(t, unsupportedRoute, restRoutes[m], "%s should be unsupportedRoute", m)
 	}

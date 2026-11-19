@@ -47,6 +47,15 @@ follows [Semantic Versioning](https://semver.org).
   as its third component; the one- and two-argument constructors stay.
 - **`longTerm().listEntities` returns an `EntityList`**, with `entities()` and
   `truncated()`.
+- **`reasoning().listTraces` returns a `TracePage`**, with `traces()` and
+  `hasMore()`, one page per call. `ListTraces` takes an `offset` as its third
+  component, and its `limit` is an `Integer` that is not sent when null,
+  where it was an `int` that defaulted to 100: over REST the page holds the
+  service's default of 20, and the service refuses a limit outside 1 to 100.
+  The service pages this read by offset, with no cursor: read the next page
+  from the offset plus the traces read while `hasMore()` is true. The bridge
+  sends no offset and reports `hasMore()` as false. The constructors with
+  none, one and two arguments stay. ADR 0044 records this.
 - **`ConversationHistory`, `EntityGraph` and `CypherResult` have more record
   components** (`truncated`; `offset`, `hasMore` and `nextOffset`). Their
   earlier constructors stay. `QueryConsole.cypher(String, Map)` is a default
@@ -55,6 +64,12 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`reasoning().listTraces` works on REST.** It sends
+  `GET /reasoning/traces` with the session as `conversationId`, and reads each
+  trace with its steps and their Tool Calls, as `getTraceWithSteps` does; it
+  failed with `NotSupportedException` before. The service sends no Tool Call
+  output in the list, so a listed Tool Call has none. The bridge still posts
+  `list_traces`. ADR 0044 records this.
 - **`reasoning().getTraceWithSteps` works on REST.** It sends
   `GET /reasoning/traces/{traceId}` and reads the trace with its steps in step
   order, each with its Tool Calls in time order; it failed with

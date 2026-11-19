@@ -37,7 +37,18 @@ const REST_ONLY = new Set([
   "rotate_api_key",
   "reveal_api_key",
   "refresh_access_token",
+  "search_steps",
+  "link_trace_to_message",
 ]);
+
+/** Params that only NAMS takes: the TCK bridge protocol has no field for them in these methods. */
+const REST_ONLY_PARAMS: Record<string, readonly string[]> = {
+  start_trace: ["metadata", "triggered_by_message_id"],
+  record_step: ["trace_id", "metadata"],
+  record_tool_call: ["message_id", "touched_entity_ids"],
+  complete_trace: ["error_kind", "metrics", "related_entity_ids"],
+  get_similar_traces: ["min_score", "session_id"],
+};
 
 export interface BridgeTransportOptions {
   /** Base URL of the bridge endpoint (no trailing /v1). */
@@ -135,6 +146,10 @@ export class BridgeTransport implements Transport {
   async request<T>(method: string, params: Record<string, unknown>): Promise<T> {
     if (REST_ONLY.has(method)) {
       throw new NotSupportedError(`Method '${method}' is not supported by BridgeTransport: it is REST-only.`);
+    }
+    const restOnlyParam = REST_ONLY_PARAMS[method]?.find((param) => params[param] !== undefined && params[param] !== null);
+    if (restOnlyParam) {
+      throw new NotSupportedError(`Method '${method}' takes no '${restOnlyParam}' on BridgeTransport: it is REST-only.`);
     }
     const url = `${this.endpoint}/${method}`;
 

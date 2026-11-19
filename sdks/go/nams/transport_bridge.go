@@ -14,12 +14,19 @@ import (
 // restOnly holds the methods of the hosted REST API that the TCK bridge
 // protocol has no method for.
 var restOnly = map[string]bool{
-	"list_api_keys":        true,
-	"create_api_key":       true,
-	"revoke_api_key":       true,
-	"rotate_api_key":       true,
-	"reveal_api_key":       true,
-	"refresh_access_token": true,
+	"list_api_keys":         true,
+	"create_api_key":        true,
+	"revoke_api_key":        true,
+	"rotate_api_key":        true,
+	"reveal_api_key":        true,
+	"refresh_access_token":  true,
+	"get_extraction_status": true,
+}
+
+// restOnlyParams holds the params of a bridge method that only the hosted
+// REST API takes.
+var restOnlyParams = map[string][]string{
+	"delete_conversation": {"purge"},
 }
 
 // bridgeTransport speaks the TCK bridge protocol.
@@ -49,6 +56,11 @@ func (*bridgeTransport) Close(context.Context) error { return nil }
 func (t *bridgeTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
 	if restOnly[method] {
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q is not supported by BridgeTransport: it is REST-only", method)}}
+	}
+	for _, param := range restOnlyParams[method] {
+		if _, ok := params[param]; ok {
+			return &NotSupportedError{MemoryError{Message: fmt.Sprintf("param %q of %q is not supported by BridgeTransport: it is REST-only", param, method)}}
+		}
 	}
 	body, err := json.Marshal(params)
 	if err != nil {

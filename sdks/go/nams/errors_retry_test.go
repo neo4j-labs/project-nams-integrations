@@ -42,7 +42,8 @@ func updateEntity(ctx context.Context, c *nams.Client) error {
 }
 
 func deleteConversation(ctx context.Context, c *nams.Client) error {
-	return c.ShortTerm.DeleteConversation(ctx, retryConversation)
+	_, err := c.ShortTerm.DeleteConversation(ctx, retryConversation)
+	return err
 }
 
 func connect(ctx context.Context, c *nams.Client) error {

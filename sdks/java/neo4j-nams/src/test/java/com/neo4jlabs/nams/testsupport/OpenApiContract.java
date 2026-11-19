@@ -143,7 +143,10 @@ public final class OpenApiContract {
     /** The ways a response body (JSON text, or null) breaks the schema of one status of an operation. */
     public static List<String> responseViolations(String operation, int status, String body) {
         var parts = operation.split(" ", 2);
-        operation(parts[0], parts[1]);
+        var declared = operation(parts[0], parts[1]).path("responses").get(String.valueOf(status));
+        if (body == null && declared != null && format.responseSchema(declared) == null) {
+            return List.of();
+        }
         var response = SimpleResponse.Builder.status(status);
         if (body != null) {
             response.withContentType("application/json").withBody(body);

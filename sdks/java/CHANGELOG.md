@@ -144,6 +144,16 @@ follows [Semantic Versioning](https://semver.org).
   failed with `NotSupportedException` before. Without either it still marks
   the trace complete. The bridge still posts `complete_trace`. ADR 0042
   records this.
+- **`MemoryClientConfiguration.Builder.workspaceId(String)` names the
+  workspace that an Admin API key acts on**, read from `MEMORY_WORKSPACE_ID`
+  when the builder sets none; `MemoryClientConfiguration.workspaceId()`
+  returns it. The REST transport sends it as `X-Workspace-Id` on every request
+  but those of `auth()`, which act on the account; the bridge transport sends
+  none. A Workspace API key needs none, and the service refuses another
+  workspace with 403. An explicit blank workspace fails `build()`. ADR 0046.
+- **REST: `connect()` fails with `BadRequestException` when the service
+  answers 400**, as it does for an Admin key without a workspace
+  (`workspace_id required`). It passed before, and the next operation failed.
 - **`reasoning().startTrace` works on REST.** It sends
   `POST /reasoning/traces` with the session as `conversationId` and the task,
   and reads the trace the service returns; it failed with
@@ -228,6 +238,18 @@ follows [Semantic Versioning](https://semver.org).
 - **`ToolStats.lastUsedAt()`** is when the tool was last called, with
   `getLastUsedAt()` as its optional view. NAMS sends it; it is null on the
   bridge transport. The record's constructor takes it as a seventh argument.
+- **`MemoryClient.skills()`**, a namespace for the Skills that NAMS distills
+  from a workspace's memory: `getCapabilities`, `generate`, `getRun`, `list`,
+  `get`, `review`, `publish`, `delete`, `listPublished`, `download`, `verify`,
+  `explainProvenance`, `getDrift` and `getGovernance`, in the new
+  `com.neo4jlabs.nams.skill` package with `SkillScope`, `GenerateSkill`,
+  `SkillProcedureFormat` and `SkillReviewDecision`. Each returns the JSON
+  object that NAMS sends as an immutable `Map<String, Object>`, because the
+  pinned spec declares no fields for these responses; `download` returns the
+  zip's bytes. They are REST only: on the bridge transport each fails with
+  `NotSupportedException` before any request. `MemoryClient` gains the
+  abstract `skills()` method, which another implementation must add. See
+  [ADR 0049](docs/adr/0049-manage-skills-on-rest-only-as-nams-returns-them.md).
 
 ### Changed
 

@@ -144,6 +144,17 @@ func TestEachMethodSendsItsRESTRequestAndReadsTheReply(t *testing.T) {
 				assert.True(t, as[*nams.EntityFeedbackResult](t, result).Updated)
 			},
 		},
+		"Download returns the zip's bytes of the served version when none is given": {
+			reply: reply{status: 200, body: "PK\x05\x06" + string(make([]byte, 18)) + "\xff", headers: map[string]string{"Content-Type": "application/zip"}},
+			call: func(ctx context.Context, c *nams.Client) (any, error) {
+				return c.Skills.Download(ctx, "sk-1")
+			},
+			method: http.MethodGet,
+			path:   "/v1/skills/sk-1/download",
+			check: func(t *testing.T, result any) {
+				assert.Equal(t, append(append([]byte("PK\x05\x06"), make([]byte, 18)...), 0xff), as[[]byte](t, result))
+			},
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -525,7 +536,7 @@ func TestEachRequestSendsTheHeadersGivenToNew(t *testing.T) {
 	}
 }
 
-func TestRESTOnlyAuthMethodsAreNotSupportedOnTheBridge(t *testing.T) {
+func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 	calls := map[string]func(context.Context, *nams.Client) error{
 		"ListAPIKeys": func(ctx context.Context, c *nams.Client) error {
 			_, err := c.Auth.ListAPIKeys(ctx)
@@ -550,6 +561,48 @@ func TestRESTOnlyAuthMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			_, err := c.Auth.RefreshAccessToken(ctx, "r1")
 			return err
 		},
+		"Skills.GetCapabilities": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.GetCapabilities(ctx)
+		}),
+		"Skills.Generate": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Generate(ctx, nams.SkillScope{Type: nams.SkillScopeWorkspace})
+		}),
+		"Skills.GetRun": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.GetRun(ctx, "run-1")
+		}),
+		"Skills.List": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.List(ctx)
+		}),
+		"Skills.Get": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Get(ctx, "sk-1")
+		}),
+		"Skills.Review": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Review(ctx, "sk-1", nams.SkillReviewApprove)
+		}),
+		"Skills.Publish": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Publish(ctx, "sk-1")
+		}),
+		"Skills.Delete": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Delete(ctx, "sk-1")
+		}),
+		"Skills.ListPublished": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.ListPublished(ctx)
+		}),
+		"Skills.Download": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Download(ctx, "sk-1")
+		}),
+		"Skills.Verify": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.Verify(ctx, "sk-1")
+		}),
+		"Skills.ExplainProvenance": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.ExplainProvenance(ctx, "sk-1")
+		}),
+		"Skills.GetDrift": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.GetDrift(ctx, "sk-1")
+		}),
+		"Skills.GetGovernance": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.GetGovernance(ctx)
+		}),
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
@@ -700,5 +753,12 @@ func TestCompleteTraceRefusesAMetricThatJSONCannotCarry(t *testing.T) {
 			require.EqualError(t, err, `CompleteTrace: metric "tokens" must be a finite number`)
 			assert.Zero(t, stub.count())
 		})
+	}
+}
+
+func skillsCall(call func(context.Context, *nams.SkillsClient) (any, error)) func(context.Context, *nams.Client) error {
+	return func(ctx context.Context, c *nams.Client) error {
+		_, err := call(ctx, c.Skills)
+		return err
 	}
 }

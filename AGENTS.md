@@ -163,7 +163,8 @@ client options.
   `NULL` or an empty `Optional`. Any other failure fails.
 - **The message reads `<method> failed: HTTP <status>: <code>: <text>`**,
   without the code and text when the body has neither. Connecting and the
-  bridge transport keep their own messages.
+  bridge transport keep their own messages, but for a 400 from `connect()`,
+  which reads `connect failed: HTTP 400: <code>`.
 - **The REST transport retries at most `maxRetries` times** (default 2; 0
   turns it off), and only:
   - a refusal that carries `Retry-After`, for any HTTP method: 409
@@ -175,6 +176,17 @@ client options.
     after 0.5 seconds and then 1 second. A POST is never sent again after one.
 - **Cancelling a call stops the wait and any further attempt.** The bridge
   transport never retries.
+
+### Workspace
+
+- **A client acts on one workspace**: its workspace option, else
+  `MEMORY_WORKSPACE_ID`. An Admin API key needs one; a Workspace API key needs
+  none. The REST transport sends it as `X-Workspace-Id` on every request but
+  those of an account-level route, which the route marks (in Java, a path
+  under `/auth/`); the bridge transport sends none. An `X-Workspace-Id` in the
+  generic headers wins.
+- **`connect()` fails with the SDK's 400 kind on a 400**, which NAMS answers
+  to an Admin key without a workspace, as well as on 401 and 403.
 
 ### Conformance and e2e
 

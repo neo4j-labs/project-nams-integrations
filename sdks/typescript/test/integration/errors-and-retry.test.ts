@@ -115,6 +115,24 @@ describe("REST errors", () => {
     expect(error).toMatchObject({ statusCode: 403 });
   });
 
+  it("types a 400 from connect() as BadRequestError, as NAMS answers an admin key that names no workspace", async () => {
+    server.use(
+      http.get(`${ENDPOINT}/conversations`, () =>
+        HttpResponse.json({ error: "workspace_id required" }, { status: 400 }),
+      ),
+    );
+
+    const error = await failure((client) => client.connect());
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect(error).toMatchObject({
+      statusCode: 400,
+      code: "workspace_id required",
+      responseBody: { error: "workspace_id required" },
+      message: "connect failed: HTTP 400: workspace_id required",
+    });
+  });
+
   it("types a 400 as BadRequestError, a TransportError apart from client-side ValidationError", async () => {
     server.use(
       http.get(`${ENDPOINT}/conversations`, () =>

@@ -208,4 +208,29 @@ internal static class EnumExtensions
         ApiKeyCategory.Admin => "admin",
         _ => throw new ArgumentOutOfRangeException(nameof(category))
     };
+
+    public static string ToWireString(this SkillScopeType type) => type switch
+    {
+        SkillScopeType.Workspace => "workspace",
+        SkillScopeType.Conversations => "conversations",
+        SkillScopeType.Traces => "traces",
+        SkillScopeType.Entity => "entity",
+        SkillScopeType.OntologyClass => "ontology_class",
+        SkillScopeType.Time => "time",
+        _ => throw new ArgumentOutOfRangeException(nameof(type))
+    };
+
+    public static string ToWireString(this SkillProcedureFormat format) => format switch
+    {
+        SkillProcedureFormat.Graph => "graph",
+        SkillProcedureFormat.Prose => "prose",
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
+
+    public static string ToWireString(this SkillReviewDecision decision) => decision switch
+    {
+        SkillReviewDecision.Approve => "approve",
+        SkillReviewDecision.Reject => "reject",
+        _ => throw new ArgumentOutOfRangeException(nameof(decision))
+    };
 }

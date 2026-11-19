@@ -39,6 +39,20 @@ const REST_ONLY = new Set([
   "refresh_access_token",
   "search_steps",
   "link_trace_to_message",
+  "get_skill_capabilities",
+  "generate_skill",
+  "get_skill_run",
+  "list_skills",
+  "get_skill",
+  "review_skill",
+  "publish_skill",
+  "delete_skill",
+  "list_published_skills",
+  "download_skill",
+  "verify_skill",
+  "explain_skill_provenance",
+  "get_skill_drift",
+  "get_skill_governance",
 ]);
 
 /** Params that only NAMS takes: the TCK bridge protocol has no field for them in these methods. */

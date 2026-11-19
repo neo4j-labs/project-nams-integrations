@@ -177,6 +177,15 @@ follows [Semantic Versioning](https://semver.org).
   that `WithOutcome` and `WithSuccess` set, and reads the completed trace NAMS
   returns; it returned a `*NotSupportedError` before. Without either option it
   still marks the trace complete. The bridge still sends `complete_trace`.
+- **`WithWorkspaceID` names the workspace that an account-wide (admin) API
+  key acts on**, read from `MEMORY_WORKSPACE_ID` without the option. The REST
+  transport sends it as `X-Workspace-Id` on every request but those of
+  `Client.Auth`, which act on the account; the bridge transport sends none. A
+  workspace key needs none, and NAMS refuses another workspace with 403. An
+  `X-Workspace-Id` set with `WithHeaders` wins.
+- **REST: `Connect` returns a `*TransportError` that matches `ErrBadRequest`
+  when NAMS answers 400**, as it does for an admin key without a workspace
+  (`workspace_id required`). It returned nil before, and the next call failed.
 - **`Reasoning.StartTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it returned a `*NotSupportedError`
@@ -255,6 +264,16 @@ follows [Semantic Versioning](https://semver.org).
   on REST. The bridge still sends `get_tool_stats`.
 - **`ToolStats.LastUsedAt`** is when the tool was last called. NAMS sends
   it; it is nil on the bridge transport.
+- **`Client.Skills`**, a namespace for the skills that NAMS distills from a
+  workspace's memory: `GetCapabilities`, `Generate`, `GetRun`, `List`, `Get`,
+  `Review`, `Publish`, `Delete`, `ListPublished`, `Download`, `Verify`,
+  `ExplainProvenance`, `GetDrift` and `GetGovernance`, with `SkillScope`, its
+  `SkillScopeType` constants and the options `WithSkillNameHint`,
+  `WithSkillID`, `WithProcedureFormat`, `WithReviewFeedback` and
+  `WithSkillVersion`. Each returns the JSON object that NAMS sends, as a
+  `SkillsResponse`, because the pinned spec declares no fields for these
+  responses; `Download` returns the zip's bytes. They are REST only: the
+  bridge transport returns a `*NotSupportedError` before any request.
 
 ### Changed
 

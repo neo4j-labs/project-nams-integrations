@@ -991,6 +991,55 @@ describeOrSkip("hosted service e2e", () => {
     });
   });
 
+  describe("Skills", () => {
+    it("reads the capabilities, the skills, the published skills and the audit", async () => {
+      const capabilities = await client.skills.getCapabilities();
+      expect(typeof capabilities["distillation"]).toBe("boolean");
+      expect(typeof capabilities["groundingThreshold"]).toBe("number");
+      expect(Array.isArray((await client.skills.list())["skills"])).toBe(true);
+      expect(Array.isArray((await client.skills.listPublished())["skills"])).toBe(true);
+      expect(Array.isArray((await client.skills.getGovernance())["drifted"])).toBe(true);
+    });
+
+    it("generate starts a run that getRun reads, or fails with 501 when distillation is off", async () => {
+      const conv = await newConv();
+      await client.shortTerm.addMessage(conv.id, "user", "Book the cheapest hotel in Zermatt for two nights.");
+      const { distillation } = await client.skills.getCapabilities();
+      const generate = client.skills.generate({ type: "conversations", conversationIds: [conv.id] });
+      if (!distillation) {
+        await expect(generate).rejects.toMatchObject({ statusCode: 501, code: "feature_disabled" });
+        return;
+      }
+      const { runId } = await generate;
+      expect(typeof runId).toBe("string");
+      expect((await client.skills.getRun(runId as string))["id"]).toBe(runId);
+    });
+
+    it("each call on a skill that does not exist reaches NAMS, which answers that it is not found", async () => {
+      const skillId = `sk-e2e-missing-${randomHex(8)}`;
+      const calls: Array<[string, () => Promise<unknown>]> = [
+        ["getRun", () => client.skills.getRun(`run-e2e-missing-${randomHex(8)}`)],
+        ["get", () => client.skills.get(skillId)],
+        ["review", () => client.skills.review(skillId, "approve")],
+        ["publish", () => client.skills.publish(skillId)],
+        ["delete", () => client.skills.delete(skillId)],
+        ["download", () => client.skills.download(skillId)],
+        ["verify", () => client.skills.verify(skillId)],
+        ["getDrift", () => client.skills.getDrift(skillId)],
+      ];
+      for (const [name, call] of calls) {
+        const error = await call().then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        expect(error, name).toBeInstanceOf(TransportError);
+        expect((error as TransportError).statusCode, name).toBe(404);
+        expect((error as TransportError).code, name).toMatch(/not found/);
+      }
+      expect(await client.skills.explainProvenance(skillId)).toMatchObject({ skillId });
+    });
+  });
+
   // =====================================================================
   // 8. Cypher console (skipped on 403)
   // =====================================================================
@@ -1066,6 +1115,33 @@ describeOrSkip("hosted service e2e", () => {
 
       await expect(refused).rejects.toBeInstanceOf(AuthenticationError);
       await expect(refused).rejects.toMatchObject({ statusCode: 401 });
+    });
+  });
+
+  describe("Workspace selection", () => {
+    // The e2e job's key is a workspace key, bound to the workspace of its conversations.
+    it.skipIf(WORKSPACE_ID !== undefined)("a workspace key accepts its own workspace and refuses another", async () => {
+      const conv = await newConv();
+      const own = new MemoryClient({ endpoint: ENDPOINT, apiKey: API_KEY, workspaceId: conv.workspaceId });
+      const other = new MemoryClient({ endpoint: ENDPOINT, apiKey: API_KEY, workspaceId: crypto.randomUUID() });
+      try {
+        await own.connect();
+        await expect(own.shortTerm.listConversations({ limit: 1 })).resolves.toBeDefined();
+
+        await expect(other.connect()).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(other.shortTerm.listConversations({ limit: 1 })).rejects.toMatchObject({
+          statusCode: 403,
+          responseBody: { error: "this key is bound to a different workspace" },
+        });
+        // No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+        await expect(other.auth.listApiKeys()).rejects.toMatchObject({
+          statusCode: 403,
+          responseBody: { error: "user token or admin API key required" },
+        });
+      } finally {
+        await own.close();
+        await other.close();
+      }
     });
   });
 

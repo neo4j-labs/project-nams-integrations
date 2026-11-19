@@ -1,5 +1,6 @@
 package com.neo4jlabs.nams.http.integrations;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
@@ -21,6 +22,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
@@ -49,9 +51,15 @@ import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TraceSearch;
+import com.neo4jlabs.nams.skill.GenerateSkill;
+import com.neo4jlabs.nams.skill.SkillProcedureFormat;
+import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillScope;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -816,6 +824,160 @@ class MemoryClientContractTest {
 
         assertThat(await(client.auth().refreshAccessToken("refresh-fixture")).accessToken())
                 .isNotNull();
+    }
+
+    @Test
+    void getSkillCapabilities() {
+        stubFor(get(urlEqualTo("/v1/skills/capabilities"))
+                .willReturn(OpenApiContract.response("get", "/v1/skills/capabilities")));
+
+        assertThat(await(client.skills().getCapabilities())).isNotNull();
+    }
+
+    @Test
+    void readsASkillsAnswerAsTheServicesJsonWithNestedValuesUnmodifiable() {
+        stubFor(get(urlEqualTo("/v1/skills/sk-1"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"skill\":{\"id\":\"sk-1\",\"leadingWord\":null},"
+                                + "\"versions\":[{\"version\":\"1.0.0\",\"piiFindings\":0}],\"steps\":[]}")));
+
+        var answer = await(client.skills().get("sk-1"));
+
+        var skill = new LinkedHashMap<String, Object>();
+        skill.put("id", "sk-1");
+        skill.put("leadingWord", null);
+        assertThat(answer)
+                .containsExactly(
+                        Map.entry("skill", skill),
+                        Map.entry("versions", List.of(Map.of("version", "1.0.0", "piiFindings", 0))),
+                        Map.entry("steps", List.of()));
+        assertThatThrownBy(() -> ((Map<?, ?>) answer.get("skill")).clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ((List<?>) answer.get("versions")).clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void generateSkill() {
+        stubFor(post(urlEqualTo("/v1/skills/generate"))
+                .willReturn(OpenApiContract.response("post", "/v1/skills/generate")));
+
+        await(client.skills()
+                .generate(new GenerateSkill(
+                        SkillScope.time(Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-09-01T00:00:00Z"))
+                                .withUserId("alice"),
+                        "book-a-hotel",
+                        null,
+                        SkillProcedureFormat.PROSE)));
+
+        verify(postRequestedFor(urlEqualTo("/v1/skills/generate"))
+                .withRequestBody(equalToJson("{\"scope\":{\"type\":\"time\",\"userId\":\"alice\","
+                        + "\"from\":\"2026-08-01T00:00:00Z\",\"to\":\"2026-09-01T00:00:00Z\"},"
+                        + "\"nameHint\":\"book-a-hotel\",\"procedureFormat\":\"prose\"}")));
+    }
+
+    @Test
+    void getSkillRun() {
+        stubFor(get(urlEqualTo("/v1/skills/runs/run-1"))
+                .willReturn(OpenApiContract.response("get", "/v1/skills/runs/{id}")));
+
+        assertThat(await(client.skills().getRun("run-1"))).isNotNull();
+    }
+
+    @Test
+    void listSkills() {
+        stubFor(get(urlEqualTo("/v1/skills")).willReturn(OpenApiContract.response("get", "/v1/skills")));
+
+        assertThat(await(client.skills().list())).isNotNull();
+    }
+
+    @Test
+    void getSkill() {
+        stubFor(get(urlEqualTo("/v1/skills/sk-1")).willReturn(OpenApiContract.response("get", "/v1/skills/{id}")));
+
+        assertThat(await(client.skills().get("sk-1"))).isNotNull();
+    }
+
+    @Test
+    void reviewSkill() {
+        stubFor(post(urlEqualTo("/v1/skills/sk-1/review"))
+                .willReturn(OpenApiContract.response("post", "/v1/skills/{id}/review")));
+
+        await(client.skills().review("sk-1", SkillReviewDecision.REJECT));
+
+        verify(postRequestedFor(urlEqualTo("/v1/skills/sk-1/review"))
+                .withRequestBody(equalToJson("{\"decision\":\"reject\"}")));
+    }
+
+    @Test
+    void publishSkill() {
+        stubFor(post(urlEqualTo("/v1/skills/sk-1/publish"))
+                .willReturn(OpenApiContract.response("post", "/v1/skills/{id}/publish")));
+
+        assertThat(await(client.skills().publish("sk-1"))).isNotNull();
+    }
+
+    @Test
+    void deleteSkill() {
+        stubFor(delete(urlEqualTo("/v1/skills/sk-1"))
+                .willReturn(OpenApiContract.response("delete", "/v1/skills/{id}")));
+
+        assertThat(await(client.skills().delete("sk-1"))).isNotNull();
+    }
+
+    @Test
+    void listPublishedSkills() {
+        stubFor(get(urlEqualTo("/v1/skills/published"))
+                .willReturn(OpenApiContract.response("get", "/v1/skills/published")));
+
+        assertThat(await(client.skills().listPublished())).isNotNull();
+    }
+
+    @Test
+    void downloadSkill() {
+        var zip =
+                new byte[] {0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xff};
+        stubFor(get(urlEqualTo("/v1/skills/sk-1/download"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/zip")
+                        .withBody(zip)));
+
+        assertThat(await(client.skills().download("sk-1"))).isEqualTo(zip);
+    }
+
+    @Test
+    void verifySkill() {
+        stubFor(get(urlEqualTo("/v1/skills/sk-1/verify?version=sv-1"))
+                .willReturn(OpenApiContract.response("get", "/v1/skills/{id}/verify")));
+
+        assertThat(await(client.skills().verify("sk-1", "sv-1"))).isNotNull();
+    }
+
+    @Test
+    void explainSkillProvenance() {
+        stubFor(get(urlEqualTo("/v1/skills/sk-1/explain-provenance"))
+                .willReturn(OpenApiContract.response("get", "/v1/skills/{id}/explain-provenance")));
+
+        assertThat(await(client.skills().explainProvenance("sk-1"))).isNotNull();
+    }
+
+    @Test
+    void getSkillDrift() {
+        stubFor(get(urlEqualTo("/v1/skills/sk-1/drift"))
+                .willReturn(OpenApiContract.response("get", "/v1/skills/{id}/drift")));
+
+        assertThat(await(client.skills().getDrift("sk-1"))).isNotNull();
+    }
+
+    @Test
+    void getSkillGovernance() {
+        stubFor(get(urlEqualTo("/v1/skills/governance"))
+                .willReturn(OpenApiContract.response("get", "/v1/skills/governance")));
+
+        assertThat(await(client.skills().getGovernance())).isNotNull();
     }
 
     private Conversation conversation() {

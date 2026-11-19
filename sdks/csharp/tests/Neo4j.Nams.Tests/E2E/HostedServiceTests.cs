@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using DotNetEnv;
+using System.Text.Json;
 using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
 using Xunit;
@@ -745,6 +746,71 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task Skills_ReadsTheCapabilitiesTheSkillsThePublishedSkillsAndTheAudit()
+    {
+        var capabilities = await Client.Skills.GetCapabilitiesAsync();
+        Assert.True(capabilities.GetProperty("distillation").ValueKind is JsonValueKind.True or JsonValueKind.False);
+        Assert.Equal(JsonValueKind.Number, capabilities.GetProperty("groundingThreshold").ValueKind);
+        Assert.Equal(JsonValueKind.Array, (await Client.Skills.ListAsync()).GetProperty("skills").ValueKind);
+        Assert.Equal(JsonValueKind.Array, (await Client.Skills.ListPublishedAsync()).GetProperty("skills").ValueKind);
+        Assert.Equal(JsonValueKind.Array, (await Client.Skills.GetGovernanceAsync()).GetProperty("drifted").ValueKind);
+    }
+
+    [SkippableFact]
+    public async Task GenerateSkill_StartsARunThatGetRunReads_OrFailsWhenDistillationIsOff()
+    {
+        var conv = await NewConvAsync();
+        await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Book the cheapest hotel in Zermatt for two nights.");
+        var scope = new SkillScope(SkillScopeType.Conversations) { ConversationIds = [conv.Id] };
+        var distillation = (await Client.Skills.GetCapabilitiesAsync()).GetProperty("distillation").GetBoolean();
+
+        if (!distillation)
+        {
+            var off = await Assert.ThrowsAnyAsync<TransportException>(() => Client.Skills.GenerateAsync(scope));
+            Assert.Equal((501, "feature_disabled"), (off.StatusCode, off.Code));
+            return;
+        }
+        var runId = (await Client.Skills.GenerateAsync(scope)).GetProperty("runId").GetString()!;
+        Assert.Equal(runId, (await Client.Skills.GetRunAsync(runId)).GetProperty("id").GetString());
+    }
+
+    public static TheoryData<string> SkillCallsOnAMissingSkill => new()
+    {
+        "GetRunAsync", "GetAsync", "ReviewAsync", "PublishAsync", "DeleteAsync", "DownloadAsync", "VerifyAsync",
+        "GetDriftAsync",
+    };
+
+    [SkippableTheory]
+    [MemberData(nameof(SkillCallsOnAMissingSkill))]
+    public async Task SkillCall_OnAMissingSkill_ReachesNamsWhichAnswersNotFound(string method)
+    {
+        var skillId = $"sk-e2e-missing-{RandomHex(8)}";
+        Func<Task> call = method switch
+        {
+            "GetRunAsync" => () => Client.Skills.GetRunAsync($"run-e2e-missing-{RandomHex(8)}"),
+            "GetAsync" => () => Client.Skills.GetAsync(skillId),
+            "ReviewAsync" => () => Client.Skills.ReviewAsync(skillId, SkillReviewDecision.Approve),
+            "PublishAsync" => () => Client.Skills.PublishAsync(skillId),
+            "DeleteAsync" => () => Client.Skills.DeleteAsync(skillId),
+            "DownloadAsync" => () => Client.Skills.DownloadAsync(skillId),
+            "VerifyAsync" => () => Client.Skills.VerifyAsync(skillId),
+            "GetDriftAsync" => () => Client.Skills.GetDriftAsync(skillId),
+            _ => throw new ArgumentOutOfRangeException(nameof(method)),
+        };
+
+        var missing = await Assert.ThrowsAsync<NotFoundException>(call);
+        Assert.Matches("HTTP 404: .*not found", missing.Message);
+    }
+
+    [SkippableFact]
+    public async Task ExplainProvenance_OfAMissingSkill_NamesTheSkill()
+    {
+        var skillId = $"sk-e2e-missing-{RandomHex(8)}";
+        var provenance = await Client.Skills.ExplainProvenanceAsync(skillId);
+        Assert.Equal(skillId, provenance.GetProperty("skillId").GetString());
+    }
+
+    [SkippableFact]
     public async Task StartTrace_StartsATraceUnderTheConversation()
     {
         var conv = await NewConvAsync();
@@ -1064,6 +1130,33 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.Equal(401, refused.StatusCode);
     }
 
+    // The e2e job's key is a workspace key, bound to the workspace of its conversations.
+    [SkippableFact]
+    public async Task AWorkspaceKey_AcceptsItsOwnWorkspaceAndRefusesAnother()
+    {
+        var conv = await NewConvAsync("workspace");
+        MemoryClient ClientOf(string? workspaceId) => new(new MemoryClientOptions
+        {
+            Endpoint = _fx.Endpoint,
+            ApiKey = _fx.ApiKey,
+            WorkspaceId = workspaceId,
+        });
+        static string? Error(AuthenticationException ex) =>
+            System.Text.Json.JsonDocument.Parse(ex.ResponseBody!).RootElement.GetProperty("error").GetString();
+
+        using var own = ClientOf(conv.WorkspaceId);
+        await own.ConnectAsync();
+        await own.ShortTerm.ListConversationsAsync(limit: 1);
+
+        using var other = ClientOf(Guid.NewGuid().ToString());
+        await Assert.ThrowsAsync<ForbiddenException>(() => other.ConnectAsync());
+        var bound = await Assert.ThrowsAsync<ForbiddenException>(() => other.ShortTerm.ListConversationsAsync(limit: 1));
+        Assert.Equal("this key is bound to a different workspace", Error(bound));
+        // No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+        var account = await Assert.ThrowsAsync<ForbiddenException>(() => other.Auth.ListApiKeysAsync());
+        Assert.Equal("user token or admin API key required", Error(account));
+    }
+
     // ====================================================================
     // 10. Cross-feature workflows
     // ====================================================================
@@ -1160,6 +1253,7 @@ public class HostedServiceFixture : IAsyncLifetime
 {
     private static readonly object _envLock = new();
     public string Endpoint { get; private set; } = "";
+    public string ApiKey { get; private set; } = "";
     public MemoryClient? Client { get; private set; }
     public string SkipReason { get; private set; } = "";
 
@@ -1176,6 +1270,7 @@ public class HostedServiceFixture : IAsyncLifetime
             return Task.CompletedTask;
         }
         Endpoint = settings.Endpoint;
+        ApiKey = settings.ApiKey;
 
         Client = new MemoryClient(new MemoryClientOptions
         {

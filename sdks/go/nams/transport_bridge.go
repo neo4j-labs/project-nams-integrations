@@ -14,12 +14,28 @@ import (
 // restOnly holds the methods of the hosted REST API that the TCK bridge
 // protocol has no method for.
 var restOnly = map[string]bool{
-	"list_api_keys":         true,
-	"create_api_key":        true,
-	"revoke_api_key":        true,
-	"rotate_api_key":        true,
-	"reveal_api_key":        true,
-	"refresh_access_token":  true,
+	"list_api_keys":        true,
+	"create_api_key":       true,
+	"revoke_api_key":       true,
+	"rotate_api_key":       true,
+	"reveal_api_key":       true,
+	"refresh_access_token": true,
+
+	"get_skill_capabilities":   true,
+	"generate_skill":           true,
+	"get_skill_run":            true,
+	"list_skills":              true,
+	"get_skill":                true,
+	"review_skill":             true,
+	"publish_skill":            true,
+	"delete_skill":             true,
+	"list_published_skills":    true,
+	"download_skill":           true,
+	"verify_skill":             true,
+	"explain_skill_provenance": true,
+	"get_skill_drift":          true,
+	"get_skill_governance":     true,
+
 	"search_steps":          true,
 	"link_trace_to_message": true,
 }

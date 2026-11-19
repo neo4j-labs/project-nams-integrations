@@ -125,6 +125,15 @@ follows [Semantic Versioning](https://semver.org).
   `success` that it is given, and reads the completed trace NAMS returns; it
   raised `NotSupportedError` before. Without either it still marks the trace
   complete. The bridge still sends `complete_trace`.
+- **`MemoryClient(..., workspace_id=...)` names the workspace that an
+  account-wide (admin) API key acts on**, read from `MEMORY_WORKSPACE_ID` when
+  it is `None`. The REST transport sends it as `X-Workspace-Id` on every
+  request but those of `client.auth`, which act on the account; the bridge
+  transport sends none. A workspace key needs none, and NAMS refuses another
+  workspace with 403. An `X-Workspace-Id` entry in `headers` wins.
+- **REST: `connect()` raises `BadRequestError` when NAMS answers 400**, as it
+  does for an admin key without a workspace (`workspace_id required`). It
+  returned before, and the next call failed.
 - **`reasoning.start_trace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it raised `NotSupportedError`
@@ -202,6 +211,14 @@ follows [Semantic Versioning](https://semver.org).
   bridge still sends `get_tool_stats`.
 - **`ToolStats.last_used_at`** is when the tool was last called. NAMS sends
   it; it is `None` on the bridge transport.
+- **`client.skills`**, a namespace for the skills that NAMS distills from a
+  workspace's memory: `get_capabilities`, `generate`, `get_run`, `list`,
+  `get`, `review`, `publish`, `delete`, `list_published`, `download`,
+  `verify`, `explain_provenance`, `get_drift` and `get_governance`, with the
+  `SkillScope` that `generate` takes. Each returns the JSON object that NAMS
+  sends, as a `dict`, because the pinned spec declares no fields for these
+  responses; `download` returns the zip's `bytes`. They are REST only: the
+  bridge transport raises `NotSupportedError` before any request.
 
 ### Changed
 

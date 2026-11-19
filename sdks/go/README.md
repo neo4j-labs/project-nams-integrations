@@ -77,6 +77,19 @@ func main() {
 Agents that speak MCP connect to the hosted NAMS MCP server at
 `https://memory.neo4jlabs.com/mcp`.
 
+## Workspace
+
+A workspace API key is bound to its workspace and needs no workspace option;
+NAMS refuses another one with 403. An account-wide (admin) key names the
+workspace that it acts on with `nams.WithWorkspaceID`, or the
+`MEMORY_WORKSPACE_ID` environment variable without the option. The REST
+transport sends it as the `X-Workspace-Id` header on every request but those
+of `Client.Auth`, which act on the account. Without one, NAMS refuses an admin
+key's workspace calls with 400 `workspace_id required`, and `Connect` returns
+a `*nams.TransportError` that matches `ErrBadRequest`. One client acts on one
+workspace; the bridge transport sends none. An `X-Workspace-Id` set with
+`WithHeaders` wins, and goes on every request.
+
 ## Errors and retries
 
 A failed REST call returns a `*nams.TransportError`, or a
@@ -182,6 +195,34 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `GetSimilarTraces(ctx, in)` | Traces whose task is like `in.Task`, each with its steps; a `Limit` of 0 asks for 5 |
 | `SearchSteps(ctx, in)` | Steps like `in.Query`, each with its score and its trace's task, outcome and success; REST only |
 | `LinkTraceToMessage(ctx, traceID, messageID)` | Record the message that started a trace; REST only |
+
+### Skills
+
+Hosted only: on the bridge transport each method returns a
+`*NotSupportedError`. A method returns NAMS's JSON object as a
+`SkillsResponse` (a `map[string]any`), because the pinned spec declares no
+fields for these responses.
+
+| Method | Description |
+|--------|-------------|
+| `GetCapabilities(ctx)` | The skill features this NAMS enables, and the publish thresholds |
+| `Generate(ctx, scope, opts...)` | Start distilling a skill from a `SkillScope`; returns the `runId` |
+| `GetRun(ctx, runID)` | A distillation run's status, progress and scores |
+| `List(ctx)` | The workspace's skills |
+| `Get(ctx, skillID)` | A skill, its versions and the steps of its served version |
+| `Review(ctx, skillID, decision, opts...)` | Approve or reject the latest version |
+| `Publish(ctx, skillID)` | Publish the approved latest version |
+| `Delete(ctx, skillID)` | Delete a skill with all its versions |
+| `ListPublished(ctx)` | The published skills, as an agentskills.io discovery list |
+| `Download(ctx, skillID, opts...)` | The skill's package as zip bytes |
+| `Verify(ctx, skillID, opts...)` | Whether a version's attestation verifies |
+| `ExplainProvenance(ctx, skillID, opts...)` | The sources that ground each claim and step |
+| `GetDrift(ctx, skillID, opts...)` | The claims and steps whose sources were deleted or merged |
+| `GetGovernance(ctx)` | An audit of the workspace's skills |
+
+`WithSkillVersion(versionID)` picks the version that `Download`, `Verify`,
+`ExplainProvenance` and `GetDrift` read; without it, NAMS reads the published
+version, else the latest.
 
 ## TCK Compliance
 

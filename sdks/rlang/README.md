@@ -37,7 +37,24 @@ trace <- mem$reasoning$start_trace("session-1", "Analyze data")
 step <- mem$reasoning$add_step(trace$id, thought = "Running regression")
 mem$reasoning$record_tool_call(step$id, "lm", list(formula = "y ~ x"))
 mem$reasoning$complete_trace(trace$id, outcome = "Analysis complete", success = TRUE)
+
+# Skills distilled from memory (REST only)
+run <- mem$skills$generate(skill_scope("conversations", conversation_ids = "conv-1"))
+mem$skills$get_run(run$runId)$status
 ```
+
+### Workspace
+
+A workspace API key is bound to its workspace and needs no `workspace_id`;
+NAMS refuses another one with 403. An account-wide (admin) key names the
+workspace that it acts on with `MemoryClient$new(..., workspace_id = "...")`,
+or the `MEMORY_WORKSPACE_ID` environment variable when the argument is
+`NULL`. The REST transport sends it as the `X-Workspace-Id` header on every
+request but those of `auth`, which act on the account. Without one, NAMS
+refuses an admin key's workspace calls with 400 `workspace_id required`, and
+`connect()` stops with a `nams_bad_request_error`. One client acts on one
+workspace; the bridge transport sends none. An `X-Workspace-Id` in `headers`
+wins, and goes on every request.
 
 ### Deleting all memory
 
@@ -134,7 +151,8 @@ neo4j.nams/
 │   ├── memory_client.R   # MemoryClient (composes sub-clients)
 │   ├── short_term.R      # ShortTermMemory (6 methods)
 │   ├── long_term.R       # LongTermMemory (9 methods)
-│   └── reasoning.R       # ReasoningMemory (8 methods)
+│   ├── reasoning.R       # ReasoningMemory (8 methods)
+│   └── skills.R          # SkillsClient (14 methods) and skill_scope()
 ├── tests/testthat/       # Unit tests
 ├── DESCRIPTION
 └── NAMESPACE

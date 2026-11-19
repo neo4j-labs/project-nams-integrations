@@ -22,7 +22,8 @@ CI: `go-tests` in Client Tests, `go-conformance` in TCK Tests, and `go` in E2E.
   matches the 400 sentinel. Any other status, 404 included, matches no kind.
   `*ConnectionError` and `*NotSupportedError` are the other failures, and
   `*ValidationError` is the SDK's own check, before any request.
-- **The retry options are `WithMaxRetries` and `WithMaxRetryWait`.**
+- **The retry options are `WithMaxRetries` and `WithMaxRetryWait`.** The
+  workspace option is `WithWorkspaceID`.
 
 ## Tests
 

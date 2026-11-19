@@ -176,6 +176,12 @@ type restRoute struct {
 	// minTimeout is the shortest timeout of the request; a longer client
 	// timeout wins.
 	minTimeout time.Duration
+	// binary marks a reply that is a file: the call decodes its bytes into a
+	// *[]byte.
+	binary bool
+	// accountLevel marks a route that names no workspace, so its request
+	// carries no X-Workspace-Id.
+	accountLevel bool
 	// unscoped is the route of a call that sends none of the path params.
 	unscoped *restRoute
 	// followedBy names the method and params of the request that follows
@@ -721,28 +727,78 @@ var restRoutes = map[string]*restRoute{
 		})},
 
 	// Auth
-	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys",
+	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys", accountLevel: true,
 		result: apiKeyList},
-	"create_api_key": {method: http.MethodPost, path: "/auth/api-keys",
+	"create_api_key": {method: http.MethodPost, path: "/auth/api-keys", accountLevel: true,
 		body: fieldMap{
 			"label": "label", "category": "category",
 			"workspace_id": "workspaceId", "allow_provision": "allowProvision",
 		},
 		result: apiKey},
-	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}",
+	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"}},
-	"rotate_api_key": {method: http.MethodPost, path: "/auth/api-keys/{id}/rotate",
+	"rotate_api_key": {method: http.MethodPost, path: "/auth/api-keys/{id}/rotate", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"},
 		result:     apiKey},
-	"reveal_api_key": {method: http.MethodGet, path: "/auth/api-keys/{id}/reveal",
+	"reveal_api_key": {method: http.MethodGet, path: "/auth/api-keys/{id}/reveal", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"},
 		result:     apiKey},
-	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh",
+	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh", accountLevel: true,
 		body: fieldMap{"refresh_token": "refresh_token"},
 		result: object(fieldMap{
 			"access_token":  "token",
 			"refresh_token": "refresh_token",
 		})},
+
+	// Skills: the pinned spec declares no response fields, so a route keeps
+	// the NAMS body as it is.
+	"get_skill_capabilities": {method: http.MethodGet, path: "/skills/capabilities"},
+	"generate_skill": {method: http.MethodPost, path: "/skills/generate",
+		body: fieldMap{
+			"scope":            nest{"scope", skillScopeFields},
+			"name_hint":        "nameHint",
+			"skill_id":         "skillId",
+			"procedure_format": "procedureFormat",
+		}},
+	"get_skill_run": {method: http.MethodGet, path: "/skills/runs/{id}",
+		pathParams: fieldMap{"run_id": "id"}},
+	"list_skills": {method: http.MethodGet, path: "/skills"},
+	"get_skill": {method: http.MethodGet, path: "/skills/{id}",
+		pathParams: fieldMap{"skill_id": "id"}},
+	"review_skill": {method: http.MethodPost, path: "/skills/{id}/review",
+		pathParams: fieldMap{"skill_id": "id"},
+		body:       fieldMap{"decision": "decision", "feedback": "feedback"}},
+	"publish_skill": {method: http.MethodPost, path: "/skills/{id}/publish",
+		pathParams: fieldMap{"skill_id": "id"}},
+	"delete_skill": {method: http.MethodDelete, path: "/skills/{id}",
+		pathParams: fieldMap{"skill_id": "id"}},
+	"list_published_skills": {method: http.MethodGet, path: "/skills/published"},
+	"download_skill": {method: http.MethodGet, path: "/skills/{id}/download",
+		pathParams: fieldMap{"skill_id": "id"},
+		query:      fieldMap{"version": "version"},
+		binary:     true},
+	"verify_skill": {method: http.MethodGet, path: "/skills/{id}/verify",
+		pathParams: fieldMap{"skill_id": "id"},
+		query:      fieldMap{"version": "version"}},
+	"explain_skill_provenance": {method: http.MethodGet, path: "/skills/{id}/explain-provenance",
+		pathParams: fieldMap{"skill_id": "id"},
+		query:      fieldMap{"version": "version"}},
+	"get_skill_drift": {method: http.MethodGet, path: "/skills/{id}/drift",
+		pathParams: fieldMap{"skill_id": "id"},
+		query:      fieldMap{"version": "version"}},
+	"get_skill_governance": {method: http.MethodGet, path: "/skills/governance"},
+}
+
+var skillScopeFields = fieldMap{
+	"type":             "type",
+	"user_id":          "userId",
+	"conversation_ids": "conversationIds",
+	"trace_ids":        "traceIds",
+	"entity_id":        "entityId",
+	"ontology_class":   "ontologyClass",
+	"from":             "from",
+	"to":               "to",
+	"focus_entity_ids": "focusEntityIds",
 }
 
 // nameTheEntityThatRemains follows a merge with the PUT that sets the

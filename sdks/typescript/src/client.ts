@@ -24,6 +24,7 @@ import { OntologyClient } from "./ontology/index.js";
 import { QueryConsole } from "./query/index.js";
 import { ReasoningMemory } from "./reasoning/index.js";
 import { ShortTermMemory } from "./short-term/index.js";
+import { SkillsClient } from "./skills/index.js";
 import { BridgeTransport } from "./transport/bridge.js";
 import type { Transport } from "./transport/index.js";
 import { RestTransport } from "./transport/rest.js";
@@ -50,6 +51,9 @@ export class MemoryClient {
   /** Ontology lifecycle — typed domain schemas (hosted service only). */
   readonly ontology: OntologyClient;
 
+  /** Skills distilled from the workspace's memory (hosted service only). */
+  readonly skills: SkillsClient;
+
   private readonly transport: Transport;
 
   constructor(options?: MemoryClientOptions);
@@ -67,6 +71,7 @@ export class MemoryClient {
     this.query = new QueryConsole(this.transport);
     this.auth = new AuthClient(this.transport);
     this.ontology = new OntologyClient(this.transport);
+    this.skills = new SkillsClient(this.transport);
   }
 
   async connect(): Promise<void> {
@@ -134,28 +139,10 @@ function resolveWorkspaceId(option: string | undefined): string | undefined {
   return process.env.MEMORY_WORKSPACE_ID;
 }
 
-/**
- * Merge the `X-Workspace-Id` header into a headers map. An explicit
- * `X-Workspace-Id` entry (any casing) in `headers` wins — the documented
- * escape hatch — so the workspace id only fills the gap.
- */
-function withWorkspaceHeader(
-  headers: Record<string, string> | undefined,
-  workspaceId: string | undefined,
-): Record<string, string> | undefined {
-  if (!workspaceId) return headers;
-  const hasExplicit =
-    headers !== undefined &&
-    Object.keys(headers).some((k) => k.toLowerCase() === "x-workspace-id");
-  if (hasExplicit) return headers;
-  return { ...(headers ?? {}), "X-Workspace-Id": workspaceId };
-}
-
 function createTransport(options: MemoryClientOptions): Transport {
   const endpoint = options.endpoint;
   const apiKey = resolveApiKey(options.apiKey);
-  const workspaceId = resolveWorkspaceId(options.workspaceId);
-  const headers = withWorkspaceHeader(options.headers, workspaceId);
+  const headers = options.headers;
 
   const choice = pickTransport(endpoint ?? DEFAULT_ENDPOINT, options.transport);
   if (choice === "rest") {
@@ -168,6 +155,7 @@ function createTransport(options: MemoryClientOptions): Transport {
       maxRetryWait: options.maxRetryWait,
       signal: options.signal,
       headers,
+      workspaceId: resolveWorkspaceId(options.workspaceId),
       logger: options.logger,
     });
   }

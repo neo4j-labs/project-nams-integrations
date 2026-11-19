@@ -46,6 +46,20 @@ public class ErrorsAndRetryTests
         Assert.Equal(403, ex.StatusCode);
     }
 
+    [Fact]
+    public async Task ConnectThrowsBadRequestOnA400AsNamsAnswersAnAdminKeyThatNamesNoWorkspace()
+    {
+        using var server = new ReplyServer(new Reply(400, """{"error":"workspace_id required"}"""));
+        using var client = server.Client();
+
+        var ex = await Assert.ThrowsAsync<BadRequestException>(() => client.ConnectAsync());
+
+        Assert.Equal(400, ex.StatusCode);
+        Assert.Equal("workspace_id required", ex.Code);
+        Assert.Equal("""{"error":"workspace_id required"}""", ex.ResponseBody);
+        Assert.Equal("connect failed: HTTP 400: workspace_id required", ex.Message);
+    }
+
     public static TheoryData<int, string, Type> StatusTypes => new()
     {
         { 400, """{"error":"bad_request","message":"limit must be a number"}""", typeof(BadRequestException) },

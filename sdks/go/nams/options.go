@@ -12,6 +12,7 @@ type config struct {
 	tokenProvider   TokenProvider
 	transportMode   TransportMode
 	headers         map[string]string
+	workspaceID     *string
 	timeout         time.Duration
 	maxRetries      int
 	maxRetryWait    time.Duration
@@ -69,6 +70,16 @@ func WithTransportMode(m TransportMode) Option {
 func WithHeaders(h map[string]string) Option {
 	h = maps.Clone(h)
 	return func(c *config) { c.headers = h }
+}
+
+// WithWorkspaceID names the workspace that an account-wide (admin) API key
+// acts on. The REST transport sends it as the X-Workspace-Id header on every
+// request but those of Client.Auth, which act on the account; the bridge
+// transport sends none. A workspace key needs none, and NAMS refuses another
+// workspace with 403. Without this option the client reads
+// MEMORY_WORKSPACE_ID. An X-Workspace-Id set by WithHeaders wins.
+func WithWorkspaceID(id string) Option {
+	return func(c *config) { c.workspaceID = &id }
 }
 
 // WithTransport supplies a Transport that replaces the one the endpoint picks.

@@ -131,6 +131,15 @@
   `success` that it is given, and reads the completed trace NAMS returns; it
   stopped with an error before. Without either it still marks the trace
   complete. The bridge transport still sends `complete_trace`.
+* `MemoryClient$new(..., workspace_id = ...)` names the workspace that an
+  account-wide (admin) API key acts on, read from `MEMORY_WORKSPACE_ID` when
+  it is `NULL`. The REST transport sends it as `X-Workspace-Id` on every
+  request but those of `auth`, which act on the account; the bridge transport
+  sends none. A workspace key needs none, and NAMS refuses another workspace
+  with 403. An `X-Workspace-Id` in `headers` wins.
+* On the REST transport, `connect()` stops with a `nams_bad_request_error`
+  when NAMS answers 400, as it does for an admin key without a workspace
+  (`workspace_id required`). It returned before, and the next call failed.
 * `reasoning$start_trace()` works on the REST transport. It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it stopped with an error before. The
@@ -200,6 +209,16 @@
   REST before. The bridge still sends `get_tool_stats`.
 * Tool statistics have `last_used_at`, when the tool was last called. NAMS
   sends it; it is `NULL` on the bridge transport.
+* `client$skills`, a namespace for the skills that NAMS distills from a
+  workspace's memory: `get_capabilities()`, `generate()`, `get_run()`,
+  `list()`, `get()`, `review()`, `publish()`, `delete()`, `list_published()`,
+  `download()`, `verify()`, `explain_provenance()`, `get_drift()` and
+  `get_governance()`, with `skill_scope()` to build the scope that
+  `generate()` takes. Each returns the list that NAMS's JSON parses to, with
+  NAMS's field names, because the pinned spec declares no fields for these
+  responses; `download()` returns the zip's bytes as a raw vector. They are
+  REST only: the bridge transport stops with a `nams_rest_only_error` before
+  any request.
 
 ## Minor improvements
 

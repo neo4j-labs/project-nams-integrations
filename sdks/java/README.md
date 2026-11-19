@@ -43,7 +43,7 @@ Verified supported application frameworks are:
 
 ## Public API
 
-The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, and `client.auth()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
+The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, `client.auth()`, and `client.skills()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
 
 List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`. It returns one page; pass its `nextCursor()` as the third component of the next `ListConversations` to read the next one. `getConversation`, `listEntities` and `getEntityGraph` have no cursor in NAMS, and report `truncated()` when they returned as many items as their limit. `query().cypher(cypher, params, offset)` reads the rows from an offset, and its result carries `hasMore()` and `nextOffset()`. `reasoning().listTraces(new ListTraces(sessionId, limit, offset))` returns one page of traces, 20 when no limit is given; while its `hasMore()` is true, read the next page from the offset plus the traces read.
 
@@ -68,9 +68,9 @@ sets no request timeout of its own, so an HTTP client that you supply needs a
 request timeout of at least 60 seconds for this call, and a wait on its future
 needs room for every round.
 
-`MemoryClient.create()` uses the default configuration, that resolves environment settings: for the hosted REST API, `MEMORY_API_KEY` must contain a nonblank Workspace API key. `MEMORY_ENDPOINT` is optional: when absent or blank, the client uses `https://memory.neo4jlabs.com/v1` and emits a WARN identifying the default URL on each successful build. Explicit builder settings take precedence over environment settings. The default JDK http transport is used.
+`MemoryClient.create()` uses the default configuration, that resolves environment settings: for the hosted REST API, `MEMORY_API_KEY` must contain a nonblank Workspace API key, or an Admin API key with a workspace ID. `MEMORY_ENDPOINT` is optional: when absent or blank, the client uses `https://memory.neo4jlabs.com/v1` and emits a WARN identifying the default URL on each successful build. Explicit builder settings take precedence over environment settings. The default JDK http transport is used.
 
-The client expects a **Workspace API key** bound to the target workspace. It does not yet support an Admin key combined with an explicitly provided workspace ID.
+A **Workspace API key** is bound to its workspace and needs no workspace ID; the service refuses another one with 403. An **Admin API key** is account-wide and names the workspace that it acts on with `workspaceId(String)`, or `MEMORY_WORKSPACE_ID` when the builder sets none; an absent or blank environment value means none, and an explicit blank one fails `build()`. The REST transport sends it as the `X-Workspace-Id` header on every request but those of `auth()`, which act on the account. Without one, the service refuses an Admin key's workspace operations with 400 `workspace_id required`, and `connect()` fails with `BadRequestException`. One client acts on one workspace; the bridge transport sends none.
 
 The only other factory is `MemoryClient.create(MemoryClientConfiguration)`. Use the fluent builder to override either setting; omitted settings still come from the environment:
 
@@ -85,7 +85,7 @@ var configuration = MemoryClientConfiguration.builder()
 var client = MemoryClient.create(configuration);
 ```
 
-`apiKey(String)` and `baseUrl(String)` override their environment variables.
+`apiKey(String)`, `baseUrl(String)` and `workspaceId(String)` override their environment variables.
 
 ### REST and bridge transports
 
@@ -215,10 +215,26 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `auth()` | `rotateApiKey(keyId)` | not supported | `POST /auth/api-keys/{id}/rotate` |
 | `auth()` | `revealApiKey(keyId)` | not supported | `GET /auth/api-keys/{id}/reveal` |
 | `auth()` | `refreshAccessToken(refreshToken)` | not supported | `POST /auth/refresh` |
+| `skills()` | `getCapabilities()` | not supported | `GET /skills/capabilities` |
+| `skills()` | `generate(scope)` or `generate(request)` | not supported | `POST /skills/generate` |
+| `skills()` | `getRun(runId)` | not supported | `GET /skills/runs/{id}` |
+| `skills()` | `list()` | not supported | `GET /skills` |
+| `skills()` | `get(skillId)` | not supported | `GET /skills/{id}` |
+| `skills()` | `review(skillId, decision[, feedback])` | not supported | `POST /skills/{id}/review` |
+| `skills()` | `publish(skillId)` | not supported | `POST /skills/{id}/publish` |
+| `skills()` | `delete(skillId)` | not supported | `DELETE /skills/{id}` |
+| `skills()` | `listPublished()` | not supported | `GET /skills/published` |
+| `skills()` | `download(skillId[, versionId])` | not supported | `GET /skills/{id}/download`, with `?version=` when given |
+| `skills()` | `verify(skillId[, versionId])` | not supported | `GET /skills/{id}/verify`, with `?version=` when given |
+| `skills()` | `explainProvenance(skillId[, versionId])` | not supported | `GET /skills/{id}/explain-provenance`, with `?version=` when given |
+| `skills()` | `getDrift(skillId[, versionId])` | not supported | `GET /skills/{id}/drift`, with `?version=` when given |
+| `skills()` | `getGovernance()` | not supported | `GET /skills/governance` |
 
 The parts that only the hosted service takes are REST only, and the bridge fails with `NotSupportedException` before any request when one is given: a `NewReasoningTrace`'s metadata and triggering message, a `NewAgentStep`'s Reasoning Trace and metadata, a `NewToolCall`'s triggering message and touched Entities, a `TraceCompletion`'s error kind, metrics and related Entities, and a `TraceSearch`'s minimum score and Session. See [ADR 0051](docs/adr/0051-carry-the-reasoning-parts-that-only-nams-takes-and-search-steps-over-rest.md).
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
+
+The pinned spec declares no fields for a Skills response, so each `skills()` method returns the JSON object that NAMS sends as an immutable `Map<String, Object>`, and `download` the package's zip bytes. See [ADR 0049](docs/adr/0049-manage-skills-on-rest-only-as-nams-returns-them.md).
 
 On REST, the `Relationship` that `addRelationship` returns carries what the service reports: `predicate`, the type as written when the service stored the relationship under its fallback type `RELATED_TO`; `confidence`; and `created`, false when the service re-asserted a relationship that already existed. The bridge transport leaves the three null. See [ADR 0038](docs/adr/0038-return-what-nams-reports-for-a-relationship.md).
 

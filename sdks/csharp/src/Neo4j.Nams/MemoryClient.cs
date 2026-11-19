@@ -5,6 +5,7 @@ using Neo4j.Nams.Models;
 using Neo4j.Nams.Query;
 using Neo4j.Nams.Reasoning;
 using Neo4j.Nams.ShortTerm;
+using Neo4j.Nams.Skills;
 using Neo4j.Nams.Transport;
 
 namespace Neo4j.Nams;
@@ -27,6 +28,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
     public ReasoningMemory Reasoning { get; }
     public QueryConsole Query { get; }
     public AuthClient Auth { get; }
+    public SkillsClient Skills { get; }
 
     public MemoryClient(MemoryClientOptions options)
     {
@@ -37,6 +39,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Reasoning = new ReasoningMemory(_transport);
         Query = new QueryConsole(_transport);
         Auth = new AuthClient(_transport);
+        Skills = new SkillsClient(_transport);
     }
 
     public MemoryClient(ITransport transport)
@@ -48,6 +51,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Reasoning = new ReasoningMemory(_transport);
         Query = new QueryConsole(_transport);
         Auth = new AuthClient(_transport);
+        Skills = new SkillsClient(_transport);
     }
 
     private static ITransport BuildTransport(MemoryClientOptions options)
@@ -59,7 +63,8 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         return mode switch
         {
             TransportMode.Rest => new RestTransport(options.Endpoint, options.ApiKey, options.Timeout, options.TokenProvider, options.Headers,
-                options.MaxRetries, options.MaxRetryWait),
+                options.MaxRetries, options.MaxRetryWait,
+                options.WorkspaceId ?? Environment.GetEnvironmentVariable("MEMORY_WORKSPACE_ID")),
             _ => new BridgeTransport(options.Endpoint, options.ApiKey, options.Timeout, options.Headers),
         };
     }

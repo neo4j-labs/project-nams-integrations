@@ -139,6 +139,16 @@ follows [Semantic Versioning](https://semver.org).
   `success` that it is given, and reads the completed trace NAMS returns; it
   threw `NotSupportedException` before. Without either it still marks the
   trace complete. The bridge still sends `complete_trace`.
+- **`MemoryClientOptions.WorkspaceId` names the workspace that an
+  account-wide (admin) API key acts on**, read from `MEMORY_WORKSPACE_ID` when
+  it is null. The REST transport sends it as `X-Workspace-Id` on every request
+  but those of `client.Auth`, which act on the account; the bridge transport
+  sends none. A workspace key needs none, and NAMS refuses another workspace
+  with 403. An `X-Workspace-Id` in `Headers` wins. `RestTransport` takes it as
+  its `workspaceId` parameter.
+- **REST: `ConnectAsync` throws `BadRequestException` when NAMS answers 400**,
+  as it does for an admin key without a workspace (`workspace_id required`).
+  It returned before, and the next call failed.
 - **`Reasoning.StartTraceAsync` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedException`
@@ -217,6 +227,16 @@ follows [Semantic Versioning](https://semver.org).
   bridge still sends `get_tool_stats`.
 - **`ToolStats.LastUsedAt`** is when the tool was last called. NAMS sends
   it; it is null on the bridge transport.
+- **`MemoryClient.Skills`**, a namespace for the skills that NAMS distills
+  from a workspace's memory: `GetCapabilitiesAsync`, `GenerateAsync`,
+  `GetRunAsync`, `ListAsync`, `GetAsync`, `ReviewAsync`, `PublishAsync`,
+  `DeleteAsync`, `ListPublishedAsync`, `DownloadAsync`, `VerifyAsync`,
+  `ExplainProvenanceAsync`, `GetDriftAsync` and `GetGovernanceAsync`, with
+  `SkillScope`, `SkillScopeType`, `SkillProcedureFormat` and
+  `SkillReviewDecision`. Each returns the JSON object that NAMS sends, as a
+  `JsonElement`, because the pinned spec declares no fields for these
+  responses; `DownloadAsync` returns the zip's bytes. They are REST only: the
+  bridge transport throws `NotSupportedException` before any request.
 
 ### Changed
 

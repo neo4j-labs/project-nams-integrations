@@ -32,6 +32,9 @@ import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
+import com.neo4jlabs.nams.skill.GenerateSkill;
+import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillScope;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -217,6 +220,20 @@ class BridgeTransportTest {
                 operation("rotateApiKey", client -> client.auth().rotateApiKey("key-1")),
                 operation("revealApiKey", client -> client.auth().revealApiKey("key-1")),
                 operation("refreshAccessToken", client -> client.auth().refreshAccessToken("refresh-1")),
+                operation("getSkillCapabilities", client -> client.skills().getCapabilities()),
+                operation("generateSkill", client -> client.skills().generate(SkillScope.workspace())),
+                operation("getSkillRun", client -> client.skills().getRun("run-1")),
+                operation("listSkills", client -> client.skills().list()),
+                operation("getSkill", client -> client.skills().get("sk-1")),
+                operation("reviewSkill", client -> client.skills().review("sk-1", SkillReviewDecision.APPROVE)),
+                operation("publishSkill", client -> client.skills().publish("sk-1")),
+                operation("deleteSkill", client -> client.skills().delete("sk-1")),
+                operation("listPublishedSkills", client -> client.skills().listPublished()),
+                operation("downloadSkill", client -> client.skills().download("sk-1")),
+                operation("verifySkill", client -> client.skills().verify("sk-1")),
+                operation("explainSkillProvenance", client -> client.skills().explainProvenance("sk-1")),
+                operation("getSkillDrift", client -> client.skills().getDrift("sk-1")),
+                operation("getSkillGovernance", client -> client.skills().getGovernance()),
                 operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("hotels"))),
                 operation(
                         "linkTraceToMessage",
@@ -238,6 +255,12 @@ class BridgeTransportTest {
         assertThatThrownBy(() -> client.deleteUserMemory(" "))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> client.skills().generate((GenerateSkill) null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("request");
+        assertThatThrownBy(() -> client.skills().review("sk-1", null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("decision");
         assertThat(getAllServeEvents()).isEmpty();
     }
 

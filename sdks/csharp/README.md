@@ -39,10 +39,29 @@ The client mirrors the TypeScript and Go implementations:
 MemoryClient
 ├── ShortTerm   — AddMessage, GetConversation, SearchMessages, ListSessions, DeleteMessage, ClearSession
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
-└── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces, SearchSteps, LinkTraceToMessage
+├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces, SearchSteps, LinkTraceToMessage
+└── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance
 ```
 
+`Skills` is REST only: on the bridge transport each method throws
+`NotSupportedException`. Its methods return NAMS's JSON object as a
+`JsonElement`, because the pinned spec declares no fields for these responses,
+and `DownloadAsync` returns the skill package's zip bytes.
+
 All methods are `async Task<T>` with optional `CancellationToken`. The client implements `IAsyncDisposable` for deterministic cleanup.
+
+### Workspace
+
+A workspace API key is bound to its workspace and needs no `WorkspaceId`;
+NAMS refuses another one with 403. An account-wide (admin) key names the
+workspace that it acts on with `MemoryClientOptions.WorkspaceId`, or the
+`MEMORY_WORKSPACE_ID` environment variable when the option is null. The REST
+transport sends it as the `X-Workspace-Id` header on every request but those
+of `client.Auth`, which act on the account. Without one, NAMS refuses an admin
+key's workspace calls with 400 `workspace_id required`, and `ConnectAsync`
+throws `BadRequestException`. One client acts on one workspace; the bridge
+transport sends none. An `X-Workspace-Id` in `Headers` wins, and goes on every
+request.
 
 ### Deleting all memory
 
@@ -138,6 +157,7 @@ sdks/csharp/
 │   ├── ShortTerm/                   # Short-term memory operations
 │   ├── LongTerm/                    # Long-term memory operations
 │   ├── Reasoning/                   # Reasoning memory operations
+│   ├── Skills/                      # Skills distilled from memory
 │   ├── Models/                      # Data models (Message, Entity, etc.)
 │   └── Errors/                      # Exception hierarchy
 ├── conformance/                     # TCK bridge conformance server

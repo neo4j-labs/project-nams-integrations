@@ -1,0 +1,8 @@
+{
+  "operation": "PUT /v1/reasoning/traces/{traceId}/message",
+  "status": 200,
+  "body": {
+    "traceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000023",
+    "messageId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000002"
+  }
+}

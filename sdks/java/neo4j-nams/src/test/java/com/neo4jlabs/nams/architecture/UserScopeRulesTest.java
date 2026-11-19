@@ -12,15 +12,17 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Parameter;
-import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class UserScopeRulesTest {
     private static final DescribedPredicate<JavaCodeUnit> NOT_SYNTHETIC =
             DescribedPredicate.not(modifier(JavaModifier.SYNTHETIC));
     private static final ArchCondition<JavaCodeUnit> TAKE_A_USER = ArchCondition.from(DescribedPredicate.describe(
-            "take a user ID, as a parameter named userId or in a request record", UserScopeRulesTest::takesAUser));
+            "take a user ID, as a parameter named userId or in a request record, nested or not",
+            UserScopeRulesTest::takesAUser));
 
     @Test
     void everyOverloadOfAMethodThatTakesAUserTakesOne() {
@@ -46,7 +48,7 @@ class UserScopeRulesTest {
                 .arePublic()
                 .and()
                 .areDeclaredInClassesThat(DescribedPredicate.describe(
-                        "are records with a userId component that a namespace method takes",
+                        "are records that carry a user ID, nested or not, and that a namespace method takes",
                         UserScopeRulesTest::isARequestThatCarriesAUser))
                 .should(TAKE_A_USER)
                 .because("ADR 0050: each call names its user, or passes null for every user's memory")
@@ -73,9 +75,14 @@ class UserScopeRulesTest {
     }
 
     private static boolean carriesAUser(Class<?> type) {
+        return carriesAUser(type, new HashSet<>());
+    }
+
+    private static boolean carriesAUser(Class<?> type, Set<Class<?>> seen) {
         return type.isRecord()
+                && seen.add(type)
                 && Arrays.stream(type.getRecordComponents())
-                        .map(RecordComponent::getName)
-                        .anyMatch("userId"::equals);
+                        .anyMatch(component ->
+                                component.getName().equals("userId") || carriesAUser(component.getType(), seen));
     }
 }

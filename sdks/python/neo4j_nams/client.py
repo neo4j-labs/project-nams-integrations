@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 from typing import Any
 
@@ -798,6 +799,7 @@ class MemoryClient:
         headers: dict[str, str] | None = None,
         max_retries: int = 2,
         max_retry_wait: float = 120.0,
+        workspace_id: str | None = None,
     ):
         if transport is not None:
             self._transport: Transport = transport
@@ -814,6 +816,11 @@ class MemoryClient:
                     headers=headers,
                     max_retries=max_retries,
                     max_retry_wait=max_retry_wait,
+                    workspace_id=(
+                        workspace_id
+                        if workspace_id is not None
+                        else os.environ.get("MEMORY_WORKSPACE_ID")
+                    ),
                 )
             else:
                 self._transport = BridgeTransport(

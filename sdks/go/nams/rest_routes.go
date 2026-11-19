@@ -179,6 +179,9 @@ type restRoute struct {
 	// binary marks a reply that is a file: the call decodes its bytes into a
 	// *[]byte.
 	binary bool
+	// accountLevel marks a route that names no workspace, so its request
+	// carries no X-Workspace-Id.
+	accountLevel bool
 	// unscoped is the route of a call that sends none of the path params.
 	unscoped *restRoute
 	// followedBy names the method and params of the request that follows
@@ -679,23 +682,23 @@ var restRoutes = map[string]*restRoute{
 		})},
 
 	// Auth
-	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys",
+	"list_api_keys": {method: http.MethodGet, path: "/auth/api-keys", accountLevel: true,
 		result: apiKeyList},
-	"create_api_key": {method: http.MethodPost, path: "/auth/api-keys",
+	"create_api_key": {method: http.MethodPost, path: "/auth/api-keys", accountLevel: true,
 		body: fieldMap{
 			"label": "label", "category": "category",
 			"workspace_id": "workspaceId", "allow_provision": "allowProvision",
 		},
 		result: apiKey},
-	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}",
+	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"}},
-	"rotate_api_key": {method: http.MethodPost, path: "/auth/api-keys/{id}/rotate",
+	"rotate_api_key": {method: http.MethodPost, path: "/auth/api-keys/{id}/rotate", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"},
 		result:     apiKey},
-	"reveal_api_key": {method: http.MethodGet, path: "/auth/api-keys/{id}/reveal",
+	"reveal_api_key": {method: http.MethodGet, path: "/auth/api-keys/{id}/reveal", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"},
 		result:     apiKey},
-	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh",
+	"refresh_access_token": {method: http.MethodPost, path: "/auth/refresh", accountLevel: true,
 		body: fieldMap{"refresh_token": "refresh_token"},
 		result: object(fieldMap{
 			"access_token":  "token",

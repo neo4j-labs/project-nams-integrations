@@ -1021,6 +1021,33 @@ describeOrSkip("hosted service e2e", () => {
     });
   });
 
+  describe("Workspace selection", () => {
+    // The e2e job's key is a workspace key, bound to the workspace of its conversations.
+    it.skipIf(WORKSPACE_ID !== undefined)("a workspace key accepts its own workspace and refuses another", async () => {
+      const conv = await newConv();
+      const own = new MemoryClient({ endpoint: ENDPOINT, apiKey: API_KEY, workspaceId: conv.workspaceId });
+      const other = new MemoryClient({ endpoint: ENDPOINT, apiKey: API_KEY, workspaceId: crypto.randomUUID() });
+      try {
+        await own.connect();
+        await expect(own.shortTerm.listConversations({ limit: 1 })).resolves.toBeDefined();
+
+        await expect(other.connect()).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(other.shortTerm.listConversations({ limit: 1 })).rejects.toMatchObject({
+          statusCode: 403,
+          responseBody: { error: "this key is bound to a different workspace" },
+        });
+        // No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+        await expect(other.auth.listApiKeys()).rejects.toMatchObject({
+          statusCode: 403,
+          responseBody: { error: "user token or admin API key required" },
+        });
+      } finally {
+        await own.close();
+        await other.close();
+      }
+    });
+  });
+
   // =====================================================================
   // 10. Cross-feature workflows
   // =====================================================================

@@ -33,10 +33,17 @@ MemoryClient <- R6::R6Class("MemoryClient",
     #' @param max_retry_wait The longest Retry-After, in seconds, the REST
     #'   transport waits for before sending again (default 120). A refusal
     #'   asking for longer fails at once, with its `retry_after` set.
+    #' @param workspace_id The workspace that an account-wide (admin) API key
+    #'   acts on, sent by the REST transport as the `X-Workspace-Id` header on
+    #'   every request but those of `auth`, which act on the account; the
+    #'   bridge transport sends none. A workspace key needs none, and NAMS
+    #'   refuses another workspace with 403. `NULL` reads
+    #'   `MEMORY_WORKSPACE_ID`. An `X-Workspace-Id` in `headers` wins.
     initialize = function(endpoint = NULL, api_key = NULL, transport = NULL,
                           transport_mode = "auto",
                           token_provider = NULL, headers = NULL,
-                          timeout = 30, max_retries = 2L, max_retry_wait = 120) {
+                          timeout = 30, max_retries = 2L, max_retry_wait = 120,
+                          workspace_id = NULL) {
       if (!is.null(transport)) {
         private$transport <- transport
       } else if (!is.null(endpoint)) {
@@ -47,7 +54,8 @@ MemoryClient <- R6::R6Class("MemoryClient",
         private$transport <- if (mode == "rest") {
           RestTransport$new(endpoint, api_key = api_key, timeout = timeout,
             token_provider = token_provider, headers = headers,
-            max_retries = max_retries, max_retry_wait = max_retry_wait)
+            max_retries = max_retries, max_retry_wait = max_retry_wait,
+            workspace_id = if (is.null(workspace_id)) Sys.getenv("MEMORY_WORKSPACE_ID") else workspace_id)
         } else {
           BridgeTransport$new(endpoint, api_key = api_key, timeout = timeout,
             headers = headers)

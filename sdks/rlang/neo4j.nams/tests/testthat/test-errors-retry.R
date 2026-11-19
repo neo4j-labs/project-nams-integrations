@@ -42,6 +42,19 @@ test_that("connect raises a forbidden error on a 403", {
   expect_match(conditionMessage(err), "Authentication failed")
 })
 
+test_that("connect raises a bad request error on a 400, as NAMS answers an admin key that names no workspace", {
+  stub <- reply_stub(list(status = 400L, body = '{"error":"workspace_id required"}'))
+  client <- stub_client(stub)
+
+  err <- caught(client$connect())
+
+  expect_s3_class(err, "nams_bad_request_error")
+  expect_equal(err$status, 400L)
+  expect_equal(err$code, "workspace_id required")
+  expect_equal(err$body, list(error = "workspace_id required"))
+  expect_equal(conditionMessage(err), "connect failed: HTTP 400: workspace_id required")
+})
+
 status_classes <- list(
   list(status = 400L, body = '{"error":"bad_request","message":"limit must be a number"}', class = "nams_bad_request_error"),
   list(status = 409L, body = '{"error":"database_unavailable","message":"workspace database is unavailable"}', class = "nams_conflict_error"),

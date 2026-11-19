@@ -14,8 +14,8 @@ import org.springframework.web.reactive.function.client.WebClient;
 /**
  * Immutable settings for constructing a memory client.
  * Build with {@link #builder()}; environment settings are resolved and validated
- * by {@link Builder#build()}. Authentication with the hosted service requires a
- * Workspace API key; Admin keys with an explicit workspace ID are not yet supported.
+ * by {@link Builder#build()}. Authentication with the hosted service takes a
+ * Workspace API key, or an Admin API key with the workspace it acts on.
  */
 public final class MemoryClientConfiguration {
     private static final String DEFAULT_BASE_URL = "https://memory.neo4jlabs.com/v1";
@@ -26,6 +26,7 @@ public final class MemoryClientConfiguration {
     private final TransportMode transportMode;
     private final int maxRetries;
     private final Duration maxRetryWait;
+    private final String workspaceId;
 
     private MemoryClientConfiguration(
             URI baseUrl,
@@ -33,13 +34,15 @@ public final class MemoryClientConfiguration {
             HttpTransport httpTransport,
             TransportMode transportMode,
             int maxRetries,
-            Duration maxRetryWait) {
+            Duration maxRetryWait,
+            String workspaceId) {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.httpTransport = httpTransport;
         this.transportMode = transportMode;
         this.maxRetries = maxRetries;
         this.maxRetryWait = maxRetryWait;
+        this.workspaceId = workspaceId;
     }
 
     /** Returns the service base URL: the REST root including its version path, or the bridge root. */
@@ -85,6 +88,15 @@ public final class MemoryClientConfiguration {
         return maxRetryWait;
     }
 
+    /**
+     * Returns the workspace that an Admin API key acts on, or null when none is configured. The REST transport
+     * sends it as the {@code X-Workspace-Id} header on every request but those of {@code auth()}; the bridge
+     * transport sends none.
+     */
+    public String workspaceId() {
+        return workspaceId;
+    }
+
     /** Returns a new builder with no explicit overrides. */
     public static Builder builder() {
         return new Builder();
@@ -96,6 +108,7 @@ public final class MemoryClientConfiguration {
         private int maxRetries = 2;
         private Duration maxRetryWait = Duration.ofMinutes(2);
         private String apiKey;
+        private String workspaceId;
         private HttpTransport httpTransport;
         private TransportMode transportMode = TransportMode.AUTO;
 
@@ -118,15 +131,31 @@ public final class MemoryClientConfiguration {
         }
 
         /**
-         * Overrides MEMORY_API_KEY with a Workspace API key.
+         * Overrides MEMORY_API_KEY with a Workspace API key, or an Admin API key with {@link #workspaceId}.
          * Null is rejected immediately; blank values fail in build().
          *
-         * @param apiKey the nonblank Workspace API key
+         * @param apiKey the nonblank API key
          * @return this builder
          * @throws NullPointerException if apiKey is null
          */
         public Builder apiKey(String apiKey) {
             this.apiKey = Objects.requireNonNull(apiKey, "apiKey");
+            return this;
+        }
+
+        /**
+         * Overrides MEMORY_WORKSPACE_ID with the workspace that an Admin API key acts on. The REST transport sends
+         * it as the {@code X-Workspace-Id} header on every request but those of {@code auth()}, which act on the
+         * account; without one the service refuses an Admin key's workspace operations with 400. A Workspace API
+         * key needs none, and the service refuses another workspace with 403. The bridge transport sends none.
+         * Null is rejected immediately; blank values fail in build().
+         *
+         * @param workspaceId the nonblank workspace ID
+         * @return this builder
+         * @throws NullPointerException if workspaceId is null
+         */
+        public Builder workspaceId(String workspaceId) {
+            this.workspaceId = Objects.requireNonNull(workspaceId, "workspaceId");
             return this;
         }
 
@@ -244,15 +273,16 @@ public final class MemoryClientConfiguration {
         }
 
         /**
-         * Resolves omitted settings from MEMORY_API_KEY and MEMORY_ENDPOINT and
+         * Resolves omitted settings from MEMORY_API_KEY, MEMORY_ENDPOINT, and MEMORY_WORKSPACE_ID and
          * validates them without creating a client or making a remote request.
          * An absent or blank environment base URL defaults to
          * https://memory.neo4jlabs.com/v1 and emits a WARNING through System.Logger,
          * except in explicit bridge mode, which needs a base URL.
-         * The key is required for the REST API and optional for the bridge.
+         * The key is required for the REST API and optional for the bridge. An absent or blank
+         * environment workspace ID means none.
          *
          * @return a new immutable configuration, independent of later builder changes
-         * @throws IllegalArgumentException if an explicit key is blank, the REST API
+         * @throws IllegalArgumentException if an explicit key or workspace ID is blank, the REST API
          *         has no key, the bridge has no base URL, or the base URL is not an
          *         absolute HTTP(S) URL with a host and no user info, query, or fragment
          */
@@ -286,6 +316,13 @@ public final class MemoryClientConfiguration {
                 }
                 resolvedKey = null;
             }
+            var resolvedWorkspaceId = workspaceId != null ? workspaceId : System.getenv("MEMORY_WORKSPACE_ID");
+            if (resolvedWorkspaceId != null && resolvedWorkspaceId.isBlank()) {
+                if (workspaceId != null) {
+                    throw new IllegalArgumentException("workspaceId must not be blank");
+                }
+                resolvedWorkspaceId = null;
+            }
             if (defaultUrl) {
                 logDefaultBaseUrl();
             }
@@ -293,7 +330,13 @@ public final class MemoryClientConfiguration {
             var resolvedHttpTransport =
                     httpTransport != null ? httpTransport : HttpTransports.select(HttpClient.newHttpClient());
             return new MemoryClientConfiguration(
-                    url, resolvedKey, resolvedHttpTransport, resolvedMode, maxRetries, maxRetryWait);
+                    url,
+                    resolvedKey,
+                    resolvedHttpTransport,
+                    resolvedMode,
+                    maxRetries,
+                    maxRetryWait,
+                    resolvedWorkspaceId);
         }
 
         private static TransportMode modeFor(URI url) {

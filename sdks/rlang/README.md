@@ -43,6 +43,19 @@ run <- mem$skills$generate(skill_scope("conversations", conversation_ids = "conv
 mem$skills$get_run(run$runId)$status
 ```
 
+### Workspace
+
+A workspace API key is bound to its workspace and needs no `workspace_id`;
+NAMS refuses another one with 403. An account-wide (admin) key names the
+workspace that it acts on with `MemoryClient$new(..., workspace_id = "...")`,
+or the `MEMORY_WORKSPACE_ID` environment variable when the argument is
+`NULL`. The REST transport sends it as the `X-Workspace-Id` header on every
+request but those of `auth`, which act on the account. Without one, NAMS
+refuses an admin key's workspace calls with 400 `workspace_id required`, and
+`connect()` stops with a `nams_bad_request_error`. One client acts on one
+workspace; the bridge transport sends none. An `X-Workspace-Id` in `headers`
+wins, and goes on every request.
+
 ### Deleting all memory
 
 `mem$clear_all_data()` deletes the memory of the whole workspace, for every

@@ -1022,6 +1022,33 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.Equal(401, refused.StatusCode);
     }
 
+    // The e2e job's key is a workspace key, bound to the workspace of its conversations.
+    [SkippableFact]
+    public async Task AWorkspaceKey_AcceptsItsOwnWorkspaceAndRefusesAnother()
+    {
+        var conv = await NewConvAsync("workspace");
+        MemoryClient ClientOf(string? workspaceId) => new(new MemoryClientOptions
+        {
+            Endpoint = _fx.Endpoint,
+            ApiKey = _fx.ApiKey,
+            WorkspaceId = workspaceId,
+        });
+        static string? Error(AuthenticationException ex) =>
+            System.Text.Json.JsonDocument.Parse(ex.ResponseBody!).RootElement.GetProperty("error").GetString();
+
+        using var own = ClientOf(conv.WorkspaceId);
+        await own.ConnectAsync();
+        await own.ShortTerm.ListConversationsAsync(limit: 1);
+
+        using var other = ClientOf(Guid.NewGuid().ToString());
+        await Assert.ThrowsAsync<ForbiddenException>(() => other.ConnectAsync());
+        var bound = await Assert.ThrowsAsync<ForbiddenException>(() => other.ShortTerm.ListConversationsAsync(limit: 1));
+        Assert.Equal("this key is bound to a different workspace", Error(bound));
+        // No X-Workspace-Id goes to /v1/auth, so NAMS refuses the workspace key itself there.
+        var account = await Assert.ThrowsAsync<ForbiddenException>(() => other.Auth.ListApiKeysAsync());
+        Assert.Equal("user token or admin API key required", Error(account));
+    }
+
     // ====================================================================
     // 10. Cross-feature workflows
     // ====================================================================
@@ -1118,6 +1145,7 @@ public class HostedServiceFixture : IAsyncLifetime
 {
     private static readonly object _envLock = new();
     public string Endpoint { get; private set; } = "";
+    public string ApiKey { get; private set; } = "";
     public MemoryClient? Client { get; private set; }
     public string SkipReason { get; private set; } = "";
 
@@ -1134,6 +1162,7 @@ public class HostedServiceFixture : IAsyncLifetime
             return Task.CompletedTask;
         }
         Endpoint = settings.Endpoint;
+        ApiKey = settings.ApiKey;
 
         Client = new MemoryClient(new MemoryClientOptions
         {

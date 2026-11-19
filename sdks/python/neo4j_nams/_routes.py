@@ -117,6 +117,8 @@ class Route:
     min_timeout: float | None = None
     # The reply is a file: the call returns its bytes.
     binary: bool = False
+    # The route names no workspace, so its request carries no X-Workspace-Id.
+    account_level: bool = False
     # The route of a call that sends none of the path params.
     unscoped: Route | None = None
     # The method and params of the request that follows this one, from the
@@ -723,7 +725,7 @@ ROUTES: dict[str, Route] = {
         },
     ),
     # Auth
-    "list_api_keys": Route("GET", "/auth/api-keys", result=_api_keys),
+    "list_api_keys": Route("GET", "/auth/api-keys", result=_api_keys, account_level=True),
     "create_api_key": Route(
         "POST",
         "/auth/api-keys",
@@ -734,27 +736,31 @@ ROUTES: dict[str, Route] = {
             "allow_provision": "allowProvision",
         },
         result=_api_key,
+        account_level=True,
     ),
     "revoke_api_key": Route(
-        "DELETE", "/auth/api-keys/{id}", path_params={"key_id": "id"}
+        "DELETE", "/auth/api-keys/{id}", path_params={"key_id": "id"}, account_level=True
     ),
     "rotate_api_key": Route(
         "POST",
         "/auth/api-keys/{id}/rotate",
         path_params={"key_id": "id"},
         result=_api_key,
+        account_level=True,
     ),
     "reveal_api_key": Route(
         "GET",
         "/auth/api-keys/{id}/reveal",
         path_params={"key_id": "id"},
         result=_api_key,
+        account_level=True,
     ),
     "refresh_access_token": Route(
         "POST",
         "/auth/refresh",
         body={"refresh_token": "refresh_token"},
         result={"access_token": "token", "refresh_token": "refresh_token"},
+        account_level=True,
     ),
     # Skills: the pinned spec declares no response fields, so a route returns
     # the NAMS body as it is.

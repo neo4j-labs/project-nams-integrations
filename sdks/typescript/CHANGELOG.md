@@ -232,6 +232,20 @@ appear in minor versions with a callout in this file.
 
 ### Changed
 
+- **`workspaceId` is sent only where NAMS reads it.** The REST transport
+  sends it as `X-Workspace-Id` on every request but those of `client.auth`
+  (`/v1/auth`), which act on the account: with the header, NAMS narrowed an
+  admin key to the caller's role in that workspace, and a browser's preflight
+  to `/v1/auth` failed. The bridge transport no longer sends it. An
+  `X-Workspace-Id` entry in `headers` still goes on every request, and
+  `RestTransportOptions.workspaceId` sets the workspace of a `RestTransport`
+  built by hand.
+  _Code:_ `client.ts`, `transport/rest.ts`, `transport/rest-routes.ts`.
+- **REST: `connect()` rejects with `BadRequestError` when NAMS answers 400**,
+  as it does for an admin key without `workspaceId` (`workspace_id
+  required`). It resolved before, and the next call failed. The error has
+  `statusCode`, `responseBody` and `code`, and reads `connect failed: HTTP
+  400: <code>`. _Code:_ `transport/rest.ts`.
 - **REST: `longTerm.updateEntity` returns the entity of NAMS's answer** to
   `PUT /v1/entities/{id}`, and no longer reads it with a GET afterwards. It
   needs NAMS 2.4.1. _Code:_ `long-term/index.ts`, `transport/rest-routes.ts`.

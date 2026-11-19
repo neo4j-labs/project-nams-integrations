@@ -47,6 +47,8 @@ export interface RestRoute {
   minTimeout?: number;
   /** The reply is a file: the call returns its bytes as a `Uint8Array`. */
   binary?: boolean;
+  /** The route names no workspace, so its request carries no `X-Workspace-Id`. */
+  accountLevel?: boolean;
   /** The route of a call that sends none of the path params. */
   unscoped?: RestRoute;
   /**
@@ -713,11 +715,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   list_api_keys: {
     method: "GET",
     path: "/auth/api-keys",
+    accountLevel: true,
     result: (raw) => (isRecord(raw) && Array.isArray(raw["keys"]) ? raw["keys"].map(apiKey) : []),
   },
   create_api_key: {
     method: "POST",
     path: "/auth/api-keys",
+    accountLevel: true,
     body: { label: "label", category: "category", workspace_id: "workspaceId", allow_provision: "allowProvision" },
     result: apiKey,
   },
@@ -725,22 +729,26 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "DELETE",
     path: "/auth/api-keys/{id}",
     pathParams: { key_id: "id" },
+    accountLevel: true,
   },
   reveal_api_key: {
     method: "GET",
     path: "/auth/api-keys/{id}/reveal",
     pathParams: { key_id: "id" },
+    accountLevel: true,
     result: apiKey,
   },
   rotate_api_key: {
     method: "POST",
     path: "/auth/api-keys/{id}/rotate",
     pathParams: { key_id: "id" },
+    accountLevel: true,
     result: apiKey,
   },
   refresh_access_token: {
     method: "POST",
     path: "/auth/refresh",
+    accountLevel: true,
     body: { refresh_token: "refresh_token" },
     result: { access_token: "token", refresh_token: "refresh_token" },
   },

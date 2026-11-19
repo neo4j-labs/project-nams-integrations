@@ -49,6 +49,8 @@ export interface RestRoute {
   accountLevel?: boolean;
   /** The route of a call that sends none of the path params. */
   unscoped?: RestRoute;
+  /** The params that only the unscoped route takes: a call that sends one takes that route. */
+  unscopedParams?: readonly string[];
   /**
    * The params that NAMS requires and the SDK method takes as optional: a call
    * without one, or with it empty, is refused before any request.
@@ -137,6 +139,7 @@ export function missingParam(route: RestRoute, params: Params): string | undefin
 /** The route that serves `params`: its unscoped route when they fill no path param. */
 export function scoped(route: RestRoute, params: Params): RestRoute {
   if (!route.unscoped) return route;
+  if (route.unscopedParams?.some((param) => !absent(params[param]))) return route.unscoped;
   const fills = Object.keys(route.pathParams ?? {}).some((param) => !absent(params[param]));
   return fills ? route : route.unscoped;
 }
@@ -329,6 +332,20 @@ function apiKey(raw: unknown): Record<string, unknown> {
   return key;
 }
 
+/** Read under the SDK's own names: no bridge method returns these counts. */
+const USER_MEMORY_COUNTS: FieldMap = {
+  conversations: "conversations",
+  messages: "messages",
+  entities: "entities",
+  relationships: "relationships",
+  aliases: "aliases",
+  observations: "observations",
+  reflections: "reflections",
+  reasoningTraces: "reasoningTraces",
+  agentSteps: "agentSteps",
+  toolCalls: "toolCalls",
+};
+
 const MESSAGE_INPUT: FieldMap = { role: "role", content: "content", metadata: "metadata" };
 
 /** The ontology namespace builds NAMS's snake_case body itself. */
@@ -347,6 +364,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   teardown: "noop",
   // NAMS starts delete batches for 30 s and answers within its 55 s deadline.
   clear_all_data: { method: "DELETE", path: "/memory/all", result: { status: "status" }, minTimeout: 60_000 },
+  delete_user_memory: {
+    method: "DELETE",
+    path: "/memory",
+    query: { user_id: "userId" },
+    result: { user_id: "userId", status: "status", deleted: ["deleted", USER_MEMORY_COUNTS] },
+    minTimeout: 60_000,
+  },
 
   // Short-term: the bridge's session id is the conversation id.
   add_message: {
@@ -390,10 +414,11 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     // NAMS refuses a threshold; the namespace applies it to the scores.
     body: { query: "query", limit: "limit" },
     result: listOf("messages", MESSAGE),
+    unscopedParams: ["user_id"],
     unscoped: {
       method: "POST",
       path: "/messages/search",
-      body: { query: "query", limit: "limit" },
+      body: { query: "query", limit: "limit", session_id: "conversationId", user_id: "userId" },
       result: listOf("messages", MESSAGE),
     },
   },
@@ -408,20 +433,20 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   add_entity: {
     method: "POST",
     path: "/entities",
-    body: { name: "name", type: "type", description: "description", userId: "userId" },
+    body: { name: "name", type: "type", description: "description", user_id: "userId" },
     // A create that NAMS merges answers with the resolution and no name.
     result: { ...ENTITY, resolution: "resolution", merged_into: "merged_into" },
   },
   search_entities: {
     method: "POST",
     path: "/entities/search",
-    body: { query: "query", type: "type", limit: "limit", userId: "userId" },
+    body: { query: "query", type: "type", limit: "limit", user_id: "userId" },
     result: listOf("entities", ENTITY),
   },
   get_entity_by_name: {
     method: "GET",
     path: "/entities/by-name",
-    query: { name: "name", type: "type", userId: "userId" },
+    query: { name: "name", type: "type", user_id: "userId" },
     // Matches come best first; an empty list means no match.
     result: (raw) => listOf("entities", ENTITY)(raw)[0] ?? null,
   },
@@ -433,7 +458,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
       target_id: "targetId",
       relationship_type: "relationshipType",
       properties: "properties",
-      userId: "userId",
+      user_id: "userId",
     },
     result: RELATIONSHIP,
   },
@@ -501,7 +526,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   list_traces: {
     method: "GET",
     path: "/reasoning/traces",
-    query: { session_id: "conversationId", limit: "limit", offset: "offset" },
+    query: { session_id: "conversationId", limit: "limit", offset: "offset", user_id: "userId" },
     result: { traces: ["traces", TRACE_WITH_STEPS], has_more: "hasMore" },
   },
   get_tool_stats: {
@@ -513,7 +538,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   get_similar_traces: {
     method: "POST",
     path: "/reasoning/traces/similar",
-    body: { task: "query", limit: "limit", success_only: "successOnly" },
+    body: { task: "query", limit: "limit", success_only: "successOnly", user_id: "userId" },
     result: listOf("traces", TRACE_WITH_STEPS),
   },
 
@@ -527,7 +552,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   list_conversations: {
     method: "GET",
     path: "/conversations",
-    query: { limit: "limit", userId: "userId", cursor: "cursor" },
+    query: { limit: "limit", user_id: "userId", cursor: "cursor" },
     result: (raw) => ({
       conversations: listOf("conversations", CONVERSATION)(raw),
       next_cursor: isRecord(raw) ? raw["next_cursor"] : undefined,
@@ -577,7 +602,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   list_entities: {
     method: "GET",
     path: "/entities",
-    query: { type: "type", limit: "limit" },
+    query: { type: "type", limit: "limit", user_id: "userId" },
     result: (raw, p) => {
       const entities = listOf("entities", ENTITY)(raw);
       return { entities, truncated: filled(entities, p, 50) };
@@ -587,7 +612,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "GET",
     path: "/entities/{id}",
     pathParams: { entity_id: "id" },
-    query: { userId: "userId" },
+    query: { user_id: "userId" },
     result: ENTITY,
   },
   update_entity: {
@@ -613,6 +638,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "GET",
     path: "/entities/{id}/history",
     pathParams: { entity_id: "id" },
+    query: { user_id: "userId" },
     result: { entity_id: "entityId", mentions: ["mentions", MENTION] },
   },
   merge_entities: {
@@ -625,7 +651,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   get_entity_graph: {
     method: "GET",
     path: "/entities/graph",
-    query: { limit: "limit" },
+    query: { limit: "limit", user_id: "userId" },
     result: (raw, p) => {
       const nodes = listOf("nodes", { id: "id", name: "name", type: "type" })(raw);
       return { nodes, edges: listOf("edges", GRAPH_EDGE)(raw), truncated: filled(nodes, p, 250) };
@@ -634,7 +660,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   expand_graph: {
     method: "POST",
     path: "/graph/expand",
-    body: (p) => send(p["body"] as Params, { nodeId: "nodeId", loadedIds: "loadedIds" }),
+    body: { node_id: "nodeId", loaded_ids: "loadedIds", user_id: "userId" },
     result: {
       nodes: ["nodes", { id: "id", labels: "labels", properties: "properties" }],
       edges: ["edges", EXPANDED_EDGE],

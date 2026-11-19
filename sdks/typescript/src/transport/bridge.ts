@@ -37,7 +37,11 @@ const REST_ONLY = new Set([
   "rotate_api_key",
   "reveal_api_key",
   "refresh_access_token",
+  "delete_user_memory",
 ]);
+
+/** The only bridge method that the TCK bridge protocol gives a user. */
+const TAKES_USER = "create_conversation";
 
 export interface BridgeTransportOptions {
   /** Base URL of the bridge endpoint (no trailing /v1). */
@@ -135,6 +139,9 @@ export class BridgeTransport implements Transport {
   async request<T>(method: string, params: Record<string, unknown>): Promise<T> {
     if (REST_ONLY.has(method)) {
       throw new NotSupportedError(`Method '${method}' is not supported by BridgeTransport: it is REST-only.`);
+    }
+    if (method !== TAKES_USER && params["user_id"] !== undefined && params["user_id"] !== null) {
+      throw new NotSupportedError(`Method '${method}' takes no user on BridgeTransport: a user is REST-only.`);
     }
     const url = `${this.endpoint}/${method}`;
 

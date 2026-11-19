@@ -11,6 +11,19 @@ appear in minor versions with a callout in this file.
 
 ### Breaking
 
+- **A user on the bridge transport fails with `NotSupportedError`**, before
+  any request, on every method but `shortTerm.createConversation`: the TCK
+  bridge protocol gives no other method a user. `shortTerm.listConversations`
+  and the long-term methods that took a `userId` sent it to the bridge, which
+  ignored it. _Code:_ `transport/bridge.ts`.
+- **The Strands `Neo4jMemoryStore` needs the REST transport.** It finds its
+  sink by listing conversations with a user, which the bridge transport now
+  refuses with `NotSupportedError`. Over the bridge it listed every user's
+  conversations, since the bridge ignored the user.
+- **A blank `userId`, empty or whitespace only, fails with
+  `ValidationError`**, before any request, on both transports. NAMS reads an
+  empty user as none, so a read would cover every user's memory.
+  `shortTerm.createConversation` is unchanged. _Code:_ `user-id.ts`.
 - **The package is now `@neo4j-labs/nams`.** It was published as
   `@neo4j-labs/agent-memory` up to 0.6.0. Every subpath export keeps its
   path under the new name, for example `@neo4j-labs/nams/integrations/mastra`.
@@ -105,6 +118,27 @@ appear in minor versions with a callout in this file.
   no tool output in the list, so a listed tool call has no `output`. The
   bridge still sends `list_traces`. _Code:_ `reasoning/index.ts`,
   `transport/rest-routes.ts`.
+- **`userId` on every method whose NAMS operation takes it.**
+  `longTerm.listEntities`, `getEntityHistory`, `getEntityGraph` and
+  `expandGraph`, `shortTerm.searchMessages`, `reasoning.getSimilarTraces` and
+  `reasoning.listTraces` gain it; `addEntity`, `searchEntities`,
+  `getEntityByName`, `getEntity`, `addRelationship` and
+  `shortTerm.listConversations` had it. A read with a user returns only that
+  user's memory, so shared entities are left out; a read without one returns
+  every user's memory and the shared one, and `Entity.userId` is absent on a
+  shared entity. `searchMessages` with a session and a user sends
+  `POST /v1/messages/search` with both, since the session's route takes no
+  user. An `addEntity` with a user that NAMS merges reads the merged entity in
+  that user's memory. REST only. _Code:_ `types.ts`, `long-term/index.ts`,
+  `short-term/index.ts`, `reasoning/index.ts`, `transport/rest-routes.ts`.
+- **`client.deleteUserMemory(userId)`** deletes one user's memory: the
+  conversations created with `userId`, with everything they own, and the
+  entities in that user's memory. It sends `DELETE /v1/memory` again while
+  NAMS answers `incomplete`, and returns `{ userId, deleted }`, with the counts
+  of every call added up. Each call can take up to about a minute, so its
+  request times out after 60 seconds, or after the client's `timeout` when
+  that is longer. REST only: it fails with `NotSupportedError` on the bridge.
+  _Code:_ `client.ts`, `transport/rest-routes.ts`.
 - **`reasoning.getTraceWithSteps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it threw

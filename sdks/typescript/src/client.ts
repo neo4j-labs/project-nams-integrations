@@ -27,7 +27,8 @@ import { ShortTermMemory } from "./short-term/index.js";
 import { BridgeTransport } from "./transport/bridge.js";
 import type { Transport } from "./transport/index.js";
 import { RestTransport } from "./transport/rest.js";
-import type { MemoryClientOptions } from "./types.js";
+import type { MemoryClientOptions, UserMemoryCounts, UserMemoryDeletion } from "./types.js";
+import { userParam } from "./user-id.js";
 
 const DEFAULT_ENDPOINT = "https://memory.neo4jlabs.com/v1";
 
@@ -95,6 +96,51 @@ export class MemoryClient {
       reply = await this.transport.request<{ status?: string } | undefined>("clear_all_data", {});
     } while (reply?.status === "incomplete");
   }
+
+  /**
+   * Delete everything stored for one user: the conversations created with
+   * `userId`, with everything they own, and the entities in that user's
+   * memory, with their aliases and relationships. Shared entities and other
+   * users' memory stay. NAMS requires the `memory:write` and `entities:write`
+   * scopes. REST only.
+   *
+   * NAMS deletes in batches and answers `incomplete` when it runs out of time,
+   * so the call is sent again until NAMS answers `deleted`, and the result
+   * counts what every call deleted. Each round can take up to about a minute,
+   * so its request times out after 60 seconds, or after the client's
+   * `timeout` when that is longer.
+   */
+  async deleteUserMemory(userId: string): Promise<UserMemoryDeletion> {
+    const deleted: UserMemoryCounts = {
+      conversations: 0,
+      messages: 0,
+      entities: 0,
+      relationships: 0,
+      aliases: 0,
+      observations: 0,
+      reflections: 0,
+      reasoningTraces: 0,
+      agentSteps: 0,
+      toolCalls: 0,
+    };
+    let reply: WireUserMemoryDeletion | undefined;
+    do {
+      reply = await this.transport.request<WireUserMemoryDeletion | undefined>("delete_user_memory", {
+        user_id: userParam("deleteUserMemory", userId),
+      });
+      for (const kind of Object.keys(deleted) as (keyof UserMemoryCounts)[]) {
+        const count = reply?.deleted?.[kind];
+        if (typeof count === "number") deleted[kind] += count;
+      }
+    } while (reply?.status === "incomplete");
+    return { userId: reply?.user_id ?? userId, deleted };
+  }
+}
+
+interface WireUserMemoryDeletion {
+  user_id?: string;
+  status?: string;
+  deleted?: Record<string, unknown>;
 }
 
 function isTransport(obj: unknown): obj is Transport {

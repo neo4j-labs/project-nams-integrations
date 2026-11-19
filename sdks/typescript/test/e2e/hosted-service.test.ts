@@ -1076,6 +1076,96 @@ describeOrSkip("hosted service e2e", () => {
     });
   });
 
+  describe("Per-user memory", () => {
+    const alice = userId("n1-alice");
+    const bob = userId("n1-bob");
+    let person: Entity;
+    let company: Entity;
+
+    beforeAll(async () => {
+      const description = tagDescription("per-user memory", "tck e2e user entity");
+      person = await client.longTerm.addEntity(`TCK N1 Person ${randomHex(6)}`, "person", { description, userId: alice });
+      company = await client.longTerm.addEntity(`TCK N1 Acme ${randomHex(6)}`, "organization", {
+        description,
+        userId: alice,
+      });
+    });
+
+    it("addEntity puts the entity in the user's memory", () => {
+      expect(person.userId).toBe(alice);
+      expect(company.userId).toBe(alice);
+    });
+
+    it("entity reads with a user see that user's entities and no other", async () => {
+      const found = await waitUntil(async () => {
+        const entities = await client.longTerm.searchEntities(person.name, { userId: alice });
+        return entities.find((e) => e.id === person.id) ?? null;
+      });
+      expect(found).toMatchObject({ id: person.id, userId: alice });
+      const bobs = await client.longTerm.searchEntities(person.name, { userId: bob });
+      expect(bobs.map((e) => e.id)).not.toContain(person.id);
+
+      const listed = await client.longTerm.listEntities({ userId: alice });
+      expect(listed.entities.map((e) => e.id).sort()).toEqual([person.id, company.id].sort());
+
+      expect(await client.longTerm.getEntityByName(person.name, { userId: alice })).toMatchObject({ id: person.id });
+      expect(await client.longTerm.getEntityByName(person.name, { userId: bob })).toBeNull();
+
+      expect(await client.longTerm.getEntity(person.id, { userId: alice })).toMatchObject({ id: person.id, userId: alice });
+      await expect(client.longTerm.getEntity(person.id, { userId: bob })).rejects.toMatchObject({ statusCode: 404 });
+
+      const history = await client.longTerm.getEntityHistory(person.id, { userId: alice });
+      expect(history.entityId).toBe(person.id);
+
+      const graph = await client.longTerm.getEntityGraph({ userId: alice });
+      expect(graph.nodes.map((n) => n.id).sort()).toEqual([person.id, company.id].sort());
+    });
+
+    it("addRelationship links two entities of the user's memory", async () => {
+      const added = await client.longTerm.addRelationship(person.id, company.id, "WORKS_AT", { userId: alice });
+      expect(added).toMatchObject({ sourceId: person.id, targetId: company.id });
+    });
+
+    it("searchMessages, getSimilarTraces and listTraces with a user read only that user's conversations", async () => {
+      const conv = await newConv({ userId: alice });
+      const text = `TCK N1 chalet in Zermatt ${randomHex(8)}`;
+      const message = await client.shortTerm.addMessage(conv.id, "user", text);
+      const trace = await client.reasoning.startTrace(conv.id, text);
+
+      const found = await waitUntil(async () => {
+        const messages = await client.shortTerm.searchMessages(text, { sessionId: conv.id, userId: alice });
+        return messages.find((m) => m.id === message.id) ?? null;
+      });
+      expect(found).toMatchObject({ id: message.id });
+      const bobsMessages = await client.shortTerm.searchMessages(text, { userId: bob });
+      expect(bobsMessages.map((m) => m.id)).not.toContain(message.id);
+
+      const similar = await waitUntil(async () => {
+        const traces = await client.reasoning.getSimilarTraces(text, { successOnly: false, userId: alice });
+        return traces.find((t) => t.id === trace.id) ?? null;
+      });
+      expect(similar).toMatchObject({ id: trace.id, userId: alice });
+      const bobsTraces = await client.reasoning.getSimilarTraces(text, { successOnly: false, userId: bob });
+      expect(bobsTraces.map((t) => t.id)).not.toContain(trace.id);
+
+      const alicesPage = await client.reasoning.listTraces({ userId: alice });
+      expect(alicesPage.traces.map((t) => t.id)).toContain(trace.id);
+      expect(alicesPage.traces.every((t) => t.userId === alice)).toBe(true);
+      const bobsPage = await client.reasoning.listTraces({ userId: bob });
+      expect(bobsPage.traces.map((t) => t.id)).not.toContain(trace.id);
+    });
+
+    it("deleteUserMemory deletes the user's conversations and entities", async () => {
+      const result = await client.deleteUserMemory(alice);
+      expect(result.userId).toBe(alice);
+      expect(result.deleted.entities).toBeGreaterThanOrEqual(2);
+      expect(result.deleted.conversations).toBeGreaterThanOrEqual(1);
+
+      const left = await client.longTerm.listEntities({ userId: alice });
+      expect(left.entities).toEqual([]);
+    });
+  });
+
   // =====================================================================
   // 11. Concurrency
   // =====================================================================

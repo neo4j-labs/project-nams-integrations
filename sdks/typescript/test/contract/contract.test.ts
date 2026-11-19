@@ -48,6 +48,26 @@ const cases: Record<string, Case> = {
   clearAllData: {
     call: (c) => c.clearAllData(),
   },
+  deleteUserMemory: {
+    call: (c) => c.deleteUserMemory("alice"),
+    query: (q) => expect(q).toEqual({ userId: "alice" }),
+    maps: (r) =>
+      expect(r).toEqual({
+        userId: "alice",
+        deleted: {
+          conversations: 2,
+          messages: 7,
+          entities: 3,
+          relationships: 1,
+          aliases: 0,
+          observations: 1,
+          reflections: 1,
+          reasoningTraces: 1,
+          agentSteps: 2,
+          toolCalls: 1,
+        },
+      }),
+  },
 
   // Short-term memory
   "shortTerm.addMessage": {
@@ -70,8 +90,8 @@ const cases: Record<string, Case> = {
     maps: (messages) => expect(messages[0]).toMatchObject({ id: MSG1, score: 0.92, metadata: RETURNED_METADATA }),
   },
   "shortTerm.searchMessages (POST /v1/messages/search)": {
-    call: (c) => c.shortTerm.searchMessages("hotels", { limit: 5, threshold: 0.5 }),
-    sent: (body) => expect(body).toEqual({ query: "hotels", limit: 5 }),
+    call: (c) => c.shortTerm.searchMessages("hotels", { limit: 5, threshold: 0.5, userId: "alice" }),
+    sent: (body) => expect(body).toEqual({ query: "hotels", limit: 5, userId: "alice" }),
     maps: (messages) =>
       expect(messages[0]).toMatchObject({ id: MSG1, conversationId: CONV, score: 0.92, metadata: RETURNED_METADATA }),
   },
@@ -131,6 +151,7 @@ const cases: Record<string, Case> = {
   // Long-term memory
   "longTerm.addEntity": {
     call: (c) => c.longTerm.addEntity("Alice", "PERSON", { description: "A traveller", userId: "alice" }),
+    sent: (body) => expect(body).toEqual({ name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" }),
     maps: (e) => {
       expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" });
       expect(e.resolution).toBeUndefined();
@@ -138,23 +159,27 @@ const cases: Record<string, Case> = {
   },
   "longTerm.searchEntities": {
     call: (c) => c.longTerm.searchEntities("Alice", { limit: 5, userId: "alice" }),
-    maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", confidence: 0.9 }),
+    sent: (body) => expect(body).toEqual({ query: "Alice", limit: 5, userId: "alice" }),
+    maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", confidence: 0.9, userId: "alice" }),
   },
   "longTerm.listEntities": {
-    call: (c) => c.longTerm.listEntities({ type: "PERSON", limit: 1 }),
+    call: (c) => c.longTerm.listEntities({ type: "PERSON", limit: 1, userId: "alice" }),
+    query: (q) => expect(q).toEqual({ type: "PERSON", limit: "1", userId: "alice" }),
     maps: (list) => {
       expect(list.entities[0]).toMatchObject({ id: ENT1, name: "Alice", createdAt: T1, sourceStage: "extraction" });
       expect(list.truncated).toBe(true);
     },
   },
   "longTerm.getEntityByName": {
-    call: (c) => c.longTerm.getEntityByName("Alice", { type: "PERSON" }),
-    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON" }),
+    call: (c) => c.longTerm.getEntityByName("Alice", { type: "PERSON", userId: "alice" }),
+    query: (q) => expect(q).toEqual({ name: "Alice", type: "PERSON", userId: "alice" }),
+    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", userId: "alice" }),
   },
   "longTerm.getEntity": {
-    call: (c) => c.longTerm.getEntity(ENT1),
+    call: (c) => c.longTerm.getEntity(ENT1, { userId: "alice" }),
+    query: (q) => expect(q).toEqual({ userId: "alice" }),
     maps: (e) => {
-      expect(e).toMatchObject({ id: ENT1, name: "Alice" });
+      expect(e).toMatchObject({ id: ENT1, name: "Alice", userId: "alice" });
       expect(e.relationships[0]).toMatchObject({ id: REL, type: "VISITED", direction: "out", targetId: ENT2, targetName: "Zermatt" });
     },
   },
@@ -171,7 +196,8 @@ const cases: Record<string, Case> = {
     maps: (r) => expect(r).toEqual({ id: ENT1, updated: true }),
   },
   "longTerm.getEntityHistory": {
-    call: (c) => c.longTerm.getEntityHistory(ENT1),
+    call: (c) => c.longTerm.getEntityHistory(ENT1, { userId: "alice" }),
+    query: (q) => expect(q).toEqual({ userId: "alice" }),
     maps: (h) => {
       expect(h.entityId).toBe(ENT1);
       expect(h.mentions[0]).toMatchObject({ conversationId: CONV, messageId: MSG1, timestamp: T1 });
@@ -182,15 +208,17 @@ const cases: Record<string, Case> = {
     maps: (r) => expect(r).toEqual({ sourceId: ENT2, targetId: ENT1, status: "merged" }),
   },
   "longTerm.getEntityGraph": {
-    call: (c) => c.longTerm.getEntityGraph(),
+    call: (c) => c.longTerm.getEntityGraph({ userId: "alice" }),
+    query: (q) => expect(q).toEqual({ userId: "alice" }),
     maps: (g) => {
       expect(g.nodes[0]).toMatchObject({ id: ENT1, name: "Alice" });
       expect(g.edges[0]).toMatchObject({ id: REL, source: ENT1, target: ENT2, type: "VISITED" });
     },
   },
   "longTerm.addRelationship": {
-    call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA }),
-    sent: (body) => expect(body.properties).toEqual(SENT_METADATA),
+    call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA, userId: "alice" }),
+    sent: (body) =>
+      expect(body).toEqual({ sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED", properties: SENT_METADATA, userId: "alice" }),
     maps: (r) =>
       expect(r).toMatchObject({
         id: REL,
@@ -203,7 +231,8 @@ const cases: Record<string, Case> = {
       }),
   },
   "longTerm.expandGraph": {
-    call: (c) => c.longTerm.expandGraph(ENT1, [ENT2]),
+    call: (c) => c.longTerm.expandGraph(ENT1, [ENT2], { userId: "alice" }),
+    sent: (body) => expect(body).toEqual({ nodeId: ENT1, loadedIds: [ENT2], userId: "alice" }),
     maps: (g) => {
       expect(g.nodes[0]).toMatchObject({ id: ENT1, labels: ["Entity", "PERSON"], properties: { name: "Alice" } });
       expect(g.edges).toHaveLength(1);
@@ -296,8 +325,8 @@ const cases: Record<string, Case> = {
       }),
   },
   "reasoning.listTraces": {
-    call: (c) => c.reasoning.listTraces({ sessionId: CONV, limit: 1, offset: 2 }),
-    query: (q) => expect(q).toEqual({ conversationId: CONV, limit: "1", offset: "2" }),
+    call: (c) => c.reasoning.listTraces({ sessionId: CONV, limit: 1, offset: 2, userId: "alice" }),
+    query: (q) => expect(q).toEqual({ conversationId: CONV, limit: "1", offset: "2", userId: "alice" }),
     maps: (page) =>
       expect(page).toEqual({
         traces: [
@@ -380,8 +409,8 @@ const cases: Record<string, Case> = {
       ]),
   },
   "reasoning.getSimilarTraces": {
-    call: (c) => c.reasoning.getSimilarTraces("Find a hotel in Zermatt", { limit: 3, successOnly: false }),
-    sent: (body) => expect(body).toEqual({ query: "Find a hotel in Zermatt", limit: 3, successOnly: false }),
+    call: (c) => c.reasoning.getSimilarTraces("Find a hotel in Zermatt", { limit: 3, successOnly: false, userId: "alice" }),
+    sent: (body) => expect(body).toEqual({ query: "Find a hotel in Zermatt", limit: 3, successOnly: false, userId: "alice" }),
     maps: (traces) =>
       expect(traces).toEqual([
         {
@@ -662,6 +691,18 @@ describe("Reads that NAMS cuts off", () => {
     expect(stub.requests).toHaveLength(1);
     expect(stub.requests[0]!.query).toEqual({});
     expect(page.conversations).toHaveLength(1);
+  });
+});
+
+describe("searchMessages with a session and a user", () => {
+  it("searches through POST /v1/messages/search, which takes both, since the session's route takes no user", async () => {
+    stub.reset();
+    const client = new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+    const messages = await client.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5, userId: "alice" });
+    expect(stub.requests.map((r) => contract.operationOf(r))).toEqual(["POST /v1/messages/search"]);
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+    expect(stub.requests[0]!.body).toEqual({ query: "hotels", limit: 5, conversationId: CONV, userId: "alice" });
+    expect(messages[0]).toMatchObject({ id: MSG1, conversationId: CONV });
   });
 });
 

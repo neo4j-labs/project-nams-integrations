@@ -6,6 +6,8 @@ status: accepted
 
 > Amended by [ADR 0044](0044-list-reasoning-traces-over-rest-one-page-at-a-time.md): `listTraces` returns a `TracePage` in the same way, paged by offset.
 
+> Amended by [ADR 0053](0053-refuse-on-the-bridge-the-paging-and-filter-options-that-only-nams-takes.md): on the bridge, a cursor, a Cypher offset above 0 or a graph limit fails with `NotSupportedException` without a request, where the bridge transport left it out.
+
 NAMS caps five reads, and the client returned their first page as if it were all of them. The pinned spec now declares how each is paged, and the client exposes it as the spec does, in one page per call:
 
 - `listConversations` returns a `ConversationPage`: the Conversations and the `nextCursor` that NAMS returns, null when there are no more. `ListConversations` takes that cursor as its third component. The client never follows the cursor itself, so one call is one request.

@@ -52,10 +52,10 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     @Override
     public CompletableFuture<ReasoningTrace> startTrace(UUID sessionId, NewReasoningTrace trace) {
         if (!trace.metadata().isEmpty()) {
-            return restOnlyPart("startTrace", "metadata");
+            return bridge.restOnlyPart("startTrace", "metadata");
         }
         if (trace.triggeredByMessageId() != null) {
-            return restOnlyPart("startTrace", "triggeredByMessageId");
+            return bridge.restOnlyPart("startTrace", "triggeredByMessageId");
         }
         return bridge.call(
                 "startTrace",
@@ -75,11 +75,6 @@ final class BridgeReasoningMemory implements ReasoningMemory {
         return bridge.notSupported("searchSteps");
     }
 
-    private <T> CompletableFuture<T> restOnlyPart(String operation, String part) {
-        return bridge.notSupported(
-                operation, operation + " takes no " + part + " on the bridge transport: it is REST-only");
-    }
-
     @Override
     public CompletableFuture<ReasoningStep> addStep(UUID traceId, NewReasoningStep step) {
         return bridge.call(
@@ -93,13 +88,13 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     @Override
     public CompletableFuture<ReasoningTrace> completeTrace(UUID traceId, TraceCompletion completion) {
         if (completion.errorKind() != null) {
-            return restOnlyPart("completeTrace", "errorKind");
+            return bridge.restOnlyPart("completeTrace", "errorKind");
         }
         if (!completion.metrics().isEmpty()) {
-            return restOnlyPart("completeTrace", "metrics");
+            return bridge.restOnlyPart("completeTrace", "metrics");
         }
         if (!completion.relatedEntityIds().isEmpty()) {
-            return restOnlyPart("completeTrace", "relatedEntityIds");
+            return bridge.restOnlyPart("completeTrace", "relatedEntityIds");
         }
         return bridge.call(
                 "completeTrace",
@@ -124,6 +119,9 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     public CompletableFuture<TracePage> listTraces(ListTraces request) {
         if (request.userId() != null) {
             return bridge.notSupported("listTraces", UserScope.notSupportedOnTheBridge("listTraces"));
+        }
+        if (request.offset() != null) {
+            return bridge.restOnlyPart("listTraces", "offset");
         }
         return bridge.call(
                 "listTraces",
@@ -158,10 +156,10 @@ final class BridgeReasoningMemory implements ReasoningMemory {
             return bridge.notSupported("getSimilarTraces", UserScope.notSupportedOnTheBridge("getSimilarTraces"));
         }
         if (search.minScore() != null) {
-            return restOnlyPart("getSimilarTraces", "minScore");
+            return bridge.restOnlyPart("getSimilarTraces", "minScore");
         }
         if (search.sessionId() != null) {
-            return restOnlyPart("getSimilarTraces", "sessionId");
+            return bridge.restOnlyPart("getSimilarTraces", "sessionId");
         }
         return bridge.call(
                 "getSimilarTraces",
@@ -174,10 +172,10 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     @Override
     public CompletableFuture<AgentStep> recordStep(UUID conversationId, NewAgentStep step) {
         if (step.traceId() != null) {
-            return restOnlyPart("recordStep", "traceId");
+            return bridge.restOnlyPart("recordStep", "traceId");
         }
         if (!step.metadata().isEmpty()) {
-            return restOnlyPart("recordStep", "metadata");
+            return bridge.restOnlyPart("recordStep", "metadata");
         }
         return bridge.call(
                 "recordStep",
@@ -204,10 +202,10 @@ final class BridgeReasoningMemory implements ReasoningMemory {
     @Override
     public CompletableFuture<ToolCall> recordToolCall(UUID stepId, NewToolCall call) {
         if (call.messageId() != null) {
-            return restOnlyPart("recordToolCall", "messageId");
+            return bridge.restOnlyPart("recordToolCall", "messageId");
         }
         if (!call.touchedEntityIds().isEmpty()) {
-            return restOnlyPart("recordToolCall", "touchedEntityIds");
+            return bridge.restOnlyPart("recordToolCall", "touchedEntityIds");
         }
         return bridge.call(
                 "recordToolCall",

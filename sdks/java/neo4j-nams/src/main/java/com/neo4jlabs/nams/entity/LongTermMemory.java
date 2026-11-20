@@ -130,9 +130,9 @@ public interface LongTermMemory {
     CompletableFuture<EntityGraph> getEntityGraph(String userId);
 
     /**
-     * Reads one user's Entities and the relationships among them, up to {@code limit} nodes. The bridge transport
-     * sends no limit, and a user ID there fails the future with
-     * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
+     * Reads one user's Entities and the relationships among them, up to {@code limit} nodes. The limit is REST only:
+     * on the bridge it fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a
+     * request, as a user ID does; {@link #getEntityGraph(String)} is the call without one.
      *
      * @param limit the maximum number of nodes, from 1 through 1000
      * @param userId the user whose Entities to read, or null for every user's and the shared ones

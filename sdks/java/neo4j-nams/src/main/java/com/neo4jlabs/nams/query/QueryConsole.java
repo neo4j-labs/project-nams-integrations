@@ -37,7 +37,8 @@ public interface QueryConsole {
      * service returns one page of at most 1000 rows from {@code offset}, and runs the
      * statement again for each page, so add {@code ORDER BY} for a stable order. Read
      * the next page from {@link CypherResult#nextOffset()} while
-     * {@link CypherResult#hasMore()} is true. The bridge transport sends no offset.
+     * {@link CypherResult#hasMore()} is true. An offset above 0 is REST only: on the bridge it fails the future with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
      *
      * @param cypher the query
      * @param params the query parameters

@@ -42,10 +42,13 @@ final class BridgeLongTermMemory implements LongTermMemory {
         if (search.userId() != null) {
             return userNotSupported("searchEntities");
         }
+        if (search.type() != null) {
+            return bridge.restOnlyPart("searchEntities", "type");
+        }
         return bridge.call(
                 "searchEntities",
                 "search_entities",
-                () -> new SearchEntities(search.query(), search.type(), search.limit()),
+                () -> new SearchEntities(search.query(), search.limit()),
                 BridgeEntity[].class,
                 EntityWire::entities);
     }
@@ -69,10 +72,13 @@ final class BridgeLongTermMemory implements LongTermMemory {
         if (lookup.userId() != null) {
             return userNotSupported("getEntityByName");
         }
+        if (lookup.type() != null) {
+            return bridge.restOnlyPart("getEntityByName", "type");
+        }
         return bridge.call(
                 "getEntityByName",
                 "get_entity_by_name",
-                () -> new EntityName(lookup.name(), lookup.type()),
+                () -> new EntityName(lookup.name()),
                 BridgeEntity.class,
                 entity -> Optional.ofNullable(entity).map(BridgeEntity::entity));
     }
@@ -179,7 +185,10 @@ final class BridgeLongTermMemory implements LongTermMemory {
     /** The bridge protocol's get_entity_graph takes no limit. */
     @Override
     public CompletableFuture<EntityGraph> getEntityGraph(int limit, String userId) {
-        return getEntityGraph(userId);
+        if (UserScope.requireNotBlank(userId) != null) {
+            return userNotSupported("getEntityGraph");
+        }
+        return bridge.restOnlyPart("getEntityGraph", "limit");
     }
 
     @Override
@@ -253,12 +262,12 @@ final class BridgeLongTermMemory implements LongTermMemory {
         return bridge.notSupported(operation, UserScope.notSupportedOnTheBridge(operation));
     }
 
-    private record SearchEntities(String query, String type, int limit) {}
+    private record SearchEntities(String query, int limit) {}
 
     private record AddEntity(
             String name, @JsonProperty("entity_type") String entityType, String type, String description) {}
 
-    private record EntityName(String name, String type) {}
+    private record EntityName(String name) {}
 
     private record ListEntitiesRequest(String type, Integer limit) {}
 

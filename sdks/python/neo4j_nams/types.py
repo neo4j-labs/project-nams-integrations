@@ -536,7 +536,6 @@ class OntologyVersion:
     validation_mode: str
     document: OntologyDocument | None = None
     schema_hash: str | None = None
-    semver_tag: str | None = None
     created_by: str | None = None
     created_at: str | None = None
     message: str | None = None
@@ -705,6 +704,429 @@ class SkillScope:
     focus_entity_ids: list[str] | None = None
 
 
+# Each Skills result has the fields that the pinned spec declares. A field
+# that NAMS sends as null, or leaves out, is None.
+
+
+@dataclass
+class SkillCapabilities:
+    """The skill features that this NAMS enables, and the publish thresholds."""
+
+    # Skill generation; when off, the calls that start a run fail with HTTP 501.
+    distillation: bool = False
+    # Extracting steps into a sub-procedure.
+    composition: bool = False
+    autosuggest: bool = False
+    # An attestation key is configured, so publishing signs the version.
+    attestation_configured: bool = False
+    # The lowest grounding and coverage scores that a distilled version can have.
+    grounding_threshold: float = 0.0
+    coverage_threshold: float = 0.0
+
+
+@dataclass
+class SkillRunStarted:
+    """A run that NAMS queued: follow it with ``skills.get_run``."""
+
+    run_id: str = ""
+    status: str = ""
+
+
+@dataclass
+class GenerateSkillResult(SkillRunStarted):
+    # The same scope and skill were sent less than two minutes before, and
+    # that run has not finished: run_id is that run, and status its status.
+    deduplicated: bool | None = None
+
+
+@dataclass
+class ExtractSubprocedureResult(SkillRunStarted):
+    # The steps that the run lifts out, as requested.
+    compose_step_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SkillSplitSuggestion:
+    """A sub-scope to distill on its own: its ids are a scope for ``skills.generate``."""
+
+    label: str = ""
+    conversation_ids: list[str] = field(default_factory=list)
+    focus_entity_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SkillRun:
+    """A distillation, scan, edit or extraction run."""
+
+    id: str = ""
+    # queued, snapshot_pinned, extracting, synthesizing, validating or
+    # packaging while the run works; then succeeded or failed, or done for a scan.
+    status: str = ""
+    # Percent done, from 0 to 100.
+    progress: int = 0
+    # Why the run failed; empty when it succeeded.
+    error: str | None = None
+    # For a new skill, empty until the run succeeds.
+    skill_id: str | None = None
+    skill_version_id: str | None = None
+    grounding_score: float | None = None
+    coverage_score: float | None = None
+    # The quality gate that failed the run, such as multi_procedure; empty otherwise.
+    fail_code: str = ""
+    # The candidates of a scan, or the procedures that a multi_procedure run found.
+    suggest_split: list[SkillSplitSuggestion] | None = None
+    suggest_split_json: str | None = None
+    # The run's scope as JSON text; None for an edit, extraction or repair run.
+    scope_json: str | None = None
+    created_at: str = ""
+    completed_at: str | None = None
+    # distill or scan.
+    kind: str = ""
+    batch_id: str | None = None
+
+
+@dataclass
+class SkillSummary:
+    """A skill with a summary of its latest version."""
+
+    id: str = ""
+    name: str = ""
+    description: str = ""
+    # draft, in_review or published.
+    status: str = ""
+    latest_version_id: str = ""
+    updated_at: str = ""
+    # The latest version's number, score and review status; None when that
+    # version is missing.
+    latest_version: str | None = None
+    grounding_score: float | None = None
+    review_status: str | None = None
+    attested: bool = False
+    # current, drifted, or unknown until the drift check has run.
+    drift_status: str = ""
+    # What the last drift check found; None before the first.
+    drift_stale_claims: int | None = None
+    drift_checked_at: str | None = None
+
+
+@dataclass
+class SkillQualityFinding:
+    severity: str = ""
+    code: str = ""
+    message: str = ""
+
+
+@dataclass
+class Skill:
+    """A skill and its served version: the published one, else the latest. The
+    served version's fields are None when that version is missing."""
+
+    id: str = ""
+    name: str = ""
+    description: str = ""
+    status: str = ""
+    latest_version_id: str = ""
+    # None until the skill is published.
+    published_version_id: str | None = None
+    served_version_id: str | None = None
+    # The served version's SKILL.md.
+    skill_md: str | None = None
+    # graph or prose.
+    procedure_format: str = ""
+    # graph, prose or auto; empty when the version does not record it.
+    requested_procedure_format: str = ""
+    # Why a requested graph became prose; empty otherwise.
+    procedure_degrade_reason: str = ""
+    coherence_score: float | None = None
+    coherence_communities: int = 0
+    coherence_cluster_conv_ids: list[str] = field(default_factory=list)
+    attested: bool = False
+    leading_word: str | None = None
+    quality_report: list[SkillQualityFinding] | None = None
+    drift_status: str = ""
+    drift_stale_claims: int | None = None
+    drift_checked_at: str | None = None
+    created_at: str = ""
+    updated_at: str = ""
+
+
+@dataclass
+class SkillVersion:
+    id: str = ""
+    version: str = ""
+    grounding_score: float = 0.0
+    coverage_score: float = 0.0
+    # pending, approved or rejected.
+    review_status: str = ""
+    # None until the version is reviewed.
+    review_feedback: str | None = None
+    spec_lint_status: str = ""
+    pii_scan_status: str = ""
+    # The number of PII matches redacted from the version.
+    pii_findings: int = 0
+    digest: str = ""
+    attested: bool = False
+    distilled_at: str = ""
+    # None until the version is published.
+    published_at: str | None = None
+
+
+@dataclass
+class SkillGroundingRef:
+    """A node that a skill step is grounded in; kind is its label."""
+
+    id: str = ""
+    kind: str = ""
+
+
+@dataclass
+class SkillStep:
+    """A step of a skill's procedure."""
+
+    id: str = ""
+    name: str = ""
+    description: str = ""
+    # script, description, or call, which runs another skill.
+    kind: str = ""
+    # Empty but for a script step.
+    tool: str = ""
+    inputs: list[str] = field(default_factory=list)
+    outputs: list[str] = field(default_factory=list)
+    expect_status: str = ""
+    completion_criterion: str = ""
+    position: int = 0
+    depends_on: list[str] = field(default_factory=list)
+    branch_type: str = ""
+    # The guard of a one_of or retry branch; empty otherwise.
+    condition: str = ""
+    grounded: list[SkillGroundingRef] = field(default_factory=list)
+
+
+@dataclass
+class SkillDetail:
+    """A skill, every version of it (the newest first), and its served
+    version's steps, in order."""
+
+    skill: Skill = field(default_factory=Skill)
+    versions: list[SkillVersion] = field(default_factory=list)
+    steps: list[SkillStep] = field(default_factory=list)
+
+
+@dataclass
+class ReviewSkillResult:
+    # approved or rejected.
+    review_status: str = ""
+    skill_id: str = ""
+
+
+@dataclass
+class PublishSkillResult:
+    status: str = ""
+    skill_id: str = ""
+    # False when NAMS has no attestation key, or signing failed.
+    attested: bool = False
+
+
+@dataclass
+class DeleteSkillResult:
+    status: str = ""
+    skill_id: str = ""
+
+
+@dataclass
+class PublishedSkill:
+    """A published skill of the discovery manifest, as its served version."""
+
+    name: str = ""
+    type: str = ""
+    description: str = ""
+    version: str = ""
+    digest: str = ""
+    procedure_format: str = ""
+    attested: bool = False
+    download_url: str = ""
+    explain_url: str = ""
+
+
+@dataclass
+class PublishedSkills:
+    """The workspace's published skills as an agentskills.io discovery manifest."""
+
+    # The manifest's $schema.
+    schema: str = ""
+    workspace_id: str = ""
+    skills: list[PublishedSkill] = field(default_factory=list)
+
+
+@dataclass
+class SkillVerification:
+    """A verified attestation has version_id, digest and workspace_id; one that
+    is not has reason."""
+
+    verified: bool = False
+    reason: str | None = None
+    version_id: str | None = None
+    digest: str | None = None
+    workspace_id: str | None = None
+
+
+@dataclass
+class SkillProvenanceSource:
+    """A node that grounds a claim or a step, with its text, PII redacted."""
+
+    id: str = ""
+    kind: str = ""
+    summary: str = ""
+
+
+@dataclass
+class SkillClaimProvenance:
+    claim_id: str = ""
+    # procedure, domain_model, exemplar, success_criteria or anti_pattern.
+    component: str = ""
+    text: str = ""
+    grounded_in: list[SkillProvenanceSource] = field(default_factory=list)
+
+
+@dataclass
+class SkillStepProvenance:
+    step_id: str = ""
+    name: str = ""
+    kind: str = ""
+    tool: str = ""
+    completion_criterion: str = ""
+    grounded_in: list[SkillProvenanceSource] = field(default_factory=list)
+
+
+@dataclass
+class SkillProvenance:
+    skill_id: str = ""
+    claims: list[SkillClaimProvenance] = field(default_factory=list)
+    steps: list[SkillStepProvenance] = field(default_factory=list)
+
+
+@dataclass
+class SkillStaleEntry:
+    """A claim (claim_id) or a step (step_id) whose sources were deleted
+    (missing_sources) or merged into another node (changed_sources)."""
+
+    claim_id: str | None = None
+    step_id: str | None = None
+    missing_sources: list[str] | None = None
+    changed_sources: list[str] | None = None
+
+
+@dataclass
+class SkillContradiction:
+    """A script step whose grounded tool calls no longer end in the status that
+    it expects."""
+
+    step_id: str = ""
+    expect_status: str = ""
+    live_status: str = ""
+
+
+@dataclass
+class SkillDriftReport:
+    skill_version_id: str = ""
+    # current or drifted.
+    status: str = ""
+    total_claims: int = 0
+    # None when there are none, as are the steps.
+    stale_claims: list[SkillStaleEntry] | None = None
+    # 0 for a prose skill.
+    total_steps: int = 0
+    stale_steps: list[SkillStaleEntry] | None = None
+    contradicted_steps: list[SkillContradiction] | None = None
+
+
+@dataclass
+class SkillRef:
+    skill_id: str = ""
+    skill_name: str = ""
+
+
+@dataclass
+class SkillUngroundedStep(SkillRef):
+    step_id: str = ""
+    step_name: str = ""
+
+
+@dataclass
+class SkillDriftedRef(SkillRef):
+    # The stale claims and steps that the last drift check found.
+    stale_claims: int = 0
+
+
+@dataclass
+class SkillSourceRef:
+    source_id: str = ""
+    # The node's label.
+    source_label: str = ""
+
+
+@dataclass
+class SkillOverlapGroup:
+    """Skills whose steps are grounded in the same sources."""
+
+    skill_ids: list[str] = field(default_factory=list)
+    skill_names: list[str] = field(default_factory=list)
+    shared_source_count: int = 0
+    # Up to five of the shared sources.
+    sample_sources: list[SkillSourceRef] = field(default_factory=list)
+    # shared_source_count over the source count of the group's smallest skill.
+    overlap_ratio: float = 0.0
+
+
+@dataclass
+class SkillGovernance:
+    """An audit of the latest version of each skill of the workspace."""
+
+    ungrounded_steps: list[SkillUngroundedStep] = field(default_factory=list)
+    # Published skills with no success_criteria component.
+    missing_validation: list[SkillRef] = field(default_factory=list)
+    # overlap_ratio below 0.8, the highest first.
+    reuse_candidates: list[SkillOverlapGroup] = field(default_factory=list)
+    # overlap_ratio of 0.8 or more, the highest first.
+    duplicate_skills: list[SkillOverlapGroup] = field(default_factory=list)
+    drifted: list[SkillDriftedRef] = field(default_factory=list)
+
+
+SkillEditOpKind = Literal["reorder", "retype", "edit_criterion", "remove"]
+
+
+@dataclass
+class SkillEditOp:
+    """One change of an edit, applied in order: reorder needs position, retype
+    needs kind (script or description), and edit_criterion needs criterion."""
+
+    op: SkillEditOpKind
+    step_id: str
+    position: int | None = None
+    kind: Literal["script", "description"] | None = None
+    criterion: str | None = None
+
+
+@dataclass
+class SkillEditStep:
+    """A step of a version with an edit applied."""
+
+    id: str = ""
+    kind: str = ""
+    position: int = 0
+    # None when the step runs after no other.
+    depends_on: list[str] | None = None
+    branch_type: str = ""
+    completion_criterion: str = ""
+
+
+@dataclass
+class SkillEditPreview:
+    valid: bool = False
+    # What makes the edited procedure invalid; None when it is valid.
+    errors: list[str] | None = None
+    steps: list[SkillEditStep] = field(default_factory=list)
+
 WorkspaceRole = Literal["owner", "admin", "developer", "viewer"]
 # The roles that an invitation can give: an owner is never invited.
 InviteRole = Literal["admin", "developer", "viewer"]
@@ -755,9 +1177,10 @@ class WorkspaceArchive:
 
 @dataclass
 class WorkspaceMember:
-    # The member's user id.
+    # The member's user id. NAMS may have no role, email, name or join time
+    # for a member.
     id: str
-    role: str
+    role: str | None
     email: str | None = None
     name: str | None = None
     joined_at: str | None = None
@@ -801,13 +1224,11 @@ class DatabaseConnection:
     username: str | None = None
     # Only workspace.reveal_database_credentials returns it.
     password: str | None = None
-    expires_at: str | None = None
 
 
 @dataclass
 class DatabaseConnections:
     rw: DatabaseConnection | None = None
-    ro: DatabaseConnection | None = None
 
 
 @dataclass
@@ -832,10 +1253,17 @@ class DatabaseConnectionInput:
 
 @dataclass
 class DatabaseSwitch:
+    """A switch to managed whose database is still starting has ``retry``: the
+    workspace is already managed, and ``workspace.provision`` continues the
+    work."""
+
     mode: str
+    # active, or provisioning while the managed database starts.
     status: str | None = None
     # Whether a switch to managed reused the workspace's earlier managed database.
     reused: bool | None = None
+    retry: bool | None = None
+    message: str | None = None
 
 
 @dataclass
@@ -857,6 +1285,10 @@ class ResolutionConfig:
     semantic_min_score: float | None = None
     top_k: int | None = None
     type_strict: bool | None = None
+    # Merge an entity into the one that a coreference resolves it to.
+    coref_merge: bool | None = None
+    # How many more vector candidates than top_k NAMS reads before it scores them.
+    vector_overfetch: int | None = None
 
 
 @dataclass

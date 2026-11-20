@@ -63,6 +63,7 @@ import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TraceSearch;
 import com.neo4jlabs.nams.skill.GenerateSkill;
+import com.neo4jlabs.nams.skill.SkillEditOp;
 import com.neo4jlabs.nams.skill.SkillProcedureFormat;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
@@ -76,7 +77,6 @@ import com.neo4jlabs.nams.workspace.ResolutionConfig;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -892,6 +892,15 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void getOntologyVersion() {
+        stubFor(get(urlEqualTo("/v1/ontologies/ont-1/versions/2"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/{id}/versions/{revision}")));
+
+        assertThat(await(client.ontology().getVersion("ont-1", 2)).getDocument())
+                .isPresent();
+    }
+
+    @Test
     void getActiveOntology() {
         stubFor(get(urlEqualTo("/v1/ontologies/active"))
                 .willReturn(OpenApiContract.response("get", "/v1/ontologies/active")));
@@ -989,28 +998,29 @@ class MemoryClientContractTest {
     }
 
     @Test
-    void readsASkillsAnswerAsTheServicesJsonWithNestedValuesUnmodifiable() {
+    void readsASkillThatTheServiceSendsWithNullsAndNoListsAsNullsAndEmptyLists() {
         stubFor(get(urlEqualTo("/v1/skills/sk-1"))
                 .willReturn(aResponse()
                         .withStatus(200)
                         .withHeader("Content-Type", "application/json")
-                        .withBody("{\"skill\":{\"id\":\"sk-1\",\"leadingWord\":null},"
-                                + "\"versions\":[{\"version\":\"1.0.0\",\"piiFindings\":0}],\"steps\":[]}")));
+                        .withBody("{\"skill\":{\"id\":\"sk-1\",\"leadingWord\":null,\"qualityReport\":null,"
+                                + "\"coherenceScore\":null,\"coherenceCommunities\":0,\"attested\":false},"
+                                + "\"versions\":[{\"version\":\"1.0.0\",\"groundingScore\":0.9,"
+                                + "\"coverageScore\":0.7,\"piiFindings\":0,\"attested\":false,"
+                                + "\"publishedAt\":null}]}")));
 
         var answer = await(client.skills().get("sk-1"));
 
-        var skill = new LinkedHashMap<String, Object>();
-        skill.put("id", "sk-1");
-        skill.put("leadingWord", null);
-        assertThat(answer)
-                .containsExactly(
-                        Map.entry("skill", skill),
-                        Map.entry("versions", List.of(Map.of("version", "1.0.0", "piiFindings", 0))),
-                        Map.entry("steps", List.of()));
-        assertThatThrownBy(() -> ((Map<?, ?>) answer.get("skill")).clear())
-                .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> ((List<?>) answer.get("versions")).clear())
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(answer.skill().id()).isEqualTo("sk-1");
+        assertThat(answer.skill().leadingWord()).isNull();
+        assertThat(answer.skill().coherenceScore()).isNull();
+        assertThat(answer.skill().qualityReport()).isEmpty();
+        assertThat(answer.versions()).singleElement().satisfies(version -> {
+            assertThat(version.version()).isEqualTo("1.0.0");
+            assertThat(version.publishedAt()).isNull();
+        });
+        assertThat(answer.steps()).isEmpty();
+        assertThatThrownBy(() -> answer.versions().clear()).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
@@ -1134,6 +1144,43 @@ class MemoryClientContractTest {
         assertThat(await(client.skills().getGovernance())).isNotNull();
     }
 
+    @Test
+    void previewSkillEdit() {
+        stubFor(post(urlEqualTo("/v1/skills/sk-1/edit"))
+                .willReturn(OpenApiContract.response("post", "/v1/skills/{id}/edit")));
+
+        assertThat(await(client.skills().previewEdit("sk-1", List.of(SkillEditOp.reorder("step-2", 1)))))
+                .isNotNull();
+
+        verify(postRequestedFor(urlEqualTo("/v1/skills/sk-1/edit"))
+                .withRequestBody(equalToJson("{\"ops\":[{\"op\":\"reorder\",\"stepId\":\"step-2\",\"position\":1}]}")));
+    }
+
+    @Test
+    void commitSkillEdit() {
+        stubFor(post(urlEqualTo("/v1/skills/sk-1/edit/commit"))
+                .willReturn(OpenApiContract.response("post", "/v1/skills/{id}/edit/commit")));
+
+        assertThat(await(client.skills().commitEdit("sk-1", List.of(SkillEditOp.retype("step-2", "script")), "sv-1")))
+                .isNotNull();
+
+        verify(postRequestedFor(urlEqualTo("/v1/skills/sk-1/edit/commit"))
+                .withRequestBody(equalToJson("{\"ops\":[{\"op\":\"retype\",\"stepId\":\"step-2\","
+                        + "\"kind\":\"script\"}],\"version\":\"sv-1\"}")));
+    }
+
+    @Test
+    void extractSkillSubprocedure() {
+        stubFor(post(urlEqualTo("/v1/skills/sk-1/extract-subprocedure"))
+                .willReturn(OpenApiContract.response("post", "/v1/skills/{id}/extract-subprocedure")));
+
+        assertThat(await(client.skills().extractSubprocedure("sk-1", List.of("step-1"))))
+                .isNotNull();
+
+        verify(postRequestedFor(urlEqualTo("/v1/skills/sk-1/extract-subprocedure"))
+                .withRequestBody(equalToJson("{\"stepIds\":[\"step-1\"]}")));
+    }
+
     private Conversation conversation() {
         stubFor(post(urlEqualTo("/v1/conversations"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations")));
@@ -1197,6 +1244,17 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("post", "/v1/workspace/reprovision")));
 
         assertThat(await(client.workspace().reprovision()).status()).isNotNull();
+    }
+
+    @Test
+    void reprovisionWorkspaceFromASnapshot() {
+        stubFor(post(urlEqualTo("/v1/workspace/reprovision"))
+                .willReturn(OpenApiContract.response("post", "/v1/workspace/reprovision")));
+
+        await(client.workspace().reprovision("Jm9xk2Lr0a8Q"));
+
+        verify(postRequestedFor(urlEqualTo("/v1/workspace/reprovision"))
+                .withRequestBody(equalToJson("{\"restoreFromArchive\":\"Jm9xk2Lr0a8Q\"}")));
     }
 
     @Test
@@ -1303,6 +1361,17 @@ class MemoryClientContractTest {
         verify(putRequestedFor(urlEqualTo("/v1/workspace/database"))
                 .withRequestBody(equalToJson("{\"mode\":\"external\",\"connection\":{\"uri\":"
                         + "\"neo4j+s://db.example.com\",\"username\":\"nams\",\"password\":\"secret\"}}")));
+    }
+
+    @Test
+    void readsTheAcceptedSwitchToAManagedDatabaseThatIsStillStarting() {
+        stubFor(put(urlEqualTo("/v1/workspace/database"))
+                .willReturn(OpenApiContract.response("put", "/v1/workspace/database", 202)));
+
+        var accepted = await(client.workspace().switchDatabase(DatabaseMode.MANAGED, null));
+
+        assertThat(accepted.retry()).isTrue();
+        assertThat(accepted.message()).isNotNull();
     }
 
     @Test

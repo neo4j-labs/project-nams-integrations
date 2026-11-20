@@ -119,6 +119,22 @@
         },
         "type": "object"
       },
+      "handlers.ApplySkillEditResponse": {
+        "properties": {
+          "runId": {
+            "description": "The run that cuts the edited version; poll it with GET /v1/skills/runs/{id}",
+            "example": "run-0b6f3c9e-4d2a-4f7e-9c1b-2a5d8e7f6a10",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "handlers.BulkEntitiesResponse": {
         "properties": {
           "created": {
@@ -513,6 +529,20 @@
         },
         "type": "object"
       },
+      "handlers.DeleteSkillResponse": {
+        "properties": {
+          "skillId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "deleted"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "handlers.DeleteUserMemoryResponse": {
         "properties": {
           "deleted": {
@@ -547,6 +577,29 @@
             ],
             "example": "deleted",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.EditSkillPreviewResponse": {
+        "properties": {
+          "errors": {
+            "description": "What makes the edited procedure invalid; null when it is valid",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "steps": {
+            "description": "The version's steps with the edit applied",
+            "items": {
+              "$ref": "#/components/schemas/skilledit.Step"
+            },
+            "type": "array"
+          },
+          "valid": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -852,6 +905,29 @@
         },
         "type": "object"
       },
+      "handlers.ExtractSubprocedureResponse": {
+        "properties": {
+          "composeStepIds": {
+            "description": "The steps the run lifts out, as requested",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "runId": {
+            "description": "The extraction run; poll it with GET /v1/skills/runs/{id}",
+            "example": "run-0b6f3c9e-4d2a-4f7e-9c1b-2a5d8e7f6a10",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "handlers.ExtractionStatusResponse": {
         "properties": {
           "messages": {
@@ -867,6 +943,25 @@
             },
             "description": "The number of messages in each status",
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.GenerateSkillResponse": {
+        "properties": {
+          "deduplicated": {
+            "description": "Sent only as true: a request with the same scope and skillId less than two minutes before started a run that has not finished, so runId is that run and nothing new is queued",
+            "type": "boolean"
+          },
+          "runId": {
+            "description": "The distillation run; poll it with GET /v1/skills/runs/{id}",
+            "example": "run-0b6f3c9e-4d2a-4f7e-9c1b-2a5d8e7f6a10",
+            "type": "string"
+          },
+          "status": {
+            "description": "queued; for a deduplicated request, the status of the run that is already in progress",
+            "example": "queued",
+            "type": "string"
           }
         },
         "type": "object"
@@ -992,6 +1087,18 @@
           "ontologies": {
             "items": {
               "$ref": "#/components/schemas/ontology.OntologySummary"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ListPendingTypesResponse": {
+        "properties": {
+          "pending_types": {
+            "description": "The pending types, the most often seen first",
+            "items": {
+              "$ref": "#/components/schemas/ontology.PendingType"
             },
             "type": "array"
           }
@@ -1154,6 +1261,17 @@
         },
         "type": "object"
       },
+      "handlers.OntologyVersionResponse": {
+        "properties": {
+          "ontology": {
+            "$ref": "#/components/schemas/ontology.Ontology"
+          },
+          "version": {
+            "$ref": "#/components/schemas/ontology.OntologyVersionRecord"
+          }
+        },
+        "type": "object"
+      },
       "handlers.PreviewEntity": {
         "properties": {
           "aliases": {
@@ -1265,6 +1383,88 @@
           },
           "resolution_summary": {
             "$ref": "#/components/schemas/handlers.PreviewResolutionSummary"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.PublishSkillResponse": {
+        "properties": {
+          "attested": {
+            "description": "The published version was signed; false when no attestation key is configured or signing failed",
+            "type": "boolean"
+          },
+          "skillId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "published"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.PublishedSkill": {
+        "properties": {
+          "attested": {
+            "description": "The version was signed at publish time",
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "downloadUrl": {
+            "description": "The path of GET /v1/skills/{id}/download",
+            "example": "/v1/skills/sk-1/download",
+            "type": "string"
+          },
+          "explainUrl": {
+            "description": "The path of GET /v1/skills/{id}/explain-provenance",
+            "example": "/v1/skills/sk-1/explain-provenance",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "procedureFormat": {
+            "enum": [
+              "graph",
+              "prose"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "skill-md"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "example": "1.0.0",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.PublishedSkillsResponse": {
+        "properties": {
+          "$schema": {
+            "example": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+            "type": "string"
+          },
+          "skills": {
+            "description": "The workspace's published skills, by name",
+            "items": {
+              "$ref": "#/components/schemas/handlers.PublishedSkill"
+            },
+            "type": "array"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -1504,6 +1704,22 @@
         },
         "type": "object"
       },
+      "handlers.ReviewSkillResponse": {
+        "properties": {
+          "reviewStatus": {
+            "description": "The latest version's review status after the decision",
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "skillId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "handlers.SearchEntitiesResponse": {
         "properties": {
           "entities": {
@@ -1596,6 +1812,808 @@
           "traces": {
             "items": {
               "$ref": "#/components/schemas/handlers.TraceDetailResponse"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillCapabilitiesResponse": {
+        "properties": {
+          "attestationConfigured": {
+            "description": "An attestation key is configured, so publishing signs the version",
+            "type": "boolean"
+          },
+          "autosuggest": {
+            "description": "The auto-suggest scan is enabled",
+            "type": "boolean"
+          },
+          "composition": {
+            "description": "Extracting steps into a sub-procedure is enabled",
+            "type": "boolean"
+          },
+          "coverageThreshold": {
+            "description": "The lowest coverage score a distilled version can have",
+            "example": 0.6,
+            "type": "number"
+          },
+          "distillation": {
+            "description": "Skill generation is enabled; when false, the endpoints that start a run return 501",
+            "type": "boolean"
+          },
+          "groundingThreshold": {
+            "description": "The lowest grounding score a distilled version can have",
+            "example": 0.9,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillClaimProvenance": {
+        "properties": {
+          "claimId": {
+            "type": "string"
+          },
+          "component": {
+            "description": "The SKILL.md component the claim belongs to",
+            "enum": [
+              "procedure",
+              "domain_model",
+              "exemplar",
+              "success_criteria",
+              "anti_pattern"
+            ],
+            "type": "string"
+          },
+          "groundedIn": {
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillProvenanceSource"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillDetail": {
+        "properties": {
+          "attested": {
+            "description": "The served version was signed at publish time",
+            "type": "boolean"
+          },
+          "coherenceClusterConvIds": {
+            "description": "The conversations of the cluster the skill was distilled from",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "coherenceCommunities": {
+            "description": "The number of step communities the distiller found",
+            "type": "integer"
+          },
+          "coherenceScore": {
+            "nullable": true,
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "driftCheckedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "driftStaleClaims": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "driftStatus": {
+            "enum": [
+              "current",
+              "drifted",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "latestVersionId": {
+            "type": "string"
+          },
+          "leadingWord": {
+            "description": "The concept the description leads with",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "procedureDegradeReason": {
+            "description": "Why a requested graph became prose, for example below_min_steps; empty otherwise",
+            "type": "string"
+          },
+          "procedureFormat": {
+            "enum": [
+              "graph",
+              "prose"
+            ],
+            "type": "string"
+          },
+          "publishedVersionId": {
+            "description": "null until the skill is published",
+            "nullable": true,
+            "type": "string"
+          },
+          "qualityReport": {
+            "description": "The skill-quality findings of the served version",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillQualityFinding"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "requestedProcedureFormat": {
+            "description": "The format the run asked for (graph, prose or auto); empty when the version does not record it",
+            "type": "string"
+          },
+          "servedVersionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "skillMd": {
+            "description": "The served version's SKILL.md",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "in_review",
+              "published"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillDetailResponse": {
+        "properties": {
+          "skill": {
+            "$ref": "#/components/schemas/handlers.SkillDetail"
+          },
+          "steps": {
+            "description": "The served version's procedure steps in order; empty for a prose skill",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillStepView"
+            },
+            "type": "array"
+          },
+          "versions": {
+            "description": "Every version of the skill, the newest first",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillVersionSummary"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillDriftReport": {
+        "properties": {
+          "contradictedSteps": {
+            "description": "The script steps whose grounded tool calls no longer end in the status the step expects; sent only when there are some",
+            "items": {
+              "$ref": "#/components/schemas/skilldrift.Contradiction"
+            },
+            "type": "array"
+          },
+          "skillVersionId": {
+            "type": "string"
+          },
+          "staleClaims": {
+            "description": "The claims whose sources were deleted or merged; null when there are none",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillStaleEntry"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "staleSteps": {
+            "description": "The steps whose sources were deleted or merged; sent only when there are some",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillStaleEntry"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "drifted when a claim or step lost a source or a step's tool now ends in a status other than the one it expects",
+            "enum": [
+              "current",
+              "drifted"
+            ],
+            "type": "string"
+          },
+          "totalClaims": {
+            "type": "integer"
+          },
+          "totalSteps": {
+            "description": "The procedure steps the version recorded; 0 for a prose skill",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillDriftedRef": {
+        "properties": {
+          "skillId": {
+            "type": "string"
+          },
+          "skillName": {
+            "type": "string"
+          },
+          "staleClaims": {
+            "description": "The number of stale claims and steps the check found",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillGovernanceResponse": {
+        "properties": {
+          "drifted": {
+            "description": "Skills the last drift check found drifted",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillDriftedRef"
+            },
+            "type": "array"
+          },
+          "duplicateSkills": {
+            "description": "Groups of skills whose grounding is mostly the same, a sign to archive one; overlapRatio of 0.8 or more, the highest first",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillOverlapGroup"
+            },
+            "type": "array"
+          },
+          "missingValidation": {
+            "description": "Published skills with no success_criteria component",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillRef"
+            },
+            "type": "array"
+          },
+          "reuseCandidates": {
+            "description": "Groups of skills that share part of their grounding, a sign to extract a sub-procedure; overlapRatio below 0.8, the highest first",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillOverlapGroup"
+            },
+            "type": "array"
+          },
+          "ungroundedSteps": {
+            "description": "Steps with no grounding and no called skill",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillUngroundedStep"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillGroundingRef": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "The node's label, for example AgentStep, ToolCall, Entity or Skill",
+            "example": "ToolCall",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillOverlapGroup": {
+        "properties": {
+          "overlapRatio": {
+            "description": "sharedSourceCount divided by the source count of the group's smallest skill",
+            "example": 0.8,
+            "type": "number"
+          },
+          "sampleSources": {
+            "description": "Up to five of the shared sources",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillSourceRef"
+            },
+            "type": "array"
+          },
+          "sharedSourceCount": {
+            "description": "The number of sources that exactly the skills of the group are grounded in",
+            "type": "integer"
+          },
+          "skillIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skillNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillProvenanceResponse": {
+        "properties": {
+          "claims": {
+            "description": "The version's claims, by claimId",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillClaimProvenance"
+            },
+            "type": "array"
+          },
+          "skillId": {
+            "type": "string"
+          },
+          "steps": {
+            "description": "The version's procedure steps in order; empty for a prose skill",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillStepProvenance"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillProvenanceSource": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "For a claim, the kind of memory: decision, tool_call, entity, message, observation or reflection. For a step, the node's label, or Skill for the skill a call step runs",
+            "example": "message",
+            "type": "string"
+          },
+          "summary": {
+            "description": "The source's name or text, with PII redacted",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillQualityFinding": {
+        "properties": {
+          "code": {
+            "example": "sprawl",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "example": "warn",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillRef": {
+        "properties": {
+          "skillId": {
+            "type": "string"
+          },
+          "skillName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillRun": {
+        "properties": {
+          "batchId": {
+            "description": "The create-all batch of the run; empty or null when it has none",
+            "nullable": true,
+            "type": "string"
+          },
+          "completedAt": {
+            "description": "When the run succeeded, or the scan ended; null otherwise",
+            "nullable": true,
+            "type": "string"
+          },
+          "coverageScore": {
+            "nullable": true,
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the run failed; empty when it succeeded, null before the run records either",
+            "nullable": true,
+            "type": "string"
+          },
+          "failCode": {
+            "description": "The quality gate that failed the run, for example multi_procedure or low_coverage; empty otherwise",
+            "type": "string"
+          },
+          "groundingScore": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "distill",
+              "scan"
+            ],
+            "type": "string"
+          },
+          "progress": {
+            "description": "Percent done, from 0 to 100",
+            "type": "integer"
+          },
+          "scopeJson": {
+            "description": "The run's scope as a JSON string; null for an edit, extraction or repair run",
+            "nullable": true,
+            "type": "string"
+          },
+          "skillId": {
+            "description": "The skill of the run; for a new skill, empty until the run succeeds; null for a scan",
+            "nullable": true,
+            "type": "string"
+          },
+          "skillVersionId": {
+            "description": "The version the run made; null until it succeeds",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "queued, snapshot_pinned, extracting, synthesizing, validating or packaging while the run works; then succeeded or failed, or done for a scan",
+            "example": "succeeded",
+            "type": "string"
+          },
+          "suggestSplit": {
+            "description": "Sub-scopes to distill one at a time: the candidates of a scan, or the procedures a multi_procedure run found. Sent only when the run recorded them",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillSplitSuggestion"
+            },
+            "type": "array"
+          },
+          "suggestSplitJson": {
+            "description": "Sent as null when suggestSplit is not sent",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillSourceRef": {
+        "properties": {
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "description": "The node's label",
+            "example": "ToolCall",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillSplitSuggestion": {
+        "properties": {
+          "conversationIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "focusEntityIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "The concept the sub-scope is about",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillStaleEntry": {
+        "properties": {
+          "changedSources": {
+            "description": "Sources that were merged into another node",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "claimId": {
+            "type": "string"
+          },
+          "missingSources": {
+            "description": "Sources that were deleted",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stepId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillStepProvenance": {
+        "properties": {
+          "completionCriterion": {
+            "type": "string"
+          },
+          "groundedIn": {
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillProvenanceSource"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "script",
+              "description",
+              "call"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stepId": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillStepView": {
+        "properties": {
+          "branchType": {
+            "example": "seq",
+            "type": "string"
+          },
+          "completionCriterion": {
+            "type": "string"
+          },
+          "condition": {
+            "description": "The guard of a one_of or retry branch; empty otherwise",
+            "type": "string"
+          },
+          "dependsOn": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "expectStatus": {
+            "description": "The status a script step's tool call ends in; empty for other kinds",
+            "type": "string"
+          },
+          "grounded": {
+            "description": "The memory the step is grounded in, and the skill a call step runs",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillGroundingRef"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "call steps run another skill",
+            "enum": [
+              "script",
+              "description",
+              "call"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "tool": {
+            "description": "The tool a script step runs; empty for other kinds",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillSummary": {
+        "properties": {
+          "attested": {
+            "description": "The served version (the published one, else the latest) was signed at publish time",
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "driftCheckedAt": {
+            "description": "When the drift check last ran; null before the first check",
+            "nullable": true,
+            "type": "string"
+          },
+          "driftStaleClaims": {
+            "description": "The number of stale claims and steps the last drift check found; null before the first check",
+            "nullable": true,
+            "type": "integer"
+          },
+          "driftStatus": {
+            "description": "unknown until the drift check has run on the skill",
+            "enum": [
+              "current",
+              "drifted",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "groundingScore": {
+            "description": "The latest version's grounding score; null when the latest version is missing",
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "description": "The latest version's number; null when the latest version is missing",
+            "example": "1.0.0",
+            "nullable": true,
+            "type": "string"
+          },
+          "latestVersionId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "description": "The latest version's review status; null when the latest version is missing",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "published while a published version serves, even when a newer version waits for review",
+            "enum": [
+              "draft",
+              "in_review",
+              "published"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillUngroundedStep": {
+        "properties": {
+          "skillId": {
+            "type": "string"
+          },
+          "skillName": {
+            "type": "string"
+          },
+          "stepId": {
+            "type": "string"
+          },
+          "stepName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillVersionSummary": {
+        "properties": {
+          "attested": {
+            "description": "The version was signed at publish time",
+            "type": "boolean"
+          },
+          "coverageScore": {
+            "type": "number"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "distilledAt": {
+            "type": "string"
+          },
+          "groundingScore": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "piiFindings": {
+            "description": "The number of PII matches redacted from the version",
+            "type": "integer"
+          },
+          "piiScanStatus": {
+            "example": "clean",
+            "type": "string"
+          },
+          "publishedAt": {
+            "description": "null until the version is published",
+            "nullable": true,
+            "type": "string"
+          },
+          "reviewFeedback": {
+            "description": "The reviewer's note; null until the version is reviewed",
+            "nullable": true,
+            "type": "string"
+          },
+          "reviewStatus": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "specLintStatus": {
+            "example": "pass",
+            "type": "string"
+          },
+          "version": {
+            "example": "1.0.0",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.SkillsResponse": {
+        "properties": {
+          "skills": {
+            "description": "The workspace's skills, the most recently updated first",
+            "items": {
+              "$ref": "#/components/schemas/handlers.SkillSummary"
             },
             "type": "array"
           }
@@ -2105,6 +3123,28 @@
         },
         "type": "object"
       },
+      "handlers.VerifySkillResponse": {
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the attestation could not be verified: not attested, no attestation key configured, an invalid signature, a digest mismatch or a skill, version or workspace binding mismatch",
+            "example": "not attested",
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "handlers.VersionResponse": {
         "properties": {
           "commit": {
@@ -2218,10 +3258,6 @@
         "properties": {
           "database": {
             "example": "neo4j",
-            "type": "string"
-          },
-          "expiresAt": {
-            "example": "2026-06-10T12:00:00Z",
             "type": "string"
           },
           "password": {
@@ -2355,7 +3391,25 @@
       },
       "handlers.WorkspaceDatabaseCopyResponse": {
         "properties": {
+          "archiveId": {
+            "description": "The snapshot a restore loads (targetMode archive), from GET /v1/workspace/archives",
+            "example": "Jm9xk2Lr0a8Q",
+            "type": "string"
+          },
           "createdAt": {
+            "type": "string"
+          },
+          "destDb": {
+            "example": "neo4j",
+            "type": "string"
+          },
+          "destUri": {
+            "description": "The external database a copy to external writes to; no password is sent",
+            "example": "neo4j+s://abc123.databases.neo4j.io",
+            "type": "string"
+          },
+          "destUser": {
+            "example": "neo4j",
             "type": "string"
           },
           "failureMessage": {
@@ -2370,6 +3424,15 @@
           },
           "sourceMode": {
             "example": "managed",
+            "type": "string"
+          },
+          "srcDb": {
+            "example": "neo4j",
+            "type": "string"
+          },
+          "srcUri": {
+            "description": "The external database a copy to managed reads from",
+            "example": "neo4j+s://abc123.databases.neo4j.io",
             "type": "string"
           },
           "statementsExecuted": {
@@ -2402,6 +3465,33 @@
             "type": "boolean"
           },
           "workspaceId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.WorkspaceDatabaseUpdateAcceptedResponse": {
+        "properties": {
+          "message": {
+            "example": "Switched to managed; the database is still starting. Call POST /v1/workspace/provision to continue.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "The workspace is already switched to managed",
+            "enum": [
+              "managed"
+            ],
+            "type": "string"
+          },
+          "retry": {
+            "description": "Always true: call POST /v1/workspace/provision to continue",
+            "example": true,
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "provisioning"
+            ],
             "type": "string"
           }
         },
@@ -2458,13 +3548,18 @@
             "type": "string"
           },
           "plan": {
+            "nullable": true,
             "type": "string"
           },
           "status": {
+            "description": "null for a workspace stored without a status",
             "example": "active",
+            "nullable": true,
             "type": "string"
           },
           "statusMessage": {
+            "description": "Why the database does not serve; null when none is set",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -2639,9 +3734,6 @@
       },
       "handlers.WorkspaceManagedConnections": {
         "properties": {
-          "ro": {
-            "$ref": "#/components/schemas/handlers.WorkspaceConnectionInfo"
-          },
           "rw": {
             "$ref": "#/components/schemas/handlers.WorkspaceConnectionInfo"
           }
@@ -2651,19 +3743,27 @@
       "handlers.WorkspaceMember": {
         "properties": {
           "email": {
+            "description": "null when the service has no email for the user",
+            "nullable": true,
             "type": "string"
           },
           "id": {
             "type": "string"
           },
           "joinedAt": {
+            "description": "null for a membership stored without the time it was made",
+            "nullable": true,
             "type": "string"
           },
           "name": {
+            "description": "null when the service has no name for the user",
+            "nullable": true,
             "type": "string"
           },
           "role": {
+            "description": "null for a membership stored without a role",
             "example": "developer",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -2856,6 +3956,11 @@
             "example": 0.92,
             "type": "number"
           },
+          "coref_merge": {
+            "description": "The extraction model's coreference and merge signals collapse duplicates extracted together and add an acronym or abbreviation to its entity as an alias. When false, only the resolver removes duplicates",
+            "example": true,
+            "type": "boolean"
+          },
           "embedding_weight": {
             "example": 0.6,
             "type": "number"
@@ -2887,6 +3992,11 @@
           "type_strict": {
             "example": true,
             "type": "boolean"
+          },
+          "vector_overfetch": {
+            "description": "Multiplies top_k for the vector-index query, because the workspace, merge and type filters run after the index. From 1 to 10",
+            "example": 4,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -2897,6 +4007,11 @@
             "example": 0.92,
             "type": "number"
           },
+          "coref_merge": {
+            "description": "The extraction model's coreference and merge signals collapse duplicates extracted together and add an acronym or abbreviation to its entity as an alias. When false, only the resolver removes duplicates",
+            "example": true,
+            "type": "boolean"
+          },
           "embedding_weight": {
             "example": 0.6,
             "type": "number"
@@ -2928,6 +4043,11 @@
           "type_strict": {
             "example": true,
             "type": "boolean"
+          },
+          "vector_overfetch": {
+            "description": "Multiplies top_k for the vector-index query, because the workspace, merge and type filters run after the index. From 1 to 10; a larger value is stored as 10",
+            "example": 4,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -2954,10 +4074,15 @@
             "type": "string"
           },
           "role": {
+            "description": "null for a membership stored without a role",
             "example": "owner",
+            "nullable": true,
             "type": "string"
           },
           "status": {
+            "description": "null for a workspace stored without a status",
+            "example": "active",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -3295,6 +4420,22 @@
         ],
         "type": "object"
       },
+      "handlers.editSkillRequest": {
+        "properties": {
+          "ops": {
+            "description": "The edit, applied in order; commit refuses an empty list",
+            "items": {
+              "$ref": "#/components/schemas/skilledit.Op"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "The version to edit; the served version when omitted",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "handlers.entityFeedbackRequest": {
         "properties": {
           "confirmed": {
@@ -3315,6 +4456,22 @@
           "no_mint": {
             "description": "NoMint returns the workspace list without per-workspace NAMS JWTs.\nEverything else the exchange does still happens.",
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.extractSubprocedureRequest": {
+        "properties": {
+          "name": {
+            "description": "A name for the new sub-procedure skill",
+            "type": "string"
+          },
+          "stepIds": {
+            "description": "Steps of the served version to lift out; required, and none may be a call step",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -4301,9 +5458,6 @@
           "ontology_id": {
             "type": "string"
           },
-          "parent_version_id": {
-            "type": "string"
-          },
           "revision": {
             "type": "integer"
           },
@@ -4313,11 +5467,38 @@
           "schema_json": {
             "type": "string"
           },
-          "semver_tag": {
-            "type": "string"
-          },
           "validation_mode": {
             "$ref": "#/components/schemas/ontology.Mode"
+          }
+        },
+        "type": "object"
+      },
+      "ontology.PendingType": {
+        "properties": {
+          "count": {
+            "description": "How many times extraction has met the type",
+            "type": "integer"
+          },
+          "first_seen_at": {
+            "type": "string"
+          },
+          "first_seen_entity_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "description": "The type as extraction named it",
+            "type": "string"
+          },
+          "status": {
+            "description": "pending, review, rejected or mapped",
+            "type": "string"
+          },
+          "version_id": {
+            "description": "The ontology version that extraction met the type under",
+            "type": "string"
           }
         },
         "type": "object"
@@ -4495,6 +5676,81 @@
           },
           "targetType": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "skilldrift.Contradiction": {
+        "properties": {
+          "expectStatus": {
+            "type": "string"
+          },
+          "liveStatus": {
+            "type": "string"
+          },
+          "stepId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "skilledit.Op": {
+        "properties": {
+          "criterion": {
+            "description": "The step's new completion criterion; required by edit_criterion",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The step's new kind; required by retype",
+            "enum": [
+              "script",
+              "description"
+            ],
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "reorder",
+              "retype",
+              "edit_criterion",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "position": {
+            "description": "The step's new position; required by reorder",
+            "type": "integer"
+          },
+          "stepId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "skilledit.Step": {
+        "properties": {
+          "branchType": {
+            "type": "string"
+          },
+          "completionCriterion": {
+            "type": "string"
+          },
+          "dependsOn": {
+            "description": "The steps this one runs after; null when there are none",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -8678,7 +9934,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/gin.H"
+                  "$ref": "#/components/schemas/handlers.ListPendingTypesResponse"
                 }
               }
             },
@@ -9099,7 +10355,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/gin.H"
+                  "$ref": "#/components/schemas/handlers.ListPendingTypesResponse"
                 }
               }
             },
@@ -9196,7 +10452,7 @@
     },
     "/v1/ontologies/{id}/versions/{revision}": {
       "get": {
-        "description": "Get one specific revision of an ontology.",
+        "description": "Get one specific revision of an ontology: its version record and its parsed ontology body.",
         "parameters": [
           {
             "description": "Ontology ID",
@@ -9222,7 +10478,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ontology.OntologyVersionRecord"
+                  "$ref": "#/components/schemas/handlers.OntologyVersionResponse"
                 }
               }
             },
@@ -11619,8 +12875,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.SkillsResponse"
                 }
               }
             },
@@ -11676,8 +12931,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.SkillCapabilitiesResponse"
                 }
               }
             },
@@ -11715,12 +12969,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.GenerateSkillResponse"
                 }
               }
             },
-            "description": "Run enqueued; returns runId"
+            "description": "Run enqueued"
           },
           "400": {
             "content": {
@@ -11793,8 +13046,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.SkillGovernanceResponse"
                 }
               }
             },
@@ -11850,8 +13102,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.PublishedSkillsResponse"
                 }
               }
             },
@@ -12082,8 +13333,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.SkillRun"
                 }
               }
             },
@@ -12229,12 +13479,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.DeleteSkillResponse"
                 }
               }
             },
-            "description": "{status: deleted, skillId}"
+            "description": "OK"
           },
           "404": {
             "content": {
@@ -12316,8 +13565,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.SkillDetailResponse"
                 }
               }
             },
@@ -12468,8 +13716,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.SkillDriftReport"
                 }
               }
             },
@@ -12531,13 +13778,24 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/handlers.editSkillRequest"
+              }
+            }
+          },
+          "description": "The edit",
+          "required": true,
+          "x-originalParamName": "body"
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.EditSkillPreviewResponse"
                 }
               }
             },
@@ -12599,17 +13857,28 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/handlers.editSkillRequest"
+              }
+            }
+          },
+          "description": "The edit",
+          "required": true,
+          "x-originalParamName": "body"
+        },
         "responses": {
           "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ApplySkillEditResponse"
                 }
               }
             },
-            "description": "Edit enqueued; returns runId"
+            "description": "Edit enqueued"
           },
           "400": {
             "content": {
@@ -12702,8 +13971,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.SkillProvenanceResponse"
                 }
               }
             },
@@ -12765,17 +14033,28 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/handlers.extractSubprocedureRequest"
+              }
+            }
+          },
+          "description": "The steps to extract",
+          "required": true,
+          "x-originalParamName": "body"
+        },
         "responses": {
           "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ExtractSubprocedureResponse"
                 }
               }
             },
-            "description": "Extraction enqueued; returns runId"
+            "description": "Extraction enqueued"
           },
           "409": {
             "content": {
@@ -12849,8 +14128,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.PublishSkillResponse"
                 }
               }
             },
@@ -12930,8 +14208,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ReviewSkillResponse"
                 }
               }
             },
@@ -13095,8 +14372,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.VerifySkillResponse"
                 }
               }
             },
@@ -13842,7 +15118,7 @@
         ]
       },
       "put": {
-        "description": "Switch the workspace between a managed database and an external Neo4j. Switching to external tests the connection and creates the schema before anything is stored; on failure the workspace keeps its current mode. Switching to managed provisions synchronously, reusing the workspace's previous managed database while it still exists. Data is not copied: use the database copy endpoints for that. Requires a user token whose workspace role is owner or admin.",
+        "description": "Switch the workspace between a managed database and an external Neo4j. Switching to external tests the connection and creates the schema before anything is stored; on failure the workspace keeps its current mode. Switching to managed provisions synchronously, reusing the workspace's previous managed database while it still exists. When the request budget runs out while the managed database is still starting, the call answers 202 with retry=true: the workspace is already switched to managed, and POST /v1/workspace/provision continues where this call stopped. Data is not copied: use the database copy endpoints for that. Requires a user token whose workspace role is owner or admin.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -13864,7 +15140,17 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "the switch is done; status and reused are sent only for mode managed"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.WorkspaceDatabaseUpdateAcceptedResponse"
+                }
+              }
+            },
+            "description": "switched to managed, and the database is still starting: call POST /v1/workspace/provision"
           },
           "400": {
             "content": {
@@ -13960,7 +15246,7 @@
     },
     "/v1/workspace/database/copy": {
       "get": {
-        "description": "Return the most recent database-copy job for the workspace (the optional data copy that runs when switching database mode), or 204 with no body when none exists. Polled by the dashboard for progress. status switched_empty means the switch completed into an empty managed database because the copy failed, and the source external database still holds the data; failureMessage accompanies the failure states. Requires a user token whose workspace role is owner or admin.",
+        "description": "Return the most recent database-copy job for the workspace (the optional data copy that runs when switching database mode), or 204 with no body when none exists. Polled by the dashboard for progress. A snapshot restore (POST /v1/workspace/provision with restoreFromArchive) is reported here too, with targetMode archive and its archiveId. status switched_empty means the switch completed into an empty managed database because the copy failed, and the source external database still holds the data; failureMessage accompanies the failure states. Requires a user token whose workspace role is owner or admin.",
         "responses": {
           "200": {
             "content": {
@@ -14732,7 +16018,7 @@
                 }
               }
             },
-            "description": "external_database, copy_in_progress (a restore is already running), restore_not_allowed (the workspace has a database), or managed_provisioning_disabled (this deployment has no managed databases)"
+            "description": "external_database, copy_in_progress (a restore or a database copy is running), restore_not_allowed (the workspace has a database), or managed_provisioning_disabled (this deployment has no managed databases)"
           },
           "503": {
             "content": {
@@ -14860,7 +16146,18 @@
     },
     "/v1/workspace/reprovision": {
       "post": {
-        "description": "Bring back a workspace whose database failed or was deleted after the inactivity window. Identical to POST /v1/workspace/provision: synchronous, idempotent, and a workspace whose database still answers is left as it is. Requires a user token or Admin key whose workspace role is owner or admin, or a Workspace key issued with allowProvision (scope workspace:provision) for its own workspace; such a key restores the newest snapshot when one exists.",
+        "description": "Bring back a workspace whose database failed or was deleted after the inactivity window. Identical to POST /v1/workspace/provision: synchronous, idempotent, and a workspace whose database still answers is left as it is. It takes the same optional body: name one of GET /v1/workspace/archives in restoreFromArchive to fill the new database from that snapshot. Requires a user token or Admin key whose workspace role is owner or admin, or a Workspace key issued with allowProvision (scope workspace:provision) for its own workspace; such a key restores the newest snapshot when one exists, and a body naming restoreFromArchive answers 403 insufficient scope.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/handlers.WorkspaceProvisionRequest"
+              }
+            }
+          },
+          "description": "Optional snapshot to restore",
+          "x-originalParamName": "body"
+        },
         "responses": {
           "200": {
             "content": {
@@ -14882,6 +16179,16 @@
             },
             "description": "status is provisioning and retry is true: call again"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_body"
+          },
           "403": {
             "content": {
               "application/json": {
@@ -14892,6 +16199,16 @@
             },
             "description": "insufficient workspace role, or insufficient scope"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace not found, or archive_not_found"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -14900,7 +16217,7 @@
                 }
               }
             },
-            "description": "external_database, or managed_provisioning_disabled (this deployment has no managed databases)"
+            "description": "external_database, copy_in_progress (a restore or a database copy is running), restore_not_allowed (the workspace has a database), or managed_provisioning_disabled (this deployment has no managed databases)"
           },
           "503": {
             "content": {

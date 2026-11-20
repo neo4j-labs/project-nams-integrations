@@ -70,11 +70,12 @@ public class ContractTests
         Database = "memory",
     };
 
-    private static void MapsResolution(object? r, double review)
+    private static void MapsResolution(object? r, double review, bool corefMerge, int vectorOverfetch)
     {
         var c = (ResolutionConfig)r!;
         Assert.Equal((true, 0.92, review, 0.6, 0.4), (c.Enabled, c.AutoMergeThreshold, c.ReviewThreshold, c.EmbeddingWeight, c.FuzzyWeight));
         Assert.Equal((0.5, 0.55, 25, true), (c.FuzzyMinScore, c.SemanticMinScore, c.TopK, c.TypeStrict));
+        Assert.Equal((corefMerge, vectorOverfetch), (c.CorefMerge, c.VectorOverfetch));
     }
 
     private sealed record Case(
@@ -144,16 +145,12 @@ public class ContractTests
 
     private static JsonNode TravelWire() => FixtureJson("GET /v1/ontologies/active")["ontology"]!;
 
-    /// <summary>
-    /// A version as the SDK reads it: with the document that NAMS sends as JSON text in schema_json, and without
-    /// the parent_version_id that NAMS never sets.
-    /// </summary>
+    /// <summary>A version as the SDK reads it: with the document that NAMS sends as JSON text in schema_json.</summary>
     private static JsonObject VersionRead(JsonNode wire)
     {
         var version = wire.DeepClone().AsObject();
         var text = version["schema_json"]!.GetValue<string>();
         version.Remove("schema_json");
-        version.Remove("parent_version_id");
         version["document"] = JsonNode.Parse(text);
         return version;
     }
@@ -790,6 +787,15 @@ public class ContractTests
                     ["versions"] = new JsonArray(VersionRead(wire["versions"]![0]!)),
                 }, r);
             }),
+        ["Ontology.GetVersionAsync"] = new(
+            async c => await c.Ontology.GetVersionAsync(Ont, 2),
+            r =>
+            {
+                var wire = FixtureJson("GET /v1/ontologies/{id}/versions/{revision}");
+                var version = VersionRead(wire["version"]!);
+                version["document"] = wire["ontology"]!.DeepClone();
+                AssertReads(version, r);
+            }),
         ["Ontology.GetActiveAsync"] = new(
             async c => await c.Ontology.GetActiveAsync(),
             r => AssertReads(new JsonObject
@@ -864,10 +870,10 @@ public class ContractTests
             async c => await c.Ontology.GetMigrationAsync(Job),
             r => AssertReads(FixtureJson("GET /v1/ontologies/migrations/{job_id}"), r)),
 
-        // Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+        // Skills: each NAMS field under its snake_case name, and a null is null.
         ["Skills.GetCapabilitiesAsync"] = new(
             async c => await c.Skills.GetCapabilitiesAsync(),
-            FixtureBody("GET /v1/skills/capabilities")),
+            ReadsSkillFixture("GET /v1/skills/capabilities")),
         ["Skills.GenerateAsync"] = new(
             async c => await c.Skills.GenerateAsync(
                 new SkillScope(SkillScopeType.Traces)
@@ -875,8 +881,7 @@ public class ContractTests
                     TraceIds = [Trace], UserId = "alice", FocusEntityIds = [Ent1],
                 },
                 nameHint: "book-a-hotel", skillId: Skill, procedureFormat: SkillProcedureFormat.Graph),
-            r => Assert.True(JsonNode.DeepEquals(
-                new JsonObject { ["runId"] = Run, ["status"] = "queued" }, JsonNode.Parse(((JsonElement)r!).GetRawText()))),
+            ReadsSkillFixture("POST /v1/skills/generate"),
             body => Assert.True(JsonNode.DeepEquals(
                 new JsonObject
                 {
@@ -890,26 +895,34 @@ public class ContractTests
                 body), body!.ToJsonString())),
         ["Skills.GetRunAsync"] = new(
             async c => await c.Skills.GetRunAsync(Run),
-            FixtureBody("GET /v1/skills/runs/{id}")),
+            r =>
+            {
+                ReadsSkillFixture("GET /v1/skills/runs/{id}")(r);
+                Assert.Null(((SkillRun)r!).SkillVersionId);
+            }),
         ["Skills.ListAsync"] = new(
             async c => await c.Skills.ListAsync(),
-            FixtureBody("GET /v1/skills")),
+            r =>
+            {
+                AssertReads(SkillFixture("GET /v1/skills")["skills"]!, r);
+                Assert.Null(((List<SkillSummary>)r!)[1].DriftStaleClaims);
+            }),
         ["Skills.GetAsync"] = new(
             async c => await c.Skills.GetAsync(Skill),
-            FixtureBody("GET /v1/skills/{id}")),
+            ReadsSkillFixture("GET /v1/skills/{id}")),
         ["Skills.ReviewAsync"] = new(
             async c => await c.Skills.ReviewAsync(Skill, SkillReviewDecision.Approve, feedback: "Clear and grounded."),
-            FixtureBody("POST /v1/skills/{id}/review"),
+            ReadsSkillFixture("POST /v1/skills/{id}/review"),
             body => Assert.Equal("""{"decision":"approve","feedback":"Clear and grounded."}""", body!.ToJsonString())),
         ["Skills.PublishAsync"] = new(
             async c => await c.Skills.PublishAsync(Skill),
-            FixtureBody("POST /v1/skills/{id}/publish")),
+            ReadsSkillFixture("POST /v1/skills/{id}/publish")),
         ["Skills.DeleteAsync"] = new(
             async c => await c.Skills.DeleteAsync(Skill),
-            FixtureBody("DELETE /v1/skills/{id}")),
+            ReadsSkillFixture("DELETE /v1/skills/{id}")),
         ["Skills.ListPublishedAsync"] = new(
             async c => await c.Skills.ListPublishedAsync(),
-            FixtureBody("GET /v1/skills/published")),
+            ReadsSkillFixture("GET /v1/skills/published")),
         // The fixture has no body: the zip's bytes are checked in the REST transport tests.
         ["Skills.DownloadAsync"] = new(
             async c => await c.Skills.DownloadAsync(Skill, version: SkillVersion),
@@ -917,19 +930,49 @@ public class ContractTests
             Query: new() { ["version"] = SkillVersion }),
         ["Skills.VerifyAsync"] = new(
             async c => await c.Skills.VerifyAsync(Skill, version: SkillVersion),
-            FixtureBody("GET /v1/skills/{id}/verify"),
+            ReadsSkillFixture("GET /v1/skills/{id}/verify"),
             Query: new() { ["version"] = SkillVersion }),
         ["Skills.ExplainProvenanceAsync"] = new(
             async c => await c.Skills.ExplainProvenanceAsync(Skill, version: SkillVersion),
-            FixtureBody("GET /v1/skills/{id}/explain-provenance"),
+            ReadsSkillFixture("GET /v1/skills/{id}/explain-provenance"),
             Query: new() { ["version"] = SkillVersion }),
         ["Skills.GetDriftAsync"] = new(
             async c => await c.Skills.GetDriftAsync(Skill, version: SkillVersion),
-            FixtureBody("GET /v1/skills/{id}/drift"),
+            ReadsSkillFixture("GET /v1/skills/{id}/drift"),
             Query: new() { ["version"] = SkillVersion }),
         ["Skills.GetGovernanceAsync"] = new(
             async c => await c.Skills.GetGovernanceAsync(),
-            FixtureBody("GET /v1/skills/governance")),
+            ReadsSkillFixture("GET /v1/skills/governance")),
+        ["Skills.PreviewEditAsync"] = new(
+            async c => await c.Skills.PreviewEditAsync(Skill,
+            [
+                new SkillEditOp(SkillEditOpKind.EditCriterion, "step-001") { Criterion = "At least three hotels are found." },
+                new SkillEditOp(SkillEditOpKind.Reorder, "step-002") { Position = 2 },
+                new SkillEditOp(SkillEditOpKind.Retype, "step-002") { Kind = "description" },
+                new SkillEditOp(SkillEditOpKind.Remove, "step-003"),
+            ], version: SkillVersion),
+            r =>
+            {
+                ReadsSkillFixture("POST /v1/skills/{id}/edit")(r);
+                Assert.Null(((SkillEditPreview)r!).Errors);
+            },
+            body => AssertSends(JsonNode.Parse(
+                $$"""
+                {"ops":[
+                  {"op":"edit_criterion","stepId":"step-001","criterion":"At least three hotels are found."},
+                  {"op":"reorder","stepId":"step-002","position":2},
+                  {"op":"retype","stepId":"step-002","kind":"description"},
+                  {"op":"remove","stepId":"step-003"}],
+                 "version":"{{SkillVersion}}"}
+                """)!, body)),
+        ["Skills.CommitEditAsync"] = new(
+            async c => await c.Skills.CommitEditAsync(Skill, [new SkillEditOp(SkillEditOpKind.Remove, "step-003")]),
+            ReadsSkillFixture("POST /v1/skills/{id}/edit/commit"),
+            body => Assert.Equal("""{"ops":[{"op":"remove","stepId":"step-003"}]}""", body!.ToJsonString())),
+        ["Skills.ExtractSubprocedureAsync"] = new(
+            async c => await c.Skills.ExtractSubprocedureAsync(Skill, ["step-001", "step-002"], name: "search-and-book"),
+            ReadsSkillFixture("POST /v1/skills/{id}/extract-subprocedure"),
+            body => Assert.Equal("""{"stepIds":["step-001","step-002"],"name":"search-and-book"}""", body!.ToJsonString())),
 
         // Workspace
         ["Workspace.CreateAsync"] = new(
@@ -947,7 +990,7 @@ public class ContractTests
                 var list = (List<Workspace>)r!;
                 Assert.Equal(new (string, string, string?, string?, string?)[]
                     {
-                        (Ws, "default", "active", "owner", "managed"), (Ws2, "travel-agents", "pending", "admin", "external"),
+                        (Ws, "default", "active", "owner", "managed"), (Ws2, "travel-agents", null, null, "external"),
                     },
                     list.Select(w => (w.Id, w.Name, w.Status, w.Role, w.DbMode)));
             }),
@@ -957,7 +1000,7 @@ public class ContractTests
             {
                 var w = (Workspace)r!;
                 Assert.Equal((Ws, "default", "error", "The database did not answer."), (w.Id, w.Name, w.Status, w.StatusMessage));
-                Assert.Equal(("managed", "free", T1, 30), (w.DbMode, w.Plan, w.CreatedAt, w.ManagedDbInactivityDays));
+                Assert.Equal(("managed", null as string, T1, 30), (w.DbMode, w.Plan, w.CreatedAt, w.ManagedDbInactivityDays));
             }),
         ["Workspace.RenameAsync"] = new(
             async c => { await c.Workspace.RenameAsync("travel"); return null; },
@@ -973,13 +1016,13 @@ public class ContractTests
             },
             body => Assert.Equal("""{"restoreFromArchive":"Jm9xk2Lr0a8Q"}""", body!.ToJsonString())),
         ["Workspace.ReprovisionAsync"] = new(
-            async c => await c.Workspace.ReprovisionAsync(),
+            async c => await c.Workspace.ReprovisionAsync("Jm9xk2Lr0a8Q"),
             r =>
             {
                 var p = (ProvisionResult)r!;
                 Assert.Equal(("provisioning", true, "The database is still starting. Call again to continue."), (p.Status, p.Retry, p.Message));
             },
-            body => Assert.Null(body)),
+            body => Assert.Equal("""{"restoreFromArchive":"Jm9xk2Lr0a8Q"}""", body!.ToJsonString())),
         ["Workspace.ListArchivesAsync"] = new(
             async c => await c.Workspace.ListArchivesAsync(),
             r =>
@@ -993,9 +1036,10 @@ public class ContractTests
             r =>
             {
                 var list = (List<WorkspaceMember>)r!;
-                Assert.Equal(new (string, string?, string?, string, string?)[]
+                Assert.Equal(new (string, string?, string?, string?, string?)[]
                     {
-                        (Alice, "alice@example.com", "Alice", "owner", T1), (Ivy, "ivy@example.com", "Ivy", "developer", T2),
+                        (Alice, "alice@example.com", "Alice", "owner", T1), (Ivy, null, null, "developer", T2),
+                        ("auth0|65f1c2d4e5f6a7b8c9d0e1f3", "grace@example.com", "Grace", null, null),
                     },
                     list.Select(m => (m.Id, m.Email, m.Name, m.Role, m.JoinedAt)));
             }),
@@ -1050,10 +1094,11 @@ public class ContractTests
                 var d = (DatabaseConfig)r!;
                 Assert.Equal("managed", d.Mode);
                 Assert.Null(d.Connection);
-                Assert.Null(d.Connections!.Ro);
-                var rw = d.Connections.Rw!;
-                Assert.Equal(("neo4j+s://abc123.databases.neo4j.io", "neo4j", "ws_rw", null as string, "2026-06-10T12:00:00Z"),
-                    (rw.Uri, rw.Database, rw.Username, rw.Password, rw.ExpiresAt));
+                var rw = d.Connections!.Rw!;
+                Assert.Equal(("neo4j+s://abc123.databases.neo4j.io", "neo4j", "ws_rw", null as string),
+                    (rw.Uri, rw.Database, rw.Username, rw.Password));
+                Assert.Equal(["Rw"], typeof(DatabaseConnections).GetProperties().Select(p => p.Name));
+                Assert.DoesNotContain("ExpiresAt", typeof(DatabaseConnection).GetProperties().Select(p => p.Name));
             }),
         ["Workspace.SwitchDatabaseAsync"] = new(
             async c => await c.Workspace.SwitchDatabaseAsync(DatabaseMode.External, External),
@@ -1093,11 +1138,17 @@ public class ContractTests
             }),
         ["Workspace.GetResolutionConfigAsync"] = new(
             async c => await c.Workspace.GetResolutionConfigAsync(),
-            r => MapsResolution(r, 0.78)),
+            r => MapsResolution(r, 0.78, true, 4)),
         ["Workspace.SetResolutionConfigAsync"] = new(
-            async c => await c.Workspace.SetResolutionConfigAsync(new ResolutionConfig { ReviewThreshold = 0.8, TopK = 25 }),
-            r => MapsResolution(r, 0.8),
-            body => Assert.True(JsonNode.DeepEquals(new JsonObject { ["review_threshold"] = 0.8, ["top_k"] = 25 }, body))),
+            async c => await c.Workspace.SetResolutionConfigAsync(new ResolutionConfig
+            {
+                ReviewThreshold = 0.8, TopK = 25, CorefMerge = false, VectorOverfetch = 6,
+            }),
+            r => MapsResolution(r, 0.8, false, 6),
+            body => Assert.True(JsonNode.DeepEquals(new JsonObject
+            {
+                ["review_threshold"] = 0.8, ["top_k"] = 25, ["coref_merge"] = false, ["vector_overfetch"] = 6,
+            }, body))),
         ["Workspace.GetRelationsConfigAsync"] = new(
             async c => await c.Workspace.GetRelationsConfigAsync(),
             r =>
@@ -1134,8 +1185,21 @@ public class ContractTests
     };
 
     /// <summary>Asserts that the result is the fixture's body as it is.</summary>
-    private static Action<object?> FixtureBody(string operation) => r =>
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Fixture.For(operation).Body!), JsonNode.Parse(((JsonElement)r!).GetRawText())));
+    private static Action<object?> ReadsSkillFixture(string operation) => r => AssertReads(SkillFixture(operation), r);
+
+    /// <summary>A Skills fixture as the SDK names its fields, without its nulls.</summary>
+    private static JsonNode SkillFixture(string operation) => SnakeCase(FixtureJson(operation))!;
+
+    private static JsonNode? SnakeCase(JsonNode? node) => node switch
+    {
+        JsonObject o => new JsonObject(o.Where(p => p.Value is not null).Select(p =>
+            KeyValuePair.Create(p.Key == "$schema" ? "schema" : SnakeCase(p.Key), SnakeCase(p.Value)))),
+        JsonArray a => new JsonArray(a.Select(SnakeCase).ToArray()),
+        _ => node?.DeepClone(),
+    };
+
+    private static string SnakeCase(string name) =>
+        string.Concat(name.Select(c => char.IsUpper(c) ? "_" + char.ToLowerInvariant(c) : c.ToString()));
 
     private static readonly Dictionary<string, string> Mapped = PinnedSpec.Coverage("csharp");
 
@@ -1394,6 +1458,24 @@ public class ContractTests
 
         Assert.Contains(missing, refused.Message);
         Assert.Empty(stub.Requests);
+    }
+
+    [Fact]
+    public async Task SwitchDatabaseAsyncReadsThe202OfAManagedDatabaseThatIsStillStarting()
+    {
+        const string accepted = """
+            {"mode":"managed","status":"provisioning","retry":true,
+             "message":"Switched to managed; the database is still starting. Call POST /v1/workspace/provision to continue."}
+            """;
+        Assert.Equal(new List<string>(), PinnedSpec.Instance.ValidateResponse("PUT /v1/workspace/database", 202, accepted));
+        using var server = new Integration.OneReplyServer(202, accepted);
+        using var client = server.Client();
+
+        var result = await client.Workspace.SwitchDatabaseAsync(DatabaseMode.Managed);
+
+        Assert.Equal(("managed", "provisioning", true), (result.Mode, result.Status, result.Retry));
+        Assert.Equal("Switched to managed; the database is still starting. Call POST /v1/workspace/provision to continue.",
+            result.Message);
     }
 
     public static TheoryData<string, Func<MemoryClient, Task>, string> WorkspaceCallsWithoutAnOption => new()

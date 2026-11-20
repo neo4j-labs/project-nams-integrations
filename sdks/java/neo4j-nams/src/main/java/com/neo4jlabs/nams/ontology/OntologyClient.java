@@ -26,6 +26,15 @@ public interface OntologyClient {
     CompletableFuture<Ontology> get(String ontologyId);
 
     /**
+     * Reads one revision of an Ontology, with its schema.
+     *
+     * @param ontologyId the Ontology
+     * @param revision the revision, from 1
+     * @return a future containing the version
+     */
+    CompletableFuture<OntologyVersion> getVersion(String ontologyId, int revision);
+
+    /**
      * Reads the workspace's active schema and the version it is bound to, which can be older than its Ontology's
      * latest revision.
      *

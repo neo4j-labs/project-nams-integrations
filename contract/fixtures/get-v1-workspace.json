@@ -8,7 +8,7 @@
     "statusMessage": "The database did not answer.",
     "dbMode": "managed",
     "createdAt": "2026-08-26T09:15:30Z",
-    "plan": "free",
+    "plan": null,
     "managedDbInactivityDays": 30
   }
 }

@@ -1,9 +1,28 @@
 package com.neo4jlabs.nams.http;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.neo4jlabs.nams.skill.DeleteSkillResult;
+import com.neo4jlabs.nams.skill.ExtractSubprocedureResult;
 import com.neo4jlabs.nams.skill.GenerateSkill;
+import com.neo4jlabs.nams.skill.GenerateSkillResult;
+import com.neo4jlabs.nams.skill.PublishSkillResult;
+import com.neo4jlabs.nams.skill.PublishedSkill;
+import com.neo4jlabs.nams.skill.PublishedSkills;
+import com.neo4jlabs.nams.skill.ReviewSkillResult;
+import com.neo4jlabs.nams.skill.SkillCapabilities;
+import com.neo4jlabs.nams.skill.SkillDetail;
+import com.neo4jlabs.nams.skill.SkillDriftReport;
+import com.neo4jlabs.nams.skill.SkillEditOp;
+import com.neo4jlabs.nams.skill.SkillEditPreview;
+import com.neo4jlabs.nams.skill.SkillGovernance;
 import com.neo4jlabs.nams.skill.SkillProcedureFormat;
+import com.neo4jlabs.nams.skill.SkillProvenance;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillRun;
+import com.neo4jlabs.nams.skill.SkillRunStarted;
 import com.neo4jlabs.nams.skill.SkillScope;
+import com.neo4jlabs.nams.skill.SkillSummary;
+import com.neo4jlabs.nams.skill.SkillVerification;
 import com.neo4jlabs.nams.skill.SkillsClient;
 import java.time.Instant;
 import java.util.List;
@@ -13,8 +32,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The Skills namespace over the hosted REST API. The pinned spec declares no response fields, so each answer is the
- * JSON object that the service sends.
+ * The Skills namespace over the hosted REST API. The service names each field of an answer as the result records do,
+ * but for the manifest's {@code $schema}.
  */
 final class RestSkillsClient implements SkillsClient {
     private final RestCalls rest;
@@ -24,12 +43,12 @@ final class RestSkillsClient implements SkillsClient {
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> getCapabilities() {
-        return read("getSkillCapabilities", "/skills/capabilities", Map.of());
+    public CompletableFuture<SkillCapabilities> getCapabilities() {
+        return read("getSkillCapabilities", "/skills/capabilities", Map.of(), SkillCapabilities.class);
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> generate(GenerateSkill request) {
+    public CompletableFuture<GenerateSkillResult> generate(GenerateSkill request) {
         Objects.requireNonNull(request, "request");
         var wire = new GenerateRequest(
                 ScopeRequest.of(request.scope()),
@@ -38,56 +57,76 @@ final class RestSkillsClient implements SkillsClient {
                 request.getProcedureFormat()
                         .map(SkillProcedureFormat::wireValue)
                         .orElse(null));
-        return rest.post("generateSkill", "/skills/generate", Map.of(), wire, Object.class, JsonValues::object);
+        return rest.post(
+                "generateSkill",
+                "/skills/generate",
+                Map.of(),
+                wire,
+                GenerateResponse.class,
+                response -> new GenerateSkillResult(
+                        response.runId(), response.status(), Boolean.TRUE.equals(response.deduplicated())));
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> getRun(String runId) {
-        return read("getSkillRun", "/skills/runs/{runId}", Map.of("runId", runId));
+    public CompletableFuture<SkillRun> getRun(String runId) {
+        return read("getSkillRun", "/skills/runs/{runId}", Map.of("runId", runId), SkillRun.class);
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> list() {
-        return read("listSkills", "/skills", Map.of());
+    public CompletableFuture<List<SkillSummary>> list() {
+        return rest.get(
+                "listSkills",
+                "/skills",
+                Map.of(),
+                SkillsResponse.class,
+                response -> List.copyOf(RestCalls.nullToEmpty(response.skills())));
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> get(String skillId) {
-        return read("getSkill", "/skills/{skillId}", Map.of("skillId", skillId));
+    public CompletableFuture<SkillDetail> get(String skillId) {
+        return read("getSkill", "/skills/{skillId}", Map.of("skillId", skillId), SkillDetail.class);
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> review(
-            String skillId, SkillReviewDecision decision, String feedback) {
+    public CompletableFuture<ReviewSkillResult> review(String skillId, SkillReviewDecision decision, String feedback) {
         Objects.requireNonNull(decision, "decision");
         return rest.post(
                 "reviewSkill",
                 "/skills/{skillId}/review",
                 Map.of("skillId", skillId),
                 new ReviewRequest(decision.wireValue(), feedback),
-                Object.class,
-                JsonValues::object);
+                ReviewSkillResult.class,
+                result -> result);
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> publish(String skillId) {
+    public CompletableFuture<PublishSkillResult> publish(String skillId) {
         return rest.postWithoutBody(
                 "publishSkill",
                 "/skills/{skillId}/publish",
                 Map.of("skillId", skillId),
-                Object.class,
-                JsonValues::object);
+                PublishSkillResult.class,
+                result -> result);
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> delete(String skillId) {
+    public CompletableFuture<DeleteSkillResult> delete(String skillId) {
         return rest.delete(
-                "deleteSkill", "/skills/{skillId}", Map.of("skillId", skillId), Object.class, JsonValues::object);
+                "deleteSkill",
+                "/skills/{skillId}",
+                Map.of("skillId", skillId),
+                DeleteSkillResult.class,
+                result -> result);
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> listPublished() {
-        return read("listPublishedSkills", "/skills/published", Map.of());
+    public CompletableFuture<PublishedSkills> listPublished() {
+        return rest.get(
+                "listPublishedSkills",
+                "/skills/published",
+                Map.of(),
+                PublishedSkillsResponse.class,
+                response -> new PublishedSkills(response.schema(), response.workspaceId(), response.skills()));
     }
 
     @Override
@@ -100,30 +139,76 @@ final class RestSkillsClient implements SkillsClient {
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> verify(String skillId, String versionId) {
-        return read("verifySkill", versioned("/skills/{skillId}/verify", versionId), variables(skillId, versionId));
+    public CompletableFuture<SkillVerification> verify(String skillId, String versionId) {
+        return read(
+                "verifySkill",
+                versioned("/skills/{skillId}/verify", versionId),
+                variables(skillId, versionId),
+                SkillVerification.class);
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> explainProvenance(String skillId, String versionId) {
+    public CompletableFuture<SkillProvenance> explainProvenance(String skillId, String versionId) {
         return read(
                 "explainSkillProvenance",
                 versioned("/skills/{skillId}/explain-provenance", versionId),
-                variables(skillId, versionId));
+                variables(skillId, versionId),
+                SkillProvenance.class);
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> getDrift(String skillId, String versionId) {
-        return read("getSkillDrift", versioned("/skills/{skillId}/drift", versionId), variables(skillId, versionId));
+    public CompletableFuture<SkillDriftReport> getDrift(String skillId, String versionId) {
+        return read(
+                "getSkillDrift",
+                versioned("/skills/{skillId}/drift", versionId),
+                variables(skillId, versionId),
+                SkillDriftReport.class);
     }
 
     @Override
-    public CompletableFuture<Map<String, Object>> getGovernance() {
-        return read("getSkillGovernance", "/skills/governance", Map.of());
+    public CompletableFuture<SkillGovernance> getGovernance() {
+        return read("getSkillGovernance", "/skills/governance", Map.of(), SkillGovernance.class);
     }
 
-    private CompletableFuture<Map<String, Object>> read(String operation, String path, Map<String, Object> variables) {
-        return rest.get(operation, path, variables, Object.class, JsonValues::object);
+    @Override
+    public CompletableFuture<SkillEditPreview> previewEdit(String skillId, List<SkillEditOp> ops, String versionId) {
+        var wire = EditRequest.of(ops, versionId);
+        return rest.post(
+                "previewSkillEdit",
+                "/skills/{skillId}/edit",
+                Map.of("skillId", skillId),
+                wire,
+                SkillEditPreview.class,
+                result -> result);
+    }
+
+    @Override
+    public CompletableFuture<SkillRunStarted> commitEdit(String skillId, List<SkillEditOp> ops, String versionId) {
+        var wire = EditRequest.of(ops, versionId);
+        return rest.post(
+                "commitSkillEdit",
+                "/skills/{skillId}/edit/commit",
+                Map.of("skillId", skillId),
+                wire,
+                SkillRunStarted.class,
+                result -> result);
+    }
+
+    @Override
+    public CompletableFuture<ExtractSubprocedureResult> extractSubprocedure(
+            String skillId, List<String> stepIds, String name) {
+        var wire = new ExtractRequest(List.copyOf(Objects.requireNonNull(stepIds, "stepIds")), name);
+        return rest.post(
+                "extractSkillSubprocedure",
+                "/skills/{skillId}/extract-subprocedure",
+                Map.of("skillId", skillId),
+                wire,
+                ExtractSubprocedureResult.class,
+                result -> result);
+    }
+
+    private <T> CompletableFuture<T> read(String operation, String path, Map<String, Object> variables, Class<T> type) {
+        return rest.get(operation, path, variables, type, result -> result);
     }
 
     private static String versioned(String path, String versionId) {
@@ -136,7 +221,29 @@ final class RestSkillsClient implements SkillsClient {
 
     private record GenerateRequest(ScopeRequest scope, String nameHint, String skillId, String procedureFormat) {}
 
+    private record GenerateResponse(String runId, String status, Boolean deduplicated) {}
+
     private record ReviewRequest(String decision, String feedback) {}
+
+    private record SkillsResponse(List<SkillSummary> skills) {}
+
+    private record PublishedSkillsResponse(
+            @JsonProperty("$schema") String schema, String workspaceId, List<PublishedSkill> skills) {}
+
+    private record EditRequest(List<EditOp> ops, String version) {
+        static EditRequest of(List<SkillEditOp> ops, String version) {
+            Objects.requireNonNull(ops, "ops");
+            return new EditRequest(ops.stream().map(EditOp::of).toList(), version);
+        }
+    }
+
+    private record EditOp(String op, String stepId, Integer position, String kind, String criterion) {
+        static EditOp of(SkillEditOp op) {
+            return new EditOp(op.op().wireValue(), op.stepId(), op.position(), op.kind(), op.criterion());
+        }
+    }
+
+    private record ExtractRequest(List<String> stepIds, String name) {}
 
     /** The scope as the service names its fields; an empty list is left out. */
     private record ScopeRequest(

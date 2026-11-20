@@ -62,7 +62,7 @@ final class BridgeWorkspaceClient implements WorkspaceClient {
     }
 
     @Override
-    public CompletableFuture<ProvisionResult> reprovision() {
+    public CompletableFuture<ProvisionResult> reprovision(String restoreFromArchive) {
         return bridge.notSupported("reprovisionWorkspace");
     }
 

@@ -84,7 +84,6 @@ const VERSION = {
   revision: 2,
   message: "Add Guest",
   schemaHash: "sha256:1f2e",
-  semverTag: "1.1.0",
   validationMode: "strict",
   createdBy: "alice",
   createdAt: T1,
@@ -785,6 +784,13 @@ const cases: Record<string, Case> = {
         versions: [VERSION],
       }),
   },
+  "ontology.getVersion": {
+    call: (c) => c.ontology.getVersion(ONT, 2),
+    maps: (v) => {
+      expect(v).toEqual(VERSION);
+      expect(Object.keys(v)).not.toContain("semverTag");
+    },
+  },
   "ontology.getActive": {
     call: (c) => c.ontology.getActive(),
     maps: (a) =>
@@ -899,7 +905,7 @@ const cases: Record<string, Case> = {
       }),
   },
 
-  // Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+  // Skills: NAMS names each field as the SDK does, and a null is left out.
   "skills.getCapabilities": {
     call: (c) => c.skills.getCapabilities(),
     maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/capabilities")),
@@ -917,19 +923,40 @@ const cases: Record<string, Case> = {
         skillId: SKILL,
         procedureFormat: "graph",
       }),
-    maps: (r) => expect(r).toEqual({ runId: RUN, status: "queued" }),
+    maps: (r) => expect(r).toEqual({ runId: RUN, status: "extracting", deduplicated: true }),
   },
   "skills.getRun": {
     call: (c) => c.skills.getRun(RUN),
-    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/runs/{id}")),
+    maps: (r) => {
+      expect(r).toEqual(skillsFixture("GET /v1/skills/runs/{id}"));
+      expect(r).not.toHaveProperty("skillVersionId");
+    },
   },
   "skills.list": {
     call: (c) => c.skills.list(),
-    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills")),
+    maps: (r) => {
+      expect(r).toEqual((skillsFixture("GET /v1/skills") as { skills: unknown[] }).skills);
+      expect(r[1]).toEqual({
+        id: `sk-run-${id(82)}`,
+        name: "compare-hotel-prices",
+        description: "Compare the prices of hotels in a city.",
+        status: "draft",
+        latestVersionId: `sv-run-${id(82)}`,
+        updatedAt: "2026-08-26T09:40:00Z",
+        latestVersion: "0.1.0",
+        groundingScore: 0.62,
+        reviewStatus: "rejected",
+        attested: false,
+        driftStatus: "unknown",
+      });
+    },
   },
   "skills.get": {
     call: (c) => c.skills.get(SKILL),
-    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/{id}")),
+    maps: (r) => {
+      expect(r).toEqual(skillsFixture("GET /v1/skills/{id}"));
+      expect(r.versions[0]).not.toHaveProperty("publishedAt");
+    },
   },
   "skills.review": {
     call: (c) => c.skills.review(SKILL, "approve", { feedback: "Clear and grounded." }),
@@ -946,7 +973,10 @@ const cases: Record<string, Case> = {
   },
   "skills.listPublished": {
     call: (c) => c.skills.listPublished(),
-    maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/published")),
+    maps: (r) => {
+      const { $schema, ...rest } = skillsFixture("GET /v1/skills/published") as Record<string, unknown>;
+      expect(r).toEqual({ schema: $schema, ...rest });
+    },
   },
   "skills.verify": {
     call: (c) => c.skills.verify(SKILL, { version: SKILL_VERSION }),
@@ -967,6 +997,44 @@ const cases: Record<string, Case> = {
     call: (c) => c.skills.getGovernance(),
     maps: (r) => expect(r).toEqual(skillsFixture("GET /v1/skills/governance")),
   },
+  "skills.previewEdit": {
+    call: (c) =>
+      c.skills.previewEdit(
+        SKILL,
+        [
+          { op: "edit_criterion", stepId: "step-001", criterion: "At least three hotels are found." },
+          { op: "reorder", stepId: "step-002", position: 2 },
+          { op: "retype", stepId: "step-002", kind: "description" },
+          { op: "remove", stepId: "step-003" },
+        ],
+        { version: SKILL_VERSION },
+      ),
+    sent: (body) =>
+      expect(body).toEqual({
+        ops: [
+          { op: "edit_criterion", stepId: "step-001", criterion: "At least three hotels are found." },
+          { op: "reorder", stepId: "step-002", position: 2 },
+          { op: "retype", stepId: "step-002", kind: "description" },
+          { op: "remove", stepId: "step-003" },
+        ],
+        version: SKILL_VERSION,
+      }),
+    maps: (r) => {
+      expect(r).toEqual(skillsFixture("POST /v1/skills/{id}/edit"));
+      expect(r).not.toHaveProperty("errors");
+      expect(r.steps[0]).not.toHaveProperty("dependsOn");
+    },
+  },
+  "skills.commitEdit": {
+    call: (c) => c.skills.commitEdit(SKILL, [{ op: "remove", stepId: "step-003" }]),
+    sent: (body) => expect(body).toEqual({ ops: [{ op: "remove", stepId: "step-003" }] }),
+    maps: (r) => expect(r).toEqual({ runId: `run-${id(84)}`, status: "queued" }),
+  },
+  "skills.extractSubprocedure": {
+    call: (c) => c.skills.extractSubprocedure(SKILL, ["step-001", "step-002"], { name: "search-and-book" }),
+    sent: (body) => expect(body).toEqual({ stepIds: ["step-001", "step-002"], name: "search-and-book" }),
+    maps: (r) => expect(r).toEqual({ runId: `run-${id(85)}`, status: "queued", composeStepIds: ["step-001", "step-002"] }),
+  },
   "skills.download": {
     call: (c) => c.skills.download(SKILL, { version: SKILL_VERSION }),
     query: (q) => expect(q).toEqual({ version: SKILL_VERSION }),
@@ -985,7 +1053,7 @@ const cases: Record<string, Case> = {
     maps: (list) =>
       expect(list).toEqual([
         { id: WS, name: "default", status: "active", role: "owner", dbMode: "managed" },
-        { id: WS2, name: "travel-agents", status: "pending", role: "admin", dbMode: "external" },
+        { id: WS2, name: "travel-agents", dbMode: "external" },
       ]),
   },
   "workspace.get": {
@@ -998,7 +1066,6 @@ const cases: Record<string, Case> = {
         statusMessage: "The database did not answer.",
         dbMode: "managed",
         createdAt: T1,
-        plan: "free",
         managedDbInactivityDays: 30,
       }),
   },
@@ -1017,8 +1084,8 @@ const cases: Record<string, Case> = {
     maps: (r) => expect(r).toEqual({ status: "restoring", adopted: false }),
   },
   "workspace.reprovision": {
-    call: (c) => c.workspace.reprovision(),
-    sent: (body) => expect(body).toBeUndefined(),
+    call: (c) => c.workspace.reprovision({ restoreFromArchive: "Jm9xk2Lr0a8Q" }),
+    sent: (body) => expect(body).toEqual({ restoreFromArchive: "Jm9xk2Lr0a8Q" }),
     maps: (r) =>
       expect(r).toEqual({
         status: "provisioning",
@@ -1038,7 +1105,8 @@ const cases: Record<string, Case> = {
     maps: (list) =>
       expect(list).toEqual([
         { id: ALICE, email: "alice@example.com", name: "Alice", role: "owner", joinedAt: T1 },
-        { id: IVY, email: "ivy@example.com", name: "Ivy", role: "developer", joinedAt: T2 },
+        { id: IVY, role: "developer", joinedAt: T2 },
+        { id: "auth0|65f1c2d4e5f6a7b8c9d0e1f3", email: "grace@example.com", name: "Grace" },
       ]),
   },
   "workspace.inviteMember": {
@@ -1102,7 +1170,7 @@ const cases: Record<string, Case> = {
       expect(d).toEqual({
         mode: "managed",
         connections: {
-          rw: { uri: "neo4j+s://abc123.databases.neo4j.io", database: "neo4j", username: "ws_rw", expiresAt: "2026-06-10T12:00:00Z" },
+          rw: { uri: "neo4j+s://abc123.databases.neo4j.io", database: "neo4j", username: "ws_rw" },
         },
       }),
   },
@@ -1137,12 +1205,12 @@ const cases: Record<string, Case> = {
   },
   "workspace.getResolutionConfig": {
     call: (c) => c.workspace.getResolutionConfig(),
-    maps: (r) => expect(r).toEqual({ ...RESOLUTION, reviewThreshold: 0.78 }),
+    maps: (r) => expect(r).toEqual({ ...RESOLUTION, reviewThreshold: 0.78, corefMerge: true, vectorOverfetch: 4 }),
   },
   "workspace.setResolutionConfig": {
-    call: (c) => c.workspace.setResolutionConfig({ reviewThreshold: 0.8, topK: 25 }),
-    sent: (body) => expect(body).toEqual({ review_threshold: 0.8, top_k: 25 }),
-    maps: (r) => expect(r).toEqual({ ...RESOLUTION, reviewThreshold: 0.8 }),
+    call: (c) => c.workspace.setResolutionConfig({ reviewThreshold: 0.8, topK: 25, corefMerge: false, vectorOverfetch: 6 }),
+    sent: (body) => expect(body).toEqual({ review_threshold: 0.8, top_k: 25, coref_merge: false, vector_overfetch: 6 }),
+    maps: (r) => expect(r).toEqual({ ...RESOLUTION, reviewThreshold: 0.8, corefMerge: false, vectorOverfetch: 6 }),
   },
   "workspace.getRelationsConfig": {
     call: (c) => c.workspace.getRelationsConfig(),
@@ -1170,8 +1238,19 @@ const cases: Record<string, Case> = {
   },
 };
 
+/** The fixture's body without its nulls, which the Skills methods leave out. */
 function skillsFixture(operation: string): unknown {
-  return fixture(operation).body;
+  return withoutNulls(fixture(operation).body);
+}
+
+function withoutNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNulls);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, v]) => v !== null)
+      .map(([k, v]) => [k, withoutNulls(v)]),
+  );
 }
 
 const mapped = coverage("typescript");
@@ -1382,6 +1461,20 @@ describe("Workspace calls that NAMS refuses without a value the SDK takes as opt
     await expect(call).rejects.toBeInstanceOf(ValidationError);
     await expect(call).rejects.toThrow("connection");
     expect(stub.requests).toEqual([]);
+  });
+
+  it("switchDatabase reads the 202 of a managed database that is still starting, which provision continues", async () => {
+    stub.reset();
+    const accepted = {
+      mode: "managed",
+      status: "provisioning",
+      retry: true,
+      message: "Switched to managed; the database is still starting. Call POST /v1/workspace/provision to continue.",
+    };
+    expect(contract.validateResponse("PUT /v1/workspace/database", 202, accepted)).toEqual([]);
+    stub.replyOnce(202, accepted);
+    const result = await client().workspace.switchDatabase("managed");
+    expect(result).toEqual(accepted);
   });
 
   it("switches to a managed database with no connection", async () => {

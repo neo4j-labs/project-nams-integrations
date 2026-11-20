@@ -9,6 +9,24 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **The `skills()` operations return records**, with the fields that the
+  pinned spec now declares for each answer, where they returned a
+  `Map<String, Object>`: `SkillCapabilities`, `GenerateSkillResult`,
+  `SkillRun`, `List<SkillSummary>` from `list()`, `SkillDetail`,
+  `ReviewSkillResult`, `PublishSkillResult`, `DeleteSkillResult`,
+  `PublishedSkills`, `SkillVerification`, `SkillProvenance`,
+  `SkillDriftReport` and `SkillGovernance`. `SkillsClient` has new abstract
+  methods, `previewEdit`, `commitEdit` and `extractSubprocedure`. See
+  [ADR 0054](docs/adr/0054-type-skills-results-and-catch-up-ontology-and-workspace-answers.md).
+- **`OntologyVersion` loses `semverTag`, `DatabaseConnection` loses
+  `expiresAt`, and `DatabaseConnections` loses `ro`**, which NAMS never sent;
+  their canonical constructors change. `DatabaseSwitch` gains `retry` and
+  `message`, and `ResolutionConfig` gains `corefMerge` and `vectorOverfetch`,
+  which change theirs too.
+- **`OntologyClient` has a new abstract method, `getVersion`, and
+  `WorkspaceClient` one, `reprovision(String)`**; `reprovision()` delegates
+  to it.
+
 - **`ReasoningMemory` has new abstract methods**:
   `startTrace(UUID, NewReasoningTrace)`, `getSimilarTraces(TraceSearch)`,
   `searchSteps(StepSearch)` and `linkTraceToMessage(UUID, UUID)`.
@@ -104,6 +122,21 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `skills().previewEdit`, `commitEdit` and `extractSubprocedure`**
+  check an edit of a Skill's procedure without changing it, queue a run that
+  applies it as a new version for review, and queue a run that lifts steps
+  into a sub-procedure Skill. An edit is a list of `SkillEditOp`.
+- **REST: `ontology().getVersion(ontologyId, revision)`** reads one revision
+  of an Ontology, with its schema, from
+  `GET /v1/ontologies/{id}/versions/{revision}`.
+- **`DatabaseSwitch.retry()` and `message()`.** A switch to a managed
+  database that is still starting answers 202 with `retry` and status
+  `provisioning`: the workspace is already managed, and `provision()`
+  continues the work.
+- **`ResolutionConfig.corefMerge()` and `vectorOverfetch()`**, read from NAMS
+  and sent by `setResolutionConfig`, with their withers.
+- **`workspace().reprovision(restoreFromArchive)`** restores a snapshot, as
+  `provision(restoreFromArchive)` does.
 - **`client.workspace()`**, a namespace for workspace administration, in the
   new `com.neo4jlabs.nams.workspace` package: `create`, `list`, `get`,
   `rename`, `delete`, `provision`, `reprovision`, `listArchives`,

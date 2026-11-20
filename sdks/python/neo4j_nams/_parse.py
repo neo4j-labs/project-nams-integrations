@@ -3,9 +3,44 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from .types import (
+    DeleteSkillResult,
+    ExtractSubprocedureResult,
+    GenerateSkillResult,
+    PublishedSkill,
+    PublishedSkills,
+    PublishSkillResult,
+    ReviewSkillResult,
+    Skill,
+    SkillCapabilities,
+    SkillClaimProvenance,
+    SkillContradiction,
+    SkillDetail,
+    SkillDriftedRef,
+    SkillDriftReport,
+    SkillEditPreview,
+    SkillEditStep,
+    SkillGovernance,
+    SkillGroundingRef,
+    SkillOverlapGroup,
+    SkillProvenance,
+    SkillProvenanceSource,
+    SkillQualityFinding,
+    SkillRef,
+    SkillRun,
+    SkillRunStarted,
+    SkillSourceRef,
+    SkillSplitSuggestion,
+    SkillStaleEntry,
+    SkillStep,
+    SkillStepProvenance,
+    SkillSummary,
+    SkillUngroundedStep,
+    SkillVerification,
+    SkillVersion,
     AccessTokenPair,
     ActiveOntology,
     DomainInfo,
@@ -597,7 +632,6 @@ def parse_ontology_version(d: dict[str, Any]) -> OntologyVersion:
         validation_mode=d.get("validation_mode", ""),
         document=parse_ontology_document(d.get("document")),
         schema_hash=d.get("schema_hash"),
-        semver_tag=d.get("semver_tag"),
         created_by=d.get("created_by"),
         created_at=d.get("created_at"),
         message=d.get("message"),
@@ -753,7 +787,7 @@ def parse_archive(d: dict[str, Any]) -> WorkspaceArchive:
 def parse_member(d: dict[str, Any]) -> WorkspaceMember:
     return WorkspaceMember(
         id=d["id"],
-        role=d.get("role", ""),
+        role=d.get("role"),
         email=d.get("email"),
         name=d.get("name"),
         joined_at=d.get("joined_at"),
@@ -794,7 +828,6 @@ def _parse_connection(d: dict[str, Any] | None) -> DatabaseConnection | None:
         database=d.get("database"),
         username=d.get("username"),
         password=d.get("password"),
-        expires_at=d.get("expires_at"),
     )
 
 
@@ -803,17 +836,20 @@ def parse_database_config(d: dict[str, Any]) -> DatabaseConfig:
     return DatabaseConfig(
         mode=d.get("mode", ""),
         connection=_parse_connection(d.get("connection")),
-        connections=DatabaseConnections(
-            rw=_parse_connection(connections.get("rw")),
-            ro=_parse_connection(connections.get("ro")),
-        )
+        connections=DatabaseConnections(rw=_parse_connection(connections.get("rw")))
         if connections is not None
         else None,
     )
 
 
 def parse_database_switch(d: dict[str, Any]) -> DatabaseSwitch:
-    return DatabaseSwitch(mode=d.get("mode", ""), status=d.get("status"), reused=d.get("reused"))
+    return DatabaseSwitch(
+        mode=d.get("mode", ""),
+        status=d.get("status"),
+        reused=d.get("reused"),
+        retry=d.get("retry"),
+        message=d.get("message"),
+    )
 
 
 def parse_connection_test(d: dict[str, Any]) -> DatabaseConnectionTest:
@@ -831,6 +867,8 @@ def parse_resolution_config(d: dict[str, Any]) -> ResolutionConfig:
         semantic_min_score=d.get("semantic_min_score"),
         top_k=d.get("top_k"),
         type_strict=d.get("type_strict"),
+        coref_merge=d.get("coref_merge"),
+        vector_overfetch=d.get("vector_overfetch"),
     )
 
 
@@ -844,3 +882,65 @@ def parse_relations_config(d: dict[str, Any]) -> RelationsConfig:
         ontology_types=d.get("ontology_types"),
         effective_allowed_types=d.get("effective_allowed_types"),
     )
+
+
+T = TypeVar("T")
+
+
+def _build(cls: type[T], d: dict[str, Any], **nested: Callable[[dict[str, Any]], Any]) -> T:
+    """``cls`` from a route's result, whose keys are its fields. A None leaves
+    the field's default, and ``nested`` builds the object, or each object of
+    the list, under its field."""
+    values: dict[str, Any] = {}
+    for name, value in d.items():
+        if value is None:
+            continue
+        build = nested.get(name)
+        if build is not None:
+            value = [build(item) for item in value] if isinstance(value, list) else build(value)
+        values[name] = value
+    return cls(**values)
+
+
+def _of(cls: type[T], **nested: Callable[[dict[str, Any]], Any]) -> Callable[[dict[str, Any]], T]:
+    return lambda d: _build(cls, d, **nested)
+
+
+parse_skill_capabilities = _of(SkillCapabilities)
+parse_skill_run_started = _of(SkillRunStarted)
+parse_generate_skill_result = _of(GenerateSkillResult)
+parse_extract_subprocedure_result = _of(ExtractSubprocedureResult)
+parse_skill_run = _of(SkillRun, suggest_split=_of(SkillSplitSuggestion))
+parse_skill_summary = _of(SkillSummary)
+parse_skill_detail = _of(
+    SkillDetail,
+    skill=_of(Skill, quality_report=_of(SkillQualityFinding)),
+    versions=_of(SkillVersion),
+    steps=_of(SkillStep, grounded=_of(SkillGroundingRef)),
+)
+parse_review_skill_result = _of(ReviewSkillResult)
+parse_publish_skill_result = _of(PublishSkillResult)
+parse_delete_skill_result = _of(DeleteSkillResult)
+parse_published_skills = _of(PublishedSkills, skills=_of(PublishedSkill))
+parse_skill_verification = _of(SkillVerification)
+parse_skill_provenance = _of(
+    SkillProvenance,
+    claims=_of(SkillClaimProvenance, grounded_in=_of(SkillProvenanceSource)),
+    steps=_of(SkillStepProvenance, grounded_in=_of(SkillProvenanceSource)),
+)
+parse_skill_drift_report = _of(
+    SkillDriftReport,
+    stale_claims=_of(SkillStaleEntry),
+    stale_steps=_of(SkillStaleEntry),
+    contradicted_steps=_of(SkillContradiction),
+)
+_overlap_group = _of(SkillOverlapGroup, sample_sources=_of(SkillSourceRef))
+parse_skill_governance = _of(
+    SkillGovernance,
+    ungrounded_steps=_of(SkillUngroundedStep),
+    missing_validation=_of(SkillRef),
+    reuse_candidates=_overlap_group,
+    duplicate_skills=_overlap_group,
+    drifted=_of(SkillDriftedRef),
+)
+parse_skill_edit_preview = _of(SkillEditPreview, steps=_of(SkillEditStep))

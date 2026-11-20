@@ -90,7 +90,6 @@ type OntologyVersion struct {
 	ValidationMode string            `json:"validation_mode"`
 	Document       *OntologyDocument `json:"document,omitempty"`
 	SchemaHash     string            `json:"schema_hash,omitempty"`
-	SemverTag      string            `json:"semver_tag,omitempty"`
 	CreatedBy      string            `json:"created_by,omitempty"`
 	CreatedAt      FlexTime          `json:"created_at"`
 	// Message is the revision's commit-style note.
@@ -266,6 +265,16 @@ func (o *OntologyClient) List(ctx context.Context) ([]OntologySummary, error) {
 func (o *OntologyClient) Get(ctx context.Context, ontologyID string) (*Ontology, error) {
 	var result Ontology
 	if err := o.transport.Call(ctx, "get_ontology", map[string]any{"ontology_id": ontologyID}, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// GetVersion returns one revision of an ontology, with its document.
+func (o *OntologyClient) GetVersion(ctx context.Context, ontologyID string, revision int) (*OntologyVersion, error) {
+	var result OntologyVersion
+	params := map[string]any{"ontology_id": ontologyID, "revision": revision}
+	if err := o.transport.Call(ctx, "get_ontology_version", params, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil

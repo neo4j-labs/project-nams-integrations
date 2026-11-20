@@ -623,6 +623,10 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			_, err := c.Ontology.GetActive(ctx)
 			return err
 		},
+		"Ontology.GetVersion": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.GetVersion(ctx, "ont_1", 1)
+			return err
+		},
 		"Ontology.CloneTemplate": func(ctx context.Context, c *nams.Client) error {
 			_, err := c.Ontology.CloneTemplate(ctx, "legal")
 			return err
@@ -703,6 +707,15 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 		}),
 		"Skills.GetGovernance": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
 			return s.GetGovernance(ctx)
+		}),
+		"Skills.PreviewEdit": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.PreviewEdit(ctx, "sk-1", []nams.SkillEditOp{{Op: nams.SkillEditRemove, StepID: "step-1"}})
+		}),
+		"Skills.CommitEdit": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.CommitEdit(ctx, "sk-1", []nams.SkillEditOp{{Op: nams.SkillEditRemove, StepID: "step-1"}})
+		}),
+		"Skills.ExtractSubprocedure": skillsCall(func(ctx context.Context, s *nams.SkillsClient) (any, error) {
+			return s.ExtractSubprocedure(ctx, "sk-1", []string{"step-1"})
 		}),
 		"Workspace.Create": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
 			return w.Create(ctx, "travel")

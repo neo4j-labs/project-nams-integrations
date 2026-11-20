@@ -24,14 +24,24 @@ skill_scope <- function(type, user_id = NULL, conversation_ids = NULL, trace_ids
   scope[!vapply(scope, is.null, logical(1))]
 }
 
+#' @title skill_edit_op — one change of an edit to a skill's procedure
+#' @description `op` is "reorder", which needs `position`, "retype", which
+#'   needs `kind` ("script" or "description"), "edit_criterion", which needs
+#'   `criterion`, or "remove". An edit applies its ops in order.
+#' @export
+skill_edit_op <- function(op, step_id, position = NULL, kind = NULL, criterion = NULL) {
+  edit <- list(op = op, step_id = step_id, position = position, kind = kind, criterion = criterion)
+  edit[!vapply(edit, is.null, logical(1))]
+}
+
 #' @title SkillsClient — skills distilled from the workspace's memory
 #' @description Procedures that NAMS distills from a workspace's memory, each
 #'   grounded in the reasoning, messages and entities it came from, and served
 #'   as an agentskills.io `SKILL.md` package once a person approves and
 #'   publishes it. Hosted service only: on the bridge transport each method
-#'   stops with a `nams_rest_only_error` before any request. The pinned spec
-#'   declares each Skills response as an open object with no fields, so each
-#'   method returns the list that NAMS's JSON parses to, with NAMS's names.
+#'   stops with a `nams_rest_only_error` before any request. Each result has
+#'   the fields that the pinned spec declares, in snake_case, in the order
+#'   that NAMS sent them.
 #' @export
 SkillsClient <- R6::R6Class("SkillsClient",
   public = list(
@@ -63,13 +73,13 @@ SkillsClient <- R6::R6Class("SkillsClient",
 
     # A distillation run: its status (queued, then the stage it is in, then
     # succeeded or failed), its progress, and once it succeeds its scores and
-    # the skillId and skillVersionId it made.
+    # the skill_id and skill_version_id it made.
     get_run = function(run_id) {
       private$transport$request("get_skill_run", list(run_id = as.character(run_id)))
     },
 
-    # The workspace's skills, each with a summary of its latest version, under
-    # skills.
+    # The workspace's skills, each with a summary of its latest version, the
+    # most recently updated first.
     list = function() {
       private$transport$request("list_skills", list())
     },
@@ -143,10 +153,37 @@ SkillsClient <- R6::R6Class("SkillsClient",
     },
 
     # An audit of the workspace's skills: ungrounded steps, published skills
-    # with no validation, skills that share sources (reuseCandidates) or nearly
-    # all of them (duplicateSkills), and the drifted ones.
+    # with no validation, skills that share sources (reuse_candidates) or
+    # nearly all of them (duplicate_skills), and the drifted ones.
     get_governance = function() {
       private$transport$request("get_skill_governance", list())
+    },
+
+    # Checks an edit of a skill's procedure, a list of skill_edit_op(),
+    # against its graph, and returns the steps with the edit applied, without
+    # changing the skill. Without `version`, the served version.
+    preview_edit = function(skill_id, ops, version = NULL) {
+      private$transport$request("preview_skill_edit",
+        list(skill_id = as.character(skill_id), ops = ops, version = version))
+    },
+
+    # Checks an edit again and queues a run that applies it as a new version
+    # for review; the published version serves until that one is published.
+    # NAMS refuses an empty or invalid edit with HTTP 400.
+    commit_edit = function(skill_id, ops, version = NULL) {
+      private$transport$request("commit_skill_edit",
+        list(skill_id = as.character(skill_id), ops = ops, version = version))
+    },
+
+    # Queues a run that lifts steps of the served version, none of them a call
+    # step, into a new sub-procedure skill, which the parent then calls. NAMS
+    # answers HTTP 501 when composition is off.
+    extract_subprocedure = function(skill_id, step_ids, name = NULL) {
+      private$transport$request("extract_skill_subprocedure", list(
+        skill_id = as.character(skill_id),
+        step_ids = as.list(as.character(step_ids)),
+        name = name
+      ))
     }
   ),
 

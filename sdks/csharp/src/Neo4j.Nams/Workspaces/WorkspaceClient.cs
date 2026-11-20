@@ -70,10 +70,12 @@ public class WorkspaceClient
     /// <summary>
     /// Brings back a workspace whose database failed or was deleted for
     /// inactivity, as <see cref="ProvisionAsync"/> does. A Workspace API key
-    /// restores the newest snapshot.
+    /// restores the newest snapshot, and cannot choose one.
     /// </summary>
-    public async Task<ProvisionResult> ReprovisionAsync(CancellationToken ct = default) =>
-        (await _transport.RequestAsync<ProvisionResult>("reprovision_workspace", new(), ct))!;
+    /// <param name="restoreFromArchive">A snapshot id from <see cref="ListArchivesAsync"/>, restored into the new database.</param>
+    public async Task<ProvisionResult> ReprovisionAsync(string? restoreFromArchive = null, CancellationToken ct = default) =>
+        (await _transport.RequestAsync<ProvisionResult>("reprovision_workspace",
+            new() { ["restore_from_archive"] = restoreFromArchive }, ct))!;
 
     /// <summary>
     /// The snapshots that <see cref="ProvisionAsync"/> can restore, newest
@@ -141,8 +143,11 @@ public class WorkspaceClient
 
     /// <summary>
     /// Switches between a managed database and an external Neo4j. NAMS tests an
-    /// external one before it switches, and copies no data. A self-hosted NAMS
-    /// answers a switch to managed with 409 <c>managed_provisioning_disabled</c>.
+    /// external one before it switches, and copies no data. When a managed
+    /// database is still starting, the result has <see cref="DatabaseSwitch.Retry"/>:
+    /// the workspace is managed, and <see cref="ProvisionAsync"/> continues the
+    /// work. A self-hosted NAMS answers a switch to managed with 409
+    /// <c>managed_provisioning_disabled</c>.
     /// Needs a user token of an owner or admin. On the REST transport, a switch
     /// to external without <paramref name="connection"/> throws
     /// <see cref="Errors.ValidationException"/> before any request.
@@ -190,6 +195,8 @@ public class WorkspaceClient
             ["semantic_min_score"] = config.SemanticMinScore,
             ["top_k"] = config.TopK,
             ["type_strict"] = config.TypeStrict,
+            ["coref_merge"] = config.CorefMerge,
+            ["vector_overfetch"] = config.VectorOverfetch,
         }, ct))!;
 
     /// <summary>The workspace's typed-relation allowlist, or NAMS's defaults, with what the active ontology adds.</summary>

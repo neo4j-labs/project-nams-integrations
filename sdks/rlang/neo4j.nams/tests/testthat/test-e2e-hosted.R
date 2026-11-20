@@ -640,8 +640,8 @@ test_that("e2e: skills reads the capabilities, the skills, the published skills 
   client <- new_e2e_client()
   capabilities <- client$skills$get_capabilities()
   expect_true(is.logical(capabilities$distillation))
-  expect_true(is.numeric(capabilities$groundingThreshold))
-  expect_true(is.list(client$skills$list()$skills))
+  expect_true(is.numeric(capabilities$grounding_threshold))
+  expect_true(is.list(client$skills$list()))
   expect_true(is.list(client$skills$list_published()$skills))
   expect_true(is.list(client$skills$get_governance()$drifted))
 })
@@ -654,8 +654,8 @@ test_that("e2e: skills generate starts a run that get_run reads, or fails when d
 
   if (isTRUE(client$skills$get_capabilities()$distillation)) {
     run <- client$skills$generate(scope)
-    expect_true(is.character(run$runId))
-    expect_equal(client$skills$get_run(run$runId)$id, run$runId)
+    expect_true(is.character(run$run_id))
+    expect_equal(client$skills$get_run(run$run_id)$id, run$run_id)
   } else {
     off <- tryCatch(client$skills$generate(scope), nams_transport_error = identity)
     expect_s3_class(off, "nams_transport_error")
@@ -682,7 +682,26 @@ test_that("e2e: each skills call on a missing skill reaches NAMS, which answers 
     expect_equal(missing$status, 404L, info = name)
     expect_match(missing$code, "not found", info = name)
   }
-  expect_equal(client$skills$explain_provenance(skill_id)$skillId, skill_id)
+  expect_equal(client$skills$explain_provenance(skill_id)$skill_id, skill_id)
+})
+
+test_that("e2e: NAMS refuses an edit or an extraction of a missing skill", {
+  client <- new_e2e_client()
+  skill_id <- paste0("sk-e2e-missing-", random_hex(8))
+  ops <- list(skill_edit_op("remove", "step-001"))
+  capabilities <- client$skills$get_capabilities()
+  status_unless <- function(on) if (isTRUE(on)) 404L else 501L
+  calls <- list(
+    preview_edit = list(function() client$skills$preview_edit(skill_id, ops), 400L),
+    commit_edit = list(function() client$skills$commit_edit(skill_id, ops), status_unless(capabilities$distillation)),
+    extract_subprocedure = list(function() client$skills$extract_subprocedure(skill_id, "step-001"),
+      status_unless(isTRUE(capabilities$distillation) && isTRUE(capabilities$composition)))
+  )
+  for (name in names(calls)) {
+    refused <- tryCatch(calls[[name]][[1]](), nams_transport_error = identity)
+    expect_s3_class(refused, "nams_transport_error")
+    expect_equal(refused$status, calls[[name]][[2]], info = name)
+  }
 })
 
 test_that("e2e: explainStep returns tool_calls + influenced_entities", {
@@ -1168,6 +1187,8 @@ test_that("e2e: workspace reads the settings and the caller's invitations", {
   resolution <- client$workspace$get_resolution_config()
   expect_true(is.logical(resolution$enabled))
   expect_true(is.numeric(resolution$auto_merge_threshold))
+  expect_true(is.logical(resolution$coref_merge))
+  expect_true(is.numeric(resolution$vector_overfetch))
   relations <- client$workspace$get_relations_config()
   effective <- unlist(relations$effective_allowed_types)
   expect_gt(length(effective), 0)
@@ -1277,6 +1298,8 @@ test_that("e2e: an ontology is cloned, revised, diffed and deleted", {
     message = "e2e: strict validation")
   expect_equal(list(v2$revision, v2$message), list(2L, "e2e: strict validation"))
   expect_equal(v2$document, v1$document)
+  first <- client$ontology$get_version(v1$ontology_id, 1L)
+  expect_equal(list(first$id, first$revision, first$document), list(v1$id, 1L, v1$document))
 
   diff <- client$ontology$diff(v1$ontology_id, 1L, 2L)
   expect_equal(list(diff$from_revision, diff$to_revision), list(1L, 2L))

@@ -17,6 +17,21 @@
         "driftStatus": "current",
         "driftStaleClaims": 0,
         "driftCheckedAt": "2026-08-26T10:02:11Z"
+      },
+      {
+        "id": "sk-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000082",
+        "name": "compare-hotel-prices",
+        "description": "Compare the prices of hotels in a city.",
+        "status": "draft",
+        "latestVersionId": "sv-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000082",
+        "updatedAt": "2026-08-26T09:40:00Z",
+        "latestVersion": "0.1.0",
+        "groundingScore": 0.62,
+        "reviewStatus": "rejected",
+        "attested": false,
+        "driftStatus": "unknown",
+        "driftStaleClaims": null,
+        "driftCheckedAt": null
       }
     ]
   }

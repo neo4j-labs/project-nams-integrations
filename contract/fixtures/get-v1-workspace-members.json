@@ -12,10 +12,17 @@
       },
       {
         "id": "auth0|65f1c2d4e5f6a7b8c9d0e1f2",
-        "email": "ivy@example.com",
-        "name": "Ivy",
+        "email": null,
+        "name": null,
         "role": "developer",
         "joinedAt": "2026-08-26T09:16:00Z"
+      },
+      {
+        "id": "auth0|65f1c2d4e5f6a7b8c9d0e1f3",
+        "email": "grace@example.com",
+        "name": "Grace",
+        "role": null,
+        "joinedAt": null
       }
     ]
   }

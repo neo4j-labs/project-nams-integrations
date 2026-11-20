@@ -29,6 +29,14 @@ public class OntologyClient
         return result!;
     }
 
+    /// <summary>One revision of an ontology, with its document.</summary>
+    public async Task<OntologyVersion> GetVersionAsync(string ontologyId, int revision, CancellationToken ct = default)
+    {
+        var result = await _transport.RequestAsync<OntologyVersion>("get_ontology_version",
+            new() { ["ontology_id"] = ontologyId, ["revision"] = revision }, ct);
+        return result!;
+    }
+
     /// <summary>
     /// The active document and the version it is bound to, which can be older
     /// than the ontology's latest revision.

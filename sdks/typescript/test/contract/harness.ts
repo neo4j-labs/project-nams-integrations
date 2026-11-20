@@ -182,6 +182,7 @@ export function coverage(language: string): Map<string, string> {
  */
 export class Stub {
   readonly requests: CapturedRequest[] = [];
+  private next: Fixture | undefined;
   private constructor(
     private readonly server: Server,
     readonly url: string,
@@ -193,9 +194,10 @@ export class Stub {
       void read(req).then((captured) => {
         stub!.requests.push(captured);
         const operation = contract.operationOf(captured);
-        let reply: Fixture | undefined;
+        let reply: Fixture | undefined = stub!.next;
+        stub!.next = undefined;
         try {
-          reply = operation ? fixture(operation) : undefined;
+          reply ??= operation ? fixture(operation) : undefined;
         } catch {
           reply = undefined;
         }
@@ -218,6 +220,12 @@ export class Stub {
 
   reset(): void {
     this.requests.length = 0;
+    this.next = undefined;
+  }
+
+  /** Answers the next request with `body` and `status` instead of the operation's fixture. */
+  replyOnce(status: number, body: unknown): void {
+    this.next = { operation: "", status, body };
   }
 
   async stop(): Promise<void> {

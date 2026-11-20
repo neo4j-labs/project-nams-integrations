@@ -384,6 +384,239 @@ const SKILL_SCOPE: FieldMap = {
   focus_entity_ids: "focusEntityIds",
 };
 
+// The Skills results name each field as NAMS does, and leave out a null.
+function withoutNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNulls);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, v]) => v !== null)
+      .map(([k, v]) => [k, withoutNulls(v)]),
+  );
+}
+
+function skillResult(fields: FieldMap): (raw: unknown) => unknown {
+  return (raw) => withoutNulls(read(raw, fields));
+}
+
+const SKILL_CAPABILITIES: FieldMap = {
+  distillation: "distillation",
+  composition: "composition",
+  autosuggest: "autosuggest",
+  attestationConfigured: "attestationConfigured",
+  groundingThreshold: "groundingThreshold",
+  coverageThreshold: "coverageThreshold",
+};
+
+const SKILL_RUN_STARTED: FieldMap = { runId: "runId", status: "status" };
+
+const SKILL_RUN: FieldMap = {
+  id: "id",
+  status: "status",
+  progress: "progress",
+  error: "error",
+  skillId: "skillId",
+  skillVersionId: "skillVersionId",
+  groundingScore: "groundingScore",
+  coverageScore: "coverageScore",
+  failCode: "failCode",
+  suggestSplit: [
+    "suggestSplit",
+    { label: "label", conversationIds: "conversationIds", focusEntityIds: "focusEntityIds" },
+  ],
+  suggestSplitJson: "suggestSplitJson",
+  scopeJson: "scopeJson",
+  createdAt: "createdAt",
+  completedAt: "completedAt",
+  kind: "kind",
+  batchId: "batchId",
+};
+
+const SKILL_SUMMARY: FieldMap = {
+  id: "id",
+  name: "name",
+  description: "description",
+  status: "status",
+  latestVersionId: "latestVersionId",
+  updatedAt: "updatedAt",
+  latestVersion: "latestVersion",
+  groundingScore: "groundingScore",
+  reviewStatus: "reviewStatus",
+  attested: "attested",
+  driftStatus: "driftStatus",
+  driftStaleClaims: "driftStaleClaims",
+  driftCheckedAt: "driftCheckedAt",
+};
+
+const SKILL: FieldMap = {
+  id: "id",
+  name: "name",
+  description: "description",
+  status: "status",
+  latestVersionId: "latestVersionId",
+  publishedVersionId: "publishedVersionId",
+  servedVersionId: "servedVersionId",
+  skillMd: "skillMd",
+  procedureFormat: "procedureFormat",
+  requestedProcedureFormat: "requestedProcedureFormat",
+  procedureDegradeReason: "procedureDegradeReason",
+  coherenceScore: "coherenceScore",
+  coherenceCommunities: "coherenceCommunities",
+  coherenceClusterConvIds: "coherenceClusterConvIds",
+  attested: "attested",
+  leadingWord: "leadingWord",
+  qualityReport: ["qualityReport", { severity: "severity", code: "code", message: "message" }],
+  driftStatus: "driftStatus",
+  driftStaleClaims: "driftStaleClaims",
+  driftCheckedAt: "driftCheckedAt",
+  createdAt: "createdAt",
+  updatedAt: "updatedAt",
+};
+
+const SKILL_VERSION: FieldMap = {
+  id: "id",
+  version: "version",
+  groundingScore: "groundingScore",
+  coverageScore: "coverageScore",
+  reviewStatus: "reviewStatus",
+  reviewFeedback: "reviewFeedback",
+  specLintStatus: "specLintStatus",
+  piiScanStatus: "piiScanStatus",
+  piiFindings: "piiFindings",
+  digest: "digest",
+  attested: "attested",
+  distilledAt: "distilledAt",
+  publishedAt: "publishedAt",
+};
+
+const SKILL_STEP: FieldMap = {
+  id: "id",
+  name: "name",
+  description: "description",
+  kind: "kind",
+  tool: "tool",
+  inputs: "inputs",
+  outputs: "outputs",
+  expectStatus: "expectStatus",
+  completionCriterion: "completionCriterion",
+  position: "position",
+  dependsOn: "dependsOn",
+  branchType: "branchType",
+  condition: "condition",
+  grounded: ["grounded", { id: "id", kind: "kind" }],
+};
+
+const SKILL_DETAIL: FieldMap = {
+  skill: ["skill", SKILL],
+  versions: ["versions", SKILL_VERSION],
+  steps: ["steps", SKILL_STEP],
+};
+
+const PUBLISHED_SKILLS: FieldMap = {
+  schema: "$schema",
+  workspaceId: "workspaceId",
+  skills: [
+    "skills",
+    {
+      name: "name",
+      type: "type",
+      description: "description",
+      version: "version",
+      digest: "digest",
+      procedureFormat: "procedureFormat",
+      attested: "attested",
+      downloadUrl: "downloadUrl",
+      explainUrl: "explainUrl",
+    },
+  ],
+};
+
+const SKILL_VERIFICATION: FieldMap = {
+  verified: "verified",
+  reason: "reason",
+  versionId: "versionId",
+  digest: "digest",
+  workspaceId: "workspaceId",
+};
+
+const SKILL_PROVENANCE_SOURCE: FieldMap = { id: "id", kind: "kind", summary: "summary" };
+
+const SKILL_PROVENANCE: FieldMap = {
+  skillId: "skillId",
+  claims: [
+    "claims",
+    { claimId: "claimId", component: "component", text: "text", groundedIn: ["groundedIn", SKILL_PROVENANCE_SOURCE] },
+  ],
+  steps: [
+    "steps",
+    {
+      stepId: "stepId",
+      name: "name",
+      kind: "kind",
+      tool: "tool",
+      completionCriterion: "completionCriterion",
+      groundedIn: ["groundedIn", SKILL_PROVENANCE_SOURCE],
+    },
+  ],
+};
+
+const SKILL_STALE_ENTRY: FieldMap = {
+  claimId: "claimId",
+  stepId: "stepId",
+  missingSources: "missingSources",
+  changedSources: "changedSources",
+};
+
+const SKILL_DRIFT_REPORT: FieldMap = {
+  skillVersionId: "skillVersionId",
+  status: "status",
+  totalClaims: "totalClaims",
+  staleClaims: ["staleClaims", SKILL_STALE_ENTRY],
+  totalSteps: "totalSteps",
+  staleSteps: ["staleSteps", SKILL_STALE_ENTRY],
+  contradictedSteps: ["contradictedSteps", { stepId: "stepId", expectStatus: "expectStatus", liveStatus: "liveStatus" }],
+};
+
+const SKILL_OVERLAP_GROUP: FieldMap = {
+  skillIds: "skillIds",
+  skillNames: "skillNames",
+  sharedSourceCount: "sharedSourceCount",
+  sampleSources: ["sampleSources", { sourceId: "sourceId", sourceLabel: "sourceLabel" }],
+  overlapRatio: "overlapRatio",
+};
+
+const SKILL_GOVERNANCE: FieldMap = {
+  ungroundedSteps: [
+    "ungroundedSteps",
+    { skillId: "skillId", skillName: "skillName", stepId: "stepId", stepName: "stepName" },
+  ],
+  missingValidation: ["missingValidation", { skillId: "skillId", skillName: "skillName" }],
+  reuseCandidates: ["reuseCandidates", SKILL_OVERLAP_GROUP],
+  duplicateSkills: ["duplicateSkills", SKILL_OVERLAP_GROUP],
+  drifted: ["drifted", { skillId: "skillId", skillName: "skillName", staleClaims: "staleClaims" }],
+};
+
+const SKILL_EDIT_BODY: FieldMap = {
+  ops: ["ops", { op: "op", step_id: "stepId", position: "position", kind: "kind", criterion: "criterion" }],
+  version: "version",
+};
+
+const SKILL_EDIT_PREVIEW: FieldMap = {
+  valid: "valid",
+  errors: "errors",
+  steps: [
+    "steps",
+    {
+      id: "id",
+      kind: "kind",
+      position: "position",
+      dependsOn: "dependsOn",
+      branchType: "branchType",
+      completionCriterion: "completionCriterion",
+    },
+  ],
+};
+
 const WORKSPACE: FieldMap = {
   id: "id",
   name: "name",
@@ -427,13 +660,12 @@ const CONNECTION: FieldMap = {
   database: "database",
   username: "username",
   password: "password",
-  expires_at: "expiresAt",
 };
 
 const DATABASE_CONFIG: FieldMap = {
   mode: "mode",
   connection: ["connection", CONNECTION],
-  connections: ["connections", { rw: ["rw", CONNECTION], ro: ["ro", CONNECTION] }],
+  connections: ["connections", { rw: ["rw", CONNECTION] }],
 };
 
 const CONNECTION_INPUT: FieldMap = { uri: "uri", username: "username", password: "password", database: "database" };
@@ -448,6 +680,8 @@ const RESOLUTION_CONFIG: FieldMap = {
   semantic_min_score: "semantic_min_score",
   top_k: "top_k",
   type_strict: "type_strict",
+  coref_merge: "coref_merge",
+  vector_overfetch: "vector_overfetch",
 };
 
 const RELATIONS_CONFIG_INPUT: FieldMap = {
@@ -944,6 +1178,11 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   // reads itself.
   list_ontologies: { method: "GET", path: "/ontologies" },
   get_ontology: { method: "GET", path: "/ontologies/{id}", pathParams: { id: "id" } },
+  get_ontology_version: {
+    method: "GET",
+    path: "/ontologies/{id}/versions/{revision}",
+    pathParams: { id: "id", revision: "revision" },
+  },
   get_active_ontology: { method: "GET", path: "/ontologies/active" },
   clone_ontology: { method: "POST", path: "/ontologies/{id}/clone", pathParams: { name: "id" } },
   create_ontology: { method: "POST", path: "/ontologies", body: prebuiltBody },
@@ -964,9 +1203,8 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     pathParams: { jobId: "job_id" },
   },
 
-  // Skills: the pinned spec declares no response fields, so a route returns
-  // the NAMS body as it is.
-  get_skill_capabilities: { method: "GET", path: "/skills/capabilities" },
+  // Skills
+  get_skill_capabilities: { method: "GET", path: "/skills/capabilities", result: skillResult(SKILL_CAPABILITIES) },
   generate_skill: {
     method: "POST",
     path: "/skills/generate",
@@ -976,19 +1214,40 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
       skill_id: "skillId",
       procedure_format: "procedureFormat",
     },
+    result: skillResult({ ...SKILL_RUN_STARTED, deduplicated: "deduplicated" }),
   },
-  get_skill_run: { method: "GET", path: "/skills/runs/{id}", pathParams: { run_id: "id" } },
-  list_skills: { method: "GET", path: "/skills" },
-  get_skill: { method: "GET", path: "/skills/{id}", pathParams: { skill_id: "id" } },
+  get_skill_run: {
+    method: "GET",
+    path: "/skills/runs/{id}",
+    pathParams: { run_id: "id" },
+    result: skillResult(SKILL_RUN),
+  },
+  list_skills: {
+    method: "GET",
+    path: "/skills",
+    result: (raw) => withoutNulls(listOf("skills", SKILL_SUMMARY)(raw)),
+  },
+  get_skill: { method: "GET", path: "/skills/{id}", pathParams: { skill_id: "id" }, result: skillResult(SKILL_DETAIL) },
   review_skill: {
     method: "POST",
     path: "/skills/{id}/review",
     pathParams: { skill_id: "id" },
     body: { decision: "decision", feedback: "feedback" },
+    result: skillResult({ reviewStatus: "reviewStatus", skillId: "skillId" }),
   },
-  publish_skill: { method: "POST", path: "/skills/{id}/publish", pathParams: { skill_id: "id" } },
-  delete_skill: { method: "DELETE", path: "/skills/{id}", pathParams: { skill_id: "id" } },
-  list_published_skills: { method: "GET", path: "/skills/published" },
+  publish_skill: {
+    method: "POST",
+    path: "/skills/{id}/publish",
+    pathParams: { skill_id: "id" },
+    result: skillResult({ status: "status", skillId: "skillId", attested: "attested" }),
+  },
+  delete_skill: {
+    method: "DELETE",
+    path: "/skills/{id}",
+    pathParams: { skill_id: "id" },
+    result: skillResult({ status: "status", skillId: "skillId" }),
+  },
+  list_published_skills: { method: "GET", path: "/skills/published", result: skillResult(PUBLISHED_SKILLS) },
   download_skill: {
     method: "GET",
     path: "/skills/{id}/download",
@@ -1001,20 +1260,44 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     path: "/skills/{id}/verify",
     pathParams: { skill_id: "id" },
     query: { version: "version" },
+    result: skillResult(SKILL_VERIFICATION),
   },
   explain_skill_provenance: {
     method: "GET",
     path: "/skills/{id}/explain-provenance",
     pathParams: { skill_id: "id" },
     query: { version: "version" },
+    result: skillResult(SKILL_PROVENANCE),
   },
   get_skill_drift: {
     method: "GET",
     path: "/skills/{id}/drift",
     pathParams: { skill_id: "id" },
     query: { version: "version" },
+    result: skillResult(SKILL_DRIFT_REPORT),
   },
-  get_skill_governance: { method: "GET", path: "/skills/governance" },
+  get_skill_governance: { method: "GET", path: "/skills/governance", result: skillResult(SKILL_GOVERNANCE) },
+  preview_skill_edit: {
+    method: "POST",
+    path: "/skills/{id}/edit",
+    pathParams: { skill_id: "id" },
+    body: SKILL_EDIT_BODY,
+    result: skillResult(SKILL_EDIT_PREVIEW),
+  },
+  commit_skill_edit: {
+    method: "POST",
+    path: "/skills/{id}/edit/commit",
+    pathParams: { skill_id: "id" },
+    body: SKILL_EDIT_BODY,
+    result: skillResult(SKILL_RUN_STARTED),
+  },
+  extract_skill_subprocedure: {
+    method: "POST",
+    path: "/skills/{id}/extract-subprocedure",
+    pathParams: { skill_id: "id" },
+    body: { step_ids: "stepIds", name: "name" },
+    result: skillResult({ ...SKILL_RUN_STARTED, composeStepIds: "composeStepIds" }),
+  },
   // Workspace. The routes under /users/me, and creating a workspace, act on
   // the caller rather than a workspace.
   create_workspace: { method: "POST", path: "/workspaces", accountLevel: true, body: { name: "name" }, result: WORKSPACE },
@@ -1029,7 +1312,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     result: PROVISION,
     minTimeout: 60_000,
   },
-  reprovision_workspace: { method: "POST", path: "/workspace/reprovision", result: PROVISION, minTimeout: 60_000 },
+  reprovision_workspace: {
+    method: "POST",
+    path: "/workspace/reprovision",
+    body: { restore_from_archive: "restoreFromArchive" },
+    result: PROVISION,
+    minTimeout: 60_000,
+  },
   list_workspace_archives: { method: "GET", path: "/workspace/archives", result: listOf("archives", ARCHIVE) },
   list_workspace_members: { method: "GET", path: "/workspace/members", result: listOf("members", MEMBER) },
   invite_workspace_member: {
@@ -1080,7 +1369,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "PUT",
     path: "/workspace/database",
     body: databaseSwitch,
-    result: { mode: "mode", status: "status", reused: "reused" },
+    result: { mode: "mode", status: "status", reused: "reused", retry: "retry", message: "message" },
     minTimeout: 60_000,
   },
   test_workspace_database_connection: {

@@ -73,7 +73,7 @@ public class WorkspaceMember
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("email")] public string? Email { get; set; }
     [JsonPropertyName("name")] public string? Name { get; set; }
-    [JsonPropertyName("role")] public string Role { get; set; } = "";
+    [JsonPropertyName("role")] public string? Role { get; set; }
     [JsonPropertyName("joined_at")] public string? JoinedAt { get; set; }
 }
 
@@ -120,15 +120,12 @@ public class DatabaseConnection
 
     /// <summary>Set only by <c>RevealDatabaseCredentialsAsync</c>.</summary>
     [JsonPropertyName("password")] public string? Password { get; set; }
-
-    [JsonPropertyName("expires_at")] public string? ExpiresAt { get; set; }
 }
 
 /// <summary>The connections of a managed database.</summary>
 public class DatabaseConnections
 {
     [JsonPropertyName("rw")] public DatabaseConnection? Rw { get; set; }
-    [JsonPropertyName("ro")] public DatabaseConnection? Ro { get; set; }
 }
 
 /// <summary>
@@ -150,16 +147,25 @@ public sealed record DatabaseConnectionInput(string Uri, string Username, string
     public string? Database { get; init; }
 }
 
-/// <summary>The answer to <c>SwitchDatabaseAsync</c>.</summary>
+/// <summary>
+/// The answer to <c>SwitchDatabaseAsync</c>. A switch to managed whose database is still starting has
+/// <see cref="Retry"/>: the workspace is already managed, and <c>ProvisionAsync</c> continues the work.
+/// </summary>
 public class DatabaseSwitch
 {
     /// <summary><c>managed</c> or <c>external</c>.</summary>
     [JsonPropertyName("mode")] public string Mode { get; set; } = "";
 
+    /// <summary><c>active</c>, or <c>provisioning</c> while the managed database starts.</summary>
     [JsonPropertyName("status")] public string? Status { get; set; }
 
     /// <summary>Whether a switch to managed reused the workspace's earlier managed database.</summary>
     [JsonPropertyName("reused")] public bool Reused { get; set; }
+
+    /// <summary>The managed database is still starting: call <c>ProvisionAsync</c> to continue.</summary>
+    [JsonPropertyName("retry")] public bool Retry { get; set; }
+
+    [JsonPropertyName("message")] public string? Message { get; set; }
 }
 
 /// <summary>The answer to <c>TestDatabaseConnectionAsync</c>.</summary>
@@ -184,6 +190,12 @@ public class ResolutionConfig
     [JsonPropertyName("semantic_min_score")] public double? SemanticMinScore { get; set; }
     [JsonPropertyName("top_k")] public int? TopK { get; set; }
     [JsonPropertyName("type_strict")] public bool? TypeStrict { get; set; }
+
+    /// <summary>Merge an entity into the one that a coreference resolves it to.</summary>
+    [JsonPropertyName("coref_merge")] public bool? CorefMerge { get; set; }
+
+    /// <summary>How many more vector candidates than <see cref="TopK"/> NAMS reads before it scores them.</summary>
+    [JsonPropertyName("vector_overfetch")] public int? VectorOverfetch { get; set; }
 }
 
 /// <summary>

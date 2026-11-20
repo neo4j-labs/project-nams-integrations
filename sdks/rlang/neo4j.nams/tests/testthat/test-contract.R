@@ -29,11 +29,10 @@ fixture_body <- function(operation) {
 TRAVEL <- fixture_body("GET /v1/ontologies/active")$ontology
 
 # A version as the SDK reads it: with the document that NAMS sends as JSON
-# text in schema_json, and without the parent_version_id that NAMS never sets.
+# text in schema_json.
 version_read <- function(wire) {
   document <- jsonlite::fromJSON(wire$schema_json, simplifyVector = FALSE)
   wire$schema_json <- NULL
-  wire$parent_version_id <- NULL
   c(wire, list(document = document))
 }
 
@@ -46,16 +45,28 @@ RELATION_DESCRIPTIONS <- list(WORKS_AT = "Employment, current or past", "located
 EXTERNAL <- database_connection("neo4j+s://db.example.com", "nams", "external-password", database = "memory")
 RESOLUTION <- list(enabled = TRUE, auto_merge_threshold = 0.92, embedding_weight = 0.6, fuzzy_weight = 0.4,
                    fuzzy_min_score = 0.5, semantic_min_score = 0.55, top_k = 25L, type_strict = TRUE)
-maps_resolution <- function(review) {
+maps_resolution <- function(review, coref_merge, vector_overfetch) {
   function(r) {
     expect_equal(r[names(RESOLUTION)], RESOLUTION)
-    expect_equal(r$review_threshold, review)
+    expect_equal(r[c("review_threshold", "coref_merge", "vector_overfetch")],
+                 list(review_threshold = review, coref_merge = coref_merge, vector_overfetch = vector_overfetch))
   }
 }
 
 # Asserts that the result is the fixture's body as it is.
-maps_fixture_body <- function(operation) {
-  function(r) expect_equal(r, fixture_body(operation))
+# A Skills fixture as the SDK names its fields: each name in snake_case.
+skill_fixture <- function(operation) snake_case_names(fixture_body(operation))
+
+snake_case_names <- function(x) {
+  if (!is.list(x)) return(x)
+  if (!is.null(names(x))) {
+    names(x) <- ifelse(names(x) == "$schema", "schema", tolower(gsub("([A-Z])", "_\\1", names(x))))
+  }
+  lapply(x, snake_case_names)
+}
+
+maps_skill_fixture <- function(operation) {
+  function(r) expect_equal(r, skill_fixture(operation))
 }
 
 # `query` is the query that the first request must carry, beyond the spec.
@@ -492,10 +503,10 @@ cases <- list(
     },
     sent = function(body) expect_equal(body, list(refresh_token = "contract-refresh"))),
 
-  # Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+  # Skills: each NAMS field under its snake_case name, in NAMS's order.
   "skills$get_capabilities" = contract_case(
     function(c) c$skills$get_capabilities(),
-    maps = maps_fixture_body("GET /v1/skills/capabilities")),
+    maps = maps_skill_fixture("GET /v1/skills/capabilities")),
   "skills$generate" = contract_case(
     function(c) c$skills$generate(
       skill_scope("traces", trace_ids = TRACE, user_id = "alice", focus_entity_ids = ENT1),
@@ -503,29 +514,29 @@ cases <- list(
     sent = function(body) expect_equal(body, list(
       scope = list(type = "traces", userId = "alice", traceIds = list(TRACE), focusEntityIds = list(ENT1)),
       nameHint = "book-a-hotel", skillId = SKILL, procedureFormat = "graph")),
-    maps = function(r) expect_equal(r, list(runId = RUN, status = "queued"))),
+    maps = maps_skill_fixture("POST /v1/skills/generate")),
   "skills$get_run" = contract_case(
     function(c) c$skills$get_run(RUN),
-    maps = maps_fixture_body("GET /v1/skills/runs/{id}")),
+    maps = maps_skill_fixture("GET /v1/skills/runs/{id}")),
   "skills$list" = contract_case(
     function(c) c$skills$list(),
-    maps = maps_fixture_body("GET /v1/skills")),
+    maps = function(r) expect_equal(r, skill_fixture("GET /v1/skills")$skills)),
   "skills$get" = contract_case(
     function(c) c$skills$get(SKILL),
-    maps = maps_fixture_body("GET /v1/skills/{id}")),
+    maps = maps_skill_fixture("GET /v1/skills/{id}")),
   "skills$review" = contract_case(
     function(c) c$skills$review(SKILL, "approve", feedback = "Clear and grounded."),
     sent = function(body) expect_equal(body, list(decision = "approve", feedback = "Clear and grounded.")),
-    maps = maps_fixture_body("POST /v1/skills/{id}/review")),
+    maps = maps_skill_fixture("POST /v1/skills/{id}/review")),
   "skills$publish" = contract_case(
     function(c) c$skills$publish(SKILL),
-    maps = maps_fixture_body("POST /v1/skills/{id}/publish")),
+    maps = maps_skill_fixture("POST /v1/skills/{id}/publish")),
   "skills$delete" = contract_case(
     function(c) c$skills$delete(SKILL),
-    maps = maps_fixture_body("DELETE /v1/skills/{id}")),
+    maps = maps_skill_fixture("DELETE /v1/skills/{id}")),
   "skills$list_published" = contract_case(
     function(c) c$skills$list_published(),
-    maps = maps_fixture_body("GET /v1/skills/published")),
+    maps = maps_skill_fixture("GET /v1/skills/published")),
   # The fixture has no body: the zip's bytes are checked in the transport tests.
   "skills$download" = contract_case(
     function(c) c$skills$download(SKILL, version = SKILL_VERSION),
@@ -534,23 +545,54 @@ cases <- list(
   "skills$verify" = contract_case(
     function(c) c$skills$verify(SKILL, version = SKILL_VERSION),
     query = list(version = SKILL_VERSION),
-    maps = maps_fixture_body("GET /v1/skills/{id}/verify")),
+    maps = maps_skill_fixture("GET /v1/skills/{id}/verify")),
   "skills$explain_provenance" = contract_case(
     function(c) c$skills$explain_provenance(SKILL, version = SKILL_VERSION),
     query = list(version = SKILL_VERSION),
-    maps = maps_fixture_body("GET /v1/skills/{id}/explain-provenance")),
+    maps = maps_skill_fixture("GET /v1/skills/{id}/explain-provenance")),
   "skills$get_drift" = contract_case(
     function(c) c$skills$get_drift(SKILL, version = SKILL_VERSION),
     query = list(version = SKILL_VERSION),
-    maps = maps_fixture_body("GET /v1/skills/{id}/drift")),
+    maps = maps_skill_fixture("GET /v1/skills/{id}/drift")),
   "skills$get_governance" = contract_case(
     function(c) c$skills$get_governance(),
-    maps = maps_fixture_body("GET /v1/skills/governance")),
+    maps = maps_skill_fixture("GET /v1/skills/governance")),
+
+  "skills$preview_edit" = contract_case(
+    function(c) c$skills$preview_edit(SKILL, list(
+      skill_edit_op("edit_criterion", "step-001", criterion = "At least three hotels are found."),
+      skill_edit_op("reorder", "step-002", position = 2L),
+      skill_edit_op("retype", "step-002", kind = "description"),
+      skill_edit_op("remove", "step-003")), version = SKILL_VERSION),
+    sent = function(body) expect_equal(body, list(
+      ops = list(
+        list(op = "edit_criterion", stepId = "step-001", criterion = "At least three hotels are found."),
+        list(op = "reorder", stepId = "step-002", position = 2L),
+        list(op = "retype", stepId = "step-002", kind = "description"),
+        list(op = "remove", stepId = "step-003")),
+      version = SKILL_VERSION)),
+    maps = maps_skill_fixture("POST /v1/skills/{id}/edit")),
+  "skills$commit_edit" = contract_case(
+    function(c) c$skills$commit_edit(SKILL, list(skill_edit_op("remove", "step-003"))),
+    sent = function(body) expect_equal(body, list(ops = list(list(op = "remove", stepId = "step-003")))),
+    maps = maps_skill_fixture("POST /v1/skills/{id}/edit/commit")),
+  "skills$extract_subprocedure" = contract_case(
+    function(c) c$skills$extract_subprocedure(SKILL, c("step-001", "step-002"), name = "search-and-book"),
+    sent = function(body) expect_equal(body, list(stepIds = list("step-001", "step-002"), name = "search-and-book")),
+    maps = maps_skill_fixture("POST /v1/skills/{id}/extract-subprocedure")),
 
   # Ontologies
   "ontology$list" = contract_case(
     function(c) c$ontology$list(),
     maps = function(items) expect_equal(items, fixture_body("GET /v1/ontologies")$ontologies)),
+  "ontology$get_version" = contract_case(
+    function(c) c$ontology$get_version(ONT, 2L),
+    maps = function(v) {
+      wire <- fixture_body("GET /v1/ontologies/{id}/versions/{revision}")
+      expected <- version_read(wire$version)
+      expected$document <- wire$ontology
+      expect_equal(v, expected)
+    }),
   "ontology$get" = contract_case(
     function(c) c$ontology$get(ONT),
     maps = function(o) {
@@ -626,14 +668,14 @@ cases <- list(
       fields <- c("id", "name", "status", "role", "db_mode")
       expect_equal(list[[1]][fields], list(id = WS, name = "default", status = "active", role = "owner", db_mode = "managed"))
       expect_equal(list[[2]][fields],
-                   list(id = WS2, name = "travel-agents", status = "pending", role = "admin", db_mode = "external"))
+                   list(id = WS2, name = "travel-agents", status = NULL, role = NULL, db_mode = "external"))
     }),
   "workspace$get" = contract_case(
     function(c) c$workspace$get(),
     maps = function(w) {
       expect_equal(w[c("id", "name", "status", "status_message", "db_mode", "created_at", "plan", "managed_db_inactivity_days")],
                    list(id = WS, name = "default", status = "error", status_message = "The database did not answer.",
-                        db_mode = "managed", created_at = T1, plan = "free", managed_db_inactivity_days = 30L))
+                        db_mode = "managed", created_at = T1, plan = NULL, managed_db_inactivity_days = 30L))
     }),
   "workspace$rename" = contract_case(
     function(c) c$workspace$rename("travel"),
@@ -647,7 +689,8 @@ cases <- list(
     maps = function(r) expect_equal(r[c("status", "adopted")], list(status = "restoring", adopted = FALSE)),
     sent = function(body) expect_equal(body, list(restoreFromArchive = "Jm9xk2Lr0a8Q"))),
   "workspace$reprovision" = contract_case(
-    function(c) c$workspace$reprovision(),
+    function(c) c$workspace$reprovision(restore_from_archive = "Jm9xk2Lr0a8Q"),
+    sent = function(body) expect_equal(body, list(restoreFromArchive = "Jm9xk2Lr0a8Q")),
     maps = function(r) {
       expect_equal(r[c("status", "retry", "message")],
                    list(status = "provisioning", retry = TRUE, message = "The database is still starting. Call again to continue."))
@@ -664,7 +707,9 @@ cases <- list(
     maps = function(list) {
       fields <- c("id", "email", "name", "role", "joined_at")
       expect_equal(list[[1]][fields], list(id = ALICE, email = "alice@example.com", name = "Alice", role = "owner", joined_at = T1))
-      expect_equal(list[[2]][fields], list(id = IVY, email = "ivy@example.com", name = "Ivy", role = "developer", joined_at = T2))
+      expect_equal(list[[2]][fields], list(id = IVY, email = NULL, name = NULL, role = "developer", joined_at = T2))
+      expect_equal(list[[3]][fields], list(id = "auth0|65f1c2d4e5f6a7b8c9d0e1f3", email = "grace@example.com",
+                                           name = "Grace", role = NULL, joined_at = NULL))
     }),
   "workspace$invite_member" = contract_case(
     function(c) c$workspace$invite_member("developer", email = "ivy@example.com"),
@@ -717,11 +762,9 @@ cases <- list(
     maps = function(d) {
       expect_equal(d$mode, "managed")
       expect_null(d[["connection"]])
-      expect_null(d$connections$ro)
-      expect_equal(d$connections$rw[c("uri", "database", "username", "expires_at")],
-                   list(uri = "neo4j+s://abc123.databases.neo4j.io", database = "neo4j", username = "ws_rw",
-                        expires_at = "2026-06-10T12:00:00Z"))
-      expect_null(d$connections$rw$password)
+      expect_equal(names(d$connections), "rw")
+      expect_equal(d$connections$rw,
+                   list(uri = "neo4j+s://abc123.databases.neo4j.io", database = "neo4j", username = "ws_rw"))
     }),
   "workspace$switch_database" = contract_case(
     function(c) c$workspace$switch_database("external", connection = EXTERNAL),
@@ -751,11 +794,15 @@ cases <- list(
     }),
   "workspace$get_resolution_config" = contract_case(
     function(c) c$workspace$get_resolution_config(),
-    maps = maps_resolution(0.78)),
+    maps = maps_resolution(0.78, TRUE, 4L)),
   "workspace$set_resolution_config" = contract_case(
-    function(c) c$workspace$set_resolution_config(list(review_threshold = 0.8, top_k = 25L)),
-    maps = maps_resolution(0.8),
-    sent = function(body) expect_equal(body[order(names(body))], list(review_threshold = 0.8, top_k = 25L))),
+    function(c) c$workspace$set_resolution_config(
+      list(review_threshold = 0.8, top_k = 25L, coref_merge = FALSE, vector_overfetch = 6L)),
+    maps = maps_resolution(0.8, FALSE, 6L),
+    sent = function(body) {
+      expect_equal(body[order(names(body))],
+                   list(coref_merge = FALSE, review_threshold = 0.8, top_k = 25L, vector_overfetch = 6L))
+    }),
   "workspace$get_relations_config" = contract_case(
     function(c) c$workspace$get_relations_config(),
     maps = function(r) {

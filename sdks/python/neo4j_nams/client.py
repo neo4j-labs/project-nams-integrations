@@ -65,6 +65,23 @@ from .types import (
     SkillProcedureFormat,
     SkillReviewDecision,
     SkillScope,
+    DeleteSkillResult,
+    ExtractSubprocedureResult,
+    GenerateSkillResult,
+    PublishedSkills,
+    PublishSkillResult,
+    ReviewSkillResult,
+    SkillCapabilities,
+    SkillDetail,
+    SkillDriftReport,
+    SkillEditOp,
+    SkillEditPreview,
+    SkillGovernance,
+    SkillProvenance,
+    SkillRun,
+    SkillRunStarted,
+    SkillSummary,
+    SkillVerification,
     StepMatch,
     ToolCall,
     ToolStats,
@@ -887,19 +904,19 @@ class _Skills:
     agentskills.io ``SKILL.md`` package once a person approves and publishes
     it. REST only: the bridge transport raises :class:`NotSupportedError`.
 
-    The pinned spec declares each Skills response as an open object, with no
-    fields, so each method returns the JSON object as NAMS sends it.
+    Each result has the fields that the pinned spec declares; a field that
+    NAMS sends as null is None.
     """
 
     def __init__(self, transport: Transport):
         self._t = transport
 
-    async def get_capabilities(self) -> dict[str, Any]:
-        """The skill features that this NAMS enables (``distillation``,
-        ``composition``, ``autosuggest``, ``attestationConfigured``) and the
-        publish thresholds (``groundingThreshold``, ``coverageThreshold``). A
-        call to a feature that is off fails with HTTP 501."""
-        return await self._t.request("get_skill_capabilities", {})
+    async def get_capabilities(self) -> SkillCapabilities:
+        """The skill features that this NAMS enables and the publish
+        thresholds. A call to a feature that is off fails with HTTP 501."""
+        return P.parse_skill_capabilities(
+            await self._t.request("get_skill_capabilities", {}) or {}
+        )
 
     async def generate(
         self,
@@ -908,16 +925,16 @@ class _Skills:
         name_hint: str | None = None,
         skill_id: str | None = None,
         procedure_format: SkillProcedureFormat | None = None,
-    ) -> dict[str, Any]:
+    ) -> GenerateSkillResult:
         """Start distilling a skill from ``scope``. NAMS answers at once with
-        the ``runId`` to follow with :meth:`get_run`. The same scope and skill
+        the ``run_id`` to follow with :meth:`get_run`. The same scope and skill
         sent again within two minutes, while that run is in flight, return
         that run with ``deduplicated``.
 
         ``skill_id`` distills a new version of that skill, and
         ``procedure_format`` overrides the procedure format of this run.
         """
-        return await self._t.request(
+        d = await self._t.request(
             "generate_skill",
             {
                 "scope": {
@@ -936,51 +953,59 @@ class _Skills:
                 "procedure_format": procedure_format,
             },
         )
+        return P.parse_generate_skill_result(d or {})
 
-    async def get_run(self, run_id: str) -> dict[str, Any]:
+    async def get_run(self, run_id: str) -> SkillRun:
         """A distillation run: its ``status`` (``queued``, then the stage it is
         in, then ``succeeded`` or ``failed``), its ``progress``, and once it
-        succeeds its scores and the ``skillId`` and ``skillVersionId`` it made."""
-        return await self._t.request("get_skill_run", {"run_id": run_id})
+        succeeds its scores and the skill and version it made."""
+        return P.parse_skill_run(await self._t.request("get_skill_run", {"run_id": run_id}) or {})
 
-    async def list(self) -> dict[str, Any]:
+    async def list(self) -> list[SkillSummary]:
         """The workspace's skills, each with a summary of its latest version,
-        under ``skills``."""
-        return await self._t.request("list_skills", {})
+        the most recently updated first."""
+        items = await self._t.request("list_skills", {}) or []
+        return [P.parse_skill_summary(item) for item in items]
 
-    async def get(self, skill_id: str) -> dict[str, Any]:
-        """A skill (``skill``, with the ``SKILL.md`` of its served version), its
-        ``versions``, and the ``steps`` of its served version."""
-        return await self._t.request("get_skill", {"skill_id": skill_id})
+    async def get(self, skill_id: str) -> SkillDetail:
+        """A skill, with the ``SKILL.md`` of its served version, its versions,
+        and the steps of its served version."""
+        return P.parse_skill_detail(
+            await self._t.request("get_skill", {"skill_id": skill_id}) or {}
+        )
 
     async def review(
         self, skill_id: str, decision: SkillReviewDecision, *, feedback: str | None = None
-    ) -> dict[str, Any]:
+    ) -> ReviewSkillResult:
         """Approve or reject the latest version of a skill, which must be
         pending review: a second decision fails with HTTP 409. An approved
         version can be published; a rejected skill returns to draft."""
-        return await self._t.request(
+        d = await self._t.request(
             "review_skill",
             {"skill_id": skill_id, "decision": decision, "feedback": feedback},
         )
+        return P.parse_review_skill_result(d or {})
 
-    async def publish(self, skill_id: str) -> dict[str, Any]:
+    async def publish(self, skill_id: str) -> PublishSkillResult:
         """Publish the latest version of a skill, which must be approved, as
         must every skill that it calls (HTTP 409 otherwise). NAMS signs it when
         it has an attestation key."""
-        return await self._t.request("publish_skill", {"skill_id": skill_id})
+        d = await self._t.request("publish_skill", {"skill_id": skill_id})
+        return P.parse_publish_skill_result(d or {})
 
-    async def delete(self, skill_id: str) -> dict[str, Any]:
+    async def delete(self, skill_id: str) -> DeleteSkillResult:
         """Delete a skill with all its versions; the memory it came from stays.
         NAMS refuses with HTTP 409 while another skill calls it or a run for it
         is in flight."""
-        return await self._t.request("delete_skill", {"skill_id": skill_id})
+        d = await self._t.request("delete_skill", {"skill_id": skill_id})
+        return P.parse_delete_skill_result(d or {})
 
-    async def list_published(self) -> dict[str, Any]:
+    async def list_published(self) -> PublishedSkills:
         """The workspace's published skills as an agentskills.io discovery
-        list: each with its served version, digest, whether it is attested,
-        and its download path."""
-        return await self._t.request("list_published_skills", {})
+        manifest: each with its served version, digest, whether it is
+        attested, and its download path."""
+        d = await self._t.request("list_published_skills", {})
+        return P.parse_published_skills(d or {})
 
     async def download(self, skill_id: str, *, version: str | None = None) -> bytes:
         """The skill's package as zip bytes: ``SKILL.md``, ``references/*.md``
@@ -991,37 +1016,85 @@ class _Skills:
             "download_skill", {"skill_id": skill_id, "version": version}
         ) or b""
 
-    async def verify(self, skill_id: str, *, version: str | None = None) -> dict[str, Any]:
+    async def verify(self, skill_id: str, *, version: str | None = None) -> SkillVerification:
         """Whether a version's attestation verifies and binds its current
         digest: ``verified``, and a ``reason`` when it does not. Without
         ``version``, the served version."""
-        return await self._t.request(
-            "verify_skill", {"skill_id": skill_id, "version": version}
-        )
+        d = await self._t.request("verify_skill", {"skill_id": skill_id, "version": version})
+        return P.parse_skill_verification(d or {})
 
     async def explain_provenance(
         self, skill_id: str, *, version: str | None = None
-    ) -> dict[str, Any]:
+    ) -> SkillProvenance:
         """Each claim and step of a version with the decisions, entities and
         messages that ground it. Without ``version``, the served version."""
-        return await self._t.request(
+        d = await self._t.request(
             "explain_skill_provenance", {"skill_id": skill_id, "version": version}
         )
+        return P.parse_skill_provenance(d or {})
 
-    async def get_drift(self, skill_id: str, *, version: str | None = None) -> dict[str, Any]:
+    async def get_drift(self, skill_id: str, *, version: str | None = None) -> SkillDriftReport:
         """A version's provenance checked against the memory now: the claims
         and steps whose sources were deleted or merged, a sign to distill it
         again. Without ``version``, the served version."""
-        return await self._t.request(
-            "get_skill_drift", {"skill_id": skill_id, "version": version}
-        )
+        d = await self._t.request("get_skill_drift", {"skill_id": skill_id, "version": version})
+        return P.parse_skill_drift_report(d or {})
 
-    async def get_governance(self) -> dict[str, Any]:
+    async def get_governance(self) -> SkillGovernance:
         """An audit of the workspace's skills: ungrounded steps, published
         skills with no validation, skills that share sources
-        (``reuseCandidates``) or nearly all of them (``duplicateSkills``), and
-        the drifted ones."""
-        return await self._t.request("get_skill_governance", {})
+        (``reuse_candidates``) or nearly all of them (``duplicate_skills``),
+        and the drifted ones."""
+        return P.parse_skill_governance(await self._t.request("get_skill_governance", {}) or {})
+
+    async def preview_edit(
+        self, skill_id: str, ops: list[SkillEditOp], *, version: str | None = None
+    ) -> SkillEditPreview:
+        """Check an edit of a skill's procedure against its graph, and return
+        the steps with the edit applied, without changing the skill. Without
+        ``version``, the served version."""
+        d = await self._t.request(
+            "preview_skill_edit",
+            {"skill_id": skill_id, "ops": _edit_ops(ops), "version": version},
+        )
+        return P.parse_skill_edit_preview(d or {})
+
+    async def commit_edit(
+        self, skill_id: str, ops: list[SkillEditOp], *, version: str | None = None
+    ) -> SkillRunStarted:
+        """Check an edit again and queue a run that applies it as a new
+        version for review; the published version serves until that one is
+        published. NAMS refuses an empty or invalid edit with HTTP 400."""
+        d = await self._t.request(
+            "commit_skill_edit",
+            {"skill_id": skill_id, "ops": _edit_ops(ops), "version": version},
+        )
+        return P.parse_skill_run_started(d or {})
+
+    async def extract_subprocedure(
+        self, skill_id: str, step_ids: list[str], *, name: str | None = None
+    ) -> ExtractSubprocedureResult:
+        """Queue a run that lifts steps of the served version, none of them a
+        call step, into a new sub-procedure skill, which the parent then
+        calls. NAMS answers HTTP 501 when composition is off."""
+        d = await self._t.request(
+            "extract_skill_subprocedure",
+            {"skill_id": skill_id, "step_ids": step_ids, "name": name},
+        )
+        return P.parse_extract_subprocedure_result(d or {})
+
+
+def _edit_ops(ops: list[SkillEditOp]) -> list[dict[str, Any]]:
+    return [
+        {
+            "op": op.op,
+            "step_id": op.step_id,
+            "position": op.position,
+            "kind": op.kind,
+            "criterion": op.criterion,
+        }
+        for op in ops
+    ]
 
 
 class _Ontology:
@@ -1043,6 +1116,13 @@ class _Ontology:
         """One ontology, system or workspace-owned, with its version history."""
         d = await self._t.request("get_ontology", {"ontology_id": ontology_id})
         return P.parse_ontology(d or {})
+
+    async def get_version(self, ontology_id: str, revision: int) -> OntologyVersion:
+        """One revision of an ontology, with its document."""
+        d = await self._t.request(
+            "get_ontology_version", {"ontology_id": ontology_id, "revision": revision}
+        )
+        return P.parse_ontology_version(d or {})
 
     async def get_active(self) -> ActiveOntology:
         """The active document and the version it is bound to, which can be
@@ -1232,11 +1312,15 @@ class _Workspace:
         )
         return P.parse_provision(d or {})
 
-    async def reprovision(self) -> ProvisionResult:
+    async def reprovision(self, *, restore_from_archive: str | None = None) -> ProvisionResult:
         """Bring back a workspace whose database failed or was deleted for
-        inactivity, as :meth:`provision` does. A Workspace API key restores
-        the newest snapshot."""
-        return P.parse_provision(await self._t.request("reprovision_workspace", {}) or {})
+        inactivity, as :meth:`provision` does, from ``restore_from_archive``
+        when it is given. A Workspace API key restores the newest snapshot,
+        and cannot choose one."""
+        d = await self._t.request(
+            "reprovision_workspace", {"restore_from_archive": restore_from_archive}
+        )
+        return P.parse_provision(d or {})
 
     async def list_archives(self) -> list[WorkspaceArchive]:
         """The snapshots that :meth:`provision` can restore, newest first.
@@ -1306,7 +1390,9 @@ class _Workspace:
     ) -> DatabaseSwitch:
         """Switch between a managed database and an external Neo4j.
 
-        NAMS tests an external one before it switches, and copies no data. A
+        NAMS tests an external one before it switches, and copies no data.
+        When a managed database is still starting, the result has ``retry``:
+        the workspace is managed, and :meth:`provision` continues the work. A
         self-hosted NAMS answers a switch to managed with 409
         ``managed_provisioning_disabled``. Needs a user token of an owner or
         admin. On the REST transport, a switch to external without
@@ -1361,6 +1447,8 @@ class _Workspace:
                 "semantic_min_score": config.semantic_min_score,
                 "top_k": config.top_k,
                 "type_strict": config.type_strict,
+                "coref_merge": config.coref_merge,
+                "vector_overfetch": config.vector_overfetch,
             },
         )
         return P.parse_resolution_config(d or {})

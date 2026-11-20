@@ -40,7 +40,7 @@ mem$reasoning$complete_trace(trace$id, outcome = "Analysis complete", success = 
 
 # Skills distilled from memory (REST only)
 run <- mem$skills$generate(skill_scope("conversations", conversation_ids = "conv-1"))
-mem$skills$get_run(run$runId)$status
+mem$skills$get_run(run$run_id)$status
 ```
 
 ### Workspace
@@ -77,7 +77,10 @@ On a workspace, the caller must also be an owner or admin, or an owner to
 membership. `set_resolution_config()` and `set_relations_config()` take a
 named list as the get methods return it; a field left out takes NAMS's
 default, not its stored value. `database_connection()` builds the external
-Neo4j that `switch_database()` and `test_database_connection()` take.
+Neo4j that `switch_database()` and `test_database_connection()` take. A
+`switch_database("managed")` whose database is still starting returns
+`retry = TRUE`: the workspace is managed already, and `provision()`
+continues the work.
 
 A user token is an access token of the deployment's identity provider, as the
 console sends it, or a NAMS access token that `auth$refresh_access_token()`
@@ -94,7 +97,7 @@ body: keep the result out of your logs too.
 
 `mem$ontology` manages the ontologies that extraction validates against, on
 REST only: on the bridge transport each method stops with a
-`nams_rest_only_error`. Its methods are `list()`, `get()`, `get_active()`,
+`nams_rest_only_error`. Its methods are `list()`, `get()`, `get_version()`, `get_active()`,
 `clone_template()`, `create()`, `update()`, `activate()`, `delete()`,
 `import_document()`, `diff()`, `migrate()` and `get_migration()`.
 A schema is a list named as NAMS names its fields:
@@ -232,7 +235,7 @@ neo4j.nams/
 │   ├── long_term.R       # LongTermMemory (9 methods)
 │   ├── reasoning.R       # ReasoningMemory (8 methods)
 │   ├── ontology.R        # OntologyClient (12 methods)
-│   ├── skills.R          # SkillsClient (14 methods) and skill_scope()
+│   ├── skills.R          # SkillsClient (17 methods), skill_scope() and skill_edit_op()
 │   └── workspace.R       # WorkspaceClient (25 methods) and database_connection()
 ├── tests/testthat/       # Unit tests
 ├── DESCRIPTION

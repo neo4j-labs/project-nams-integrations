@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 import respx
 
-from neo4j_nams import MemoryClient, NotSupportedError, SkillScope
+from neo4j_nams import MemoryClient, NotSupportedError, SkillEditOp, SkillScope
 
 pytestmark = pytest.mark.unit
 
@@ -25,6 +25,9 @@ SKILL_METHODS: dict[str, Callable[[MemoryClient], Awaitable[Any]]] = {
     "explain_provenance": lambda c: c.skills.explain_provenance("sk-1"),
     "get_drift": lambda c: c.skills.get_drift("sk-1"),
     "get_governance": lambda c: c.skills.get_governance(),
+    "preview_edit": lambda c: c.skills.preview_edit("sk-1", [SkillEditOp("remove", "step-1")]),
+    "commit_edit": lambda c: c.skills.commit_edit("sk-1", [SkillEditOp("remove", "step-1")]),
+    "extract_subprocedure": lambda c: c.skills.extract_subprocedure("sk-1", ["step-1"]),
 }
 
 

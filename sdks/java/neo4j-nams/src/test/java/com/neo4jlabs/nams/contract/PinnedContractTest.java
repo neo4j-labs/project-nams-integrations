@@ -94,9 +94,14 @@ import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TracePage;
 import com.neo4jlabs.nams.reasoning.TraceSearch;
 import com.neo4jlabs.nams.skill.GenerateSkill;
+import com.neo4jlabs.nams.skill.GenerateSkillResult;
+import com.neo4jlabs.nams.skill.SkillEditOp;
+import com.neo4jlabs.nams.skill.SkillEditPreview;
 import com.neo4jlabs.nams.skill.SkillProcedureFormat;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
+import com.neo4jlabs.nams.skill.SkillRun;
 import com.neo4jlabs.nams.skill.SkillScope;
+import com.neo4jlabs.nams.skill.SkillSummary;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import com.neo4jlabs.nams.user.UserMemoryCounts;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
@@ -119,6 +124,7 @@ import com.neo4jlabs.nams.workspace.WorkspaceInvitation;
 import com.neo4jlabs.nams.workspace.WorkspaceMember;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -225,7 +231,7 @@ class PinnedContractTest {
 
     private static OntologyVersion travelVersion(int revision) {
         return new OntologyVersion(
-                VER, ONT, revision, "strict", TRAVEL, "sha256:1f2e", "1.1.0", "alice", T1.toString(), "Add Guest");
+                VER, ONT, revision, "strict", TRAVEL, "sha256:1f2e", "alice", T1.toString(), "Add Guest");
     }
 
     private static final MigrationSpec MIGRATION_SPEC = new MigrationSpec(
@@ -264,8 +270,8 @@ class PinnedContractTest {
     private static final ExternalDatabase EXTERNAL =
             new ExternalDatabase("neo4j+s://db.example.com", "nams", "external-password", "memory");
 
-    private static ResolutionConfig resolution(double review) {
-        return new ResolutionConfig(true, 0.92, review, 0.6, 0.4, 0.5, 0.55, 25, true);
+    private static ResolutionConfig resolution(double review, boolean corefMerge, int vectorOverfetch) {
+        return new ResolutionConfig(true, 0.92, review, 0.6, 0.4, 0.5, 0.55, 25, true, corefMerge, vectorOverfetch);
     }
 
     private static WorkspaceInvitation invitation(String workspaceId, String workspaceName, String status) {
@@ -1112,6 +1118,11 @@ class PinnedContractTest {
                                             2,
                                             true)))),
             Map.entry(
+                    "ontology().getVersion",
+                    Case.of(
+                            c -> c.ontology().getVersion(ONT, 2),
+                            r -> assertThat(as(r, OntologyVersion.class)).isEqualTo(travelVersion(2)))),
+            Map.entry(
                     "ontology().get",
                     Case.of(
                             c -> c.ontology().get(ONT),
@@ -1252,10 +1263,10 @@ class PinnedContractTest {
                                             "2026-08-26T09:16:00Z",
                                             "2026-08-26T09:15:31Z",
                                             "2026-08-26T09:16:00Z")))),
-            // Skills: the service's body as it is, which the pinned spec declares as an open object.
+            // Skills: each field of the service under its own name.
             Map.entry(
                     "skills().getCapabilities",
-                    Case.of(c -> c.skills().getCapabilities(), fixtureBody("GET /v1/skills/capabilities"))),
+                    Case.of(c -> c.skills().getCapabilities(), readsSkillFixture("GET /v1/skills/capabilities"))),
             Map.entry(
                     "skills().generate",
                     Case.of(
@@ -1267,7 +1278,7 @@ class PinnedContractTest {
                                                     "book-a-hotel",
                                                     SKILL,
                                                     SkillProcedureFormat.GRAPH)),
-                                    r -> assertThat(r).isEqualTo(Map.of("runId", RUN, "status", "queued")))
+                                    r -> assertThat(r).isEqualTo(new GenerateSkillResult(RUN, "extracting", true)))
                             .sent(body -> {
                                 var scope = JSON.createObjectNode()
                                         .put("type", "traces")
@@ -1281,25 +1292,34 @@ class PinnedContractTest {
                                         .put("procedureFormat", "graph");
                                 assertThat(body).isEqualTo(expected);
                             })),
-            Map.entry("skills().getRun", Case.of(c -> c.skills().getRun(RUN), fixtureBody("GET /v1/skills/runs/{id}"))),
-            Map.entry("skills().list", Case.of(c -> c.skills().list(), fixtureBody("GET /v1/skills"))),
-            Map.entry("skills().get", Case.of(c -> c.skills().get(SKILL), fixtureBody("GET /v1/skills/{id}"))),
+            Map.entry("skills().getRun", Case.of(c -> c.skills().getRun(RUN), r -> {
+                readsSkillFixture("GET /v1/skills/runs/{id}").accept(r);
+                assertThat(as(r, SkillRun.class).skillVersionId()).isNull();
+            })),
+            Map.entry("skills().list", Case.of(c -> c.skills().list(), r -> {
+                assertThat(values(r)).isEqualTo(skillFixture("GET /v1/skills").get("skills"));
+                assertThat(listOf(r, SkillSummary.class).get(1).driftStaleClaims())
+                        .isNull();
+            })),
+            Map.entry("skills().get", Case.of(c -> c.skills().get(SKILL), readsSkillFixture("GET /v1/skills/{id}"))),
             Map.entry(
                     "skills().review",
                     Case.of(
                                     c -> c.skills().review(SKILL, SkillReviewDecision.APPROVE, "Clear and grounded."),
-                                    fixtureBody("POST /v1/skills/{id}/review"))
+                                    readsSkillFixture("POST /v1/skills/{id}/review"))
                             .sent(body -> assertThat(body)
                                     .isEqualTo(JSON.createObjectNode()
                                             .put("decision", "approve")
                                             .put("feedback", "Clear and grounded.")))),
             Map.entry(
                     "skills().publish",
-                    Case.of(c -> c.skills().publish(SKILL), fixtureBody("POST /v1/skills/{id}/publish"))),
-            Map.entry("skills().delete", Case.of(c -> c.skills().delete(SKILL), fixtureBody("DELETE /v1/skills/{id}"))),
+                    Case.of(c -> c.skills().publish(SKILL), readsSkillFixture("POST /v1/skills/{id}/publish"))),
+            Map.entry(
+                    "skills().delete",
+                    Case.of(c -> c.skills().delete(SKILL), readsSkillFixture("DELETE /v1/skills/{id}"))),
             Map.entry(
                     "skills().listPublished",
-                    Case.of(c -> c.skills().listPublished(), fixtureBody("GET /v1/skills/published"))),
+                    Case.of(c -> c.skills().listPublished(), readsSkillFixture("GET /v1/skills/published"))),
             // The fixture has no body: the zip's bytes are checked in MemoryClientContractTest.
             Map.entry(
                     "skills().download",
@@ -1309,21 +1329,89 @@ class PinnedContractTest {
                             .query(Map.of("version", SKILL_VERSION))),
             Map.entry(
                     "skills().verify",
-                    Case.of(c -> c.skills().verify(SKILL, SKILL_VERSION), fixtureBody("GET /v1/skills/{id}/verify"))
+                    Case.of(
+                                    c -> c.skills().verify(SKILL, SKILL_VERSION),
+                                    readsSkillFixture("GET /v1/skills/{id}/verify"))
                             .query(Map.of("version", SKILL_VERSION))),
             Map.entry(
                     "skills().explainProvenance",
                     Case.of(
                                     c -> c.skills().explainProvenance(SKILL, SKILL_VERSION),
-                                    fixtureBody("GET /v1/skills/{id}/explain-provenance"))
+                                    readsSkillFixture("GET /v1/skills/{id}/explain-provenance"))
                             .query(Map.of("version", SKILL_VERSION))),
             Map.entry(
                     "skills().getDrift",
-                    Case.of(c -> c.skills().getDrift(SKILL, SKILL_VERSION), fixtureBody("GET /v1/skills/{id}/drift"))
+                    Case.of(
+                                    c -> c.skills().getDrift(SKILL, SKILL_VERSION),
+                                    readsSkillFixture("GET /v1/skills/{id}/drift"))
                             .query(Map.of("version", SKILL_VERSION))),
             Map.entry(
                     "skills().getGovernance",
-                    Case.of(c -> c.skills().getGovernance(), fixtureBody("GET /v1/skills/governance"))),
+                    Case.of(c -> c.skills().getGovernance(), readsSkillFixture("GET /v1/skills/governance"))),
+            Map.entry(
+                    "skills().previewEdit",
+                    Case.of(
+                                    c -> c.skills()
+                                            .previewEdit(
+                                                    SKILL,
+                                                    List.of(
+                                                            SkillEditOp.editCriterion(
+                                                                    "step-001", "At least three hotels are found."),
+                                                            SkillEditOp.reorder("step-002", 2),
+                                                            SkillEditOp.retype("step-002", "description"),
+                                                            SkillEditOp.remove("step-003")),
+                                                    SKILL_VERSION),
+                                    r -> {
+                                        readsSkillFixture("POST /v1/skills/{id}/edit")
+                                                .accept(r);
+                                        assertThat(as(r, SkillEditPreview.class).errors())
+                                                .isEmpty();
+                                    })
+                            .sent(body -> {
+                                var expected = JSON.createObjectNode();
+                                var ops = expected.putArray("ops");
+                                ops.addObject()
+                                        .put("op", "edit_criterion")
+                                        .put("stepId", "step-001")
+                                        .put("criterion", "At least three hotels are found.");
+                                ops.addObject()
+                                        .put("op", "reorder")
+                                        .put("stepId", "step-002")
+                                        .put("position", 2);
+                                ops.addObject()
+                                        .put("op", "retype")
+                                        .put("stepId", "step-002")
+                                        .put("kind", "description");
+                                ops.addObject().put("op", "remove").put("stepId", "step-003");
+                                expected.put("version", SKILL_VERSION);
+                                assertThat(body).isEqualTo(expected);
+                            })),
+            Map.entry(
+                    "skills().commitEdit",
+                    Case.of(
+                                    c -> c.skills().commitEdit(SKILL, List.of(SkillEditOp.remove("step-003"))),
+                                    readsSkillFixture("POST /v1/skills/{id}/edit/commit"))
+                            .sent(body -> {
+                                var expected = JSON.createObjectNode();
+                                expected.putArray("ops")
+                                        .addObject()
+                                        .put("op", "remove")
+                                        .put("stepId", "step-003");
+                                assertThat(body).isEqualTo(expected);
+                            })),
+            Map.entry(
+                    "skills().extractSubprocedure",
+                    Case.of(
+                                    c -> c.skills()
+                                            .extractSubprocedure(
+                                                    SKILL, List.of("step-001", "step-002"), "search-and-book"),
+                                    readsSkillFixture("POST /v1/skills/{id}/extract-subprocedure"))
+                            .sent(body -> {
+                                var expected = JSON.createObjectNode();
+                                expected.putArray("stepIds").add("step-001").add("step-002");
+                                expected.put("name", "search-and-book");
+                                assertThat(body).isEqualTo(expected);
+                            })),
 
             // Workspace
             Map.entry(
@@ -1355,9 +1443,9 @@ class PinnedContractTest {
                                             new Workspace(
                                                     WS2,
                                                     "travel-agents",
-                                                    "pending",
                                                     null,
-                                                    "admin",
+                                                    null,
+                                                    null,
                                                     "external",
                                                     null,
                                                     null,
@@ -1374,7 +1462,7 @@ class PinnedContractTest {
                                             "The database did not answer.",
                                             null,
                                             "managed",
-                                            "free",
+                                            null,
                                             T1,
                                             30)))),
             Map.entry(
@@ -1397,13 +1485,15 @@ class PinnedContractTest {
             Map.entry(
                     "workspace().reprovision",
                     Case.of(
-                            c -> c.workspace().reprovision(),
-                            r -> assertThat(r)
-                                    .isEqualTo(new ProvisionResult(
-                                            "provisioning",
-                                            false,
-                                            true,
-                                            "The database is still starting. Call again to continue.")))),
+                                    c -> c.workspace().reprovision("Jm9xk2Lr0a8Q"),
+                                    r -> assertThat(r)
+                                            .isEqualTo(new ProvisionResult(
+                                                    "provisioning",
+                                                    false,
+                                                    true,
+                                                    "The database is still starting. Call again to continue.")))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of("restoreFromArchive", "Jm9xk2Lr0a8Q")))),
             Map.entry(
                     "workspace().listArchives",
                     Case.of(
@@ -1422,7 +1512,13 @@ class PinnedContractTest {
                             r -> assertThat(listOf(r, WorkspaceMember.class))
                                     .containsExactly(
                                             new WorkspaceMember(ALICE, "alice@example.com", "Alice", "owner", T1),
-                                            new WorkspaceMember(IVY, "ivy@example.com", "Ivy", "developer", T2)))),
+                                            new WorkspaceMember(IVY, null, null, "developer", T2),
+                                            new WorkspaceMember(
+                                                    "auth0|65f1c2d4e5f6a7b8c9d0e1f3",
+                                                    "grace@example.com",
+                                                    "Grace",
+                                                    null,
+                                                    null)))),
             Map.entry(
                     "workspace().inviteMember",
                     Case.of(
@@ -1484,19 +1580,14 @@ class PinnedContractTest {
                                     .isEqualTo(new DatabaseConfig(
                                             "managed",
                                             null,
-                                            new DatabaseConnections(
-                                                    new DatabaseConnection(
-                                                            "neo4j+s://abc123.databases.neo4j.io",
-                                                            "neo4j",
-                                                            "ws_rw",
-                                                            null,
-                                                            Instant.parse("2026-06-10T12:00:00Z")),
-                                                    null))))),
+                                            new DatabaseConnections(new DatabaseConnection(
+                                                    "neo4j+s://abc123.databases.neo4j.io", "neo4j", "ws_rw", null)))))),
             Map.entry(
                     "workspace().switchDatabase",
                     Case.of(
                                     c -> c.workspace().switchDatabase(DatabaseMode.EXTERNAL, EXTERNAL),
-                                    r -> assertThat(r).isEqualTo(new DatabaseSwitch("managed", "active", true)))
+                                    r -> assertThat(r)
+                                            .isEqualTo(new DatabaseSwitch("managed", "active", true, false, null)))
                             .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
                                     .isEqualTo(Map.of(
                                             "mode",
@@ -1534,27 +1625,33 @@ class PinnedContractTest {
                                     .isEqualTo(new DatabaseConfig(
                                             "external",
                                             new DatabaseConnection(
-                                                    "neo4j+s://db.example.com",
-                                                    "memory",
-                                                    "nams",
-                                                    "fixture-password",
-                                                    null),
+                                                    "neo4j+s://db.example.com", "memory", "nams", "fixture-password"),
                                             null)))),
             Map.entry(
                     "workspace().getResolutionConfig",
                     Case.of(
                             c -> c.workspace().getResolutionConfig(),
-                            r -> assertThat(r).isEqualTo(resolution(0.78)))),
+                            r -> assertThat(r).isEqualTo(resolution(0.78, true, 4)))),
             Map.entry(
                     "workspace().setResolutionConfig",
                     Case.of(
                                     c -> c.workspace()
                                             .setResolutionConfig(ResolutionConfig.defaults()
                                                     .withReviewThreshold(0.8)
-                                                    .withTopK(25)),
-                                    r -> assertThat(r).isEqualTo(resolution(0.8)))
+                                                    .withTopK(25)
+                                                    .withCorefMerge(false)
+                                                    .withVectorOverfetch(6)),
+                                    r -> assertThat(r).isEqualTo(resolution(0.8, false, 6)))
                             .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
-                                    .isEqualTo(Map.of("review_threshold", 0.8, "top_k", 25)))),
+                                    .isEqualTo(Map.of(
+                                            "review_threshold",
+                                            0.8,
+                                            "top_k",
+                                            25,
+                                            "coref_merge",
+                                            false,
+                                            "vector_overfetch",
+                                            6)))),
             Map.entry(
                     "workspace().getRelationsConfig",
                     Case.of(
@@ -1594,9 +1691,52 @@ class PinnedContractTest {
                                             RELATION_DESCRIPTIONS)))));
 
     /** Asserts that the result is the fixture's body as it is. */
-    private static ThrowingConsumer<Object> fixtureBody(String operation) {
-        return r -> assertThat(r)
-                .isEqualTo(JSON.readValue(OpenApiContract.fixture(operation).body(), Map.class));
+    private static ThrowingConsumer<Object> readsSkillFixture(String operation) {
+        return r -> assertThat(values(r)).isEqualTo(skillFixture(operation));
+    }
+
+    /**
+     * A Skills fixture as the client names its fields: the manifest's {@code $schema} is {@code schema}, and a null
+     * or an empty list is left out, as a Skills record holds an absent list as an empty one.
+     */
+    private static Map<?, ?> skillFixture(String operation) throws JsonProcessingException {
+        return as(present(JSON.readValue(OpenApiContract.fixture(operation).body(), Object.class)), Map.class);
+    }
+
+    /** The components of a record, and of the records within it, that hold a value. */
+    private static Object values(Object value) {
+        if (value instanceof Record record) {
+            var out = new LinkedHashMap<String, Object>();
+            for (var component : record.getClass().getRecordComponents()) {
+                try {
+                    out.put(component.getName(), values(component.getAccessor().invoke(record)));
+                } catch (ReflectiveOperationException e) {
+                    throw new LinkageError(e.getMessage(), e);
+                }
+            }
+            return present(out);
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(PinnedContractTest::values).toList();
+        }
+        return value;
+    }
+
+    private static Object present(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            var out = new LinkedHashMap<String, Object>();
+            map.forEach((key, item) -> {
+                var kept = present(item);
+                if (kept != null && !(kept instanceof List<?> list && list.isEmpty())) {
+                    out.put("$schema".equals(key) ? "schema" : (String) key, kept);
+                }
+            });
+            return out;
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(PinnedContractTest::present).toList();
+        }
+        return value;
     }
 
     private static final Map<String, String> MAPPED = OpenApiContract.coverage("java");

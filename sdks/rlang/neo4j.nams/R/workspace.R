@@ -67,10 +67,11 @@ WorkspaceClient <- R6::R6Class("WorkspaceClient",
     },
 
     # Brings back a workspace whose database failed or was deleted for
-    # inactivity, as provision() does. A Workspace API key restores the
-    # newest snapshot.
-    reprovision = function() {
-      private$transport$request("reprovision_workspace", list())
+    # inactivity, as provision() does, from `restore_from_archive` when it is
+    # given. A Workspace API key restores the newest snapshot, and cannot
+    # choose one.
+    reprovision = function(restore_from_archive = NULL) {
+      private$transport$request("reprovision_workspace", list(restore_from_archive = restore_from_archive))
     },
 
     # The snapshots that provision() can restore, newest first. Needs a user
@@ -142,9 +143,10 @@ WorkspaceClient <- R6::R6Class("WorkspaceClient",
     },
 
     # Switches between "managed" and "external", a database_connection().
-    # NAMS tests an external one before it switches, and copies no data. A
-    # self-hosted NAMS answers a switch to managed with 409
-    # managed_provisioning_disabled. Needs a user token of an owner or admin.
+    # NAMS tests an external one before it switches, and copies no data. When
+    # a managed database is still starting, the result has retry: the
+    # workspace is managed, and provision() continues the work. A self-hosted
+    # NAMS answers a switch to managed with 409 managed_provisioning_disabled. Needs a user token of an owner or admin.
     # On the REST transport, a switch to external without `connection` stops
     # with a nams_validation_error before any request.
     switch_database = function(mode, connection = NULL) {

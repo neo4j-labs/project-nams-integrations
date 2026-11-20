@@ -21,11 +21,14 @@ from neo4j_nams import (
     ActiveOntology,
     AgentStep,
     DatabaseConnectionInput,
+    DeleteSkillResult,
     DomainInfo,
     EntityTypeChange,
     EntityTypeDef,
     EntityTypeDiff,
     ExtractionStatus,
+    ExtractSubprocedureResult,
+    GenerateSkillResult,
     ImportWarning,
     MemoryClient,
     MessageExtractionStatus,
@@ -40,12 +43,16 @@ from neo4j_nams import (
     OntologySummary,
     OntologyVersion,
     PropertyDef,
+    PublishSkillResult,
     ReasoningStep,
     ReasoningTrace,
     RelationsConfig,
     RelationshipDef,
     RelationshipDiff,
     ResolutionConfig,
+    ReviewSkillResult,
+    SkillEditOp,
+    SkillRunStarted,
     SkillScope,
     StepMatch,
     ToolCall,
@@ -160,7 +167,6 @@ VERSION = OntologyVersion(
     validation_mode="strict",
     document=TRAVEL,
     schema_hash="sha256:1f2e",
-    semver_tag="1.1.0",
     created_by="alice",
     created_at=T1,
     message="Add Guest",
@@ -430,12 +436,13 @@ RESOLUTION = {
 def _maps_workspaces(workspaces: Any) -> None:
     assert [w.id for w in workspaces] == [WS, WS2]
     _has(workspaces[0], name="default", status="active", role="owner", db_mode="managed")
-    _has(workspaces[1], name="travel-agents", status="pending", role="admin", db_mode="external")
+    _has(workspaces[1], name="travel-agents", status=None, role=None, db_mode="external")
 
 
 def _maps_members(members: Any) -> None:
     _has(members[0], id=ALICE, email="alice@example.com", name="Alice", role="owner", joined_at=T1)
-    _has(members[1], id=IVY, email="ivy@example.com", name="Ivy", role="developer", joined_at=T2)
+    _has(members[1], id=IVY, email=None, name=None, role="developer", joined_at=T2)
+    _has(members[2], email="grace@example.com", name="Grace", role=None, joined_at=None)
 
 
 def _maps_member_invite(invite: Any) -> None:
@@ -474,9 +481,9 @@ def _maps_managed_database(config: Any) -> None:
         database="neo4j",
         username="ws_rw",
         password=None,
-        expires_at="2026-06-10T12:00:00Z",
     )
-    assert config.connections.ro is None
+    assert [f.name for f in dataclasses.fields(config.connections)] == ["rw"]
+    assert "expires_at" not in [f.name for f in dataclasses.fields(config.connections.rw)]
 
 
 def _maps_external_database(config: Any) -> None:
@@ -1063,10 +1070,10 @@ CASES: dict[str, Case] = {
         ),
         sent=lambda body: _equals(body, {"refresh_token": "contract-refresh"}),
     ),
-    # Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+    # Skills: each NAMS field under its snake_case name, and a null is None.
     "skills.get_capabilities": Case(
         call=lambda c: c.skills.get_capabilities(),
-        maps=lambda r: _equals(r, _body("GET /v1/skills/capabilities")),
+        maps=lambda r: _equals(_set(r), _skill_body("GET /v1/skills/capabilities")),
     ),
     "skills.generate": Case(
         call=lambda c: c.skills.generate(
@@ -1091,40 +1098,51 @@ CASES: dict[str, Case] = {
                 "procedureFormat": "graph",
             },
         ),
-        maps=lambda r: _equals(r, {"runId": RUN, "status": "queued"}),
+        maps=lambda r: _equals(
+            r, GenerateSkillResult(run_id=RUN, status="extracting", deduplicated=True)
+        ),
     ),
     "skills.get_run": Case(
         call=lambda c: c.skills.get_run(RUN),
-        maps=lambda r: _equals(r, _body("GET /v1/skills/runs/{id}")),
+        maps=lambda r: (
+            _equals(_set(r), _skill_body("GET /v1/skills/runs/{id}")),
+            _has(r, skill_version_id=None, completed_at=None),
+        ),
     ),
     "skills.list": Case(
         call=lambda c: c.skills.list(),
-        maps=lambda r: _equals(r, _body("GET /v1/skills")),
+        maps=lambda r: (
+            _equals([_set(s) for s in r], _skill_body("GET /v1/skills")["skills"]),
+            _has(r[1], drift_stale_claims=None, drift_checked_at=None),
+        ),
     ),
     "skills.get": Case(
         call=lambda c: c.skills.get(SKILL),
-        maps=lambda r: _equals(r, _body("GET /v1/skills/{id}")),
+        maps=lambda r: (
+            _equals(_set(r), _skill_body("GET /v1/skills/{id}")),
+            _has(r.versions[0], review_feedback=None, published_at=None),
+        ),
     ),
     "skills.review": Case(
         call=lambda c: c.skills.review(SKILL, "approve", feedback="Clear and grounded."),
         sent=lambda body: _equals(
             body, {"decision": "approve", "feedback": "Clear and grounded."}
         ),
-        maps=lambda r: _equals(r, {"reviewStatus": "approved", "skillId": SKILL}),
+        maps=lambda r: _equals(r, ReviewSkillResult(review_status="approved", skill_id=SKILL)),
     ),
     "skills.publish": Case(
         call=lambda c: c.skills.publish(SKILL),
         maps=lambda r: _equals(
-            r, {"status": "published", "skillId": SKILL, "attested": True}
+            r, PublishSkillResult(status="published", skill_id=SKILL, attested=True)
         ),
     ),
     "skills.delete": Case(
         call=lambda c: c.skills.delete(SKILL),
-        maps=lambda r: _equals(r, {"status": "deleted", "skillId": SKILL}),
+        maps=lambda r: _equals(r, DeleteSkillResult(status="deleted", skill_id=SKILL)),
     ),
     "skills.list_published": Case(
         call=lambda c: c.skills.list_published(),
-        maps=lambda r: _equals(r, _body("GET /v1/skills/published")),
+        maps=lambda r: _equals(_set(r), _skill_body("GET /v1/skills/published")),
     ),
     # The fixture has no body: the zip's bytes are checked in the REST transport tests.
     "skills.download": Case(
@@ -1135,21 +1153,81 @@ CASES: dict[str, Case] = {
     "skills.verify": Case(
         call=lambda c: c.skills.verify(SKILL, version=SKILL_VERSION),
         query=lambda q: _equals(q, {"version": SKILL_VERSION}),
-        maps=lambda r: _equals(r, _body("GET /v1/skills/{id}/verify")),
+        maps=lambda r: _equals(_set(r), _skill_body("GET /v1/skills/{id}/verify")),
     ),
     "skills.explain_provenance": Case(
         call=lambda c: c.skills.explain_provenance(SKILL, version=SKILL_VERSION),
         query=lambda q: _equals(q, {"version": SKILL_VERSION}),
-        maps=lambda r: _equals(r, _body("GET /v1/skills/{id}/explain-provenance")),
+        maps=lambda r: _equals(
+            _set(r), _skill_body("GET /v1/skills/{id}/explain-provenance")
+        ),
     ),
     "skills.get_drift": Case(
         call=lambda c: c.skills.get_drift(SKILL, version=SKILL_VERSION),
         query=lambda q: _equals(q, {"version": SKILL_VERSION}),
-        maps=lambda r: _equals(r, _body("GET /v1/skills/{id}/drift")),
+        maps=lambda r: _equals(_set(r), _skill_body("GET /v1/skills/{id}/drift")),
     ),
     "skills.get_governance": Case(
         call=lambda c: c.skills.get_governance(),
-        maps=lambda r: _equals(r, _body("GET /v1/skills/governance")),
+        maps=lambda r: _equals(_set(r), _skill_body("GET /v1/skills/governance")),
+    ),
+    "skills.preview_edit": Case(
+        call=lambda c: c.skills.preview_edit(
+            SKILL,
+            [
+                SkillEditOp(
+                    "edit_criterion",
+                    "step-001",
+                    criterion="At least three hotels are found.",
+                ),
+                SkillEditOp("reorder", "step-002", position=2),
+                SkillEditOp("retype", "step-002", kind="description"),
+                SkillEditOp("remove", "step-003"),
+            ],
+            version=SKILL_VERSION,
+        ),
+        sent=lambda body: _equals(
+            body,
+            {
+                "ops": [
+                    {
+                        "op": "edit_criterion",
+                        "stepId": "step-001",
+                        "criterion": "At least three hotels are found.",
+                    },
+                    {"op": "reorder", "stepId": "step-002", "position": 2},
+                    {"op": "retype", "stepId": "step-002", "kind": "description"},
+                    {"op": "remove", "stepId": "step-003"},
+                ],
+                "version": SKILL_VERSION,
+            },
+        ),
+        maps=lambda r: (
+            _equals(_set(r), _skill_body("POST /v1/skills/{id}/edit")),
+            _has(r, errors=None),
+            _has(r.steps[0], depends_on=None),
+        ),
+    ),
+    "skills.commit_edit": Case(
+        call=lambda c: c.skills.commit_edit(SKILL, [SkillEditOp("remove", "step-003")]),
+        sent=lambda body: _equals(body, {"ops": [{"op": "remove", "stepId": "step-003"}]}),
+        maps=lambda r: _equals(r, SkillRunStarted(run_id=f"run-{_id(84)}", status="queued")),
+    ),
+    "skills.extract_subprocedure": Case(
+        call=lambda c: c.skills.extract_subprocedure(
+            SKILL, ["step-001", "step-002"], name="search-and-book"
+        ),
+        sent=lambda body: _equals(
+            body, {"stepIds": ["step-001", "step-002"], "name": "search-and-book"}
+        ),
+        maps=lambda r: _equals(
+            r,
+            ExtractSubprocedureResult(
+                run_id=f"run-{_id(85)}",
+                status="queued",
+                compose_step_ids=["step-001", "step-002"],
+            ),
+        ),
     ),
     # Ontologies
     "ontology.list": Case(
@@ -1170,6 +1248,10 @@ CASES: dict[str, Case] = {
                 )
             ],
         ),
+    ),
+    "ontology.get_version": Case(
+        call=lambda c: c.ontology.get_version(ONT, 2),
+        maps=lambda v: _equals(v, VERSION),
     ),
     "ontology.get": Case(
         call=lambda c: c.ontology.get(ONT),
@@ -1366,7 +1448,7 @@ CASES: dict[str, Case] = {
             status_message="The database did not answer.",
             db_mode="managed",
             created_at=T1,
-            plan="free",
+            plan=None,
             managed_db_inactivity_days=30,
         ),
     ),
@@ -1385,8 +1467,8 @@ CASES: dict[str, Case] = {
         maps=lambda r: _has(r, status="restoring", adopted=False, retry=None),
     ),
     "workspace.reprovision": Case(
-        call=lambda c: c.workspace.reprovision(),
-        sent=lambda body: _equals(body, None),
+        call=lambda c: c.workspace.reprovision(restore_from_archive="Jm9xk2Lr0a8Q"),
+        sent=lambda body: _equals(body, {"restoreFromArchive": "Jm9xk2Lr0a8Q"}),
         maps=lambda r: _has(
             r,
             status="provisioning",
@@ -1486,14 +1568,27 @@ CASES: dict[str, Case] = {
     ),
     "workspace.get_resolution_config": Case(
         call=lambda c: c.workspace.get_resolution_config(),
-        maps=lambda r: _equals(r, ResolutionConfig(**{**RESOLUTION, "review_threshold": 0.78})),
+        maps=lambda r: _equals(
+            r,
+            ResolutionConfig(
+                **{**RESOLUTION, "review_threshold": 0.78, "coref_merge": True, "vector_overfetch": 4}
+            ),
+        ),
     ),
     "workspace.set_resolution_config": Case(
         call=lambda c: c.workspace.set_resolution_config(
-            ResolutionConfig(review_threshold=0.8, top_k=25)
+            ResolutionConfig(review_threshold=0.8, top_k=25, coref_merge=False, vector_overfetch=6)
         ),
-        sent=lambda body: _equals(body, {"review_threshold": 0.8, "top_k": 25}),
-        maps=lambda r: _equals(r, ResolutionConfig(**{**RESOLUTION, "review_threshold": 0.8})),
+        sent=lambda body: _equals(
+            body,
+            {"review_threshold": 0.8, "top_k": 25, "coref_merge": False, "vector_overfetch": 6},
+        ),
+        maps=lambda r: _equals(
+            r,
+            ResolutionConfig(
+                **{**RESOLUTION, "review_threshold": 0.8, "coref_merge": False, "vector_overfetch": 6}
+            ),
+        ),
     ),
     "workspace.get_relations_config": Case(
         call=lambda c: c.workspace.get_relations_config(),
@@ -1531,6 +1626,30 @@ CASES: dict[str, Case] = {
 
 def _body(operation: str) -> Any:
     return fixture(operation)["body"]
+
+
+def _snake(name: str) -> str:
+    if name == "$schema":
+        return "schema"
+    return "".join(f"_{c.lower()}" if c.isupper() else c for c in name)
+
+
+def _without_none(value: Any, key: Callable[[str], str] = str) -> Any:
+    if isinstance(value, list):
+        return [_without_none(item, key) for item in value]
+    if isinstance(value, dict):
+        return {key(k): _without_none(v, key) for k, v in value.items() if v is not None}
+    return value
+
+
+def _skill_body(operation: str) -> Any:
+    """A Skills fixture as the SDK names its fields, without its nulls."""
+    return _without_none(_body(operation), _snake)
+
+
+def _set(result: Any) -> Any:
+    """The fields of a result that are not None."""
+    return _without_none(dataclasses.asdict(result))
 
 
 def _has_key(body: Any, key: str, expected: Any) -> None:
@@ -1806,6 +1925,25 @@ async def test_switch_database_to_managed_sends_no_connection() -> None:
     _, requests = await _called(lambda c: c.workspace.switch_database("managed"))
     assert requests[0].body == {"mode": "managed"}
     assert Contract.load().validate_request(requests[0]) == []
+
+
+async def test_switch_database_reads_the_202_of_a_managed_database_that_is_still_starting() -> None:
+    accepted = {
+        "mode": "managed",
+        "status": "provisioning",
+        "retry": True,
+        "message": "Switched to managed; the database is still starting. "
+        "Call POST /v1/workspace/provision to continue.",
+    }
+    assert Contract.load().validate_response("PUT /v1/workspace/database", 202, accepted) == []
+    client = MemoryClient(endpoint=ENDPOINT, api_key="nams_contract-test", transport_mode="rest")
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            router.put(f"{ENDPOINT}/workspace/database").respond(202, json=accepted)
+            result = await client.workspace.switch_database("managed")
+    finally:
+        await client.close()
+    _has(result, mode="managed", status="provisioning", reused=None, retry=True, message=accepted["message"])
 
 
 async def test_provision_without_a_snapshot_sends_an_empty_body() -> None:

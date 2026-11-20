@@ -127,14 +127,12 @@ type DatabaseConnection struct {
 	Database string `json:"database,omitempty"`
 	Username string `json:"username,omitempty"`
 	// Password is set only by RevealDatabaseCredentials.
-	Password  string    `json:"password,omitempty"`
-	ExpiresAt *FlexTime `json:"expires_at,omitempty"`
+	Password string `json:"password,omitempty"`
 }
 
 // DatabaseConnections are the connections of a managed database.
 type DatabaseConnections struct {
 	RW *DatabaseConnection `json:"rw,omitempty"`
-	RO *DatabaseConnection `json:"ro,omitempty"`
 }
 
 // DatabaseConfig is the workspace's database: Connections for a managed one,
@@ -156,11 +154,16 @@ type DatabaseConnectionInput struct {
 
 // DatabaseSwitch is the answer to SwitchDatabase.
 type DatabaseSwitch struct {
-	Mode   DatabaseMode `json:"mode"`
-	Status string       `json:"status,omitempty"`
+	Mode DatabaseMode `json:"mode"`
+	// Status is active, or provisioning while the managed database starts.
+	Status string `json:"status,omitempty"`
 	// Reused reports that a switch to managed reused the workspace's earlier
 	// managed database.
 	Reused bool `json:"reused,omitempty"`
+	// Retry reports that the managed database is still starting: the
+	// workspace is managed, and Provision continues the work.
+	Retry   bool   `json:"retry,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 // DatabaseConnectionTest is the answer to TestDatabaseConnection.
@@ -181,6 +184,12 @@ type ResolutionConfig struct {
 	SemanticMinScore   *float64 `json:"semantic_min_score,omitempty"`
 	TopK               *int     `json:"top_k,omitempty"`
 	TypeStrict         *bool    `json:"type_strict,omitempty"`
+	// CorefMerge merges an entity into the one that a coreference resolves it
+	// to.
+	CorefMerge *bool `json:"coref_merge,omitempty"`
+	// VectorOverfetch is how many more vector candidates than TopK NAMS reads
+	// before it scores them.
+	VectorOverfetch *int `json:"vector_overfetch,omitempty"`
 }
 
 // RelationsConfig is the typed-relation allowlist. A nil or empty field is
@@ -260,6 +269,14 @@ func WithRestoreFromArchive(archiveID string) ProvisionOption {
 // Admin API key of an owner or admin, or a Workspace API key created with
 // AllowProvision, which cannot choose a snapshot.
 func (w *WorkspaceClient) Provision(ctx context.Context, opts ...ProvisionOption) (*ProvisionResult, error) {
+	var result ProvisionResult
+	if err := w.transport.Call(ctx, "provision_workspace", provisionCallParams(opts), &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+func provisionCallParams(opts []ProvisionOption) map[string]any {
 	var p provisionParams
 	for _, o := range opts {
 		o(&p)
@@ -268,19 +285,16 @@ func (w *WorkspaceClient) Provision(ctx context.Context, opts ...ProvisionOption
 	if p.restoreFromArchive != "" {
 		params["restore_from_archive"] = p.restoreFromArchive
 	}
-	var result ProvisionResult
-	if err := w.transport.Call(ctx, "provision_workspace", params, &result); err != nil {
-		return nil, err
-	}
-	return &result, nil
+	return params
 }
 
 // Reprovision brings back a workspace whose database failed or was deleted
-// for inactivity, as Provision does. A Workspace API key restores the newest
-// snapshot.
-func (w *WorkspaceClient) Reprovision(ctx context.Context) (*ProvisionResult, error) {
+// for inactivity, as Provision does, from the snapshot that
+// WithRestoreFromArchive names. A Workspace API key restores the newest
+// snapshot, and cannot choose one.
+func (w *WorkspaceClient) Reprovision(ctx context.Context, opts ...ProvisionOption) (*ProvisionResult, error) {
 	var result ProvisionResult
-	if err := w.transport.Call(ctx, "reprovision_workspace", map[string]any{}, &result); err != nil {
+	if err := w.transport.Call(ctx, "reprovision_workspace", provisionCallParams(opts), &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -408,9 +422,10 @@ func connectionParams(conn DatabaseConnectionInput) map[string]any {
 }
 
 // SwitchDatabase switches between a managed database and an external Neo4j.
-// NAMS tests an external one before it switches, and copies no data. A
-// self-hosted NAMS answers a switch to managed with 409
-// managed_provisioning_disabled. It needs a user token of an owner or admin.
+// NAMS tests an external one before it switches, and copies no data. When a
+// managed database is still starting, the result has Retry: the workspace is
+// managed, and Provision continues the work. A self-hosted NAMS answers a
+// switch to managed with 409 managed_provisioning_disabled. It needs a user token of an owner or admin.
 // On the REST transport, a switch to external without WithDatabaseConnection
 // fails with a *ValidationError before any request.
 func (w *WorkspaceClient) SwitchDatabase(ctx context.Context, mode DatabaseMode, opts ...SwitchDatabaseOption) (*DatabaseSwitch, error) {
@@ -475,6 +490,8 @@ func (w *WorkspaceClient) SetResolutionConfig(ctx context.Context, cfg Resolutio
 	setIf(params, "semantic_min_score", cfg.SemanticMinScore)
 	setIf(params, "top_k", cfg.TopK)
 	setIf(params, "type_strict", cfg.TypeStrict)
+	setIf(params, "coref_merge", cfg.CorefMerge)
+	setIf(params, "vector_overfetch", cfg.VectorOverfetch)
 	var result ResolutionConfig
 	if err := w.transport.Call(ctx, "set_resolution_config", params, &result); err != nil {
 		return nil, err

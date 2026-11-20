@@ -282,12 +282,12 @@
     "java": "pending"
   },
   "GET /v1/ontologies/{id}/versions/{revision}": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "ontology.getVersion",
+    "python": "ontology.get_version",
+    "go": "Ontology.GetVersion",
+    "csharp": "Ontology.GetVersionAsync",
+    "r": "ontology$get_version",
+    "java": "ontology().getVersion"
   },
   "GET /v1/otel/status": {
     "excluded": "OpenTelemetry receiver: agents send to it with an OpenTelemetry exporter."
@@ -855,28 +855,28 @@
     "excluded": "Skill auto-suggest scan: the console proposes skills from it and creates them all as one batch."
   },
   "POST /v1/skills/{id}/edit": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.previewEdit",
+    "python": "skills.preview_edit",
+    "go": "Skills.PreviewEdit",
+    "csharp": "Skills.PreviewEditAsync",
+    "r": "skills$preview_edit",
+    "java": "skills().previewEdit"
   },
   "POST /v1/skills/{id}/edit/commit": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.commitEdit",
+    "python": "skills.commit_edit",
+    "go": "Skills.CommitEdit",
+    "csharp": "Skills.CommitEditAsync",
+    "r": "skills$commit_edit",
+    "java": "skills().commitEdit"
   },
   "POST /v1/skills/{id}/extract-subprocedure": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "skills.extractSubprocedure",
+    "python": "skills.extract_subprocedure",
+    "go": "Skills.ExtractSubprocedure",
+    "csharp": "Skills.ExtractSubprocedureAsync",
+    "r": "skills$extract_subprocedure",
+    "java": "skills().extractSubprocedure"
   },
   "POST /v1/skills/{id}/publish": {
     "typescript": "skills.publish",

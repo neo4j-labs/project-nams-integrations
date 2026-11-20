@@ -11,6 +11,23 @@ appear in minor versions with a callout in this file.
 
 ### Breaking
 
+- **The Skills methods return typed results**, with the fields that the
+  pinned spec now declares for each response and NAMS's names for them:
+  `SkillCapabilities`, `GenerateSkillResult`, `SkillRun`, `SkillDetail`,
+  `ReviewSkillResult`, `PublishSkillResult`, `DeleteSkillResult`,
+  `PublishedSkills`, `SkillVerification`, `SkillProvenance`,
+  `SkillDriftReport` and `SkillGovernance`. A field that NAMS sends as null is
+  left out. `skills.list` returns the `SkillSummary` array, not
+  `{ skills }`, and `PublishedSkills` names the manifest's `$schema`
+  `schema`. `SkillsResponse` is removed. _Code:_ `skills/index.ts`,
+  `transport/rest-routes.ts`.
+- **`OntologyVersion.semverTag` is removed.** NAMS never sent it, and its
+  spec no longer declares it.
+- **`DatabaseConnection.expiresAt` and `DatabaseConfig.connections.ro` are
+  removed.** NAMS never sent them, and its spec no longer declares them.
+- **`WorkspaceMember.role` is optional.** NAMS sends no role for a membership
+  stored without one.
+
 - **A user on the bridge transport fails with `NotSupportedError`**, before
   any request, on every method but `shortTerm.createConversation`: the TCK
   bridge protocol gives no other method a user. `shortTerm.listConversations`
@@ -143,6 +160,17 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **REST: `ontology.getVersion(id, revision)`** reads one revision of an
+  ontology, with its document, from
+  `GET /v1/ontologies/{id}/versions/{revision}`. REST only.
+- **`DatabaseSwitch.retry` and `message`.** A switch to a managed database
+  that is still starting answers 202 with `retry` and
+  `status: "provisioning"`: the workspace is already managed, and
+  `workspace.provision` continues the work.
+- **`ResolutionConfig.corefMerge` and `vectorOverfetch`**, read from NAMS and
+  sent by `workspace.setResolutionConfig`.
+- **`workspace.reprovision({ restoreFromArchive })`** restores a snapshot, as
+  `provision` does.
 - **`reasoning.searchSteps(query, options?)`** sends
   `POST /v1/reasoning/steps/search` and returns the steps like the query as
   `StepMatch` values: each step as a trace returns it, with its `score` and
@@ -353,11 +381,14 @@ appear in minor versions with a callout in this file.
 - **`client.skills`**, a namespace for the skills that NAMS distills from a
   workspace's memory: `getCapabilities`, `generate`, `getRun`, `list`, `get`,
   `review`, `publish`, `delete`, `listPublished`, `download`, `verify`,
-  `explainProvenance`, `getDrift` and `getGovernance`. Each returns the JSON
-  object that NAMS sends, as `SkillsResponse`, because the pinned spec declares
-  no fields for these responses; `download` returns the zip's bytes as a
-  `Uint8Array`. They are REST only: the bridge transport throws
-  `NotSupportedError` before any request.
+  `explainProvenance`, `getDrift` and `getGovernance`; `download` returns the
+  zip's bytes as a `Uint8Array`. They are REST only: the bridge transport
+  throws `NotSupportedError` before any request.
+- **`skills.previewEdit`, `skills.commitEdit` and
+  `skills.extractSubprocedure`**: check an edit of a skill's procedure without
+  changing it (`SkillEditPreview`), queue a run that applies it as a new
+  version for review, and queue a run that lifts steps into a sub-procedure
+  skill. An edit is a list of `SkillEditOp`. REST only.
 - **`client.workspace`**, a namespace for workspace administration:
   `create`, `list`, `get`, `rename`, `delete`, `provision`, `reprovision`,
   `listArchives`, `listMembers`, `inviteMember`, `removeMember`,
@@ -427,6 +458,9 @@ appear in minor versions with a callout in this file.
 
 ### Fixed
 
+- **A workspace's `status`, `statusMessage`, `plan` and `role`, and a
+  member's `email`, `name`, `role` and `joinedAt`, are absent when NAMS sends
+  null**, where they were `null`.
 - **`ontology.getActive` accepts the `review` validation mode**, which the
   pinned spec declares; it threw.
 - **`ontology.importDocument` without `content` or `url` rejects with

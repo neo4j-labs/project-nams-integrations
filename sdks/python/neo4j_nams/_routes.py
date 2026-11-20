@@ -406,6 +406,262 @@ SKILL_SCOPE: FieldMap = {
     "focus_entity_ids": "focusEntityIds",
 }
 
+SKILL_CAPABILITIES: FieldMap = {
+    "distillation": "distillation",
+    "composition": "composition",
+    "autosuggest": "autosuggest",
+    "attestation_configured": "attestationConfigured",
+    "grounding_threshold": "groundingThreshold",
+    "coverage_threshold": "coverageThreshold",
+}
+
+SKILL_RUN_STARTED: FieldMap = {"run_id": "runId", "status": "status"}
+
+SKILL_RUN: FieldMap = {
+    "id": "id",
+    "status": "status",
+    "progress": "progress",
+    "error": "error",
+    "skill_id": "skillId",
+    "skill_version_id": "skillVersionId",
+    "grounding_score": "groundingScore",
+    "coverage_score": "coverageScore",
+    "fail_code": "failCode",
+    "suggest_split": (
+        "suggestSplit",
+        {
+            "label": "label",
+            "conversation_ids": "conversationIds",
+            "focus_entity_ids": "focusEntityIds",
+        },
+    ),
+    "suggest_split_json": "suggestSplitJson",
+    "scope_json": "scopeJson",
+    "created_at": "createdAt",
+    "completed_at": "completedAt",
+    "kind": "kind",
+    "batch_id": "batchId",
+}
+
+SKILL_SUMMARY: FieldMap = {
+    "id": "id",
+    "name": "name",
+    "description": "description",
+    "status": "status",
+    "latest_version_id": "latestVersionId",
+    "updated_at": "updatedAt",
+    "latest_version": "latestVersion",
+    "grounding_score": "groundingScore",
+    "review_status": "reviewStatus",
+    "attested": "attested",
+    "drift_status": "driftStatus",
+    "drift_stale_claims": "driftStaleClaims",
+    "drift_checked_at": "driftCheckedAt",
+}
+
+SKILL: FieldMap = {
+    "id": "id",
+    "name": "name",
+    "description": "description",
+    "status": "status",
+    "latest_version_id": "latestVersionId",
+    "published_version_id": "publishedVersionId",
+    "served_version_id": "servedVersionId",
+    "skill_md": "skillMd",
+    "procedure_format": "procedureFormat",
+    "requested_procedure_format": "requestedProcedureFormat",
+    "procedure_degrade_reason": "procedureDegradeReason",
+    "coherence_score": "coherenceScore",
+    "coherence_communities": "coherenceCommunities",
+    "coherence_cluster_conv_ids": "coherenceClusterConvIds",
+    "attested": "attested",
+    "leading_word": "leadingWord",
+    "quality_report": (
+        "qualityReport",
+        {"severity": "severity", "code": "code", "message": "message"},
+    ),
+    "drift_status": "driftStatus",
+    "drift_stale_claims": "driftStaleClaims",
+    "drift_checked_at": "driftCheckedAt",
+    "created_at": "createdAt",
+    "updated_at": "updatedAt",
+}
+
+SKILL_VERSION: FieldMap = {
+    "id": "id",
+    "version": "version",
+    "grounding_score": "groundingScore",
+    "coverage_score": "coverageScore",
+    "review_status": "reviewStatus",
+    "review_feedback": "reviewFeedback",
+    "spec_lint_status": "specLintStatus",
+    "pii_scan_status": "piiScanStatus",
+    "pii_findings": "piiFindings",
+    "digest": "digest",
+    "attested": "attested",
+    "distilled_at": "distilledAt",
+    "published_at": "publishedAt",
+}
+
+SKILL_STEP: FieldMap = {
+    "id": "id",
+    "name": "name",
+    "description": "description",
+    "kind": "kind",
+    "tool": "tool",
+    "inputs": "inputs",
+    "outputs": "outputs",
+    "expect_status": "expectStatus",
+    "completion_criterion": "completionCriterion",
+    "position": "position",
+    "depends_on": "dependsOn",
+    "branch_type": "branchType",
+    "condition": "condition",
+    "grounded": ("grounded", {"id": "id", "kind": "kind"}),
+}
+
+SKILL_DETAIL: FieldMap = {
+    "skill": ("skill", SKILL),
+    "versions": ("versions", SKILL_VERSION),
+    "steps": ("steps", SKILL_STEP),
+}
+
+PUBLISHED_SKILLS: FieldMap = {
+    "schema": "$schema",
+    "workspace_id": "workspaceId",
+    "skills": (
+        "skills",
+        {
+            "name": "name",
+            "type": "type",
+            "description": "description",
+            "version": "version",
+            "digest": "digest",
+            "procedure_format": "procedureFormat",
+            "attested": "attested",
+            "download_url": "downloadUrl",
+            "explain_url": "explainUrl",
+        },
+    ),
+}
+
+SKILL_VERIFICATION: FieldMap = {
+    "verified": "verified",
+    "reason": "reason",
+    "version_id": "versionId",
+    "digest": "digest",
+    "workspace_id": "workspaceId",
+}
+
+SKILL_PROVENANCE_SOURCE: FieldMap = {"id": "id", "kind": "kind", "summary": "summary"}
+
+SKILL_PROVENANCE: FieldMap = {
+    "skill_id": "skillId",
+    "claims": (
+        "claims",
+        {
+            "claim_id": "claimId",
+            "component": "component",
+            "text": "text",
+            "grounded_in": ("groundedIn", SKILL_PROVENANCE_SOURCE),
+        },
+    ),
+    "steps": (
+        "steps",
+        {
+            "step_id": "stepId",
+            "name": "name",
+            "kind": "kind",
+            "tool": "tool",
+            "completion_criterion": "completionCriterion",
+            "grounded_in": ("groundedIn", SKILL_PROVENANCE_SOURCE),
+        },
+    ),
+}
+
+SKILL_STALE_ENTRY: FieldMap = {
+    "claim_id": "claimId",
+    "step_id": "stepId",
+    "missing_sources": "missingSources",
+    "changed_sources": "changedSources",
+}
+
+SKILL_DRIFT_REPORT: FieldMap = {
+    "skill_version_id": "skillVersionId",
+    "status": "status",
+    "total_claims": "totalClaims",
+    "stale_claims": ("staleClaims", SKILL_STALE_ENTRY),
+    "total_steps": "totalSteps",
+    "stale_steps": ("staleSteps", SKILL_STALE_ENTRY),
+    "contradicted_steps": (
+        "contradictedSteps",
+        {"step_id": "stepId", "expect_status": "expectStatus", "live_status": "liveStatus"},
+    ),
+}
+
+SKILL_OVERLAP_GROUP: FieldMap = {
+    "skill_ids": "skillIds",
+    "skill_names": "skillNames",
+    "shared_source_count": "sharedSourceCount",
+    "sample_sources": (
+        "sampleSources",
+        {"source_id": "sourceId", "source_label": "sourceLabel"},
+    ),
+    "overlap_ratio": "overlapRatio",
+}
+
+SKILL_GOVERNANCE: FieldMap = {
+    "ungrounded_steps": (
+        "ungroundedSteps",
+        {
+            "skill_id": "skillId",
+            "skill_name": "skillName",
+            "step_id": "stepId",
+            "step_name": "stepName",
+        },
+    ),
+    "missing_validation": (
+        "missingValidation",
+        {"skill_id": "skillId", "skill_name": "skillName"},
+    ),
+    "reuse_candidates": ("reuseCandidates", SKILL_OVERLAP_GROUP),
+    "duplicate_skills": ("duplicateSkills", SKILL_OVERLAP_GROUP),
+    "drifted": (
+        "drifted",
+        {"skill_id": "skillId", "skill_name": "skillName", "stale_claims": "staleClaims"},
+    ),
+}
+
+SKILL_EDIT_BODY: FieldMap = {
+    "ops": (
+        "ops",
+        {
+            "op": "op",
+            "step_id": "stepId",
+            "position": "position",
+            "kind": "kind",
+            "criterion": "criterion",
+        },
+    ),
+    "version": "version",
+}
+
+SKILL_EDIT_PREVIEW: FieldMap = {
+    "valid": "valid",
+    "errors": "errors",
+    "steps": (
+        "steps",
+        {
+            "id": "id",
+            "kind": "kind",
+            "position": "position",
+            "depends_on": "dependsOn",
+            "branch_type": "branchType",
+            "completion_criterion": "completionCriterion",
+        },
+    ),
+}
+
 
 WORKSPACE: FieldMap = {
     "id": "id",
@@ -456,13 +712,12 @@ CONNECTION: FieldMap = {
     "database": "database",
     "username": "username",
     "password": "password",
-    "expires_at": "expiresAt",
 }
 
 DATABASE_CONFIG: FieldMap = {
     "mode": "mode",
     "connection": ("connection", CONNECTION),
-    "connections": ("connections", {"rw": ("rw", CONNECTION), "ro": ("ro", CONNECTION)}),
+    "connections": ("connections", {"rw": ("rw", CONNECTION)}),
 }
 
 CONNECTION_INPUT: FieldMap = {
@@ -484,6 +739,8 @@ RESOLUTION_CONFIG: FieldMap = {
         "semantic_min_score",
         "top_k",
         "type_strict",
+        "coref_merge",
+        "vector_overfetch",
     )
 }
 
@@ -653,7 +910,6 @@ ONTOLOGY_VERSION: FieldMap = {
     "revision": "revision",
     "message": "message",
     "schema_hash": "schema_hash",
-    "semver_tag": "semver_tag",
     "validation_mode": "validation_mode",
     "created_by": "created_by",
     "created_at": "created_at",
@@ -733,6 +989,15 @@ def _ontology_detail(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(versions, list)
         else [],
     }
+
+
+def _ontology_version_with_document(raw: Any, _: Mapping[str, Any]) -> dict[str, Any]:
+    """A version, with the document that NAMS sends parsed beside it."""
+    answer = raw if isinstance(raw, dict) else {}
+    version = _ontology_version(answer.get("version"))
+    if isinstance(answer.get("ontology"), dict):
+        version["document"] = read(answer["ontology"], ONTOLOGY_DOCUMENT)
+    return version
 
 
 def _active_ontology(raw: Any, _: Mapping[str, Any]) -> dict[str, Any]:
@@ -1174,9 +1439,10 @@ ROUTES: dict[str, Route] = {
         result={"access_token": "token", "refresh_token": "refresh_token"},
         account_level=True,
     ),
-    # Skills: the pinned spec declares no response fields, so a route returns
-    # the NAMS body as it is.
-    "get_skill_capabilities": Route("GET", "/skills/capabilities"),
+    # Skills
+    "get_skill_capabilities": Route(
+        "GET", "/skills/capabilities", result=SKILL_CAPABILITIES
+    ),
     "generate_skill": Route(
         "POST",
         "/skills/generate",
@@ -1186,21 +1452,35 @@ ROUTES: dict[str, Route] = {
             "skill_id": "skillId",
             "procedure_format": "procedureFormat",
         },
+        result={**SKILL_RUN_STARTED, "deduplicated": "deduplicated"},
     ),
-    "get_skill_run": Route("GET", "/skills/runs/{id}", path_params={"run_id": "id"}),
-    "list_skills": Route("GET", "/skills"),
-    "get_skill": Route("GET", "/skills/{id}", path_params={"skill_id": "id"}),
+    "get_skill_run": Route(
+        "GET", "/skills/runs/{id}", path_params={"run_id": "id"}, result=SKILL_RUN
+    ),
+    "list_skills": Route("GET", "/skills", result=list_of("skills", SKILL_SUMMARY)),
+    "get_skill": Route(
+        "GET", "/skills/{id}", path_params={"skill_id": "id"}, result=SKILL_DETAIL
+    ),
     "review_skill": Route(
         "POST",
         "/skills/{id}/review",
         path_params={"skill_id": "id"},
         body={"decision": "decision", "feedback": "feedback"},
+        result={"review_status": "reviewStatus", "skill_id": "skillId"},
     ),
     "publish_skill": Route(
-        "POST", "/skills/{id}/publish", path_params={"skill_id": "id"}
+        "POST",
+        "/skills/{id}/publish",
+        path_params={"skill_id": "id"},
+        result={"status": "status", "skill_id": "skillId", "attested": "attested"},
     ),
-    "delete_skill": Route("DELETE", "/skills/{id}", path_params={"skill_id": "id"}),
-    "list_published_skills": Route("GET", "/skills/published"),
+    "delete_skill": Route(
+        "DELETE",
+        "/skills/{id}",
+        path_params={"skill_id": "id"},
+        result={"status": "status", "skill_id": "skillId"},
+    ),
+    "list_published_skills": Route("GET", "/skills/published", result=PUBLISHED_SKILLS),
     "download_skill": Route(
         "GET",
         "/skills/{id}/download",
@@ -1213,20 +1493,44 @@ ROUTES: dict[str, Route] = {
         "/skills/{id}/verify",
         path_params={"skill_id": "id"},
         query={"version": "version"},
+        result=SKILL_VERIFICATION,
     ),
     "explain_skill_provenance": Route(
         "GET",
         "/skills/{id}/explain-provenance",
         path_params={"skill_id": "id"},
         query={"version": "version"},
+        result=SKILL_PROVENANCE,
     ),
     "get_skill_drift": Route(
         "GET",
         "/skills/{id}/drift",
         path_params={"skill_id": "id"},
         query={"version": "version"},
+        result=SKILL_DRIFT_REPORT,
     ),
-    "get_skill_governance": Route("GET", "/skills/governance"),
+    "get_skill_governance": Route("GET", "/skills/governance", result=SKILL_GOVERNANCE),
+    "preview_skill_edit": Route(
+        "POST",
+        "/skills/{id}/edit",
+        path_params={"skill_id": "id"},
+        body=SKILL_EDIT_BODY,
+        result=SKILL_EDIT_PREVIEW,
+    ),
+    "commit_skill_edit": Route(
+        "POST",
+        "/skills/{id}/edit/commit",
+        path_params={"skill_id": "id"},
+        body=SKILL_EDIT_BODY,
+        result=SKILL_RUN_STARTED,
+    ),
+    "extract_skill_subprocedure": Route(
+        "POST",
+        "/skills/{id}/extract-subprocedure",
+        path_params={"skill_id": "id"},
+        body={"step_ids": "stepIds", "name": "name"},
+        result={**SKILL_RUN_STARTED, "compose_step_ids": "composeStepIds"},
+    ),
     # Ontologies
     "list_ontologies": Route(
         "GET",
@@ -1251,6 +1555,12 @@ ROUTES: dict[str, Route] = {
         "/ontologies/{id}",
         path_params={"ontology_id": "id"},
         result=_ontology_detail,
+    ),
+    "get_ontology_version": Route(
+        "GET",
+        "/ontologies/{id}/versions/{revision}",
+        path_params={"ontology_id": "id", "revision": "revision"},
+        result=_ontology_version_with_document,
     ),
     "get_active_ontology": Route(
         "GET", "/ontologies/active", result=_active_ontology
@@ -1353,7 +1663,11 @@ ROUTES: dict[str, Route] = {
         min_timeout=60.0,
     ),
     "reprovision_workspace": Route(
-        "POST", "/workspace/reprovision", result=PROVISION, min_timeout=60.0
+        "POST",
+        "/workspace/reprovision",
+        body={"restore_from_archive": "restoreFromArchive"},
+        result=PROVISION,
+        min_timeout=60.0,
     ),
     "list_workspace_archives": Route(
         "GET", "/workspace/archives", result=list_of("archives", ARCHIVE)
@@ -1413,7 +1727,13 @@ ROUTES: dict[str, Route] = {
         "PUT",
         "/workspace/database",
         body=_database_switch,
-        result={"mode": "mode", "status": "status", "reused": "reused"},
+        result={
+            "mode": "mode",
+            "status": "status",
+            "reused": "reused",
+            "retry": "retry",
+            "message": "message",
+        },
         min_timeout=60.0,
     ),
     "test_workspace_database_connection": Route(

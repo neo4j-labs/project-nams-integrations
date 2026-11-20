@@ -112,3 +112,17 @@ test_that("the bridge transport, which has no workspaces, sends no X-Workspace-I
 
   expect_equal(stub_workspaces(stub), "")
 })
+
+test_that("switch_database reads the 202 of a managed database that is still starting, which provision continues", {
+  accepted <- paste0('{"mode":"managed","status":"provisioning","retry":true,',
+                     '"message":"Switched to managed; the database is still starting. ',
+                     'Call POST /v1/workspace/provision to continue."}')
+  expect_equal(contract_validate_response("PUT /v1/workspace/database", 202L, accepted), character(0))
+  stub <- reply_stub(list(status = 202L, body = accepted))
+  client <- stub_client(stub)
+
+  result <- client$workspace$switch_database("managed")
+
+  expect_equal(result, list(mode = "managed", status = "provisioning", retry = TRUE,
+                            message = "Switched to managed; the database is still starting. Call POST /v1/workspace/provision to continue."))
+})

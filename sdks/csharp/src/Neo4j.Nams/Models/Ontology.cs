@@ -169,9 +169,6 @@ public class OntologyVersion
     [JsonPropertyName("schema_hash")]
     public string? SchemaHash { get; set; }
 
-    [JsonPropertyName("semver_tag")]
-    public string? SemverTag { get; set; }
-
     /// <summary>strict, permissive or review.</summary>
     [JsonPropertyName("validation_mode")]
     public string ValidationMode { get; set; } = "";

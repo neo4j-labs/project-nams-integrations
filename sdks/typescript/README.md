@@ -213,6 +213,10 @@ when it expires. Name the workspace of an identity-provider token with
 `workspaceId`; a NAMS access token acts on the workspace that it was issued
 for. The SDK has no sign-in flow.
 
+`switchDatabase("managed")` can return before the managed database serves: its
+result then has `retry` and `status: "provisioning"`. The workspace is already
+managed; call `provision` to continue, not `switchDatabase` again.
+
 `revealDatabaseCredentials` returns the database password. The client logs no
 request or response body, and an error carries only NAMS's error body: keep
 the result out of your logs too.

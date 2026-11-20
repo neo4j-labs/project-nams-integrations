@@ -10,6 +10,19 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **The Skills methods return typed results**, with the fields that the
+  pinned spec now declares for each response: `*SkillCapabilities`,
+  `*GenerateSkillResult`, `*SkillRun`, `*SkillDetail`, `*ReviewSkillResult`,
+  `*PublishSkillResult`, `*DeleteSkillResult`, `*PublishedSkills`,
+  `*SkillVerification`, `*SkillProvenance`, `*SkillDriftReport` and
+  `*SkillGovernance`. A number that NAMS sends as null is a nil pointer, and
+  a string or list is empty. `Skills.List` returns `[]SkillSummary`, not
+  `{"skills": ...}`, and `PublishedSkills.Schema` is the manifest's
+  `$schema`. `SkillsResponse` is removed.
+- **`OntologyVersion.SemverTag`, `DatabaseConnection.ExpiresAt` and
+  `DatabaseConnections.RO` are removed.** NAMS never sent them, and its spec
+  no longer declares them.
+
 - **`Reasoning.GetSimilarTraces` takes a `SimilarTracesInput`**, with `Task`,
   `Limit`, `SuccessOnly`, and the new `MinScore` and `SessionID`, where it
   took the task, the limit and success-only as arguments:
@@ -138,6 +151,17 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `Ontology.GetVersion(ctx, ontologyID, revision)`** reads one
+  revision of an ontology, with its document, from
+  `GET /v1/ontologies/{id}/versions/{revision}`. REST only.
+- **`DatabaseSwitch.Retry` and `Message`.** A switch to a managed database
+  that is still starting answers 202 with `Retry` and `Status`
+  `provisioning`: the workspace is already managed, and `Workspace.Provision`
+  continues the work.
+- **`ResolutionConfig.CorefMerge` and `VectorOverfetch`**, read from NAMS and
+  sent by `Workspace.SetResolutionConfig`.
+- **`Workspace.Reprovision` takes `WithRestoreFromArchive`**, as `Provision`
+  does.
 - **`Reasoning.SearchSteps(ctx, SearchStepsInput, opts...)`** sends
   `POST /v1/reasoning/steps/search` and returns the steps like the query as
   `StepMatch` values: each step as a trace returns it, with its `Score` and
@@ -343,10 +367,15 @@ follows [Semantic Versioning](https://semver.org).
   `ExplainProvenance`, `GetDrift` and `GetGovernance`, with `SkillScope`, its
   `SkillScopeType` constants and the options `WithSkillNameHint`,
   `WithSkillID`, `WithProcedureFormat`, `WithReviewFeedback` and
-  `WithSkillVersion`. Each returns the JSON object that NAMS sends, as a
-  `SkillsResponse`, because the pinned spec declares no fields for these
-  responses; `Download` returns the zip's bytes. They are REST only: the
-  bridge transport returns a `*NotSupportedError` before any request.
+  `WithSkillVersion`; `Download` returns the zip's bytes. They are REST
+  only: the bridge transport returns a `*NotSupportedError` before any
+  request.
+- **`Skills.PreviewEdit`, `Skills.CommitEdit` and
+  `Skills.ExtractSubprocedure`**: check an edit of a skill's procedure without
+  changing it (`*SkillEditPreview`), queue a run that applies it as a new
+  version for review, and queue a run that lifts steps into a sub-procedure
+  skill, named with `WithSubprocedureName`. An edit is a list of
+  `SkillEditOp`. REST only.
 - **`Client.Workspace`**, a namespace for workspace administration:
   `Create`, `List`, `Get`, `Rename`, `Delete`, `Provision`, `Reprovision`,
   `ListArchives`, `ListMembers`, `InviteMember`, `RemoveMember`,

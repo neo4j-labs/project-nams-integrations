@@ -11,7 +11,7 @@ public class SkillsTests
     {
         "GetCapabilitiesAsync", "GenerateAsync", "GetRunAsync", "ListAsync", "GetAsync", "ReviewAsync", "PublishAsync",
         "DeleteAsync", "ListPublishedAsync", "DownloadAsync", "VerifyAsync", "ExplainProvenanceAsync", "GetDriftAsync",
-        "GetGovernanceAsync",
+        "GetGovernanceAsync", "PreviewEditAsync", "CommitEditAsync", "ExtractSubprocedureAsync",
     };
 
     private static Task Call(MemoryClient client, string method) => method switch
@@ -30,6 +30,9 @@ public class SkillsTests
         "ExplainProvenanceAsync" => client.Skills.ExplainProvenanceAsync("sk-1"),
         "GetDriftAsync" => client.Skills.GetDriftAsync("sk-1"),
         "GetGovernanceAsync" => client.Skills.GetGovernanceAsync(),
+        "PreviewEditAsync" => client.Skills.PreviewEditAsync("sk-1", [new SkillEditOp(SkillEditOpKind.Remove, "step-1")]),
+        "CommitEditAsync" => client.Skills.CommitEditAsync("sk-1", [new SkillEditOp(SkillEditOpKind.Remove, "step-1")]),
+        "ExtractSubprocedureAsync" => client.Skills.ExtractSubprocedureAsync("sk-1", ["step-1"]),
         _ => throw new ArgumentOutOfRangeException(nameof(method)),
     };
 

@@ -37,6 +37,11 @@ final class BridgeOntologyClient implements OntologyClient {
     }
 
     @Override
+    public CompletableFuture<OntologyVersion> getVersion(String ontologyId, int revision) {
+        return bridge.notSupported("getOntologyVersion");
+    }
+
+    @Override
     public CompletableFuture<ActiveOntology> getActive() {
         return bridge.notSupported("getActiveOntology");
     }

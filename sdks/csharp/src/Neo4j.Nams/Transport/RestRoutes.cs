@@ -213,6 +213,246 @@ internal static class RestRoutes
         ["focus_entity_ids"] = "focusEntityIds",
     };
 
+    private static readonly FieldMap SkillCapabilities = new()
+    {
+        ["distillation"] = "distillation",
+        ["composition"] = "composition",
+        ["autosuggest"] = "autosuggest",
+        ["attestation_configured"] = "attestationConfigured",
+        ["grounding_threshold"] = "groundingThreshold",
+        ["coverage_threshold"] = "coverageThreshold",
+    };
+
+    private static readonly FieldMap SkillRunStarted = new() { ["run_id"] = "runId", ["status"] = "status" };
+
+    private static readonly FieldMap SkillRun = new()
+    {
+        ["id"] = "id",
+        ["status"] = "status",
+        ["progress"] = "progress",
+        ["error"] = "error",
+        ["skill_id"] = "skillId",
+        ["skill_version_id"] = "skillVersionId",
+        ["grounding_score"] = "groundingScore",
+        ["coverage_score"] = "coverageScore",
+        ["fail_code"] = "failCode",
+        ["suggest_split"] = new Nest("suggestSplit", new()
+        {
+            ["label"] = "label", ["conversation_ids"] = "conversationIds", ["focus_entity_ids"] = "focusEntityIds",
+        }),
+        ["suggest_split_json"] = "suggestSplitJson",
+        ["scope_json"] = "scopeJson",
+        ["created_at"] = "createdAt",
+        ["completed_at"] = "completedAt",
+        ["kind"] = "kind",
+        ["batch_id"] = "batchId",
+    };
+
+    private static readonly FieldMap SkillSummary = new()
+    {
+        ["id"] = "id",
+        ["name"] = "name",
+        ["description"] = "description",
+        ["status"] = "status",
+        ["latest_version_id"] = "latestVersionId",
+        ["updated_at"] = "updatedAt",
+        ["latest_version"] = "latestVersion",
+        ["grounding_score"] = "groundingScore",
+        ["review_status"] = "reviewStatus",
+        ["attested"] = "attested",
+        ["drift_status"] = "driftStatus",
+        ["drift_stale_claims"] = "driftStaleClaims",
+        ["drift_checked_at"] = "driftCheckedAt",
+    };
+
+    private static readonly FieldMap Skill = new()
+    {
+        ["id"] = "id",
+        ["name"] = "name",
+        ["description"] = "description",
+        ["status"] = "status",
+        ["latest_version_id"] = "latestVersionId",
+        ["published_version_id"] = "publishedVersionId",
+        ["served_version_id"] = "servedVersionId",
+        ["skill_md"] = "skillMd",
+        ["procedure_format"] = "procedureFormat",
+        ["requested_procedure_format"] = "requestedProcedureFormat",
+        ["procedure_degrade_reason"] = "procedureDegradeReason",
+        ["coherence_score"] = "coherenceScore",
+        ["coherence_communities"] = "coherenceCommunities",
+        ["coherence_cluster_conv_ids"] = "coherenceClusterConvIds",
+        ["attested"] = "attested",
+        ["leading_word"] = "leadingWord",
+        ["quality_report"] = new Nest("qualityReport", new() { ["severity"] = "severity", ["code"] = "code", ["message"] = "message" }),
+        ["drift_status"] = "driftStatus",
+        ["drift_stale_claims"] = "driftStaleClaims",
+        ["drift_checked_at"] = "driftCheckedAt",
+        ["created_at"] = "createdAt",
+        ["updated_at"] = "updatedAt",
+    };
+
+    private static readonly FieldMap SkillVersion = new()
+    {
+        ["id"] = "id",
+        ["version"] = "version",
+        ["grounding_score"] = "groundingScore",
+        ["coverage_score"] = "coverageScore",
+        ["review_status"] = "reviewStatus",
+        ["review_feedback"] = "reviewFeedback",
+        ["spec_lint_status"] = "specLintStatus",
+        ["pii_scan_status"] = "piiScanStatus",
+        ["pii_findings"] = "piiFindings",
+        ["digest"] = "digest",
+        ["attested"] = "attested",
+        ["distilled_at"] = "distilledAt",
+        ["published_at"] = "publishedAt",
+    };
+
+    private static readonly FieldMap SkillStep = new()
+    {
+        ["id"] = "id",
+        ["name"] = "name",
+        ["description"] = "description",
+        ["kind"] = "kind",
+        ["tool"] = "tool",
+        ["inputs"] = "inputs",
+        ["outputs"] = "outputs",
+        ["expect_status"] = "expectStatus",
+        ["completion_criterion"] = "completionCriterion",
+        ["position"] = "position",
+        ["depends_on"] = "dependsOn",
+        ["branch_type"] = "branchType",
+        ["condition"] = "condition",
+        ["grounded"] = new Nest("grounded", new() { ["id"] = "id", ["kind"] = "kind" }),
+    };
+
+    private static readonly FieldMap SkillDetail = new()
+    {
+        ["skill"] = new Nest("skill", Skill),
+        ["versions"] = new Nest("versions", SkillVersion),
+        ["steps"] = new Nest("steps", SkillStep),
+    };
+
+    private static readonly FieldMap PublishedSkills = new()
+    {
+        ["schema"] = "$schema",
+        ["workspace_id"] = "workspaceId",
+        ["skills"] = new Nest("skills", new()
+        {
+            ["name"] = "name",
+            ["type"] = "type",
+            ["description"] = "description",
+            ["version"] = "version",
+            ["digest"] = "digest",
+            ["procedure_format"] = "procedureFormat",
+            ["attested"] = "attested",
+            ["download_url"] = "downloadUrl",
+            ["explain_url"] = "explainUrl",
+        }),
+    };
+
+    private static readonly FieldMap SkillVerification = new()
+    {
+        ["verified"] = "verified",
+        ["reason"] = "reason",
+        ["version_id"] = "versionId",
+        ["digest"] = "digest",
+        ["workspace_id"] = "workspaceId",
+    };
+
+    private static readonly FieldMap SkillProvenanceSource = new() { ["id"] = "id", ["kind"] = "kind", ["summary"] = "summary" };
+
+    private static readonly FieldMap SkillProvenance = new()
+    {
+        ["skill_id"] = "skillId",
+        ["claims"] = new Nest("claims", new()
+        {
+            ["claim_id"] = "claimId",
+            ["component"] = "component",
+            ["text"] = "text",
+            ["grounded_in"] = new Nest("groundedIn", SkillProvenanceSource),
+        }),
+        ["steps"] = new Nest("steps", new()
+        {
+            ["step_id"] = "stepId",
+            ["name"] = "name",
+            ["kind"] = "kind",
+            ["tool"] = "tool",
+            ["completion_criterion"] = "completionCriterion",
+            ["grounded_in"] = new Nest("groundedIn", SkillProvenanceSource),
+        }),
+    };
+
+    private static readonly FieldMap SkillStaleEntry = new()
+    {
+        ["claim_id"] = "claimId",
+        ["step_id"] = "stepId",
+        ["missing_sources"] = "missingSources",
+        ["changed_sources"] = "changedSources",
+    };
+
+    private static readonly FieldMap SkillDriftReport = new()
+    {
+        ["skill_version_id"] = "skillVersionId",
+        ["status"] = "status",
+        ["total_claims"] = "totalClaims",
+        ["stale_claims"] = new Nest("staleClaims", SkillStaleEntry),
+        ["total_steps"] = "totalSteps",
+        ["stale_steps"] = new Nest("staleSteps", SkillStaleEntry),
+        ["contradicted_steps"] = new Nest("contradictedSteps", new()
+        {
+            ["step_id"] = "stepId", ["expect_status"] = "expectStatus", ["live_status"] = "liveStatus",
+        }),
+    };
+
+    private static readonly FieldMap SkillOverlapGroup = new()
+    {
+        ["skill_ids"] = "skillIds",
+        ["skill_names"] = "skillNames",
+        ["shared_source_count"] = "sharedSourceCount",
+        ["sample_sources"] = new Nest("sampleSources", new() { ["source_id"] = "sourceId", ["source_label"] = "sourceLabel" }),
+        ["overlap_ratio"] = "overlapRatio",
+    };
+
+    private static readonly FieldMap SkillGovernance = new()
+    {
+        ["ungrounded_steps"] = new Nest("ungroundedSteps", new()
+        {
+            ["skill_id"] = "skillId", ["skill_name"] = "skillName", ["step_id"] = "stepId", ["step_name"] = "stepName",
+        }),
+        ["missing_validation"] = new Nest("missingValidation", new() { ["skill_id"] = "skillId", ["skill_name"] = "skillName" }),
+        ["reuse_candidates"] = new Nest("reuseCandidates", SkillOverlapGroup),
+        ["duplicate_skills"] = new Nest("duplicateSkills", SkillOverlapGroup),
+        ["drifted"] = new Nest("drifted", new()
+        {
+            ["skill_id"] = "skillId", ["skill_name"] = "skillName", ["stale_claims"] = "staleClaims",
+        }),
+    };
+
+    private static readonly FieldMap SkillEdit = new()
+    {
+        ["ops"] = new Nest("ops", new()
+        {
+            ["op"] = "op", ["step_id"] = "stepId", ["position"] = "position", ["kind"] = "kind", ["criterion"] = "criterion",
+        }),
+        ["version"] = "version",
+    };
+
+    private static readonly FieldMap SkillEditPreview = new()
+    {
+        ["valid"] = "valid",
+        ["errors"] = "errors",
+        ["steps"] = new Nest("steps", new()
+        {
+            ["id"] = "id",
+            ["kind"] = "kind",
+            ["position"] = "position",
+            ["depends_on"] = "dependsOn",
+            ["branch_type"] = "branchType",
+            ["completion_criterion"] = "completionCriterion",
+        }),
+    };
+
     private static readonly FieldMap Message = new()
     {
         ["id"] = "id",
@@ -579,7 +819,6 @@ internal static class RestRoutes
         ["revision"] = "revision",
         ["message"] = "message",
         ["schema_hash"] = "schema_hash",
-        ["semver_tag"] = "semver_tag",
         ["validation_mode"] = "validation_mode",
         ["created_by"] = "created_by",
         ["created_at"] = "created_at",
@@ -638,6 +877,17 @@ internal static class RestRoutes
                 // A schema_json that is not JSON leaves the version without a document.
             }
         }
+        return version;
+    }
+
+    /// <summary>Reads a version, with the document that NAMS sends parsed beside it.</summary>
+    private static object? OntologyVersionWithDocument(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        var m = raw as IReadOnlyDictionary<string, object?>;
+        var version = OntologyVersionResult(m?.GetValueOrDefault("version"), p) as Dictionary<string, object?>
+            ?? new Dictionary<string, object?>();
+        if (m?.GetValueOrDefault("ontology") is IReadOnlyDictionary<string, object?> document)
+            version["document"] = Read(document, OntologyDocument);
         return version;
     }
 
@@ -732,14 +982,13 @@ internal static class RestRoutes
         ["database"] = "database",
         ["username"] = "username",
         ["password"] = "password",
-        ["expires_at"] = "expiresAt",
     };
 
     private static readonly FieldMap DatabaseConfig = new()
     {
         ["mode"] = "mode",
         ["connection"] = new Nest("connection", Connection),
-        ["connections"] = new Nest("connections", new() { ["rw"] = new Nest("rw", Connection), ["ro"] = new Nest("ro", Connection) }),
+        ["connections"] = new Nest("connections", new() { ["rw"] = new Nest("rw", Connection) }),
     };
 
     private static readonly FieldMap ConnectionInput = new()
@@ -758,6 +1007,8 @@ internal static class RestRoutes
         ["semantic_min_score"] = "semantic_min_score",
         ["top_k"] = "top_k",
         ["type_strict"] = "type_strict",
+        ["coref_merge"] = "coref_merge",
+        ["vector_overfetch"] = "vector_overfetch",
     };
 
     private static readonly FieldMap RelationsConfigInput = new()
@@ -1097,6 +1348,9 @@ internal static class RestRoutes
         ["get_ontology"] = new("GET", "/ontologies/{id}",
             PathParams: new() { ["ontology_id"] = "id" },
             Result: OntologyDetail),
+        ["get_ontology_version"] = new("GET", "/ontologies/{id}/versions/{revision}",
+            PathParams: new() { ["ontology_id"] = "id", ["revision"] = "revision" },
+            Result: OntologyVersionWithDocument),
         ["get_active_ontology"] = new("GET", "/ontologies/active", Result: ActiveOntology),
         ["clone_ontology"] = new("POST", "/ontologies/{id}/clone",
             PathParams: new() { ["template_name"] = "id" },
@@ -1151,9 +1405,8 @@ internal static class RestRoutes
             PathParams: new() { ["job_id"] = "job_id" },
             Result: ReadObject(MigrationJob)),
 
-        // Skills: the pinned spec declares no response fields, so a route keeps
-        // the NAMS body as it is.
-        ["get_skill_capabilities"] = new("GET", "/skills/capabilities"),
+        // Skills
+        ["get_skill_capabilities"] = new("GET", "/skills/capabilities", Result: ReadObject(SkillCapabilities)),
         ["generate_skill"] = new("POST", "/skills/generate",
             Body: new()
             {
@@ -1161,34 +1414,55 @@ internal static class RestRoutes
                 ["name_hint"] = "nameHint",
                 ["skill_id"] = "skillId",
                 ["procedure_format"] = "procedureFormat",
-            }),
+            },
+            Result: ReadObject(new(SkillRunStarted) { ["deduplicated"] = "deduplicated" })),
         ["get_skill_run"] = new("GET", "/skills/runs/{id}",
-            PathParams: new() { ["run_id"] = "id" }),
-        ["list_skills"] = new("GET", "/skills"),
+            PathParams: new() { ["run_id"] = "id" },
+            Result: ReadObject(SkillRun)),
+        ["list_skills"] = new("GET", "/skills", Result: ListOf("skills", SkillSummary)),
         ["get_skill"] = new("GET", "/skills/{id}",
-            PathParams: new() { ["skill_id"] = "id" }),
+            PathParams: new() { ["skill_id"] = "id" },
+            Result: ReadObject(SkillDetail)),
         ["review_skill"] = new("POST", "/skills/{id}/review",
             PathParams: new() { ["skill_id"] = "id" },
-            Body: new() { ["decision"] = "decision", ["feedback"] = "feedback" }),
+            Body: new() { ["decision"] = "decision", ["feedback"] = "feedback" },
+            Result: ReadObject(new() { ["review_status"] = "reviewStatus", ["skill_id"] = "skillId" })),
         ["publish_skill"] = new("POST", "/skills/{id}/publish",
-            PathParams: new() { ["skill_id"] = "id" }),
+            PathParams: new() { ["skill_id"] = "id" },
+            Result: ReadObject(new() { ["status"] = "status", ["skill_id"] = "skillId", ["attested"] = "attested" })),
         ["delete_skill"] = new("DELETE", "/skills/{id}",
-            PathParams: new() { ["skill_id"] = "id" }),
-        ["list_published_skills"] = new("GET", "/skills/published"),
+            PathParams: new() { ["skill_id"] = "id" },
+            Result: ReadObject(new() { ["status"] = "status", ["skill_id"] = "skillId" })),
+        ["list_published_skills"] = new("GET", "/skills/published", Result: ReadObject(PublishedSkills)),
         ["download_skill"] = new("GET", "/skills/{id}/download",
             PathParams: new() { ["skill_id"] = "id" },
             Query: new() { ["version"] = "version" },
             Binary: true),
         ["verify_skill"] = new("GET", "/skills/{id}/verify",
             PathParams: new() { ["skill_id"] = "id" },
-            Query: new() { ["version"] = "version" }),
+            Query: new() { ["version"] = "version" },
+            Result: ReadObject(SkillVerification)),
         ["explain_skill_provenance"] = new("GET", "/skills/{id}/explain-provenance",
             PathParams: new() { ["skill_id"] = "id" },
-            Query: new() { ["version"] = "version" }),
+            Query: new() { ["version"] = "version" },
+            Result: ReadObject(SkillProvenance)),
         ["get_skill_drift"] = new("GET", "/skills/{id}/drift",
             PathParams: new() { ["skill_id"] = "id" },
-            Query: new() { ["version"] = "version" }),
-        ["get_skill_governance"] = new("GET", "/skills/governance"),
+            Query: new() { ["version"] = "version" },
+            Result: ReadObject(SkillDriftReport)),
+        ["get_skill_governance"] = new("GET", "/skills/governance", Result: ReadObject(SkillGovernance)),
+        ["preview_skill_edit"] = new("POST", "/skills/{id}/edit",
+            PathParams: new() { ["skill_id"] = "id" },
+            Body: SkillEdit,
+            Result: ReadObject(SkillEditPreview)),
+        ["commit_skill_edit"] = new("POST", "/skills/{id}/edit/commit",
+            PathParams: new() { ["skill_id"] = "id" },
+            Body: SkillEdit,
+            Result: ReadObject(SkillRunStarted)),
+        ["extract_skill_subprocedure"] = new("POST", "/skills/{id}/extract-subprocedure",
+            PathParams: new() { ["skill_id"] = "id" },
+            Body: new() { ["step_ids"] = "stepIds", ["name"] = "name" },
+            Result: ReadObject(new(SkillRunStarted) { ["compose_step_ids"] = "composeStepIds" })),
 
         // Workspace. The routes under /users/me, and creating a workspace, act
         // on the caller rather than a workspace.
@@ -1202,7 +1476,8 @@ internal static class RestRoutes
         ["provision_workspace"] = new("POST", "/workspace/provision",
             Body: new() { ["restore_from_archive"] = "restoreFromArchive" }, Result: ReadObject(Provision),
             MinTimeout: TimeSpan.FromSeconds(60)),
-        ["reprovision_workspace"] = new("POST", "/workspace/reprovision", Result: ReadObject(Provision),
+        ["reprovision_workspace"] = new("POST", "/workspace/reprovision",
+            Body: new() { ["restore_from_archive"] = "restoreFromArchive" }, Result: ReadObject(Provision),
             MinTimeout: TimeSpan.FromSeconds(60)),
         ["list_workspace_archives"] = new("GET", "/workspace/archives", Result: ListOf("archives", Archive)),
         ["list_workspace_members"] = new("GET", "/workspace/members", Result: ListOf("members", Member)),
@@ -1233,7 +1508,10 @@ internal static class RestRoutes
         ["switch_workspace_database"] = new("PUT", "/workspace/database",
             Body: new() { ["mode"] = "mode", ["connection"] = new Nest("connection", ConnectionInput) },
             Invalid: ExternalConnection,
-            Result: ReadObject(new() { ["mode"] = "mode", ["status"] = "status", ["reused"] = "reused" }),
+            Result: ReadObject(new()
+            {
+                ["mode"] = "mode", ["status"] = "status", ["reused"] = "reused", ["retry"] = "retry", ["message"] = "message",
+            }),
             MinTimeout: TimeSpan.FromSeconds(60)),
         ["test_workspace_database_connection"] = new("POST", "/workspace/database/test",
             Body: ConnectionInput, Result: ReadObject(new() { ["success"] = "success", ["error"] = "error" })),

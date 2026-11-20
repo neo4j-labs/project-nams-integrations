@@ -45,6 +45,7 @@ describe("OntologyClient", () => {
   it.each([
     ["list", (c: MemoryClient) => c.ontology.list()],
     ["get", (c: MemoryClient) => c.ontology.get("ont_1")],
+    ["getVersion", (c: MemoryClient) => c.ontology.getVersion("ont_1", 1)],
     ["getActive", (c: MemoryClient) => c.ontology.getActive()],
     ["cloneTemplate", (c: MemoryClient) => c.ontology.cloneTemplate("legal")],
     ["create", (c: MemoryClient) => c.ontology.create({ schema: SCHEMA })],

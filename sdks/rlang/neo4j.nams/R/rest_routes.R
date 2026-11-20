@@ -170,7 +170,6 @@ rest_ontology_version_fields <- list(
   revision = "revision",
   message = "message",
   schema_hash = "schema_hash",
-  semver_tag = "semver_tag",
   validation_mode = "validation_mode",
   created_by = "created_by",
   created_at = "created_at"
@@ -219,6 +218,15 @@ rest_ontology_version <- function(raw, params) {
   document <- if (is.character(text)) tryCatch(jsonlite::fromJSON(text, simplifyVector = FALSE),
     error = function(e) NULL)
   if (rest_is_object(document)) version$document <- rest_read(document, rest_ontology_document)
+  version
+}
+
+# Reads a version, with the document that NAMS sends parsed beside it.
+rest_ontology_version_with_document <- function(raw, params) {
+  answer <- if (rest_is_object(raw)) raw else list()
+  version <- rest_ontology_version(answer$version, params)
+  if (!rest_is_object(version)) version <- structure(list(), names = character(0))
+  if (rest_is_object(answer$ontology)) version$document <- rest_read(answer$ontology, rest_ontology_document)
   version
 }
 
@@ -522,6 +530,215 @@ rest_skill_scope <- list(
   focus_entity_ids = "focusEntityIds"
 )
 
+rest_skill_capabilities <- list(
+  distillation = "distillation",
+  composition = "composition",
+  autosuggest = "autosuggest",
+  attestation_configured = "attestationConfigured",
+  grounding_threshold = "groundingThreshold",
+  coverage_threshold = "coverageThreshold"
+)
+
+rest_skill_run_started <- list(run_id = "runId", status = "status")
+
+rest_skill_run <- list(
+  id = "id",
+  status = "status",
+  progress = "progress",
+  error = "error",
+  skill_id = "skillId",
+  skill_version_id = "skillVersionId",
+  grounding_score = "groundingScore",
+  coverage_score = "coverageScore",
+  fail_code = "failCode",
+  suggest_split = rest_nest("suggestSplit", list(
+    label = "label", conversation_ids = "conversationIds", focus_entity_ids = "focusEntityIds")),
+  suggest_split_json = "suggestSplitJson",
+  scope_json = "scopeJson",
+  created_at = "createdAt",
+  completed_at = "completedAt",
+  kind = "kind",
+  batch_id = "batchId"
+)
+
+rest_skill_summary <- list(
+  id = "id",
+  name = "name",
+  description = "description",
+  status = "status",
+  latest_version_id = "latestVersionId",
+  updated_at = "updatedAt",
+  latest_version = "latestVersion",
+  grounding_score = "groundingScore",
+  review_status = "reviewStatus",
+  attested = "attested",
+  drift_status = "driftStatus",
+  drift_stale_claims = "driftStaleClaims",
+  drift_checked_at = "driftCheckedAt"
+)
+
+rest_skill <- list(
+  id = "id",
+  name = "name",
+  description = "description",
+  status = "status",
+  latest_version_id = "latestVersionId",
+  published_version_id = "publishedVersionId",
+  served_version_id = "servedVersionId",
+  skill_md = "skillMd",
+  procedure_format = "procedureFormat",
+  requested_procedure_format = "requestedProcedureFormat",
+  procedure_degrade_reason = "procedureDegradeReason",
+  coherence_score = "coherenceScore",
+  coherence_communities = "coherenceCommunities",
+  coherence_cluster_conv_ids = "coherenceClusterConvIds",
+  attested = "attested",
+  leading_word = "leadingWord",
+  quality_report = rest_nest("qualityReport", list(severity = "severity", code = "code", message = "message")),
+  drift_status = "driftStatus",
+  drift_stale_claims = "driftStaleClaims",
+  drift_checked_at = "driftCheckedAt",
+  created_at = "createdAt",
+  updated_at = "updatedAt"
+)
+
+rest_skill_version <- list(
+  id = "id",
+  version = "version",
+  grounding_score = "groundingScore",
+  coverage_score = "coverageScore",
+  review_status = "reviewStatus",
+  review_feedback = "reviewFeedback",
+  spec_lint_status = "specLintStatus",
+  pii_scan_status = "piiScanStatus",
+  pii_findings = "piiFindings",
+  digest = "digest",
+  attested = "attested",
+  distilled_at = "distilledAt",
+  published_at = "publishedAt"
+)
+
+rest_skill_step <- list(
+  id = "id",
+  name = "name",
+  description = "description",
+  kind = "kind",
+  tool = "tool",
+  inputs = "inputs",
+  outputs = "outputs",
+  expect_status = "expectStatus",
+  completion_criterion = "completionCriterion",
+  position = "position",
+  depends_on = "dependsOn",
+  branch_type = "branchType",
+  condition = "condition",
+  grounded = rest_nest("grounded", list(id = "id", kind = "kind"))
+)
+
+rest_skill_detail <- list(
+  skill = rest_nest("skill", rest_skill),
+  versions = rest_nest("versions", rest_skill_version),
+  steps = rest_nest("steps", rest_skill_step)
+)
+
+rest_published_skills <- list(
+  schema = "$schema",
+  workspace_id = "workspaceId",
+  skills = rest_nest("skills", list(
+    name = "name",
+    type = "type",
+    description = "description",
+    version = "version",
+    digest = "digest",
+    procedure_format = "procedureFormat",
+    attested = "attested",
+    download_url = "downloadUrl",
+    explain_url = "explainUrl"
+  ))
+)
+
+rest_skill_verification <- list(
+  verified = "verified",
+  reason = "reason",
+  version_id = "versionId",
+  digest = "digest",
+  workspace_id = "workspaceId"
+)
+
+rest_skill_provenance_source <- list(id = "id", kind = "kind", summary = "summary")
+
+rest_skill_provenance <- list(
+  skill_id = "skillId",
+  claims = rest_nest("claims", list(
+    claim_id = "claimId",
+    component = "component",
+    text = "text",
+    grounded_in = rest_nest("groundedIn", rest_skill_provenance_source)
+  )),
+  steps = rest_nest("steps", list(
+    step_id = "stepId",
+    name = "name",
+    kind = "kind",
+    tool = "tool",
+    completion_criterion = "completionCriterion",
+    grounded_in = rest_nest("groundedIn", rest_skill_provenance_source)
+  ))
+)
+
+rest_skill_stale_entry <- list(
+  claim_id = "claimId",
+  step_id = "stepId",
+  missing_sources = "missingSources",
+  changed_sources = "changedSources"
+)
+
+rest_skill_drift_report <- list(
+  skill_version_id = "skillVersionId",
+  status = "status",
+  total_claims = "totalClaims",
+  stale_claims = rest_nest("staleClaims", rest_skill_stale_entry),
+  total_steps = "totalSteps",
+  stale_steps = rest_nest("staleSteps", rest_skill_stale_entry),
+  contradicted_steps = rest_nest("contradictedSteps", list(
+    step_id = "stepId", expect_status = "expectStatus", live_status = "liveStatus"))
+)
+
+rest_skill_overlap_group <- list(
+  skill_ids = "skillIds",
+  skill_names = "skillNames",
+  shared_source_count = "sharedSourceCount",
+  sample_sources = rest_nest("sampleSources", list(source_id = "sourceId", source_label = "sourceLabel")),
+  overlap_ratio = "overlapRatio"
+)
+
+rest_skill_governance <- list(
+  ungrounded_steps = rest_nest("ungroundedSteps", list(
+    skill_id = "skillId", skill_name = "skillName", step_id = "stepId", step_name = "stepName")),
+  missing_validation = rest_nest("missingValidation", list(skill_id = "skillId", skill_name = "skillName")),
+  reuse_candidates = rest_nest("reuseCandidates", rest_skill_overlap_group),
+  duplicate_skills = rest_nest("duplicateSkills", rest_skill_overlap_group),
+  drifted = rest_nest("drifted", list(skill_id = "skillId", skill_name = "skillName", stale_claims = "staleClaims"))
+)
+
+rest_skill_edit <- list(
+  ops = rest_nest("ops", list(
+    op = "op", step_id = "stepId", position = "position", kind = "kind", criterion = "criterion")),
+  version = "version"
+)
+
+rest_skill_edit_preview <- list(
+  valid = "valid",
+  errors = "errors",
+  steps = rest_nest("steps", list(
+    id = "id",
+    kind = "kind",
+    position = "position",
+    depends_on = "dependsOn",
+    branch_type = "branchType",
+    completion_criterion = "completionCriterion"
+  ))
+)
+
 rest_workspace <- list(
   id = "id",
   name = "name",
@@ -555,13 +772,12 @@ rest_invitation <- list(
   expires_at = "expiresAt"
 )
 
-rest_connection <- list(uri = "uri", database = "database", username = "username", password = "password",
-                        expires_at = "expiresAt")
+rest_connection <- list(uri = "uri", database = "database", username = "username", password = "password")
 
 rest_database_config <- list(
   mode = "mode",
   connection = rest_nest("connection", rest_connection),
-  connections = rest_nest("connections", list(rw = rest_nest("rw", rest_connection), ro = rest_nest("ro", rest_connection)))
+  connections = rest_nest("connections", list(rw = rest_nest("rw", rest_connection)))
 )
 
 rest_connection_input <- list(uri = "uri", username = "username", password = "password", database = "database")
@@ -575,7 +791,9 @@ rest_resolution_config <- list(
   fuzzy_min_score = "fuzzy_min_score",
   semantic_min_score = "semantic_min_score",
   top_k = "top_k",
-  type_strict = "type_strict"
+  type_strict = "type_strict",
+  coref_merge = "coref_merge",
+  vector_overfetch = "vector_overfetch"
 )
 
 rest_relations_config_input <- list(
@@ -885,34 +1103,54 @@ rest_routes <- list(
 
   # Skills: the pinned spec declares no response fields, so a route returns
   # the NAMS body as it is.
-  get_skill_capabilities = rest_route("GET", "/skills/capabilities"),
+  get_skill_capabilities = rest_route("GET", "/skills/capabilities",
+    result = rest_object(rest_skill_capabilities)),
   generate_skill = rest_route("POST", "/skills/generate",
     body = list(scope = rest_nest("scope", rest_skill_scope), name_hint = "nameHint",
-      skill_id = "skillId", procedure_format = "procedureFormat")),
-  get_skill_run = rest_route("GET", "/skills/runs/{id}", path_params = list(run_id = "id")),
-  list_skills = rest_route("GET", "/skills"),
-  get_skill = rest_route("GET", "/skills/{id}", path_params = list(skill_id = "id")),
+      skill_id = "skillId", procedure_format = "procedureFormat"),
+    result = rest_object(c(rest_skill_run_started, list(deduplicated = "deduplicated")))),
+  get_skill_run = rest_route("GET", "/skills/runs/{id}", path_params = list(run_id = "id"),
+    result = rest_object(rest_skill_run)),
+  list_skills = rest_route("GET", "/skills", result = rest_list_of("skills", rest_skill_summary)),
+  get_skill = rest_route("GET", "/skills/{id}", path_params = list(skill_id = "id"),
+    result = rest_object(rest_skill_detail)),
   review_skill = rest_route("POST", "/skills/{id}/review",
     path_params = list(skill_id = "id"),
-    body = list(decision = "decision", feedback = "feedback")),
-  publish_skill = rest_route("POST", "/skills/{id}/publish", path_params = list(skill_id = "id")),
-  delete_skill = rest_route("DELETE", "/skills/{id}", path_params = list(skill_id = "id")),
-  list_published_skills = rest_route("GET", "/skills/published"),
+    body = list(decision = "decision", feedback = "feedback"),
+    result = rest_object(list(review_status = "reviewStatus", skill_id = "skillId"))),
+  publish_skill = rest_route("POST", "/skills/{id}/publish", path_params = list(skill_id = "id"),
+    result = rest_object(list(status = "status", skill_id = "skillId", attested = "attested"))),
+  delete_skill = rest_route("DELETE", "/skills/{id}", path_params = list(skill_id = "id"),
+    result = rest_object(list(status = "status", skill_id = "skillId"))),
+  list_published_skills = rest_route("GET", "/skills/published", result = rest_object(rest_published_skills)),
   download_skill = rest_route("GET", "/skills/{id}/download",
     path_params = list(skill_id = "id"), query = list(version = "version"), binary = TRUE),
   verify_skill = rest_route("GET", "/skills/{id}/verify",
-    path_params = list(skill_id = "id"), query = list(version = "version")),
+    path_params = list(skill_id = "id"), query = list(version = "version"),
+    result = rest_object(rest_skill_verification)),
   explain_skill_provenance = rest_route("GET", "/skills/{id}/explain-provenance",
-    path_params = list(skill_id = "id"), query = list(version = "version")),
+    path_params = list(skill_id = "id"), query = list(version = "version"),
+    result = rest_object(rest_skill_provenance)),
   get_skill_drift = rest_route("GET", "/skills/{id}/drift",
-    path_params = list(skill_id = "id"), query = list(version = "version")),
-  get_skill_governance = rest_route("GET", "/skills/governance"),
+    path_params = list(skill_id = "id"), query = list(version = "version"),
+    result = rest_object(rest_skill_drift_report)),
+  get_skill_governance = rest_route("GET", "/skills/governance", result = rest_object(rest_skill_governance)),
+  preview_skill_edit = rest_route("POST", "/skills/{id}/edit", path_params = list(skill_id = "id"),
+    body = rest_skill_edit, result = rest_object(rest_skill_edit_preview)),
+  commit_skill_edit = rest_route("POST", "/skills/{id}/edit/commit", path_params = list(skill_id = "id"),
+    body = rest_skill_edit, result = rest_object(rest_skill_run_started)),
+  extract_skill_subprocedure = rest_route("POST", "/skills/{id}/extract-subprocedure",
+    path_params = list(skill_id = "id"), body = list(step_ids = "stepIds", name = "name"),
+    result = rest_object(c(rest_skill_run_started, list(compose_step_ids = "composeStepIds")))),
 
   # Ontologies
   list_ontologies = rest_route("GET", "/ontologies",
     result = rest_list_of("ontologies", list(id = "id", name = "name", display_name = "display_name",
       description = "description", emoji = "emoji", tagline = "tagline", is_system = "is_system",
       current_revision = "current_revision", is_active = "is_active"))),
+  get_ontology_version = rest_route("GET", "/ontologies/{id}/versions/{revision}",
+    path_params = list(ontology_id = "id", revision = "revision"),
+    result = rest_ontology_version_with_document),
   get_ontology = rest_route("GET", "/ontologies/{id}",
     path_params = list(ontology_id = "id"),
     result = rest_ontology_detail),
@@ -974,7 +1212,8 @@ rest_routes <- list(
   provision_workspace = rest_route("POST", "/workspace/provision",
     body = list(restore_from_archive = "restoreFromArchive"), result = rest_object(rest_provision),
     min_timeout = 60),
-  reprovision_workspace = rest_route("POST", "/workspace/reprovision", result = rest_object(rest_provision),
+  reprovision_workspace = rest_route("POST", "/workspace/reprovision",
+    body = list(restore_from_archive = "restoreFromArchive"), result = rest_object(rest_provision),
     min_timeout = 60),
   list_workspace_archives = rest_route("GET", "/workspace/archives",
     result = rest_list_of("archives", rest_archive)),
@@ -1005,7 +1244,8 @@ rest_routes <- list(
   switch_workspace_database = rest_route("PUT", "/workspace/database",
     body = list(mode = "mode", connection = rest_nest("connection", rest_connection_input)),
     invalid = rest_external_connection,
-    result = rest_object(list(mode = "mode", status = "status", reused = "reused")),
+    result = rest_object(list(mode = "mode", status = "status", reused = "reused", retry = "retry",
+      message = "message")),
     min_timeout = 60),
   test_workspace_database_connection = rest_route("POST", "/workspace/database/test",
     body = rest_connection_input, result = rest_object(list(success = "success", error = "error"))),

@@ -14,6 +14,9 @@ package com.neo4jlabs.nams.workspace;
  * @param semanticMinScore the lowest embedding score that counts, or null
  * @param topK how many candidates the service scores, or null
  * @param typeStrict whether a match must have the same type, or null
+ * @param corefMerge whether an Entity merges into the one that a coreference resolves it to, or null
+ * @param vectorOverfetch how many more vector candidates than {@code topK} the service reads before it scores them, or
+ *     null
  */
 public record ResolutionConfig(
         Boolean enabled,
@@ -24,14 +27,16 @@ public record ResolutionConfig(
         Double fuzzyMinScore,
         Double semanticMinScore,
         Integer topK,
-        Boolean typeStrict) {
+        Boolean typeStrict,
+        Boolean corefMerge,
+        Integer vectorOverfetch) {
     /**
      * Returns a config with every component null, which sets the service's defaults.
      *
      * @return the config
      */
     public static ResolutionConfig defaults() {
-        return new ResolutionConfig(null, null, null, null, null, null, null, null, null);
+        return new ResolutionConfig(null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -50,7 +55,9 @@ public record ResolutionConfig(
                 fuzzyMinScore,
                 semanticMinScore,
                 topK,
-                typeStrict);
+                typeStrict,
+                corefMerge,
+                vectorOverfetch);
     }
 
     /**
@@ -69,7 +76,9 @@ public record ResolutionConfig(
                 fuzzyMinScore,
                 semanticMinScore,
                 topK,
-                typeStrict);
+                typeStrict,
+                corefMerge,
+                vectorOverfetch);
     }
 
     /**
@@ -88,7 +97,9 @@ public record ResolutionConfig(
                 fuzzyMinScore,
                 semanticMinScore,
                 topK,
-                typeStrict);
+                typeStrict,
+                corefMerge,
+                vectorOverfetch);
     }
 
     /**
@@ -107,7 +118,9 @@ public record ResolutionConfig(
                 fuzzyMinScore,
                 semanticMinScore,
                 topK,
-                typeStrict);
+                typeStrict,
+                corefMerge,
+                vectorOverfetch);
     }
 
     /**
@@ -126,7 +139,9 @@ public record ResolutionConfig(
                 fuzzyMinScore,
                 semanticMinScore,
                 topK,
-                typeStrict);
+                typeStrict,
+                corefMerge,
+                vectorOverfetch);
     }
 
     /**
@@ -145,7 +160,9 @@ public record ResolutionConfig(
                 value,
                 semanticMinScore,
                 topK,
-                typeStrict);
+                typeStrict,
+                corefMerge,
+                vectorOverfetch);
     }
 
     /**
@@ -164,7 +181,9 @@ public record ResolutionConfig(
                 fuzzyMinScore,
                 value,
                 topK,
-                typeStrict);
+                typeStrict,
+                corefMerge,
+                vectorOverfetch);
     }
 
     /**
@@ -183,7 +202,9 @@ public record ResolutionConfig(
                 fuzzyMinScore,
                 semanticMinScore,
                 value,
-                typeStrict);
+                typeStrict,
+                corefMerge,
+                vectorOverfetch);
     }
 
     /**
@@ -202,6 +223,50 @@ public record ResolutionConfig(
                 fuzzyMinScore,
                 semanticMinScore,
                 topK,
+                value,
+                corefMerge,
+                vectorOverfetch);
+    }
+
+    /**
+     * Returns a copy with corefMerge set.
+     *
+     * @param value whether an Entity merges into the one that a coreference resolves it to
+     * @return the copy
+     */
+    public ResolutionConfig withCorefMerge(boolean value) {
+        return new ResolutionConfig(
+                enabled,
+                autoMergeThreshold,
+                reviewThreshold,
+                embeddingWeight,
+                fuzzyWeight,
+                fuzzyMinScore,
+                semanticMinScore,
+                topK,
+                typeStrict,
+                value,
+                vectorOverfetch);
+    }
+
+    /**
+     * Returns a copy with vectorOverfetch set.
+     *
+     * @param value how many more vector candidates than {@code topK} the service reads before it scores them
+     * @return the copy
+     */
+    public ResolutionConfig withVectorOverfetch(int value) {
+        return new ResolutionConfig(
+                enabled,
+                autoMergeThreshold,
+                reviewThreshold,
+                embeddingWeight,
+                fuzzyWeight,
+                fuzzyMinScore,
+                semanticMinScore,
+                topK,
+                typeStrict,
+                corefMerge,
                 value);
     }
 }

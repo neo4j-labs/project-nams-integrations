@@ -48,6 +48,7 @@ test_that("each REST-only method stops on the bridge transport before any reques
     refresh_access_token = function() client$auth$refresh_access_token("r1"),
     list_ontologies = function() client$ontology$list(),
     get_ontology = function() client$ontology$get("ont_1"),
+    get_ontology_version = function() client$ontology$get_version("ont_1", 1L),
     get_active_ontology = function() client$ontology$get_active(),
     clone_ontology = function() client$ontology$clone_template("legal"),
     create_ontology = function() client$ontology$create(list()),
@@ -150,7 +151,10 @@ test_that("each skills method stops on the bridge transport before any request",
     verify = function() skills$verify("sk-1"),
     explain_provenance = function() skills$explain_provenance("sk-1"),
     get_drift = function() skills$get_drift("sk-1"),
-    get_governance = function() skills$get_governance()
+    get_governance = function() skills$get_governance(),
+    preview_edit = function() skills$preview_edit("sk-1", list(skill_edit_op("remove", "step-1"))),
+    commit_edit = function() skills$commit_edit("sk-1", list(skill_edit_op("remove", "step-1"))),
+    extract_subprocedure = function() skills$extract_subprocedure("sk-1", "step-1")
   )
   for (method in names(calls)) {
     expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)

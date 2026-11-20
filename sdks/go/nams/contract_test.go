@@ -14,6 +14,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"runtime"
 	"strings"
@@ -109,7 +111,7 @@ func travelVersion(revision int) OntologyVersion {
 	doc := travel
 	return OntologyVersion{
 		ID: cVer, OntologyID: cOnt, Revision: revision, Message: "Add Guest",
-		SchemaHash: "sha256:1f2e", SemverTag: "1.1.0", ValidationMode: "strict", CreatedBy: "alice",
+		SchemaHash: "sha256:1f2e", ValidationMode: "strict", CreatedBy: "alice",
 		CreatedAt: ontologyTime(cT1), Document: &doc,
 	}
 }
@@ -949,6 +951,13 @@ var contractCases = map[string]contractCase{
 			}, r)
 		},
 	},
+	"Ontology.GetVersion": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.GetVersion(ctx, cOnt, 2) },
+		maps: func(t testing.TB, r any) {
+			want := travelVersion(2)
+			require.Equal(t, &want, r)
+		},
+	},
 	"Ontology.GetActive": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.GetActive(ctx) },
 		maps: func(t testing.TB, r any) {
@@ -1080,10 +1089,10 @@ var contractCases = map[string]contractCase{
 		},
 	},
 
-	// Skills: NAMS's body as it is, which the pinned spec declares as an open object.
+	// Skills: each NAMS field under the json tag of its snake_case name.
 	"Skills.GetCapabilities": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetCapabilities(ctx) },
-		maps: mapsFixtureBody("GET /v1/skills/capabilities"),
+		maps: mapsSkillFixture("GET /v1/skills/capabilities"),
 	},
 	"Skills.Generate": {
 		call: func(ctx context.Context, c *Client) (any, error) {
@@ -1092,51 +1101,56 @@ var contractCases = map[string]contractCase{
 				WithSkillNameHint("book-a-hotel"), WithSkillID(cSkill), WithProcedureFormat(SkillProcedureGraph))
 		},
 		sent: func(t testing.TB, body map[string]any) {
+			t.Helper()
 			require.Equal(t, map[string]any{
-				"scope": map[string]any{
-					"type": "traces", "traceIds": []any{cTrace}, "userId": "alice", "focusEntityIds": []any{cEnt1},
-				},
+				"scope":    map[string]any{"type": "traces", "traceIds": []any{cTrace}, "userId": "alice", "focusEntityIds": []any{cEnt1}},
 				"nameHint": "book-a-hotel", "skillId": cSkill, "procedureFormat": "graph",
 			}, body)
 		},
 		maps: func(t testing.TB, r any) {
-			require.Equal(t, SkillsResponse{"runId": cRun, "status": "queued"}, as[SkillsResponse](t, r))
+			t.Helper()
+			require.Equal(t, &GenerateSkillResult{RunID: cRun, Status: "extracting", Deduplicated: true}, as[*GenerateSkillResult](t, r))
 		},
 	},
 	"Skills.GetRun": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetRun(ctx, cRun) },
-		maps: mapsFixtureBody("GET /v1/skills/runs/{id}"),
+		maps: mapsSkillFixture("GET /v1/skills/runs/{id}"),
 	},
 	"Skills.List": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.List(ctx) },
-		maps: mapsFixtureBody("GET /v1/skills"),
+		maps: func(t testing.TB, r any) {
+			t.Helper()
+			skills := as[[]SkillSummary](t, r)
+			require.Equal(t, as[map[string]any](t, skillFixture(t, "GET /v1/skills"))["skills"], jsonValue(t, skills))
+			assert.Nil(t, skills[1].DriftStaleClaims)
+		},
 	},
 	"Skills.Get": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Get(ctx, cSkill) },
-		maps: mapsFixtureBody("GET /v1/skills/{id}"),
+		maps: mapsSkillFixture("GET /v1/skills/{id}"),
 	},
 	"Skills.Review": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Skills.Review(ctx, cSkill, SkillReviewApprove, WithReviewFeedback("Clear and grounded."))
 		},
 		sent: func(t testing.TB, body map[string]any) {
+			t.Helper()
 			require.Equal(t, map[string]any{"decision": "approve", "feedback": "Clear and grounded."}, body)
 		},
-		maps: mapsFixtureBody("POST /v1/skills/{id}/review"),
+		maps: mapsSkillFixture("POST /v1/skills/{id}/review"),
 	},
 	"Skills.Publish": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Publish(ctx, cSkill) },
-		maps: mapsFixtureBody("POST /v1/skills/{id}/publish"),
+		maps: mapsSkillFixture("POST /v1/skills/{id}/publish"),
 	},
 	"Skills.Delete": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.Delete(ctx, cSkill) },
-		maps: mapsFixtureBody("DELETE /v1/skills/{id}"),
+		maps: mapsSkillFixture("DELETE /v1/skills/{id}"),
 	},
 	"Skills.ListPublished": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.ListPublished(ctx) },
-		maps: mapsFixtureBody("GET /v1/skills/published"),
+		maps: mapsSkillFixture("GET /v1/skills/published"),
 	},
-	// The fixture has no body: the zip's bytes are checked in the REST transport tests.
 	"Skills.Download": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Skills.Download(ctx, cSkill, WithSkillVersion(cSkillVersion))
@@ -1151,25 +1165,74 @@ var contractCases = map[string]contractCase{
 			return c.Skills.Verify(ctx, cSkill, WithSkillVersion(cSkillVersion))
 		},
 		query: map[string]string{"version": cSkillVersion},
-		maps:  mapsFixtureBody("GET /v1/skills/{id}/verify"),
+		maps:  mapsSkillFixture("GET /v1/skills/{id}/verify"),
 	},
 	"Skills.ExplainProvenance": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Skills.ExplainProvenance(ctx, cSkill, WithSkillVersion(cSkillVersion))
 		},
 		query: map[string]string{"version": cSkillVersion},
-		maps:  mapsFixtureBody("GET /v1/skills/{id}/explain-provenance"),
+		maps:  mapsSkillFixture("GET /v1/skills/{id}/explain-provenance"),
 	},
 	"Skills.GetDrift": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Skills.GetDrift(ctx, cSkill, WithSkillVersion(cSkillVersion))
 		},
 		query: map[string]string{"version": cSkillVersion},
-		maps:  mapsFixtureBody("GET /v1/skills/{id}/drift"),
+		maps:  mapsSkillFixture("GET /v1/skills/{id}/drift"),
 	},
 	"Skills.GetGovernance": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetGovernance(ctx) },
-		maps: mapsFixtureBody("GET /v1/skills/governance"),
+		maps: mapsSkillFixture("GET /v1/skills/governance"),
+	},
+	"Skills.PreviewEdit": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.PreviewEdit(ctx, cSkill, []SkillEditOp{
+				{Op: SkillEditCriterion, StepID: "step-001", Criterion: "At least three hotels are found."},
+				{Op: SkillEditReorder, StepID: "step-002", Position: ptrTo(2)},
+				{Op: SkillEditRetype, StepID: "step-002", Kind: "description"},
+				{Op: SkillEditRemove, StepID: "step-003"},
+			}, WithSkillVersion(cSkillVersion))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			t.Helper()
+			require.Equal(t, map[string]any{
+				"ops": []any{
+					map[string]any{"op": "edit_criterion", "stepId": "step-001", "criterion": "At least three hotels are found."},
+					map[string]any{"op": "reorder", "stepId": "step-002", "position": float64(2)},
+					map[string]any{"op": "retype", "stepId": "step-002", "kind": "description"},
+					map[string]any{"op": "remove", "stepId": "step-003"},
+				},
+				"version": cSkillVersion,
+			}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			t.Helper()
+			preview := as[*SkillEditPreview](t, r)
+			require.Equal(t, skillFixture(t, "POST /v1/skills/{id}/edit"), jsonValue(t, preview))
+			assert.Nil(t, preview.Errors)
+			assert.Nil(t, preview.Steps[0].DependsOn)
+		},
+	},
+	"Skills.CommitEdit": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.CommitEdit(ctx, cSkill, []SkillEditOp{{Op: SkillEditRemove, StepID: "step-003"}})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			t.Helper()
+			require.Equal(t, map[string]any{"ops": []any{map[string]any{"op": "remove", "stepId": "step-003"}}}, body)
+		},
+		maps: mapsSkillFixture("POST /v1/skills/{id}/edit/commit"),
+	},
+	"Skills.ExtractSubprocedure": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Skills.ExtractSubprocedure(ctx, cSkill, []string{"step-001", "step-002"}, WithSubprocedureName("search-and-book"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			t.Helper()
+			require.Equal(t, map[string]any{"stepIds": []any{"step-001", "step-002"}, "name": "search-and-book"}, body)
+		},
+		maps: mapsSkillFixture("POST /v1/skills/{id}/extract-subprocedure"),
 	},
 
 	// Workspace
@@ -1187,7 +1250,7 @@ var contractCases = map[string]contractCase{
 		maps: func(t testing.TB, r any) {
 			require.Equal(t, []Workspace{
 				{ID: cWS, Name: "default", Status: "active", Role: WorkspaceRoleOwner, DBMode: DatabaseModeManaged},
-				{ID: cWS2, Name: "travel-agents", Status: "pending", Role: WorkspaceRoleAdmin, DBMode: DatabaseModeExternal},
+				{ID: cWS2, Name: "travel-agents", DBMode: DatabaseModeExternal},
 			}, r)
 		},
 	},
@@ -1197,7 +1260,7 @@ var contractCases = map[string]contractCase{
 			days := 30
 			require.Equal(t, &Workspace{
 				ID: cWS, Name: "default", Status: "error", StatusMessage: "The database did not answer.",
-				DBMode: DatabaseModeManaged, Plan: "free", CreatedAt: flexTime(t, cT1), ManagedDBInactivityDays: &days,
+				DBMode: DatabaseModeManaged, CreatedAt: flexTime(t, cT1), ManagedDBInactivityDays: &days,
 			}, r)
 		},
 	},
@@ -1222,7 +1285,12 @@ var contractCases = map[string]contractCase{
 		},
 	},
 	"Workspace.Reprovision": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.Reprovision(ctx) },
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Workspace.Reprovision(ctx, WithRestoreFromArchive("Jm9xk2Lr0a8Q"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"restoreFromArchive": "Jm9xk2Lr0a8Q"}, body)
+		},
 		maps: func(t testing.TB, r any) {
 			require.Equal(t, &ProvisionResult{
 				Status: "provisioning", Retry: true, Message: "The database is still starting. Call again to continue.",
@@ -1243,7 +1311,8 @@ var contractCases = map[string]contractCase{
 		maps: func(t testing.TB, r any) {
 			require.Equal(t, []WorkspaceMember{
 				{ID: cAlice, Email: "alice@example.com", Name: "Alice", Role: WorkspaceRoleOwner, JoinedAt: flexTime(t, cT1)},
-				{ID: cIvy, Email: "ivy@example.com", Name: "Ivy", Role: WorkspaceRoleDeveloper, JoinedAt: flexTime(t, cT2)},
+				{ID: cIvy, Role: WorkspaceRoleDeveloper, JoinedAt: flexTime(t, cT2)},
+				{ID: "auth0|65f1c2d4e5f6a7b8c9d0e1f3", Email: "grace@example.com", Name: "Grace"},
 			}, r)
 		},
 	},
@@ -1312,7 +1381,6 @@ var contractCases = map[string]contractCase{
 				Mode: DatabaseModeManaged,
 				Connections: &DatabaseConnections{RW: &DatabaseConnection{
 					URI: "neo4j+s://abc123.databases.neo4j.io", Database: "neo4j", Username: "ws_rw",
-					ExpiresAt: flexTime(t, "2026-06-10T12:00:00Z"),
 				}},
 			}, r)
 		},
@@ -1360,19 +1428,23 @@ var contractCases = map[string]contractCase{
 	"Workspace.GetResolutionConfig": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.GetResolutionConfig(ctx) },
 		maps: func(t testing.TB, r any) {
-			require.Equal(t, resolutionConfig(0.78), r)
+			require.Equal(t, resolutionConfig(0.78, true, 4), r)
 		},
 	},
 	"Workspace.SetResolutionConfig": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			review, topK := 0.8, 25
-			return c.Workspace.SetResolutionConfig(ctx, ResolutionConfig{ReviewThreshold: &review, TopK: &topK})
+			review, topK, corefMerge, vectorOverfetch := 0.8, 25, false, 6
+			return c.Workspace.SetResolutionConfig(ctx, ResolutionConfig{
+				ReviewThreshold: &review, TopK: &topK, CorefMerge: &corefMerge, VectorOverfetch: &vectorOverfetch,
+			})
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"review_threshold": 0.8, "top_k": float64(25)}, body)
+			require.Equal(t, map[string]any{
+				"review_threshold": 0.8, "top_k": float64(25), "coref_merge": false, "vector_overfetch": float64(6),
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
-			require.Equal(t, resolutionConfig(0.8), r)
+			require.Equal(t, resolutionConfig(0.8, false, 6), r)
 		},
 	},
 	"Workspace.GetRelationsConfig": {
@@ -1414,25 +1486,81 @@ var contractCases = map[string]contractCase{
 }
 
 // resolutionConfig is the resolution fixture, with its review threshold.
-func resolutionConfig(review float64) *ResolutionConfig {
+func resolutionConfig(review float64, corefMerge bool, vectorOverfetch int) *ResolutionConfig {
 	enabled, typeStrict, topK := true, true, 25
 	autoMerge, embedding, fuzzy, fuzzyMin, semanticMin := 0.92, 0.6, 0.4, 0.5, 0.55
 	return &ResolutionConfig{
 		Enabled: &enabled, AutoMergeThreshold: &autoMerge, ReviewThreshold: &review, EmbeddingWeight: &embedding,
 		FuzzyWeight: &fuzzy, FuzzyMinScore: &fuzzyMin, SemanticMinScore: &semanticMin, TopK: &topK, TypeStrict: &typeStrict,
+		CorefMerge: &corefMerge, VectorOverfetch: &vectorOverfetch,
 	}
 }
 
-// mapsFixtureBody asserts that the result is the fixture's body as it is.
-func mapsFixtureBody(operation string) func(t testing.TB, result any) {
+// mapsSkillFixture asserts that the result holds each field of the
+// fixture's body that is not null, under the json tag of its snake_case name.
+func mapsSkillFixture(operation string) func(t testing.TB, result any) {
 	return func(t testing.TB, result any) {
 		t.Helper()
-		f, err := readFixture(operation)
-		require.NoError(t, err)
-		var want SkillsResponse
-		require.NoError(t, json.Unmarshal(f.Body, &want))
-		require.Equal(t, want, as[SkillsResponse](t, result))
+		require.Equal(t, skillFixture(t, operation), jsonValue(t, result))
 	}
+}
+
+// skillFixture is the fixture's body with snake_case names and no nulls.
+func skillFixture(t testing.TB, operation string) any {
+	t.Helper()
+	f, err := readFixture(operation)
+	require.NoError(t, err)
+	var body any
+	require.NoError(t, json.Unmarshal(f.Body, &body))
+	return withoutNulls(body, snakeCase)
+}
+
+// jsonValue is v as its JSON text decodes, without nulls.
+func jsonValue(t testing.TB, v any) any {
+	t.Helper()
+	text, err := json.Marshal(v)
+	require.NoError(t, err)
+	var out any
+	require.NoError(t, json.Unmarshal(text, &out))
+	return withoutNulls(out, func(name string) string { return name })
+}
+
+func withoutNulls(v any, name func(string) string) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, item := range v {
+			if item != nil {
+				out[name(k)] = withoutNulls(item, name)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, 0, len(v))
+		for _, item := range v {
+			out = append(out, withoutNulls(item, name))
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func ptrTo[T any](v T) *T { return &v }
+
+func snakeCase(name string) string {
+	if name == "$schema" {
+		return "schema"
+	}
+	var b strings.Builder
+	for _, r := range name {
+		if r >= 'A' && r <= 'Z' {
+			b.WriteByte('_')
+			r += 'a' - 'A'
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func TestEachMethodThatCoverageMapsForGoHasAContractTest(t *testing.T) {
@@ -1834,6 +1962,29 @@ func TestWorkspaceRefusesACallWithoutWhatNAMSRequiresBeforeAnyRequest(t *testing
 			assert.Empty(t, stub.captured())
 		})
 	}
+}
+
+func TestSwitchDatabaseReadsThe202OfAManagedDatabaseThatIsStillStarting(t *testing.T) {
+	accepted := []byte(`{"mode":"managed","status":"provisioning","retry":true,` +
+		`"message":"Switched to managed; the database is still starting. Call POST /v1/workspace/provision to continue."}`)
+	require.Empty(t, loadContract(t).validateResponse("PUT /v1/workspace/database", http.StatusAccepted, accepted))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_, err := w.Write(accepted)
+		assert.NoError(t, err)
+	}))
+	t.Cleanup(server.Close)
+	client, err := New(WithEndpoint(server.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+	require.NoError(t, err)
+
+	got, err := client.Workspace.SwitchDatabase(context.Background(), DatabaseModeManaged)
+
+	require.NoError(t, err)
+	assert.Equal(t, &DatabaseSwitch{
+		Mode: DatabaseModeManaged, Status: "provisioning", Retry: true,
+		Message: "Switched to managed; the database is still starting. Call POST /v1/workspace/provision to continue.",
+	}, got)
 }
 
 func TestWorkspaceSendsWhatACallLeavesOptional(t *testing.T) {

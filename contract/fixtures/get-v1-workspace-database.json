@@ -7,8 +7,7 @@
       "rw": {
         "uri": "neo4j+s://abc123.databases.neo4j.io",
         "database": "neo4j",
-        "username": "ws_rw",
-        "expiresAt": "2026-06-10T12:00:00Z"
+        "username": "ws_rw"
       }
     }
   }

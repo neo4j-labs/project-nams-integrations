@@ -74,6 +74,23 @@ final class RestOntologyClient implements OntologyClient {
     }
 
     @Override
+    public CompletableFuture<OntologyVersion> getVersion(String ontologyId, int revision) {
+        return rest.get(
+                "getOntologyVersion",
+                "/ontologies/{ontologyId}/versions/{revision}",
+                Map.of("ontologyId", ontologyId, "revision", revision),
+                VersionResponse.class,
+                response -> {
+                    var version = Objects.requireNonNull(response.version(), "version");
+                    return version(
+                            version,
+                            response.ontology() == null
+                                    ? schema(version.schemaJson())
+                                    : response.ontology().document());
+                });
+    }
+
+    @Override
     public CompletableFuture<ActiveOntology> getActive() {
         return rest.get("getActiveOntology", "/ontologies/active", Map.of(), ActiveResponse.class, response -> {
             var document =
@@ -189,14 +206,17 @@ final class RestOntologyClient implements OntologyClient {
     }
 
     private OntologyVersion version(WireVersion version) {
+        return version(version, schema(version.schemaJson()));
+    }
+
+    private static OntologyVersion version(WireVersion version, OntologyDocument document) {
         return new OntologyVersion(
                 version.id(),
                 version.ontologyId(),
                 Objects.requireNonNull(version.revision(), "revision"),
                 version.validationMode(),
-                schema(version.schemaJson()),
+                document,
                 version.schemaHash(),
-                version.semverTag(),
                 version.createdBy(),
                 version.createdAt(),
                 version.message());
@@ -299,12 +319,13 @@ final class RestOntologyClient implements OntologyClient {
             String message,
             @JsonProperty("schema_hash") String schemaHash,
             @JsonProperty("schema_json") String schemaJson,
-            @JsonProperty("semver_tag") String semverTag,
             @JsonProperty("validation_mode") String validationMode,
             @JsonProperty("created_by") String createdBy,
             @JsonProperty("created_at") String createdAt) {}
 
     private record ActiveResponse(WireDocument ontology, WireVersion version) {}
+
+    private record VersionResponse(WireVersion version, WireDocument ontology) {}
 
     private record ImportResponse(
             @JsonProperty("detected_format") String detectedFormat,

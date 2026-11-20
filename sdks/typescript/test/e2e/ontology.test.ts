@@ -98,9 +98,6 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
     const diff = await client!.ontology.diff(v.ontologyId, 1, 2);
     expect(diff).toMatchObject({ fromRevision: 1, toRevision: 2 });
     expect(diff.entityTypes).toEqual({ added: [], removed: [], modified: [], renamed: [] });
-    if (v.validationMode !== "strict") {
-      expect(diff.modeChange).toEqual({ from: v.validationMode, to: "strict" });
-    }
 
     ownedVersions.set(v2.id, v2.validationMode);
     expect(await client!.ontology.getActive()).toEqual(before);

@@ -1,0 +1,7 @@
+{
+  "operation": "DELETE /v1/workspace/invitations/{invitationId}",
+  "status": 200,
+  "body": {
+    "status": "revoked"
+  }
+}

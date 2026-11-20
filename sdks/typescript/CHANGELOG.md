@@ -347,6 +347,25 @@ appear in minor versions with a callout in this file.
   no fields for these responses; `download` returns the zip's bytes as a
   `Uint8Array`. They are REST only: the bridge transport throws
   `NotSupportedError` before any request.
+- **`client.workspace`**, a namespace for workspace administration:
+  `create`, `list`, `get`, `rename`, `delete`, `provision`, `reprovision`,
+  `listArchives`, `listMembers`, `inviteMember`, `removeMember`,
+  `listInvitations`, `revokeInvitation`, `listMyInvitations`,
+  `acceptInvitation`, `declineInvitation`, `leave`, `getDatabase`,
+  `switchDatabase`, `testDatabaseConnection`, `revealDatabaseCredentials`,
+  `getResolutionConfig`, `setResolutionConfig`, `getRelationsConfig` and
+  `setRelationsConfig`, with their types (`Workspace`, `ProvisionResult`,
+  `WorkspaceMember`, `WorkspaceInvitation`, `MemberInvite`, `DatabaseConfig`,
+  `ResolutionConfig`, `RelationsConfig` and others). Most need a user token,
+  which the client sends as it sends an API key, from `apiKey` or
+  `tokenProvider`; NAMS refuses an API key with `ForbiddenError`. `create`,
+  `list`, `listMyInvitations`, `acceptInvitation`, `declineInvitation` and
+  `leave` act on the caller and send no `X-Workspace-Id`. On REST,
+  `inviteMember` without exactly one of `email` and `userId`, and a switch to
+  an external database without its connection, are refused with
+  `ValidationError` before any request. They are REST only: the bridge
+  transport throws `NotSupportedError` before any request. _Code:_
+  `workspace/index.ts`, `transport/rest-routes.ts`, `transport/bridge.ts`.
 
 ### Changed
 

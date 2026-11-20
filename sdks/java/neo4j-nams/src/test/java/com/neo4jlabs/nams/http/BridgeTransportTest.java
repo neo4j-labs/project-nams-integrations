@@ -47,6 +47,12 @@ import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.skill.GenerateSkill;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
+import com.neo4jlabs.nams.workspace.DatabaseMode;
+import com.neo4jlabs.nams.workspace.ExternalDatabase;
+import com.neo4jlabs.nams.workspace.InviteRole;
+import com.neo4jlabs.nams.workspace.NewInvitation;
+import com.neo4jlabs.nams.workspace.RelationsConfig;
+import com.neo4jlabs.nams.workspace.ResolutionConfig;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -67,6 +73,8 @@ import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 @ClearEnvironmentVariable(key = "MEMORY_API_KEY")
 @ClearEnvironmentVariable(key = "MEMORY_ENDPOINT")
 class BridgeTransportTest {
+    private static final ExternalDatabase EXTERNAL = new ExternalDatabase("neo4j+s://db.example.com", "nams", "secret");
+
     private static final UUID CONVERSATION = UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
     private static final UUID MESSAGE = UUID.fromString("3b3af5b6-2bff-41fc-bdb2-c72e63822d47");
     private static final UUID OTHER_MESSAGE = UUID.fromString("0e8b6c63-1b9a-4b55-9c1e-6a0f41d2f6aa");
@@ -278,7 +286,50 @@ class BridgeTransportTest {
                 operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("hotels", null))),
                 operation(
                         "linkTraceToMessage",
-                        client -> client.reasoning().linkTraceToMessage(CONVERSATION, CONVERSATION)));
+                        client -> client.reasoning().linkTraceToMessage(CONVERSATION, CONVERSATION)),
+                operation("createWorkspace", client -> client.workspace().create("travel")),
+                operation("listWorkspaces", client -> client.workspace().list()),
+                operation("getWorkspace", client -> client.workspace().get()),
+                operation("renameWorkspace", client -> client.workspace().rename("travel")),
+                operation("deleteWorkspace", client -> client.workspace().delete()),
+                operation("provisionWorkspace", client -> client.workspace().provision()),
+                operation("reprovisionWorkspace", client -> client.workspace().reprovision()),
+                operation("listWorkspaceArchives", client -> client.workspace().listArchives()),
+                operation("listWorkspaceMembers", client -> client.workspace().listMembers()),
+                operation(
+                        "inviteWorkspaceMember",
+                        client -> client.workspace()
+                                .inviteMember(NewInvitation.byEmail("ivy@example.com", InviteRole.VIEWER))),
+                operation("removeWorkspaceMember", client -> client.workspace().removeMember("u-1")),
+                operation(
+                        "listWorkspaceInvitations", client -> client.workspace().listInvitations()),
+                operation(
+                        "revokeWorkspaceInvitation",
+                        client -> client.workspace().revokeInvitation("i-1")),
+                operation("listMyInvitations", client -> client.workspace().listMyInvitations()),
+                operation("acceptInvitation", client -> client.workspace().acceptInvitation("i-1")),
+                operation("declineInvitation", client -> client.workspace().declineInvitation("i-1")),
+                operation("leaveWorkspace", client -> client.workspace().leave("ws-1")),
+                operation("getWorkspaceDatabase", client -> client.workspace().getDatabase()),
+                operation(
+                        "switchWorkspaceDatabase",
+                        client -> client.workspace().switchDatabase(DatabaseMode.EXTERNAL, EXTERNAL)),
+                operation(
+                        "testWorkspaceDatabaseConnection",
+                        client -> client.workspace().testDatabaseConnection(EXTERNAL)),
+                operation(
+                        "revealWorkspaceDatabaseCredentials",
+                        client -> client.workspace().revealDatabaseCredentials()),
+                operation("getResolutionConfig", client -> client.workspace().getResolutionConfig()),
+                operation(
+                        "setResolutionConfig",
+                        client -> client.workspace()
+                                .setResolutionConfig(ResolutionConfig.defaults().withTopK(10))),
+                operation("getRelationsConfig", client -> client.workspace().getRelationsConfig()),
+                operation(
+                        "setRelationsConfig",
+                        client -> client.workspace()
+                                .setRelationsConfig(RelationsConfig.defaults().withAllowedTypes(List.of("WORKS_AT")))));
     }
 
     @Test
@@ -302,6 +353,21 @@ class BridgeTransportTest {
         assertThatThrownBy(() -> client.skills().review("sk-1", null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("decision");
+        assertThatThrownBy(() -> client.workspace().inviteMember(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("invitation");
+        assertThatThrownBy(() -> client.workspace().switchDatabase(null, EXTERNAL))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("mode");
+        assertThatThrownBy(() -> client.workspace().testDatabaseConnection(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("connection");
+        assertThatThrownBy(() -> client.workspace().setResolutionConfig(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("config");
+        assertThatThrownBy(() -> client.workspace().setRelationsConfig(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("config");
         assertThat(getAllServeEvents()).isEmpty();
     }
 

@@ -84,7 +84,9 @@ NAMS refuses another one with 403. An account-wide (admin) key names the
 workspace that it acts on with `nams.WithWorkspaceID`, or the
 `MEMORY_WORKSPACE_ID` environment variable without the option. The REST
 transport sends it as the `X-Workspace-Id` header on every request but those
-of `Client.Auth`, which act on the account. Without one, NAMS refuses an admin
+that act on the account: `Client.Auth`, and the `Client.Workspace` methods
+`Create`, `List`, `ListMyInvitations`, `AcceptInvitation`, `DeclineInvitation`
+and `Leave`. Without one, NAMS refuses an admin
 key's workspace calls with 400 `workspace_id required`, and `Connect` returns
 a `*nams.TransportError` that matches `ErrBadRequest`. One client acts on one
 workspace; the bridge transport sends none. An `X-Workspace-Id` set with
@@ -272,6 +274,54 @@ REST only: on the bridge transport each method returns a `*NotSupportedError`.
 | `Diff(ctx, ontologyID, fromRevision, toRevision)` | How two revisions differ |
 | `Migrate(ctx, ontologyID, MigrationSpec)` | Queue a migration that re-labels entities |
 | `GetMigration(ctx, jobID)` | A migration job's progress |
+
+### Workspace
+
+Hosted only: on the bridge transport each method returns a
+`*NotSupportedError`. NAMS decides which credential may call each method, and
+refuses another with 403 (`ErrForbidden`).
+
+| Method | Description | Credential |
+|--------|-------------|------------|
+| `Create(ctx, name)` | Create a workspace, owned by the caller | user token or Admin API key |
+| `List(ctx)` | The caller's workspaces, with the caller's role | any |
+| `Get(ctx)` | The client's workspace | user token or Admin API key |
+| `Rename(ctx, name)` | Rename the workspace | user token |
+| `Delete(ctx)` | Delete the workspace and a managed database, permanently | user token of an owner |
+| `Provision(ctx, opts...)` | Create the managed database; `WithRestoreFromArchive` restores a snapshot | user token, Admin API key, or a Workspace API key with `AllowProvision` |
+| `Reprovision(ctx)` | Bring back a failed or deleted database | as `Provision` |
+| `ListArchives(ctx)` | The snapshots `Provision` can restore | user token or Admin API key |
+| `ListMembers(ctx)` | The workspace's members | user token or Admin API key |
+| `InviteMember(ctx, in)` | Invite by `Email` or `UserID`, or give a member a new role | user token |
+| `RemoveMember(ctx, userID)` | Remove a member | user token |
+| `ListInvitations(ctx)` | The workspace's open invitations | user token |
+| `RevokeInvitation(ctx, invitationID)` | Close a pending invitation | user token |
+| `ListMyInvitations(ctx)` | The invitations the caller can accept | any |
+| `AcceptInvitation(ctx, invitationID)` | Join the invitation's workspace | user token |
+| `DeclineInvitation(ctx, invitationID)` | Close an invitation addressed to the caller | user token |
+| `Leave(ctx, workspaceID)` | Leave a workspace | user token |
+| `GetDatabase(ctx)` | The database mode and connection, without the password | user token or Admin API key |
+| `SwitchDatabase(ctx, mode, opts...)` | Switch to managed, or to an external Neo4j named with `WithDatabaseConnection` | user token |
+| `TestDatabaseConnection(ctx, conn)` | Test an external Neo4j without storing anything | user token |
+| `RevealDatabaseCredentials(ctx)` | The database with its password | user token |
+| `GetResolutionConfig(ctx)` / `SetResolutionConfig(ctx, cfg)` | The entity-resolution thresholds | any / user token |
+| `GetRelationsConfig(ctx)` / `SetRelationsConfig(ctx, cfg)` | The typed-relation allowlist | any / user token |
+
+On a workspace, the caller must also be an owner or admin, or an owner to
+`Delete` it; reading the resolution and relations settings needs only
+membership. A set sends only the fields that are not nil, and NAMS gives the
+others its defaults, not their stored values.
+
+A user token is an access token of the deployment's identity provider, as the
+console sends it, or a NAMS access token that `Auth.RefreshAccessToken`
+returns. Pass it with `WithAPIKey`, or return it from `WithTokenProvider` to
+replace it when it expires. Name the workspace of an identity-provider token
+with `WithWorkspaceID`; a NAMS access token acts on the workspace that it was
+issued for. The SDK has no sign-in flow.
+
+`RevealDatabaseCredentials` returns the database password. The client logs no
+request or response body, and an error carries only NAMS's error body: keep
+the result out of your logs too.
 
 ## TCK Compliance
 

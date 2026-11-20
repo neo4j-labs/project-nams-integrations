@@ -1,0 +1,8 @@
+{
+  "operation": "POST /v1/workspace/database/test",
+  "status": 200,
+  "body": {
+    "success": false,
+    "error": "connection failed"
+  }
+}

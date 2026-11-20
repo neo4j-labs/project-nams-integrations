@@ -74,8 +74,9 @@ func WithHeaders(h map[string]string) Option {
 
 // WithWorkspaceID names the workspace that an account-wide (admin) API key
 // acts on. The REST transport sends it as the X-Workspace-Id header on every
-// request but those of Client.Auth, which act on the account; the bridge
-// transport sends none. A workspace key needs none, and NAMS refuses another
+// request but those that act on the account: those of Client.Auth, and the
+// Client.Workspace methods that create, list, join or leave a workspace; the
+// bridge transport sends none. A workspace key needs none, and NAMS refuses another
 // workspace with 403. Without this option the client reads
 // MEMORY_WORKSPACE_ID. An X-Workspace-Id set by WithHeaders wins.
 func WithWorkspaceID(id string) Option {

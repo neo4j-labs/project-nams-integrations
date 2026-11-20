@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
 using Neo4j.Nams.Skills;
+using Neo4j.Nams.Workspaces;
 using Xunit;
 
 namespace Neo4j.Nams.Tests.Contract;
@@ -44,6 +45,8 @@ public class ContractTests
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
         Tool = Id(22), Trace = Id(23), Tool2 = Id(24), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71),
         Ont = Id(51), Ver = Id(52), Job = Id(53), Ver0 = Id(54);
+    private static readonly string Ws2 = Id(72), Inv = Id(91), Inv2 = Id(92);
+    private const string Alice = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", Ivy = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
     private static readonly string Run = $"run-{Id(81)}", Skill = $"sk-run-{Id(81)}", SkillVersion = $"sv-run-{Id(81)}";
     private const string T1 = "2026-08-26T09:15:30Z";
     private const string T2 = "2026-08-26T09:16:00Z";
@@ -54,6 +57,25 @@ public class ContractTests
     private static Dictionary<string, string> SentMetadata() => new() { ["trip_id"] = "t-1" };
     private static readonly Dictionary<string, string?> SentStrings = new() { ["trip_id"] = "t-1" };
     private static readonly Dictionary<string, string> ReturnedMetadata = new() { ["sourceApp"] = "docs" };
+
+    /// <summary>Relation types are user data: their keys go to NAMS and come back as written.</summary>
+    private static Dictionary<string, string> RelationDescriptions() => new()
+    {
+        ["WORKS_AT"] = "Employment, current or past",
+        ["located-in"] = "Kept as written",
+    };
+
+    private static readonly DatabaseConnectionInput External = new("neo4j+s://db.example.com", "nams", "external-password")
+    {
+        Database = "memory",
+    };
+
+    private static void MapsResolution(object? r, double review)
+    {
+        var c = (ResolutionConfig)r!;
+        Assert.Equal((true, 0.92, review, 0.6, 0.4), (c.Enabled, c.AutoMergeThreshold, c.ReviewThreshold, c.EmbeddingWeight, c.FuzzyWeight));
+        Assert.Equal((0.5, 0.55, 25, true), (c.FuzzyMinScore, c.SemanticMinScore, c.TopK, c.TypeStrict));
+    }
 
     private sealed record Case(
         Func<MemoryClient, Task<object?>> Call,
@@ -908,6 +930,207 @@ public class ContractTests
         ["Skills.GetGovernanceAsync"] = new(
             async c => await c.Skills.GetGovernanceAsync(),
             FixtureBody("GET /v1/skills/governance")),
+
+        // Workspace
+        ["Workspace.CreateAsync"] = new(
+            async c => await c.Workspace.CreateAsync("travel-agents"),
+            r =>
+            {
+                var w = (Workspace)r!;
+                Assert.Equal((Ws2, "travel-agents", "pending"), (w.Id, w.Name, w.Status));
+            },
+            body => Assert.Equal("""{"name":"travel-agents"}""", body!.ToJsonString())),
+        ["Workspace.ListAsync"] = new(
+            async c => await c.Workspace.ListAsync(),
+            r =>
+            {
+                var list = (List<Workspace>)r!;
+                Assert.Equal(new (string, string, string?, string?, string?)[]
+                    {
+                        (Ws, "default", "active", "owner", "managed"), (Ws2, "travel-agents", "pending", "admin", "external"),
+                    },
+                    list.Select(w => (w.Id, w.Name, w.Status, w.Role, w.DbMode)));
+            }),
+        ["Workspace.GetAsync"] = new(
+            async c => await c.Workspace.GetAsync(),
+            r =>
+            {
+                var w = (Workspace)r!;
+                Assert.Equal((Ws, "default", "error", "The database did not answer."), (w.Id, w.Name, w.Status, w.StatusMessage));
+                Assert.Equal(("managed", "free", T1, 30), (w.DbMode, w.Plan, w.CreatedAt, w.ManagedDbInactivityDays));
+            }),
+        ["Workspace.RenameAsync"] = new(
+            async c => { await c.Workspace.RenameAsync("travel"); return null; },
+            Sent: body => Assert.Equal("""{"name":"travel"}""", body!.ToJsonString())),
+        ["Workspace.DeleteAsync"] = new(
+            async c => { await c.Workspace.DeleteAsync(); return null; }),
+        ["Workspace.ProvisionAsync"] = new(
+            async c => await c.Workspace.ProvisionAsync("Jm9xk2Lr0a8Q"),
+            r =>
+            {
+                var p = (ProvisionResult)r!;
+                Assert.Equal(("restoring", false, false), (p.Status, p.Adopted, p.Retry));
+            },
+            body => Assert.Equal("""{"restoreFromArchive":"Jm9xk2Lr0a8Q"}""", body!.ToJsonString())),
+        ["Workspace.ReprovisionAsync"] = new(
+            async c => await c.Workspace.ReprovisionAsync(),
+            r =>
+            {
+                var p = (ProvisionResult)r!;
+                Assert.Equal(("provisioning", true, "The database is still starting. Call again to continue."), (p.Status, p.Retry, p.Message));
+            },
+            body => Assert.Null(body)),
+        ["Workspace.ListArchivesAsync"] = new(
+            async c => await c.Workspace.ListArchivesAsync(),
+            r =>
+            {
+                var a = Assert.Single((List<WorkspaceArchive>)r!);
+                Assert.Equal(("Jm9xk2Lr0a8Q", "2026-10-01T03:00:00Z", "2026-10-31T03:00:00Z", 1520L, 3410L),
+                    (a.Id, a.CreatedAt, a.ExpiresAt, a.Nodes, a.Relationships));
+            }),
+        ["Workspace.ListMembersAsync"] = new(
+            async c => await c.Workspace.ListMembersAsync(),
+            r =>
+            {
+                var list = (List<WorkspaceMember>)r!;
+                Assert.Equal(new (string, string?, string?, string, string?)[]
+                    {
+                        (Alice, "alice@example.com", "Alice", "owner", T1), (Ivy, "ivy@example.com", "Ivy", "developer", T2),
+                    },
+                    list.Select(m => (m.Id, m.Email, m.Name, m.Role, m.JoinedAt)));
+            }),
+        ["Workspace.InviteMemberAsync"] = new(
+            async c => await c.Workspace.InviteMemberAsync(InviteRole.Developer, email: "ivy@example.com"),
+            r =>
+            {
+                var invite = (MemberInvite)r!;
+                Assert.Equal(("invited", "inv_3f9a6c0d2b7e4f18a5c1", "https://memory.neo4jlabs.com/invite/inv_3f9a6c0d2b7e4f18a5c1"),
+                    (invite.Status, invite.InviteToken, invite.InviteUrl));
+                var i = invite.Invitation!;
+                Assert.Equal((Inv, Ws, "default", "ivy@example.com", null as string, "developer", "pending"),
+                    (i.Id, i.WorkspaceId, i.WorkspaceName, i.Email, i.InviteeUserId, i.Role, i.Status));
+                Assert.Equal((Alice, "Alice", "2026-10-16T12:00:00Z", "2026-10-23T12:00:00Z"),
+                    (i.InvitedBy, i.InvitedByName, i.CreatedAt, i.ExpiresAt));
+            },
+            body => Assert.True(JsonNode.DeepEquals(new JsonObject { ["email"] = "ivy@example.com", ["role"] = "developer" }, body))),
+        ["Workspace.RemoveMemberAsync"] = new(
+            async c => { await c.Workspace.RemoveMemberAsync(Ivy); return null; }),
+        ["Workspace.ListInvitationsAsync"] = new(
+            async c => await c.Workspace.ListInvitationsAsync(),
+            r =>
+            {
+                var list = (List<WorkspaceInvitation>)r!;
+                Assert.Equal(new[] { Inv, Inv2 }, list.Select(i => i.Id));
+                Assert.Equal((null as string, Ivy, "viewer", "expired"), (list[1].Email, list[1].InviteeUserId, list[1].Role, list[1].Status));
+            }),
+        ["Workspace.RevokeInvitationAsync"] = new(
+            async c => { await c.Workspace.RevokeInvitationAsync(Inv); return null; }),
+        ["Workspace.ListMyInvitationsAsync"] = new(
+            async c => await c.Workspace.ListMyInvitationsAsync(),
+            r =>
+            {
+                var i = ((List<WorkspaceInvitation>)r!)[0];
+                Assert.Equal((Inv, Ws2, "travel-agents", "pending"), (i.Id, i.WorkspaceId, i.WorkspaceName, i.Status));
+            }),
+        ["Workspace.AcceptInvitationAsync"] = new(
+            async c => await c.Workspace.AcceptInvitationAsync(Inv),
+            r =>
+            {
+                var i = (WorkspaceInvitation)r!;
+                Assert.Equal((Inv, Ws2, "accepted", "developer"), (i.Id, i.WorkspaceId, i.Status, i.Role));
+            }),
+        ["Workspace.DeclineInvitationAsync"] = new(
+            async c => { await c.Workspace.DeclineInvitationAsync(Inv); return null; }),
+        ["Workspace.LeaveAsync"] = new(
+            async c => { await c.Workspace.LeaveAsync(Ws2); return null; }),
+        ["Workspace.GetDatabaseAsync"] = new(
+            async c => await c.Workspace.GetDatabaseAsync(),
+            r =>
+            {
+                var d = (DatabaseConfig)r!;
+                Assert.Equal("managed", d.Mode);
+                Assert.Null(d.Connection);
+                Assert.Null(d.Connections!.Ro);
+                var rw = d.Connections.Rw!;
+                Assert.Equal(("neo4j+s://abc123.databases.neo4j.io", "neo4j", "ws_rw", null as string, "2026-06-10T12:00:00Z"),
+                    (rw.Uri, rw.Database, rw.Username, rw.Password, rw.ExpiresAt));
+            }),
+        ["Workspace.SwitchDatabaseAsync"] = new(
+            async c => await c.Workspace.SwitchDatabaseAsync(DatabaseMode.External, External),
+            r =>
+            {
+                var s = (DatabaseSwitch)r!;
+                Assert.Equal(("managed", "active", true), (s.Mode, s.Status, s.Reused));
+            },
+            body => Assert.True(JsonNode.DeepEquals(new JsonObject
+            {
+                ["mode"] = "external",
+                ["connection"] = new JsonObject
+                {
+                    ["uri"] = "neo4j+s://db.example.com", ["username"] = "nams", ["password"] = "external-password", ["database"] = "memory",
+                },
+            }, body))),
+        ["Workspace.TestDatabaseConnectionAsync"] = new(
+            async c => await c.Workspace.TestDatabaseConnectionAsync(
+                new DatabaseConnectionInput("neo4j+s://db.example.com", "nams", "external-password")),
+            r =>
+            {
+                var t = (DatabaseConnectionTest)r!;
+                Assert.Equal((false, "connection failed"), (t.Success, t.Error));
+            },
+            body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject { ["uri"] = "neo4j+s://db.example.com", ["username"] = "nams", ["password"] = "external-password" }, body))),
+        ["Workspace.RevealDatabaseCredentialsAsync"] = new(
+            async c => await c.Workspace.RevealDatabaseCredentialsAsync(),
+            r =>
+            {
+                var d = (DatabaseConfig)r!;
+                Assert.Equal("external", d.Mode);
+                Assert.Null(d.Connections);
+                var conn = d.Connection!;
+                Assert.Equal(("neo4j+s://db.example.com", "memory", "nams", "fixture-password"),
+                    (conn.Uri, conn.Database, conn.Username, conn.Password));
+            }),
+        ["Workspace.GetResolutionConfigAsync"] = new(
+            async c => await c.Workspace.GetResolutionConfigAsync(),
+            r => MapsResolution(r, 0.78)),
+        ["Workspace.SetResolutionConfigAsync"] = new(
+            async c => await c.Workspace.SetResolutionConfigAsync(new ResolutionConfig { ReviewThreshold = 0.8, TopK = 25 }),
+            r => MapsResolution(r, 0.8),
+            body => Assert.True(JsonNode.DeepEquals(new JsonObject { ["review_threshold"] = 0.8, ["top_k"] = 25 }, body))),
+        ["Workspace.GetRelationsConfigAsync"] = new(
+            async c => await c.Workspace.GetRelationsConfigAsync(),
+            r =>
+            {
+                var cfg = (RelationsConfig)r!;
+                Assert.Equal((true, "RELATED_TO", 0.5), (cfg.Enabled, cfg.FallbackType, cfg.MinConfidence));
+                Assert.Equal(new[] { "WORKS_AT", "LOCATED_IN" }, cfg.AllowedTypes);
+                Assert.Equal(RelationDescriptions(), cfg.CustomDescriptions);
+                Assert.Equal(new[] { "STAYS_AT" }, cfg.OntologyTypes);
+                Assert.Equal(new[] { "WORKS_AT", "LOCATED_IN", "STAYS_AT" }, cfg.EffectiveAllowedTypes);
+            }),
+        ["Workspace.SetRelationsConfigAsync"] = new(
+            async c => await c.Workspace.SetRelationsConfigAsync(new RelationsConfig
+            {
+                AllowedTypes = new() { "WORKS_AT" },
+                CustomDescriptions = RelationDescriptions(),
+                OntologyTypes = new() { "STAYS_AT" },
+                EffectiveAllowedTypes = new() { "WORKS_AT", "STAYS_AT" },
+            }),
+            r =>
+            {
+                var cfg = (RelationsConfig)r!;
+                Assert.Equal(new[] { "WORKS_AT" }, cfg.AllowedTypes);
+                Assert.Equal(new[] { "WORKS_AT", "STAYS_AT" }, cfg.EffectiveAllowedTypes);
+            },
+            body => Assert.True(JsonNode.DeepEquals(new JsonObject
+            {
+                ["allowed_types"] = new JsonArray("WORKS_AT"),
+                ["custom_descriptions"] = new JsonObject
+                {
+                    ["WORKS_AT"] = "Employment, current or past", ["located-in"] = "Kept as written",
+                },
+            }, body))),
     };
 
     /// <summary>Asserts that the result is the fixture's body as it is.</summary>
@@ -1142,5 +1365,61 @@ public class ContractTests
         var request = Assert.Single(stub.Requests);
         Assert.Empty(request.QueryValues);
         Assert.Single(page.Conversations);
+    }
+
+    public static TheoryData<string, Func<MemoryClient, Task>, string> RefusedWorkspaceCalls => new()
+    {
+        { "InviteMemberAsync with neither email nor user id", c => c.Workspace.InviteMemberAsync(InviteRole.Developer), "user_id" },
+        { "InviteMemberAsync with an empty email", c => c.Workspace.InviteMemberAsync(InviteRole.Developer, email: ""), "user_id" },
+        {
+            "InviteMemberAsync with both email and user id",
+            c => c.Workspace.InviteMemberAsync(InviteRole.Developer, email: "ivy@example.com", userId: Ivy), "user_id"
+        },
+        { "SwitchDatabaseAsync to external without its connection", c => c.Workspace.SwitchDatabaseAsync(DatabaseMode.External), "connection" },
+    };
+
+    [Theory]
+    [MemberData(nameof(RefusedWorkspaceCalls))]
+    public async Task WorkspaceRefusesACallWithoutWhatNamsRequiresBeforeAnyRequest(string _, Func<MemoryClient, Task> call, string missing)
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var refused = await Assert.ThrowsAsync<ValidationException>(() => call(client));
+
+        Assert.Contains(missing, refused.Message);
+        Assert.Empty(stub.Requests);
+    }
+
+    public static TheoryData<string, Func<MemoryClient, Task>, string> WorkspaceCallsWithoutAnOption => new()
+    {
+        { "InviteMemberAsync by user id", c => c.Workspace.InviteMemberAsync(InviteRole.Viewer, userId: Ivy), $$"""{"user_id":"{{Ivy}}","role":"viewer"}""" },
+        { "SwitchDatabaseAsync to managed", c => c.Workspace.SwitchDatabaseAsync(DatabaseMode.Managed), """{"mode":"managed"}""" },
+        { "ProvisionAsync without a snapshot", c => c.Workspace.ProvisionAsync(), "{}" },
+    };
+
+    [Theory]
+    [MemberData(nameof(WorkspaceCallsWithoutAnOption))]
+    public async Task WorkspaceSendsOnlyWhatACallGives(string _, Func<MemoryClient, Task> call, string body)
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        await call(client);
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(body), JsonNode.Parse(request.Body!)));
     }
 }

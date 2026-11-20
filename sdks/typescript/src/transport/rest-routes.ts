@@ -8,6 +8,8 @@
  * tool-call arguments) keeps its keys.
  */
 
+import { ValidationError } from "../errors.js";
+
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
 export type Params = Record<string, unknown>;
@@ -381,6 +383,103 @@ const SKILL_SCOPE: FieldMap = {
   to: "to",
   focus_entity_ids: "focusEntityIds",
 };
+
+const WORKSPACE: FieldMap = {
+  id: "id",
+  name: "name",
+  status: "status",
+  status_message: "statusMessage",
+  role: "role",
+  db_mode: "dbMode",
+  plan: "plan",
+  created_at: "createdAt",
+  managed_db_inactivity_days: "managedDbInactivityDays",
+};
+
+const PROVISION: FieldMap = { status: "status", adopted: "adopted", retry: "retry", message: "message" };
+
+const ARCHIVE: FieldMap = {
+  id: "id",
+  created_at: "createdAt",
+  expires_at: "expiresAt",
+  nodes: "nodes",
+  relationships: "relationships",
+};
+
+const MEMBER: FieldMap = { id: "id", email: "email", name: "name", role: "role", joined_at: "joinedAt" };
+
+const INVITATION: FieldMap = {
+  id: "id",
+  workspace_id: "workspaceId",
+  workspace_name: "workspaceName",
+  email: "email",
+  invitee_user_id: "inviteeUserId",
+  role: "role",
+  status: "status",
+  invited_by: "invitedBy",
+  invited_by_name: "invitedByName",
+  created_at: "createdAt",
+  expires_at: "expiresAt",
+};
+
+const CONNECTION: FieldMap = {
+  uri: "uri",
+  database: "database",
+  username: "username",
+  password: "password",
+  expires_at: "expiresAt",
+};
+
+const DATABASE_CONFIG: FieldMap = {
+  mode: "mode",
+  connection: ["connection", CONNECTION],
+  connections: ["connections", { rw: ["rw", CONNECTION], ro: ["ro", CONNECTION] }],
+};
+
+const CONNECTION_INPUT: FieldMap = { uri: "uri", username: "username", password: "password", database: "database" };
+
+const RESOLUTION_CONFIG: FieldMap = {
+  enabled: "enabled",
+  auto_merge_threshold: "auto_merge_threshold",
+  review_threshold: "review_threshold",
+  embedding_weight: "embedding_weight",
+  fuzzy_weight: "fuzzy_weight",
+  fuzzy_min_score: "fuzzy_min_score",
+  semantic_min_score: "semantic_min_score",
+  top_k: "top_k",
+  type_strict: "type_strict",
+};
+
+const RELATIONS_CONFIG_INPUT: FieldMap = {
+  enabled: "enabled",
+  allowed_types: "allowed_types",
+  fallback_type: "fallback_type",
+  min_confidence: "min_confidence",
+  custom_descriptions: "custom_descriptions",
+};
+
+const RELATIONS_CONFIG: FieldMap = {
+  ...RELATIONS_CONFIG_INPUT,
+  ontology_types: "ontology_types",
+  effective_allowed_types: "effective_allowed_types",
+};
+
+/** NAMS invites by exactly one of an email or a user id. */
+function invitee(params: Params): Record<string, unknown> {
+  const given = ["email", "user_id"].filter((param) => !absent(params[param]));
+  if (given.length !== 1) {
+    throw new ValidationError("Method 'invite_workspace_member' needs one of 'email' or 'user_id' on the REST transport: NAMS requires exactly one.");
+  }
+  return send(params, { email: "email", user_id: "user_id", role: "role" });
+}
+
+/** NAMS switches to an external database only with its connection. */
+function databaseSwitch(params: Params): Record<string, unknown> {
+  if (params["mode"] === "external" && absent(params["connection"])) {
+    throw new ValidationError("Method 'switch_workspace_database' needs 'connection' on the REST transport: NAMS requires it for an external database.");
+  }
+  return send(params, { mode: "mode", connection: ["connection", CONNECTION_INPUT] });
+}
 
 /** `GET /conversations` and `GET /conversations/{id}/messages` accept `limit` 1..200. */
 const REST_PAGE_LIMIT = 200;
@@ -916,4 +1015,83 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     query: { version: "version" },
   },
   get_skill_governance: { method: "GET", path: "/skills/governance" },
+  // Workspace. The routes under /users/me, and creating a workspace, act on
+  // the caller rather than a workspace.
+  create_workspace: { method: "POST", path: "/workspaces", accountLevel: true, body: { name: "name" }, result: WORKSPACE },
+  list_workspaces: { method: "GET", path: "/users/me/workspaces", accountLevel: true, result: listOf("workspaces", WORKSPACE) },
+  get_workspace: { method: "GET", path: "/workspace", result: WORKSPACE },
+  rename_workspace: { method: "PUT", path: "/workspace", body: { name: "name" } },
+  delete_workspace: { method: "DELETE", path: "/workspace" },
+  provision_workspace: {
+    method: "POST",
+    path: "/workspace/provision",
+    body: { restore_from_archive: "restoreFromArchive" },
+    result: PROVISION,
+    minTimeout: 60_000,
+  },
+  reprovision_workspace: { method: "POST", path: "/workspace/reprovision", result: PROVISION, minTimeout: 60_000 },
+  list_workspace_archives: { method: "GET", path: "/workspace/archives", result: listOf("archives", ARCHIVE) },
+  list_workspace_members: { method: "GET", path: "/workspace/members", result: listOf("members", MEMBER) },
+  invite_workspace_member: {
+    method: "POST",
+    path: "/workspace/members",
+    body: invitee,
+    result: {
+      status: "status",
+      invitation: ["invitation", INVITATION],
+      invite_token: "invite_token",
+      invite_url: "invite_url",
+    },
+  },
+  remove_workspace_member: { method: "DELETE", path: "/workspace/members/{userId}", pathParams: { user_id: "userId" } },
+  list_workspace_invitations: { method: "GET", path: "/workspace/invitations", result: listOf("invitations", INVITATION) },
+  revoke_workspace_invitation: {
+    method: "DELETE",
+    path: "/workspace/invitations/{invitationId}",
+    pathParams: { invitation_id: "invitationId" },
+  },
+  list_my_invitations: {
+    method: "GET",
+    path: "/users/me/invitations",
+    accountLevel: true,
+    result: listOf("invitations", INVITATION),
+  },
+  accept_invitation: {
+    method: "POST",
+    path: "/users/me/invitations/{invitationId}/accept",
+    pathParams: { invitation_id: "invitationId" },
+    accountLevel: true,
+    result: objectOf("invitation", INVITATION),
+  },
+  decline_invitation: {
+    method: "POST",
+    path: "/users/me/invitations/{invitationId}/decline",
+    pathParams: { invitation_id: "invitationId" },
+    accountLevel: true,
+  },
+  leave_workspace: {
+    method: "DELETE",
+    path: "/users/me/workspaces/{workspaceId}",
+    pathParams: { workspace_id: "workspaceId" },
+    accountLevel: true,
+  },
+  get_workspace_database: { method: "GET", path: "/workspace/database", result: DATABASE_CONFIG },
+  switch_workspace_database: {
+    method: "PUT",
+    path: "/workspace/database",
+    body: databaseSwitch,
+    result: { mode: "mode", status: "status", reused: "reused" },
+    minTimeout: 60_000,
+  },
+  test_workspace_database_connection: {
+    method: "POST",
+    path: "/workspace/database/test",
+    body: CONNECTION_INPUT,
+    result: { success: "success", error: "error" },
+  },
+  reveal_workspace_database_credentials: { method: "GET", path: "/workspace/database/credentials", result: DATABASE_CONFIG },
+  get_resolution_config: { method: "GET", path: "/workspace/resolution", result: RESOLUTION_CONFIG },
+  set_resolution_config: { method: "PUT", path: "/workspace/resolution", body: RESOLUTION_CONFIG, result: RESOLUTION_CONFIG },
+  get_relations_config: { method: "GET", path: "/workspace/relations", result: RELATIONS_CONFIG },
+  set_relations_config: { method: "PUT", path: "/workspace/relations", body: RELATIONS_CONFIG_INPUT, result: RELATIONS_CONFIG },
 };

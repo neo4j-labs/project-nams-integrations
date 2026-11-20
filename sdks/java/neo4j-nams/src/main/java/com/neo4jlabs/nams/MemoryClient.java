@@ -18,6 +18,7 @@ import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
+import com.neo4jlabs.nams.workspace.WorkspaceClient;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -27,7 +28,8 @@ import java.util.concurrent.CompletableFuture;
  * {@link #shortTerm()} for Conversations and Messages, {@link #longTerm()} for
  * Entities, relationships, preferences, and facts, {@link #reasoning()} for traces,
  * Agent Steps, and Tool Calls, {@link #query()} for the Cypher console,
- * {@link #auth()} for API keys, and {@link #skills()} for Skills. The client itself
+ * {@link #auth()} for API keys, {@link #skills()} for Skills, and {@link #workspace()} for workspace
+ * administration. The client itself
  * connects, closes, clears all data, and deletes a user's memory.
  *
  * <p>Implementations return domain values and live handles. Every returned
@@ -170,6 +172,9 @@ public interface MemoryClient {
 
     /** The Skills distilled from the workspace's memory. */
     SkillsClient skills();
+
+    /** Workspace administration: workspaces, their members and invitations, database, and settings. */
+    WorkspaceClient workspace();
 
     /**
      * Checks that the endpoint answers and accepts the configured key. REST reads one

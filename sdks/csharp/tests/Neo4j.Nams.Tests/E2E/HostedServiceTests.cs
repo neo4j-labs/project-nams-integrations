@@ -1294,6 +1294,43 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         Assert.Equal("user token or admin API key required", Error(account));
     }
 
+    // The e2e job's key is a workspace key: it reads its own workspace and
+    // settings, and NAMS refuses it everything that needs a user token.
+    [SkippableFact]
+    public async Task WorkspaceList_ReturnsOnlyTheWorkspaceOfTheKey()
+    {
+        var conv = await NewConvAsync("workspace-list");
+
+        var workspace = Assert.Single(await Client.Workspace.ListAsync());
+
+        Assert.Equal(conv.WorkspaceId, workspace.Id);
+        Assert.False(string.IsNullOrEmpty(workspace.Name));
+        Assert.False(string.IsNullOrEmpty(workspace.Role));
+    }
+
+    [SkippableFact]
+    public async Task Workspace_ReadsTheSettingsAndTheCallersInvitations()
+    {
+        var resolution = await Client.Workspace.GetResolutionConfigAsync();
+        Assert.NotNull(resolution.Enabled);
+        Assert.NotNull(resolution.AutoMergeThreshold);
+        var relations = await Client.Workspace.GetRelationsConfigAsync();
+        var effective = new HashSet<string>(relations.EffectiveAllowedTypes ?? new());
+        Assert.NotEmpty(effective);
+        Assert.Subset(effective, new HashSet<string>((relations.AllowedTypes ?? new()).Concat(relations.OntologyTypes ?? new())));
+        Assert.NotNull(await Client.Workspace.ListMyInvitationsAsync());
+    }
+
+    [SkippableFact]
+    public async Task Workspace_RefusesAWorkspaceKeyWhatNeedsAUserTokenOrAnAdminKey()
+    {
+        var refused = await Assert.ThrowsAsync<ForbiddenException>(() => Client.Workspace.GetAsync());
+        Assert.Equal("insufficient scope",
+            System.Text.Json.JsonDocument.Parse(refused.ResponseBody!).RootElement.GetProperty("error").GetString());
+        await Assert.ThrowsAsync<ForbiddenException>(() => Client.Workspace.ListMembersAsync());
+        await Assert.ThrowsAsync<ForbiddenException>(() => Client.Workspace.RevealDatabaseCredentialsAsync());
+    }
+
     // ====================================================================
     // 10. Cross-feature workflows
     // ====================================================================

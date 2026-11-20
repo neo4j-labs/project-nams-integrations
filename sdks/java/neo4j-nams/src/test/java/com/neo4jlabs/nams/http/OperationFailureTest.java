@@ -35,6 +35,12 @@ import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
+import com.neo4jlabs.nams.workspace.DatabaseMode;
+import com.neo4jlabs.nams.workspace.ExternalDatabase;
+import com.neo4jlabs.nams.workspace.InviteRole;
+import com.neo4jlabs.nams.workspace.NewInvitation;
+import com.neo4jlabs.nams.workspace.RelationsConfig;
+import com.neo4jlabs.nams.workspace.ResolutionConfig;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,6 +57,7 @@ import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 @ClearEnvironmentVariable(key = "MEMORY_API_KEY")
 @ClearEnvironmentVariable(key = "MEMORY_ENDPOINT")
 class OperationFailureTest {
+    private static final ExternalDatabase EXTERNAL = new ExternalDatabase("neo4j+s://db.example.com", "nams", "secret");
     private static final UUID ID = UUID.fromString("a2f55d70-838f-4c41-ae7d-dad30fd25720");
 
     @ParameterizedTest(name = "{0}")
@@ -243,7 +250,77 @@ class OperationFailureTest {
                         operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("q", null))),
                         operation(
                                 "linkTraceToMessage",
-                                client -> client.reasoning().linkTraceToMessage(ID, ID))));
+                                client -> client.reasoning().linkTraceToMessage(ID, ID)),
+                        operation(
+                                "createWorkspace", client -> client.workspace().create("travel")),
+                        operation("listWorkspaces", client -> client.workspace().list()),
+                        operation("getWorkspace", client -> client.workspace().get()),
+                        operation(
+                                "renameWorkspace", client -> client.workspace().rename("travel")),
+                        operation(
+                                "deleteWorkspace", client -> client.workspace().delete()),
+                        operation(
+                                "provisionWorkspace",
+                                client -> client.workspace().provision()),
+                        operation(
+                                "reprovisionWorkspace",
+                                client -> client.workspace().reprovision()),
+                        operation(
+                                "listWorkspaceArchives",
+                                client -> client.workspace().listArchives()),
+                        operation(
+                                "listWorkspaceMembers",
+                                client -> client.workspace().listMembers()),
+                        operation(
+                                "inviteWorkspaceMember",
+                                client -> client.workspace()
+                                        .inviteMember(NewInvitation.byEmail("ivy@example.com", InviteRole.VIEWER))),
+                        operation(
+                                "removeWorkspaceMember",
+                                client -> client.workspace().removeMember("u-1")),
+                        operation(
+                                "listWorkspaceInvitations",
+                                client -> client.workspace().listInvitations()),
+                        operation(
+                                "revokeWorkspaceInvitation",
+                                client -> client.workspace().revokeInvitation("i-1")),
+                        operation(
+                                "listMyInvitations",
+                                client -> client.workspace().listMyInvitations()),
+                        operation(
+                                "acceptInvitation", client -> client.workspace().acceptInvitation("i-1")),
+                        operation(
+                                "declineInvitation",
+                                client -> client.workspace().declineInvitation("i-1")),
+                        operation("leaveWorkspace", client -> client.workspace().leave("ws-1")),
+                        operation(
+                                "getWorkspaceDatabase",
+                                client -> client.workspace().getDatabase()),
+                        operation(
+                                "switchWorkspaceDatabase",
+                                client -> client.workspace().switchDatabase(DatabaseMode.EXTERNAL, EXTERNAL)),
+                        operation(
+                                "testWorkspaceDatabaseConnection",
+                                client -> client.workspace().testDatabaseConnection(EXTERNAL)),
+                        operation(
+                                "revealWorkspaceDatabaseCredentials",
+                                client -> client.workspace().revealDatabaseCredentials()),
+                        operation(
+                                "getResolutionConfig",
+                                client -> client.workspace().getResolutionConfig()),
+                        operation(
+                                "setResolutionConfig",
+                                client -> client.workspace()
+                                        .setResolutionConfig(
+                                                ResolutionConfig.defaults().withTopK(10))),
+                        operation(
+                                "getRelationsConfig",
+                                client -> client.workspace().getRelationsConfig()),
+                        operation(
+                                "setRelationsConfig",
+                                client -> client.workspace()
+                                        .setRelationsConfig(
+                                                RelationsConfig.defaults().withAllowedTypes(List.of("WORKS_AT"))))));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

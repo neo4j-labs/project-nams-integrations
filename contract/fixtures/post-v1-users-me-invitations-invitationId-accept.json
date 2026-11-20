@@ -1,0 +1,20 @@
+{
+  "operation": "POST /v1/users/me/invitations/{invitationId}/accept",
+  "status": 200,
+  "body": {
+    "status": "accepted",
+    "workspace_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000072",
+    "invitation": {
+      "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000091",
+      "workspaceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000072",
+      "workspaceName": "travel-agents",
+      "email": "ivy@example.com",
+      "role": "developer",
+      "status": "accepted",
+      "invitedBy": "auth0|65f1c2d4e5f6a7b8c9d0e1f1",
+      "invitedByName": "Alice",
+      "createdAt": "2026-10-16T12:00:00Z",
+      "expiresAt": "2026-10-23T12:00:00Z"
+    }
+  }
+}

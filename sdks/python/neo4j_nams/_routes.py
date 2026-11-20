@@ -14,6 +14,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Union
 
+from .errors import ValidationError
+
 
 @dataclass(frozen=True)
 class JsonText:
@@ -403,6 +405,125 @@ SKILL_SCOPE: FieldMap = {
     "to": "to",
     "focus_entity_ids": "focusEntityIds",
 }
+
+
+WORKSPACE: FieldMap = {
+    "id": "id",
+    "name": "name",
+    "status": "status",
+    "status_message": "statusMessage",
+    "role": "role",
+    "db_mode": "dbMode",
+    "plan": "plan",
+    "created_at": "createdAt",
+    "managed_db_inactivity_days": "managedDbInactivityDays",
+}
+
+PROVISION: FieldMap = {"status": "status", "adopted": "adopted", "retry": "retry", "message": "message"}
+
+ARCHIVE: FieldMap = {
+    "id": "id",
+    "created_at": "createdAt",
+    "expires_at": "expiresAt",
+    "nodes": "nodes",
+    "relationships": "relationships",
+}
+
+MEMBER: FieldMap = {
+    "id": "id",
+    "email": "email",
+    "name": "name",
+    "role": "role",
+    "joined_at": "joinedAt",
+}
+
+INVITATION: FieldMap = {
+    "id": "id",
+    "workspace_id": "workspaceId",
+    "workspace_name": "workspaceName",
+    "email": "email",
+    "invitee_user_id": "inviteeUserId",
+    "role": "role",
+    "status": "status",
+    "invited_by": "invitedBy",
+    "invited_by_name": "invitedByName",
+    "created_at": "createdAt",
+    "expires_at": "expiresAt",
+}
+
+CONNECTION: FieldMap = {
+    "uri": "uri",
+    "database": "database",
+    "username": "username",
+    "password": "password",
+    "expires_at": "expiresAt",
+}
+
+DATABASE_CONFIG: FieldMap = {
+    "mode": "mode",
+    "connection": ("connection", CONNECTION),
+    "connections": ("connections", {"rw": ("rw", CONNECTION), "ro": ("ro", CONNECTION)}),
+}
+
+CONNECTION_INPUT: FieldMap = {
+    "uri": "uri",
+    "username": "username",
+    "password": "password",
+    "database": "database",
+}
+
+RESOLUTION_CONFIG: FieldMap = {
+    name: name
+    for name in (
+        "enabled",
+        "auto_merge_threshold",
+        "review_threshold",
+        "embedding_weight",
+        "fuzzy_weight",
+        "fuzzy_min_score",
+        "semantic_min_score",
+        "top_k",
+        "type_strict",
+    )
+}
+
+RELATIONS_CONFIG_INPUT: FieldMap = {
+    name: name
+    for name in (
+        "enabled",
+        "allowed_types",
+        "fallback_type",
+        "min_confidence",
+        "custom_descriptions",
+    )
+}
+
+RELATIONS_CONFIG: FieldMap = {
+    **RELATIONS_CONFIG_INPUT,
+    "ontology_types": "ontology_types",
+    "effective_allowed_types": "effective_allowed_types",
+}
+
+
+def _invitee(params: Mapping[str, Any]) -> dict[str, Any]:
+    """NAMS invites by exactly one of an email or a user id."""
+    given = [p for p in ("email", "user_id") if params.get(p) not in (None, "")]
+    if len(given) != 1:
+        raise ValidationError(
+            "Method 'invite_workspace_member' needs one of 'email' or 'user_id' on the "
+            "REST transport: NAMS requires exactly one"
+        )
+    return send(params, {"email": "email", "user_id": "user_id", "role": "role"})
+
+
+def _database_switch(params: Mapping[str, Any]) -> dict[str, Any]:
+    """NAMS switches to an external database only with its connection."""
+    if params.get("mode") == "external" and not params.get("connection"):
+        raise ValidationError(
+            "Method 'switch_workspace_database' needs 'connection' on the REST "
+            "transport: NAMS requires it for an external database"
+        )
+    return send(params, {"mode": "mode", "connection": ("connection", CONNECTION_INPUT)})
 
 
 def _filled(items: list[Any], params: Mapping[str, Any], nams_default: int) -> bool:
@@ -1209,5 +1330,107 @@ ROUTES: dict[str, Route] = {
         "/ontologies/migrations/{job_id}",
         path_params={"job_id": "job_id"},
         result=MIGRATION_JOB,
+    ),
+    # Workspace. The routes under /users/me, and creating a workspace, act on
+    # the caller rather than a workspace.
+    "create_workspace": Route(
+        "POST", "/workspaces", body={"name": "name"}, result=WORKSPACE, account_level=True
+    ),
+    "list_workspaces": Route(
+        "GET",
+        "/users/me/workspaces",
+        result=list_of("workspaces", WORKSPACE),
+        account_level=True,
+    ),
+    "get_workspace": Route("GET", "/workspace", result=WORKSPACE),
+    "rename_workspace": Route("PUT", "/workspace", body={"name": "name"}),
+    "delete_workspace": Route("DELETE", "/workspace"),
+    "provision_workspace": Route(
+        "POST",
+        "/workspace/provision",
+        body={"restore_from_archive": "restoreFromArchive"},
+        result=PROVISION,
+        min_timeout=60.0,
+    ),
+    "reprovision_workspace": Route(
+        "POST", "/workspace/reprovision", result=PROVISION, min_timeout=60.0
+    ),
+    "list_workspace_archives": Route(
+        "GET", "/workspace/archives", result=list_of("archives", ARCHIVE)
+    ),
+    "list_workspace_members": Route(
+        "GET", "/workspace/members", result=list_of("members", MEMBER)
+    ),
+    "invite_workspace_member": Route(
+        "POST",
+        "/workspace/members",
+        body=_invitee,
+        result={
+            "status": "status",
+            "invitation": ("invitation", INVITATION),
+            "invite_token": "invite_token",
+            "invite_url": "invite_url",
+        },
+    ),
+    "remove_workspace_member": Route(
+        "DELETE", "/workspace/members/{userId}", path_params={"user_id": "userId"}
+    ),
+    "list_workspace_invitations": Route(
+        "GET", "/workspace/invitations", result=list_of("invitations", INVITATION)
+    ),
+    "revoke_workspace_invitation": Route(
+        "DELETE",
+        "/workspace/invitations/{invitationId}",
+        path_params={"invitation_id": "invitationId"},
+    ),
+    "list_my_invitations": Route(
+        "GET",
+        "/users/me/invitations",
+        result=list_of("invitations", INVITATION),
+        account_level=True,
+    ),
+    "accept_invitation": Route(
+        "POST",
+        "/users/me/invitations/{invitationId}/accept",
+        path_params={"invitation_id": "invitationId"},
+        result=object_of("invitation", INVITATION),
+        account_level=True,
+    ),
+    "decline_invitation": Route(
+        "POST",
+        "/users/me/invitations/{invitationId}/decline",
+        path_params={"invitation_id": "invitationId"},
+        account_level=True,
+    ),
+    "leave_workspace": Route(
+        "DELETE",
+        "/users/me/workspaces/{workspaceId}",
+        path_params={"workspace_id": "workspaceId"},
+        account_level=True,
+    ),
+    "get_workspace_database": Route("GET", "/workspace/database", result=DATABASE_CONFIG),
+    "switch_workspace_database": Route(
+        "PUT",
+        "/workspace/database",
+        body=_database_switch,
+        result={"mode": "mode", "status": "status", "reused": "reused"},
+        min_timeout=60.0,
+    ),
+    "test_workspace_database_connection": Route(
+        "POST",
+        "/workspace/database/test",
+        body=CONNECTION_INPUT,
+        result={"success": "success", "error": "error"},
+    ),
+    "reveal_workspace_database_credentials": Route(
+        "GET", "/workspace/database/credentials", result=DATABASE_CONFIG
+    ),
+    "get_resolution_config": Route("GET", "/workspace/resolution", result=RESOLUTION_CONFIG),
+    "set_resolution_config": Route(
+        "PUT", "/workspace/resolution", body=RESOLUTION_CONFIG, result=RESOLUTION_CONFIG
+    ),
+    "get_relations_config": Route("GET", "/workspace/relations", result=RELATIONS_CONFIG),
+    "set_relations_config": Route(
+        "PUT", "/workspace/relations", body=RELATIONS_CONFIG_INPUT, result=RELATIONS_CONFIG
     ),
 }

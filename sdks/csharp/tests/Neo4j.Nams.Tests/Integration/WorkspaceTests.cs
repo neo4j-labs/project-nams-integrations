@@ -9,6 +9,8 @@ public class WorkspaceTests
 {
     private const string Workspace = "6f1c2a7e-0d4b-4c8e-9a51-3b7d2e8f4c10";
     private const string NoConversations = """{"conversations":[]}""";
+    private const string OneWorkspace =
+        """{"id":"w2","name":"travel","status":"active","workspaces":[],"invitations":[],"invitation":{"id":"i1"}}""";
 
     public static TheoryData<string, Func<MemoryClient, Task>> WorkspaceRoutes => new()
     {
@@ -63,6 +65,47 @@ public class WorkspaceTests
         await call(client);
 
         Assert.Equal(new string?[] { null }, server.WorkspaceHeaders);
+    }
+
+    public static TheoryData<string, Func<MemoryClient, Task>> AccountLevelWorkspaceRoutes => new()
+    {
+        { "Workspace.Create", c => c.Workspace.CreateAsync("travel") },
+        { "Workspace.List", c => c.Workspace.ListAsync() },
+        { "Workspace.ListMyInvitations", c => c.Workspace.ListMyInvitationsAsync() },
+        { "Workspace.AcceptInvitation", c => c.Workspace.AcceptInvitationAsync("i1") },
+        { "Workspace.DeclineInvitation", c => c.Workspace.DeclineInvitationAsync("i1") },
+        { "Workspace.Leave", c => c.Workspace.LeaveAsync("w2") },
+    };
+
+    [Theory]
+    [MemberData(nameof(AccountLevelWorkspaceRoutes))]
+    public async Task SendsNoXWorkspaceIdOnTheAccountLevelWorkspaceRoutes(string _, Func<MemoryClient, Task> call)
+    {
+        using var server = new OneReplyServer(200, OneWorkspace);
+        using var client = server.Client(configure: o => o.WorkspaceId = Workspace);
+
+        await call(client);
+
+        Assert.Equal(new string?[] { null }, server.WorkspaceHeaders);
+    }
+
+    public static TheoryData<string, Func<MemoryClient, Task>> WorkspaceAdministrationRoutes => new()
+    {
+        { "Workspace.Get", c => c.Workspace.GetAsync() },
+        { "Workspace.Provision", c => c.Workspace.ProvisionAsync() },
+        { "Workspace.GetResolutionConfig", c => c.Workspace.GetResolutionConfigAsync() },
+    };
+
+    [Theory]
+    [MemberData(nameof(WorkspaceAdministrationRoutes))]
+    public async Task SendsWorkspaceIdOnTheRoutesThatActOnTheWorkspace(string _, Func<MemoryClient, Task> call)
+    {
+        using var server = new OneReplyServer(200, OneWorkspace);
+        using var client = server.Client(configure: o => o.WorkspaceId = Workspace);
+
+        await call(client);
+
+        Assert.Equal(new string?[] { Workspace }, server.WorkspaceHeaders);
     }
 
     [Fact]

@@ -41,7 +41,8 @@ MemoryClient
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
 ├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces, SearchSteps, LinkTraceToMessage
 ├── Ontology    — List, Get, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration
-└── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance
+├── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance
+└── Workspace   — Create, List, Get, Rename, Delete, Provision, Reprovision, ListArchives, ListMembers, InviteMember, RemoveMember, ListInvitations, RevokeInvitation, ListMyInvitations, AcceptInvitation, DeclineInvitation, Leave, GetDatabase, SwitchDatabase, TestDatabaseConnection, RevealDatabaseCredentials, GetResolutionConfig, SetResolutionConfig, GetRelationsConfig, SetRelationsConfig
 ```
 
 `Ontology` manages the ontologies that extraction validates against, on REST
@@ -61,11 +62,44 @@ NAMS refuses another one with 403. An account-wide (admin) key names the
 workspace that it acts on with `MemoryClientOptions.WorkspaceId`, or the
 `MEMORY_WORKSPACE_ID` environment variable when the option is null. The REST
 transport sends it as the `X-Workspace-Id` header on every request but those
-of `client.Auth`, which act on the account. Without one, NAMS refuses an admin
+that act on the account: `client.Auth`, and the `client.Workspace` methods
+`CreateAsync`, `ListAsync`, `ListMyInvitationsAsync`, `AcceptInvitationAsync`,
+`DeclineInvitationAsync` and `LeaveAsync`. Without one, NAMS refuses an admin
 key's workspace calls with 400 `workspace_id required`, and `ConnectAsync`
 throws `BadRequestException`. One client acts on one workspace; the bridge
 transport sends none. An `X-Workspace-Id` in `Headers` wins, and goes on every
 request.
+
+### Workspace administration
+
+`client.Workspace` creates and provisions workspaces, and manages their
+members, invitations, database and settings. Its methods are REST only: the
+bridge transport throws `NotSupportedException`. NAMS decides which credential
+may call each one, and refuses another with 403 (`ForbiddenException`):
+
+| Credential | Methods |
+|---|---|
+| Any | `ListAsync`, `ListMyInvitationsAsync`, `GetResolutionConfigAsync`, `GetRelationsConfigAsync` |
+| A user token or an Admin API key | `CreateAsync`, `GetAsync`, `ListArchivesAsync`, `ListMembersAsync`, `GetDatabaseAsync` |
+| As above, or a Workspace API key created with `allowProvision` | `ProvisionAsync`, `ReprovisionAsync` |
+| A user token | every other method |
+
+On a workspace, the caller must also be an owner or admin, or an owner to
+`DeleteAsync` it; reading the resolution and relations settings needs only
+membership. A set sends only the properties that are not null, and NAMS gives
+the others its defaults, not their stored values.
+
+A user token is an access token of the deployment's identity provider, as the
+console sends it, or a NAMS access token that `Auth.RefreshAccessTokenAsync`
+returns. Pass it as `MemoryClientOptions.ApiKey`, or return it from
+`MemoryClientOptions.TokenProvider` to replace it when it expires. Name the
+workspace of an identity-provider token with `WorkspaceId`; a NAMS access
+token acts on the workspace that it was issued for. The SDK has no sign-in
+flow.
+
+`RevealDatabaseCredentialsAsync` returns the database password. The client
+logs no request or response body, and an exception carries only NAMS's error
+body: keep the result out of your logs too.
 
 ### Deleting all memory
 
@@ -192,6 +226,7 @@ sdks/csharp/
 │   ├── Reasoning/                   # Reasoning memory operations
 │   ├── Ontologies/                  # Ontology operations
 │   ├── Skills/                      # Skills distilled from memory
+│   ├── Workspaces/                  # Workspace administration
 │   ├── Models/                      # Data models (Message, Entity, etc.)
 │   └── Errors/                      # Exception hierarchy
 ├── conformance/                     # TCK bridge conformance server

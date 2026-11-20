@@ -1,0 +1,15 @@
+{
+  "operation": "GET /v1/workspace/resolution",
+  "status": 200,
+  "body": {
+    "enabled": true,
+    "auto_merge_threshold": 0.92,
+    "review_threshold": 0.78,
+    "embedding_weight": 0.6,
+    "fuzzy_weight": 0.4,
+    "fuzzy_min_score": 0.5,
+    "semantic_min_score": 0.55,
+    "top_k": 25,
+    "type_strict": true
+  }
+}

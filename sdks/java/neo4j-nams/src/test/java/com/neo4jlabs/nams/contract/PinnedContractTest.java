@@ -100,6 +100,23 @@ import com.neo4jlabs.nams.skill.SkillScope;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
 import com.neo4jlabs.nams.user.UserMemoryCounts;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
+import com.neo4jlabs.nams.workspace.ConnectionTestResult;
+import com.neo4jlabs.nams.workspace.DatabaseConfig;
+import com.neo4jlabs.nams.workspace.DatabaseConnection;
+import com.neo4jlabs.nams.workspace.DatabaseConnections;
+import com.neo4jlabs.nams.workspace.DatabaseMode;
+import com.neo4jlabs.nams.workspace.DatabaseSwitch;
+import com.neo4jlabs.nams.workspace.ExternalDatabase;
+import com.neo4jlabs.nams.workspace.InviteRole;
+import com.neo4jlabs.nams.workspace.MemberInvite;
+import com.neo4jlabs.nams.workspace.NewInvitation;
+import com.neo4jlabs.nams.workspace.ProvisionResult;
+import com.neo4jlabs.nams.workspace.RelationsConfig;
+import com.neo4jlabs.nams.workspace.ResolutionConfig;
+import com.neo4jlabs.nams.workspace.Workspace;
+import com.neo4jlabs.nams.workspace.WorkspaceArchive;
+import com.neo4jlabs.nams.workspace.WorkspaceInvitation;
+import com.neo4jlabs.nams.workspace.WorkspaceMember;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -151,6 +168,11 @@ class PinnedContractTest {
     private static final String RUN = "run-" + id(81);
     private static final String SKILL = "sk-" + RUN;
     private static final String SKILL_VERSION = "sv-" + RUN;
+    private static final String WS2 = id(72).toString();
+    private static final String INV = id(91).toString();
+    private static final String INV2 = id(92).toString();
+    private static final String ALICE = "auth0|65f1c2d4e5f6a7b8c9d0e1f1";
+    private static final String IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
     private static final Instant T1 = Instant.parse("2026-08-26T09:15:30Z");
     private static final Instant T2 = Instant.parse("2026-08-26T09:16:00Z");
     private static final String CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
@@ -233,6 +255,32 @@ class PinnedContractTest {
                 .put("message", "Add Guest")
                 .put("validation_mode", "strict")
                 .set("ontology", travelSent());
+    }
+
+    /** Relation types are user data: their keys go to NAMS and come back as written. */
+    private static final Map<String, String> RELATION_DESCRIPTIONS =
+            Map.of("WORKS_AT", "Employment, current or past", "located-in", "Kept as written");
+
+    private static final ExternalDatabase EXTERNAL =
+            new ExternalDatabase("neo4j+s://db.example.com", "nams", "external-password", "memory");
+
+    private static ResolutionConfig resolution(double review) {
+        return new ResolutionConfig(true, 0.92, review, 0.6, 0.4, 0.5, 0.55, 25, true);
+    }
+
+    private static WorkspaceInvitation invitation(String workspaceId, String workspaceName, String status) {
+        return new WorkspaceInvitation(
+                INV,
+                workspaceId,
+                workspaceName,
+                "ivy@example.com",
+                null,
+                "developer",
+                status,
+                ALICE,
+                "Alice",
+                Instant.parse("2026-10-16T12:00:00Z"),
+                Instant.parse("2026-10-23T12:00:00Z"));
     }
 
     private record Case(
@@ -1275,7 +1323,275 @@ class PinnedContractTest {
                             .query(Map.of("version", SKILL_VERSION))),
             Map.entry(
                     "skills().getGovernance",
-                    Case.of(c -> c.skills().getGovernance(), fixtureBody("GET /v1/skills/governance"))));
+                    Case.of(c -> c.skills().getGovernance(), fixtureBody("GET /v1/skills/governance"))),
+
+            // Workspace
+            Map.entry(
+                    "workspace().create",
+                    Case.of(
+                                    c -> c.workspace().create("travel-agents"),
+                                    r -> assertThat(r)
+                                            .isEqualTo(new Workspace(
+                                                    WS2,
+                                                    "travel-agents",
+                                                    "pending",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null)))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of("name", "travel-agents")))),
+            Map.entry(
+                    "workspace().list",
+                    Case.of(
+                            c -> c.workspace().list(),
+                            r -> assertThat(listOf(r, Workspace.class))
+                                    .containsExactly(
+                                            new Workspace(
+                                                    WS, "default", "active", null, "owner", "managed", null, null,
+                                                    null),
+                                            new Workspace(
+                                                    WS2,
+                                                    "travel-agents",
+                                                    "pending",
+                                                    null,
+                                                    "admin",
+                                                    "external",
+                                                    null,
+                                                    null,
+                                                    null)))),
+            Map.entry(
+                    "workspace().get",
+                    Case.of(
+                            c -> c.workspace().get(),
+                            r -> assertThat(r)
+                                    .isEqualTo(new Workspace(
+                                            WS,
+                                            "default",
+                                            "error",
+                                            "The database did not answer.",
+                                            null,
+                                            "managed",
+                                            "free",
+                                            T1,
+                                            30)))),
+            Map.entry(
+                    "workspace().rename",
+                    Case.of(
+                                    c -> c.workspace().rename("travel"),
+                                    r -> assertThat(r).isNull())
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of("name", "travel")))),
+            Map.entry(
+                    "workspace().delete",
+                    Case.of(c -> c.workspace().delete(), r -> assertThat(r).isNull())),
+            Map.entry(
+                    "workspace().provision",
+                    Case.of(
+                                    c -> c.workspace().provision("Jm9xk2Lr0a8Q"),
+                                    r -> assertThat(r).isEqualTo(new ProvisionResult("restoring", false, false, null)))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of("restoreFromArchive", "Jm9xk2Lr0a8Q")))),
+            Map.entry(
+                    "workspace().reprovision",
+                    Case.of(
+                            c -> c.workspace().reprovision(),
+                            r -> assertThat(r)
+                                    .isEqualTo(new ProvisionResult(
+                                            "provisioning",
+                                            false,
+                                            true,
+                                            "The database is still starting. Call again to continue.")))),
+            Map.entry(
+                    "workspace().listArchives",
+                    Case.of(
+                            c -> c.workspace().listArchives(),
+                            r -> assertThat(listOf(r, WorkspaceArchive.class))
+                                    .containsExactly(new WorkspaceArchive(
+                                            "Jm9xk2Lr0a8Q",
+                                            Instant.parse("2026-10-01T03:00:00Z"),
+                                            Instant.parse("2026-10-31T03:00:00Z"),
+                                            1520,
+                                            3410)))),
+            Map.entry(
+                    "workspace().listMembers",
+                    Case.of(
+                            c -> c.workspace().listMembers(),
+                            r -> assertThat(listOf(r, WorkspaceMember.class))
+                                    .containsExactly(
+                                            new WorkspaceMember(ALICE, "alice@example.com", "Alice", "owner", T1),
+                                            new WorkspaceMember(IVY, "ivy@example.com", "Ivy", "developer", T2)))),
+            Map.entry(
+                    "workspace().inviteMember",
+                    Case.of(
+                                    c -> c.workspace()
+                                            .inviteMember(
+                                                    NewInvitation.byEmail("ivy@example.com", InviteRole.DEVELOPER)),
+                                    r -> assertThat(r)
+                                            .isEqualTo(new MemberInvite(
+                                                    "invited",
+                                                    invitation(WS, "default", "pending"),
+                                                    "inv_3f9a6c0d2b7e4f18a5c1",
+                                                    "https://memory.neo4jlabs.com/invite/inv_3f9a6c0d2b7e4f18a5c1")))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of("email", "ivy@example.com", "role", "developer")))),
+            Map.entry(
+                    "workspace().removeMember",
+                    Case.of(
+                            c -> c.workspace().removeMember(IVY),
+                            r -> assertThat(r).isNull())),
+            Map.entry("workspace().listInvitations", Case.of(c -> c.workspace().listInvitations(), r -> {
+                List<WorkspaceInvitation> invitations = listOf(r, WorkspaceInvitation.class);
+                assertThat(invitations).extracting(WorkspaceInvitation::id).containsExactly(INV, INV2);
+                assertThat(invitations.get(1).email()).isNull();
+                assertThat(List.of(
+                                invitations.get(1).inviteeUserId(),
+                                invitations.get(1).role(),
+                                invitations.get(1).status()))
+                        .containsExactly(IVY, "viewer", "expired");
+            })),
+            Map.entry(
+                    "workspace().revokeInvitation",
+                    Case.of(
+                            c -> c.workspace().revokeInvitation(INV),
+                            r -> assertThat(r).isNull())),
+            Map.entry(
+                    "workspace().listMyInvitations",
+                    Case.of(
+                            c -> c.workspace().listMyInvitations(),
+                            r -> assertThat(listOf(r, WorkspaceInvitation.class))
+                                    .containsExactly(invitation(WS2, "travel-agents", "pending")))),
+            Map.entry(
+                    "workspace().acceptInvitation",
+                    Case.of(
+                            c -> c.workspace().acceptInvitation(INV),
+                            r -> assertThat(r).isEqualTo(invitation(WS2, "travel-agents", "accepted")))),
+            Map.entry(
+                    "workspace().declineInvitation",
+                    Case.of(
+                            c -> c.workspace().declineInvitation(INV),
+                            r -> assertThat(r).isNull())),
+            Map.entry(
+                    "workspace().leave",
+                    Case.of(c -> c.workspace().leave(WS2), r -> assertThat(r).isNull())),
+            Map.entry(
+                    "workspace().getDatabase",
+                    Case.of(
+                            c -> c.workspace().getDatabase(),
+                            r -> assertThat(r)
+                                    .isEqualTo(new DatabaseConfig(
+                                            "managed",
+                                            null,
+                                            new DatabaseConnections(
+                                                    new DatabaseConnection(
+                                                            "neo4j+s://abc123.databases.neo4j.io",
+                                                            "neo4j",
+                                                            "ws_rw",
+                                                            null,
+                                                            Instant.parse("2026-06-10T12:00:00Z")),
+                                                    null))))),
+            Map.entry(
+                    "workspace().switchDatabase",
+                    Case.of(
+                                    c -> c.workspace().switchDatabase(DatabaseMode.EXTERNAL, EXTERNAL),
+                                    r -> assertThat(r).isEqualTo(new DatabaseSwitch("managed", "active", true)))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of(
+                                            "mode",
+                                            "external",
+                                            "connection",
+                                            Map.of(
+                                                    "uri",
+                                                    "neo4j+s://db.example.com",
+                                                    "username",
+                                                    "nams",
+                                                    "password",
+                                                    "external-password",
+                                                    "database",
+                                                    "memory"))))),
+            Map.entry(
+                    "workspace().testDatabaseConnection",
+                    Case.of(
+                                    c -> c.workspace()
+                                            .testDatabaseConnection(new ExternalDatabase(
+                                                    "neo4j+s://db.example.com", "nams", "external-password")),
+                                    r -> assertThat(r).isEqualTo(new ConnectionTestResult(false, "connection failed")))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of(
+                                            "uri",
+                                            "neo4j+s://db.example.com",
+                                            "username",
+                                            "nams",
+                                            "password",
+                                            "external-password")))),
+            Map.entry(
+                    "workspace().revealDatabaseCredentials",
+                    Case.of(
+                            c -> c.workspace().revealDatabaseCredentials(),
+                            r -> assertThat(r)
+                                    .isEqualTo(new DatabaseConfig(
+                                            "external",
+                                            new DatabaseConnection(
+                                                    "neo4j+s://db.example.com",
+                                                    "memory",
+                                                    "nams",
+                                                    "fixture-password",
+                                                    null),
+                                            null)))),
+            Map.entry(
+                    "workspace().getResolutionConfig",
+                    Case.of(
+                            c -> c.workspace().getResolutionConfig(),
+                            r -> assertThat(r).isEqualTo(resolution(0.78)))),
+            Map.entry(
+                    "workspace().setResolutionConfig",
+                    Case.of(
+                                    c -> c.workspace()
+                                            .setResolutionConfig(ResolutionConfig.defaults()
+                                                    .withReviewThreshold(0.8)
+                                                    .withTopK(25)),
+                                    r -> assertThat(r).isEqualTo(resolution(0.8)))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of("review_threshold", 0.8, "top_k", 25)))),
+            Map.entry(
+                    "workspace().getRelationsConfig",
+                    Case.of(
+                            c -> c.workspace().getRelationsConfig(),
+                            r -> assertThat(r)
+                                    .isEqualTo(new RelationsConfig(
+                                            true,
+                                            List.of("WORKS_AT", "LOCATED_IN"),
+                                            "RELATED_TO",
+                                            0.5,
+                                            RELATION_DESCRIPTIONS,
+                                            List.of("STAYS_AT"),
+                                            List.of("WORKS_AT", "LOCATED_IN", "STAYS_AT"))))),
+            Map.entry(
+                    "workspace().setRelationsConfig",
+                    Case.of(
+                                    c -> c.workspace()
+                                            .setRelationsConfig(new RelationsConfig(
+                                                    null,
+                                                    List.of("WORKS_AT"),
+                                                    null,
+                                                    null,
+                                                    RELATION_DESCRIPTIONS,
+                                                    List.of("STAYS_AT"),
+                                                    List.of("WORKS_AT", "STAYS_AT"))),
+                                    r -> {
+                                        RelationsConfig config = as(r, RelationsConfig.class);
+                                        assertThat(config.allowedTypes()).containsExactly("WORKS_AT");
+                                        assertThat(config.effectiveAllowedTypes())
+                                                .containsExactly("WORKS_AT", "STAYS_AT");
+                                    })
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of(
+                                            "allowed_types",
+                                            List.of("WORKS_AT"),
+                                            "custom_descriptions",
+                                            RELATION_DESCRIPTIONS)))));
 
     /** Asserts that the result is the fixture's body as it is. */
     private static ThrowingConsumer<Object> fixtureBody(String operation) {

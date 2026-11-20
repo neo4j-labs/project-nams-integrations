@@ -1,0 +1,9 @@
+{
+  "operation": "PUT /v1/workspace/database",
+  "status": 200,
+  "body": {
+    "mode": "managed",
+    "status": "active",
+    "reused": true
+  }
+}

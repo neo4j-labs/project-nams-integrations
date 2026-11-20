@@ -6,6 +6,8 @@ status: accepted
 
 > Amends [ADR 0023](0023-build-validated-client-configuration.md), which left an Admin key with an explicit workspace ID unsupported.
 
+> Amended by [ADR 0052](0052-administer-workspaces-on-rest-only-with-a-user-token.md): the routes under `/users/me/`, and `POST /workspaces`, act on the caller too.
+
 A Workspace API key is bound to one workspace. An Admin API key is account-wide, and the service reads the workspace that a request acts on from the `X-Workspace-Id` header; without it, the service refuses the request with 400 `workspace_id required`. The client had no setting for that header, so an application sent it only through a Spring client's default headers or its own `HttpTransport`.
 
 `MemoryClientConfiguration.Builder.workspaceId(String)` names the workspace, and `MemoryClientConfiguration.workspaceId()` returns it, or null when none is configured. As with the key and the base URL, an omitted setting reads `MEMORY_WORKSPACE_ID` in `build()`; an absent or blank environment value means none, a null argument is rejected at once, and an explicit blank one fails `build()`. A configuration holds one workspace, so a client acts on one; another workspace needs another client.

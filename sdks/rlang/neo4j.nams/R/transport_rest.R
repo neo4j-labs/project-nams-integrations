@@ -65,6 +65,12 @@ RestTransport <- R6::R6Class("RestTransport",
           sprintf("Method '%s' needs '%s' on the REST transport: NAMS requires it", method, missing),
           "nams_validation_error"))
       }
+      needs <- if (!is.null(route$invalid)) route$invalid(params)
+      if (!is.null(needs)) {
+        stop(nams_condition(
+          sprintf("Method '%s' needs %s on the REST transport: NAMS requires it", method, needs),
+          "nams_validation_error"))
+      }
       path <- route$path
       for (param in names(route$path_params)) {
         v <- params[[param]]

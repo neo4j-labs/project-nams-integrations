@@ -36,6 +36,11 @@ from .types import (
     ConversationPage,
     ConversationTrace,
     CypherResult,
+    DatabaseConfig,
+    DatabaseConnection,
+    DatabaseConnections,
+    DatabaseConnectionTest,
+    DatabaseSwitch,
     DeleteConversationResult,
     Entity,
     EntityFeedbackResult,
@@ -50,20 +55,28 @@ from .types import (
     EntityRelationshipRef,
     ExtractionStatus,
     Fact,
+    MemberInvite,
     Message,
     MessageExtractionStatus,
     Observation,
     Preference,
+    ProvisionResult,
     PurgeCounts,
     ReasoningStep,
     ReasoningTrace,
     Reflection,
+    RelationsConfig,
     Relationship,
+    ResolutionConfig,
     SessionInfo,
     StepMatch,
     ToolCall,
     ToolStats,
     TracePage,
+    Workspace,
+    WorkspaceArchive,
+    WorkspaceInvitation,
+    WorkspaceMember,
 )
 
 
@@ -701,4 +714,133 @@ def parse_migration_job(d: dict[str, Any]) -> MigrationJob:
         started_at=d.get("started_at"),
         completed_at=d.get("completed_at"),
         created_by=d.get("created_by"),
+    )
+
+
+def parse_workspace(d: dict[str, Any]) -> Workspace:
+    return Workspace(
+        id=d["id"],
+        name=d.get("name", ""),
+        status=d.get("status"),
+        status_message=d.get("status_message"),
+        role=d.get("role"),
+        db_mode=d.get("db_mode"),
+        plan=d.get("plan"),
+        created_at=d.get("created_at"),
+        managed_db_inactivity_days=d.get("managed_db_inactivity_days"),
+    )
+
+
+def parse_provision(d: dict[str, Any]) -> ProvisionResult:
+    return ProvisionResult(
+        status=d.get("status", ""),
+        adopted=d.get("adopted"),
+        retry=d.get("retry"),
+        message=d.get("message"),
+    )
+
+
+def parse_archive(d: dict[str, Any]) -> WorkspaceArchive:
+    return WorkspaceArchive(
+        id=d["id"],
+        created_at=d.get("created_at"),
+        expires_at=d.get("expires_at"),
+        nodes=d.get("nodes"),
+        relationships=d.get("relationships"),
+    )
+
+
+def parse_member(d: dict[str, Any]) -> WorkspaceMember:
+    return WorkspaceMember(
+        id=d["id"],
+        role=d.get("role", ""),
+        email=d.get("email"),
+        name=d.get("name"),
+        joined_at=d.get("joined_at"),
+    )
+
+
+def parse_invitation(d: dict[str, Any]) -> WorkspaceInvitation:
+    return WorkspaceInvitation(
+        id=d["id"],
+        workspace_id=d.get("workspace_id", ""),
+        role=d.get("role", ""),
+        status=d.get("status", ""),
+        workspace_name=d.get("workspace_name"),
+        email=d.get("email"),
+        invitee_user_id=d.get("invitee_user_id"),
+        invited_by=d.get("invited_by"),
+        invited_by_name=d.get("invited_by_name"),
+        created_at=d.get("created_at"),
+        expires_at=d.get("expires_at"),
+    )
+
+
+def parse_member_invite(d: dict[str, Any]) -> MemberInvite:
+    invitation = d.get("invitation")
+    return MemberInvite(
+        status=d.get("status", ""),
+        invitation=parse_invitation(invitation) if invitation else None,
+        invite_token=d.get("invite_token"),
+        invite_url=d.get("invite_url"),
+    )
+
+
+def _parse_connection(d: dict[str, Any] | None) -> DatabaseConnection | None:
+    if d is None:
+        return None
+    return DatabaseConnection(
+        uri=d.get("uri"),
+        database=d.get("database"),
+        username=d.get("username"),
+        password=d.get("password"),
+        expires_at=d.get("expires_at"),
+    )
+
+
+def parse_database_config(d: dict[str, Any]) -> DatabaseConfig:
+    connections = d.get("connections")
+    return DatabaseConfig(
+        mode=d.get("mode", ""),
+        connection=_parse_connection(d.get("connection")),
+        connections=DatabaseConnections(
+            rw=_parse_connection(connections.get("rw")),
+            ro=_parse_connection(connections.get("ro")),
+        )
+        if connections is not None
+        else None,
+    )
+
+
+def parse_database_switch(d: dict[str, Any]) -> DatabaseSwitch:
+    return DatabaseSwitch(mode=d.get("mode", ""), status=d.get("status"), reused=d.get("reused"))
+
+
+def parse_connection_test(d: dict[str, Any]) -> DatabaseConnectionTest:
+    return DatabaseConnectionTest(success=bool(d.get("success")), error=d.get("error"))
+
+
+def parse_resolution_config(d: dict[str, Any]) -> ResolutionConfig:
+    return ResolutionConfig(
+        enabled=d.get("enabled"),
+        auto_merge_threshold=d.get("auto_merge_threshold"),
+        review_threshold=d.get("review_threshold"),
+        embedding_weight=d.get("embedding_weight"),
+        fuzzy_weight=d.get("fuzzy_weight"),
+        fuzzy_min_score=d.get("fuzzy_min_score"),
+        semantic_min_score=d.get("semantic_min_score"),
+        top_k=d.get("top_k"),
+        type_strict=d.get("type_strict"),
+    )
+
+
+def parse_relations_config(d: dict[str, Any]) -> RelationsConfig:
+    return RelationsConfig(
+        enabled=d.get("enabled"),
+        allowed_types=d.get("allowed_types"),
+        fallback_type=d.get("fallback_type"),
+        min_confidence=d.get("min_confidence"),
+        custom_descriptions=d.get("custom_descriptions"),
+        ontology_types=d.get("ontology_types"),
+        effective_allowed_types=d.get("effective_allowed_types"),
     )

@@ -703,3 +703,173 @@ class SkillScope:
     to: str | None = None
     # Narrows a re-distill to one community of steps.
     focus_entity_ids: list[str] | None = None
+
+
+WorkspaceRole = Literal["owner", "admin", "developer", "viewer"]
+# The roles that an invitation can give: an owner is never invited.
+InviteRole = Literal["admin", "developer", "viewer"]
+DatabaseMode = Literal["managed", "external"]
+
+
+@dataclass
+class Workspace:
+    """A workspace. Each method fills the fields that its NAMS operation returns."""
+
+    id: str
+    name: str
+    # pending, active, restoring or error.
+    status: str | None = None
+    # Why the workspace is in error.
+    status_message: str | None = None
+    # The caller's role, from workspace.list.
+    role: str | None = None
+    # managed or external.
+    db_mode: str | None = None
+    plan: str | None = None
+    created_at: str | None = None
+    # Days without activity after which NAMS deletes a managed database, keeping a snapshot.
+    managed_db_inactivity_days: int | None = None
+
+
+@dataclass
+class ProvisionResult:
+    # active, restoring or provisioning.
+    status: str
+    # Whether NAMS reused a database that it had already started.
+    adopted: bool | None = None
+    # The database is still starting: call again, and that call continues the work.
+    retry: bool | None = None
+    message: str | None = None
+
+
+@dataclass
+class WorkspaceArchive:
+    """A snapshot of the workspace's database, written when NAMS deleted it for inactivity."""
+
+    id: str
+    created_at: str | None = None
+    expires_at: str | None = None
+    nodes: int | None = None
+    relationships: int | None = None
+
+
+@dataclass
+class WorkspaceMember:
+    # The member's user id.
+    id: str
+    role: str
+    email: str | None = None
+    name: str | None = None
+    joined_at: str | None = None
+
+
+@dataclass
+class WorkspaceInvitation:
+    id: str
+    workspace_id: str
+    role: str
+    # pending, accepted, declined, revoked or expired.
+    status: str
+    workspace_name: str | None = None
+    # The invitee, by email or by user id.
+    email: str | None = None
+    invitee_user_id: str | None = None
+    invited_by: str | None = None
+    invited_by_name: str | None = None
+    created_at: str | None = None
+    expires_at: str | None = None
+
+
+@dataclass
+class MemberInvite:
+    """``invited``, with the invitation, or ``updated`` when the user was a
+    member and has the new role."""
+
+    status: str
+    invitation: WorkspaceInvitation | None = None
+    # Accepts the invitation for whoever holds it: send it only to the invitee.
+    invite_token: str | None = None
+    invite_url: str | None = None
+
+
+@dataclass
+class DatabaseConnection:
+    """A connection to the workspace's database, as NAMS reports it."""
+
+    uri: str | None = None
+    database: str | None = None
+    username: str | None = None
+    # Only workspace.reveal_database_credentials returns it.
+    password: str | None = None
+    expires_at: str | None = None
+
+
+@dataclass
+class DatabaseConnections:
+    rw: DatabaseConnection | None = None
+    ro: DatabaseConnection | None = None
+
+
+@dataclass
+class DatabaseConfig:
+    """The workspace's database: ``connections`` for a managed one,
+    ``connection`` for an external one."""
+
+    mode: str
+    connection: DatabaseConnection | None = None
+    connections: DatabaseConnections | None = None
+
+
+@dataclass
+class DatabaseConnectionInput:
+    """An external Neo4j. A blank ``database`` is the instance's home database."""
+
+    uri: str
+    username: str
+    password: str
+    database: str | None = None
+
+
+@dataclass
+class DatabaseSwitch:
+    mode: str
+    status: str | None = None
+    # Whether a switch to managed reused the workspace's earlier managed database.
+    reused: bool | None = None
+
+
+@dataclass
+class DatabaseConnectionTest:
+    success: bool
+    error: str | None = None
+
+
+@dataclass
+class ResolutionConfig:
+    """Entity-resolution thresholds."""
+
+    enabled: bool | None = None
+    auto_merge_threshold: float | None = None
+    review_threshold: float | None = None
+    embedding_weight: float | None = None
+    fuzzy_weight: float | None = None
+    fuzzy_min_score: float | None = None
+    semantic_min_score: float | None = None
+    top_k: int | None = None
+    type_strict: bool | None = None
+
+
+@dataclass
+class RelationsConfig:
+    """The typed-relation allowlist."""
+
+    enabled: bool | None = None
+    allowed_types: list[str] | None = None
+    fallback_type: str | None = None
+    min_confidence: float | None = None
+    # Keyed by relation type, as written.
+    custom_descriptions: dict[str, str] | None = None
+    # Read-only: what the active ontology declares.
+    ontology_types: list[str] | None = None
+    # Read-only: allowed_types and ontology_types together.
+    effective_allowed_types: list[str] | None = None

@@ -170,6 +170,11 @@ func (t *restTransport) Call(ctx context.Context, method string, params map[stri
 	if param, missing := route.scoped(params).missingParam(params); missing {
 		return &ValidationError{MemoryError{Message: fmt.Sprintf("method %q needs %q on the REST transport: NAMS requires it", method, param)}}
 	}
+	if route.invalid != nil {
+		if needs := route.invalid(params); needs != "" {
+			return &ValidationError{MemoryError{Message: fmt.Sprintf("method %q needs %s on the REST transport: NAMS requires it", method, needs)}}
+		}
+	}
 	if route.followedBy == nil {
 		return t.send(ctx, method, route, params, result)
 	}

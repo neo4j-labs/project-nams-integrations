@@ -7,7 +7,14 @@ bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rota
   "list_ontologies", "get_ontology", "get_active_ontology", "clone_ontology",
   "create_ontology", "update_ontology", "activate_ontology", "delete_ontology", "import_ontology",
   "diff_ontology", "migrate_ontology", "get_ontology_migration",
-  "search_steps", "link_trace_to_message")
+  "search_steps", "link_trace_to_message",
+  "create_workspace", "list_workspaces", "get_workspace", "rename_workspace", "delete_workspace",
+  "provision_workspace", "reprovision_workspace", "list_workspace_archives", "list_workspace_members",
+  "invite_workspace_member", "remove_workspace_member", "list_workspace_invitations",
+  "revoke_workspace_invitation", "list_my_invitations", "accept_invitation", "decline_invitation",
+  "leave_workspace", "get_workspace_database", "switch_workspace_database",
+  "test_workspace_database_connection", "reveal_workspace_database_credentials", "get_resolution_config",
+  "set_resolution_config", "get_relations_config", "set_relations_config")
 
 # Params that only NAMS takes: the TCK bridge protocol has no field for them in
 # these methods.

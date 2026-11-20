@@ -1,0 +1,7 @@
+{
+  "operation": "POST /v1/users/me/invitations/{invitationId}/decline",
+  "status": 200,
+  "body": {
+    "status": "declined"
+  }
+}

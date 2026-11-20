@@ -60,6 +60,11 @@ internal static class RestRoutes
     /// <param name="NotFoundIsNull">A 404 answers the call with null: NAMS's not found is the method's no result.</param>
     /// <param name="Binary">The reply is a file: the call returns its bytes.</param>
     /// <param name="AccountLevel">The route acts on the account, so it never sends the client's workspace.</param>
+    /// <param name="Invalid">
+    /// Names what NAMS requires of the params beyond <paramref name="Required"/>,
+    /// or returns null when they have it; a call that it names is refused before
+    /// any request.
+    /// </param>
     internal sealed record Route(string HttpMethod, string Path,
         FieldMap? PathParams = null, FieldMap? Query = null, FieldMap? Body = null,
         Func<object?, IReadOnlyDictionary<string, object?>, object?>? Result = null,
@@ -69,7 +74,8 @@ internal static class RestRoutes
         bool NotFoundIsNull = false,
         bool Binary = false,
         bool AccountLevel = false,
-        string[]? UnscopedParams = null)
+        string[]? UnscopedParams = null,
+        Func<IReadOnlyDictionary<string, object?>, string?>? Invalid = null)
     {
         /// <summary>The first required param that <paramref name="args"/> leave absent or empty, or null.</summary>
         internal string? MissingParam(IReadOnlyDictionary<string, object?> args) =>
@@ -673,6 +679,115 @@ internal static class RestRoutes
         return active;
     }
 
+    private static readonly FieldMap Workspace = new()
+    {
+        ["id"] = "id",
+        ["name"] = "name",
+        ["status"] = "status",
+        ["status_message"] = "statusMessage",
+        ["role"] = "role",
+        ["db_mode"] = "dbMode",
+        ["plan"] = "plan",
+        ["created_at"] = "createdAt",
+        ["managed_db_inactivity_days"] = "managedDbInactivityDays",
+    };
+
+    private static readonly FieldMap Provision = new()
+    {
+        ["status"] = "status", ["adopted"] = "adopted", ["retry"] = "retry", ["message"] = "message",
+    };
+
+    private static readonly FieldMap Archive = new()
+    {
+        ["id"] = "id",
+        ["created_at"] = "createdAt",
+        ["expires_at"] = "expiresAt",
+        ["nodes"] = "nodes",
+        ["relationships"] = "relationships",
+    };
+
+    private static readonly FieldMap Member = new()
+    {
+        ["id"] = "id", ["email"] = "email", ["name"] = "name", ["role"] = "role", ["joined_at"] = "joinedAt",
+    };
+
+    private static readonly FieldMap Invitation = new()
+    {
+        ["id"] = "id",
+        ["workspace_id"] = "workspaceId",
+        ["workspace_name"] = "workspaceName",
+        ["email"] = "email",
+        ["invitee_user_id"] = "inviteeUserId",
+        ["role"] = "role",
+        ["status"] = "status",
+        ["invited_by"] = "invitedBy",
+        ["invited_by_name"] = "invitedByName",
+        ["created_at"] = "createdAt",
+        ["expires_at"] = "expiresAt",
+    };
+
+    private static readonly FieldMap Connection = new()
+    {
+        ["uri"] = "uri",
+        ["database"] = "database",
+        ["username"] = "username",
+        ["password"] = "password",
+        ["expires_at"] = "expiresAt",
+    };
+
+    private static readonly FieldMap DatabaseConfig = new()
+    {
+        ["mode"] = "mode",
+        ["connection"] = new Nest("connection", Connection),
+        ["connections"] = new Nest("connections", new() { ["rw"] = new Nest("rw", Connection), ["ro"] = new Nest("ro", Connection) }),
+    };
+
+    private static readonly FieldMap ConnectionInput = new()
+    {
+        ["uri"] = "uri", ["username"] = "username", ["password"] = "password", ["database"] = "database",
+    };
+
+    private static readonly FieldMap ResolutionConfig = new()
+    {
+        ["enabled"] = "enabled",
+        ["auto_merge_threshold"] = "auto_merge_threshold",
+        ["review_threshold"] = "review_threshold",
+        ["embedding_weight"] = "embedding_weight",
+        ["fuzzy_weight"] = "fuzzy_weight",
+        ["fuzzy_min_score"] = "fuzzy_min_score",
+        ["semantic_min_score"] = "semantic_min_score",
+        ["top_k"] = "top_k",
+        ["type_strict"] = "type_strict",
+    };
+
+    private static readonly FieldMap RelationsConfigInput = new()
+    {
+        ["enabled"] = "enabled",
+        ["allowed_types"] = "allowed_types",
+        ["fallback_type"] = "fallback_type",
+        ["min_confidence"] = "min_confidence",
+        ["custom_descriptions"] = "custom_descriptions",
+    };
+
+    private static readonly FieldMap RelationsConfig = new(RelationsConfigInput, new()
+    {
+        ["ontology_types"] = "ontology_types",
+        ["effective_allowed_types"] = "effective_allowed_types",
+    });
+
+    private static bool Given(IReadOnlyDictionary<string, object?> args, string param) =>
+        args.TryGetValue(param, out var v) && v != null && !(v is string s && s.Length == 0);
+
+    /// <summary>NAMS invites by exactly one of an email and a user id.</summary>
+    private static string? OneInvitee(IReadOnlyDictionary<string, object?> args) =>
+        Given(args, "email") ^ Given(args, "user_id") ? null : "exactly one of 'email' and 'user_id'";
+
+    /// <summary>NAMS switches to an external database only with its connection.</summary>
+    private static string? ExternalConnection(IReadOnlyDictionary<string, object?> args) =>
+        args.TryGetValue("mode", out var mode) && Equals(mode, "external") && !Given(args, "connection")
+            ? "'connection' for an external database"
+            : null;
+
     internal static readonly Dictionary<string, Route> Routes = new()
     {
         ["setup"] = Noop,
@@ -1074,5 +1189,61 @@ internal static class RestRoutes
             PathParams: new() { ["skill_id"] = "id" },
             Query: new() { ["version"] = "version" }),
         ["get_skill_governance"] = new("GET", "/skills/governance"),
+
+        // Workspace. The routes under /users/me, and creating a workspace, act
+        // on the caller rather than a workspace.
+        ["create_workspace"] = new("POST", "/workspaces", AccountLevel: true,
+            Body: new() { ["name"] = "name" }, Result: ReadObject(Workspace)),
+        ["list_workspaces"] = new("GET", "/users/me/workspaces", AccountLevel: true,
+            Result: ListOf("workspaces", Workspace)),
+        ["get_workspace"] = new("GET", "/workspace", Result: ReadObject(Workspace)),
+        ["rename_workspace"] = new("PUT", "/workspace", Body: new() { ["name"] = "name" }),
+        ["delete_workspace"] = new("DELETE", "/workspace"),
+        ["provision_workspace"] = new("POST", "/workspace/provision",
+            Body: new() { ["restore_from_archive"] = "restoreFromArchive" }, Result: ReadObject(Provision),
+            MinTimeout: TimeSpan.FromSeconds(60)),
+        ["reprovision_workspace"] = new("POST", "/workspace/reprovision", Result: ReadObject(Provision),
+            MinTimeout: TimeSpan.FromSeconds(60)),
+        ["list_workspace_archives"] = new("GET", "/workspace/archives", Result: ListOf("archives", Archive)),
+        ["list_workspace_members"] = new("GET", "/workspace/members", Result: ListOf("members", Member)),
+        ["invite_workspace_member"] = new("POST", "/workspace/members",
+            Body: new() { ["email"] = "email", ["user_id"] = "user_id", ["role"] = "role" },
+            Invalid: OneInvitee,
+            Result: ReadObject(new()
+            {
+                ["status"] = "status",
+                ["invitation"] = new Nest("invitation", Invitation),
+                ["invite_token"] = "invite_token",
+                ["invite_url"] = "invite_url",
+            })),
+        ["remove_workspace_member"] = new("DELETE", "/workspace/members/{userId}",
+            PathParams: new() { ["user_id"] = "userId" }),
+        ["list_workspace_invitations"] = new("GET", "/workspace/invitations", Result: ListOf("invitations", Invitation)),
+        ["revoke_workspace_invitation"] = new("DELETE", "/workspace/invitations/{invitationId}",
+            PathParams: new() { ["invitation_id"] = "invitationId" }),
+        ["list_my_invitations"] = new("GET", "/users/me/invitations", AccountLevel: true,
+            Result: ListOf("invitations", Invitation)),
+        ["accept_invitation"] = new("POST", "/users/me/invitations/{invitationId}/accept", AccountLevel: true,
+            PathParams: new() { ["invitation_id"] = "invitationId" }, Result: ObjectOf("invitation", Invitation)),
+        ["decline_invitation"] = new("POST", "/users/me/invitations/{invitationId}/decline", AccountLevel: true,
+            PathParams: new() { ["invitation_id"] = "invitationId" }),
+        ["leave_workspace"] = new("DELETE", "/users/me/workspaces/{workspaceId}", AccountLevel: true,
+            PathParams: new() { ["workspace_id"] = "workspaceId" }),
+        ["get_workspace_database"] = new("GET", "/workspace/database", Result: ReadObject(DatabaseConfig)),
+        ["switch_workspace_database"] = new("PUT", "/workspace/database",
+            Body: new() { ["mode"] = "mode", ["connection"] = new Nest("connection", ConnectionInput) },
+            Invalid: ExternalConnection,
+            Result: ReadObject(new() { ["mode"] = "mode", ["status"] = "status", ["reused"] = "reused" }),
+            MinTimeout: TimeSpan.FromSeconds(60)),
+        ["test_workspace_database_connection"] = new("POST", "/workspace/database/test",
+            Body: ConnectionInput, Result: ReadObject(new() { ["success"] = "success", ["error"] = "error" })),
+        ["reveal_workspace_database_credentials"] = new("GET", "/workspace/database/credentials",
+            Result: ReadObject(DatabaseConfig)),
+        ["get_resolution_config"] = new("GET", "/workspace/resolution", Result: ReadObject(ResolutionConfig)),
+        ["set_resolution_config"] = new("PUT", "/workspace/resolution",
+            Body: ResolutionConfig, Result: ReadObject(ResolutionConfig)),
+        ["get_relations_config"] = new("GET", "/workspace/relations", Result: ReadObject(RelationsConfig)),
+        ["set_relations_config"] = new("PUT", "/workspace/relations",
+            Body: RelationsConfigInput, Result: ReadObject(RelationsConfig)),
     };
 }

@@ -1147,6 +1147,43 @@ test_that("e2e: a workspace key accepts its own workspace and refuses another", 
   expect_equal(account$body, list(error = "user token or admin API key required"))
 })
 
+# The e2e job's key is a workspace key: it reads its own workspace and
+# settings, and NAMS refuses it everything that needs a user token.
+test_that("e2e: workspace list returns only the workspace of the key", {
+  client <- new_e2e_client()
+  conv <- new_conv(client, "workspace-list")
+  on.exit(attr(conv, ".cleanup")())
+
+  workspaces <- client$workspace$list()
+
+  expect_length(workspaces, 1)
+  expect_equal(workspaces[[1]]$id, conv$workspace_id)
+  expect_true(nzchar(workspaces[[1]]$name))
+  expect_true(nzchar(workspaces[[1]]$role))
+})
+
+test_that("e2e: workspace reads the settings and the caller's invitations", {
+  client <- new_e2e_client()
+
+  resolution <- client$workspace$get_resolution_config()
+  expect_true(is.logical(resolution$enabled))
+  expect_true(is.numeric(resolution$auto_merge_threshold))
+  relations <- client$workspace$get_relations_config()
+  effective <- unlist(relations$effective_allowed_types)
+  expect_gt(length(effective), 0)
+  expect_true(all(c(unlist(relations$allowed_types), unlist(relations$ontology_types)) %in% effective))
+  expect_true(is.list(client$workspace$list_my_invitations()))
+})
+
+test_that("e2e: workspace refuses a workspace key what needs a user token or an admin key", {
+  client <- new_e2e_client()
+
+  refused <- expect_error(client$workspace$get(), class = "nams_forbidden_error")
+  expect_equal(refused$body, list(error = "insufficient scope"))
+  expect_error(client$workspace$list_members(), class = "nams_forbidden_error")
+  expect_error(client$workspace$reveal_database_credentials(), class = "nams_forbidden_error")
+})
+
 # ===========================================================================
 # 11. Cross-feature workflows
 # ===========================================================================

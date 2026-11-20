@@ -8,6 +8,7 @@ using Neo4j.Nams.Reasoning;
 using Neo4j.Nams.ShortTerm;
 using Neo4j.Nams.Skills;
 using Neo4j.Nams.Transport;
+using Neo4j.Nams.Workspaces;
 
 namespace Neo4j.Nams;
 
@@ -31,6 +32,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
     public AuthClient Auth { get; }
     public OntologyClient Ontology { get; }
     public SkillsClient Skills { get; }
+    public WorkspaceClient Workspace { get; }
 
     public MemoryClient(MemoryClientOptions options)
     {
@@ -43,6 +45,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Auth = new AuthClient(_transport);
         Ontology = new OntologyClient(_transport);
         Skills = new SkillsClient(_transport);
+        Workspace = new WorkspaceClient(_transport);
     }
 
     public MemoryClient(ITransport transport)
@@ -56,6 +59,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Auth = new AuthClient(_transport);
         Ontology = new OntologyClient(_transport);
         Skills = new SkillsClient(_transport);
+        Workspace = new WorkspaceClient(_transport);
     }
 
     private static ITransport BuildTransport(MemoryClientOptions options)

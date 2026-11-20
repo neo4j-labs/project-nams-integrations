@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.TokenProvider;
 import io.github.netmikey.logunit.api.LogCapturer;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -201,6 +203,26 @@ class MemoryClientConfigurationTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("apiKey must not be blank");
         assertThat(logs.getEvents()).isEmpty();
+    }
+
+    @Test
+    void aTokenProviderStandsInForTheRestApiKey() {
+        TokenProvider provider = () -> CompletableFuture.completedFuture("user-token");
+
+        var configuration = MemoryClientConfiguration.builder()
+                .baseUrl("https://memory.test/v1")
+                .tokenProvider(provider)
+                .build();
+
+        assertThat(configuration.apiKey()).isNull();
+        assertThat(configuration.tokenProvider()).isSameAs(provider);
+    }
+
+    @Test
+    void rejectsANullTokenProvider() {
+        assertThatThrownBy(() -> MemoryClientConfiguration.builder().tokenProvider(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("tokenProvider");
     }
 
     @Test

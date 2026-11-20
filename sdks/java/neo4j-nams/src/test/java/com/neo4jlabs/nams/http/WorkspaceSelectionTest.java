@@ -24,6 +24,7 @@ import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.CreateConversation;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
+import com.neo4jlabs.nams.workspace.ResolutionConfig;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -72,7 +73,14 @@ class WorkspaceSelectionTest {
                         "PUT /v1/entities/{id}",
                         client -> client.longTerm().updateEntity(id, new EntityUpdate("Alice", null))),
                 operation(
-                        "DELETE /v1/entities/{id}", client -> client.longTerm().deleteEntity(id)));
+                        "DELETE /v1/entities/{id}", client -> client.longTerm().deleteEntity(id)),
+                operation("GET /v1/workspace", client -> client.workspace().get()),
+                operation(
+                        "POST /v1/workspace/provision",
+                        client -> client.workspace().provision()),
+                operation(
+                        "PUT /v1/workspace/resolution",
+                        client -> client.workspace().setResolutionConfig(ResolutionConfig.defaults())));
     }
 
     @ParameterizedTest
@@ -128,7 +136,23 @@ class WorkspaceSelectionTest {
                 operation(
                         "POST /v1/auth/api-keys/{id}/rotate",
                         client -> client.auth().rotateApiKey("k1")),
-                operation("POST /v1/auth/refresh", client -> client.auth().refreshAccessToken("r1")));
+                operation("POST /v1/auth/refresh", client -> client.auth().refreshAccessToken("r1")),
+                operation("POST /v1/workspaces", client -> client.workspace().create("travel")),
+                operation(
+                        "GET /v1/users/me/workspaces",
+                        client -> client.workspace().list()),
+                operation(
+                        "GET /v1/users/me/invitations",
+                        client -> client.workspace().listMyInvitations()),
+                operation(
+                        "POST /v1/users/me/invitations/{invitationId}/accept",
+                        client -> client.workspace().acceptInvitation("i1")),
+                operation(
+                        "POST /v1/users/me/invitations/{invitationId}/decline",
+                        client -> client.workspace().declineInvitation("i1")),
+                operation(
+                        "DELETE /v1/users/me/workspaces/{workspaceId}",
+                        client -> client.workspace().leave("w2")));
     }
 
     private static Arguments operation(String operation, Function<MemoryClient, CompletableFuture<?>> call) {

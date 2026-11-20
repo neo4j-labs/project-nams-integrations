@@ -1176,6 +1176,38 @@ describeOrSkip("hosted service e2e", () => {
     });
   });
 
+  describe("Workspace administration", () => {
+    it("list includes the client's workspace, and only that one for a workspace key", async () => {
+      const own = WORKSPACE_ID ?? (await newConv()).workspaceId;
+      const workspaces = await client.workspace.list();
+      expect(workspaces.map((w) => w.id)).toContain(own);
+      if (WORKSPACE_ID === undefined) expect(workspaces).toHaveLength(1);
+      expect(workspaces.find((w) => w.id === own)).toMatchObject({ name: expect.any(String), role: expect.any(String) });
+    });
+
+    it("reads the resolution and relations settings, and the caller's invitations", async () => {
+      const resolution = await client.workspace.getResolutionConfig();
+      expect(typeof resolution.enabled).toBe("boolean");
+      expect(typeof resolution.autoMergeThreshold).toBe("number");
+      const relations = await client.workspace.getRelationsConfig();
+      expect(relations.effectiveAllowedTypes?.length).toBeGreaterThan(0);
+      expect(relations.effectiveAllowedTypes).toEqual(
+        expect.arrayContaining([...(relations.allowedTypes ?? []), ...(relations.ontologyTypes ?? [])]),
+      );
+      expect(Array.isArray(await client.workspace.listMyInvitations())).toBe(true);
+    });
+
+    // The e2e job holds a workspace key, which lacks workspace:admin.
+    it.skipIf(WORKSPACE_ID !== undefined)("refuses a workspace key what needs a user token or an admin key", async () => {
+      await expect(client.workspace.get()).rejects.toMatchObject({
+        name: "ForbiddenError",
+        responseBody: { error: "insufficient scope" },
+      });
+      await expect(client.workspace.listMembers()).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(client.workspace.revealDatabaseCredentials()).rejects.toBeInstanceOf(ForbiddenError);
+    });
+  });
+
   // =====================================================================
   // 10. Cross-feature workflows
   // =====================================================================

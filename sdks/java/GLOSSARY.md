@@ -51,5 +51,8 @@ The typed, versioned schema of entity types and relationship types that the host
 **Skill**:
 A procedure that the service distills from a workspace's memory and grounds in the Agent Steps, Tool Calls, Messages and Entities it came from. Each distillation adds a version, which a person approves or rejects before it can be published as an agentskills.io package.
 
+**User Token**:
+A credential that a signed-in person holds, as the console does: an access token of the deployment's identity provider, or a NAMS access token. Most workspace administration needs one, and the service refuses an API key there.
+
 **Preference** and **Fact**:
 A user preference with its category, and a subject, predicate, and object triple. The TCK stores them; the hosted service has neither, so they exist only on the bridge transport.

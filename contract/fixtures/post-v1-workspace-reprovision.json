@@ -1,0 +1,9 @@
+{
+  "operation": "POST /v1/workspace/reprovision",
+  "status": 202,
+  "body": {
+    "status": "provisioning",
+    "retry": true,
+    "message": "The database is still starting. Call again to continue."
+  }
+}

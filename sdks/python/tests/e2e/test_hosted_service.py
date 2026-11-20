@@ -1341,6 +1341,38 @@ class TestWorkspaceSelection:
             await other.close()
 
 
+class TestWorkspaceAdministration:
+    """The e2e job's key is a workspace key: it reads its own workspace and
+    settings, and NAMS refuses it everything that needs a user token."""
+
+    async def test_list_returns_only_the_workspace_of_the_key(self, client: MemoryClient, conv):
+        workspaces = await client.workspace.list()
+        assert [w.id for w in workspaces] == [conv.workspace_id]
+        assert workspaces[0].name
+        assert workspaces[0].role
+
+    async def test_reads_the_settings_and_the_callers_invitations(self, client: MemoryClient):
+        resolution = await client.workspace.get_resolution_config()
+        assert isinstance(resolution.enabled, bool)
+        assert isinstance(resolution.auto_merge_threshold, float)
+        relations = await client.workspace.get_relations_config()
+        effective = set(relations.effective_allowed_types or [])
+        assert effective
+        assert set(relations.allowed_types or []) | set(relations.ontology_types or []) <= effective
+        assert isinstance(await client.workspace.list_my_invitations(), list)
+
+    async def test_refuses_a_workspace_key_what_needs_a_user_token_or_an_admin_key(
+        self, client: MemoryClient
+    ):
+        with pytest.raises(ForbiddenError) as refused:
+            await client.workspace.get()
+        assert refused.value.body == {"error": "insufficient scope"}
+        with pytest.raises(ForbiddenError):
+            await client.workspace.list_members()
+        with pytest.raises(ForbiddenError):
+            await client.workspace.reveal_database_credentials()
+
+
 # ===========================================================================
 # 10. Cross-feature workflows
 # ===========================================================================

@@ -199,6 +199,10 @@ type restRoute struct {
 	// as optional: a call without one, or with it empty, is refused before
 	// any request.
 	required []string
+	// invalid names what NAMS requires of params beyond required, or returns
+	// "" when they have it; a call that it names is refused before any
+	// request.
+	invalid func(params map[string]any) string
 }
 
 // missingParam returns the first required param that params leave absent or
@@ -1034,6 +1038,157 @@ var restRoutes = map[string]*restRoute{
 		pathParams: fieldMap{"skill_id": "id"},
 		query:      fieldMap{"version": "version"}},
 	"get_skill_governance": {method: http.MethodGet, path: "/skills/governance"},
+
+	// Workspace. The routes under /users/me, and creating a workspace, act on
+	// the caller rather than a workspace.
+	"create_workspace": {method: http.MethodPost, path: "/workspaces", accountLevel: true,
+		body: fieldMap{"name": "name"}, result: object(workspaceFields)},
+	"list_workspaces": {method: http.MethodGet, path: "/users/me/workspaces", accountLevel: true,
+		result: listOf("workspaces", workspaceFields)},
+	"get_workspace":    {method: http.MethodGet, path: "/workspace", result: object(workspaceFields)},
+	"rename_workspace": {method: http.MethodPut, path: "/workspace", body: fieldMap{"name": "name"}},
+	"delete_workspace": {method: http.MethodDelete, path: "/workspace"},
+	"provision_workspace": {method: http.MethodPost, path: "/workspace/provision",
+		body: fieldMap{"restore_from_archive": "restoreFromArchive"}, result: object(provisionFields), minTimeout: time.Minute},
+	"reprovision_workspace": {method: http.MethodPost, path: "/workspace/reprovision",
+		result: object(provisionFields), minTimeout: time.Minute},
+	"list_workspace_archives": {method: http.MethodGet, path: "/workspace/archives",
+		result: listOf("archives", archiveFields)},
+	"list_workspace_members": {method: http.MethodGet, path: "/workspace/members",
+		result: listOf("members", memberFields)},
+	"invite_workspace_member": {method: http.MethodPost, path: "/workspace/members",
+		body:    fieldMap{"email": "email", "user_id": "user_id", "role": "role"},
+		invalid: oneInvitee,
+		result: object(fieldMap{
+			"status":       "status",
+			"invitation":   nest{"invitation", invitationFields},
+			"invite_token": "invite_token",
+			"invite_url":   "invite_url",
+		})},
+	"remove_workspace_member": {method: http.MethodDelete, path: "/workspace/members/{userId}",
+		pathParams: fieldMap{"user_id": "userId"}},
+	"list_workspace_invitations": {method: http.MethodGet, path: "/workspace/invitations",
+		result: listOf("invitations", invitationFields)},
+	"revoke_workspace_invitation": {method: http.MethodDelete, path: "/workspace/invitations/{invitationId}",
+		pathParams: fieldMap{"invitation_id": "invitationId"}},
+	"list_my_invitations": {method: http.MethodGet, path: "/users/me/invitations", accountLevel: true,
+		result: listOf("invitations", invitationFields)},
+	"accept_invitation": {method: http.MethodPost, path: "/users/me/invitations/{invitationId}/accept", accountLevel: true,
+		pathParams: fieldMap{"invitation_id": "invitationId"}, result: objectOf("invitation", invitationFields)},
+	"decline_invitation": {method: http.MethodPost, path: "/users/me/invitations/{invitationId}/decline", accountLevel: true,
+		pathParams: fieldMap{"invitation_id": "invitationId"}},
+	"leave_workspace": {method: http.MethodDelete, path: "/users/me/workspaces/{workspaceId}", accountLevel: true,
+		pathParams: fieldMap{"workspace_id": "workspaceId"}},
+	"get_workspace_database": {method: http.MethodGet, path: "/workspace/database", result: object(databaseConfigFields)},
+	"switch_workspace_database": {method: http.MethodPut, path: "/workspace/database",
+		body:       fieldMap{"mode": "mode", "connection": nest{"connection", connectionInputFields}},
+		invalid:    externalConnection,
+		result:     object(fieldMap{"mode": "mode", "status": "status", "reused": "reused"}),
+		minTimeout: time.Minute},
+	"test_workspace_database_connection": {method: http.MethodPost, path: "/workspace/database/test",
+		body: connectionInputFields, result: object(fieldMap{"success": "success", "error": "error"})},
+	"reveal_workspace_database_credentials": {method: http.MethodGet, path: "/workspace/database/credentials",
+		result: object(databaseConfigFields)},
+	"get_resolution_config": {method: http.MethodGet, path: "/workspace/resolution", result: object(resolutionConfigFields)},
+	"set_resolution_config": {method: http.MethodPut, path: "/workspace/resolution",
+		body: resolutionConfigFields, result: object(resolutionConfigFields)},
+	"get_relations_config": {method: http.MethodGet, path: "/workspace/relations", result: object(relationsConfigFields)},
+	"set_relations_config": {method: http.MethodPut, path: "/workspace/relations",
+		body: relationsConfigInputFields, result: object(relationsConfigFields)},
+}
+
+var (
+	workspaceFields = fieldMap{
+		"id":                         "id",
+		"name":                       "name",
+		"status":                     "status",
+		"status_message":             "statusMessage",
+		"role":                       "role",
+		"db_mode":                    "dbMode",
+		"plan":                       "plan",
+		"created_at":                 "createdAt",
+		"managed_db_inactivity_days": "managedDbInactivityDays",
+	}
+	provisionFields = fieldMap{"status": "status", "adopted": "adopted", "retry": "retry", "message": "message"}
+	archiveFields   = fieldMap{
+		"id":            "id",
+		"created_at":    "createdAt",
+		"expires_at":    "expiresAt",
+		"nodes":         "nodes",
+		"relationships": "relationships",
+	}
+	memberFields     = fieldMap{"id": "id", "email": "email", "name": "name", "role": "role", "joined_at": "joinedAt"}
+	invitationFields = fieldMap{
+		"id":              "id",
+		"workspace_id":    "workspaceId",
+		"workspace_name":  "workspaceName",
+		"email":           "email",
+		"invitee_user_id": "inviteeUserId",
+		"role":            "role",
+		"status":          "status",
+		"invited_by":      "invitedBy",
+		"invited_by_name": "invitedByName",
+		"created_at":      "createdAt",
+		"expires_at":      "expiresAt",
+	}
+	connectionFields = fieldMap{
+		"uri":        "uri",
+		"database":   "database",
+		"username":   "username",
+		"password":   "password",
+		"expires_at": "expiresAt",
+	}
+	databaseConfigFields = fieldMap{
+		"mode":        "mode",
+		"connection":  nest{"connection", connectionFields},
+		"connections": nest{"connections", fieldMap{"rw": nest{"rw", connectionFields}, "ro": nest{"ro", connectionFields}}},
+	}
+	connectionInputFields  = fieldMap{"uri": "uri", "username": "username", "password": "password", "database": "database"}
+	resolutionConfigFields = fieldMap{
+		"enabled":              "enabled",
+		"auto_merge_threshold": "auto_merge_threshold",
+		"review_threshold":     "review_threshold",
+		"embedding_weight":     "embedding_weight",
+		"fuzzy_weight":         "fuzzy_weight",
+		"fuzzy_min_score":      "fuzzy_min_score",
+		"semantic_min_score":   "semantic_min_score",
+		"top_k":                "top_k",
+		"type_strict":          "type_strict",
+	}
+	relationsConfigInputFields = fieldMap{
+		"enabled":             "enabled",
+		"allowed_types":       "allowed_types",
+		"fallback_type":       "fallback_type",
+		"min_confidence":      "min_confidence",
+		"custom_descriptions": "custom_descriptions",
+	}
+	relationsConfigFields = merge(relationsConfigInputFields, fieldMap{
+		"ontology_types":          "ontology_types",
+		"effective_allowed_types": "effective_allowed_types",
+	})
+)
+
+// oneInvitee requires exactly one of an email and a user id, as NAMS does.
+func oneInvitee(params map[string]any) string {
+	given := 0
+	for _, param := range []string{"email", "user_id"} {
+		if v, ok := params[param]; ok && v != nil && v != "" {
+			given++
+		}
+	}
+	if given != 1 {
+		return `exactly one of "email" and "user_id"`
+	}
+	return ""
+}
+
+// externalConnection requires the connection of an external database, as
+// NAMS does.
+func externalConnection(params map[string]any) string {
+	if v, ok := params["connection"]; params["mode"] == DatabaseModeExternal && (!ok || v == nil) {
+		return `"connection" for an external database`
+	}
+	return ""
 }
 
 var skillScopeFields = fieldMap{

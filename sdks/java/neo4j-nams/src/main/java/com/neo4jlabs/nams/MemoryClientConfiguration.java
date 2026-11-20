@@ -27,6 +27,7 @@ public final class MemoryClientConfiguration {
     private final int maxRetries;
     private final Duration maxRetryWait;
     private final String workspaceId;
+    private final TokenProvider tokenProvider;
 
     private MemoryClientConfiguration(
             URI baseUrl,
@@ -35,7 +36,8 @@ public final class MemoryClientConfiguration {
             TransportMode transportMode,
             int maxRetries,
             Duration maxRetryWait,
-            String workspaceId) {
+            String workspaceId,
+            TokenProvider tokenProvider) {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.httpTransport = httpTransport;
@@ -43,6 +45,7 @@ public final class MemoryClientConfiguration {
         this.maxRetries = maxRetries;
         this.maxRetryWait = maxRetryWait;
         this.workspaceId = workspaceId;
+        this.tokenProvider = tokenProvider;
     }
 
     /** Returns the service base URL: the REST root including its version path, or the bridge root. */
@@ -52,7 +55,8 @@ public final class MemoryClientConfiguration {
 
     /**
      * Returns the API key: the Workspace API key for the REST API, or the optional
-     * bridge key, which is null when none is configured.
+     * bridge key, which is null when none is configured. It is also null for the REST API
+     * when a {@link #tokenProvider()} supplies the token and no key is configured.
      */
     public String apiKey() {
         return apiKey;
@@ -90,11 +94,20 @@ public final class MemoryClientConfiguration {
 
     /**
      * Returns the workspace that an Admin API key acts on, or null when none is configured. The REST transport
-     * sends it as the {@code X-Workspace-Id} header on every request but those of {@code auth()}; the bridge
+     * sends it as the {@code X-Workspace-Id} header on every request but those that act on the account: those of
+     * {@code auth()}, and the {@code workspace()} operations that create, list, leave or join a workspace; the bridge
      * transport sends none.
      */
     public String workspaceId() {
         return workspaceId;
+    }
+
+    /**
+     * Returns the provider of the REST transport's bearer token, which replaces the API key on every REST request, or
+     * null when none is configured.
+     */
+    public TokenProvider tokenProvider() {
+        return tokenProvider;
     }
 
     /** Returns a new builder with no explicit overrides. */
@@ -109,6 +122,7 @@ public final class MemoryClientConfiguration {
         private Duration maxRetryWait = Duration.ofMinutes(2);
         private String apiKey;
         private String workspaceId;
+        private TokenProvider tokenProvider;
         private HttpTransport httpTransport;
         private TransportMode transportMode = TransportMode.AUTO;
 
@@ -145,8 +159,9 @@ public final class MemoryClientConfiguration {
 
         /**
          * Overrides MEMORY_WORKSPACE_ID with the workspace that an Admin API key acts on. The REST transport sends
-         * it as the {@code X-Workspace-Id} header on every request but those of {@code auth()}, which act on the
-         * account; without one the service refuses an Admin key's workspace operations with 400. A Workspace API
+         * it as the {@code X-Workspace-Id} header on every request but those that act on the account: those of
+         * {@code auth()}, and the {@code workspace()} operations that create, list, leave or join a workspace;
+         * without one the service refuses an Admin key's workspace operations with 400. A Workspace API
          * key needs none, and the service refuses another workspace with 403. The bridge transport sends none.
          * Null is rejected immediately; blank values fail in build().
          *
@@ -156,6 +171,20 @@ public final class MemoryClientConfiguration {
          */
         public Builder workspaceId(String workspaceId) {
             this.workspaceId = Objects.requireNonNull(workspaceId, "workspaceId");
+            return this;
+        }
+
+        /**
+         * Supplies the REST transport's bearer token from {@code tokenProvider}, in place of the API key: a user token,
+         * which the workspace operations that refuse API keys need. With a provider, the REST API needs no API key.
+         * The bridge transport sends the API key.
+         *
+         * @param tokenProvider the provider, called before each REST request
+         * @return this builder
+         * @throws NullPointerException if tokenProvider is null
+         */
+        public Builder tokenProvider(TokenProvider tokenProvider) {
+            this.tokenProvider = Objects.requireNonNull(tokenProvider, "tokenProvider");
             return this;
         }
 
@@ -278,12 +307,12 @@ public final class MemoryClientConfiguration {
          * An absent or blank environment base URL defaults to
          * https://memory.neo4jlabs.com/v1 and emits a WARNING through System.Logger,
          * except in explicit bridge mode, which needs a base URL.
-         * The key is required for the REST API and optional for the bridge. An absent or blank
-         * environment workspace ID means none.
+         * The key is required for the REST API, unless a token provider is set, and optional for the
+         * bridge. An absent or blank environment workspace ID means none.
          *
          * @return a new immutable configuration, independent of later builder changes
          * @throws IllegalArgumentException if an explicit key or workspace ID is blank, the REST API
-         *         has no key, the bridge has no base URL, or the base URL is not an
+         *         has neither a key nor a token provider, the bridge has no base URL, or the base URL is not an
          *         absolute HTTP(S) URL with a host and no user info, query, or fragment
          */
         public MemoryClientConfiguration build() {
@@ -311,7 +340,7 @@ public final class MemoryClientConfiguration {
             var resolvedMode = transportMode == TransportMode.AUTO ? modeFor(url) : transportMode;
             var resolvedKey = apiKey != null ? apiKey : System.getenv("MEMORY_API_KEY");
             if (resolvedKey == null || resolvedKey.isBlank()) {
-                if (resolvedMode == TransportMode.REST || apiKey != null) {
+                if ((resolvedMode == TransportMode.REST && tokenProvider == null) || apiKey != null) {
                     throw new IllegalArgumentException("apiKey must not be blank");
                 }
                 resolvedKey = null;
@@ -336,7 +365,8 @@ public final class MemoryClientConfiguration {
                     resolvedMode,
                     maxRetries,
                     maxRetryWait,
-                    resolvedWorkspaceId);
+                    resolvedWorkspaceId,
+                    tokenProvider);
         }
 
         private static TransportMode modeFor(URI url) {

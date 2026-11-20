@@ -59,36 +59,36 @@
     "java": "skills().delete"
   },
   "DELETE /v1/users/me/workspaces/{workspaceId}": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.leave",
+    "python": "workspace.leave",
+    "go": "Workspace.Leave",
+    "csharp": "Workspace.LeaveAsync",
+    "r": "workspace$leave",
+    "java": "workspace().leave"
   },
   "DELETE /v1/workspace": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.delete",
+    "python": "workspace.delete",
+    "go": "Workspace.Delete",
+    "csharp": "Workspace.DeleteAsync",
+    "r": "workspace$delete",
+    "java": "workspace().delete"
   },
   "DELETE /v1/workspace/invitations/{invitationId}": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.revokeInvitation",
+    "python": "workspace.revoke_invitation",
+    "go": "Workspace.RevokeInvitation",
+    "csharp": "Workspace.RevokeInvitationAsync",
+    "r": "workspace$revoke_invitation",
+    "java": "workspace().revokeInvitation"
   },
   "DELETE /v1/workspace/members/{userId}": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.removeMember",
+    "python": "workspace.remove_member",
+    "go": "Workspace.RemoveMember",
+    "csharp": "Workspace.RemoveMemberAsync",
+    "r": "workspace$remove_member",
+    "java": "workspace().removeMember"
   },
   "GET /.well-known/jwks.json": {
     "excluded": "Keys that services use to verify NAMS tokens; SDKs do not verify them."
@@ -467,95 +467,90 @@
     "excluded": "System endpoint: version, changelog, deployment and status are not part of the SDK surface."
   },
   "GET /v1/users/me/invitations": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.listMyInvitations",
+    "python": "workspace.list_my_invitations",
+    "go": "Workspace.ListMyInvitations",
+    "csharp": "Workspace.ListMyInvitationsAsync",
+    "r": "workspace$list_my_invitations",
+    "java": "workspace().listMyInvitations"
   },
   "GET /v1/users/me/workspaces": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.list",
+    "python": "workspace.list",
+    "go": "Workspace.List",
+    "csharp": "Workspace.ListAsync",
+    "r": "workspace$list",
+    "java": "workspace().list"
   },
   "GET /v1/version": {
     "excluded": "System endpoint: version, changelog, deployment and status are not part of the SDK surface."
   },
   "GET /v1/workspace": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.get",
+    "python": "workspace.get",
+    "go": "Workspace.Get",
+    "csharp": "Workspace.GetAsync",
+    "r": "workspace$get",
+    "java": "workspace().get"
   },
   "GET /v1/workspace/archives": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.listArchives",
+    "python": "workspace.list_archives",
+    "go": "Workspace.ListArchives",
+    "csharp": "Workspace.ListArchivesAsync",
+    "r": "workspace$list_archives",
+    "java": "workspace().listArchives"
   },
   "GET /v1/workspace/database": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.getDatabase",
+    "python": "workspace.get_database",
+    "go": "Workspace.GetDatabase",
+    "csharp": "Workspace.GetDatabaseAsync",
+    "r": "workspace$get_database",
+    "java": "workspace().getDatabase"
   },
   "GET /v1/workspace/database/copy": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Database copy: the console runs it when it switches the database mode, and polls its progress."
   },
   "GET /v1/workspace/database/credentials": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.revealDatabaseCredentials",
+    "python": "workspace.reveal_database_credentials",
+    "go": "Workspace.RevealDatabaseCredentials",
+    "csharp": "Workspace.RevealDatabaseCredentialsAsync",
+    "r": "workspace$reveal_database_credentials",
+    "java": "workspace().revealDatabaseCredentials"
   },
   "GET /v1/workspace/invitations": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.listInvitations",
+    "python": "workspace.list_invitations",
+    "go": "Workspace.ListInvitations",
+    "csharp": "Workspace.ListInvitationsAsync",
+    "r": "workspace$list_invitations",
+    "java": "workspace().listInvitations"
   },
   "GET /v1/workspace/members": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.listMembers",
+    "python": "workspace.list_members",
+    "go": "Workspace.ListMembers",
+    "csharp": "Workspace.ListMembersAsync",
+    "r": "workspace$list_members",
+    "java": "workspace().listMembers"
   },
   "GET /v1/workspace/relations": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.getRelationsConfig",
+    "python": "workspace.get_relations_config",
+    "go": "Workspace.GetRelationsConfig",
+    "csharp": "Workspace.GetRelationsConfigAsync",
+    "r": "workspace$get_relations_config",
+    "java": "workspace().getRelationsConfig"
   },
   "GET /v1/workspace/resolution": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.getResolutionConfig",
+    "python": "workspace.get_resolution_config",
+    "go": "Workspace.GetResolutionConfig",
+    "csharp": "Workspace.GetResolutionConfigAsync",
+    "r": "workspace$get_resolution_config",
+    "java": "workspace().getResolutionConfig"
   },
   "POST /v1/auth/api-keys": {
     "typescript": "auth.createApiKey",
@@ -660,20 +655,10 @@
     "java": "pending"
   },
   "POST /v1/invitations/accept": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Invite links: the invitee opens the link in the console, which looks up and accepts its token."
   },
   "POST /v1/invitations/lookup": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Invite links: the invitee opens the link in the console, which looks up and accepts its token."
   },
   "POST /v1/logs": {
     "excluded": "OpenTelemetry receiver: agents send to it with an OpenTelemetry exporter."
@@ -916,92 +901,72 @@
     "excluded": "OpenTelemetry receiver: agents send to it with an OpenTelemetry exporter."
   },
   "POST /v1/users/me/invitations/{invitationId}/accept": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.acceptInvitation",
+    "python": "workspace.accept_invitation",
+    "go": "Workspace.AcceptInvitation",
+    "csharp": "Workspace.AcceptInvitationAsync",
+    "r": "workspace$accept_invitation",
+    "java": "workspace().acceptInvitation"
   },
   "POST /v1/users/me/invitations/{invitationId}/decline": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.declineInvitation",
+    "python": "workspace.decline_invitation",
+    "go": "Workspace.DeclineInvitation",
+    "csharp": "Workspace.DeclineInvitationAsync",
+    "r": "workspace$decline_invitation",
+    "java": "workspace().declineInvitation"
   },
   "POST /v1/workspace/database/copy": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Database copy: the console runs it when it switches the database mode, and polls its progress."
   },
   "POST /v1/workspace/database/copy/preflight": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Database copy: the console runs it when it switches the database mode, and polls its progress."
   },
   "POST /v1/workspace/database/export": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Database export: the console downloads the workspace's data as a Cypher script."
   },
   "POST /v1/workspace/database/import": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Database import: the console uploads a Cypher script into the workspace's database."
   },
   "POST /v1/workspace/database/test": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.testDatabaseConnection",
+    "python": "workspace.test_database_connection",
+    "go": "Workspace.TestDatabaseConnection",
+    "csharp": "Workspace.TestDatabaseConnectionAsync",
+    "r": "workspace$test_database_connection",
+    "java": "workspace().testDatabaseConnection"
   },
   "POST /v1/workspace/members": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.inviteMember",
+    "python": "workspace.invite_member",
+    "go": "Workspace.InviteMember",
+    "csharp": "Workspace.InviteMemberAsync",
+    "r": "workspace$invite_member",
+    "java": "workspace().inviteMember"
   },
   "POST /v1/workspace/provision": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.provision",
+    "python": "workspace.provision",
+    "go": "Workspace.Provision",
+    "csharp": "Workspace.ProvisionAsync",
+    "r": "workspace$provision",
+    "java": "workspace().provision"
   },
   "POST /v1/workspace/reprovision": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.reprovision",
+    "python": "workspace.reprovision",
+    "go": "Workspace.Reprovision",
+    "csharp": "Workspace.ReprovisionAsync",
+    "r": "workspace$reprovision",
+    "java": "workspace().reprovision"
   },
   "POST /v1/workspaces": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.create",
+    "python": "workspace.create",
+    "go": "Workspace.Create",
+    "csharp": "Workspace.CreateAsync",
+    "r": "workspace$create",
+    "java": "workspace().create"
   },
   "PUT /v1/entities/{id}": {
     "typescript": "longTerm.updateEntity",
@@ -1036,35 +1001,35 @@
     "java": "reasoning().linkTraceToMessage"
   },
   "PUT /v1/workspace": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.rename",
+    "python": "workspace.rename",
+    "go": "Workspace.Rename",
+    "csharp": "Workspace.RenameAsync",
+    "r": "workspace$rename",
+    "java": "workspace().rename"
   },
   "PUT /v1/workspace/database": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.switchDatabase",
+    "python": "workspace.switch_database",
+    "go": "Workspace.SwitchDatabase",
+    "csharp": "Workspace.SwitchDatabaseAsync",
+    "r": "workspace$switch_database",
+    "java": "workspace().switchDatabase"
   },
   "PUT /v1/workspace/relations": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.setRelationsConfig",
+    "python": "workspace.set_relations_config",
+    "go": "Workspace.SetRelationsConfig",
+    "csharp": "Workspace.SetRelationsConfigAsync",
+    "r": "workspace$set_relations_config",
+    "java": "workspace().setRelationsConfig"
   },
   "PUT /v1/workspace/resolution": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "workspace.setResolutionConfig",
+    "python": "workspace.set_resolution_config",
+    "go": "Workspace.SetResolutionConfig",
+    "csharp": "Workspace.SetResolutionConfigAsync",
+    "r": "workspace$set_resolution_config",
+    "java": "workspace().setResolutionConfig"
   }
 }

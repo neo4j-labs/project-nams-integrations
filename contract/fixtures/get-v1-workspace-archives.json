@@ -1,0 +1,15 @@
+{
+  "operation": "GET /v1/workspace/archives",
+  "status": 200,
+  "body": {
+    "archives": [
+      {
+        "id": "Jm9xk2Lr0a8Q",
+        "createdAt": "2026-10-01T03:00:00Z",
+        "expiresAt": "2026-10-31T03:00:00Z",
+        "nodes": 1520,
+        "relationships": 3410
+      }
+    ]
+  }
+}

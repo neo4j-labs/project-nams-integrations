@@ -1114,6 +1114,14 @@ CASES: dict[str, Case] = {
         maps=lambda r: (
             _equals([_set(s) for s in r], _skill_body("GET /v1/skills")["skills"]),
             _has(r[1], drift_stale_claims=None, drift_checked_at=None),
+            _has(
+                r[2],
+                latest_version=None,
+                grounding_score=None,
+                review_status=None,
+                drift_stale_claims=None,
+                drift_checked_at=None,
+            ),
         ),
     ),
     "skills.get": Case(

@@ -55,6 +55,9 @@ final class BridgeShortTermMemory implements ShortTermMemory {
         if (request.userId() != null) {
             return bridge.notSupported("listConversations", UserScope.notSupportedOnTheBridge("listConversations"));
         }
+        if (request.cursor() != null) {
+            return bridge.restOnlyPart("listConversations", "cursor");
+        }
         return bridge.call(
                 "listConversations",
                 "list_conversations",

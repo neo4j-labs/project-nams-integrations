@@ -20,12 +20,18 @@ bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rota
 # Params that only NAMS takes: the TCK bridge protocol has no field for them in
 # these methods.
 bridge_rest_only_params <- list(
+  list_conversations = "cursor",
   delete_conversation = "purge",
+  search_entities = "type",
+  get_entity_by_name = "type",
+  get_entity_graph = "limit",
   start_trace = c("metadata", "triggered_by_message_id"),
   record_step = c("trace_id", "metadata"),
   record_tool_call = c("message_id", "touched_entity_ids"),
   complete_trace = c("error_kind", "metrics", "related_entity_ids"),
-  get_similar_traces = c("min_score", "session_id")
+  list_traces = "offset",
+  get_similar_traces = c("min_score", "session_id"),
+  cypher_query = "offset"
 )
 
 # The only bridge method that the TCK bridge protocol gives a user.

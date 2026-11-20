@@ -60,6 +60,13 @@ follows [Semantic Versioning](https://semver.org).
   before any request, on every operation but `createConversation`: the TCK
   bridge protocol gives no other Bridge Method a user. `listConversations`
   sent its user ID to the bridge.
+- **The paging and filter options that only NAMS takes fail with
+  `NotSupportedException` on the bridge transport**, before any request: a
+  `ListConversations` cursor, a `ListTraces` offset, a `cypher` offset above
+  0, the limit of `getEntityGraph(int, String)`, and the type of an
+  `EntitySearch` or an `EntityLookup`. The TCK bridge protocol has no field
+  for them. The bridge left the cursor, the offsets and the limit out, and
+  sent the type. The REST transport sends them as before. See ADR 0053.
 - **The artifact is now `com.neo4jlabs:neo4j-nams`, in the package
   `com.neo4jlabs.nams`.** It was `org.neo4j:agent-memory-client`, in
   `org.neo4j.agentmemory`, up to 0.1.1. The client's `System.Logger` names
@@ -104,8 +111,9 @@ follows [Semantic Versioning](https://semver.org).
   where it was an `int` that defaulted to 100: over REST the page holds the
   service's default of 20, and the service refuses a limit outside 1 to 100.
   The service pages this read by offset, with no cursor: read the next page
-  from the offset plus the traces read while `hasMore()` is true. The bridge
-  sends no offset and reports `hasMore()` as false. ADR 0044 records this.
+  from the offset plus the traces read while `hasMore()` is true. On the
+  bridge an offset fails with `NotSupportedException`, and `hasMore()` is
+  false. ADR 0044 records this.
 - **`ConversationHistory`, `EntityGraph` and `CypherResult` have more record
   components** (`truncated`; `offset`, `hasMore` and `nextOffset`). Their
   earlier constructors stay. `QueryConsole.cypher(String, Map)` is a default

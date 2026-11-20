@@ -15,6 +15,13 @@
 * A user on the bridge transport stops with a `nams_rest_only_error`, before
   any request, on every method but `short_term$create_conversation()`: the
   TCK bridge protocol gives no other method a user.
+* The paging and filter arguments that only NAMS takes stop on the bridge
+  transport with a `nams_rest_only_error`, before any request, where the
+  bridge sent them: `cursor` in `short_term$list_conversations()`, `type` in
+  `long_term$search_entities()` and `long_term$get_entity_by_name()`, `limit`
+  in `long_term$get_entity_graph()`, `offset` in `reasoning$list_traces()`
+  and `offset` in `query$cypher()`. The TCK bridge protocol has no field for
+  them. The REST transport sends them as before.
 * `mcp_tools()`, `mcp_dispatch()` and `register_memory_tools()` are removed.
   They gave an application's own LLM a copy of 12 memory tools, with inputs
   that differ from the hosted tools. Connect agents to the hosted NAMS MCP

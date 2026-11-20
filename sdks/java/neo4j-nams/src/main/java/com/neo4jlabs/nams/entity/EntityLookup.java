@@ -3,8 +3,9 @@ package com.neo4jlabs.nams.entity;
 import java.util.Optional;
 
 /**
- * A lookup of the Entity that best matches a name, optionally of one type and in one user's memory. A user ID is
- * REST only.
+ * A lookup of the Entity that best matches a name, optionally of one type and in one user's memory. A type and a user
+ * ID are REST only: on the bridge either fails the future with
+ * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
  * A blank user ID throws {@link IllegalArgumentException} with the message {@code userId must not be blank}.
  *
  * @param name the name to look up

@@ -111,6 +111,23 @@ test_that("a purge stops on the bridge transport before any request", {
     class = "nams_rest_only_error")
 })
 
+test_that("a paging or filter option that the bridge protocol lacks stops on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  calls <- list(
+    list("list_conversations", "cursor", function() client$short_term$list_conversations(cursor = "cur-1")),
+    list("search_entities", "type", function() client$long_term$search_entities("Alice", type = "PERSON")),
+    list("get_entity_by_name", "type", function() client$long_term$get_entity_by_name("Alice", type = "PERSON")),
+    list("get_entity_graph", "limit", function() client$long_term$get_entity_graph(limit = 10L)),
+    list("list_traces", "offset", function() client$reasoning$list_traces(offset = 0L)),
+    list("cypher_query", "offset", function() client$query$cypher("RETURN 1", offset = 1000L))
+  )
+  for (call in calls) {
+    expect_error(call[[3]](),
+                 sprintf("^Method '%s' takes no '%s' on BridgeTransport: it is REST-only$", call[[1]], call[[2]]),
+                 class = "nams_rest_only_error", info = paste(call[[1]], call[[2]]))
+  }
+})
+
 test_that("get_extraction_status stops on the bridge transport before any request", {
   client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
   expect_error(client$short_term$get_extraction_status("c1"), class = "nams_rest_only_error")

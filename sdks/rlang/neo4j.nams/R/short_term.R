@@ -82,8 +82,8 @@ ShortTermMemory <- R6::R6Class("ShortTermMemory",
     },
 
     # One page of conversations, newest first: 50 by default, 200 at most.
-    # Pass the page's next_cursor as cursor to read the next one. With user_id
-    # (REST only), only the conversations created with that user.
+    # Pass the page's next_cursor as cursor (REST only) to read the next one.
+    # With user_id (REST only), only the conversations created with that user.
     list_conversations = function(limit = NULL, cursor = NULL, user_id = NULL) {
       result <- private$transport$request("list_conversations", list(
         limit = if (!is.null(limit)) as.integer(limit) else NULL,

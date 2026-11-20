@@ -350,7 +350,8 @@ func WithTracesLimit(n int) ListTracesOption {
 	return listTracesFunc(func(p *listTracesParams) { p.limit = &n })
 }
 
-// WithTracesOffset skips the first n traces.
+// WithTracesOffset skips the first n traces. REST only: the bridge transport
+// fails with a *NotSupportedError before any request.
 func WithTracesOffset(n int) ListTracesOption {
 	return listTracesFunc(func(p *listTracesParams) { p.offset = &n })
 }

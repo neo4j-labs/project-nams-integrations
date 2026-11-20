@@ -26,7 +26,8 @@ public interface ShortTermMemory {
      * Reads one page of Conversations using the supplied limit, from 1 through 200,
      * after the supplied cursor. Preserves service order and performs no local sorting;
      * pass the page's {@link ConversationPage#nextCursor()} as the next request's cursor
-     * to read the next page. The bridge transport sends no cursor and returns no next one.
+     * to read the next page. The bridge transport returns no next one, and a cursor there fails the future with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
      * Each returned handle retains its available response details and is bound to the client.
      *
      * <p>An explicit empty result succeeds. A missing or null required

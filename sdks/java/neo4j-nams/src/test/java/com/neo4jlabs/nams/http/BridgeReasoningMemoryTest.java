@@ -190,7 +190,7 @@ class BridgeReasoningMemoryTest {
     void listTracesPostsTheSessionAndTheLimitWhenGiven(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_traces")).willReturn(okJson("[" + TRACE_JSON + "]")));
 
-        assertThat(await(bridge(server).reasoning().listTraces(new ListTraces(SESSION, 5, 10, null))))
+        assertThat(await(bridge(server).reasoning().listTraces(new ListTraces(SESSION, 5, null, null))))
                 .satisfies(page -> assertThat(page.traces())
                         .singleElement()
                         .usingRecursiveComparison()

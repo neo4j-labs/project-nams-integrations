@@ -42,6 +42,15 @@ follows [Semantic Versioning](https://semver.org).
 - **A user on the bridge transport throws `NotSupportedException`**, before
   any request, on every method but `ShortTerm.CreateConversationAsync`: the
   TCK bridge protocol gives no other method a user.
+- **The paging and filter options that only NAMS takes throw
+  `NotSupportedException` on the bridge transport**, before any request,
+  where the bridge sent them: `cursor` in `ShortTerm.ListConversationsAsync`,
+  `type` in `LongTerm.SearchEntitiesAsync` and `GetEntityByNameAsync`,
+  `limit` in `LongTerm.GetEntityGraphAsync`, `offset` in
+  `Reasoning.ListTracesAsync` and `offset` in `Query.CypherAsync`. The TCK
+  bridge protocol has no field for them. The Semantic Kernel
+  `MemoryConnector.SearchAsync` with a `type` throws the same way on the
+  bridge. The REST transport sends them as before.
 - **`ShortTerm.DeleteConversationAsync` returns a `DeleteConversationResult`**,
   and takes an optional `ConversationPurge? purge` before the
   `CancellationToken`: a call that passed the token by position names it

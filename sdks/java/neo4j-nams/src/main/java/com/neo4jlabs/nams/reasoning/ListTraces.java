@@ -8,7 +8,8 @@ import java.util.UUID;
  *
  * @param sessionId the Session whose Reasoning Traces to list, or null for every Session
  * @param limit the maximum number of Reasoning Traces in the page, or null for the service default (20 over REST)
- * @param offset the number of Reasoning Traces to skip, or null for none; the bridge transport does not send it
+ * @param offset the number of Reasoning Traces to skip, or null for none; REST only, and on the bridge any offset, 0
+ *     included, fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request
  * @param userId the user whose Conversations' Reasoning Traces to list, or null for every user's; REST only, and a
  *     blank one throws {@link IllegalArgumentException} with the message {@code userId must not be blank}
  */

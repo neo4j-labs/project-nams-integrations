@@ -211,9 +211,9 @@ class _ShortTerm:
         self, *, limit: int | None = None, cursor: str | None = None, user_id: str | None = None
     ) -> ConversationPage:
         """One page of conversations, newest first: 50 by default, 200 at most.
-        Pass the page's ``next_cursor`` as ``cursor`` to read the next one.
-        With ``user_id`` (REST only), only the conversations created with that
-        user."""
+        Pass the page's ``next_cursor`` as ``cursor`` (REST only) to read the
+        next one. With ``user_id`` (REST only), only the conversations created
+        with that user."""
         d = await self._t.request(
             "list_conversations",
             {
@@ -369,9 +369,9 @@ class _LongTerm:
     async def search_entities(
         self, query: str, *, limit: int = 10, type: str | None = None, user_id: str | None = None
     ) -> list[Entity]:
-        """Entities like ``query``. With ``user_id`` (REST only), only that
-        user's entities, so shared ones are left out; without, every user's
-        and the shared ones."""
+        """Entities like ``query``. ``type`` (REST only) keeps the matches of
+        that type. With ``user_id`` (REST only), only that user's entities, so
+        shared ones are left out; without, every user's and the shared ones."""
         d = await self._t.request(
             "search_entities",
             {
@@ -404,7 +404,7 @@ class _LongTerm:
         On REST the match follows NAMS's resolver: case, punctuation and
         corporate suffixes are ignored, aliases count, and one name can match
         entities of several types. ``type`` keeps the matches of that type,
-        and ``user_id`` those of that user's memory (REST only).
+        and ``user_id`` those of that user's memory; both are REST only.
         """
         d = await self._t.request(
             "get_entity_by_name",
@@ -553,10 +553,10 @@ class _LongTerm:
     async def get_entity_graph(
         self, *, limit: int | None = None, user_id: str | None = None
     ) -> EntityGraph:
-        """The entities and their edges. NAMS returns at most ``limit`` nodes (250
-        by default, 1000 at most); ``truncated`` tells that there may be more.
-        With ``user_id`` (REST only), only that user's entities and the
-        relationships among them."""
+        """The entities and their edges. NAMS returns at most ``limit`` (REST
+        only) nodes (250 by default, 1000 at most); ``truncated`` tells that
+        there may be more. With ``user_id`` (REST only), only that user's
+        entities and the relationships among them."""
         params: dict[str, Any] = {} if limit is None else {"limit": limit}
         if user_id is not None:
             params["user_id"] = _user("get_entity_graph", user_id)
@@ -687,9 +687,10 @@ class _Reasoning:
         """One page of traces, newest first, each with its steps and their tool
         calls. On REST NAMS sends no tool output, which ``get_trace_with_steps``
         reads; it returns ``limit`` traces (20 by default, 100 at most) from
-        ``offset`` and has no cursor: read the next page from ``offset`` plus
-        the traces read while ``has_more`` is true. With ``user_id`` (REST
-        only), only the traces of that user's conversations."""
+        ``offset`` (REST only) and has no cursor: read the next page from
+        ``offset`` plus the traces read while ``has_more`` is true. With
+        ``user_id`` (REST only), only the traces of that user's
+        conversations."""
         d = await self._t.request(
             "list_traces",
             {
@@ -829,9 +830,10 @@ class _Query:
     async def cypher(
         self, cypher: str, params: dict[str, Any] | None = None, *, offset: int | None = None
     ) -> CypherResult:
-        """One page of up to 1000 rows from ``offset`` (default 0). NAMS re-runs
-        the statement for each page, so add ORDER BY for a stable order; read
-        the next page from ``next_offset`` while ``has_more`` is true."""
+        """One page of up to 1000 rows from ``offset`` (default 0; REST only).
+        NAMS re-runs the statement for each page, so add ORDER BY for a stable
+        order; read the next page from ``next_offset`` while ``has_more`` is
+        true."""
         request: dict[str, Any] = {"cypher": cypher, "params": params or {}}
         if offset is not None:
             request["offset"] = offset

@@ -12,7 +12,9 @@ type QueryConsole struct {
 type CypherInput struct {
 	Cypher string         `json:"cypher"`
 	Params map[string]any `json:"params,omitempty"`
-	// Offset is the first row of the page; 0 reads the first page.
+	// Offset is the first row of the page; 0 reads the first page. REST only:
+	// with an offset, the bridge transport fails with a *NotSupportedError
+	// before any request.
 	Offset int `json:"offset,omitempty"`
 }
 

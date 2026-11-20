@@ -678,7 +678,8 @@ export class LongTermMemory {
   /**
    * Expand one entity's 1-hop neighborhood for graph visualization. Returns the
    * canonical-resolved neighbors of `nodeId`, excluding any ids in `loadedIds`
-   * (pass the ids already on screen to fetch only the delta).
+   * (pass the ids already on screen to fetch only the delta). REST only: the
+   * bridge transport refuses it with `NotSupportedError`.
    */
   async expandGraph(nodeId: string, loadedIds: string[] = [], options?: ExpandGraphOptions): Promise<ExpandedGraph> {
     const raw = await this.transport.request<{ nodes?: unknown[]; edges?: unknown[] }>("expand_graph", {

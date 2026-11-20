@@ -3,6 +3,8 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
+import { MemoryClient } from "../../src/client.js";
+import { NotSupportedError } from "../../src/errors.js";
 import { LongTermMemory } from "../../src/long-term/index.js";
 
 function mockTransport(handler: (method: string, params: Record<string, unknown>) => unknown) {
@@ -29,5 +31,19 @@ describe("LongTermMemory.expandGraph", () => {
     const lt = new LongTermMemory(t as never);
     await lt.expandGraph("n1");
     expect(t.request.mock.calls[0]?.[1]).toMatchObject({ node_id: "n1", loaded_ids: [] });
+  });
+
+  it("is REST-only, and sends nothing on the bridge transport", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}"));
+    try {
+      const client = new MemoryClient({ endpoint: "http://localhost:3001", transport: "bridge" });
+
+      await expect(client.longTerm.expandGraph("n1")).rejects.toThrow(
+        new NotSupportedError("Method 'expand_graph' is not supported by BridgeTransport: it is REST-only."),
+      );
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });

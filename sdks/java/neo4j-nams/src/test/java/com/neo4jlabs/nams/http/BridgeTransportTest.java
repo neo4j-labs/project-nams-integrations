@@ -453,6 +453,50 @@ class BridgeTransportTest {
         assertThat(getAllServeEvents()).isEmpty();
     }
 
+    @ParameterizedTest(name = "{1} with {0}")
+    @MethodSource("optionsOnlyTheHostedServiceTakes")
+    void anOptionOnlyTheHostedServiceTakesFailsWithoutARequest(
+            String option,
+            String operation,
+            Function<MemoryClient, CompletableFuture<?>> call,
+            WireMockRuntimeInfo server) {
+        var future = call.apply(bridge(server));
+
+        assertThatThrownBy(() -> await(future)).isInstanceOfSatisfying(NotSupportedException.class, failure -> {
+            assertThat(failure.operation()).isEqualTo(operation);
+            assertThat(failure)
+                    .hasMessage(operation + " takes no " + option + " on the bridge transport: it is REST-only");
+        });
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+
+    static Stream<Arguments> optionsOnlyTheHostedServiceTakes() {
+        return Stream.of(
+                option(
+                        "cursor",
+                        "listConversations",
+                        client -> client.shortTerm().listConversations(new ListConversations(10, null, "cur-1"))),
+                option(
+                        "type",
+                        "searchEntities",
+                        client -> client.longTerm().searchEntities(new EntitySearch("Acme", "ORGANIZATION", 10, null))),
+                option(
+                        "type",
+                        "getEntityByName",
+                        client -> client.longTerm().getEntityByName(new EntityLookup("Acme", "ORGANIZATION", null))),
+                option("limit", "getEntityGraph", client -> client.longTerm().getEntityGraph(10, null)),
+                option(
+                        "offset",
+                        "listTraces",
+                        client -> client.reasoning().listTraces(new ListTraces(null, null, 0, null))),
+                option("offset", "cypher", client -> client.query().cypher("RETURN 1", Map.of(), 1000)));
+    }
+
+    private static Arguments option(
+            String option, String operation, Function<MemoryClient, CompletableFuture<?>> call) {
+        return Arguments.of(option, operation, call);
+    }
+
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {
         return Arguments.of(name, call);
     }

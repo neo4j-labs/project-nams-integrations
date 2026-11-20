@@ -1,0 +1,9 @@
+{
+  "permission": "admin",
+  "role_name": "admin",
+  "user": {
+    "login": "rafaljanicki",
+    "id": 7746477,
+    "type": "User"
+  }
+}

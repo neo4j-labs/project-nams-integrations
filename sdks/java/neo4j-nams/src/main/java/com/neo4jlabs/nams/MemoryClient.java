@@ -12,6 +12,7 @@ import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
 import com.neo4jlabs.nams.http.BridgeMemoryClient;
 import com.neo4jlabs.nams.http.HttpMemoryClient;
+import com.neo4jlabs.nams.ontology.OntologyClient;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
@@ -166,6 +167,9 @@ public interface MemoryClient {
     /** API-key management and token refresh. */
     AuthClient auth();
 
+    /** The Ontologies that extraction validates against; hosted-only. */
+    OntologyClient ontology();
+
     /** The Skills distilled from the workspace's memory. */
     SkillsClient skills();
 
@@ -203,12 +207,15 @@ public interface MemoryClient {
     CompletableFuture<Void> clearAllData();
 
     /**
-     * Deletes the identified user's User Memory in one service call.
-     * An incomplete result means the service ran out of time; repeating the
-     * call continues deletion. The client does not repeat the call.
+     * Deletes the identified user's User Memory. Shared Entities and other users' memory stay. The service requires
+     * the {@code memory:write} and {@code entities:write} scopes. The service deletes in batches and answers
+     * incomplete when it runs out of time, so on REST the call is sent again until the service answers deleted, and
+     * the result adds up what each call deleted. Each round can take up to about a minute, so an HTTP client whose
+     * request timeout is below 60 seconds can fail it. A cancel of the future cancels the call in flight and sends no
+     * further call.
      *
      * @param userId the user whose User Memory is deleted
-     * @return a future containing the echoed user ID and whether deletion is complete
+     * @return a future containing the user ID and the counts of what was deleted
      * @throws NullPointerException if userId is null, with message {@code userId};
      *         thrown before this method returns a future
      * @throws IllegalArgumentException if userId is blank, with message

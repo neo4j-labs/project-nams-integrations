@@ -7,6 +7,7 @@
 
 import { TransportError, ValidationError } from "../errors.js";
 import type { Transport } from "../transport/index.js";
+import { userParam } from "../user-id.js";
 import type {
   AddRelationshipOptions,
   Entity,
@@ -17,6 +18,7 @@ import type {
   EntityGraphNode,
   EntityList,
   ExpandedGraph,
+  ExpandGraphOptions,
   EntityHistory,
   EntityMention,
   EntityMergeResult,
@@ -24,6 +26,8 @@ import type {
   Fact,
   GetEntityByNameOptions,
   GetEntityGraphOptions,
+  GetEntityHistoryOptions,
+  GetEntityOptions,
   GetRelatedEntitiesOptions,
   ListEntitiesOptions,
   Preference,
@@ -334,9 +338,9 @@ export class LongTermMemory {
     options?: {
       description?: string;
       /**
-       * Hosted service: the user whose memory the entity belongs to. It is
-       * deduplicated only against that user's entities. Omitted, the entity
-       * is shared and deduplicated only against shared ones.
+       * The user whose memory the entity belongs to. It is deduplicated only
+       * against that user's entities. Left out, the entity is shared and
+       * deduplicated only against shared ones. REST only; blank is refused.
        */
       userId?: string;
     },
@@ -346,11 +350,11 @@ export class LongTermMemory {
       entity_type: entityType,
       type: entityType,
       description: options?.description,
-      userId: options?.userId,
+      user_id: userParam("addEntity", options?.userId),
     });
     // A merged answer carries no name or type.
     if (wire && typeof wire === "object" && "resolution" in wire && wire.resolution === "merged") {
-      return this.resolveMergedEntity(wire, name, entityType);
+      return this.resolveMergedEntity(wire, name, entityType, options?.userId);
     }
     return toEntity(wire as WireEntity);
   }
@@ -368,6 +372,7 @@ export class LongTermMemory {
     wire: WireMergedResolution,
     name: string,
     entityType: string,
+    userId: string | undefined,
   ): Promise<Entity> {
     const mergedId = [wire.merged_into, wire.id].find(
       (value) => value != null && !(typeof value === "string" && value.trim() === ""),
@@ -383,7 +388,7 @@ export class LongTermMemory {
 
     let detail: unknown;
     try {
-      detail = await this.transport.request<unknown>("get_entity", { entity_id: mergedId });
+      detail = await this.transport.request<unknown>("get_entity", { entity_id: mergedId, user_id: userId });
     } catch (error) {
       if (!(error instanceof TransportError) || error.statusCode !== 404) throw error;
     }
@@ -394,6 +399,7 @@ export class LongTermMemory {
       name,
       type: entityType,
       created_at: new Date().toISOString(),
+      user_id: userId,
     };
     const metadata = wire.metadata || canonicalMetadata ? { ...wire.metadata, ...canonicalMetadata } : undefined;
     return { ...toEntity({ ...entity, metadata }), resolution };
@@ -426,7 +432,7 @@ export class LongTermMemory {
       query,
       type: options?.type,
       limit: options?.limit ?? 10,
-      userId: options?.userId,
+      user_id: userParam("searchEntities", options?.userId),
     });
     return wire.map(toEntity);
   }
@@ -507,7 +513,7 @@ export class LongTermMemory {
     const wire = await this.transport.request<WireEntity | null>("get_entity_by_name", {
       name,
       type: options?.type,
-      userId: options?.userId,
+      user_id: userParam("getEntityByName", options?.userId),
     });
     return wire ? toEntity(wire) : null;
   }
@@ -535,7 +541,7 @@ export class LongTermMemory {
       target_id: targetId,
       relationship_type: relationshipType,
       properties: options?.properties,
-      userId: options?.userId,
+      user_id: userParam("addRelationship", options?.userId),
     });
     return toRelationship(wire);
   }
@@ -573,6 +579,7 @@ export class LongTermMemory {
     const wire = await this.transport.request<WireEntityList>("list_entities", {
       type: options?.type,
       limit: options?.limit,
+      user_id: userParam("listEntities", options?.userId),
     });
     if (Array.isArray(wire)) return { entities: wire.map(toEntity) };
     return { entities: (wire.entities ?? []).map(toEntity), truncated: wire.truncated };
@@ -583,10 +590,10 @@ export class LongTermMemory {
    * an entity outside that user's memory is not found, and only relationships
    * to that user's entities are returned.
    */
-  async getEntity(entityId: string, options?: { userId?: string }): Promise<Entity> {
+  async getEntity(entityId: string, options?: GetEntityOptions): Promise<Entity> {
     const wire = await this.transport.request<WireEntity>("get_entity", {
       entity_id: entityId,
-      userId: options?.userId,
+      user_id: userParam("getEntity", options?.userId),
     });
     return toEntity(wire);
   }
@@ -622,10 +629,15 @@ export class LongTermMemory {
     return { id: result.id, updated: result.updated };
   }
 
-  /** All cross-conversation mentions of this entity. */
-  async getEntityHistory(entityId: string): Promise<EntityHistory> {
+  /**
+   * All cross-conversation mentions of this entity. With `userId` (hosted
+   * service), an entity outside that user's memory has no history, and only
+   * that user's conversations are read.
+   */
+  async getEntityHistory(entityId: string, options?: GetEntityHistoryOptions): Promise<EntityHistory> {
     const wire = await this.transport.request<WireEntityHistory>("get_entity_history", {
       entity_id: entityId,
+      user_id: userParam("getEntityHistory", options?.userId),
     });
     return {
       entityId: wire.entity_id,
@@ -652,7 +664,10 @@ export class LongTermMemory {
    * most); `truncated` tells that the graph may have more.
    */
   async getEntityGraph(options?: GetEntityGraphOptions): Promise<EntityGraph> {
-    const wire = await this.transport.request<WireGraph>("get_entity_graph", { limit: options?.limit });
+    const wire = await this.transport.request<WireGraph>("get_entity_graph", {
+      limit: options?.limit,
+      user_id: userParam("getEntityGraph", options?.userId),
+    });
     return {
       nodes: (wire.nodes ?? []).map(toGraphNode),
       edges: (wire.edges ?? []).map(toGraphEdge),
@@ -665,11 +680,12 @@ export class LongTermMemory {
    * canonical-resolved neighbors of `nodeId`, excluding any ids in `loadedIds`
    * (pass the ids already on screen to fetch only the delta).
    */
-  async expandGraph(nodeId: string, loadedIds: string[] = []): Promise<ExpandedGraph> {
-    const raw = await this.transport.request<{ nodes?: unknown[]; edges?: unknown[] }>(
-      "expand_graph",
-      { body: { nodeId, loadedIds } },
-    );
+  async expandGraph(nodeId: string, loadedIds: string[] = [], options?: ExpandGraphOptions): Promise<ExpandedGraph> {
+    const raw = await this.transport.request<{ nodes?: unknown[]; edges?: unknown[] }>("expand_graph", {
+      node_id: nodeId,
+      loaded_ids: loadedIds,
+      user_id: userParam("expandGraph", options?.userId),
+    });
     return {
       nodes: (raw.nodes ?? []) as ExpandedGraph["nodes"],
       edges: (raw.edges ?? []) as ExpandedGraph["edges"],

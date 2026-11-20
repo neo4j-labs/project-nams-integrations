@@ -8,7 +8,7 @@
  * eight steps through `OntologyClient`:
  *
  *   1. Survey      — `ontology.list()` and `ontology.getActive()`.
- *   2. Import      — `ontology.import({ content, format: "arrows" })` converts
+ *   2. Import      — `ontology.importDocument({ content, format: "arrows" })` converts
  *                    `schemas/support-desk.arrows.json` into a *draft*. Nothing
  *                    is persisted until `create()`.
  *   3. Activate    — `create()`/`update()` mint an immutable revision,
@@ -32,7 +32,7 @@
  * Run: `cp .env.example .env && npm install && npm start`
  */
 
-import { MemoryClient, NotSupportedError, TransportError } from "@neo4j-labs/nams";
+import { MemoryClient, TransportError } from "@neo4j-labs/nams";
 import type {
   BulkMessageInput,
   MigrationJob,
@@ -147,10 +147,10 @@ export function renameEntityType(
  * shapes are server-defined (they mirror the full ontology type system), so read
  * them defensively rather than modelling them here.
  */
-export function describeSection(label: string, section: Record<string, unknown>): string {
+export function describeSection(label: string, section: object): string {
   const parts: string[] = [];
   for (const kind of ["added", "removed", "renamed", "modified"]) {
-    const items = section[kind];
+    const items = (section as Record<string, unknown>)[kind];
     if (Array.isArray(items) && items.length > 0) {
       parts.push(`${kind}=${items.length} [${items.map(describeItem).join(", ")}]`);
     }
@@ -223,9 +223,8 @@ export async function runMigration(
   return job;
 }
 
-/** `getActive()` on a workspace with nothing bound: 404, or an unparseable body. */
+/** `getActive()` on a workspace with nothing bound. */
 function isUnbound(error: unknown): boolean {
-  if (error instanceof NotSupportedError) return true;
   return error instanceof TransportError && error.statusCode === 404;
 }
 
@@ -262,7 +261,7 @@ export async function main(options: RunOptions = {}): Promise<RunResult> {
     try {
       const active = await client.ontology.getActive();
       log(
-        `Active ontology: ${active.document.domain.name} ` +
+        `Active ontology: ${active.document?.domain?.name ?? "?"} ` +
           `(revision ${active.revision ?? "?"}, ${active.validationMode ?? "?"})`,
       );
     } catch (error) {
@@ -273,7 +272,7 @@ export async function main(options: RunOptions = {}): Promise<RunResult> {
 
     // 2. Import the Arrows document into a draft -----------------------------
     const arrowsJson = await readFile(ARROWS_FILE, "utf8");
-    const draft = await client.ontology.import({ content: arrowsJson, format: "arrows" });
+    const draft = await client.ontology.importDocument({ content: arrowsJson, format: "arrows" });
     if (!draft.document) {
       throw new Error(
         `NAMS could not convert support-desk.arrows.json into an ontology: ` +
@@ -296,18 +295,19 @@ export async function main(options: RunOptions = {}): Promise<RunResult> {
       log(`   warning [${warning.code ?? "?"}] ${warning.message ?? ""}`);
     }
 
-    document.domain.id = DOMAIN_ID;
-    document.domain.name = DOMAIN_NAME;
-    document.domain.description =
-      "E-commerce support desk: customers, orders, products, tickets";
-    document.domain.emoji = "🎧";
+    document.domain = {
+      ...document.domain,
+      id: DOMAIN_ID,
+      name: DOMAIN_NAME,
+      description: "E-commerce support desk: customers, orders, products, tickets",
+      emoji: "🎧",
+    };
 
     // 3. Persist as a revision and activate it -------------------------------
     const existing = owned.find((s: OntologySummary) => s.name === DOMAIN_ID);
     let v1: OntologyVersion;
     if (existing === undefined) {
       v1 = await client.ontology.create({
-        name: DOMAIN_NAME,
         schema: document,
         validationMode: "permissive",
       });
@@ -327,7 +327,7 @@ export async function main(options: RunOptions = {}): Promise<RunResult> {
     await client.ontology.activate(v1.id);
     let active = await client.ontology.getActive();
     log(
-      `Activated: ${active.document.domain.name} revision ${active.revision ?? "?"} ` +
+      `Activated: ${active.document?.domain?.name ?? "?"} revision ${active.revision ?? "?"} ` +
         `(${active.validationMode ?? "?"}) — extraction now validates against it`,
     );
 
@@ -393,7 +393,7 @@ export async function main(options: RunOptions = {}): Promise<RunResult> {
     await client.ontology.activate(v2.id);
     active = await client.ontology.getActive();
     log(
-      `\nActive: ${active.document.domain.name} revision ${active.revision ?? "?"} ` +
+      `\nActive: ${active.document?.domain?.name ?? "?"} revision ${active.revision ?? "?"} ` +
         `(${active.validationMode ?? "?"})`,
     );
 

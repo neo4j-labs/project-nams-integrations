@@ -46,6 +46,7 @@ internal static class RestRoutes
     /// <param name="Result">Builds the value the SDK model reads; null keeps the NAMS body as it is.</param>
     /// <param name="MinTimeout">The shortest timeout of the request; a longer client timeout wins.</param>
     /// <param name="Unscoped">The route of a call that sends none of the path params.</param>
+    /// <param name="UnscopedParams">The params that only the unscoped route takes: a call that sends one takes that route.</param>
     /// <param name="FollowedBy">
     /// The method and params of the request that follows this one, from the
     /// call's params and this request's result, or null for none. The call
@@ -73,6 +74,7 @@ internal static class RestRoutes
         bool NotFoundIsNull = false,
         bool Binary = false,
         bool AccountLevel = false,
+        string[]? UnscopedParams = null,
         Func<IReadOnlyDictionary<string, object?>, string?>? Invalid = null)
     {
         /// <summary>The first required param that <paramref name="args"/> leave absent or empty, or null.</summary>
@@ -84,6 +86,9 @@ internal static class RestRoutes
         internal Route Scoped(IReadOnlyDictionary<string, object?> args)
         {
             if (Unscoped == null) return this;
+            if ((UnscopedParams ?? Array.Empty<string>()).Any(param =>
+                    args.TryGetValue(param, out var v) && v != null && !(v is string s && s.Length == 0)))
+                return Unscoped;
             var fills = (PathParams ?? new FieldMap()).Keys.Any(param =>
                 args.TryGetValue(param, out var v) && v != null && !(v is string s && s.Length == 0));
             return fills ? this : Unscoped;
@@ -291,9 +296,24 @@ internal static class RestRoutes
         ["description"] = "description",
         ["confidence"] = "confidence",
         ["source_stage"] = "sourceStage",
+        ["user_id"] = "userId",
         ["created_at"] = "createdAt",
         ["updated_at"] = "updatedAt",
         ["relationships"] = new Nest("relationships", RelationshipRef),
+    };
+
+    private static readonly FieldMap UserMemoryCounts = new()
+    {
+        ["conversations"] = "conversations",
+        ["messages"] = "messages",
+        ["entities"] = "entities",
+        ["relationships"] = "relationships",
+        ["aliases"] = "aliases",
+        ["observations"] = "observations",
+        ["reflections"] = "reflections",
+        ["reasoning_traces"] = "reasoningTraces",
+        ["agent_steps"] = "agentSteps",
+        ["tool_calls"] = "toolCalls",
     };
 
     private static readonly FieldMap Mention = new()
@@ -334,6 +354,9 @@ internal static class RestRoutes
         ["result"] = "result",
         ["created_at"] = "createdAt",
     };
+
+    /// <summary>A step with the trace NAMS recorded it under, and its place there, when it has one.</summary>
+    private static readonly FieldMap ConversationStep = new(Step, new FieldMap { ["trace_id"] = "traceId", ["step_number"] = "stepNumber" });
 
     private static readonly FieldMap ToolCall = new()
     {
@@ -392,6 +415,20 @@ internal static class RestRoutes
     };
 
     private static readonly FieldMap TraceWithSteps = new(Trace, new FieldMap { ["steps"] = new Nest("steps", TraceStep) });
+
+    /// <summary>What a step search adds to the step it found: its score, and its trace's task and outcome.</summary>
+    private static readonly FieldMap StepMatch = new()
+    {
+        ["score"] = "score",
+        ["task"] = "task",
+        ["outcome"] = "outcome",
+        ["success"] = "success",
+    };
+
+    private static object? StepMatches(object? raw, IReadOnlyDictionary<string, object?> _) =>
+        raw is IReadOnlyDictionary<string, object?> m && m.TryGetValue("steps", out var items) && items is List<object?> list
+            ? EachObject(list, item => new Dictionary<string, object?>(Read(item, StepMatch)) { ["step"] = Read(item, TraceStep) })
+            : new List<object?>();
 
     private static readonly FieldMap ApiKey = new()
     {
@@ -493,6 +530,154 @@ internal static class RestRoutes
         message is IReadOnlyDictionary<string, object?> m
         && m.GetValueOrDefault("score") is long or double
         && Convert.ToDouble(m["score"]) < threshold;
+
+    // Ontologies: NAMS names these fields in snake_case, as the SDK models do.
+    // A request sends an OntologyDocument and a MigrationSpec by their JSON names.
+    private static readonly FieldMap OntologyProperty = new()
+    {
+        ["name"] = "name", ["type"] = "type", ["required"] = "required", ["unique"] = "unique",
+        ["enum"] = "enum", ["pii"] = "pii", ["default"] = "default",
+    };
+
+    private static readonly FieldMap OntologyEntityType = new()
+    {
+        ["label"] = "label",
+        ["pole_type"] = "pole_type",
+        ["subtype"] = "subtype",
+        ["description"] = "description",
+        ["color"] = "color",
+        ["icon"] = "icon",
+        ["pii_sensitive"] = "pii_sensitive",
+        ["properties"] = new Nest("properties", OntologyProperty),
+    };
+
+    private static readonly FieldMap OntologyRelationship = new()
+    {
+        ["type"] = "type",
+        ["source"] = "source",
+        ["target"] = "target",
+        ["description"] = "description",
+        ["cardinality"] = "cardinality",
+        ["properties"] = new Nest("properties", OntologyProperty),
+    };
+
+    private static readonly FieldMap OntologyDocument = new()
+    {
+        ["domain"] = new Nest("domain", new FieldMap
+        {
+            ["id"] = "id", ["name"] = "name", ["description"] = "description", ["tagline"] = "tagline", ["emoji"] = "emoji",
+        }),
+        ["entity_types"] = new Nest("entity_types", OntologyEntityType),
+        ["relationships"] = new Nest("relationships", OntologyRelationship),
+        ["extraction_aliases"] = "extraction_aliases",
+    };
+
+    private static readonly FieldMap OntologyVersion = new()
+    {
+        ["id"] = "id",
+        ["ontology_id"] = "ontology_id",
+        ["revision"] = "revision",
+        ["message"] = "message",
+        ["schema_hash"] = "schema_hash",
+        ["semver_tag"] = "semver_tag",
+        ["validation_mode"] = "validation_mode",
+        ["created_by"] = "created_by",
+        ["created_at"] = "created_at",
+    };
+
+    private static readonly FieldMap OntologyRevisionBody = new()
+    {
+        ["ontology"] = "ontology", ["validation_mode"] = "validation_mode", ["message"] = "message",
+    };
+
+    private static readonly FieldMap FromTo = new() { ["from"] = "from", ["to"] = "to" };
+
+    private static readonly FieldMap MigrationSpec = new()
+    {
+        ["from_version_id"] = "from_version_id",
+        ["to_version_id"] = "to_version_id",
+        ["type_mappings"] = new Nest("type_mappings", new FieldMap(FromTo, new() { ["match_by"] = "match_by", ["to_pole"] = "to_pole" })),
+        ["batch_size"] = "batch_size",
+        ["dry_run"] = "dry_run",
+        ["dedup_by_name"] = "dedup_by_name",
+    };
+
+    private static readonly FieldMap MigrationJob = new()
+    {
+        ["id"] = "id",
+        ["ontology_id"] = "ontology_id",
+        ["workspace_id"] = "workspace_id",
+        ["spec"] = new Nest("spec", MigrationSpec),
+        ["status"] = "status",
+        ["total"] = "total",
+        ["processed"] = "processed",
+        ["errored"] = "errored",
+        ["error_message"] = "error_message",
+        ["created_by"] = "created_by",
+        ["created_at"] = "created_at",
+        ["updated_at"] = "updated_at",
+        ["started_at"] = "started_at",
+        ["completed_at"] = "completed_at",
+    };
+
+    /// <summary>Reads a version, with the document that NAMS sends as JSON text in <c>schema_json</c>.</summary>
+    private static object? OntologyVersionResult(object? raw, IReadOnlyDictionary<string, object?> _)
+    {
+        if (raw is not IReadOnlyDictionary<string, object?> m) return raw;
+        var version = Read(m, OntologyVersion);
+        if (m.GetValueOrDefault("schema_json") is string text)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(text);
+                if (FromJson(document.RootElement) is IReadOnlyDictionary<string, object?> schema)
+                    version["document"] = Read(schema, OntologyDocument);
+            }
+            catch (JsonException)
+            {
+                // A schema_json that is not JSON leaves the version without a document.
+            }
+        }
+        return version;
+    }
+
+    private static object? OntologyDetail(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        var m = raw as IReadOnlyDictionary<string, object?>;
+        var record = m?.GetValueOrDefault("record") as IReadOnlyDictionary<string, object?>;
+        var versions = m?.GetValueOrDefault("versions") as List<object?> ?? new List<object?>();
+        return new Dictionary<string, object?>
+        {
+            ["record"] = Read(record ?? new Dictionary<string, object?>(), new FieldMap
+            {
+                ["id"] = "id", ["name"] = "name", ["description"] = "description", ["workspace_id"] = "workspace_id",
+                ["is_system"] = "is_system", ["source_sha"] = "source_sha", ["created_by"] = "created_by",
+                ["created_at"] = "created_at", ["deleted_at"] = "deleted_at",
+            }),
+            ["versions"] = versions.Select(v => OntologyVersionResult(v, p)).ToList(),
+        };
+    }
+
+    /// <summary>Reads the active document and the binding of its version.</summary>
+    private static object? ActiveOntology(object? raw, IReadOnlyDictionary<string, object?> _)
+    {
+        var m = raw as IReadOnlyDictionary<string, object?>;
+        var document = m?.GetValueOrDefault("ontology") as IReadOnlyDictionary<string, object?>;
+        var version = m?.GetValueOrDefault("version") as IReadOnlyDictionary<string, object?>;
+        var active = Read(version ?? new Dictionary<string, object?>(), new FieldMap
+        {
+            ["version_id"] = "id",
+            ["ontology_id"] = "ontology_id",
+            ["revision"] = "revision",
+            ["validation_mode"] = "validation_mode",
+            ["schema_hash"] = "schema_hash",
+        });
+        if (document is not null)
+        {
+            active["document"] = Read(document, OntologyDocument);
+        }
+        return active;
+    }
 
     private static readonly FieldMap Workspace = new()
     {
@@ -610,6 +795,15 @@ internal static class RestRoutes
         // NAMS starts delete batches for 30 s and answers within its 55 s deadline.
         ["clear_all_data"] = new("DELETE", "/memory/all",
             Result: ReadObject(new() { ["status"] = "status" }), MinTimeout: TimeSpan.FromSeconds(60)),
+        ["delete_user_memory"] = new("DELETE", "/memory",
+            Query: new() { ["user_id"] = "userId" },
+            Result: ReadObject(new()
+            {
+                ["user_id"] = "userId",
+                ["status"] = "status",
+                ["deleted"] = new Nest("deleted", UserMemoryCounts),
+            }),
+            MinTimeout: TimeSpan.FromSeconds(60)),
 
         // Short-term: the bridge's session id is the conversation id.
         ["add_message"] = new("POST", "/conversations/{id}/messages",
@@ -627,8 +821,15 @@ internal static class RestRoutes
             PathParams: new() { ["session_id"] = "id" },
             Body: new() { ["query"] = "query", ["limit"] = "limit" },
             Result: MessagesAtOrAboveThreshold,
+            UnscopedParams: ["user_id"],
             Unscoped: new("POST", "/messages/search",
-                Body: new() { ["query"] = "query", ["limit"] = "limit" },
+                Body: new()
+                {
+                    ["query"] = "query",
+                    ["limit"] = "limit",
+                    ["session_id"] = "conversationId",
+                    ["user_id"] = "userId",
+                },
                 Result: MessagesAtOrAboveThreshold)),
         ["clear_session"] = new("DELETE", "/conversations/{id}",
             PathParams: new() { ["session_id"] = "id" }),
@@ -636,14 +837,14 @@ internal static class RestRoutes
 
         // Long-term
         ["add_entity"] = new("POST", "/entities",
-            Body: new() { ["name"] = "name", ["type"] = "type", ["description"] = "description" },
+            Body: new() { ["name"] = "name", ["type"] = "type", ["description"] = "description", ["user_id"] = "userId" },
             // A merged answer is id, resolution, merged_into and confidence.
             Result: ReadObject(new(Entity, new() { ["outcome"] = "resolution", ["merged_into"] = "merged_into" }))),
         ["search_entities"] = new("POST", "/entities/search",
-            Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type" },
+            Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type", ["user_id"] = "userId" },
             Result: ListOf("entities", Entity)),
         ["get_entity_by_name"] = new("GET", "/entities/by-name",
-            Query: new() { ["name"] = "name" },
+            Query: new() { ["name"] = "name", ["type"] = "type", ["user_id"] = "userId" },
             Result: BestMatch),
         ["add_relationship"] = new("POST", "/relationships",
             Body: new()
@@ -652,6 +853,7 @@ internal static class RestRoutes
                 ["target_id"] = "targetId",
                 ["relationship_type"] = "relationshipType",
                 ["properties"] = "properties",
+                ["user_id"] = "userId",
             },
             Result: ReadObject(Relationship)),
         ["add_preference"] = Unsupported,
@@ -661,7 +863,13 @@ internal static class RestRoutes
 
         // Reasoning
         ["start_trace"] = new("POST", "/reasoning/traces",
-            Body: new() { ["session_id"] = "conversationId", ["task"] = "task" },
+            Body: new()
+            {
+                ["session_id"] = "conversationId",
+                ["task"] = "task",
+                ["metadata"] = "metadata",
+                ["triggered_by_message_id"] = "triggeredByMessageId",
+            },
             Result: ReadObject(Trace)),
         ["add_step"] = new("POST", "/reasoning/steps",
             Body: new()
@@ -683,32 +891,62 @@ internal static class RestRoutes
                 ["status"] = "status",
                 ["duration_ms"] = "durationMs",
                 ["error"] = "error",
+                ["message_id"] = "messageId",
+                ["touched_entity_ids"] = "touchedEntityIds",
             },
             Result: ReadObject(ToolCall)),
         ["complete_trace"] = new("POST", "/reasoning/traces/{traceId}/complete",
             PathParams: new() { ["trace_id"] = "traceId" },
-            Body: new() { ["outcome"] = "outcome", ["success"] = "success" },
+            Body: new()
+            {
+                ["outcome"] = "outcome",
+                ["success"] = "success",
+                ["error_kind"] = "errorKind",
+                ["metrics"] = "metrics",
+                ["related_entity_ids"] = "relatedEntityIds",
+            },
             Result: ReadObject(Trace)),
         ["get_trace_with_steps"] = new("GET", "/reasoning/traces/{traceId}",
             PathParams: new() { ["trace_id"] = "traceId" },
             Result: ReadObject(TraceWithSteps),
             NotFoundIsNull: true),
         ["list_traces"] = new("GET", "/reasoning/traces",
-            Query: new() { ["session_id"] = "conversationId", ["limit"] = "limit", ["offset"] = "offset" },
+            Query: new() { ["session_id"] = "conversationId", ["limit"] = "limit", ["offset"] = "offset", ["user_id"] = "userId" },
             Result: ReadObject(new FieldMap { ["traces"] = new Nest("traces", TraceWithSteps), ["has_more"] = "hasMore" })),
         ["get_tool_stats"] = new("GET", "/reasoning/tools/stats",
             Query: new() { ["tool_name"] = "toolName" },
             Result: ListOf("tools", ToolStats)),
         ["get_similar_traces"] = new("POST", "/reasoning/traces/similar",
-            Body: new() { ["task"] = "query", ["limit"] = "limit", ["success_only"] = "successOnly" },
+            Body: new()
+            {
+                ["task"] = "query",
+                ["limit"] = "limit",
+                ["success_only"] = "successOnly",
+                ["min_score"] = "minScore",
+                ["session_id"] = "conversationId",
+                ["user_id"] = "userId",
+            },
             Result: ListOf("traces", TraceWithSteps)),
+        ["search_steps"] = new("POST", "/reasoning/steps/search",
+            Body: new()
+            {
+                ["query"] = "query",
+                ["limit"] = "limit",
+                ["success_only"] = "successOnly",
+                ["min_score"] = "minScore",
+                ["user_id"] = "userId",
+            },
+            Result: StepMatches),
+        ["link_trace_to_message"] = new("PUT", "/reasoning/traces/{traceId}/message",
+            PathParams: new() { ["trace_id"] = "traceId" },
+            Body: new() { ["message_id"] = "messageId" }),
 
         // ---- Hosted-native ------------------------------------------------
         ["create_conversation"] = new("POST", "/conversations",
             Body: new() { ["user_id"] = "userId", ["metadata"] = "metadata" },
             Result: ReadObject(Conversation)),
         ["list_conversations"] = new("GET", "/conversations",
-            Query: new() { ["limit"] = "limit", ["cursor"] = "cursor" },
+            Query: new() { ["limit"] = "limit", ["cursor"] = "cursor", ["user_id"] = "userId" },
             Result: ConversationPage),
         ["get_conversation_metadata"] = new("GET", "/conversations/{id}",
             PathParams: new() { ["conversation_id"] = "id" },
@@ -745,10 +983,11 @@ internal static class RestRoutes
             PathParams: new() { ["conversation_id"] = "id" },
             Result: ListOf("reflections", Reflection)),
         ["list_entities"] = new("GET", "/entities",
-            Query: new() { ["type"] = "type", ["limit"] = "limit" },
+            Query: new() { ["type"] = "type", ["limit"] = "limit", ["user_id"] = "userId" },
             Result: EntityList),
         ["get_entity"] = new("GET", "/entities/{id}",
             PathParams: new() { ["entity_id"] = "id" },
+            Query: new() { ["user_id"] = "userId" },
             Result: ReadObject(Entity)),
         ["update_entity"] = new("PUT", "/entities/{id}",
             PathParams: new() { ["entity_id"] = "id" },
@@ -762,6 +1001,7 @@ internal static class RestRoutes
             Result: ReadObject(new() { ["id"] = "id", ["updated"] = "updated" })),
         ["get_entity_history"] = new("GET", "/entities/{id}/history",
             PathParams: new() { ["entity_id"] = "id" },
+            Query: new() { ["user_id"] = "userId" },
             Result: ReadObject(new() { ["entity_id"] = "entityId", ["mentions"] = new Nest("mentions", Mention) })),
         ["merge_duplicate_entities"] = new("POST", "/entities/{id}/merge",
             PathParams: new() { ["source_id"] = "id" },
@@ -773,7 +1013,7 @@ internal static class RestRoutes
             Body: new() { ["target_id"] = "targetId" },
             Result: ReadObject(new() { ["source_id"] = "sourceId", ["target_id"] = "targetId", ["status"] = "status" })),
         ["get_entity_graph"] = new("GET", "/entities/graph",
-            Query: new() { ["limit"] = "limit" },
+            Query: new() { ["limit"] = "limit", ["user_id"] = "userId" },
             Result: EntityGraph),
         ["explain_step"] = new("GET", "/reasoning/explain/{stepId}",
             PathParams: new() { ["step_id"] = "stepId" },
@@ -787,7 +1027,7 @@ internal static class RestRoutes
             Result: ReadObject(new()
             {
                 ["conversation_id"] = "conversationId",
-                ["steps"] = new Nest("steps", Step),
+                ["steps"] = new Nest("steps", ConversationStep),
                 ["tool_calls"] = new Nest("toolCalls", ToolCall),
             })),
         ["get_entity_provenance"] = new("GET", "/reasoning/provenance/{entityId}",
@@ -797,14 +1037,16 @@ internal static class RestRoutes
             Body: new()
             {
                 ["conversation_id"] = "conversationId",
+                ["trace_id"] = "traceId",
                 ["reasoning"] = "reasoning",
                 ["action_taken"] = "actionTaken",
                 ["result"] = "result",
+                ["metadata"] = "metadata",
             },
-            Result: ReadObject(Step)),
+            Result: ReadObject(ConversationStep)),
         ["list_steps"] = new("GET", "/reasoning/steps",
             Query: new() { ["conversation_id"] = "conversation_id" },
-            Result: ListOf("steps", Step)),
+            Result: ListOf("steps", ConversationStep)),
         ["cypher_query"] = new("POST", "/query",
             Body: new() { ["cypher"] = "cypher", ["params"] = "params", ["offset"] = "offset" },
             Result: ReadObject(new()
@@ -843,6 +1085,71 @@ internal static class RestRoutes
                 ["access_token"] = "token",
                 ["refresh_token"] = "refresh_token",
             })),
+
+        // Ontologies
+        ["list_ontologies"] = new("GET", "/ontologies",
+            Result: ListOf("ontologies", new()
+            {
+                ["id"] = "id", ["name"] = "name", ["display_name"] = "display_name", ["description"] = "description",
+                ["emoji"] = "emoji", ["tagline"] = "tagline", ["is_system"] = "is_system",
+                ["current_revision"] = "current_revision", ["is_active"] = "is_active",
+            })),
+        ["get_ontology"] = new("GET", "/ontologies/{id}",
+            PathParams: new() { ["ontology_id"] = "id" },
+            Result: OntologyDetail),
+        ["get_active_ontology"] = new("GET", "/ontologies/active", Result: ActiveOntology),
+        ["clone_ontology"] = new("POST", "/ontologies/{id}/clone",
+            PathParams: new() { ["template_name"] = "id" },
+            Result: OntologyVersionResult),
+        ["create_ontology"] = new("POST", "/ontologies",
+            Body: OntologyRevisionBody,
+            Result: OntologyVersionResult),
+        ["update_ontology"] = new("PUT", "/ontologies/{id}",
+            PathParams: new() { ["ontology_id"] = "id" },
+            Body: OntologyRevisionBody,
+            Result: OntologyVersionResult),
+        ["activate_ontology"] = new("POST", "/ontologies/active",
+            Body: new() { ["version_id"] = "version_id" },
+            Result: OntologyVersionResult),
+        ["delete_ontology"] = new("DELETE", "/ontologies/{id}",
+            PathParams: new() { ["ontology_id"] = "id" }),
+        ["import_ontology"] = new("POST", "/ontologies/import",
+            Body: new() { ["content"] = "content", ["url"] = "url", ["format"] = "format" },
+            Result: ReadObject(new()
+            {
+                ["document"] = new Nest("ontology", OntologyDocument),
+                ["warnings"] = new Nest("warnings", new FieldMap { ["code"] = "code", ["message"] = "message", ["path"] = "path" }),
+                ["detected_format"] = "detected_format",
+                ["suggested_name"] = "suggested_name",
+            })),
+        ["diff_ontology"] = new("GET", "/ontologies/{id}/diff",
+            PathParams: new() { ["ontology_id"] = "id" },
+            Query: new() { ["from_revision"] = "from", ["to_revision"] = "to" },
+            Result: ReadObject(new()
+            {
+                ["from_revision"] = "from_revision",
+                ["to_revision"] = "to_revision",
+                ["entity_types"] = new Nest("entity_types", new FieldMap
+                {
+                    ["added"] = new Nest("added", OntologyEntityType),
+                    ["removed"] = new Nest("removed", OntologyEntityType),
+                    ["modified"] = new Nest("modified", new FieldMap { ["label"] = "label", ["fields"] = "fields" }),
+                    ["renamed"] = new Nest("renamed", FromTo),
+                }),
+                ["relationships"] = new Nest("relationships", new FieldMap
+                {
+                    ["added"] = new Nest("added", OntologyRelationship),
+                    ["removed"] = new Nest("removed", OntologyRelationship),
+                }),
+                ["mode_change"] = new Nest("mode_change", FromTo),
+            })),
+        ["migrate_ontology"] = new("POST", "/ontologies/{id}/migrate",
+            PathParams: new() { ["ontology_id"] = "id" },
+            Body: new() { ["spec"] = "spec" },
+            Result: ReadObject(MigrationJob)),
+        ["get_ontology_migration"] = new("GET", "/ontologies/migrations/{job_id}",
+            PathParams: new() { ["job_id"] = "job_id" },
+            Result: ReadObject(MigrationJob)),
 
         // Skills: the pinned spec declares no response fields, so a route keeps
         // the NAMS body as it is.

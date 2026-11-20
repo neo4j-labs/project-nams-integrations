@@ -117,7 +117,8 @@ class RestShortTermMemoryTest {
                              {"id":"%s","role":"user","content":"dropped","score":0.49}],"searchType":"vector"}
                 """.formatted(FIRST, SECOND))));
 
-        var found = await(rest(server).shortTerm().searchMessages(new MessageSearch("Python", CONVERSATION, 5, 0.5)));
+        var found =
+                await(rest(server).shortTerm().searchMessages(new MessageSearch("Python", CONVERSATION, 5, 0.5, null)));
 
         assertThat(found).extracting(Message::content).containsExactly("kept");
         verify(postRequestedFor(urlEqualTo("/v1/conversations/" + CONVERSATION + "/search"))
@@ -132,7 +133,7 @@ class RestShortTermMemoryTest {
                              {"id":"%s","role":"user","content":"dropped","score":0.69}],"searchType":"vector"}
                 """.formatted(FIRST, SECOND))));
 
-        var found = await(rest(server).shortTerm().searchMessages(new MessageSearch("Python", null, 5, 0.7)));
+        var found = await(rest(server).shortTerm().searchMessages(new MessageSearch("Python", null, 5, 0.7, null)));
 
         assertThat(found).extracting(Message::content).containsExactly("kept");
         verify(postRequestedFor(urlEqualTo("/v1/messages/search"))

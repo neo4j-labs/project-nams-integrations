@@ -269,7 +269,10 @@ type Entity[T any] struct {
 	// Resolution is set by AddEntity when NAMS merged the entity it sent onto
 	// an existing one.
 	Resolution *EntityResolution `json:"resolution,omitempty"`
-	Extra      T                 `json:"extra,omitempty"`
+	// UserID is the user whose memory holds the entity; empty for a shared
+	// entity.
+	UserID string `json:"user_id,omitempty"`
+	Extra  T      `json:"extra,omitempty"`
 }
 
 // EntityResolution is how NAMS resolved the name that AddEntity sent.
@@ -284,6 +287,29 @@ type EntityResolution struct {
 
 // BaseEntity is the common entity type without extra metadata.
 type BaseEntity = Entity[struct{}]
+
+// UserMemoryDeletion is what DeleteUserMemory deleted, over every call it
+// sent.
+type UserMemoryDeletion struct {
+	UserID  string           `json:"user_id"`
+	Deleted UserMemoryCounts `json:"deleted"`
+}
+
+// UserMemoryCounts counts the memory that DeleteUserMemory deleted, by kind.
+type UserMemoryCounts struct {
+	Conversations int `json:"conversations"`
+	Messages      int `json:"messages"`
+	Entities      int `json:"entities"`
+	// Relationships counts the relationships between entities, not the links
+	// from an entity to the messages it was extracted from.
+	Relationships   int `json:"relationships"`
+	Aliases         int `json:"aliases"`
+	Observations    int `json:"observations"`
+	Reflections     int `json:"reflections"`
+	ReasoningTraces int `json:"reasoning_traces"`
+	AgentSteps      int `json:"agent_steps"`
+	ToolCalls       int `json:"tool_calls"`
+}
 
 // EntityHistory groups all conversation mentions of one entity.
 type EntityHistory struct {
@@ -427,6 +453,21 @@ type ReasoningStep struct {
 	ToolCalls   []ToolCall `json:"tool_calls,omitempty"`
 }
 
+// StepMatch is a step that SearchSteps found, with what the search adds
+// beside it.
+type StepMatch struct {
+	Step ReasoningStep `json:"step"`
+	// Score is the similarity the search ranked the step by; nil for a text
+	// match.
+	Score *float64 `json:"score,omitempty"`
+	// Task, Outcome and Success are the step's trace's: empty and nil for a
+	// step recorded without a trace, and Outcome and Success until the trace
+	// is completed.
+	Task    string `json:"task,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
+	Success *bool  `json:"success,omitempty"`
+}
+
 // ToolCall represents a single tool invocation within a reasoning step.
 type ToolCall struct {
 	ID       string `json:"id"`
@@ -455,15 +496,19 @@ type ToolStats struct {
 	LastUsedAt *FlexTime `json:"last_used_at,omitempty"`
 }
 
-// AgentStep is the hosted-service flat reasoning step (per conversation, no
-// trace wrapper).
+// AgentStep is the hosted-service reasoning step of a conversation, recorded
+// under a trace or not.
 type AgentStep struct {
-	ID             string   `json:"id"`
-	ConversationID string   `json:"conversation_id"`
-	Reasoning      string   `json:"reasoning"`
-	ActionTaken    string   `json:"action_taken"`
-	Result         string   `json:"result,omitempty"`
-	CreatedAt      FlexTime `json:"created_at"`
+	ID             string `json:"id"`
+	ConversationID string `json:"conversation_id"`
+	// TraceID and StepNumber place a step recorded under a trace; they are
+	// empty without one and on the bridge transport.
+	TraceID     string   `json:"trace_id,omitempty"`
+	StepNumber  int      `json:"step_number,omitempty"`
+	Reasoning   string   `json:"reasoning"`
+	ActionTaken string   `json:"action_taken"`
+	Result      string   `json:"result,omitempty"`
+	CreatedAt   FlexTime `json:"created_at"`
 }
 
 // AgentStepExplanation is a detailed step view: tool calls + influenced entities.

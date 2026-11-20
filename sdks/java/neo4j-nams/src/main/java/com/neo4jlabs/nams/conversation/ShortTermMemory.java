@@ -105,23 +105,14 @@ public interface ShortTermMemory {
     CompletableFuture<Void> clearSession(UUID sessionId);
 
     /**
-     * Searches Messages with a limit of 10 in every Session.
-     * Delegates to {@link #searchMessages(MessageSearch)}.
-     *
-     * @param query the search text
-     * @return a future containing an immutable list of matching Messages
-     */
-    default CompletableFuture<List<Message>> searchMessages(String query) {
-        return searchMessages(new MessageSearch(query));
-    }
-
-    /**
      * Searches Messages by similarity, in one Session or in every Session. Preserves
      * service result order. The bridge receives the threshold; the hosted service
      * takes none. On both transports the client drops each result whose score is
-     * below the threshold.
+     * below the threshold. With a user ID, REST searches through the route that
+     * takes both a Conversation and a user, since the Conversation's own route
+     * takes no user. On the bridge, a user ID fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
      *
-     * @param search the query, optional session ID, limit, and optional threshold
+     * @param search the query, optional session ID, limit, optional threshold, and optional user ID
      * @return a future containing an immutable list of matching Messages
      */
     CompletableFuture<List<Message>> searchMessages(MessageSearch search);

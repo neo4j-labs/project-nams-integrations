@@ -1,5 +1,5 @@
-"""Conversation and message metadata holds strings only, on both transports:
-NAMS stores a map of strings and answers 400 to any other value."""
+"""Conversation, message, trace and step metadata holds strings only, on both
+transports: NAMS stores a map of strings and answers 400 to any other value."""
 
 from __future__ import annotations
 
@@ -50,6 +50,19 @@ NOT_A_STRING: Any = {"source": "app", "count": 42}
             "bulk_add_messages",
             lambda c: c.short_term.bulk_add_messages(
                 "c1", [{"role": "user", "content": "hi", "metadata": NOT_A_STRING}]
+            ),
+        ),
+        (
+            "start_trace",
+            lambda c: c.reasoning.start_trace("c1", "task", metadata=NOT_A_STRING),
+        ),
+        (
+            "record_step",
+            lambda c: c.reasoning.record_step(
+                conversation_id="c1",
+                reasoning="r",
+                action_taken="a",
+                metadata=NOT_A_STRING,
             ),
         ),
     ],

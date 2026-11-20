@@ -194,6 +194,11 @@ async def entity_factory(client: MemoryClient, _test_name: str):
             pass
 
 
+# What NAMS's worker writes, such as a step's embedding, can be minutes late on
+# NAMS dev under load. A test that waits on it skips after this long.
+WORKER_WAIT = 60.0
+
+
 async def _wait_until(predicate, *, timeout: float = 8.0, interval: float = 0.5):
     """Poll until predicate() returns truthy or timeout. Returns last value."""
     deadline = time.monotonic() + timeout
@@ -648,6 +653,122 @@ class TestEntityGraph:
         assert graph.truncated is True
 
 
+@pytest.fixture
+async def user_memory(client: MemoryClient, _test_name: str):
+    """Two entities in one user's memory, deleted with that user's memory."""
+    alice, bob = _user_id("n1-alice"), _user_id("n1-bob")
+    description = tag_description(_test_name, "tck e2e user entity")
+    person = await client.long_term.add_entity(
+        f"TCK N1 Person {uuid.uuid4().hex[:6]}",
+        "person",
+        description=description,
+        user_id=alice,
+    )
+    company = await client.long_term.add_entity(
+        f"TCK N1 Acme {uuid.uuid4().hex[:6]}",
+        "organization",
+        description=description,
+        user_id=alice,
+    )
+    yield alice, bob, person, company
+    with contextlib.suppress(Exception):
+        await client.delete_user_memory(alice)
+
+
+class TestPerUserMemory:
+    async def test_entity_reads_with_a_user_see_that_users_entities_and_no_other(
+        self, client: MemoryClient, user_memory
+    ):
+        alice, bob, person, company = user_memory
+        assert (person.user_id, company.user_id) == (alice, alice)
+
+        async def _found():
+            entities = await client.long_term.search_entities(person.name, user_id=alice)
+            return next((e for e in entities if e.id == person.id), None)
+
+        assert (await _wait_until(_found, timeout=12.0, interval=1.0)) is not None
+        bobs = await client.long_term.search_entities(person.name, user_id=bob)
+        assert person.id not in [e.id for e in bobs]
+
+        listed = await client.long_term.list_entities(user_id=alice)
+        assert sorted(e.id for e in listed.entities) == sorted([person.id, company.id])
+
+        by_name = await client.long_term.get_entity_by_name(person.name, user_id=alice)
+        assert by_name is not None and by_name.id == person.id
+        assert await client.long_term.get_entity_by_name(person.name, user_id=bob) is None
+
+        assert (await client.long_term.get_entity(person.id, user_id=alice)).user_id == alice
+        with pytest.raises(TransportError) as missing:
+            await client.long_term.get_entity(person.id, user_id=bob)
+        assert missing.value.status_code == 404
+
+        history = await client.long_term.get_entity_history(person.id, user_id=alice)
+        assert history.entity_id == person.id
+
+        graph = await client.long_term.get_entity_graph(user_id=alice)
+        assert sorted(n.id for n in graph.nodes) == sorted([person.id, company.id])
+
+    async def test_add_relationship_links_two_entities_of_the_users_memory(
+        self, client: MemoryClient, user_memory
+    ):
+        alice, _, person, company = user_memory
+        added = await client.long_term.add_relationship(
+            person.id, company.id, "WORKS_AT", user_id=alice
+        )
+        assert (added.source_id, added.target_id) == (person.id, company.id)
+
+    async def test_message_and_trace_reads_with_a_user_read_only_that_users_conversations(
+        self, client: MemoryClient, user_memory
+    ):
+        alice, bob, _, _ = user_memory
+        conv = await client.short_term.create_conversation(user_id=alice)
+        text = f"TCK N1 chalet in Zermatt {uuid.uuid4().hex[:8]}"
+        message = await client.short_term.add_message(conv.id, "user", text)
+        trace = await client.reasoning.start_trace(conv.id, text)
+
+        async def _message():
+            found = await client.short_term.search_messages(
+                text, session_id=conv.id, user_id=alice
+            )
+            return next((m for m in found if m.id == message.id), None)
+
+        assert (await _wait_until(_message, timeout=12.0, interval=1.0)) is not None
+        bobs = await client.short_term.search_messages(text, user_id=bob)
+        assert message.id not in [m.id for m in bobs]
+
+        async def _trace():
+            found = await client.reasoning.get_similar_traces(
+                text, success_only=False, user_id=alice
+            )
+            return next((t for t in found if t.id == trace.id), None)
+
+        similar = await _wait_until(_trace, timeout=12.0, interval=1.0)
+        assert similar is not None and similar.user_id == alice
+        bobs_traces = await client.reasoning.get_similar_traces(
+            text, success_only=False, user_id=bob
+        )
+        assert trace.id not in [t.id for t in bobs_traces]
+
+        alices_page = await client.reasoning.list_traces(user_id=alice)
+        assert trace.id in [t.id for t in alices_page.traces]
+        assert all(t.user_id == alice for t in alices_page.traces)
+        bobs_page = await client.reasoning.list_traces(user_id=bob)
+        assert trace.id not in [t.id for t in bobs_page.traces]
+
+    async def test_delete_user_memory_deletes_the_users_conversations_and_entities(
+        self, client: MemoryClient, user_memory
+    ):
+        alice, _, _, _ = user_memory
+        await client.short_term.create_conversation(user_id=alice)
+
+        result = await client.delete_user_memory(alice)
+
+        assert result.user_id == alice
+        assert result.deleted.entities >= 2
+        assert result.deleted.conversations >= 1
+        assert (await client.long_term.list_entities(user_id=alice)).entities == []
+
+
 class TestEntityMerge:
     async def test_merge_duplicate_entities_names_the_entity_that_remains(
         self, client: MemoryClient, entity_factory
@@ -918,6 +1039,161 @@ class TestReasoningTrace:
         assert trace.conversation_id == conv.id
         assert isinstance(trace.steps, list)
         assert isinstance(trace.tool_calls, list)
+
+    async def test_start_trace_keeps_its_metadata_and_links_the_starting_message(
+        self, client: MemoryClient, conv
+    ):
+        message = await client.short_term.add_message(
+            conv.id, "user", "Find me a hotel in Zermatt"
+        )
+        trace = await client.reasoning.start_trace(
+            conv.id,
+            "TCK e2e: find a hotel in Zermatt",
+            metadata={"channel": "tck_e2e"},
+            triggered_by_message_id=message.id,
+        )
+        assert trace.metadata == {"channel": "tck_e2e"}
+
+        later = await client.reasoning.start_trace(conv.id, "TCK e2e: book the hotel")
+        linked = await client.reasoning.link_trace_to_message(later.id, message.id)
+        assert linked is None
+
+    async def test_record_step_records_a_step_with_its_metadata_under_a_trace(
+        self, client: MemoryClient, conv
+    ):
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        step = await client.reasoning.record_step(
+            conversation_id=conv.id,
+            trace_id=trace.id,
+            reasoning="Look up hotels",
+            action_taken="search_hotels",
+            metadata={"model": "tck_e2e"},
+        )
+        assert (step.conversation_id, step.trace_id, step.step_number) == (
+            conv.id,
+            trace.id,
+            1,
+        )
+
+        read = await client.reasoning.get_trace_with_steps(trace.id)
+        assert read is not None
+        assert [(s.id, s.step_number, s.metadata) for s in read.steps] == [
+            (step.id, 1, {"model": "tck_e2e"})
+        ]
+
+    async def test_record_tool_call_records_its_message_and_the_entities_it_touched(
+        self, client: MemoryClient, conv, entity_factory
+    ):
+        message = await client.short_term.add_message(
+            conv.id, "user", "Find me a hotel in Zermatt"
+        )
+        hotel = await entity_factory()
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        step = await client.reasoning.add_step(
+            trace.id, thought="Look up hotels", action="search_hotels"
+        )
+        await client.reasoning.record_tool_call(
+            step.id,
+            "search_hotels",
+            {"city": "Zermatt"},
+            status="failure",
+            error="upstream timed out",
+            message_id=message.id,
+            touched_entity_ids=[hotel.id],
+        )
+
+        read = await client.reasoning.get_trace_with_steps(trace.id)
+        assert read is not None
+        assert [(t.status, t.error) for t in read.steps[0].tool_calls] == [
+            ("failure", "upstream timed out")
+        ]
+        explanation = await client.reasoning.explain_step(step.id)
+        assert hotel.id in [e.id for e in explanation.influenced_entities]
+
+    async def test_complete_trace_records_error_kind_metrics_and_related_entities(
+        self, client: MemoryClient, conv, entity_factory
+    ):
+        hotel = await entity_factory()
+        trace = await client.reasoning.start_trace(
+            conv.id, "TCK e2e: find a hotel in Zermatt"
+        )
+        step = await client.reasoning.add_step(
+            trace.id, thought="Look up hotels", action="search_hotels"
+        )
+        completed = await client.reasoning.complete_trace(
+            trace.id,
+            success=False,
+            error_kind="no_results",
+            metrics={"latency_ms": 820.5, "tokens": 1200},
+            related_entity_ids=[hotel.id],
+        )
+        assert (completed.success, completed.error_kind, completed.metrics) == (
+            False,
+            "no_results",
+            {"latency_ms": 820.5, "tokens": 1200},
+        )
+
+        explanation = await client.reasoning.explain_step(step.id)
+        assert hotel.id in [e.id for e in explanation.influenced_entities]
+
+    async def test_get_similar_traces_narrows_to_a_session_and_takes_a_min_score(
+        self, client: MemoryClient, conv_factory
+    ):
+        conv = await conv_factory()
+        other = await conv_factory()
+        task = f"TCK e2e: book a chalet in Saas-Fee {uuid.uuid4().hex[:8]}"
+        trace = await client.reasoning.start_trace(conv.id, task)
+        await client.reasoning.start_trace(other.id, task)
+
+        async def found():
+            traces = await client.reasoning.get_similar_traces(
+                task, success_only=False, session_id=conv.id, min_score=0.01
+            )
+            return traces if any(t.id == trace.id for t in traces) else None
+
+        similar = await _wait_until(found, timeout=12.0, interval=1.0)
+        assert similar is not None
+        assert {t.session_id for t in similar} == {conv.id}
+
+    async def test_search_steps_finds_a_step_with_its_traces_task_and_a_users_steps(
+        self, client: MemoryClient, conv
+    ):
+        tag = uuid.uuid4().hex[:8]
+        task = f"TCK e2e: find a chalet {tag}"
+        trace = await client.reasoning.start_trace(conv.id, task)
+        step = await client.reasoning.add_step(
+            trace.id, thought=f"Look up chalets {tag}", action="search_chalets"
+        )
+
+        async def found():
+            matches = await client.reasoning.search_steps(
+                f"chalets {tag}", limit=50, min_score=0.01
+            )
+            return next((m for m in matches if m.step.id == step.id), None)
+
+        match = await _wait_until(found, timeout=WORKER_WAIT, interval=1.0)
+        if match is None:
+            pytest.skip(
+                f"the NAMS worker did not embed the step within {WORKER_WAIT:.0f} s"
+            )
+        assert (match.task, match.step.trace_id, match.step.thought) == (
+            task,
+            trace.id,
+            f"Look up chalets {tag}",
+        )
+
+        mine = await client.reasoning.search_steps(
+            f"chalets {tag}", limit=50, min_score=0.01, user_id=conv.user_id
+        )
+        assert step.id in [m.step.id for m in mine]
+        others = await client.reasoning.search_steps(
+            f"chalets {tag}", limit=50, min_score=0.01, user_id=_user_id("other")
+        )
+        assert step.id not in [m.step.id for m in others]
 
     async def test_get_trace_with_one_step(self, client: MemoryClient, conv):
         await client.reasoning.record_step(conversation_id=conv.id, reasoning="r", action_taken="a")

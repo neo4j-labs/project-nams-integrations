@@ -7,6 +7,15 @@ nams_condition <- function(message, class, ...) {
   )
 }
 
+# The user to send as user_id. NAMS reads an empty user as none, which widens a
+# read to every user's memory, so a blank one is refused before any request.
+user_param <- function(method, user_id) {
+  if (is.character(user_id) && length(user_id) == 1L && !nzchar(trimws(user_id))) {
+    stop(nams_condition(sprintf("%s: user_id must not be blank", method), "nams_validation_error"))
+  }
+  user_id
+}
+
 # The condition for a 401 or 403: a nams_authentication_error, and for a 403
 # also a nams_forbidden_error. Without a `method`, as from connect(), the
 # message stays "Authentication failed: <status>", which callers match.

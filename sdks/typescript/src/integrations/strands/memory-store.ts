@@ -70,9 +70,9 @@ export interface Neo4jMemoryStoreOptions
   /** Explicit write target. Omit to use a deterministic sink conversation. */
   conversationId?: string;
   /** Scopes the sink conversation: it names the sink and is recorded on it, and
-   *  it filters the scan that finds it. Nothing else is narrowed — `searchEntities`
-   *  takes no user filter, and a typed `add({ kind: "entity" })` reaches
-   *  `addEntity`, which is workspace-wide. Not tenant isolation. */
+   *  it filters the scan that finds it. Nothing else is narrowed: `search()`
+   *  reads every user's entities, and a typed `add({ kind: "entity" })` creates
+   *  a shared one. Not tenant isolation. */
   userId?: string;
   /** Include entities in `search()`. Defaults to `true`; `false` turns off
    *  automatic recall only — `getTools()` still exposes the graph tool unless

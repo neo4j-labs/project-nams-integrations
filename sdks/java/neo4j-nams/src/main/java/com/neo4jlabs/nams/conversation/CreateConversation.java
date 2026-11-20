@@ -3,12 +3,11 @@ package com.neo4jlabs.nams.conversation;
 import java.util.Map;
 import java.util.Optional;
 
-/** Creation input; null metadata becomes an immutable empty map, omitted on the wire. */
+/**
+ * Creation input; a null or blank user ID creates a Conversation of no user, and null metadata becomes an immutable
+ * empty map, omitted on the wire.
+ */
 public record CreateConversation(String userId, Map<String, String> metadata) {
-    public CreateConversation() {
-        this(null, null);
-    }
-
     public CreateConversation(String userId) {
         this(userId, null);
     }

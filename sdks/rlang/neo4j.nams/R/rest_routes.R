@@ -132,6 +132,115 @@ rest_api_key_list <- function(raw, params) {
   lapply(items, rest_api_key, params = params)
 }
 
+# Ontologies: NAMS names these fields in snake_case, as the SDK does.
+rest_ontology_property <- list(name = "name", type = "type", required = "required", unique = "unique",
+  enum = "enum", pii = "pii", default = "default")
+
+rest_ontology_entity_type <- list(
+  label = "label",
+  pole_type = "pole_type",
+  subtype = "subtype",
+  description = "description",
+  color = "color",
+  icon = "icon",
+  pii_sensitive = "pii_sensitive",
+  properties = rest_nest("properties", rest_ontology_property)
+)
+
+rest_ontology_relationship <- list(
+  type = "type",
+  source = "source",
+  target = "target",
+  description = "description",
+  cardinality = "cardinality",
+  properties = rest_nest("properties", rest_ontology_property)
+)
+
+rest_ontology_document <- list(
+  domain = rest_nest("domain", list(id = "id", name = "name", description = "description",
+    tagline = "tagline", emoji = "emoji")),
+  entity_types = rest_nest("entity_types", rest_ontology_entity_type),
+  relationships = rest_nest("relationships", rest_ontology_relationship),
+  extraction_aliases = "extraction_aliases"
+)
+
+rest_ontology_version_fields <- list(
+  id = "id",
+  ontology_id = "ontology_id",
+  revision = "revision",
+  message = "message",
+  schema_hash = "schema_hash",
+  semver_tag = "semver_tag",
+  validation_mode = "validation_mode",
+  created_by = "created_by",
+  created_at = "created_at"
+)
+
+rest_ontology_revision_body <- list(
+  ontology = rest_nest("ontology", rest_ontology_document),
+  validation_mode = "validation_mode",
+  message = "message"
+)
+
+rest_from_to <- list(from = "from", to = "to")
+
+rest_migration_spec <- list(
+  from_version_id = "from_version_id",
+  to_version_id = "to_version_id",
+  type_mappings = rest_nest("type_mappings", c(rest_from_to, list(match_by = "match_by", to_pole = "to_pole"))),
+  batch_size = "batch_size",
+  dry_run = "dry_run",
+  dedup_by_name = "dedup_by_name"
+)
+
+rest_migration_job <- list(
+  id = "id",
+  ontology_id = "ontology_id",
+  workspace_id = "workspace_id",
+  spec = rest_nest("spec", rest_migration_spec),
+  status = "status",
+  total = "total",
+  processed = "processed",
+  errored = "errored",
+  error_message = "error_message",
+  created_by = "created_by",
+  created_at = "created_at",
+  updated_at = "updated_at",
+  started_at = "started_at",
+  completed_at = "completed_at"
+)
+
+# Reads a version, with the document that NAMS sends as JSON text in
+# schema_json; a schema_json that is not a JSON object leaves it out.
+rest_ontology_version <- function(raw, params) {
+  if (!rest_is_object(raw)) return(raw)
+  version <- rest_read(raw, rest_ontology_version_fields)
+  text <- raw$schema_json
+  document <- if (is.character(text)) tryCatch(jsonlite::fromJSON(text, simplifyVector = FALSE),
+    error = function(e) NULL)
+  if (rest_is_object(document)) version$document <- rest_read(document, rest_ontology_document)
+  version
+}
+
+rest_ontology_detail <- function(raw, params) {
+  versions <- if (rest_is_object(raw)) raw$versions else NULL
+  list(
+    record = rest_read(if (rest_is_object(raw)) raw$record else NULL, list(id = "id", name = "name",
+      description = "description", is_system = "is_system", workspace_id = "workspace_id",
+      source_sha = "source_sha", created_by = "created_by", created_at = "created_at",
+      deleted_at = "deleted_at")),
+    versions = if (is.list(versions)) lapply(versions, rest_ontology_version, params = params) else list()
+  )
+}
+
+# Reads the active document and the binding of its version.
+rest_active_ontology <- function(raw, params) {
+  active <- if (rest_is_object(raw)) raw else list()
+  document <- if (rest_is_object(active$ontology)) list(document = rest_read(active$ontology, rest_ontology_document))
+  c(document, rest_read(active$version, list(version_id = "id", ontology_id = "ontology_id", revision = "revision",
+    schema_hash = "schema_hash", validation_mode = "validation_mode")))
+}
+
 rest_message <- list(
   id = "id",
   conversation_id = "conversationId",
@@ -210,9 +319,23 @@ rest_entity <- list(
   description = "description",
   confidence = "confidence",
   source_stage = "sourceStage",
+  user_id = "userId",
   created_at = "createdAt",
   updated_at = "updatedAt",
   relationships = rest_nest("relationships", rest_relationship_ref)
+)
+
+rest_user_memory_counts <- list(
+  conversations = "conversations",
+  messages = "messages",
+  entities = "entities",
+  relationships = "relationships",
+  aliases = "aliases",
+  observations = "observations",
+  reflections = "reflections",
+  reasoning_traces = "reasoningTraces",
+  agent_steps = "agentSteps",
+  tool_calls = "toolCalls"
 )
 
 rest_named_entity <- list(id = "id", name = "name", type = "type")
@@ -247,6 +370,10 @@ rest_step <- list(
   result = "result",
   created_at = "createdAt"
 )
+
+# A step with the trace NAMS recorded it under, and its place there, when it
+# has one.
+rest_conversation_step <- c(rest_step, list(trace_id = "traceId", step_number = "stepNumber"))
 
 rest_tool_call <- list(
   id = "id",
@@ -292,6 +419,16 @@ rest_trace_step <- list(
 )
 
 rest_trace_with_steps <- c(rest_trace, list(steps = rest_nest("steps", rest_trace_step)))
+
+# What a step search adds to the step it found: its score, and its trace's
+# task and outcome.
+rest_step_match <- list(score = "score", task = "task", outcome = "outcome", success = "success")
+
+rest_step_matches <- function(raw, params) {
+  items <- if (rest_is_object(raw)) raw[["steps"]] else NULL
+  if (!is.list(items)) return(list())
+  lapply(items, function(item) c(list(step = rest_read(item, rest_trace_step)), rest_read(item, rest_step_match)))
+}
 
 rest_message_input <- list(role = "role", content = "content", metadata = "metadata")
 
@@ -347,6 +484,8 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 # min_timeout is the shortest timeout of the request, in seconds; a longer
 # client timeout wins.
 # `unscoped` is the route of a call that sends none of the path params.
+# unscoped_params are the params that only the unscoped route takes: a call
+# that sends one takes that route.
 # followed_by returns the method and params of the request that follows this
 # one, from the call's params and this request's result, or NULL for none. The
 # call returns the result of the last request, and fails with the error of the
@@ -363,10 +502,12 @@ rest_messages_at_or_above_threshold <- function(raw, params) {
 # request.
 rest_route <- function(method, path, path_params = NULL, query = NULL, body = NULL, result = NULL,
                        min_timeout = NULL, unscoped = NULL, followed_by = NULL, required = NULL,
-                       not_found_is_null = FALSE, binary = FALSE, account_level = FALSE, invalid = NULL) {
+                       not_found_is_null = FALSE, binary = FALSE, account_level = FALSE,
+                       unscoped_params = NULL, invalid = NULL) {
   list(method = method, path = path, path_params = path_params, query = query, body = body, result = result,
     min_timeout = min_timeout, unscoped = unscoped, followed_by = followed_by, required = required,
-    not_found_is_null = not_found_is_null, binary = binary, account_level = account_level, invalid = invalid)
+    not_found_is_null = not_found_is_null, binary = binary, account_level = account_level,
+    unscoped_params = unscoped_params, invalid = invalid)
 }
 
 rest_skill_scope <- list(
@@ -472,6 +613,9 @@ rest_missing_param <- function(route, params) {
 # The route that serves `params`: the unscoped one when they fill no path param.
 rest_scoped <- function(route, params) {
   if (is.null(route$unscoped)) return(route)
+  if (any(!vapply(route$unscoped_params, function(p) rest_absent(params[[p]]), logical(1)))) {
+    return(route$unscoped)
+  }
   fills <- any(!vapply(names(route$path_params), function(p) rest_absent(params[[p]]), logical(1)))
   if (fills) route else route$unscoped
 }
@@ -488,6 +632,14 @@ rest_routes <- list(
   teardown = list(kind = "noop"),
   # NAMS starts delete batches for 30 s and answers within its 55 s deadline.
   clear_all_data = rest_route("DELETE", "/memory/all", result = rest_object(list(status = "status")),
+    min_timeout = 60),
+  delete_user_memory = rest_route("DELETE", "/memory",
+    query = list(user_id = "userId"),
+    result = rest_object(list(
+      user_id = "userId",
+      status = "status",
+      deleted = rest_nest("deleted", rest_user_memory_counts)
+    )),
     min_timeout = 60),
 
   # Short-term: the bridge's session id is the conversation id.
@@ -506,8 +658,9 @@ rest_routes <- list(
     path_params = list(session_id = "id"),
     body = list(query = "query", limit = "limit"),
     result = rest_messages_at_or_above_threshold,
+    unscoped_params = "user_id",
     unscoped = rest_route("POST", "/messages/search",
-      body = list(query = "query", limit = "limit"),
+      body = list(query = "query", limit = "limit", session_id = "conversationId", user_id = "userId"),
       result = rest_messages_at_or_above_threshold)),
   clear_session = rest_route("DELETE", "/conversations/{id}",
     path_params = list(session_id = "id")),
@@ -515,18 +668,18 @@ rest_routes <- list(
 
   # Long-term
   add_entity = rest_route("POST", "/entities",
-    body = list(name = "name", type = "type", description = "description"),
+    body = list(name = "name", type = "type", description = "description", user_id = "userId"),
     # A merged answer is id, resolution, merged_into and confidence.
     result = rest_object(c(rest_entity, list(resolution = "resolution", merged_into = "merged_into")))),
   search_entities = rest_route("POST", "/entities/search",
-    body = list(query = "query", limit = "limit", type = "type"),
+    body = list(query = "query", limit = "limit", type = "type", user_id = "userId"),
     result = rest_list_of("entities", rest_entity)),
   get_entity_by_name = rest_route("GET", "/entities/by-name",
-    query = list(name = "name"),
+    query = list(name = "name", type = "type", user_id = "userId"),
     result = rest_best_match),
   add_relationship = rest_route("POST", "/relationships",
     body = list(source_id = "sourceId", target_id = "targetId",
-                relationship_type = "relationshipType", properties = "properties"),
+                relationship_type = "relationshipType", properties = "properties", user_id = "userId"),
     result = rest_object(rest_relationship)),
   add_preference = list(kind = "unsupported"),
   add_fact = list(kind = "unsupported"),
@@ -535,7 +688,12 @@ rest_routes <- list(
 
   # Reasoning
   start_trace = rest_route("POST", "/reasoning/traces",
-    body = list(session_id = "conversationId", task = "task"),
+    body = list(
+      session_id = "conversationId",
+      task = "task",
+      metadata = "metadata",
+      triggered_by_message_id = "triggeredByMessageId"
+    ),
     result = rest_object(rest_trace)),
   add_step = rest_route("POST", "/reasoning/steps",
     body = list(trace_id = "traceId", thought = "reasoning", action = "actionTaken", observation = "result"),
@@ -549,33 +707,55 @@ rest_routes <- list(
       result = rest_json_text("output"),
       status = "status",
       duration_ms = "durationMs",
-      error = "error"
+      error = "error",
+      message_id = "messageId",
+      touched_entity_ids = "touchedEntityIds"
     ),
     result = rest_object(rest_tool_call)),
   complete_trace = rest_route("POST", "/reasoning/traces/{traceId}/complete",
     path_params = list(trace_id = "traceId"),
-    body = list(outcome = "outcome", success = "success"),
+    body = list(
+      outcome = "outcome",
+      success = "success",
+      error_kind = "errorKind",
+      metrics = "metrics",
+      related_entity_ids = "relatedEntityIds"
+    ),
     result = rest_object(rest_trace)),
   get_trace_with_steps = rest_route("GET", "/reasoning/traces/{traceId}",
     path_params = list(trace_id = "traceId"),
     result = rest_object(rest_trace_with_steps),
     not_found_is_null = TRUE),
   list_traces = rest_route("GET", "/reasoning/traces",
-    query = list(session_id = "conversationId", limit = "limit", offset = "offset"),
+    query = list(session_id = "conversationId", limit = "limit", offset = "offset", user_id = "userId"),
     result = rest_object(list(traces = rest_nest("traces", rest_trace_with_steps), has_more = "hasMore"))),
   get_tool_stats = rest_route("GET", "/reasoning/tools/stats",
     query = list(tool_name = "toolName"),
     result = rest_list_of("tools", rest_tool_stats)),
   get_similar_traces = rest_route("POST", "/reasoning/traces/similar",
-    body = list(task = "query", limit = "limit", success_only = "successOnly"),
+    body = list(
+      task = "query",
+      limit = "limit",
+      success_only = "successOnly",
+      min_score = "minScore",
+      session_id = "conversationId",
+      user_id = "userId"
+    ),
     result = rest_list_of("traces", rest_trace_with_steps)),
+  search_steps = rest_route("POST", "/reasoning/steps/search",
+    body = list(query = "query", limit = "limit", success_only = "successOnly", min_score = "minScore",
+                user_id = "userId"),
+    result = rest_step_matches),
+  link_trace_to_message = rest_route("PUT", "/reasoning/traces/{traceId}/message",
+    path_params = list(trace_id = "traceId"),
+    body = list(message_id = "messageId")),
 
   # ---- Hosted-native ---------------------------------------------------------
   create_conversation = rest_route("POST", "/conversations",
     body = list(user_id = "userId", metadata = "metadata"),
     result = rest_object(rest_conversation)),
   list_conversations = rest_route("GET", "/conversations",
-    query = list(limit = "limit", cursor = "cursor"),
+    query = list(limit = "limit", cursor = "cursor", user_id = "userId"),
     result = rest_conversation_page),
   get_conversation_metadata = rest_route("GET", "/conversations/{id}",
     path_params = list(conversation_id = "id"),
@@ -609,10 +789,11 @@ rest_routes <- list(
     path_params = list(conversation_id = "id"),
     result = rest_list_of("reflections", rest_reflection)),
   list_entities = rest_route("GET", "/entities",
-    query = list(type = "type", limit = "limit"),
+    query = list(type = "type", limit = "limit", user_id = "userId"),
     result = rest_entity_list),
   get_entity = rest_route("GET", "/entities/{id}",
     path_params = list(entity_id = "id"),
+    query = list(user_id = "userId"),
     result = rest_object(rest_entity)),
   update_entity = rest_route("PUT", "/entities/{id}",
     path_params = list(entity_id = "id"),
@@ -626,6 +807,7 @@ rest_routes <- list(
     result = rest_object(list(id = "id", updated = "updated"))),
   get_entity_history = rest_route("GET", "/entities/{id}/history",
     path_params = list(entity_id = "id"),
+    query = list(user_id = "userId"),
     result = rest_object(list(
       entity_id = "entityId",
       mentions = rest_nest("mentions", list(
@@ -645,7 +827,7 @@ rest_routes <- list(
     body = list(target_id = "targetId"),
     result = rest_object(list(source_id = "sourceId", target_id = "targetId", status = "status"))),
   get_entity_graph = rest_route("GET", "/entities/graph",
-    query = list(limit = "limit"),
+    query = list(limit = "limit", user_id = "userId"),
     result = rest_entity_graph),
   explain_step = rest_route("GET", "/reasoning/explain/{stepId}",
     path_params = list(step_id = "stepId"),
@@ -657,7 +839,7 @@ rest_routes <- list(
     path_params = list(conversation_id = "conversationId"),
     result = rest_object(list(
       conversation_id = "conversationId",
-      steps = rest_nest("steps", rest_step),
+      steps = rest_nest("steps", rest_conversation_step),
       tool_calls = rest_nest("toolCalls", rest_tool_call)
     ))),
   get_entity_provenance = rest_route("GET", "/reasoning/provenance/{entityId}",
@@ -666,14 +848,16 @@ rest_routes <- list(
   record_step = rest_route("POST", "/reasoning/steps",
     body = list(
       conversation_id = "conversationId",
+      trace_id = "traceId",
       reasoning = "reasoning",
       action_taken = "actionTaken",
-      result = "result"
+      result = "result",
+      metadata = "metadata"
     ),
-    result = rest_object(rest_step)),
+    result = rest_object(rest_conversation_step)),
   list_steps = rest_route("GET", "/reasoning/steps",
     query = list(conversation_id = "conversation_id"),
-    result = rest_list_of("steps", rest_step)),
+    result = rest_list_of("steps", rest_conversation_step)),
   cypher_query = rest_route("POST", "/query",
     body = list(cypher = "cypher", params = "params", offset = "offset"),
     result = rest_object(list(columns = "columns", rows = "rows", stats = "stats", offset = "offset",
@@ -723,6 +907,60 @@ rest_routes <- list(
   get_skill_drift = rest_route("GET", "/skills/{id}/drift",
     path_params = list(skill_id = "id"), query = list(version = "version")),
   get_skill_governance = rest_route("GET", "/skills/governance"),
+
+  # Ontologies
+  list_ontologies = rest_route("GET", "/ontologies",
+    result = rest_list_of("ontologies", list(id = "id", name = "name", display_name = "display_name",
+      description = "description", emoji = "emoji", tagline = "tagline", is_system = "is_system",
+      current_revision = "current_revision", is_active = "is_active"))),
+  get_ontology = rest_route("GET", "/ontologies/{id}",
+    path_params = list(ontology_id = "id"),
+    result = rest_ontology_detail),
+  get_active_ontology = rest_route("GET", "/ontologies/active", result = rest_active_ontology),
+  clone_ontology = rest_route("POST", "/ontologies/{id}/clone",
+    path_params = list(template_name = "id"),
+    result = rest_ontology_version),
+  create_ontology = rest_route("POST", "/ontologies",
+    body = rest_ontology_revision_body,
+    result = rest_ontology_version),
+  update_ontology = rest_route("PUT", "/ontologies/{id}",
+    path_params = list(ontology_id = "id"),
+    body = rest_ontology_revision_body,
+    result = rest_ontology_version),
+  activate_ontology = rest_route("POST", "/ontologies/active",
+    body = list(version_id = "version_id"),
+    result = rest_ontology_version),
+  delete_ontology = rest_route("DELETE", "/ontologies/{id}",
+    path_params = list(ontology_id = "id")),
+  import_ontology = rest_route("POST", "/ontologies/import",
+    body = list(content = "content", url = "url", format = "format"),
+    result = rest_object(list(
+      document = rest_nest("ontology", rest_ontology_document),
+      warnings = rest_nest("warnings", list(code = "code", message = "message", path = "path")),
+      detected_format = "detected_format",
+      suggested_name = "suggested_name"))),
+  diff_ontology = rest_route("GET", "/ontologies/{id}/diff",
+    path_params = list(ontology_id = "id"),
+    query = list(from_revision = "from", to_revision = "to"),
+    result = rest_object(list(
+      from_revision = "from_revision",
+      to_revision = "to_revision",
+      entity_types = rest_nest("entity_types", list(
+        added = rest_nest("added", rest_ontology_entity_type),
+        removed = rest_nest("removed", rest_ontology_entity_type),
+        modified = rest_nest("modified", list(label = "label", fields = "fields")),
+        renamed = rest_nest("renamed", rest_from_to))),
+      relationships = rest_nest("relationships", list(
+        added = rest_nest("added", rest_ontology_relationship),
+        removed = rest_nest("removed", rest_ontology_relationship))),
+      mode_change = rest_nest("mode_change", rest_from_to)))),
+  migrate_ontology = rest_route("POST", "/ontologies/{id}/migrate",
+    path_params = list(ontology_id = "id"),
+    body = list(spec = rest_nest("spec", rest_migration_spec)),
+    result = rest_object(rest_migration_job)),
+  get_ontology_migration = rest_route("GET", "/ontologies/migrations/{job_id}",
+    path_params = list(job_id = "job_id"),
+    result = rest_object(rest_migration_job)),
 
   # Workspace. The routes under /users/me, and creating a workspace, act on the
   # caller rather than a workspace.

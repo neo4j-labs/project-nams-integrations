@@ -99,13 +99,13 @@ class BridgeShortTermMemoryTest {
     }
 
     @Test
-    void listConversationsPostsTheLimitAndUser(WireMockRuntimeInfo server) {
+    void listConversationsPostsTheLimit(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/list_conversations")).willReturn(okJson("""
                 [{"id":"%s","session_id":"%s","title":"Trip","created_at":"2026-11-09T10:00:00Z",
                   "updated_at":null,"user_id":"alice","metadata":{"source":"tck"},"message_count":2}]
                 """.formatted(UUID.randomUUID(), SESSION))));
 
-        var conversations = await(bridge(server).shortTerm().listConversations(new ListConversations(25, "alice")))
+        var conversations = await(bridge(server).shortTerm().listConversations(new ListConversations(25, null)))
                 .conversations();
 
         assertThat(conversations).singleElement().satisfies(conversation -> {
@@ -116,8 +116,7 @@ class BridgeShortTermMemoryTest {
             assertThat(conversation.createdAt()).contains(Instant.parse("2026-11-09T10:00:00Z"));
             assertThat(conversation.messageCount()).contains(2L);
         });
-        verify(postRequestedFor(urlEqualTo("/list_conversations"))
-                .withRequestBody(equalToJson("{\"limit\":25,\"userId\":\"alice\"}")));
+        verify(postRequestedFor(urlEqualTo("/list_conversations")).withRequestBody(equalToJson("{\"limit\":25}")));
     }
 
     @Test
@@ -127,7 +126,8 @@ class BridgeShortTermMemoryTest {
                   "metadata":{"source":"tck"}}]
                 """.formatted(FIRST))));
 
-        var found = await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", SESSION, 5, 0.5)));
+        var found =
+                await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", SESSION, 5, 0.5, null)));
 
         assertThat(found)
                 .singleElement()
@@ -145,10 +145,10 @@ class BridgeShortTermMemoryTest {
                  {"id":"%s","role":"user","content":"below the threshold","score":0.2}]
                 """.formatted(FIRST, SECOND))));
 
-        assertThat(await(bridge(server).shortTerm().searchMessages("Python")))
+        assertThat(await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", null, 10, null, null))))
                 .extracting(Message::content)
                 .containsExactly("kept", "below the threshold");
-        assertThat(await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", null, 10, 0.5))))
+        assertThat(await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", null, 10, 0.5, null))))
                 .extracting(Message::content)
                 .containsExactly("kept");
         verify(postRequestedFor(urlEqualTo("/search_messages"))
@@ -300,7 +300,7 @@ class BridgeShortTermMemoryTest {
                   "metadata":{"source":"tck","similarity":0.899,"active":true,"nested":{"a":1}}}]
                 """.formatted(FIRST))));
 
-        assertThat(await(bridge(server).shortTerm().searchMessages("Python")))
+        assertThat(await(bridge(server).shortTerm().searchMessages(new MessageSearch("Python", null, 10, null, null))))
                 .singleElement()
                 .extracting(Message::metadata)
                 .isEqualTo(Map.of("source", "tck", "similarity", "0.899", "active", "true", "nested", "{\"a\":1}"));
@@ -316,7 +316,7 @@ class BridgeShortTermMemoryTest {
                 {"messages":[{"id":"%s","role":"user","content":"hi","metadata":{"num":99}}]}
                 """.formatted(FIRST))));
 
-        assertThat(await(bridge(server).shortTerm().listConversations(new ListConversations(25)))
+        assertThat(await(bridge(server).shortTerm().listConversations(new ListConversations(25, null)))
                         .conversations())
                 .singleElement()
                 .extracting(Conversation::metadata)

@@ -61,6 +61,10 @@ e2e_user_id_with <- function(suffix = "") {
   if (nzchar(suffix)) paste0(rid, "-", suffix) else rid
 }
 
+# What NAMS's worker writes, such as a step's embedding, can be minutes late on
+# NAMS dev under load. A test that waits on it skips after this long.
+worker_wait <- 60
+
 wait_until <- function(predicate, timeout = 12) {
   deadline <- Sys.time() + timeout
   while (Sys.time() < deadline) {
@@ -750,6 +754,104 @@ test_that("e2e: get_similar_traces finds a started trace by its task", {
   expect_false(started$id %in% vapply(successful, function(t) t$id, character(1)))
 })
 
+# Two entities in a new user's memory; the caller deletes that user's memory.
+new_user_memory <- function(client) {
+  alice <- e2e_user_id_with("n1-alice")
+  description <- tck_tag_description(tck_infer_current_test_name(), "tck e2e user entity")
+  list(
+    alice = alice,
+    bob = e2e_user_id_with("n1-bob"),
+    person = client$long_term$add_entity(paste0("TCK N1 Person ", random_hex(6)), "person",
+                                         description = description, user_id = alice),
+    company = client$long_term$add_entity(paste0("TCK N1 Acme ", random_hex(6)), "organization",
+                                          description = description, user_id = alice)
+  )
+}
+
+ids_of <- function(items) vapply(items, function(x) x$id, character(1))
+
+test_that("e2e: entity reads with a user see that user's entities and no other", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  on.exit(tryCatch(client$delete_user_memory(m$alice), error = function(e) NULL))
+  expect_equal(c(m$person$user_id, m$company$user_id), c(m$alice, m$alice))
+
+  expect_true(wait_until(function() {
+    m$person$id %in% ids_of(client$long_term$search_entities(m$person$name, user_id = m$alice))
+  }))
+  expect_false(m$person$id %in% ids_of(client$long_term$search_entities(m$person$name, user_id = m$bob)))
+
+  listed <- client$long_term$list_entities(user_id = m$alice)
+  expect_setequal(ids_of(listed$entities), c(m$person$id, m$company$id))
+
+  expect_equal(client$long_term$get_entity_by_name(m$person$name, user_id = m$alice)$id, m$person$id)
+  expect_null(client$long_term$get_entity_by_name(m$person$name, user_id = m$bob))
+
+  expect_equal(client$long_term$get_entity(m$person$id, user_id = m$alice)$user_id, m$alice)
+  err <- tryCatch({ client$long_term$get_entity(m$person$id, user_id = m$bob); NULL },
+                  nams_transport_error = function(err) err)
+  expect_equal(err$status, 404L)
+
+  expect_equal(client$long_term$get_entity_history(m$person$id, user_id = m$alice)$entity_id, m$person$id)
+
+  graph <- client$long_term$get_entity_graph(user_id = m$alice)
+  expect_setequal(ids_of(graph$nodes), c(m$person$id, m$company$id))
+})
+
+test_that("e2e: add_relationship links two entities of the user's memory", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  on.exit(tryCatch(client$delete_user_memory(m$alice), error = function(e) NULL))
+
+  added <- client$long_term$add_relationship(m$person$id, m$company$id, "WORKS_AT", user_id = m$alice)
+
+  expect_equal(added[c("source_id", "target_id")], list(source_id = m$person$id, target_id = m$company$id))
+})
+
+test_that("e2e: message and trace searches with a user read only that user's conversations", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  on.exit(tryCatch(client$delete_user_memory(m$alice), error = function(e) NULL))
+  conv <- client$short_term$create_conversation(m$alice)
+  text <- paste0("TCK N1 chalet in Zermatt ", random_hex(8))
+  message <- client$short_term$add_message(conv$id, "user", text)
+  trace <- client$reasoning$start_trace(conv$id, text)
+
+  expect_true(wait_until(function() {
+    message$id %in% ids_of(client$short_term$search_messages(text, session_id = conv$id, user_id = m$alice))
+  }))
+  expect_false(message$id %in% ids_of(client$short_term$search_messages(text, user_id = m$bob)))
+
+  similar <- NULL
+  expect_true(wait_until(function() {
+    traces <- client$reasoning$get_similar_traces(text, success_only = FALSE, user_id = m$alice)
+    similar <<- Find(function(t) identical(t$id, trace$id), traces)
+    !is.null(similar)
+  }))
+  expect_equal(similar$user_id, m$alice)
+  bobs <- client$reasoning$get_similar_traces(text, success_only = FALSE, user_id = m$bob)
+  expect_false(trace$id %in% ids_of(bobs))
+
+  alices_page <- client$reasoning$list_traces(user_id = m$alice)
+  expect_true(trace$id %in% ids_of(alices_page$traces))
+  expect_true(all(vapply(alices_page$traces, function(t) identical(t$user_id, m$alice), logical(1))))
+  bobs_page <- client$reasoning$list_traces(user_id = m$bob)
+  expect_false(trace$id %in% ids_of(bobs_page$traces))
+})
+
+test_that("e2e: delete_user_memory deletes the user's conversations and entities", {
+  client <- new_e2e_client()
+  m <- new_user_memory(client)
+  client$short_term$create_conversation(m$alice)
+
+  result <- client$delete_user_memory(m$alice)
+
+  expect_equal(result$user_id, m$alice)
+  expect_gte(result$deleted$entities, 2L)
+  expect_gte(result$deleted$conversations, 1L)
+  expect_equal(client$long_term$list_entities(user_id = m$alice)$entities, list())
+})
+
 test_that("e2e: add_step adds numbered steps to the trace", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))
@@ -815,6 +917,119 @@ test_that("e2e: list_traces pages traces with their steps and tool calls but no 
   expect_equal(tool[c("id", "tool_name", "input")],
                list(id = call$id, tool_name = "search_hotels", input = "{\"city\":\"Zermatt\"}"))
   expect_null(tool$output)
+})
+
+test_that("e2e: start_trace keeps its metadata and links the message that started it", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  msg <- client$short_term$add_message(conv$id, "user", "Find me a hotel in Zermatt")
+
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt",
+                                        metadata = list(channel = "tck_e2e"), triggered_by_message_id = msg$id)
+  expect_equal(trace$metadata, list(channel = "tck_e2e"))
+
+  later <- client$reasoning$start_trace(conv$id, "TCK e2e: book the hotel")
+  expect_null(client$reasoning$link_trace_to_message(later$id, msg$id))
+})
+
+test_that("e2e: record_step records a step with its metadata under a trace", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+
+  step <- client$reasoning$record_step(conv$id, "Look up hotels", "search_hotels",
+                                       trace_id = trace$id, metadata = list(model = "tck_e2e"))
+  expect_equal(step[c("conversation_id", "trace_id", "step_number")],
+               list(conversation_id = conv$id, trace_id = trace$id, step_number = 1L))
+
+  read <- client$reasoning$get_trace_with_steps(trace$id)
+  expect_length(read$steps, 1)
+  expect_equal(read$steps[[1]][c("id", "step_number", "metadata")],
+               list(id = step$id, step_number = 1L, metadata = list(model = "tck_e2e")))
+})
+
+test_that("e2e: record_tool_call records its message and the entities it touched", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  msg <- client$short_term$add_message(conv$id, "user", "Find me a hotel in Zermatt")
+  hotel <- new_entity(client); on.exit(cleanup(hotel), add = TRUE)
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  step <- client$reasoning$add_step(trace$id, thought = "Look up hotels", action = "search_hotels")
+
+  client$reasoning$record_tool_call(step$id, "search_hotels", list(city = "Zermatt"), status = "failure",
+                                    error = "upstream timed out", message_id = msg$id,
+                                    touched_entity_ids = hotel$id)
+
+  read <- client$reasoning$get_trace_with_steps(trace$id)
+  expect_length(read$steps[[1]]$tool_calls, 1)
+  expect_equal(read$steps[[1]]$tool_calls[[1]][c("status", "error")],
+               list(status = "failure", error = "upstream timed out"))
+  explanation <- client$reasoning$explain_step(step$id)
+  expect_true(hotel$id %in% vapply(explanation$influenced_entities, `[[`, "", "id"))
+})
+
+test_that("e2e: complete_trace records the error kind, the metrics and the entities the run touched", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  hotel <- new_entity(client); on.exit(cleanup(hotel), add = TRUE)
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  step <- client$reasoning$add_step(trace$id, thought = "Look up hotels", action = "search_hotels")
+
+  completed <- client$reasoning$complete_trace(trace$id, success = FALSE, error_kind = "no_results",
+                                               metrics = list(latency_ms = 820.5, tokens = 1200),
+                                               related_entity_ids = hotel$id)
+
+  expect_equal(completed[c("success", "error_kind")], list(success = FALSE, error_kind = "no_results"))
+  expect_equal(completed$metrics, list(latency_ms = 820.5, tokens = 1200))
+  explanation <- client$reasoning$explain_step(step$id)
+  expect_true(hotel$id %in% vapply(explanation$influenced_entities, `[[`, "", "id"))
+})
+
+test_that("e2e: get_similar_traces narrows to a session and takes a minimum score", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  other <- new_conv(client); on.exit(cleanup(other), add = TRUE)
+  task <- paste0("TCK e2e: book a chalet in Saas-Fee ", random_hex(8))
+  started <- client$reasoning$start_trace(conv$id, task)
+  client$reasoning$start_trace(other$id, task)
+
+  traces <- list()
+  seen <- wait_until(function() {
+    traces <<- client$reasoning$get_similar_traces(task, success_only = FALSE, min_score = 0.01,
+                                                   session_id = conv$id)
+    started$id %in% vapply(traces, `[[`, "", "id")
+  })
+
+  expect_true(seen)
+  expect_equal(unique(vapply(traces, `[[`, "", "session_id")), conv$id)
+})
+
+test_that("e2e: search_steps finds a step with its trace's task, and with a user only that user's steps", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  tag <- random_hex(8)
+  task <- paste0("TCK e2e: find a chalet ", tag)
+  trace <- client$reasoning$start_trace(conv$id, task)
+  step <- client$reasoning$add_step(trace$id, thought = paste0("Look up chalets ", tag), action = "search_chalets")
+
+  found <- NULL
+  seen <- wait_until(function() {
+    matches <- client$reasoning$search_steps(paste0("chalets ", tag), limit = 50L, min_score = 0.01)
+    found <<- Find(function(m) identical(m$step$id, step$id), matches)
+    !is.null(found)
+  }, timeout = worker_wait)
+
+  if (!seen) skip(sprintf("the NAMS worker did not embed the step within %d s", worker_wait))
+  expect_equal(list(found$task, found$step$trace_id, found$step$thought),
+               list(task, trace$id, paste0("Look up chalets ", tag)))
+
+  step_ids <- function(matches) vapply(matches, function(m) m$step$id, "")
+  mine <- client$reasoning$search_steps(paste0("chalets ", tag), limit = 50L, min_score = 0.01,
+                                        user_id = conv$user_id)
+  expect_true(step$id %in% step_ids(mine))
+  others <- client$reasoning$search_steps(paste0("chalets ", tag), limit = 50L, min_score = 0.01,
+                                          user_id = e2e_user_id_with("other"))
+  expect_false(step$id %in% step_ids(others))
 })
 
 test_that("e2e: getTraceByConversation empty conv", {
@@ -1031,6 +1246,80 @@ test_that("e2e: workflow — multi-turn conversation appears in context", {
   contents <- vapply(ctx$recent_messages, function(m) m$content %||% "", character(1))
   joined <- paste(contents, collapse = " ")
   expect_true(grepl("Tokyo|Tsukiji", joined))
+})
+
+# The other e2e tests share this workspace, and a strict ontology would refuse
+# their entity writes, so no ontology test calls activate() or migrate().
+ONTOLOGY_TEMPLATE <- "conservation"
+ONTOLOGY_CLONE <- paste0(ONTOLOGY_TEMPLATE, "-clone")
+
+test_that("e2e: an ontology is cloned, revised, diffed and deleted", {
+  client <- new_e2e_client()
+  before <- client$ontology$get_active()
+  summaries <- client$ontology$list()
+  expect_true(ONTOLOGY_TEMPLATE %in% vapply(summaries, function(s) s$name, ""))
+  # A run that was cancelled leaves its clone, and NAMS refuses a second one.
+  for (s in summaries) {
+    if (identical(s$name, ONTOLOGY_CLONE) && !isTRUE(s$is_system)) client$ontology$delete(s$id)
+  }
+
+  v1 <- client$ontology$clone_template(ONTOLOGY_TEMPLATE)
+  deleted <- FALSE
+  on.exit(if (!deleted) tryCatch(client$ontology$delete(v1$ontology_id), error = function(e) NULL), add = TRUE)
+  expect_equal(v1$revision, 1L)
+  expect_gt(length(v1$document$entity_types), 0)
+
+  detail <- client$ontology$get(v1$ontology_id)
+  expect_equal(detail$record$name, ONTOLOGY_CLONE)
+  expect_true(v1$id %in% vapply(detail$versions, function(v) v$id, ""))
+
+  v2 <- client$ontology$update(v1$ontology_id, v1$document, validation_mode = "strict",
+    message = "e2e: strict validation")
+  expect_equal(list(v2$revision, v2$message), list(2L, "e2e: strict validation"))
+  expect_equal(v2$document, v1$document)
+
+  diff <- client$ontology$diff(v1$ontology_id, 1L, 2L)
+  expect_equal(list(diff$from_revision, diff$to_revision), list(1L, 2L))
+  expect_length(diff$entity_types$added, 0)
+  expect_length(diff$entity_types$removed, 0)
+
+  expect_equal(client$ontology$get_active(), before)
+
+  client$ontology$delete(v1$ontology_id)
+  deleted <- TRUE
+  err <- tryCatch({ client$ontology$get(v1$ontology_id); NULL }, nams_transport_error = function(e) e)
+  expect_s3_class(err, "nams_transport_error")
+  expect_equal(err$status, 404L)
+})
+
+test_that("e2e: import_document converts an Arrows document without storing it", {
+  client <- new_e2e_client()
+  count <- length(client$ontology$list())
+
+  draft <- client$ontology$import_document(format = "arrows", content = paste0(
+    '{"nodes":[{"id":"n0","labels":["Hotel"],"properties":{"stars":"integer"}},',
+    '{"id":"n1","labels":["City"],"properties":{}}],',
+    '"relationships":[{"id":"r0","type":"LOCATED_IN","fromId":"n0","toId":"n1","properties":{}}]}'))
+
+  expect_equal(draft$detected_format, "arrows")
+  labels <- vapply(draft$document$entity_types, function(e) e$label, "")
+  expect_true(all(c("Hotel", "City") %in% labels))
+  expect_equal(length(client$ontology$list()), count)
+})
+
+test_that("e2e: create stores a document as a new ontology", {
+  client <- new_e2e_client()
+  name <- paste0("e2e-created-", random_hex(8))
+  schema <- client$ontology$get_active()$document
+  expect_false(is.null(schema))
+  schema$domain <- list(id = name, name = name)
+
+  v <- client$ontology$create(schema, message = "e2e")
+  on.exit(tryCatch(client$ontology$delete(v$ontology_id), error = function(e) NULL), add = TRUE)
+
+  expect_equal(list(v$revision, v$message), list(1L, "e2e"))
+  expect_equal(v$document$domain, list(id = name, name = name))
+  expect_true(name %in% vapply(client$ontology$list(), function(s) s$name, ""))
 })
 
 test_that("e2e: clear_all_data deletes the conversations and entities of the workspace", {

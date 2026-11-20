@@ -34,6 +34,7 @@ var (
 	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
+	cOnt, cVer, cJob, cVer0   = cid(51), cid(52), cid(53), cid(54)
 	cWS2, cInv, cInv2         = cid(72), cid(91), cid(92)
 	cAlice                    = "auth0|65f1c2d4e5f6a7b8c9d0e1f1"
 	cIvy                      = "auth0|65f1c2d4e5f6a7b8c9d0e1f2"
@@ -52,6 +53,80 @@ var (
 		URI: "neo4j+s://db.example.com", Username: "nams", Password: "external-password", Database: "memory",
 	}
 )
+
+// travel is the ontology of the ontology fixtures.
+var travel = OntologyDocument{
+	Domain: &DomainInfo{ID: "travel", Name: "Travel", Description: "Trips and places", Tagline: "Go places", Emoji: "plane"},
+	EntityTypes: []EntityTypeDef{
+		{
+			Label: "Hotel", PoleType: "LOCATION", Subtype: "Lodging", Description: "A place to stay",
+			Color: "#1f77b4", Icon: "hotel",
+			Properties: []PropertyDef{{
+				Name: "rating", Type: "string", Required: true,
+				Enum: []string{"budget", "standard", "luxury"}, Default: "standard",
+			}},
+		},
+		{
+			Label: "Guest", PoleType: "PERSON", PIISensitive: true,
+			Properties: []PropertyDef{{Name: "email", Type: "string", Unique: true, PII: true}},
+		},
+	},
+	Relationships: []RelationshipDef{{
+		Type: "STAYED_AT", Source: "Guest", Target: "Hotel", Description: "A guest's stay",
+		Cardinality: "many_to_many", Properties: []PropertyDef{{Name: "since", Type: "date"}},
+	}},
+	ExtractionAliases: map[string]string{"inn": "Hotel", "guesthouse": "Hotel"},
+}
+
+// travelSent is travel as the SDK sends it: NAMS reads an absent flag as
+// false.
+var travelSent = map[string]any{
+	"domain": map[string]any{
+		"id": "travel", "name": "Travel", "description": "Trips and places", "tagline": "Go places", "emoji": "plane",
+	},
+	"entity_types": []any{
+		map[string]any{
+			"label": "Hotel", "pole_type": "LOCATION", "subtype": "Lodging", "description": "A place to stay",
+			"color": "#1f77b4", "icon": "hotel",
+			"properties": []any{map[string]any{
+				"name": "rating", "type": "string", "required": true,
+				"enum": []any{"budget", "standard", "luxury"}, "default": "standard",
+			}},
+		},
+		map[string]any{
+			"label": "Guest", "pole_type": "PERSON", "pii_sensitive": true,
+			"properties": []any{map[string]any{"name": "email", "type": "string", "unique": true, "pii": true}},
+		},
+	},
+	"relationships": []any{map[string]any{
+		"type": "STAYED_AT", "source": "Guest", "target": "Hotel", "description": "A guest's stay",
+		"cardinality": "many_to_many", "properties": []any{map[string]any{"name": "since", "type": "date"}},
+	}},
+	"extraction_aliases": map[string]any{"inn": "Hotel", "guesthouse": "Hotel"},
+}
+
+func travelVersion(revision int) OntologyVersion {
+	doc := travel
+	return OntologyVersion{
+		ID: cVer, OntologyID: cOnt, Revision: revision, Message: "Add Guest",
+		SchemaHash: "sha256:1f2e", SemverTag: "1.1.0", ValidationMode: "strict", CreatedBy: "alice",
+		CreatedAt: ontologyTime(cT1), Document: &doc,
+	}
+}
+
+var migrationSpec = MigrationSpec{
+	FromVersionID: cVer0, ToVersionID: cVer,
+	TypeMappings: []TypeMapping{{From: "Lodging", To: "Hotel", MatchBy: "property", ToPole: "Location"}},
+	BatchSize:    500, DryRun: true, DedupByName: true,
+}
+
+func ontologyTime(s string) FlexTime {
+	tm, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		panic(err)
+	}
+	return FlexTime{Time: tm}
+}
 
 type contractCase struct {
 	call func(ctx context.Context, c *Client) (any, error)
@@ -106,6 +181,18 @@ var contractCases = map[string]contractCase{
 			return nil, c.ClearAllData(ctx)
 		},
 	},
+	"DeleteUserMemory": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.DeleteUserMemory(ctx, "alice")
+		},
+		query: map[string]string{"userId": "alice"},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &UserMemoryDeletion{UserID: "alice", Deleted: UserMemoryCounts{
+				Conversations: 2, Messages: 7, Entities: 3, Relationships: 1, Aliases: 0,
+				Observations: 1, Reflections: 1, ReasoningTraces: 1, AgentSteps: 2, ToolCalls: 1,
+			}}, r)
+		},
+	},
 
 	// Short-term memory
 	"ShortTerm.AddMessage": {
@@ -145,10 +232,10 @@ var contractCases = map[string]contractCase{
 	},
 	"ShortTerm.SearchMessages (POST /v1/messages/search)": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSearchLimit(5), WithThreshold(0.5))
+			return c.ShortTerm.SearchMessages(ctx, "hotels", WithSearchLimit(5), WithThreshold(0.5), WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"query": "hotels", "limit": float64(5)}, body)
+			require.Equal(t, map[string]any{"query": "hotels", "limit": float64(5), "userId": "alice"}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			m := first[Message](t, r)
@@ -172,9 +259,9 @@ var contractCases = map[string]contractCase{
 	},
 	"ShortTerm.ListConversations": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.ShortTerm.ListConversations(ctx, 1, WithCursor(cCursor))
+			return c.ShortTerm.ListConversations(ctx, 1, WithCursor(cCursor), WithUserID("alice"))
 		},
-		query: map[string]string{"limit": "1", "cursor": cCursor},
+		query: map[string]string{"limit": "1", "cursor": cCursor, "userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			page := as[*ConversationPage](t, r)
 			conv := first[Conversation](t, page.Conversations)
@@ -273,28 +360,34 @@ var contractCases = map[string]contractCase{
 	// Long-term memory
 	"LongTerm.AddEntity": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.AddEntity(ctx, "Alice", "PERSON", WithDescription("A traveller"))
+			return c.LongTerm.AddEntity(ctx, "Alice", "PERSON", WithDescription("A traveller"), WithUserID("alice"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"name": "Alice", "type": "PERSON", "description": "A traveller", "userId": "alice"}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			e := as[*BaseEntity](t, r)
-			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "A traveller"}, []string{e.ID, e.Name, e.Type, e.Description})
+			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "A traveller", "alice"}, []string{e.ID, e.Name, e.Type, e.Description, e.UserID})
 			require.Nil(t, e.Resolution)
 		},
 	},
 	"LongTerm.SearchEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.SearchEntities(ctx, "Alice", 5)
+			return c.LongTerm.SearchEntities(ctx, "Alice", 5, WithUserID("alice"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"query": "Alice", "limit": float64(5), "userId": "alice"}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			e := first[BaseEntity](t, r)
-			require.Equal(t, []string{cEnt1, "Alice", "PERSON"}, []string{e.ID, e.Name, e.Type})
+			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "alice"}, []string{e.ID, e.Name, e.Type, e.UserID})
 		},
 	},
 	"LongTerm.GetEntityByName": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.GetEntityByName(ctx, "Alice")
+			return c.LongTerm.GetEntityByName(ctx, "Alice", WithEntityType("PERSON"), WithUserID("alice"))
 		},
-		query: map[string]string{"name": "Alice"},
+		query: map[string]string{"name": "Alice", "type": "PERSON", "userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			e := as[*BaseEntity](t, r)
 			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "extraction"}, []string{e.ID, e.Name, e.Type, e.SourceStage})
@@ -302,9 +395,9 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.ListEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.ListEntities(ctx, "PERSON", 1)
+			return c.LongTerm.ListEntities(ctx, "PERSON", 1, WithUserID("alice"))
 		},
-		query: map[string]string{"type": "PERSON", "limit": "1"},
+		query: map[string]string{"type": "PERSON", "limit": "1", "userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			list := as[*EntityList](t, r)
 			e := first[BaseEntity](t, list.Entities)
@@ -313,7 +406,10 @@ var contractCases = map[string]contractCase{
 		},
 	},
 	"LongTerm.GetEntity": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.LongTerm.GetEntity(ctx, cEnt1) },
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.GetEntity(ctx, cEnt1, WithUserID("alice"))
+		},
+		query: map[string]string{"userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			e := as[*BaseEntity](t, r)
 			require.Equal(t, []string{cEnt1, "Alice"}, []string{e.ID, e.Name})
@@ -351,8 +447,9 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.GetEntityHistory": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.GetEntityHistory(ctx, cEnt1)
+			return c.LongTerm.GetEntityHistory(ctx, cEnt1, WithUserID("alice"))
 		},
+		query: map[string]string{"userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			h := as[*EntityHistory](t, r)
 			require.Equal(t, cEnt1, h.EntityID)
@@ -369,7 +466,10 @@ var contractCases = map[string]contractCase{
 		},
 	},
 	"LongTerm.GetEntityGraph": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.LongTerm.GetEntityGraph(ctx) },
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.GetEntityGraph(ctx, WithUserID("alice"))
+		},
+		query: map[string]string{"userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			g := as[*EntityGraph](t, r)
 			require.Equal(t, EntityGraphNode{ID: cEnt1, Name: "Alice", Type: "PERSON"}, first[EntityGraphNode](t, g.Nodes))
@@ -378,10 +478,13 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.AddRelationship": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED", WithProperties(sentMetadataBody))
+			return c.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED", WithProperties(sentMetadataBody), WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, sentMetadataBody, body["properties"])
+			require.Equal(t, map[string]any{
+				"sourceId": cEnt1, "targetId": cEnt2, "relationshipType": "VISITED",
+				"properties": sentMetadataBody, "userId": "alice",
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			confidence, created := 0.8, true
@@ -395,10 +498,16 @@ var contractCases = map[string]contractCase{
 	// Reasoning memory
 	"Reasoning.StartTrace": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.StartTrace(ctx, cConv, "Find a hotel in Zermatt")
+			return c.Reasoning.StartTrace(ctx, cConv, "Find a hotel in Zermatt",
+				WithTraceMetadata(sentMetadata), WithTriggeredByMessageID(cMsg1))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"conversationId": cConv, "task": "Find a hotel in Zermatt"}, body)
+			require.Equal(t, map[string]any{
+				"conversationId":       cConv,
+				"task":                 "Find a hotel in Zermatt",
+				"metadata":             sentMetadataBody,
+				"triggeredByMessageId": cMsg1,
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			tr := as[*ReasoningTrace](t, r)
@@ -411,10 +520,18 @@ var contractCases = map[string]contractCase{
 	},
 	"Reasoning.CompleteTrace": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.CompleteTrace(ctx, cTrace, WithOutcome("Booked the Hotel Matterhorn"), WithSuccess(true))
+			return c.Reasoning.CompleteTrace(ctx, cTrace, WithOutcome("Booked the Hotel Matterhorn"), WithSuccess(true),
+				WithErrorKind("none"), WithMetrics(map[string]float64{"latency_ms": 820.5, "tokens": 1200}),
+				WithRelatedEntityIDs(cEnt2))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"outcome": "Booked the Hotel Matterhorn", "success": true}, body)
+			require.Equal(t, map[string]any{
+				"outcome":          "Booked the Hotel Matterhorn",
+				"success":          true,
+				"errorKind":        "none",
+				"metrics":          map[string]any{"latency_ms": 820.5, "tokens": float64(1200)},
+				"relatedEntityIds": []any{cEnt2},
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			tr := as[*ReasoningTrace](t, r)
@@ -481,9 +598,9 @@ var contractCases = map[string]contractCase{
 	},
 	"Reasoning.ListTraces": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.ListTraces(ctx, WithTraceSessionID(cConv), WithTracesLimit(1), WithTracesOffset(2))
+			return c.Reasoning.ListTraces(ctx, WithTraceSessionID(cConv), WithTracesLimit(1), WithTracesOffset(2), WithUserID("alice"))
 		},
-		query: map[string]string{"conversationId": cConv, "limit": "1", "offset": "2"},
+		query: map[string]string{"conversationId": cConv, "limit": "1", "offset": "2", "userId": "alice"},
 		maps: func(t testing.TB, r any) {
 			success, timedOut, answered := false, 5000, 120
 			require.Equal(t, &TracePage{
@@ -537,20 +654,53 @@ var contractCases = map[string]contractCase{
 	},
 	"Reasoning.RecordStep": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.RecordStep(ctx, RecordStepInput{ConversationID: cConv, Reasoning: "Look up hotels", ActionTaken: "search_hotels", Result: "Found 3 hotels"})
+			return c.Reasoning.RecordStep(ctx, RecordStepInput{
+				ConversationID: cConv,
+				TraceID:        cTrace,
+				Reasoning:      "Look up hotels",
+				ActionTaken:    "search_hotels",
+				Result:         "Found 3 hotels",
+				Metadata:       sentMetadata,
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"conversationId": cConv,
+				"traceId":        cTrace,
+				"reasoning":      "Look up hotels",
+				"actionTaken":    "search_hotels",
+				"result":         "Found 3 hotels",
+				"metadata":       sentMetadataBody,
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
-			s := as[*AgentStep](t, r)
-			require.Equal(t, []string{cStep, cConv, "Look up hotels", "search_hotels"}, []string{s.ID, s.ConversationID, s.Reasoning, s.ActionTaken})
+			require.Equal(t, &AgentStep{
+				ID:             cStep,
+				ConversationID: cConv,
+				TraceID:        cTrace,
+				StepNumber:     1,
+				Reasoning:      "Look up hotels",
+				ActionTaken:    "search_hotels",
+				Result:         "Found 3 hotels",
+			}, as[*AgentStep](t, r))
 		},
 	},
 	"Reasoning.RecordToolCall": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.RecordToolCall(ctx, cStep, "search_hotels", map[string]any{"city": "Zermatt"},
-				WithResult(`{"count":3}`), WithDurationMs(120))
+				WithResult(`{"count":3}`), WithDurationMs(120), WithMessageID(cMsg1), WithTouchedEntityIDs(cEnt2))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, []any{`{"city":"Zermatt"}`, `{"count":3}`}, []any{body["input"], body["output"]})
+			require.Equal(t, map[string]any{
+				"stepId":           cStep,
+				"toolName":         "search_hotels",
+				"input":            `{"city":"Zermatt"}`,
+				"output":           `{"count":3}`,
+				"status":           "success",
+				"durationMs":       float64(120),
+				"messageId":        cMsg1,
+				"touchedEntityIds": []any{cEnt2},
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			tc := as[*ToolCall](t, r)
@@ -576,10 +726,19 @@ var contractCases = map[string]contractCase{
 	},
 	"Reasoning.GetSimilarTraces": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.GetSimilarTraces(ctx, "Find a hotel in Zermatt", 3, false)
+			return c.Reasoning.GetSimilarTraces(ctx, SimilarTracesInput{
+				Task: "Find a hotel in Zermatt", Limit: 3, MinScore: 0.5, SessionID: cConv,
+			}, WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"query": "Find a hotel in Zermatt", "limit": float64(3), "successOnly": false}, body)
+			require.Equal(t, map[string]any{
+				"query":          "Find a hotel in Zermatt",
+				"limit":          float64(3),
+				"successOnly":    false,
+				"minScore":       0.5,
+				"conversationId": cConv,
+				"userId":         "alice",
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			traces := as[[]ReasoningTrace](t, r)
@@ -603,11 +762,54 @@ var contractCases = map[string]contractCase{
 			}}, tr.Steps)
 		},
 	},
+	"Reasoning.SearchSteps": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.SearchSteps(ctx, SearchStepsInput{
+				Query: "hotels in Zermatt", Limit: 5, SuccessOnly: true, MinScore: 0.5,
+			}, WithUserID("alice"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"query":       "hotels in Zermatt",
+				"limit":       float64(5),
+				"successOnly": true,
+				"minScore":    0.5,
+				"userId":      "alice",
+			}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			score, success, durationMs := 0.88, true, 120
+			require.Equal(t, []StepMatch{{
+				Step: ReasoningStep{
+					ID: cStep, TraceID: cTrace, SessionID: cConv, StepNumber: 1,
+					Thought: "Look up hotels", Action: "search_hotels", Observation: "Found 3 hotels",
+					Metadata:  Metadata{"model": "gpt-4o"},
+					CreatedAt: flexTime(t, cT1),
+					ToolCalls: []ToolCall{{
+						ID: cTool, ToolName: "search_hotels", Input: `{"city":"Zermatt"}`, Status: StatusSuccess,
+						DurationMs: &durationMs, CreatedAt: flexTime(t, cT1),
+					}},
+				},
+				Score:   &score,
+				Task:    "Find a hotel in Zermatt",
+				Outcome: "Booked the Hotel Matterhorn",
+				Success: &success,
+			}}, as[[]StepMatch](t, r))
+		},
+	},
+	"Reasoning.LinkTraceToMessage": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return nil, c.Reasoning.LinkTraceToMessage(ctx, cTrace, cMsg1)
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"messageId": cMsg1}, body)
+		},
+	},
 	"Reasoning.ListSteps": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Reasoning.ListSteps(ctx, cConv) },
 		maps: func(t testing.TB, r any) {
 			s := first[AgentStep](t, r)
-			require.Equal(t, []string{cStep, "Look up hotels", "search_hotels"}, []string{s.ID, s.Reasoning, s.ActionTaken})
+			require.Equal(t, []any{cStep, cTrace, 1, "Look up hotels", "search_hotels"}, []any{s.ID, s.TraceID, s.StepNumber, s.Reasoning, s.ActionTaken})
 		},
 	},
 	"Reasoning.ExplainStep": {
@@ -630,6 +832,7 @@ var contractCases = map[string]contractCase{
 			step := first[AgentStep](t, tr.Steps)
 			call := first[ToolCall](t, tr.ToolCalls)
 			require.Equal(t, []string{cConv, cStep, cTool, "search_hotels"}, []string{tr.ConversationID, step.ID, call.ID, call.ToolName})
+			require.Equal(t, []any{cTrace, 1}, []any{step.TraceID, step.StepNumber})
 		},
 	},
 	"Reasoning.GetEntityProvenance": {
@@ -721,6 +924,159 @@ var contractCases = map[string]contractCase{
 		},
 		sent: func(t testing.TB, body map[string]any) {
 			require.Equal(t, map[string]any{"refresh_token": "contract-refresh"}, body)
+		},
+	},
+
+	// Ontologies
+	"Ontology.List": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.List(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, []OntologySummary{{
+				ID: cOnt, Name: "travel", DisplayName: "Travel", Description: "Trips and places", Emoji: "plane",
+				Tagline: "Go places", IsActive: true, CurrentRevision: 2,
+			}}, r)
+		},
+	},
+	"Ontology.Get": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.Get(ctx, cOnt) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &Ontology{
+				Record: OntologyRecord{
+					ID: cOnt, Name: "travel", Description: "Trips and places", WorkspaceID: cWS,
+					SourceSHA: "9c1d2e3", CreatedBy: "alice", CreatedAt: ontologyTime(cT1),
+				},
+				Versions: []OntologyVersion{travelVersion(2)},
+			}, r)
+		},
+	},
+	"Ontology.GetActive": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.GetActive(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &ActiveOntology{
+				Document: &travel, OntologyID: cOnt, VersionID: cVer, Revision: 2,
+				ValidationMode: "strict", SchemaHash: "sha256:1f2e",
+			}, r)
+		},
+	},
+	"Ontology.CloneTemplate": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.CloneTemplate(ctx, "travel") },
+		maps: func(t testing.TB, r any) {
+			v := travelVersion(1)
+			require.Equal(t, &v, r)
+		},
+	},
+	"Ontology.Create": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Ontology.Create(ctx, OntologyInput{Schema: travel, ValidationMode: "strict", Message: "Add Guest"})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"ontology": travelSent, "validation_mode": "strict", "message": "Add Guest"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			v := travelVersion(2)
+			require.Equal(t, &v, r)
+		},
+	},
+	"Ontology.Update": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Ontology.Update(ctx, cOnt, OntologyInput{Schema: travel, ValidationMode: "strict", Message: "Add Guest"})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"ontology": travelSent, "validation_mode": "strict", "message": "Add Guest"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			v := travelVersion(2)
+			require.Equal(t, &v, r)
+		},
+	},
+	"Ontology.Activate": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.Activate(ctx, cVer) },
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"version_id": cVer}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			v := travelVersion(2)
+			require.Equal(t, &v, r)
+		},
+	},
+	"Ontology.Delete": {
+		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Ontology.Delete(ctx, cOnt) },
+	},
+	"Ontology.ImportDocument": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Ontology.ImportDocument(ctx, ImportDocumentInput{
+				Content: `{"nodes":[{"id":"n0","labels":["Hotel"]}]}`, Format: "arrows",
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"content": `{"nodes":[{"id":"n0","labels":["Hotel"]}]}`, "format": "arrows"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			doc := travel
+			require.Equal(t, &OntologyImportResult{
+				Document: &doc,
+				Warnings: []ImportWarning{{
+					Code: "unknown_field", Message: "Ignored field colour", Path: "entity_types[0].colour",
+				}},
+				DetectedFormat: "arrows",
+				SuggestedName:  "travel",
+			}, r)
+		},
+	},
+	"Ontology.Diff": {
+		call:  func(ctx context.Context, c *Client) (any, error) { return c.Ontology.Diff(ctx, cOnt, 1, 2) },
+		query: map[string]string{"from": "1", "to": "2"},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &OntologyDiff{
+				FromRevision: 1,
+				ToRevision:   2,
+				EntityTypes: EntityTypeDiff{
+					Added:    []EntityTypeDef{travel.EntityTypes[1]},
+					Removed:  []EntityTypeDef{{Label: "Lodging", PoleType: "LOCATION"}},
+					Modified: []EntityTypeChange{{Label: "Hotel", Fields: []string{"description", "properties"}}},
+					Renamed:  []TypeRename{{From: "Inn", To: "Hotel"}},
+				},
+				Relationships: RelationshipDiff{
+					Added:   []RelationshipDef{travel.Relationships[0]},
+					Removed: []RelationshipDef{{Type: "LOCATED_IN", Source: "Hotel", Target: "City"}},
+				},
+				ModeChange: &ModeChange{From: "permissive", To: "strict"},
+			}, r)
+		},
+	},
+	"Ontology.Migrate": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.Migrate(ctx, cOnt, migrationSpec) },
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"spec": map[string]any{
+				"from_version_id": cVer0,
+				"to_version_id":   cVer,
+				"type_mappings": []any{map[string]any{
+					"from": "Lodging", "to": "Hotel", "match_by": "property", "to_pole": "Location",
+				}},
+				"batch_size":    float64(500),
+				"dry_run":       true,
+				"dedup_by_name": true,
+			}}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			spec := migrationSpec
+			require.Equal(t, &MigrationJob{
+				ID: cJob, OntologyID: cOnt, WorkspaceID: cWS, Spec: &spec, Status: "pending", Total: 10,
+				CreatedBy: "alice", CreatedAt: ontologyTime(cT1), UpdatedAt: ontologyTime("2026-08-26T09:16:00Z"),
+			}, r)
+		},
+	},
+	"Ontology.GetMigration": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.GetMigration(ctx, cJob) },
+		maps: func(t testing.TB, r any) {
+			spec := migrationSpec
+			started, completed := ontologyTime("2026-08-26T09:15:31Z"), ontologyTime("2026-08-26T09:16:00Z")
+			require.Equal(t, &MigrationJob{
+				ID: cJob, OntologyID: cOnt, WorkspaceID: cWS, Spec: &spec, Status: "failed", Total: 10,
+				Processed: 10, Errored: 1, ErrorMessage: "batch 2: constraint violation",
+				CreatedBy: "alice", CreatedAt: ontologyTime(cT1), UpdatedAt: ontologyTime("2026-08-26T09:16:00Z"),
+				StartedAt: &started, CompletedAt: &completed,
+			}, r)
 		},
 	},
 
@@ -1092,6 +1448,19 @@ func TestEachMethodThatCoverageMapsForGoHasAContractTest(t *testing.T) {
 	assert.ElementsMatch(t, want, got)
 }
 
+func TestNoOntologyMethodIsOneThatCoverageDoesNotMapForGo(t *testing.T) {
+	mapped := contractCoverage(t, "go")
+	ontology := reflect.TypeOf(&OntologyClient{})
+	require.Positive(t, ontology.NumMethod())
+	var unmapped []string
+	for i := range ontology.NumMethod() {
+		if name := "Ontology." + ontology.Method(i).Name; mapped[name] == "" {
+			unmapped = append(unmapped, name)
+		}
+	}
+	assert.Empty(t, unmapped)
+}
+
 func TestContract(t *testing.T) {
 	c := loadContract(t)
 	mapped := contractCoverage(t, "go")
@@ -1248,6 +1617,25 @@ func TestTruncatedReads(t *testing.T) {
 			assert.Equal(t, tt.wantTruncated, field(t, result, "Truncated"))
 		})
 	}
+}
+
+func TestSearchMessagesWithASessionAndAUserSearchesThroughMessagesSearch(t *testing.T) {
+	c := loadContract(t)
+	stub := startContractStub(t, c)
+	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+	require.NoError(t, err)
+
+	messages, err := client.ShortTerm.SearchMessages(context.Background(), "hotels",
+		WithSessionID(cConv), WithSearchLimit(5), WithUserID("alice"))
+
+	require.NoError(t, err)
+	requests := stub.captured()
+	require.Len(t, requests, 1)
+	// The session's route takes no user; POST /v1/messages/search takes both.
+	assert.Equal(t, "POST /v1/messages/search", c.operationOf(requests[0]))
+	assert.Empty(t, c.validateRequest(requests[0]))
+	assert.Equal(t, map[string]any{"query": "hotels", "limit": float64(5), "conversationId": cConv, "userId": "alice"}, requests[0].Body)
+	assert.Equal(t, cMsg1, first[Message](t, messages).ID)
 }
 
 // A paged read without a limit sends none, and reads the one page that NAMS

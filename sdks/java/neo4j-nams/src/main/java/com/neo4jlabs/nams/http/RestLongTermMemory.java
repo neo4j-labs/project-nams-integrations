@@ -11,6 +11,7 @@ import com.neo4jlabs.nams.entity.EntityGraphEdge;
 import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityHistory;
 import com.neo4jlabs.nams.entity.EntityList;
+import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntityResolution;
@@ -50,7 +51,7 @@ final class RestLongTermMemory implements LongTermMemory {
 
     @Override
     public CompletableFuture<List<Entity>> searchEntities(EntitySearch search) {
-        var body = new SearchEntitiesRequest(search.query(), search.limit(), search.type());
+        var body = new SearchEntitiesRequest(search.query(), search.limit(), search.type(), search.userId());
         return rest.post(
                 "searchEntities",
                 "/entities/search",
@@ -71,7 +72,7 @@ final class RestLongTermMemory implements LongTermMemory {
                         "addEntity",
                         "/entities",
                         Map.of(),
-                        new AddEntityRequest(entity.name(), entity.type(), entity.description()),
+                        new AddEntityRequest(entity.name(), entity.type(), entity.description(), entity.userId()),
                         CreatedEntity.class,
                         created -> created))
                 .thenCompose(created -> {
@@ -82,18 +83,27 @@ final class RestLongTermMemory implements LongTermMemory {
                                         created.type(),
                                         created.description(),
                                         created.createdAt(),
-                                        null)
+                                        null,
+                                        created.userId())
                                 .entity());
                     }
                     var merged = created.mergedInto() != null ? created.mergedInto() : created.id();
                     var resolution = new EntityResolution(created.resolution(), merged, created.confidence());
-                    return calls.track(getEntity(merged))
+                    return calls.track(getEntity(merged, entity.userId()))
                             .exceptionally(failure -> {
                                 var cause = failure instanceof CompletionException && failure.getCause() != null
                                         ? failure.getCause()
                                         : failure;
                                 if (cause instanceof MemoryServiceException service && service.statusCode() == 404) {
-                                    return new Entity(merged, entity.name(), entity.type(), null);
+                                    return new Entity(
+                                            merged,
+                                            entity.name(),
+                                            entity.type(),
+                                            null,
+                                            null,
+                                            null,
+                                            null,
+                                            entity.userId());
                                 }
                                 throw failure instanceof CompletionException completion
                                         ? completion
@@ -104,11 +114,18 @@ final class RestLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<Optional<Entity>> getEntityByName(String name) {
+    public CompletableFuture<Optional<Entity>> getEntityByName(EntityLookup lookup) {
+        var path = new StringBuilder("/entities/by-name?name={name}");
+        var variables = new HashMap<String, Object>();
+        variables.put("name", lookup.name());
+        if (lookup.type() != null) {
+            path.append("&type={type}");
+            variables.put("type", lookup.type());
+        }
         return rest.get(
                 "getEntityByName",
-                "/entities/by-name?name={name}",
-                Map.of("name", name),
+                UserScope.path(path.toString(), lookup.userId()),
+                UserScope.variables(variables, lookup.userId()),
                 EntitiesResponse.class,
                 response -> EntityWire.entities(response.entities()).stream().findFirst());
     }
@@ -125,6 +142,10 @@ final class RestLongTermMemory implements LongTermMemory {
             query.append("&limit={limit}");
             variables.put("limit", request.limit());
         }
+        if (request.userId() != null) {
+            query.append("&userId={userId}");
+            variables.put("userId", request.userId());
+        }
         var path = "/entities" + (query.isEmpty() ? "" : "?" + query.substring(1));
         int limit = request.limit() == null ? DEFAULT_ENTITY_LIMIT : request.limit();
         return rest.get("listEntities", path, variables, EntitiesResponse.class, response -> {
@@ -134,11 +155,12 @@ final class RestLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<Entity> getEntity(UUID entityId) {
+    public CompletableFuture<Entity> getEntity(UUID entityId, String userId) {
+        UserScope.requireNotBlank(userId);
         return rest.get(
                 "getEntity",
-                "/entities/{entityId}",
-                Map.of("entityId", entityId),
+                UserScope.path("/entities/{entityId}", userId),
+                UserScope.variables(Map.of("entityId", entityId), userId),
                 RestEntity.class,
                 RestEntity::entity);
     }
@@ -174,11 +196,12 @@ final class RestLongTermMemory implements LongTermMemory {
 
     /** The service sends each mention's time as {@code createdAt}. */
     @Override
-    public CompletableFuture<EntityHistory> getEntityHistory(UUID entityId) {
+    public CompletableFuture<EntityHistory> getEntityHistory(UUID entityId, String userId) {
+        UserScope.requireNotBlank(userId);
         return rest.get(
                 "getEntityHistory",
-                "/entities/{entityId}/history",
-                Map.of("entityId", entityId),
+                UserScope.path("/entities/{entityId}/history", userId),
+                UserScope.variables(Map.of("entityId", entityId), userId),
                 HistoryResponse.class,
                 response -> new EntityHistory(
                         response.entityId(),
@@ -206,13 +229,19 @@ final class RestLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<EntityGraph> getEntityGraph() {
-        return readGraph("/entities/graph", Map.of(), DEFAULT_GRAPH_LIMIT);
+    public CompletableFuture<EntityGraph> getEntityGraph(String userId) {
+        UserScope.requireNotBlank(userId);
+        return readGraph(
+                UserScope.path("/entities/graph", userId), UserScope.variables(Map.of(), userId), DEFAULT_GRAPH_LIMIT);
     }
 
     @Override
-    public CompletableFuture<EntityGraph> getEntityGraph(int limit) {
-        return readGraph("/entities/graph?limit={limit}", Map.of("limit", limit), limit);
+    public CompletableFuture<EntityGraph> getEntityGraph(int limit, String userId) {
+        UserScope.requireNotBlank(userId);
+        return readGraph(
+                UserScope.path("/entities/graph?limit={limit}", userId),
+                UserScope.variables(Map.of("limit", limit), userId),
+                limit);
     }
 
     /**
@@ -237,14 +266,15 @@ final class RestLongTermMemory implements LongTermMemory {
 
     @Override
     public CompletableFuture<Relationship> addRelationship(
-            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties) {
+            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties, String userId) {
         Objects.requireNonNull(properties, "properties");
+        UserScope.requireNotBlank(userId);
         return rest.post(
                 "addRelationship",
                 "/relationships",
                 Map.of(),
                 new AddRelationshipRequest(
-                        sourceId, targetId, relationshipType, properties.isEmpty() ? null : properties),
+                        sourceId, targetId, relationshipType, properties.isEmpty() ? null : properties, userId),
                 RelationshipResponse.class,
                 response -> new Relationship(
                         response.id(),
@@ -297,11 +327,11 @@ final class RestLongTermMemory implements LongTermMemory {
         return rest.notSupported("addFact");
     }
 
-    private record SearchEntitiesRequest(String query, int limit, String type) {}
+    private record SearchEntitiesRequest(String query, int limit, String type, String userId) {}
 
     private record EntitiesResponse(List<RestEntity> entities) {}
 
-    private record AddEntityRequest(String name, String type, String description) {}
+    private record AddEntityRequest(String name, String type, String description, String userId) {}
 
     private record UpdateEntityRequest(String name, String description) {}
 
@@ -332,7 +362,7 @@ final class RestLongTermMemory implements LongTermMemory {
     private record GraphResponse(List<NodeResponse> nodes, List<EdgeResponse> edges) {}
 
     private record AddRelationshipRequest(
-            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties) {}
+            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties, String userId) {}
 
     private record RelationshipResponse(
             String id,
@@ -351,7 +381,8 @@ final class RestLongTermMemory implements LongTermMemory {
                 found.description(),
                 found.createdAt(),
                 found.relationships(),
-                resolution);
+                resolution,
+                found.userId());
     }
 
     private record CreatedEntity(
@@ -362,5 +393,6 @@ final class RestLongTermMemory implements LongTermMemory {
             String createdAt,
             String resolution,
             @JsonProperty("merged_into") UUID mergedInto,
-            Double confidence) {}
+            Double confidence,
+            String userId) {}
 }

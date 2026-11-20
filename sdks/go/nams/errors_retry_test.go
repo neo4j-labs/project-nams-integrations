@@ -116,6 +116,16 @@ func TestAFailureNamesItsKindStatusAndText(t *testing.T) {
 			message: "list_conversations failed: HTTP 422: cross_user_merge: entities belong to different users",
 			kinds:   []error{nams.ErrUnprocessableEntity},
 		},
+		"422 schema_violation on AddEntity": {
+			reply: reply{status: 422, body: `{"error":"schema_violation","message":"Type \"Spaceship\" is not declared in the active ontology (revision 2)","declared_types":["Person","Hotel"]}`},
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.AddEntity(ctx, "Enterprise", "Spaceship")
+				return err
+			},
+			code:    "schema_violation",
+			message: `add_entity failed: HTTP 422: schema_violation: Type "Spaceship" is not declared in the active ontology (revision 2)`,
+			kinds:   []error{nams.ErrUnprocessableEntity},
+		},
 		"424 external_database_error": {
 			reply:   reply{status: 424, body: `{"error":"external_database_error","message":"the workspace database refused the query","workspaceID":"ws"}`},
 			code:    "external_database_error",

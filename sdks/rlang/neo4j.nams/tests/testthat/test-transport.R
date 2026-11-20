@@ -37,7 +37,7 @@ test_that("HttpTransport request errors on unreachable server", {
 })
 
 # Nothing listens on the endpoint, so a request would fail with an httr2 error instead.
-test_that("each REST-only auth method stops on the bridge transport before any request", {
+test_that("each REST-only method stops on the bridge transport before any request", {
   client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
   calls <- list(
     list_api_keys = function() client$auth$list_api_keys(),
@@ -45,10 +45,62 @@ test_that("each REST-only auth method stops on the bridge transport before any r
     revoke_api_key = function() client$auth$revoke_api_key("k1"),
     rotate_api_key = function() client$auth$rotate_api_key("k1"),
     reveal_api_key = function() client$auth$reveal_api_key("k1"),
-    refresh_access_token = function() client$auth$refresh_access_token("r1")
+    refresh_access_token = function() client$auth$refresh_access_token("r1"),
+    list_ontologies = function() client$ontology$list(),
+    get_ontology = function() client$ontology$get("ont_1"),
+    get_active_ontology = function() client$ontology$get_active(),
+    clone_ontology = function() client$ontology$clone_template("legal"),
+    create_ontology = function() client$ontology$create(list()),
+    update_ontology = function() client$ontology$update("ont_1", list()),
+    activate_ontology = function() client$ontology$activate("ov_1"),
+    delete_ontology = function() client$ontology$delete("ont_1"),
+    import_ontology = function() client$ontology$import_document(content = "{}"),
+    diff_ontology = function() client$ontology$diff("ont_1", 1L, 2L),
+    migrate_ontology = function() client$ontology$migrate("ont_1", "ov_1", "ov_2", list()),
+    get_ontology_migration = function() client$ontology$get_migration("mig_1")
   )
   for (method in names(calls)) {
     expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)
+  }
+})
+
+entity_id <- "3f2b8c1e-5d4a-4e7b-9c6f-000000000011"
+user_scoped_calls <- function(client, user_id) list(
+  "short_term$list_conversations" = function() client$short_term$list_conversations(user_id = user_id),
+  "short_term$search_messages" = function() client$short_term$search_messages("hotels", user_id = user_id),
+  "long_term$add_entity" = function() client$long_term$add_entity("Alice", "PERSON", user_id = user_id),
+  "long_term$search_entities" = function() client$long_term$search_entities("Alice", user_id = user_id),
+  "long_term$list_entities" = function() client$long_term$list_entities(user_id = user_id),
+  "long_term$get_entity" = function() client$long_term$get_entity(entity_id, user_id = user_id),
+  "long_term$get_entity_history" = function() client$long_term$get_entity_history(entity_id, user_id = user_id),
+  "long_term$get_entity_graph" = function() client$long_term$get_entity_graph(user_id = user_id),
+  "long_term$get_entity_by_name" = function() client$long_term$get_entity_by_name("Alice", user_id = user_id),
+  "long_term$add_relationship" = function() client$long_term$add_relationship(entity_id, entity_id, "KNOWS",
+                                                                              user_id = user_id),
+  "reasoning$get_similar_traces" = function() client$reasoning$get_similar_traces("Find a hotel", user_id = user_id),
+  "reasoning$list_traces" = function() client$reasoning$list_traces(user_id = user_id),
+  "reasoning$search_steps" = function() client$reasoning$search_steps("hotels", user_id = user_id),
+  "delete_user_memory" = function() client$delete_user_memory(user_id)
+)
+
+# Nothing listens on the endpoint, so a request would fail with an httr2 error instead.
+test_that("a user on the bridge transport stops with a nams_rest_only_error before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  calls <- user_scoped_calls(client, "alice")
+  for (method in names(calls)) {
+    expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)
+  }
+})
+
+test_that("a blank user stops with a nams_validation_error before any request, on both transports", {
+  for (endpoint in c("http://localhost:59999", "http://localhost:59999/v1")) {
+    client <- MemoryClient$new(endpoint = endpoint, api_key = "k", max_retries = 0L)
+    for (blank in c("", " \t")) {
+      calls <- user_scoped_calls(client, blank)
+      for (method in names(calls)) {
+        expect_error(calls[[method]](), class = "nams_validation_error", info = paste(endpoint, method, blank))
+      }
+    }
   }
 })
 

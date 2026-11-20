@@ -223,6 +223,26 @@ export interface ExpandedGraph {
   edges: Array<Record<string, unknown>>;
 }
 
+/** What `deleteUserMemory` deleted, counted over every call it sent. */
+export interface UserMemoryDeletion {
+  userId: string;
+  deleted: UserMemoryCounts;
+}
+
+export interface UserMemoryCounts {
+  conversations: number;
+  messages: number;
+  entities: number;
+  /** Relationships between entities, not the links from an entity to the messages it was extracted from. */
+  relationships: number;
+  aliases: number;
+  observations: number;
+  reflections: number;
+  reasoningTraces: number;
+  agentSteps: number;
+  toolCalls: number;
+}
+
 export interface EntityFeedbackResult {
   id: string;
   updated: boolean;
@@ -309,6 +329,19 @@ export interface ReasoningStep {
   toolCalls: ToolCall[];
 }
 
+/** A step that `reasoning.searchSteps` found, with what the search adds beside it. */
+export interface StepMatch {
+  step: ReasoningStep;
+  /** The similarity the search ranked the step by; absent for a text match. */
+  score?: number;
+  /** The task of the step's trace; absent for a step recorded without a trace. */
+  task?: string;
+  /** The outcome of the step's trace, once completed. */
+  outcome?: string;
+  /** Whether the step's trace succeeded, once completed. */
+  success?: boolean;
+}
+
 export interface ToolCall {
   id: string;
   /** Reasoning step this tool call hangs off (hosted service exposes this). */
@@ -343,6 +376,10 @@ export interface ToolStats {
 export interface AgentStep {
   id: string;
   conversationId: string;
+  /** The trace the step was recorded under, on REST; absent without one and on the bridge. */
+  traceId?: string;
+  /** The step's place in its trace, from 1; absent when `traceId` is. */
+  stepNumber?: number;
   reasoning: string;
   actionTaken: string;
   result?: string;
@@ -514,6 +551,11 @@ export interface SearchMessagesOptions {
    * and are kept.
    */
   threshold?: number;
+  /**
+   * Only the conversations created with this user, by exact match. Left out,
+   * every conversation. REST only; blank is refused.
+   */
+  userId?: string;
 }
 
 /** Options for the conversation-id alias. @inline */
@@ -529,6 +571,10 @@ export interface ListSessionsOptions {
 export interface SearchEntitiesOptions {
   limit?: number;
   type?: string;
+  /**
+   * Only this user's memory, by exact match: shared entities are left out.
+   * Left out, every user's memory and the shared one. REST only; blank is refused.
+   */
   userId?: string;
 }
 
@@ -560,12 +606,24 @@ export interface GetRelatedEntitiesOptions {
   depth?: number;
 }
 
+export interface StartTraceOptions {
+  /** String values only: any other value is refused with `ValidationError`. REST only. */
+  metadata?: Record<string, string>;
+  /** The message that started the trace; REST only. */
+  triggeredByMessageId?: string;
+}
+
 export interface ListTracesOptions {
   sessionId?: string;
   /** Traces per page, 1 to 100 on REST; NAMS's default is 20. */
   limit?: number;
   /** Traces to skip, on REST. */
   offset?: number;
+  /**
+   * Only the traces of this user's conversations, by exact match. Left out,
+   * every user's traces and the shared ones. REST only; blank is refused.
+   */
+  userId?: string;
 }
 
 export interface RecordToolCallOptions {
@@ -573,20 +631,65 @@ export interface RecordToolCallOptions {
   status?: ToolCallStatus;
   durationMs?: number;
   error?: string;
+  /** The message that triggered the call; REST only. */
+  messageId?: string;
+  /** The entities the call touched, recorded from its step; NAMS skips an id that names no entity. REST only. */
+  touchedEntityIds?: string[];
 }
 
 export interface CompleteTraceOptions {
   outcome?: string;
   success?: boolean;
+  /** An indexable error category, such as `timeout` or `no_results`; REST only. */
+  errorKind?: string;
+  /** Numbers only, by the caller's names: any other value is refused with `ValidationError`. REST only. */
+  metrics?: Record<string, number>;
+  /** The entities the run touched, recorded from its last step; REST only. */
+  relatedEntityIds?: string[];
 }
 
 export interface AddRelationshipOptions {
   properties?: Record<string, unknown>;
+  /**
+   * The user whose memory both entities must belong to. Left out, they must
+   * still belong to the same user, or both be shared. REST only; blank is refused.
+   */
   userId?: string;
 }
 
 export interface GetEntityByNameOptions {
   type?: string;
+  /**
+   * Only this user's memory, by exact match: shared entities are left out.
+   * Left out, every user's memory and the shared one. REST only; blank is refused.
+   */
+  userId?: string;
+}
+
+/** Options of `longTerm.getEntity`. */
+export interface GetEntityOptions {
+  /**
+   * Only within this user's memory: an entity outside it is not found.
+   * REST only; blank is refused.
+   */
+  userId?: string;
+}
+
+/** Options of `longTerm.getEntityHistory`. */
+export interface GetEntityHistoryOptions {
+  /**
+   * Only within this user's memory: an entity outside it has no history, and
+   * only this user's conversations are read. REST only; blank is refused.
+   */
+  userId?: string;
+}
+
+/** Options of `longTerm.expandGraph`. */
+export interface ExpandGraphOptions {
+  /**
+   * Only this user's memory: a node outside it expands to nothing.
+   * REST only; blank is refused.
+   */
   userId?: string;
 }
 
@@ -595,6 +698,23 @@ export interface GetSimilarTracesOptions {
   limit?: number;
   /** Only traces completed with `success: true`; true when left out. */
   successOnly?: boolean;
+  /** Drops vector hits whose similarity is below it, 0 to 1; REST only. */
+  minScore?: number;
+  /** Only the traces of this session; REST only. */
+  sessionId?: string;
+  /** Only the traces of this user's conversations, by exact match. REST only; blank is refused. */
+  userId?: string;
+}
+
+export interface SearchStepsOptions {
+  /** Maximum steps, 1 to 50; NAMS's default is 10. */
+  limit?: number;
+  /** Only steps of traces completed with `success: true`, which leaves out a step recorded without a trace. */
+  successOnly?: boolean;
+  /** Drops vector hits whose similarity is below it, 0 to 1. */
+  minScore?: number;
+  /** Only the steps of this user's conversations, by exact match. Blank is refused. */
+  userId?: string;
 }
 
 // Hosted-service options ----------------------------------------------------
@@ -607,6 +727,7 @@ export interface CreateConversationOptions {
 
 export interface ListConversationsOptions {
   limit?: number;
+  /** Only the conversations created with this user, by exact match. REST only; blank is refused. */
   userId?: string;
   /** The `nextCursor` of the previous page. */
   cursor?: string;
@@ -663,6 +784,11 @@ export interface DeleteConversationResult {
 export interface GetEntityGraphOptions {
   /** Maximum nodes, 1 to 1000 (NAMS's default is 250). */
   limit?: number;
+  /**
+   * Only this user's entities and the relationships among them, by exact
+   * match. REST only; blank is refused.
+   */
+  userId?: string;
 }
 
 export interface BulkMessageInput {
@@ -675,6 +801,11 @@ export interface BulkMessageInput {
 export interface ListEntitiesOptions {
   type?: HostedEntityType | string;
   limit?: number;
+  /**
+   * Only this user's memory, by exact match: shared entities are left out.
+   * Left out, every user's memory and the shared one. REST only; blank is refused.
+   */
+  userId?: string;
 }
 
 export interface UpdateEntityOptions {
@@ -689,9 +820,13 @@ export interface SetEntityFeedbackOptions {
 
 export interface RecordStepInput {
   conversationId: string;
+  /** Records the step under this trace of the conversation, as its next step; REST only. */
+  traceId?: string;
   reasoning: string;
   actionTaken: string;
   result?: string;
+  /** String values only: any other value is refused with `ValidationError`. REST only. */
+  metadata?: Record<string, string>;
 }
 
 export interface CreateApiKeyInput {

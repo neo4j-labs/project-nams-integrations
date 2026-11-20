@@ -7,9 +7,13 @@ import com.neo4jlabs.nams.architecture.ArchitectureClasses;
 import com.tngtech.archunit.core.domain.JavaClass;
 import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class WireNamesTest {
+    /** JSON names that are Java keywords, so no component can take them. */
+    private static final Map<String, String> KEYWORD_NAMES = Map.of("enumValues", "enum", "defaultValue", "default");
+
     @Test
     void jsonPropertyNamesAreTheSnakeCaseOfTheirComponents() throws ReflectiveOperationException {
         var mismatches = new ArrayList<String>();
@@ -25,7 +29,7 @@ class WireNamesTest {
                     continue;
                 }
                 checked++;
-                var expected = snakeCase(component.getName());
+                var expected = KEYWORD_NAMES.getOrDefault(component.getName(), snakeCase(component.getName()));
                 var actual = annotation == null ? "" : annotation.value();
                 if (!actual.equals(expected)) {
                     mismatches.add(javaClass.getSimpleName() + "." + component.getName());

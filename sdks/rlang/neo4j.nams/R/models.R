@@ -126,7 +126,8 @@ parse_entity <- function(data) {
     updated_at = data$updated_at,
     confidence = data$confidence,
     source_stage = data$source_stage,
-    relationships = data$relationships
+    relationships = data$relationships,
+    user_id = if (identical(data$user_id, "")) NULL else data$user_id
   )
 }
 
@@ -238,7 +239,23 @@ parse_agent_step <- function(data) {
     reasoning = data$reasoning,
     action_taken = data$action_taken,
     result = data$result,
-    created_at = data$created_at
+    created_at = data$created_at,
+    trace_id = data$trace_id,
+    step_number = if (!is.null(data$step_number)) as.integer(data$step_number) else NULL
+  )
+}
+
+# A step that search_steps found, with its score and its trace's task, outcome
+# and success; NULL for a text match and for a step recorded without a trace.
+#' @export
+parse_step_match <- function(data) {
+  if (is.null(data)) return(NULL)
+  list(
+    step = parse_step(data$step),
+    score = data$score,
+    task = data$task,
+    outcome = data$outcome,
+    success = data$success
   )
 }
 

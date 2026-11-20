@@ -10,10 +10,6 @@ status: accepted
 
 > Amended by [ADR 0037](0037-start-a-reasoning-trace-over-rest.md): on REST, `startTrace` sends `POST /reasoning/traces`.
 
-> Amended by [ADR 0043](0043-read-a-reasoning-trace-with-its-steps-over-rest.md): on REST, `getTraceWithSteps` sends `GET /reasoning/traces/{traceId}`, and a 404 is an empty `Optional`.
-
-> Amended by [ADR 0044](0044-list-reasoning-traces-over-rest-one-page-at-a-time.md): on REST, `listTraces` sends `GET /reasoning/traces`, and it returns one page of traces with an offset to read the next.
-
 > Amended by [ADR 0039](0039-read-tool-statistics-over-rest.md): on REST, `getToolStats` sends `GET /reasoning/tools/stats`.
 
 > Amended by [ADR 0040](0040-merge-duplicate-entities-over-rest.md): on REST, `mergeDuplicateEntities` sends the merge, and a PUT that sets the canonical name.
@@ -22,11 +18,21 @@ status: accepted
 
 > Amended by [ADR 0042](0042-complete-a-reasoning-trace-over-rest.md): on REST, `completeTrace` sends `POST /reasoning/traces/{traceId}/complete`.
 
+> Amended by [ADR 0043](0043-read-a-reasoning-trace-with-its-steps-over-rest.md): on REST, `getTraceWithSteps` sends `GET /reasoning/traces/{traceId}`, and a 404 is an empty `Optional`.
+
+> Amended by [ADR 0044](0044-list-reasoning-traces-over-rest-one-page-at-a-time.md): on REST, `listTraces` sends `GET /reasoning/traces`, and it returns one page of traces with an offset to read the next.
+
 > Amended by [ADR 0045](0045-find-similar-reasoning-traces-over-rest.md): on REST, `getSimilarTraces` sends `POST /reasoning/traces/similar`.
+
+> Amended by [ADR 0048](0048-manage-ontologies-over-rest.md): `ontology()` is a further namespace, on REST only.
 
 > Amended by [ADR 0049](0049-manage-skills-on-rest-only-as-nams-returns-them.md): a sixth namespace, `skills()`, is REST only.
 
-> Amended by [ADR 0052](0052-administer-workspaces-on-rest-only-with-a-user-token.md): a seventh namespace, `workspace()`, is REST only.
+> Amended by [ADR 0050](0050-scope-each-operation-to-one-user.md): the operations whose NAMS route takes a user take a user ID in every overload, which fails with `NotSupportedException` on the bridge but on `createConversation`, and the other five SDKs gain `deleteUserMemory`.
+
+> Amended by [ADR 0051](0051-carry-the-reasoning-parts-that-only-nams-takes-and-search-steps-over-rest.md): on REST, `searchSteps` sends `POST /reasoning/steps/search` and `linkTraceToMessage` sends `PUT /reasoning/traces/{traceId}/message`; both fail with `NotSupportedException` on the bridge.
+
+> Amended by [ADR 0052](0052-administer-workspaces-on-rest-only-with-a-user-token.md): `workspace()` is a further namespace, on REST only.
 
 The TypeScript, Go, C#, Python, and R clients share one set of methods in five namespaces: short-term, long-term, and reasoning memory, the Cypher query console, and API-key management, with `connect`, `close`, and `clearAllData` on the client. The Java client now has the same methods in the same namespaces, so a method, its Bridge Method, and its REST route can be compared across the six SDKs by name. This amends [ADR 0002](0002-domain-oriented-java-memory-client.md), [ADR 0017](0017-expose-bounded-history-in-service-order.md), [ADR 0022](0022-organize-packages-around-memory-operations.md), and [ADR 0028](0028-speak-the-tck-bridge-protocol-as-a-second-transport.md).
 

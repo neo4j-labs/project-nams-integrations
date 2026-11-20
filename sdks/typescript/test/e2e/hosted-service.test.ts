@@ -63,6 +63,10 @@ function randomHex(n: number): string {
   return Date.now().toString(16).slice(-n);
 }
 
+// What NAMS's worker writes, such as a step's embedding, can be minutes late on
+// NAMS dev under load. A test that waits on it skips after this long.
+const WORKER_WAIT_MS = 60_000;
+
 async function waitUntil<T>(
   predicate: () => Promise<T | null | undefined>,
   { timeout = 12_000, interval = 1_000 }: { timeout?: number; interval?: number } = {},
@@ -894,6 +898,110 @@ describeOrSkip("hosted service e2e", () => {
       expect(listed.steps[0]!.toolCalls[0]!.output).toBeUndefined();
     });
 
+    it("startTrace keeps its metadata, and links the trace to the message that started it", async () => {
+      const conv = await newConv();
+      const message = await client.shortTerm.addMessage(conv.id, "user", "Find me a hotel in Zermatt");
+      const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt", {
+        metadata: { channel: "tck_e2e" },
+        triggeredByMessageId: message.id,
+      });
+      expect(trace.metadata).toEqual({ channel: "tck_e2e" });
+
+      const later = await client.reasoning.startTrace(conv.id, "TCK e2e: book the hotel");
+      await expect(client.reasoning.linkTraceToMessage(later.id, message.id)).resolves.toBeUndefined();
+    });
+
+    it("recordStep records a step with its metadata under a trace", async () => {
+      const conv = await newConv();
+      const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      const step = await client.reasoning.recordStep({
+        conversationId: conv.id,
+        traceId: trace.id,
+        reasoning: "Look up hotels",
+        actionTaken: "search_hotels",
+        metadata: { model: "tck_e2e" },
+      });
+      expect(step).toMatchObject({ conversationId: conv.id, traceId: trace.id, stepNumber: 1 });
+
+      const read = await client.reasoning.getTraceWithSteps(trace.id);
+      expect(read?.steps).toMatchObject([{ id: step.id, stepNumber: 1, metadata: { model: "tck_e2e" } }]);
+    });
+
+    it("recordToolCall records the triggering message and the entities the call touched", async () => {
+      const conv = await newConv();
+      const message = await client.shortTerm.addMessage(conv.id, "user", "Find me a hotel in Zermatt");
+      const hotel = await newEntity();
+      const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      const step = await client.reasoning.addStep(trace.id, { thought: "Look up hotels", action: "search_hotels" });
+      await client.reasoning.recordToolCall(step.id, "search_hotels", { city: "Zermatt" }, {
+        status: "failure",
+        error: "upstream timed out",
+        messageId: message.id,
+        touchedEntityIds: [hotel.id],
+      });
+
+      const read = await client.reasoning.getTraceWithSteps(trace.id);
+      expect(read?.steps[0]?.toolCalls).toMatchObject([{ status: "failure", error: "upstream timed out" }]);
+      const explanation = await client.reasoning.explainStep(step.id);
+      expect(explanation.influencedEntities.map((e) => e.id)).toContain(hotel.id);
+    });
+
+    it("completeTrace records the error kind, the metrics and the entities the run touched", async () => {
+      const conv = await newConv();
+      const hotel = await newEntity();
+      const trace = await client.reasoning.startTrace(conv.id, "TCK e2e: find a hotel in Zermatt");
+      const step = await client.reasoning.addStep(trace.id, { thought: "Look up hotels", action: "search_hotels" });
+      const completed = await client.reasoning.completeTrace(trace.id, {
+        success: false,
+        errorKind: "no_results",
+        metrics: { latency_ms: 820.5, tokens: 1200 },
+        relatedEntityIds: [hotel.id],
+      });
+      expect(completed).toMatchObject({ success: false, errorKind: "no_results", metrics: { latency_ms: 820.5, tokens: 1200 } });
+
+      const explanation = await client.reasoning.explainStep(step.id);
+      expect(explanation.influencedEntities.map((e) => e.id)).toContain(hotel.id);
+    });
+
+    it("getSimilarTraces narrows the search to one session and takes a minimum score", async () => {
+      const conv = await newConv();
+      const other = await newConv();
+      const task = `TCK e2e: book a chalet in Saas-Fee ${randomHex(8)}`;
+      const trace = await client.reasoning.startTrace(conv.id, task);
+      await client.reasoning.startTrace(other.id, task);
+
+      const found = await waitUntil(async () => {
+        const traces = await client.reasoning.getSimilarTraces(task, { successOnly: false, sessionId: conv.id, minScore: 0.01 });
+        return traces.some((t) => t.id === trace.id) ? traces : null;
+      });
+      expect(found).not.toBeNull();
+      expect(new Set(found!.map((t) => t.sessionId))).toEqual(new Set([conv.id]));
+    });
+
+    it("searchSteps finds a step with its trace's task, and with a user only that user's steps", async (ctx) => {
+      const conv = await newConv();
+      const tag = randomHex(8);
+      const task = `TCK e2e: find a chalet ${tag}`;
+      const trace = await client.reasoning.startTrace(conv.id, task);
+      const step = await client.reasoning.addStep(trace.id, { thought: `Look up chalets ${tag}`, action: "search_chalets" });
+
+      const search = { limit: 50, minScore: 0.01 };
+      const match = await waitUntil(async () => {
+        const matches = await client.reasoning.searchSteps(`chalets ${tag}`, search);
+        return matches.find((m) => m.step.id === step.id) ?? null;
+      }, { timeout: WORKER_WAIT_MS });
+      if (!match) ctx.skip(`the NAMS worker did not embed the step within ${WORKER_WAIT_MS / 1000} s`);
+      expect(match).toMatchObject({
+        task,
+        step: { id: step.id, traceId: trace.id, thought: `Look up chalets ${tag}`, action: "search_chalets" },
+      });
+
+      const mine = await client.reasoning.searchSteps(`chalets ${tag}`, { ...search, userId: conv.userId });
+      expect(mine.map((m) => m.step.id)).toContain(step.id);
+      const others = await client.reasoning.searchSteps(`chalets ${tag}`, { ...search, userId: userId("other") });
+      expect(others.map((m) => m.step.id)).not.toContain(step.id);
+    }, WORKER_WAIT_MS + 30_000);
+
     it("getTraceByConversation works for empty conversation", async () => {
       const conv = await newConv();
       const trace = await client.reasoning.getTraceByConversation(conv.id);
@@ -1174,6 +1282,96 @@ describeOrSkip("hosted service e2e", () => {
       const ctx = await client.shortTerm.getContext(conv.id);
       const allContent = ctx.recentMessages.map((m) => m.content).join(" ");
       expect(/Tokyo|Tsukiji/.test(allContent)).toBe(true);
+    });
+  });
+
+  describe("Per-user memory", () => {
+    const alice = userId("n1-alice");
+    const bob = userId("n1-bob");
+    let person: Entity;
+    let company: Entity;
+
+    beforeAll(async () => {
+      const description = tagDescription("per-user memory", "tck e2e user entity");
+      person = await client.longTerm.addEntity(`TCK N1 Person ${randomHex(6)}`, "person", { description, userId: alice });
+      company = await client.longTerm.addEntity(`TCK N1 Acme ${randomHex(6)}`, "organization", {
+        description,
+        userId: alice,
+      });
+    });
+
+    it("addEntity puts the entity in the user's memory", () => {
+      expect(person.userId).toBe(alice);
+      expect(company.userId).toBe(alice);
+    });
+
+    it("entity reads with a user see that user's entities and no other", async () => {
+      const found = await waitUntil(async () => {
+        const entities = await client.longTerm.searchEntities(person.name, { userId: alice });
+        return entities.find((e) => e.id === person.id) ?? null;
+      });
+      expect(found).toMatchObject({ id: person.id, userId: alice });
+      const bobs = await client.longTerm.searchEntities(person.name, { userId: bob });
+      expect(bobs.map((e) => e.id)).not.toContain(person.id);
+
+      const listed = await client.longTerm.listEntities({ userId: alice });
+      expect(listed.entities.map((e) => e.id).sort()).toEqual([person.id, company.id].sort());
+
+      expect(await client.longTerm.getEntityByName(person.name, { userId: alice })).toMatchObject({ id: person.id });
+      expect(await client.longTerm.getEntityByName(person.name, { userId: bob })).toBeNull();
+
+      expect(await client.longTerm.getEntity(person.id, { userId: alice })).toMatchObject({ id: person.id, userId: alice });
+      await expect(client.longTerm.getEntity(person.id, { userId: bob })).rejects.toMatchObject({ statusCode: 404 });
+
+      const history = await client.longTerm.getEntityHistory(person.id, { userId: alice });
+      expect(history.entityId).toBe(person.id);
+
+      const graph = await client.longTerm.getEntityGraph({ userId: alice });
+      expect(graph.nodes.map((n) => n.id).sort()).toEqual([person.id, company.id].sort());
+    });
+
+    it("addRelationship links two entities of the user's memory", async () => {
+      const added = await client.longTerm.addRelationship(person.id, company.id, "WORKS_AT", { userId: alice });
+      expect(added).toMatchObject({ sourceId: person.id, targetId: company.id });
+    });
+
+    it("searchMessages, getSimilarTraces and listTraces with a user read only that user's conversations", async () => {
+      const conv = await newConv({ userId: alice });
+      const text = `TCK N1 chalet in Zermatt ${randomHex(8)}`;
+      const message = await client.shortTerm.addMessage(conv.id, "user", text);
+      const trace = await client.reasoning.startTrace(conv.id, text);
+
+      const found = await waitUntil(async () => {
+        const messages = await client.shortTerm.searchMessages(text, { sessionId: conv.id, userId: alice });
+        return messages.find((m) => m.id === message.id) ?? null;
+      });
+      expect(found).toMatchObject({ id: message.id });
+      const bobsMessages = await client.shortTerm.searchMessages(text, { userId: bob });
+      expect(bobsMessages.map((m) => m.id)).not.toContain(message.id);
+
+      const similar = await waitUntil(async () => {
+        const traces = await client.reasoning.getSimilarTraces(text, { successOnly: false, userId: alice });
+        return traces.find((t) => t.id === trace.id) ?? null;
+      });
+      expect(similar).toMatchObject({ id: trace.id, userId: alice });
+      const bobsTraces = await client.reasoning.getSimilarTraces(text, { successOnly: false, userId: bob });
+      expect(bobsTraces.map((t) => t.id)).not.toContain(trace.id);
+
+      const alicesPage = await client.reasoning.listTraces({ userId: alice });
+      expect(alicesPage.traces.map((t) => t.id)).toContain(trace.id);
+      expect(alicesPage.traces.every((t) => t.userId === alice)).toBe(true);
+      const bobsPage = await client.reasoning.listTraces({ userId: bob });
+      expect(bobsPage.traces.map((t) => t.id)).not.toContain(trace.id);
+    });
+
+    it("deleteUserMemory deletes the user's conversations and entities", async () => {
+      const result = await client.deleteUserMemory(alice);
+      expect(result.userId).toBe(alice);
+      expect(result.deleted.entities).toBeGreaterThanOrEqual(2);
+      expect(result.deleted.conversations).toBeGreaterThanOrEqual(1);
+
+      const left = await client.longTerm.listEntities({ userId: alice });
+      expect(left.entities).toEqual([]);
     });
   });
 

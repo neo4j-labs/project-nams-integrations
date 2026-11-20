@@ -51,7 +51,10 @@ _REST_ONLY = frozenset(
         "rotate_api_key",
         "reveal_api_key",
         "refresh_access_token",
+        "delete_user_memory",
         "get_extraction_status",
+        "search_steps",
+        "link_trace_to_message",
         "get_skill_capabilities",
         "generate_skill",
         "get_skill_run",
@@ -66,6 +69,18 @@ _REST_ONLY = frozenset(
         "explain_skill_provenance",
         "get_skill_drift",
         "get_skill_governance",
+        "list_ontologies",
+        "get_ontology",
+        "get_active_ontology",
+        "clone_ontology",
+        "create_ontology",
+        "update_ontology",
+        "activate_ontology",
+        "delete_ontology",
+        "import_ontology",
+        "diff_ontology",
+        "migrate_ontology",
+        "get_ontology_migration",
         "create_workspace",
         "list_workspaces",
         "get_workspace",
@@ -94,8 +109,18 @@ _REST_ONLY = frozenset(
     }
 )
 
-# Params of a bridge method that only the hosted REST API takes.
-_REST_ONLY_PARAMS: dict[str, tuple[str, ...]] = {"delete_conversation": ("purge",)}
+# The only bridge method that the TCK bridge protocol gives a user.
+_TAKES_USER = "create_conversation"
+# Params that only NAMS takes: the TCK bridge protocol has no field for them in
+# these methods.
+_REST_ONLY_PARAMS: dict[str, tuple[str, ...]] = {
+    "delete_conversation": ("purge",),
+    "start_trace": ("metadata", "triggered_by_message_id"),
+    "record_step": ("trace_id", "metadata"),
+    "record_tool_call": ("message_id", "touched_entity_ids"),
+    "complete_trace": ("error_kind", "metrics", "related_entity_ids"),
+    "get_similar_traces": ("min_score", "session_id"),
+}
 
 
 class BridgeTransport(Transport):
@@ -127,11 +152,14 @@ class BridgeTransport(Transport):
             raise NotSupportedError(
                 f"Method '{method}' is not supported by BridgeTransport: it is REST-only"
             )
+        if method != _TAKES_USER and (params or {}).get("user_id") is not None:
+            raise NotSupportedError(
+                f"Method '{method}' takes no user on BridgeTransport: a user is REST-only"
+            )
         for param in _REST_ONLY_PARAMS.get(method, ()):
             if (params or {}).get(param) is not None:
                 raise NotSupportedError(
-                    f"Parameter '{param}' of '{method}' is not supported by "
-                    "BridgeTransport: it is REST-only"
+                    f"Method '{method}' takes no '{param}' on BridgeTransport: it is REST-only"
                 )
         url = f"{self._endpoint}/{method}"
         body = {k: v for k, v in (params or {}).items() if v is not None}

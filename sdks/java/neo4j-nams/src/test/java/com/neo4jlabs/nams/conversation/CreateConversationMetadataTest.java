@@ -65,7 +65,7 @@ class CreateConversationMetadataTest {
                         .withHeader("Content-Type", "application/json")
                         .withBody("{\"id\":\"" + ID + "\"}")));
         var client = client(server);
-        await(client.shortTerm().createConversation(new CreateConversation()));
+        await(client.shortTerm().createConversation(new CreateConversation(null)));
         await(client.shortTerm().createConversation(new CreateConversation("alice")));
         await(client.shortTerm().createConversation(new CreateConversation(null, null)));
         await(client.shortTerm().createConversation(new CreateConversation(null, Map.of())));
@@ -77,8 +77,8 @@ class CreateConversationMetadataTest {
                 1,
                 postRequestedFor(urlEqualTo(PATH))
                         .withRequestBody(equalToJson("{\"metadata\":{\"title\":\"Find hotels in Zermatt\"}}")));
-        assertThat(new CreateConversation().metadata()).isEmpty();
-        assertThat(new CreateConversation().getMetadata()).isEmpty();
+        assertThat(new CreateConversation(null).metadata()).isEmpty();
+        assertThat(new CreateConversation(null).getMetadata()).isEmpty();
         assertThat(new CreateConversation("alice").metadata()).isEmpty();
         assertThat(new CreateConversation(null, null).metadata()).isEmpty();
         assertThat(new CreateConversation(null, Map.of()).getMetadata()).isEmpty();

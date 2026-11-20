@@ -18,14 +18,14 @@ public class MemoryConnector
     /// <summary>Save text into the long-term graph as an Entity-typed memory.</summary>
     public async Task<string> SaveAsync(string collection, string id, string text, string? description = null, CancellationToken ct = default)
     {
-        var entity = await _client.LongTerm.AddEntityAsync(id, collection, description ?? text, ct);
+        var entity = await _client.LongTerm.AddEntityAsync(id, collection, description ?? text, ct: ct);
         return entity.Id;
     }
 
     /// <summary>Search the long-term graph by similarity.</summary>
     public async Task<IReadOnlyList<MemoryRecord>> SearchAsync(string query, string? type = null, int limit = 10, CancellationToken ct = default)
     {
-        var entities = await _client.LongTerm.SearchEntitiesAsync(query, limit, type, ct);
+        var entities = await _client.LongTerm.SearchEntitiesAsync(query, limit, type, ct: ct);
         return entities.Select(e => new MemoryRecord
         {
             Id = e.Id,

@@ -27,11 +27,11 @@
     "java": "longTerm().deleteEntity"
   },
   "DELETE /v1/memory": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
+    "typescript": "deleteUserMemory",
+    "python": "delete_user_memory",
+    "go": "DeleteUserMemory",
+    "csharp": "DeleteUserMemoryAsync",
+    "r": "delete_user_memory",
     "java": "deleteUserMemory"
   },
   "DELETE /v1/memory/all": {
@@ -44,11 +44,11 @@
   },
   "DELETE /v1/ontologies/{id}": {
     "typescript": "ontology.delete",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.delete",
+    "go": "Ontology.Delete",
+    "csharp": "Ontology.DeleteAsync",
+    "r": "ontology$delete",
+    "java": "ontology().delete"
   },
   "DELETE /v1/skills/{id}": {
     "typescript": "skills.delete",
@@ -227,27 +227,27 @@
   },
   "GET /v1/ontologies": {
     "typescript": "ontology.list",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.list",
+    "go": "Ontology.List",
+    "csharp": "Ontology.ListAsync",
+    "r": "ontology$list",
+    "java": "ontology().list"
   },
   "GET /v1/ontologies/active": {
     "typescript": "ontology.getActive",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.get_active",
+    "go": "Ontology.GetActive",
+    "csharp": "Ontology.GetActiveAsync",
+    "r": "ontology$get_active",
+    "java": "ontology().getActive"
   },
   "GET /v1/ontologies/migrations/{job_id}": {
     "typescript": "ontology.getMigration",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.get_migration",
+    "go": "Ontology.GetMigration",
+    "csharp": "Ontology.GetMigrationAsync",
+    "r": "ontology$get_migration",
+    "java": "ontology().getMigration"
   },
   "GET /v1/ontologies/pending-types": {
     "typescript": "pending",
@@ -259,19 +259,19 @@
   },
   "GET /v1/ontologies/{id}": {
     "typescript": "ontology.get",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.get",
+    "go": "Ontology.Get",
+    "csharp": "Ontology.GetAsync",
+    "r": "ontology$get",
+    "java": "ontology().get"
   },
   "GET /v1/ontologies/{id}/diff": {
     "typescript": "ontology.diff",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.diff",
+    "go": "Ontology.Diff",
+    "csharp": "Ontology.DiffAsync",
+    "r": "ontology$diff",
+    "java": "ontology().diff"
   },
   "GET /v1/ontologies/{id}/pending-types": {
     "typescript": "pending",
@@ -673,67 +673,52 @@
   },
   "POST /v1/ontologies": {
     "typescript": "ontology.create",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.create",
+    "go": "Ontology.Create",
+    "csharp": "Ontology.CreateAsync",
+    "r": "ontology$create",
+    "java": "ontology().create"
   },
   "POST /v1/ontologies/active": {
     "typescript": "ontology.activate",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.activate",
+    "go": "Ontology.Activate",
+    "csharp": "Ontology.ActivateAsync",
+    "r": "ontology$activate",
+    "java": "ontology().activate"
   },
   "POST /v1/ontologies/import": {
-    "typescript": "ontology.import",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "ontology.importDocument",
+    "python": "ontology.import_document",
+    "go": "Ontology.ImportDocument",
+    "csharp": "Ontology.ImportDocumentAsync",
+    "r": "ontology$import_document",
+    "java": "ontology().importDocument"
   },
   "POST /v1/ontologies/migrations/{job_id}/pause": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Ontology migration control: the console pauses and resumes a running migration."
   },
   "POST /v1/ontologies/migrations/{job_id}/resume": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Ontology migration control: the console pauses and resumes a running migration."
   },
   "POST /v1/ontologies/preview": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Ontology editor preview: the console extracts from sample text while a user edits an ontology."
   },
   "POST /v1/ontologies/{id}/clone": {
-    "typescript": "ontology.clone",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "ontology.cloneTemplate",
+    "python": "ontology.clone_template",
+    "go": "Ontology.CloneTemplate",
+    "csharp": "Ontology.CloneTemplateAsync",
+    "r": "ontology$clone_template",
+    "java": "ontology().cloneTemplate"
   },
   "POST /v1/ontologies/{id}/migrate": {
     "typescript": "ontology.migrate",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.migrate",
+    "go": "Ontology.Migrate",
+    "csharp": "Ontology.MigrateAsync",
+    "r": "ontology$migrate",
+    "java": "ontology().migrate"
   },
   "POST /v1/ontologies/{id}/pending-types/{ptId}/map": {
     "typescript": "pending",
@@ -760,12 +745,12 @@
     "java": "reasoning().recordStep"
   },
   "POST /v1/reasoning/steps/search": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.searchSteps",
+    "python": "reasoning.search_steps",
+    "go": "Reasoning.SearchSteps",
+    "csharp": "Reasoning.SearchStepsAsync",
+    "r": "reasoning$search_steps",
+    "java": "reasoning().searchSteps"
   },
   "POST /v1/reasoning/tool-calls": {
     "typescript": "reasoning.recordToolCall",
@@ -1001,19 +986,19 @@
   },
   "PUT /v1/ontologies/{id}": {
     "typescript": "ontology.update",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "ontology.update",
+    "go": "Ontology.Update",
+    "csharp": "Ontology.UpdateAsync",
+    "r": "ontology$update",
+    "java": "ontology().update"
   },
   "PUT /v1/reasoning/traces/{traceId}/message": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.linkTraceToMessage",
+    "python": "reasoning.link_trace_to_message",
+    "go": "Reasoning.LinkTraceToMessage",
+    "csharp": "Reasoning.LinkTraceToMessageAsync",
+    "r": "reasoning$link_trace_to_message",
+    "java": "reasoning().linkTraceToMessage"
   },
   "PUT /v1/workspace": {
     "typescript": "workspace.rename",

@@ -28,6 +28,7 @@ const NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 /** User data that the SDK sends, and that NAMS returns, with its keys as written. */
 const SENT_METADATA = { trip_id: "t-1" };
 const RETURNED_METADATA = { sourceApp: "docs" };
+const SENT_METRICS = { latency_ms: 820.5, tokens: 1200 };
 
 /** Relation types are user data: their keys go to NAMS and come back as written. */
 const RELATION_DESCRIPTIONS = { WORKS_AT: "Employment, current or past", "located-in": "Kept as written" };
@@ -43,10 +44,60 @@ const RESOLUTION = {
   typeStrict: true,
 };
 
-const ONTOLOGY = {
-  domain: { id: "travel", name: "Travel" },
-  entityTypes: [{ label: "Hotel", poleType: "LOCATION" as const, properties: [] }],
-  relationships: [{ type: "LOCATED_IN", source: "Hotel", target: "City" }],
+/** The travel ontology of the ontology fixtures, as the SDK names its fields. */
+const TRAVEL = {
+  domain: { id: "travel", name: "Travel", description: "Trips and places", tagline: "Go places", emoji: "plane" },
+  entityTypes: [
+    {
+      label: "Hotel",
+      poleType: "LOCATION",
+      subtype: "Lodging",
+      description: "A place to stay",
+      color: "#1f77b4",
+      icon: "hotel",
+      piiSensitive: false,
+      properties: [
+        { name: "rating", type: "string", required: true, unique: false, enum: ["budget", "standard", "luxury"], pii: false, default: "standard" },
+      ],
+    },
+    { label: "Guest", poleType: "PERSON", piiSensitive: true, properties: [{ name: "email", type: "string", unique: true, pii: true }] },
+  ],
+  relationships: [
+    {
+      type: "STAYED_AT",
+      source: "Guest",
+      target: "Hotel",
+      description: "A guest's stay",
+      cardinality: "many_to_many",
+      properties: [{ name: "since", type: "date" }],
+    },
+  ],
+  extractionAliases: { inn: "Hotel", guesthouse: "Hotel" },
+};
+
+/** The same ontology as NAMS spells it. */
+const TRAVEL_WIRE = (fixture("GET /v1/ontologies/active").body as { ontology: unknown }).ontology;
+
+const VERSION = {
+  id: VER,
+  ontologyId: ONT,
+  revision: 2,
+  message: "Add Guest",
+  schemaHash: "sha256:1f2e",
+  semverTag: "1.1.0",
+  validationMode: "strict",
+  createdBy: "alice",
+  createdAt: T1,
+  document: TRAVEL,
+};
+
+const MIGRATION_SPEC = {
+  fromVersionId: VER0,
+  toVersionId: VER,
+  typeMappings: [{ from: "Lodging", to: "Hotel", matchBy: "property", toPole: "Location" }],
+  batchSize: 500,
+  dryRun: true,
+  dedupByName: true,
 };
 
 interface Case {
@@ -63,6 +114,26 @@ interface Case {
 const cases: Record<string, Case> = {
   clearAllData: {
     call: (c) => c.clearAllData(),
+  },
+  deleteUserMemory: {
+    call: (c) => c.deleteUserMemory("alice"),
+    query: (q) => expect(q).toEqual({ userId: "alice" }),
+    maps: (r) =>
+      expect(r).toEqual({
+        userId: "alice",
+        deleted: {
+          conversations: 2,
+          messages: 7,
+          entities: 3,
+          relationships: 1,
+          aliases: 0,
+          observations: 1,
+          reflections: 1,
+          reasoningTraces: 1,
+          agentSteps: 2,
+          toolCalls: 1,
+        },
+      }),
   },
 
   // Short-term memory
@@ -86,8 +157,8 @@ const cases: Record<string, Case> = {
     maps: (messages) => expect(messages[0]).toMatchObject({ id: MSG1, score: 0.92, metadata: RETURNED_METADATA }),
   },
   "shortTerm.searchMessages (POST /v1/messages/search)": {
-    call: (c) => c.shortTerm.searchMessages("hotels", { limit: 5, threshold: 0.5 }),
-    sent: (body) => expect(body).toEqual({ query: "hotels", limit: 5 }),
+    call: (c) => c.shortTerm.searchMessages("hotels", { limit: 5, threshold: 0.5, userId: "alice" }),
+    sent: (body) => expect(body).toEqual({ query: "hotels", limit: 5, userId: "alice" }),
     maps: (messages) =>
       expect(messages[0]).toMatchObject({ id: MSG1, conversationId: CONV, score: 0.92, metadata: RETURNED_METADATA }),
   },
@@ -167,6 +238,7 @@ const cases: Record<string, Case> = {
   // Long-term memory
   "longTerm.addEntity": {
     call: (c) => c.longTerm.addEntity("Alice", "PERSON", { description: "A traveller", userId: "alice" }),
+    sent: (body) => expect(body).toEqual({ name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" }),
     maps: (e) => {
       expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" });
       expect(e.resolution).toBeUndefined();
@@ -174,23 +246,27 @@ const cases: Record<string, Case> = {
   },
   "longTerm.searchEntities": {
     call: (c) => c.longTerm.searchEntities("Alice", { limit: 5, userId: "alice" }),
-    maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", confidence: 0.9 }),
+    sent: (body) => expect(body).toEqual({ query: "Alice", limit: 5, userId: "alice" }),
+    maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", confidence: 0.9, userId: "alice" }),
   },
   "longTerm.listEntities": {
-    call: (c) => c.longTerm.listEntities({ type: "PERSON", limit: 1 }),
+    call: (c) => c.longTerm.listEntities({ type: "PERSON", limit: 1, userId: "alice" }),
+    query: (q) => expect(q).toEqual({ type: "PERSON", limit: "1", userId: "alice" }),
     maps: (list) => {
       expect(list.entities[0]).toMatchObject({ id: ENT1, name: "Alice", createdAt: T1, sourceStage: "extraction" });
       expect(list.truncated).toBe(true);
     },
   },
   "longTerm.getEntityByName": {
-    call: (c) => c.longTerm.getEntityByName("Alice", { type: "PERSON" }),
-    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON" }),
+    call: (c) => c.longTerm.getEntityByName("Alice", { type: "PERSON", userId: "alice" }),
+    query: (q) => expect(q).toEqual({ name: "Alice", type: "PERSON", userId: "alice" }),
+    maps: (e) => expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", userId: "alice" }),
   },
   "longTerm.getEntity": {
-    call: (c) => c.longTerm.getEntity(ENT1),
+    call: (c) => c.longTerm.getEntity(ENT1, { userId: "alice" }),
+    query: (q) => expect(q).toEqual({ userId: "alice" }),
     maps: (e) => {
-      expect(e).toMatchObject({ id: ENT1, name: "Alice" });
+      expect(e).toMatchObject({ id: ENT1, name: "Alice", userId: "alice" });
       expect(e.relationships[0]).toMatchObject({ id: REL, type: "VISITED", direction: "out", targetId: ENT2, targetName: "Zermatt" });
     },
   },
@@ -207,7 +283,8 @@ const cases: Record<string, Case> = {
     maps: (r) => expect(r).toEqual({ id: ENT1, updated: true }),
   },
   "longTerm.getEntityHistory": {
-    call: (c) => c.longTerm.getEntityHistory(ENT1),
+    call: (c) => c.longTerm.getEntityHistory(ENT1, { userId: "alice" }),
+    query: (q) => expect(q).toEqual({ userId: "alice" }),
     maps: (h) => {
       expect(h.entityId).toBe(ENT1);
       expect(h.mentions[0]).toMatchObject({ conversationId: CONV, messageId: MSG1, timestamp: T1 });
@@ -218,15 +295,17 @@ const cases: Record<string, Case> = {
     maps: (r) => expect(r).toEqual({ sourceId: ENT2, targetId: ENT1, status: "merged" }),
   },
   "longTerm.getEntityGraph": {
-    call: (c) => c.longTerm.getEntityGraph(),
+    call: (c) => c.longTerm.getEntityGraph({ userId: "alice" }),
+    query: (q) => expect(q).toEqual({ userId: "alice" }),
     maps: (g) => {
       expect(g.nodes[0]).toMatchObject({ id: ENT1, name: "Alice" });
       expect(g.edges[0]).toMatchObject({ id: REL, source: ENT1, target: ENT2, type: "VISITED" });
     },
   },
   "longTerm.addRelationship": {
-    call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA }),
-    sent: (body) => expect(body.properties).toEqual(SENT_METADATA),
+    call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA, userId: "alice" }),
+    sent: (body) =>
+      expect(body).toEqual({ sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED", properties: SENT_METADATA, userId: "alice" }),
     maps: (r) =>
       expect(r).toMatchObject({
         id: REL,
@@ -239,7 +318,8 @@ const cases: Record<string, Case> = {
       }),
   },
   "longTerm.expandGraph": {
-    call: (c) => c.longTerm.expandGraph(ENT1, [ENT2]),
+    call: (c) => c.longTerm.expandGraph(ENT1, [ENT2], { userId: "alice" }),
+    sent: (body) => expect(body).toEqual({ nodeId: ENT1, loadedIds: [ENT2], userId: "alice" }),
     maps: (g) => {
       expect(g.nodes[0]).toMatchObject({ id: ENT1, labels: ["Entity", "PERSON"], properties: { name: "Alice" } });
       expect(g.edges).toHaveLength(1);
@@ -248,8 +328,15 @@ const cases: Record<string, Case> = {
 
   // Reasoning memory
   "reasoning.startTrace": {
-    call: (c) => c.reasoning.startTrace(CONV, "Find a hotel in Zermatt"),
-    sent: (body) => expect(body).toEqual({ conversationId: CONV, task: "Find a hotel in Zermatt" }),
+    call: (c) =>
+      c.reasoning.startTrace(CONV, "Find a hotel in Zermatt", { metadata: SENT_METADATA, triggeredByMessageId: MSG1 }),
+    sent: (body) =>
+      expect(body).toEqual({
+        conversationId: CONV,
+        task: "Find a hotel in Zermatt",
+        metadata: SENT_METADATA,
+        triggeredByMessageId: MSG1,
+      }),
     maps: (t) =>
       expect(t).toEqual({
         id: TRACE,
@@ -315,8 +402,22 @@ const cases: Record<string, Case> = {
       }),
   },
   "reasoning.completeTrace": {
-    call: (c) => c.reasoning.completeTrace(TRACE, { outcome: "Booked the Hotel Matterhorn", success: true }),
-    sent: (body) => expect(body).toEqual({ outcome: "Booked the Hotel Matterhorn", success: true }),
+    call: (c) =>
+      c.reasoning.completeTrace(TRACE, {
+        outcome: "Booked the Hotel Matterhorn",
+        success: true,
+        errorKind: "none",
+        metrics: SENT_METRICS,
+        relatedEntityIds: [ENT2],
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        outcome: "Booked the Hotel Matterhorn",
+        success: true,
+        errorKind: "none",
+        metrics: SENT_METRICS,
+        relatedEntityIds: [ENT2],
+      }),
     maps: (t) =>
       expect(t).toEqual({
         id: TRACE,
@@ -332,8 +433,8 @@ const cases: Record<string, Case> = {
       }),
   },
   "reasoning.listTraces": {
-    call: (c) => c.reasoning.listTraces({ sessionId: CONV, limit: 1, offset: 2 }),
-    query: (q) => expect(q).toEqual({ conversationId: CONV, limit: "1", offset: "2" }),
+    call: (c) => c.reasoning.listTraces({ sessionId: CONV, limit: 1, offset: 2, userId: "alice" }),
+    query: (q) => expect(q).toEqual({ conversationId: CONV, limit: "1", offset: "2", userId: "alice" }),
     maps: (page) =>
       expect(page).toEqual({
         traces: [
@@ -391,12 +492,54 @@ const cases: Record<string, Case> = {
   },
   "reasoning.recordStep": {
     call: (c) =>
-      c.reasoning.recordStep({ conversationId: CONV, reasoning: "Look up hotels", actionTaken: "search_hotels", result: "Found 3 hotels" }),
-    maps: (s) => expect(s).toMatchObject({ id: STEP, conversationId: CONV, reasoning: "Look up hotels", actionTaken: "search_hotels" }),
+      c.reasoning.recordStep({
+        conversationId: CONV,
+        traceId: TRACE,
+        reasoning: "Look up hotels",
+        actionTaken: "search_hotels",
+        result: "Found 3 hotels",
+        metadata: SENT_METADATA,
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        conversationId: CONV,
+        traceId: TRACE,
+        reasoning: "Look up hotels",
+        actionTaken: "search_hotels",
+        result: "Found 3 hotels",
+        metadata: SENT_METADATA,
+      }),
+    maps: (s) =>
+      expect(s).toEqual({
+        id: STEP,
+        conversationId: CONV,
+        traceId: TRACE,
+        stepNumber: 1,
+        reasoning: "Look up hotels",
+        actionTaken: "search_hotels",
+        result: "Found 3 hotels",
+        createdAt: "",
+      }),
   },
   "reasoning.recordToolCall": {
-    call: (c) => c.reasoning.recordToolCall(STEP, "search_hotels", { city: "Zermatt" }, { result: '{"count":3}', durationMs: 120 }),
-    sent: (body) => expect(body).toMatchObject({ input: '{"city":"Zermatt"}', output: '{"count":3}' }),
+    call: (c) =>
+      c.reasoning.recordToolCall(STEP, "search_hotels", { city: "Zermatt" }, {
+        result: '{"count":3}',
+        durationMs: 120,
+        messageId: MSG1,
+        touchedEntityIds: [ENT2],
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        stepId: STEP,
+        toolName: "search_hotels",
+        input: '{"city":"Zermatt"}',
+        output: '{"count":3}',
+        status: "success",
+        durationMs: 120,
+        messageId: MSG1,
+        touchedEntityIds: [ENT2],
+      }),
     maps: (t) => expect(t).toMatchObject({ id: TOOL, toolName: "search_hotels", status: "success" }),
   },
   "reasoning.getToolStats": {
@@ -416,8 +559,23 @@ const cases: Record<string, Case> = {
       ]),
   },
   "reasoning.getSimilarTraces": {
-    call: (c) => c.reasoning.getSimilarTraces("Find a hotel in Zermatt", { limit: 3, successOnly: false }),
-    sent: (body) => expect(body).toEqual({ query: "Find a hotel in Zermatt", limit: 3, successOnly: false }),
+    call: (c) =>
+      c.reasoning.getSimilarTraces("Find a hotel in Zermatt", {
+        limit: 3,
+        successOnly: false,
+        minScore: 0.5,
+        sessionId: CONV,
+        userId: "alice",
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        query: "Find a hotel in Zermatt",
+        limit: 3,
+        successOnly: false,
+        minScore: 0.5,
+        conversationId: CONV,
+        userId: "alice",
+      }),
     maps: (traces) =>
       expect(traces).toEqual([
         {
@@ -457,9 +615,52 @@ const cases: Record<string, Case> = {
         },
       ]),
   },
+  "reasoning.searchSteps": {
+    call: (c) =>
+      c.reasoning.searchSteps("hotels in Zermatt", { limit: 5, successOnly: true, minScore: 0.5, userId: "alice" }),
+    sent: (body) =>
+      expect(body).toEqual({ query: "hotels in Zermatt", limit: 5, successOnly: true, minScore: 0.5, userId: "alice" }),
+    maps: (matches) =>
+      expect(matches).toEqual([
+        {
+          step: {
+            id: STEP,
+            traceId: TRACE,
+            sessionId: CONV,
+            stepNumber: 1,
+            thought: "Look up hotels",
+            action: "search_hotels",
+            observation: "Found 3 hotels",
+            metadata: { model: "gpt-4o" },
+            createdAt: T1,
+            toolCalls: [
+              {
+                id: TOOL,
+                toolName: "search_hotels",
+                arguments: {},
+                input: '{"city":"Zermatt"}',
+                status: "success",
+                durationMs: 120,
+                createdAt: T1,
+              },
+            ],
+          },
+          score: 0.88,
+          task: "Find a hotel in Zermatt",
+          outcome: "Booked the Hotel Matterhorn",
+          success: true,
+        },
+      ]),
+  },
+  "reasoning.linkTraceToMessage": {
+    call: (c) => c.reasoning.linkTraceToMessage(TRACE, MSG1),
+    sent: (body) => expect(body).toEqual({ messageId: MSG1 }),
+    maps: (result) => expect(result).toBeUndefined(),
+  },
   "reasoning.listSteps": {
     call: (c) => c.reasoning.listSteps(CONV),
-    maps: (list) => expect(list[0]).toMatchObject({ id: STEP, reasoning: "Look up hotels", actionTaken: "search_hotels" }),
+    maps: (list) =>
+      expect(list[0]).toMatchObject({ id: STEP, traceId: TRACE, stepNumber: 1, reasoning: "Look up hotels", actionTaken: "search_hotels" }),
   },
   "reasoning.explainStep": {
     call: (c) => c.reasoning.explainStep(STEP),
@@ -482,7 +683,7 @@ const cases: Record<string, Case> = {
     call: (c) => c.reasoning.getTraceByConversation(CONV),
     maps: (t) => {
       expect(t.conversationId).toBe(CONV);
-      expect(t.steps[0]).toMatchObject({ id: STEP, reasoning: "Look up hotels" });
+      expect(t.steps[0]).toMatchObject({ id: STEP, traceId: TRACE, stepNumber: 1, reasoning: "Look up hotels" });
       expect(t.toolCalls[0]).toMatchObject({ id: TOOL, toolName: "search_hotels" });
     },
   },
@@ -552,61 +753,150 @@ const cases: Record<string, Case> = {
   // Ontologies
   "ontology.list": {
     call: (c) => c.ontology.list(),
-    maps: (list) => expect(list[0]).toMatchObject({ id: ONT, name: "travel", displayName: "Travel", isActive: true, currentRevision: 2 }),
+    maps: (list) =>
+      expect(list).toEqual([
+        {
+          id: ONT,
+          name: "travel",
+          displayName: "Travel",
+          description: "Trips and places",
+          emoji: "plane",
+          tagline: "Go places",
+          isActive: true,
+          isSystem: false,
+          currentRevision: 2,
+        },
+      ]),
   },
   "ontology.get": {
     call: (c) => c.ontology.get(ONT),
-    maps: (o) => {
-      expect(o.record).toMatchObject({ id: ONT, name: "travel", workspaceId: WS });
-      expect(o.versions[0]).toMatchObject({ id: VER, revision: 2, validationMode: "strict" });
-    },
+    maps: (o) =>
+      expect(o).toEqual({
+        record: {
+          id: ONT,
+          name: "travel",
+          description: "Trips and places",
+          isSystem: false,
+          workspaceId: WS,
+          sourceSha: "9c1d2e3",
+          createdBy: "alice",
+          createdAt: T1,
+        },
+        versions: [VERSION],
+      }),
   },
   "ontology.getActive": {
     call: (c) => c.ontology.getActive(),
-    maps: (a) => {
-      expect(a).toMatchObject({ ontologyId: ONT, versionId: VER, revision: 2, validationMode: "strict" });
-      expect(a.document.entityTypes[0].label).toBe("Hotel");
-    },
+    maps: (a) =>
+      expect(a).toEqual({
+        document: TRAVEL,
+        ontologyId: ONT,
+        versionId: VER,
+        revision: 2,
+        validationMode: "strict",
+        schemaHash: "sha256:1f2e",
+      }),
   },
-  "ontology.clone": {
-    call: (c) => c.ontology.clone("travel"),
-    maps: (v) => expect(v).toMatchObject({ id: VER, ontologyId: ONT, revision: 1 }),
+  "ontology.cloneTemplate": {
+    call: (c) => c.ontology.cloneTemplate("travel"),
+    maps: (v) => expect(v).toEqual({ ...VERSION, revision: 1 }),
   },
   "ontology.create": {
-    call: (c) => c.ontology.create({ schema: ONTOLOGY, validationMode: "strict" }),
-    maps: (v) => expect(v).toMatchObject({ id: VER, ontologyId: ONT, revision: 2 }),
+    call: (c) => c.ontology.create({ schema: TRAVEL, validationMode: "strict", message: "Add Guest" }),
+    sent: (body) => expect(body).toEqual({ ontology: TRAVEL_WIRE, validation_mode: "strict", message: "Add Guest" }),
+    maps: (v) => expect(v).toEqual(VERSION),
   },
   "ontology.update": {
-    call: (c) => c.ontology.update({ id: ONT, schema: ONTOLOGY, validationMode: "strict" }),
-    maps: (v) => expect(v).toMatchObject({ id: VER, revision: 2 }),
+    call: (c) => c.ontology.update({ id: ONT, schema: TRAVEL, validationMode: "strict", message: "Add Guest" }),
+    sent: (body) => expect(body).toEqual({ ontology: TRAVEL_WIRE, validation_mode: "strict", message: "Add Guest" }),
+    maps: (v) => expect(v).toEqual(VERSION),
   },
   "ontology.activate": {
     call: (c) => c.ontology.activate(VER),
-    maps: (v) => expect(v).toMatchObject({ id: VER, ontologyId: ONT }),
+    sent: (body) => expect(body).toEqual({ version_id: VER }),
+    maps: (v) => expect(v).toEqual(VERSION),
   },
   "ontology.delete": {
     call: (c) => c.ontology.delete(ONT),
   },
-  "ontology.import": {
-    call: (c) => c.ontology.import({ format: "json", content: '{"entity_types":[{"label":"Hotel"}]}' }),
-    maps: (r) => {
-      expect(r).toMatchObject({ detectedFormat: "json", suggestedName: "travel" });
-      expect(r.warnings[0]).toMatchObject({ code: "unknown_field" });
-      expect(r.document.entityTypes[0].label).toBe("Hotel");
-    },
+  "ontology.importDocument": {
+    call: (c) => c.ontology.importDocument({ format: "arrows", content: '{"nodes":[{"id":"n0","labels":["Hotel"]}]}' }),
+    sent: (body) => expect(body).toEqual({ format: "arrows", content: '{"nodes":[{"id":"n0","labels":["Hotel"]}]}' }),
+    maps: (r) =>
+      expect(r).toEqual({
+        document: TRAVEL,
+        warnings: [{ code: "unknown_field", message: "Ignored field colour", path: "entity_types[0].colour" }],
+        detectedFormat: "arrows",
+        suggestedName: "travel",
+      }),
   },
   "ontology.diff": {
     call: (c) => c.ontology.diff(ONT, 1, 2),
-    maps: (d) => expect(d).toMatchObject({ fromRevision: 1, toRevision: 2 }),
+    query: (q) => expect(q).toEqual({ from: "1", to: "2" }),
+    maps: (d) =>
+      expect(d).toEqual({
+        fromRevision: 1,
+        toRevision: 2,
+        entityTypes: {
+          added: [TRAVEL.entityTypes[1]],
+          removed: [{ label: "Lodging", poleType: "LOCATION", properties: [] }],
+          modified: [{ label: "Hotel", fields: ["description", "properties"] }],
+          renamed: [{ from: "Inn", to: "Hotel" }],
+        },
+        relationships: {
+          added: [TRAVEL.relationships[0]],
+          removed: [{ type: "LOCATED_IN", source: "Hotel", target: "City" }],
+        },
+        modeChange: { from: "permissive", to: "strict" },
+      }),
   },
   "ontology.migrate": {
-    call: (c) =>
-      c.ontology.migrate(ONT, { fromVersionId: VER0, toVersionId: VER, typeMappings: [{ from: "Lodging", to: "Hotel" }], batchSize: 500 }),
-    maps: (j) => expect(j).toMatchObject({ id: JOB, ontologyId: ONT, status: "pending", total: 10 }),
+    call: (c) => c.ontology.migrate(ONT, MIGRATION_SPEC),
+    sent: (body) =>
+      expect(body).toEqual({
+        spec: {
+          from_version_id: VER0,
+          to_version_id: VER,
+          type_mappings: [{ from: "Lodging", to: "Hotel", match_by: "property", to_pole: "Location" }],
+          batch_size: 500,
+          dry_run: true,
+          dedup_by_name: true,
+        },
+      }),
+    maps: (j) =>
+      expect(j).toEqual({
+        id: JOB,
+        ontologyId: ONT,
+        workspaceId: WS,
+        spec: MIGRATION_SPEC,
+        status: "pending",
+        total: 10,
+        processed: 0,
+        errored: 0,
+        createdBy: "alice",
+        createdAt: T1,
+        updatedAt: "2026-08-26T09:16:00Z",
+      }),
   },
   "ontology.getMigration": {
     call: (c) => c.ontology.getMigration(JOB),
-    maps: (j) => expect(j).toMatchObject({ id: JOB, status: "completed", processed: 10 }),
+    maps: (j) =>
+      expect(j).toEqual({
+        id: JOB,
+        ontologyId: ONT,
+        workspaceId: WS,
+        spec: MIGRATION_SPEC,
+        status: "failed",
+        total: 10,
+        processed: 10,
+        errored: 1,
+        errorMessage: "batch 2: constraint violation",
+        createdBy: "alice",
+        createdAt: T1,
+        updatedAt: "2026-08-26T09:16:00Z",
+        startedAt: "2026-08-26T09:15:31Z",
+        completedAt: "2026-08-26T09:16:00Z",
+      }),
   },
 
   // Skills: NAMS's body as it is, which the pinned spec declares as an open object.
@@ -923,6 +1213,13 @@ describe("REST contract", () => {
     expect(Object.keys(cases).sort()).toEqual([...mapped.keys()].sort());
   });
 
+  it("has no ontology method that coverage.json does not map for TypeScript", () => {
+    const { ontology } = new MemoryClient({ endpoint: "http://nams.test/v1", transport: "rest" });
+    const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(ontology)).filter((name) => name !== "constructor");
+    expect(methods).toContain("get");
+    expect(methods.map((name) => `ontology.${name}`).filter((method) => !mapped.has(method))).toEqual([]);
+  });
+
   for (const [method, c] of Object.entries(cases)) {
     if (c.gap) {
       it.fails(`${method} (expected to fail until ${c.gap})`, () => check(method, c));
@@ -972,6 +1269,18 @@ describe("Reads that NAMS cuts off", () => {
     expect(stub.requests).toHaveLength(1);
     expect(stub.requests[0]!.query).toEqual({});
     expect(page.conversations).toHaveLength(1);
+  });
+});
+
+describe("searchMessages with a session and a user", () => {
+  it("searches through POST /v1/messages/search, which takes both, since the session's route takes no user", async () => {
+    stub.reset();
+    const client = new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+    const messages = await client.shortTerm.searchMessages("hotels", { sessionId: CONV, limit: 5, userId: "alice" });
+    expect(stub.requests.map((r) => contract.operationOf(r))).toEqual(["POST /v1/messages/search"]);
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+    expect(stub.requests[0]!.body).toEqual({ query: "hotels", limit: 5, conversationId: CONV, userId: "alice" });
+    expect(messages[0]).toMatchObject({ id: MSG1, conversationId: CONV });
   });
 });
 

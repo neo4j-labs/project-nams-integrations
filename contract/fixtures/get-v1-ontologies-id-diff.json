@@ -7,16 +7,68 @@
     "entity_types": {
       "added": [
         {
-          "label": "Hotel"
+          "label": "Guest",
+          "pole_type": "PERSON",
+          "pii_sensitive": true,
+          "properties": [
+            {
+              "name": "email",
+              "type": "string",
+              "unique": true,
+              "pii": true
+            }
+          ]
         }
       ],
-      "removed": [],
-      "modified": [],
-      "renamed": []
+      "removed": [
+        {
+          "label": "Lodging",
+          "pole_type": "LOCATION"
+        }
+      ],
+      "modified": [
+        {
+          "label": "Hotel",
+          "fields": [
+            "description",
+            "properties"
+          ]
+        }
+      ],
+      "renamed": [
+        {
+          "from": "Inn",
+          "to": "Hotel"
+        }
+      ]
     },
     "relationships": {
-      "added": [],
-      "removed": []
+      "added": [
+        {
+          "type": "STAYED_AT",
+          "source": "Guest",
+          "target": "Hotel",
+          "description": "A guest's stay",
+          "cardinality": "many_to_many",
+          "properties": [
+            {
+              "name": "since",
+              "type": "date"
+            }
+          ]
+        }
+      ],
+      "removed": [
+        {
+          "type": "LOCATED_IN",
+          "source": "Hotel",
+          "target": "City"
+        }
+      ]
+    },
+    "mode_change": {
+      "from": "permissive",
+      "to": "strict"
     }
   }
 }

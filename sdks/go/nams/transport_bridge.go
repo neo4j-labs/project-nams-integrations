@@ -21,6 +21,7 @@ var restOnly = map[string]bool{
 	"reveal_api_key":        true,
 	"refresh_access_token":  true,
 	"get_extraction_status": true,
+	"delete_user_memory":    true,
 
 	"get_skill_capabilities":   true,
 	"generate_skill":           true,
@@ -36,6 +37,22 @@ var restOnly = map[string]bool{
 	"explain_skill_provenance": true,
 	"get_skill_drift":          true,
 	"get_skill_governance":     true,
+
+	"list_ontologies":        true,
+	"get_ontology":           true,
+	"get_active_ontology":    true,
+	"clone_ontology":         true,
+	"create_ontology":        true,
+	"update_ontology":        true,
+	"activate_ontology":      true,
+	"delete_ontology":        true,
+	"import_ontology":        true,
+	"diff_ontology":          true,
+	"migrate_ontology":       true,
+	"get_ontology_migration": true,
+
+	"search_steps":          true,
+	"link_trace_to_message": true,
 
 	"create_workspace":                      true,
 	"list_workspaces":                       true,
@@ -64,11 +81,20 @@ var restOnly = map[string]bool{
 	"set_relations_config":                  true,
 }
 
-// restOnlyParams holds the params of a bridge method that only the hosted
-// REST API takes.
+// restOnlyParams holds the params that only NAMS takes: the TCK bridge
+// protocol has no field for them in these methods.
 var restOnlyParams = map[string][]string{
 	"delete_conversation": {"purge"},
+	"start_trace":         {"metadata", "triggered_by_message_id"},
+	"record_step":         {"trace_id", "metadata"},
+	"record_tool_call":    {"message_id", "touched_entity_ids"},
+	"complete_trace":      {"error_kind", "metrics", "related_entity_ids"},
+	"get_similar_traces":  {"min_score", "session_id"},
 }
+
+// takesUser is the only bridge method that the TCK bridge protocol gives a
+// user.
+const takesUser = "create_conversation"
 
 // bridgeTransport speaks the TCK bridge protocol.
 type bridgeTransport struct {
@@ -98,9 +124,12 @@ func (t *bridgeTransport) Call(ctx context.Context, method string, params map[st
 	if restOnly[method] {
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q is not supported by BridgeTransport: it is REST-only", method)}}
 	}
+	if _, user := params["user_id"]; user && method != takesUser {
+		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q takes no user on BridgeTransport: a user is REST-only", method)}}
+	}
 	for _, param := range restOnlyParams[method] {
 		if _, ok := params[param]; ok {
-			return &NotSupportedError{MemoryError{Message: fmt.Sprintf("param %q of %q is not supported by BridgeTransport: it is REST-only", param, method)}}
+			return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q takes no %q on BridgeTransport: it is REST-only", method, param)}}
 		}
 	}
 	body, err := json.Marshal(params)

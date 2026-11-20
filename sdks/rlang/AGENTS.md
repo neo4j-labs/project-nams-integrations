@@ -10,7 +10,8 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
 ## Public API
 
 - **`MemoryClient` holds the namespaces** (`short_term`, `long_term`,
-  `reasoning`, `query`, `auth`), reached with `$`. Methods are snake_case.
+  `reasoning`, `query`, `auth`, `ontology`), reached with `$`. Methods are
+  snake_case. R6 reserves `clone`, so no method has that name.
 - **Optional arguments are named, with a `NULL` default.** An absent value is
   `NULL`.
 - **A read keeps the order in which NAMS sent the fields.**
@@ -26,8 +27,10 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
   `nams_invalid_limit_error`) does. The SDK's own check of an argument, before
   any request, stops with a `nams_validation_error`.
 - **R has no `NotSupported` class.** The REST transport's unsupported route
-  stops with a plain error. A REST-only method on the bridge transport stops
-  with a `nams_rest_only_error`, before any request.
+  stops with a plain error. A REST-only method on the bridge transport, or a
+  value that only REST carries, stops with a `nams_rest_only_error`, before
+  any request, and so does a `user_id` on any method but
+  `create_conversation()`.
 - **The client options are `max_retries` and `max_retry_wait` (seconds).** An
   interrupt stops a request and the wait before a retry. The workspace option
   is `workspace_id`.

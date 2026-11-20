@@ -3,6 +3,7 @@ package nams_test
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"testing"
@@ -610,6 +611,53 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			_, err := c.Auth.RefreshAccessToken(ctx, "r1")
 			return err
 		},
+		"Ontology.List": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.List(ctx)
+			return err
+		},
+		"Ontology.Get": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Get(ctx, "ont_1")
+			return err
+		},
+		"Ontology.GetActive": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.GetActive(ctx)
+			return err
+		},
+		"Ontology.CloneTemplate": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.CloneTemplate(ctx, "legal")
+			return err
+		},
+		"Ontology.Create": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Create(ctx, nams.OntologyInput{})
+			return err
+		},
+		"Ontology.Update": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Update(ctx, "ont_1", nams.OntologyInput{})
+			return err
+		},
+		"Ontology.Activate": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Activate(ctx, "ov_1")
+			return err
+		},
+		"Ontology.Delete": func(ctx context.Context, c *nams.Client) error {
+			return c.Ontology.Delete(ctx, "ont_1")
+		},
+		"Ontology.ImportDocument": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.ImportDocument(ctx, nams.ImportDocumentInput{Content: "{}"})
+			return err
+		},
+		"Ontology.Diff": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Diff(ctx, "ont_1", 1, 2)
+			return err
+		},
+		"Ontology.Migrate": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.Migrate(ctx, "ont_1", nams.MigrationSpec{})
+			return err
+		},
+		"Ontology.GetMigration": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.GetMigration(ctx, "mig_1")
+			return err
+		},
 		"GetExtractionStatus": func(ctx context.Context, c *nams.Client) error {
 			_, err := c.ShortTerm.GetExtractionStatus(ctx, "c1")
 			return err
@@ -741,6 +789,180 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			var notSupported *nams.NotSupportedError
 			require.ErrorAs(t, err, &notSupported)
 			assert.Zero(t, stub.count())
+		})
+	}
+}
+
+func TestReasoningThatOnlyNAMSTakesIsNotSupportedOnTheBridge(t *testing.T) {
+	restOnly := func(method string) string {
+		return fmt.Sprintf("method %q is not supported by BridgeTransport: it is REST-only", method)
+	}
+	noField := func(method, param string) string {
+		return fmt.Sprintf("method %q takes no %q on BridgeTransport: it is REST-only", method, param)
+	}
+	cases := map[string]struct {
+		call func(context.Context, *nams.Client) error
+		want string
+	}{
+		"SearchSteps": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.SearchSteps(ctx, nams.SearchStepsInput{Query: "hotels"})
+				return err
+			},
+			want: restOnly("search_steps"),
+		},
+		"LinkTraceToMessage": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				return c.Reasoning.LinkTraceToMessage(ctx, "t1", "m1")
+			},
+			want: restOnly("link_trace_to_message"),
+		},
+		"StartTrace with metadata": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.StartTrace(ctx, "c1", "task", nams.WithTraceMetadata(nams.Metadata{"channel": "web"}))
+				return err
+			},
+			want: noField("start_trace", "metadata"),
+		},
+		"StartTrace with the message that started it": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.StartTrace(ctx, "c1", "task", nams.WithTriggeredByMessageID("m1"))
+				return err
+			},
+			want: noField("start_trace", "triggered_by_message_id"),
+		},
+		"RecordStep under a trace": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.RecordStep(ctx, nams.RecordStepInput{ConversationID: "c1", TraceID: "t1", Reasoning: "r", ActionTaken: "a"})
+				return err
+			},
+			want: noField("record_step", "trace_id"),
+		},
+		"RecordStep with metadata": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.RecordStep(ctx, nams.RecordStepInput{
+					ConversationID: "c1", Reasoning: "r", ActionTaken: "a", Metadata: nams.Metadata{"model": "m"},
+				})
+				return err
+			},
+			want: noField("record_step", "metadata"),
+		},
+		"RecordToolCall with its message": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.RecordToolCall(ctx, "s1", "search", map[string]any{}, nams.WithMessageID("m1"))
+				return err
+			},
+			want: noField("record_tool_call", "message_id"),
+		},
+		"RecordToolCall with the entities it touched": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.RecordToolCall(ctx, "s1", "search", map[string]any{}, nams.WithTouchedEntityIDs("e1"))
+				return err
+			},
+			want: noField("record_tool_call", "touched_entity_ids"),
+		},
+		"CompleteTrace with an error kind": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.CompleteTrace(ctx, "t1", nams.WithErrorKind("timeout"))
+				return err
+			},
+			want: noField("complete_trace", "error_kind"),
+		},
+		"CompleteTrace with metrics": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.CompleteTrace(ctx, "t1", nams.WithMetrics(map[string]float64{"tokens": 1200}))
+				return err
+			},
+			want: noField("complete_trace", "metrics"),
+		},
+		"CompleteTrace with related entities": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.CompleteTrace(ctx, "t1", nams.WithRelatedEntityIDs("e1"))
+				return err
+			},
+			want: noField("complete_trace", "related_entity_ids"),
+		},
+		"GetSimilarTraces with a minimum score": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.GetSimilarTraces(ctx, nams.SimilarTracesInput{Task: "task", MinScore: 0.5})
+				return err
+			},
+			want: noField("get_similar_traces", "min_score"),
+		},
+		"GetSimilarTraces of one session": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.GetSimilarTraces(ctx, nams.SimilarTracesInput{Task: "task", SessionID: "c1"})
+				return err
+			},
+			want: noField("get_similar_traces", "session_id"),
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, stub := newRESTClient(t, []nams.Option{nams.WithTransportMode(nams.TransportBridge)}, reply{status: 200, body: "{}"})
+
+			err := tc.call(context.Background(), c)
+
+			var notSupported *nams.NotSupportedError
+			require.ErrorAs(t, err, &notSupported)
+			require.EqualError(t, err, tc.want)
+			assert.Zero(t, stub.count())
+		})
+	}
+}
+
+func TestCompleteTraceRefusesAMetricThatJSONCannotCarry(t *testing.T) {
+	cases := map[string]float64{
+		"NaN":               math.NaN(),
+		"positive infinity": math.Inf(1),
+		"negative infinity": math.Inf(-1),
+	}
+	for name, value := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, stub := newRESTClient(t, nil, reply{status: 200, body: "{}"})
+
+			_, err := c.Reasoning.CompleteTrace(context.Background(), "t1",
+				nams.WithMetrics(map[string]float64{"latency_ms": 820.5, "tokens": value}))
+
+			var invalid *nams.ValidationError
+			require.ErrorAs(t, err, &invalid)
+			require.EqualError(t, err, `CompleteTrace: metric "tokens" must be a finite number`)
+			assert.Zero(t, stub.count())
+		})
+	}
+}
+
+func TestImportDocumentNeedsContentOrURLAndSendsNothing(t *testing.T) {
+	c, stub := newRESTClient(t, nil, reply{status: 200, body: "{}"})
+
+	_, err := c.Ontology.ImportDocument(context.Background(), nams.ImportDocumentInput{Format: "arrows"})
+
+	var ve *nams.ValidationError
+	require.ErrorAs(t, err, &ve)
+	require.EqualError(t, err, "ImportDocument needs Content or URL")
+	assert.Zero(t, stub.count())
+}
+
+func TestGetActiveReturnsNoDocumentWhenNAMSSendsNone(t *testing.T) {
+	cases := map[string]struct {
+		body string
+		want nams.ActiveOntology
+	}{
+		"no ontology and no version": {body: `{}`},
+		"a version and no ontology": {
+			body: `{"version":{"id":"ov_1","ontology_id":"ont_1","revision":1,"validation_mode":"strict"}}`,
+			want: nams.ActiveOntology{VersionID: "ov_1", OntologyID: "ont_1", Revision: 1, ValidationMode: "strict"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, _ := newRESTClient(t, nil, reply{status: 200, body: tc.body})
+
+			active, err := c.Ontology.GetActive(context.Background())
+
+			require.NoError(t, err)
+			assert.Nil(t, active.Document)
+			assert.Equal(t, tc.want, *active)
 		})
 	}
 }

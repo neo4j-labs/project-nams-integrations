@@ -184,6 +184,9 @@ type restRoute struct {
 	accountLevel bool
 	// unscoped is the route of a call that sends none of the path params.
 	unscoped *restRoute
+	// unscopedParams are the params that only the unscoped route takes: a
+	// call that sends one takes that route.
+	unscopedParams []string
 	// followedBy names the method and params of the request that follows
 	// this one, from the call's params and this request's result; ok is
 	// false for none. The call returns the result of the last request, and
@@ -218,6 +221,11 @@ func (r *restRoute) missingParam(params map[string]any) (string, bool) {
 func (r *restRoute) scoped(params map[string]any) *restRoute {
 	if r.unscoped == nil {
 		return r
+	}
+	for _, param := range r.unscopedParams {
+		if v, ok := params[param]; ok && v != nil && v != "" {
+			return r.unscoped
+		}
 	}
 	for param := range r.pathParams {
 		if v, ok := params[param]; ok && v != nil && v != "" {
@@ -300,9 +308,22 @@ var (
 		"description":   "description",
 		"confidence":    "confidence",
 		"source_stage":  "sourceStage",
+		"user_id":       "userId",
 		"created_at":    "createdAt",
 		"updated_at":    "updatedAt",
 		"relationships": nest{"relationships", relationshipRefFields},
+	}
+	userMemoryCountsFields = fieldMap{
+		"conversations":    "conversations",
+		"messages":         "messages",
+		"entities":         "entities",
+		"relationships":    "relationships",
+		"aliases":          "aliases",
+		"observations":     "observations",
+		"reflections":      "reflections",
+		"reasoning_traces": "reasoningTraces",
+		"agent_steps":      "agentSteps",
+		"tool_calls":       "toolCalls",
 	}
 	mentionFields = fieldMap{
 		"conversation_id": "conversationId",
@@ -328,7 +349,10 @@ var (
 		"result":          "result",
 		"created_at":      "createdAt",
 	}
-	toolCallFields = fieldMap{
+	// conversationStepFields reads a step with the trace NAMS recorded it
+	// under, and its place there, when it has one.
+	conversationStepFields = merge(stepFields, fieldMap{"trace_id": "traceId", "step_number": "stepNumber"})
+	toolCallFields         = fieldMap{
 		"id":          "id",
 		"tool_name":   "toolName",
 		"input":       "input",
@@ -390,7 +414,138 @@ var (
 		"tool_calls":  nest{"toolCalls", toolCallFields},
 	}
 	traceWithStepsFields = merge(traceFields, fieldMap{"steps": nest{"steps", traceStepFields}})
+	// stepMatchFields reads what a step search adds to the step it found: its
+	// score, and its trace's task and outcome.
+	stepMatchFields = fieldMap{"score": "score", "task": "task", "outcome": "outcome", "success": "success"}
 )
+
+// Ontologies: NAMS names these fields in snake_case, as the SDK types do. A
+// request sends an OntologyDocument and a MigrationSpec by their json tags.
+var (
+	ontologyPropertyFields = fieldMap{
+		"name": "name", "type": "type", "required": "required", "unique": "unique",
+		"enum": "enum", "pii": "pii", "default": "default",
+	}
+	ontologyEntityTypeFields = fieldMap{
+		"label":         "label",
+		"pole_type":     "pole_type",
+		"subtype":       "subtype",
+		"description":   "description",
+		"color":         "color",
+		"icon":          "icon",
+		"pii_sensitive": "pii_sensitive",
+		"properties":    nest{"properties", ontologyPropertyFields},
+	}
+	ontologyRelationshipFields = fieldMap{
+		"type":        "type",
+		"source":      "source",
+		"target":      "target",
+		"description": "description",
+		"cardinality": "cardinality",
+		"properties":  nest{"properties", ontologyPropertyFields},
+	}
+	ontologyDocumentFields = fieldMap{
+		"domain": nest{"domain", fieldMap{
+			"id": "id", "name": "name", "description": "description", "tagline": "tagline", "emoji": "emoji",
+		}},
+		"entity_types":       nest{"entity_types", ontologyEntityTypeFields},
+		"relationships":      nest{"relationships", ontologyRelationshipFields},
+		"extraction_aliases": "extraction_aliases",
+	}
+	ontologyVersionFields = fieldMap{
+		"id":              "id",
+		"ontology_id":     "ontology_id",
+		"revision":        "revision",
+		"message":         "message",
+		"schema_hash":     "schema_hash",
+		"semver_tag":      "semver_tag",
+		"validation_mode": "validation_mode",
+		"created_by":      "created_by",
+		"created_at":      "created_at",
+	}
+	ontologyRevisionBody = fieldMap{"ontology": "ontology", "validation_mode": "validation_mode", "message": "message"}
+	fromToFields         = fieldMap{"from": "from", "to": "to"}
+	migrationSpecFields  = fieldMap{
+		"from_version_id": "from_version_id",
+		"to_version_id":   "to_version_id",
+		"type_mappings":   nest{"type_mappings", merge(fromToFields, fieldMap{"match_by": "match_by", "to_pole": "to_pole"})},
+		"batch_size":      "batch_size",
+		"dry_run":         "dry_run",
+		"dedup_by_name":   "dedup_by_name",
+	}
+	migrationJobFields = fieldMap{
+		"id":            "id",
+		"ontology_id":   "ontology_id",
+		"workspace_id":  "workspace_id",
+		"spec":          nest{"spec", migrationSpecFields},
+		"status":        "status",
+		"total":         "total",
+		"processed":     "processed",
+		"errored":       "errored",
+		"error_message": "error_message",
+		"created_by":    "created_by",
+		"created_at":    "created_at",
+		"updated_at":    "updated_at",
+		"started_at":    "started_at",
+		"completed_at":  "completed_at",
+	}
+)
+
+// ontologyVersion reads a version, with the document that NAMS sends as JSON
+// text in schema_json.
+func ontologyVersion(raw any, _ map[string]any) any {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return raw
+	}
+	version := read(m, ontologyVersionFields)
+	// A schema_json that is not a JSON object leaves the version without a
+	// document.
+	text, _ := m["schema_json"].(string)
+	var document map[string]any
+	if json.Unmarshal([]byte(text), &document) == nil && document != nil {
+		version["document"] = read(document, ontologyDocumentFields)
+	}
+	return version
+}
+
+func ontologyDetail(raw any, p map[string]any) any {
+	// A reply that is not an object has no record and no versions.
+	m, _ := raw.(map[string]any)
+	record, _ := m["record"].(map[string]any)
+	items, _ := m["versions"].([]any)
+	versions := make([]any, 0, len(items))
+	for _, item := range items {
+		versions = append(versions, ontologyVersion(item, p))
+	}
+	return map[string]any{
+		"record": read(record, fieldMap{
+			"id": "id", "name": "name", "description": "description", "workspace_id": "workspace_id",
+			"is_system": "is_system", "source_sha": "source_sha", "created_by": "created_by",
+			"created_at": "created_at", "deleted_at": "deleted_at",
+		}),
+		"versions": versions,
+	}
+}
+
+// activeOntology reads the active document and the binding of its version.
+func activeOntology(raw any, _ map[string]any) any {
+	// A reply that is not an object has no document and no version.
+	m, _ := raw.(map[string]any)
+	document, _ := m["ontology"].(map[string]any)
+	version, _ := m["version"].(map[string]any)
+	active := read(version, fieldMap{
+		"version_id":      "id",
+		"ontology_id":     "ontology_id",
+		"revision":        "revision",
+		"validation_mode": "validation_mode",
+		"schema_hash":     "schema_hash",
+	})
+	if document != nil {
+		active["document"] = read(document, ontologyDocumentFields)
+	}
+	return active
+}
 
 // apiKey reads a NAMS API key, whose scopes NAMS sends as one comma-separated
 // string.
@@ -421,6 +576,18 @@ func apiKeyList(raw any, params map[string]any) any {
 		keys = append(keys, apiKey(item, params))
 	}
 	return keys
+}
+
+// stepMatches reads each step of a step search with what the search adds
+// beside it.
+func stepMatches(raw any, _ map[string]any) any {
+	m, _ := raw.(map[string]any)
+	items, _ := m["steps"].([]any)
+	return eachObject(items, func(item map[string]any) map[string]any {
+		match := read(item, stepMatchFields)
+		match["step"] = read(item, traceStepFields)
+		return match
+	})
 }
 
 // filled reports whether NAMS may have cut a list off: it returns at most
@@ -508,6 +675,14 @@ var restRoutes = map[string]*restRoute{
 	// NAMS starts delete batches for 30 s and answers within its 55 s deadline.
 	"clear_all_data": {method: http.MethodDelete, path: "/memory/all",
 		result: object(fieldMap{"status": "status"}), minTimeout: time.Minute},
+	"delete_user_memory": {method: http.MethodDelete, path: "/memory",
+		query: fieldMap{"user_id": "userId"},
+		result: object(fieldMap{
+			"user_id": "userId",
+			"status":  "status",
+			"deleted": nest{"deleted", userMemoryCountsFields},
+		}),
+		minTimeout: time.Minute},
 
 	// Short-term: the bridge's session id is the conversation id.
 	"add_message": {method: http.MethodPost, path: "/conversations/{id}/messages",
@@ -522,11 +697,15 @@ var restRoutes = map[string]*restRoute{
 		query:  fieldMap{"limit": "limit"},
 		result: listOf("conversations", sessionFields)},
 	"search_messages": {method: http.MethodPost, path: "/conversations/{id}/search",
-		pathParams: fieldMap{"session_id": "id"},
-		body:       fieldMap{"query": "query", "limit": "limit"},
-		result:     messagesAtOrAboveThreshold,
+		pathParams:     fieldMap{"session_id": "id"},
+		body:           fieldMap{"query": "query", "limit": "limit"},
+		result:         messagesAtOrAboveThreshold,
+		unscopedParams: []string{"user_id"},
 		unscoped: &restRoute{method: http.MethodPost, path: "/messages/search",
-			body:   fieldMap{"query": "query", "limit": "limit"},
+			body: fieldMap{
+				"query": "query", "limit": "limit",
+				"session_id": "conversationId", "user_id": "userId",
+			},
 			result: messagesAtOrAboveThreshold}},
 	"clear_session": {method: http.MethodDelete, path: "/conversations/{id}",
 		pathParams: fieldMap{"session_id": "id"}},
@@ -534,14 +713,14 @@ var restRoutes = map[string]*restRoute{
 
 	// Long-term
 	"add_entity": {method: http.MethodPost, path: "/entities",
-		body: fieldMap{"name": "name", "type": "type", "description": "description"},
+		body: fieldMap{"name": "name", "type": "type", "description": "description", "user_id": "userId"},
 		// A merged answer is id, resolution, merged_into and confidence.
 		result: object(merge(entityFields, fieldMap{"resolution": "resolution", "merged_into": "merged_into"}))},
 	"search_entities": {method: http.MethodPost, path: "/entities/search",
-		body:   fieldMap{"query": "query", "limit": "limit"},
+		body:   fieldMap{"query": "query", "limit": "limit", "user_id": "userId"},
 		result: listOf("entities", entityFields)},
 	"get_entity_by_name": {method: http.MethodGet, path: "/entities/by-name",
-		query:  fieldMap{"name": "name"},
+		query:  fieldMap{"name": "name", "type": "type", "user_id": "userId"},
 		result: bestMatch},
 	"add_relationship": {method: http.MethodPost, path: "/relationships",
 		body: fieldMap{
@@ -549,6 +728,7 @@ var restRoutes = map[string]*restRoute{
 			"target_id":         "targetId",
 			"relationship_type": "relationshipType",
 			"properties":        "properties",
+			"user_id":           "userId",
 		},
 		result: object(relationshipFields)},
 	"add_preference":       unsupportedRoute,
@@ -558,7 +738,12 @@ var restRoutes = map[string]*restRoute{
 
 	// Reasoning
 	"start_trace": {method: http.MethodPost, path: "/reasoning/traces",
-		body:   fieldMap{"session_id": "conversationId", "task": "task"},
+		body: fieldMap{
+			"session_id":              "conversationId",
+			"task":                    "task",
+			"metadata":                "metadata",
+			"triggered_by_message_id": "triggeredByMessageId",
+		},
 		result: object(traceFields)},
 	"add_step": {method: http.MethodPost, path: "/reasoning/steps",
 		body: fieldMap{
@@ -571,39 +756,60 @@ var restRoutes = map[string]*restRoute{
 		result:   object(traceStepFields)},
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
 		body: fieldMap{
-			"step_id":     "stepId",
-			"tool_name":   "toolName",
-			"arguments":   jsonText("input"),
-			"result":      jsonText("output"),
-			"status":      "status",
-			"duration_ms": "durationMs",
-			"error":       "error",
+			"step_id":            "stepId",
+			"tool_name":          "toolName",
+			"arguments":          jsonText("input"),
+			"result":             jsonText("output"),
+			"status":             "status",
+			"duration_ms":        "durationMs",
+			"error":              "error",
+			"message_id":         "messageId",
+			"touched_entity_ids": "touchedEntityIds",
 		},
 		result: object(toolCallFields)},
 	"complete_trace": {method: http.MethodPost, path: "/reasoning/traces/{traceId}/complete",
 		pathParams: fieldMap{"trace_id": "traceId"},
-		body:       fieldMap{"outcome": "outcome", "success": "success"},
-		result:     object(traceFields)},
+		body: fieldMap{
+			"outcome":            "outcome",
+			"success":            "success",
+			"error_kind":         "errorKind",
+			"metrics":            "metrics",
+			"related_entity_ids": "relatedEntityIds",
+		},
+		result: object(traceFields)},
 	"get_trace_with_steps": {method: http.MethodGet, path: "/reasoning/traces/{traceId}",
 		pathParams:    fieldMap{"trace_id": "traceId"},
 		result:        object(traceWithStepsFields),
 		notFoundIsNil: true},
 	"list_traces": {method: http.MethodGet, path: "/reasoning/traces",
-		query:  fieldMap{"session_id": "conversationId", "limit": "limit", "offset": "offset"},
+		query:  fieldMap{"session_id": "conversationId", "limit": "limit", "offset": "offset", "user_id": "userId"},
 		result: object(fieldMap{"traces": nest{"traces", traceWithStepsFields}, "has_more": "hasMore"})},
 	"get_tool_stats": {method: http.MethodGet, path: "/reasoning/tools/stats",
 		query:  fieldMap{"tool_name": "toolName"},
 		result: listOf("tools", toolStatsFields)},
 	"get_similar_traces": {method: http.MethodPost, path: "/reasoning/traces/similar",
-		body:   fieldMap{"task": "query", "limit": "limit", "success_only": "successOnly"},
+		body: fieldMap{
+			"task":         "query",
+			"limit":        "limit",
+			"success_only": "successOnly",
+			"min_score":    "minScore",
+			"session_id":   "conversationId",
+			"user_id":      "userId",
+		},
 		result: listOf("traces", traceWithStepsFields)},
+	"search_steps": {method: http.MethodPost, path: "/reasoning/steps/search",
+		body:   fieldMap{"query": "query", "limit": "limit", "success_only": "successOnly", "min_score": "minScore", "user_id": "userId"},
+		result: stepMatches},
+	"link_trace_to_message": {method: http.MethodPut, path: "/reasoning/traces/{traceId}/message",
+		pathParams: fieldMap{"trace_id": "traceId"},
+		body:       fieldMap{"message_id": "messageId"}},
 
 	// ---- Hosted-native routes -------------------------------------------
 	"create_conversation": {method: http.MethodPost, path: "/conversations",
 		body:   fieldMap{"user_id": "userId", "metadata": "metadata"},
 		result: object(conversationFields)},
 	"list_conversations": {method: http.MethodGet, path: "/conversations",
-		query:  fieldMap{"limit": "limit", "cursor": "cursor"},
+		query:  fieldMap{"limit": "limit", "cursor": "cursor", "user_id": "userId"},
 		result: conversationPage},
 	"get_conversation_metadata": {method: http.MethodGet, path: "/conversations/{id}",
 		pathParams: fieldMap{"conversation_id": "id"},
@@ -638,10 +844,11 @@ var restRoutes = map[string]*restRoute{
 		pathParams: fieldMap{"conversation_id": "id"},
 		result:     listOf("reflections", reflectionFields)},
 	"list_entities": {method: http.MethodGet, path: "/entities",
-		query:  fieldMap{"type": "type", "limit": "limit"},
+		query:  fieldMap{"type": "type", "limit": "limit", "user_id": "userId"},
 		result: entityList},
 	"get_entity": {method: http.MethodGet, path: "/entities/{id}",
 		pathParams: fieldMap{"entity_id": "id"},
+		query:      fieldMap{"user_id": "userId"},
 		result:     object(entityFields)},
 	"update_entity": {method: http.MethodPut, path: "/entities/{id}",
 		pathParams: fieldMap{"entity_id": "id"},
@@ -655,6 +862,7 @@ var restRoutes = map[string]*restRoute{
 		result:     object(fieldMap{"id": "id", "updated": "updated"})},
 	"get_entity_history": {method: http.MethodGet, path: "/entities/{id}/history",
 		pathParams: fieldMap{"entity_id": "id"},
+		query:      fieldMap{"user_id": "userId"},
 		result:     object(fieldMap{"entity_id": "entityId", "mentions": nest{"mentions", mentionFields}})},
 	"merge_duplicate_entities": {method: http.MethodPost, path: "/entities/{id}/merge",
 		pathParams: fieldMap{"source_id": "id"},
@@ -666,7 +874,7 @@ var restRoutes = map[string]*restRoute{
 		body:       fieldMap{"target_id": "targetId"},
 		result:     object(fieldMap{"source_id": "sourceId", "target_id": "targetId", "status": "status"})},
 	"get_entity_graph": {method: http.MethodGet, path: "/entities/graph",
-		query:  fieldMap{"limit": "limit"},
+		query:  fieldMap{"limit": "limit", "user_id": "userId"},
 		result: entityGraph},
 	"explain_step": {method: http.MethodGet, path: "/reasoning/explain/{stepId}",
 		pathParams: fieldMap{"step_id": "stepId"},
@@ -678,7 +886,7 @@ var restRoutes = map[string]*restRoute{
 		pathParams: fieldMap{"conversation_id": "conversationId"},
 		result: object(fieldMap{
 			"conversation_id": "conversationId",
-			"steps":           nest{"steps", stepFields},
+			"steps":           nest{"steps", conversationStepFields},
 			"tool_calls":      nest{"toolCalls", toolCallFields},
 		})},
 	"get_entity_provenance": {method: http.MethodGet, path: "/reasoning/provenance/{entityId}",
@@ -687,14 +895,16 @@ var restRoutes = map[string]*restRoute{
 	"record_step": {method: http.MethodPost, path: "/reasoning/steps",
 		body: fieldMap{
 			"conversation_id": "conversationId",
+			"trace_id":        "traceId",
 			"reasoning":       "reasoning",
 			"action_taken":    "actionTaken",
 			"result":          "result",
+			"metadata":        "metadata",
 		},
-		result: object(stepFields)},
+		result: object(conversationStepFields)},
 	"list_steps": {method: http.MethodGet, path: "/reasoning/steps",
 		query:  fieldMap{"conversation_id": "conversation_id"},
-		result: listOf("steps", stepFields)},
+		result: listOf("steps", conversationStepFields)},
 	"cypher_query": {method: http.MethodPost, path: "/query",
 		body: fieldMap{"cypher": "cypher", "params": "params", "offset": "offset"},
 		result: object(fieldMap{
@@ -729,6 +939,67 @@ var restRoutes = map[string]*restRoute{
 			"access_token":  "token",
 			"refresh_token": "refresh_token",
 		})},
+
+	// Ontologies
+	"list_ontologies": {method: http.MethodGet, path: "/ontologies",
+		result: listOf("ontologies", fieldMap{
+			"id": "id", "name": "name", "display_name": "display_name", "description": "description",
+			"emoji": "emoji", "tagline": "tagline", "is_system": "is_system",
+			"current_revision": "current_revision", "is_active": "is_active",
+		})},
+	"get_ontology": {method: http.MethodGet, path: "/ontologies/{id}",
+		pathParams: fieldMap{"ontology_id": "id"},
+		result:     ontologyDetail},
+	"get_active_ontology": {method: http.MethodGet, path: "/ontologies/active",
+		result: activeOntology},
+	"clone_ontology": {method: http.MethodPost, path: "/ontologies/{id}/clone",
+		pathParams: fieldMap{"template_name": "id"},
+		result:     ontologyVersion},
+	"create_ontology": {method: http.MethodPost, path: "/ontologies",
+		body:   ontologyRevisionBody,
+		result: ontologyVersion},
+	"update_ontology": {method: http.MethodPut, path: "/ontologies/{id}",
+		pathParams: fieldMap{"ontology_id": "id"},
+		body:       ontologyRevisionBody,
+		result:     ontologyVersion},
+	"activate_ontology": {method: http.MethodPost, path: "/ontologies/active",
+		body:   fieldMap{"version_id": "version_id"},
+		result: ontologyVersion},
+	"delete_ontology": {method: http.MethodDelete, path: "/ontologies/{id}",
+		pathParams: fieldMap{"ontology_id": "id"}},
+	"import_ontology": {method: http.MethodPost, path: "/ontologies/import",
+		body: fieldMap{"content": "content", "url": "url", "format": "format"},
+		result: object(fieldMap{
+			"document":        nest{"ontology", ontologyDocumentFields},
+			"warnings":        nest{"warnings", fieldMap{"code": "code", "message": "message", "path": "path"}},
+			"detected_format": "detected_format",
+			"suggested_name":  "suggested_name",
+		})},
+	"diff_ontology": {method: http.MethodGet, path: "/ontologies/{id}/diff",
+		pathParams: fieldMap{"ontology_id": "id"},
+		query:      fieldMap{"from_revision": "from", "to_revision": "to"},
+		result: object(fieldMap{
+			"from_revision": "from_revision",
+			"to_revision":   "to_revision",
+			"entity_types": nest{"entity_types", fieldMap{
+				"added":    nest{"added", ontologyEntityTypeFields},
+				"removed":  nest{"removed", ontologyEntityTypeFields},
+				"modified": nest{"modified", fieldMap{"label": "label", "fields": "fields"}},
+				"renamed":  nest{"renamed", fromToFields},
+			}},
+			"relationships": nest{"relationships", fieldMap{
+				"added":   nest{"added", ontologyRelationshipFields},
+				"removed": nest{"removed", ontologyRelationshipFields},
+			}},
+			"mode_change": nest{"mode_change", fromToFields},
+		})},
+	"migrate_ontology": {method: http.MethodPost, path: "/ontologies/{id}/migrate",
+		pathParams: fieldMap{"ontology_id": "id"},
+		body:       fieldMap{"spec": "spec"},
+		result:     object(migrationJobFields)},
+	"get_ontology_migration": {method: http.MethodGet, path: "/ontologies/migrations/{job_id}",
+		pathParams: fieldMap{"job_id": "job_id"},
+		result:     object(migrationJobFields)},
 
 	// Skills: the pinned spec declares no response fields, so a route keeps
 	// the NAMS body as it is.

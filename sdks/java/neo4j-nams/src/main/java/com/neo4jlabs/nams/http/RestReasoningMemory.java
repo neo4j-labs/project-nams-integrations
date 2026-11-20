@@ -12,15 +12,19 @@ import com.neo4jlabs.nams.reasoning.EntityProvenance;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningTrace;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.reasoning.ReasoningStep;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.StepMatch;
+import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TracePage;
+import com.neo4jlabs.nams.reasoning.TraceSearch;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,16 +44,29 @@ final class RestReasoningMemory implements ReasoningMemory {
         this.rest = rest;
     }
 
-    /** The service's Conversation is the TCK trace's Session. */
+    /** The service's Conversation is the TCK trace's Session; metadata that is empty is not sent. */
     @Override
-    public CompletableFuture<ReasoningTrace> startTrace(UUID sessionId, String task) {
+    public CompletableFuture<ReasoningTrace> startTrace(UUID sessionId, NewReasoningTrace trace) {
         return rest.post(
                 "startTrace",
                 "/reasoning/traces",
                 Map.of(),
-                new StartTraceRequest(sessionId, task),
+                new StartTraceRequest(
+                        sessionId, trace.task(), emptyToNull(trace.metadata()), trace.triggeredByMessageId()),
                 TraceResponse.class,
                 RestReasoningMemory::trace);
+    }
+
+    /** The service answers with the trace and the message, which the call does not read. */
+    @Override
+    public CompletableFuture<Void> linkTraceToMessage(UUID traceId, UUID messageId) {
+        return rest.put(
+                "linkTraceToMessage",
+                "/reasoning/traces/{traceId}/message",
+                Map.of("traceId", traceId),
+                new LinkTraceToMessageRequest(messageId),
+                null,
+                ignored -> null);
     }
 
     /**
@@ -81,7 +98,12 @@ final class RestReasoningMemory implements ReasoningMemory {
                 "completeTrace",
                 "/reasoning/traces/{traceId}/complete",
                 Map.of("traceId", traceId),
-                new CompleteTraceRequest(completion.outcome(), completion.success()),
+                new CompleteTraceRequest(
+                        completion.outcome(),
+                        completion.success(),
+                        completion.errorKind(),
+                        emptyToNull(completion.metrics()),
+                        emptyToNull(completion.relatedEntityIds())),
                 TraceResponse.class,
                 RestReasoningMemory::trace);
     }
@@ -104,6 +126,7 @@ final class RestReasoningMemory implements ReasoningMemory {
         request.getSessionId().ifPresent(sessionId -> variables.put("conversationId", sessionId));
         request.getLimit().ifPresent(limit -> variables.put("limit", limit));
         request.getOffset().ifPresent(offset -> variables.put("offset", offset));
+        request.getUserId().ifPresent(userId -> variables.put("userId", userId));
         var query = variables.keySet().stream()
                 .map(name -> name + "={" + name + "}")
                 .collect(Collectors.joining("&"));
@@ -138,17 +161,39 @@ final class RestReasoningMemory implements ReasoningMemory {
                         .toList());
     }
 
-    /** The service takes the task as {@code query}. */
+    /** The service takes the task as {@code query}, and the Session as {@code conversationId}. */
     @Override
-    public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly) {
+    public CompletableFuture<List<ReasoningTrace>> getSimilarTraces(TraceSearch search) {
         return rest.post(
                 "getSimilarTraces",
                 "/reasoning/traces/similar",
                 Map.of(),
-                new SimilarTracesRequest(task, limit, successOnly),
+                new SimilarTracesRequest(
+                        search.task(),
+                        search.limit(),
+                        search.successOnly(),
+                        search.minScore(),
+                        search.sessionId(),
+                        search.userId()),
                 SimilarTracesResponse.class,
                 response -> nullToEmpty(response.traces()).stream()
                         .map(RestReasoningMemory::trace)
+                        .toList());
+    }
+
+    /** Each match is a Reasoning Step, read as a trace's step, with what the search adds beside it. */
+    @Override
+    public CompletableFuture<List<StepMatch>> searchSteps(StepSearch search) {
+        return rest.post(
+                "searchSteps",
+                "/reasoning/steps/search",
+                Map.of(),
+                new SearchStepsRequest(
+                        search.query(), search.limit(), search.successOnly(), search.minScore(), search.userId()),
+                StepSearchResponse.class,
+                response -> nullToEmpty(response.steps()).stream()
+                        .map(match -> new StepMatch(
+                                traceStep(match.step()), match.score(), match.task(), match.outcome(), match.success()))
                         .toList());
     }
 
@@ -161,15 +206,21 @@ final class RestReasoningMemory implements ReasoningMemory {
                 Map.of("conversationId", conversationId),
                 StepsResponse.class,
                 response -> nullToEmpty(response.steps()).stream()
-                        .map(step -> new AgentStep(
-                                client,
-                                step.id(),
-                                conversationId,
-                                step.reasoning(),
-                                step.actionTaken(),
-                                step.result(),
-                                instant(step.createdAt())))
+                        .map(step -> conversationStep(step, conversationId))
                         .toList());
+    }
+
+    private AgentStep conversationStep(AgentStepResponse step, UUID conversationId) {
+        return new AgentStep(
+                client,
+                step.id(),
+                conversationId,
+                step.reasoning(),
+                step.actionTaken(),
+                step.result(),
+                instant(step.createdAt()),
+                step.traceId(),
+                step.stepNumber());
     }
 
     /**
@@ -197,9 +248,16 @@ final class RestReasoningMemory implements ReasoningMemory {
                                 .toList()));
     }
 
+    /** Metadata that is empty is not sent. */
     @Override
     public CompletableFuture<AgentStep> recordStep(UUID conversationId, NewAgentStep step) {
-        var body = new RecordStepRequest(conversationId, step.reasoning(), step.actionTaken(), step.result());
+        var body = new RecordStepRequest(
+                conversationId,
+                step.traceId(),
+                step.reasoning(),
+                step.actionTaken(),
+                step.result(),
+                emptyToNull(step.metadata()));
         return rest.post(
                 "recordStep",
                 "/reasoning/steps",
@@ -213,7 +271,9 @@ final class RestReasoningMemory implements ReasoningMemory {
                         response.reasoning(),
                         response.actionTaken(),
                         response.result(),
-                        null));
+                        null,
+                        response.traceId(),
+                        response.stepNumber()));
     }
 
     @Override
@@ -225,7 +285,9 @@ final class RestReasoningMemory implements ReasoningMemory {
                 call.status(),
                 call.output(),
                 call.duration() == null ? null : call.duration().toMillis(),
-                call.error());
+                call.error(),
+                call.messageId(),
+                emptyToNull(call.touchedEntityIds()));
         return rest.post(
                 "recordToolCall",
                 "/reasoning/tool-calls",
@@ -267,14 +329,7 @@ final class RestReasoningMemory implements ReasoningMemory {
     private ConversationTrace conversationTrace(UUID requestedConversationId, ConversationTraceResponse response) {
         var conversationId = response.conversationId() == null ? requestedConversationId : response.conversationId();
         var steps = nullToEmpty(response.steps()).stream()
-                .map(step -> new AgentStep(
-                        client,
-                        step.id(),
-                        conversationId,
-                        step.reasoning(),
-                        step.actionTaken(),
-                        step.result(),
-                        instant(step.createdAt())))
+                .map(step -> conversationStep(step, conversationId))
                 .toList();
         var toolCalls = nullToEmpty(response.toolCalls()).stream()
                 .map(RestReasoningMemory::toolCall)
@@ -353,9 +408,25 @@ final class RestReasoningMemory implements ReasoningMemory {
                 response.error());
     }
 
-    private record StartTraceRequest(UUID conversationId, String task) {}
+    private static <K, V> Map<K, V> emptyToNull(Map<K, V> values) {
+        return values.isEmpty() ? null : values;
+    }
 
-    private record CompleteTraceRequest(String outcome, Boolean success) {}
+    private static <E> List<E> emptyToNull(List<E> values) {
+        return values.isEmpty() ? null : values;
+    }
+
+    private record StartTraceRequest(
+            UUID conversationId, String task, Map<String, String> metadata, UUID triggeredByMessageId) {}
+
+    private record LinkTraceToMessageRequest(UUID messageId) {}
+
+    private record CompleteTraceRequest(
+            String outcome,
+            Boolean success,
+            String errorKind,
+            Map<String, Double> metrics,
+            List<UUID> relatedEntityIds) {}
 
     private record TraceResponse(
             UUID id,
@@ -387,13 +458,56 @@ final class RestReasoningMemory implements ReasoningMemory {
 
     private record AddStepRequest(UUID traceId, String reasoning, String actionTaken, String result) {}
 
-    private record SimilarTracesRequest(String query, int limit, boolean successOnly) {}
+    private record SimilarTracesRequest(
+            String query, int limit, boolean successOnly, Double minScore, UUID conversationId, String userId) {}
+
+    private record SearchStepsRequest(
+            String query, Integer limit, Boolean successOnly, Double minScore, String userId) {}
+
+    private record StepSearchResponse(List<StepMatchResponse> steps) {}
+
+    /** A match is a trace step with the search's fields beside it in the same object. */
+    private record StepMatchResponse(
+            UUID id,
+            UUID traceId,
+            UUID conversationId,
+            Integer stepNumber,
+            String reasoning,
+            String actionTaken,
+            String result,
+            Map<String, String> metadata,
+            String createdAt,
+            List<ToolCallResponse> toolCalls,
+            Double score,
+            String task,
+            String outcome,
+            Boolean success) {
+        TraceStepResponse step() {
+            return new TraceStepResponse(
+                    id,
+                    traceId,
+                    conversationId,
+                    stepNumber,
+                    reasoning,
+                    actionTaken,
+                    result,
+                    metadata,
+                    createdAt,
+                    toolCalls);
+        }
+    }
 
     private record SimilarTracesResponse(List<TraceResponse> traces) {}
 
     private record TraceListResponse(List<TraceResponse> traces, Boolean hasMore) {}
 
-    private record RecordStepRequest(UUID conversationId, String reasoning, String actionTaken, String result) {}
+    private record RecordStepRequest(
+            UUID conversationId,
+            UUID traceId,
+            String reasoning,
+            String actionTaken,
+            String result,
+            Map<String, String> metadata) {}
 
     private record RecordToolCallRequest(
             UUID stepId,
@@ -402,7 +516,9 @@ final class RestReasoningMemory implements ReasoningMemory {
             ToolCallStatus status,
             String output,
             Long durationMs,
-            String error) {}
+            String error,
+            UUID messageId,
+            List<UUID> touchedEntityIds) {}
 
     private record StepsResponse(List<AgentStepResponse> steps) {}
 
@@ -419,9 +535,22 @@ final class RestReasoningMemory implements ReasoningMemory {
             UUID entityId, List<ProvenanceStepResponse> steps, List<ProvenanceStepResponse> provenance) {}
 
     private record RecordAgentStepResponse(
-            UUID id, UUID conversationId, String reasoning, String actionTaken, String result) {}
+            UUID id,
+            UUID conversationId,
+            UUID traceId,
+            Integer stepNumber,
+            String reasoning,
+            String actionTaken,
+            String result) {}
 
-    private record AgentStepResponse(UUID id, String reasoning, String actionTaken, String result, String createdAt) {}
+    private record AgentStepResponse(
+            UUID id,
+            UUID traceId,
+            Integer stepNumber,
+            String reasoning,
+            String actionTaken,
+            String result,
+            String createdAt) {}
 
     private record RecordToolCallResponse(UUID id, UUID stepId, String toolName, ToolCallStatus status) {}
 

@@ -24,6 +24,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     private readonly HostedServiceFixture _fx;
     private readonly List<string> _createdConversationIds = new();
     private readonly List<string> _createdEntityIds = new();
+    private readonly List<string> _usersToDelete = new();
 
     public HostedServiceTests(HostedServiceFixture fx) { _fx = fx; }
 
@@ -39,6 +40,10 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         foreach (var id in _createdEntityIds)
         {
             try { await _fx.Client.LongTerm.DeleteEntityAsync(id); } catch { }
+        }
+        foreach (var userId in _usersToDelete)
+        {
+            try { await _fx.Client.DeleteUserMemoryAsync(userId); } catch { }
         }
     }
 
@@ -105,6 +110,10 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         _createdEntityIds.Add(e.Id);
         return e;
     }
+
+    // What NAMS's worker writes, such as a step's embedding, can be minutes late
+    // on NAMS dev under load. A test that waits on it skips after this long.
+    private static readonly TimeSpan WorkerWait = TimeSpan.FromSeconds(60);
 
     private static async Task<bool> WaitUntilAsync(Func<Task<bool>> predicate, TimeSpan timeout)
     {
@@ -881,6 +890,217 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
 
         var successful = await Client.Reasoning.GetSimilarTracesAsync(task);
         Assert.DoesNotContain(successful, t => t.Id == started.Id);
+    }
+
+    /// <summary>Two entities in a new user's memory; the test deletes that user's memory when it ends.</summary>
+    private async Task<(string Alice, string Bob, Entity Person, Entity Company)> UserMemoryAsync(
+        [System.Runtime.CompilerServices.CallerMemberName] string callerTest = "")
+    {
+        var alice = _fx.UserId("n1-alice");
+        var bob = _fx.UserId("n1-bob");
+        var description = TckProvenance.TagDescription(callerTest, "tck e2e user entity");
+        var person = await Client.LongTerm.AddEntityAsync($"TCK N1 Person {RandomHex(6)}", "person", description, userId: alice);
+        var company = await Client.LongTerm.AddEntityAsync($"TCK N1 Acme {RandomHex(6)}", "organization", description, userId: alice);
+        _usersToDelete.Add(alice);
+        return (alice, bob, person, company);
+    }
+
+    [SkippableFact]
+    public async Task EntityReadsWithAUser_SeeThatUsersEntitiesAndNoOther()
+    {
+        var (alice, bob, person, company) = await UserMemoryAsync();
+        Assert.Equal((alice, alice), (person.UserId, company.UserId));
+
+        var found = await WaitUntilAsync(async () =>
+            (await Client.LongTerm.SearchEntitiesAsync(person.Name, userId: alice)).Any(e => e.Id == person.Id),
+            TimeSpan.FromSeconds(12));
+        Assert.True(found, $"entity {person.Id} not found in its user's memory");
+        Assert.DoesNotContain(await Client.LongTerm.SearchEntitiesAsync(person.Name, userId: bob), e => e.Id == person.Id);
+
+        var listed = await Client.LongTerm.ListEntitiesAsync(userId: alice);
+        Assert.Equal(new[] { person.Id, company.Id }.Order(), listed.Entities.Select(e => e.Id).Order());
+
+        Assert.Equal(person.Id, (await Client.LongTerm.GetEntityByNameAsync(person.Name, userId: alice))?.Id);
+        Assert.Null(await Client.LongTerm.GetEntityByNameAsync(person.Name, userId: bob));
+
+        Assert.Equal(alice, (await Client.LongTerm.GetEntityAsync(person.Id, userId: alice)).UserId);
+        await Assert.ThrowsAsync<NotFoundException>(() => Client.LongTerm.GetEntityAsync(person.Id, userId: bob));
+
+        var history = await Client.LongTerm.GetEntityHistoryAsync(person.Id, userId: alice);
+        Assert.Equal(person.Id, history.EntityId);
+
+        var graph = await Client.LongTerm.GetEntityGraphAsync(userId: alice);
+        Assert.Equal(new[] { person.Id, company.Id }.Order(), graph.Nodes.Select(n => n.Id).Order());
+    }
+
+    [SkippableFact]
+    public async Task AddRelationship_LinksTwoEntitiesOfTheUsersMemory()
+    {
+        var (alice, _, person, company) = await UserMemoryAsync();
+
+        var added = await Client.LongTerm.AddRelationshipAsync(person.Id, company.Id, "WORKS_AT", userId: alice);
+
+        Assert.Equal((person.Id, company.Id), (added.SourceId, added.TargetId));
+    }
+
+    [SkippableFact]
+    public async Task MessageAndTraceReadsWithAUser_ReadOnlyThatUsersConversations()
+    {
+        var (alice, bob, _, _) = await UserMemoryAsync();
+        var conv = await Client.ShortTerm.CreateConversationAsync(alice);
+        var text = $"TCK N1 chalet in Zermatt {RandomHex(8)}";
+        var message = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, text);
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, text);
+
+        var found = await WaitUntilAsync(async () =>
+            (await Client.ShortTerm.SearchMessagesAsync(text, conv.Id, userId: alice)).Any(m => m.Id == message.Id),
+            TimeSpan.FromSeconds(12));
+        Assert.True(found, $"message {message.Id} not found in its user's conversations");
+        Assert.DoesNotContain(await Client.ShortTerm.SearchMessagesAsync(text, userId: bob), m => m.Id == message.Id);
+
+        ReasoningTrace? similar = null;
+        var seen = await WaitUntilAsync(async () =>
+        {
+            similar = (await Client.Reasoning.GetSimilarTracesAsync(text, successOnly: false, userId: alice))
+                .FirstOrDefault(t => t.Id == trace.Id);
+            return similar != null;
+        }, TimeSpan.FromSeconds(12));
+        Assert.True(seen, $"trace {trace.Id} not found in its user's conversations");
+        Assert.Equal(alice, similar!.UserId);
+        Assert.DoesNotContain(await Client.Reasoning.GetSimilarTracesAsync(text, successOnly: false, userId: bob), t => t.Id == trace.Id);
+
+        var alicesPage = await Client.Reasoning.ListTracesAsync(userId: alice);
+        Assert.Contains(alicesPage.Traces, t => t.Id == trace.Id);
+        Assert.All(alicesPage.Traces, t => Assert.Equal(alice, t.UserId));
+        var bobsPage = await Client.Reasoning.ListTracesAsync(userId: bob);
+        Assert.DoesNotContain(bobsPage.Traces, t => t.Id == trace.Id);
+    }
+
+    [SkippableFact]
+    public async Task DeleteUserMemory_DeletesTheUsersConversationsAndEntities()
+    {
+        var (alice, _, _, _) = await UserMemoryAsync();
+        await Client.ShortTerm.CreateConversationAsync(alice);
+
+        var result = await Client.DeleteUserMemoryAsync(alice);
+
+        Assert.Equal(alice, result.UserId);
+        Assert.True(result.Deleted.Entities >= 2, $"deleted {result.Deleted.Entities} entities");
+        Assert.True(result.Deleted.Conversations >= 1, $"deleted {result.Deleted.Conversations} conversations");
+        Assert.Empty((await Client.LongTerm.ListEntitiesAsync(userId: alice)).Entities);
+    }
+
+    [SkippableFact]
+    public async Task StartTrace_KeepsItsMetadataAndLinksTheStartingMessage()
+    {
+        var conv = await NewConvAsync();
+        var msg = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Find me a hotel in Zermatt");
+
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt",
+            metadata: new() { ["channel"] = "tck_e2e" }, triggeredByMessageId: msg.Id);
+        Assert.Equal(new Dictionary<string, string> { ["channel"] = "tck_e2e" }, trace.Metadata);
+
+        var later = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: book the hotel");
+        await Client.Reasoning.LinkTraceToMessageAsync(later.Id, msg.Id);
+    }
+
+    [SkippableFact]
+    public async Task RecordStep_RecordsAStepWithItsMetadataUnderATrace()
+    {
+        var conv = await NewConvAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+
+        var step = await Client.Reasoning.RecordStepAsync(conv.Id, "Look up hotels", "search_hotels",
+            traceId: trace.Id, metadata: new() { ["model"] = "tck_e2e" });
+        Assert.Equal((conv.Id, (string?)trace.Id, (int?)1), (step.ConversationId, step.TraceId, step.StepNumber));
+
+        var read = await Client.Reasoning.GetTraceWithStepsAsync(trace.Id);
+        var listed = Assert.Single(read!.Steps);
+        Assert.Equal((step.Id, 1), (listed.Id, listed.StepNumber));
+        Assert.Equal(new Dictionary<string, string> { ["model"] = "tck_e2e" }, listed.Metadata);
+    }
+
+    [SkippableFact]
+    public async Task RecordToolCall_RecordsItsMessageAndTheEntitiesItTouched()
+    {
+        var conv = await NewConvAsync();
+        var msg = await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Find me a hotel in Zermatt");
+        var hotel = await NewEntityAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+        var step = await Client.Reasoning.AddStepAsync(trace.Id, thought: "Look up hotels", action: "search_hotels");
+
+        await Client.Reasoning.RecordToolCallAsync(step.Id, "search_hotels",
+            new Dictionary<string, object?> { ["city"] = "Zermatt" }, status: ToolCallStatus.Failure,
+            error: "upstream timed out", messageId: msg.Id, touchedEntityIds: [hotel.Id]);
+
+        var read = await Client.Reasoning.GetTraceWithStepsAsync(trace.Id);
+        var call = Assert.Single(Assert.Single(read!.Steps).ToolCalls);
+        Assert.Equal((ToolCallStatus.Failure, "upstream timed out"), (call.Status, call.Error));
+        var explanation = await Client.Reasoning.ExplainStepAsync(step.Id);
+        Assert.Contains(explanation.InfluencedEntities, e => e.Id == hotel.Id);
+    }
+
+    [SkippableFact]
+    public async Task CompleteTrace_RecordsErrorKindMetricsAndRelatedEntities()
+    {
+        var conv = await NewConvAsync();
+        var hotel = await NewEntityAsync();
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, "TCK e2e: find a hotel in Zermatt");
+        var step = await Client.Reasoning.AddStepAsync(trace.Id, thought: "Look up hotels", action: "search_hotels");
+
+        var completed = await Client.Reasoning.CompleteTraceAsync(trace.Id, success: false, errorKind: "no_results",
+            metrics: new() { ["latency_ms"] = 820.5, ["tokens"] = 1200 }, relatedEntityIds: [hotel.Id]);
+
+        Assert.Equal(((bool?)false, "no_results"), (completed.Success, completed.ErrorKind));
+        Assert.Equal(new Dictionary<string, double> { ["latency_ms"] = 820.5, ["tokens"] = 1200 }, completed.Metrics);
+        var explanation = await Client.Reasoning.ExplainStepAsync(step.Id);
+        Assert.Contains(explanation.InfluencedEntities, e => e.Id == hotel.Id);
+    }
+
+    [SkippableFact]
+    public async Task GetSimilarTraces_NarrowsToASessionAndTakesAMinScore()
+    {
+        var conv = await NewConvAsync();
+        var other = await NewConvAsync();
+        var task = $"TCK e2e: book a chalet in Saas-Fee {RandomHex(8)}";
+        var started = await Client.Reasoning.StartTraceAsync(conv.Id, task);
+        await Client.Reasoning.StartTraceAsync(other.Id, task);
+
+        List<ReasoningTrace> traces = new();
+        var seen = await WaitUntilAsync(async () =>
+        {
+            traces = await Client.Reasoning.GetSimilarTracesAsync(task, successOnly: false, minScore: 0.01, sessionId: conv.Id);
+            return traces.Any(t => t.Id == started.Id);
+        }, TimeSpan.FromSeconds(12));
+
+        Assert.True(seen, $"trace {started.Id} not found by its task in its session");
+        Assert.All(traces, t => Assert.Equal(conv.Id, t.SessionId));
+    }
+
+    [SkippableFact]
+    public async Task SearchSteps_FindsAStepWithItsTracesTask_AndWithAUserOnlyThatUsersSteps()
+    {
+        var conv = await NewConvAsync();
+        var tag = RandomHex(8);
+        var task = $"TCK e2e: find a chalet {tag}";
+        var trace = await Client.Reasoning.StartTraceAsync(conv.Id, task);
+        var step = await Client.Reasoning.AddStepAsync(trace.Id, thought: $"Look up chalets {tag}", action: "search_chalets");
+
+        StepMatch? found = null;
+        var seen = await WaitUntilAsync(async () =>
+        {
+            var matches = await Client.Reasoning.SearchStepsAsync($"chalets {tag}", limit: 50, minScore: 0.01);
+            found = matches.FirstOrDefault(m => m.Step.Id == step.Id);
+            return found != null;
+        }, WorkerWait);
+
+        Skip.IfNot(seen, $"the NAMS worker did not embed the step within {WorkerWait.TotalSeconds} s");
+        Assert.Equal((task, trace.Id, $"Look up chalets {tag}"), (found!.Task, found.Step.TraceId, found.Step.Thought));
+
+        var mine = await Client.Reasoning.SearchStepsAsync($"chalets {tag}", limit: 50, minScore: 0.01, userId: conv.UserId);
+        Assert.Contains(mine, m => m.Step.Id == step.Id);
+        var others = await Client.Reasoning.SearchStepsAsync($"chalets {tag}", limit: 50, minScore: 0.01, userId: _fx.UserId("other"));
+        Assert.DoesNotContain(others, m => m.Step.Id == step.Id);
     }
 
     [SkippableFact]

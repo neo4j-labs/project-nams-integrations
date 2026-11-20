@@ -9,6 +9,21 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **A `CancellationToken` passed by position to `StartTraceAsync`,
+  `RecordStepAsync`, `RecordToolCallAsync`, `CompleteTraceAsync` or
+  `GetSimilarTracesAsync` no longer compiles**: their new optional parameters
+  (see Added) come before it. Pass it as `ct:`.
+- **A `userId` parameter comes before `ct`** in
+  `ShortTerm.ListConversationsAsync` and `SearchMessagesAsync`,
+  `LongTerm.AddEntityAsync`, `SearchEntitiesAsync`, `ListEntitiesAsync`,
+  `GetEntityAsync`, `GetEntityHistoryAsync`, `GetEntityGraphAsync` and
+  `AddRelationshipAsync`, and `Reasoning.GetSimilarTracesAsync` and
+  `ListTracesAsync`, and `type` and `userId` before it in
+  `LongTerm.GetEntityByNameAsync`. A call that passes the token by position
+  names it now: `ct: token`.
+- **A user on the bridge transport throws `NotSupportedException`**, before
+  any request, on every method but `ShortTerm.CreateConversationAsync`: the
+  TCK bridge protocol gives no other method a user.
 - **`ShortTerm.DeleteConversationAsync` returns a `DeleteConversationResult`**,
   and takes an optional `ConversationPurge? purge` before the
   `CancellationToken`: a call that passed the token by position names it
@@ -81,12 +96,63 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.SearchStepsAsync(query, limit, successOnly, minScore, userId)`**
+  sends `POST /v1/reasoning/steps/search` and returns the steps like the query
+  as `StepMatch` values: each step as a trace returns it, with its `Score` and
+  its trace's `Task`, `Outcome` and `Success` beside it. NAMS ranks the steps
+  by similarity when its embedding service answers, and otherwise matches the
+  text of their thought, action and observation. `limit` is 1 to 50 (NAMS's
+  default is 10), and `userId` keeps only the steps of that user's
+  conversations; an argument left null is not sent, and a blank `userId`
+  throws `ValidationException`. REST only: the bridge transport throws
+  `NotSupportedException` before any request.
+- **`Reasoning.LinkTraceToMessageAsync(traceId, messageId)`** sends
+  `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that
+  started a trace that was started before the message was known. REST only.
+- **Traces, steps and tool calls take the fields that only NAMS takes.**
+  `StartTraceAsync` takes `metadata` and `triggeredByMessageId`;
+  `RecordStepAsync` takes `traceId`, which records the step as the trace's
+  next step, and `metadata`; `RecordToolCallAsync` takes `messageId` and
+  `touchedEntityIds`; `CompleteTraceAsync` takes `errorKind`, `metrics` and
+  `relatedEntityIds`; `GetSimilarTracesAsync` takes `minScore` and
+  `sessionId`. A metric that is NaN or infinite throws `ValidationException`
+  before any request. The TCK bridge protocol has no field for any of them,
+  so the bridge transport throws `NotSupportedException`, before any request,
+  when one is given.
+- **`AgentStep` gains `TraceId` and `StepNumber`** on REST, from
+  `RecordStepAsync`, `ListStepsAsync` and `GetTraceByConversationAsync`, for a
+  step recorded under a trace.
 - **`Reasoning.ListTracesAsync` works on REST.** It sends
   `GET /v1/reasoning/traces` with the session id as `conversationId`, and
   reads each trace with its steps and their tool calls, as
   `GetTraceWithStepsAsync` does; it threw `NotSupportedException` before.
   NAMS sends no tool output in the list, so a listed tool call's `Output` is
   null. The bridge still sends `list_traces`.
+- **`userId` on every method whose NAMS operation takes it**:
+  `ShortTerm.ListConversationsAsync` and `SearchMessagesAsync`,
+  `LongTerm.AddEntityAsync`, `SearchEntitiesAsync`, `GetEntityByNameAsync`,
+  `ListEntitiesAsync`, `GetEntityAsync`, `GetEntityHistoryAsync`,
+  `GetEntityGraphAsync` and `AddRelationshipAsync`, and
+  `Reasoning.GetSimilarTracesAsync` and `ListTracesAsync`. A read with a user
+  returns only that user's memory, so shared entities are left out; a read
+  without one returns every user's memory and the shared one. `Entity.UserId`
+  is the user whose memory holds the entity, and null on a shared one.
+  `SearchMessagesAsync` with a session and a user sends
+  `POST /v1/messages/search` with both, since the session's route takes no
+  user. An `AddEntityAsync` with a user that NAMS merges reads the merged
+  entity in that user's memory. A blank `userId`, empty or whitespace only,
+  throws `ValidationException` before any request, on both transports. REST
+  only.
+- **`LongTerm.GetEntityByNameAsync` takes `type`**, which keeps the matches of
+  that type.
+- **`MemoryClient.DeleteUserMemoryAsync(userId)`** deletes one user's memory:
+  the conversations created with that user, with everything they own, and the
+  entities in that user's memory. It sends `DELETE /v1/memory` again while
+  NAMS answers `incomplete`, and returns a `UserMemoryDeletion`, whose
+  `Deleted` adds up what every call deleted. Each call can take up to about a
+  minute, so its request times out after 60 seconds, or after
+  `MemoryClientOptions.Timeout` when that is longer. REST only: it throws
+  `NotSupportedException` on the bridge.
 - **`ShortTerm.GetExtractionStatusAsync(conversationId)`** reads where entity
   extraction stands for each of the conversation's messages, oldest first: an
   `ExtractionStatus` with `Messages`, each a `MessageExtractionStatus` (`Id`,
@@ -142,6 +208,19 @@ follows [Semantic Versioning](https://semver.org).
 - **REST: `ConnectAsync` throws `BadRequestException` when NAMS answers 400**,
   as it does for an admin key without a workspace (`workspace_id required`).
   It returned before, and the next call failed.
+- **REST: `MemoryClient.Ontology`**, the ontologies that extraction
+  validates against: `ListAsync`, `GetAsync`, `GetActiveAsync`,
+  `CloneTemplateAsync`, `CreateAsync`, `UpdateAsync`, `ActivateAsync`,
+  `DeleteAsync`, `ImportDocumentAsync`, `DiffAsync`, `MigrateAsync` and
+  `GetMigrationAsync`, on `Neo4j.Nams.Ontologies.OntologyClient`,
+  with the models `OntologySummary`, `Ontology`, `OntologyRecord`,
+  `OntologyVersion`, `OntologyDocument`, `DomainInfo`, `EntityTypeDef`,
+  `PropertyDef`, `RelationshipDef`, `ActiveOntology`, `OntologyImportResult`,
+  `ImportWarning`, `OntologyDiff`, `EntityTypeDiff`, `EntityTypeChange`,
+  `TypeRename`, `RelationshipDiff`, `ModeChange`, `TypeMapping`,
+  `MigrationSpec` and `MigrationJob`. On the bridge transport each method
+  throws `NotSupportedException` before any request: the TCK bridge protocol
+  has no ontology methods.
 - **`Reasoning.StartTraceAsync` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedException`

@@ -1,22 +1,52 @@
 package com.neo4jlabs.nams.reasoning;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Tool Call recording input.
+ * Tool Call recording input. The triggering message and the touched Entities are REST only: the bridge transport
+ * fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} when either is given.
  *
  * @param error the tool's error message, or null
+ * @param messageId the message that triggered the call, or null
+ * @param touchedEntityIds an immutable list of the Entities the call touched, which the service records from its
+ *     step and skips when one names no Entity; empty for none
  */
 public record NewToolCall(
-        String toolName, String input, String output, ToolCallStatus status, Duration duration, String error) {
+        String toolName,
+        String input,
+        String output,
+        ToolCallStatus status,
+        Duration duration,
+        String error,
+        UUID messageId,
+        List<UUID> touchedEntityIds) {
+    public NewToolCall {
+        touchedEntityIds = touchedEntityIds == null ? List.of() : List.copyOf(touchedEntityIds);
+    }
+
     public NewToolCall(String toolName, String input, String output, ToolCallStatus status, Duration duration) {
         this(toolName, input, output, status, duration, null);
     }
 
+    public NewToolCall(
+            String toolName, String input, String output, ToolCallStatus status, Duration duration, String error) {
+        this(toolName, input, output, status, duration, error, null, null);
+    }
+
     private NewToolCall(Builder builder) {
-        this(builder.toolName, builder.input, builder.output, builder.status, builder.duration, builder.error);
+        this(
+                builder.toolName,
+                builder.input,
+                builder.output,
+                builder.status,
+                builder.duration,
+                builder.error,
+                builder.messageId,
+                builder.touchedEntityIds);
     }
 
     public Optional<String> getError() {
@@ -29,6 +59,10 @@ public record NewToolCall(
 
     public Optional<Duration> getDuration() {
         return Optional.ofNullable(duration);
+    }
+
+    public Optional<UUID> getMessageId() {
+        return Optional.ofNullable(messageId);
     }
 
     /**
@@ -51,6 +85,8 @@ public record NewToolCall(
         private ToolCallStatus status = ToolCallStatus.SUCCESS;
         private Duration duration;
         private String error;
+        private UUID messageId;
+        private List<UUID> touchedEntityIds;
 
         private Builder(String toolName, String input) {
             this.toolName = toolName;
@@ -99,6 +135,28 @@ public record NewToolCall(
          */
         public Builder error(String error) {
             this.error = error;
+            return this;
+        }
+
+        /**
+         * Sets the message that triggered the call; null leaves it absent. REST only.
+         *
+         * @param messageId the message, or null
+         * @return this builder
+         */
+        public Builder messageId(UUID messageId) {
+            this.messageId = messageId;
+            return this;
+        }
+
+        /**
+         * Sets the Entities the call touched; null or empty leaves them absent. REST only.
+         *
+         * @param touchedEntityIds the Entities, or null
+         * @return this builder
+         */
+        public Builder touchedEntityIds(List<UUID> touchedEntityIds) {
+            this.touchedEntityIds = touchedEntityIds;
             return this;
         }
 

@@ -1,6 +1,6 @@
 /**
- * Conversation and message metadata holds strings only, on both transports:
- * NAMS stores a map of strings and answers 400 to any other value.
+ * Conversation, message, trace and step metadata holds strings only, on both
+ * transports: NAMS stores a map of strings and answers 400 to any other value.
  */
 
 import { describe, expect, it } from "vitest";
@@ -28,6 +28,12 @@ describe("metadata that is not a string", () => {
     ["addMessage", (c: MemoryClient) => c.shortTerm.addMessage("c1", "user", "hi", { metadata: NOT_A_STRING })],
     ["createConversation", (c: MemoryClient) => c.shortTerm.createConversation({ userId: "u", metadata: NOT_A_STRING })],
     ["bulkAddMessages", (c: MemoryClient) => c.shortTerm.bulkAddMessages("c1", [{ role: "user", content: "hi", metadata: NOT_A_STRING }])],
+    ["startTrace", (c: MemoryClient) => c.reasoning.startTrace("c1", "task", { metadata: NOT_A_STRING })],
+    [
+      "recordStep",
+      (c: MemoryClient) =>
+        c.reasoning.recordStep({ conversationId: "c1", reasoning: "r", actionTaken: "a", metadata: NOT_A_STRING }),
+    ],
   ])("is refused by %s before any request", async (method, call) => {
     const { client, methods } = recordingClient();
 

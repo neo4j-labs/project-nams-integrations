@@ -21,6 +21,8 @@ public final class AgentStep {
     private final String actionTaken;
     private final String result;
     private final Instant createdAt;
+    private final UUID traceId;
+    private final Integer stepNumber;
 
     /**
      * Binds an existing remote identity and its supplied response details
@@ -35,6 +37,23 @@ public final class AgentStep {
             String actionTaken,
             String result,
             Instant createdAt) {
+        this(client, id, conversationId, reasoning, actionTaken, result, createdAt, null, null);
+    }
+
+    /**
+     * Binds an existing remote identity, recorded under a Reasoning Trace or not, and its supplied response details
+     * to a client. Construction performs no remote operation and does not verify that the remote identity exists.
+     */
+    public AgentStep(
+            MemoryClient client,
+            UUID id,
+            UUID conversationId,
+            String reasoning,
+            String actionTaken,
+            String result,
+            Instant createdAt,
+            UUID traceId,
+            Integer stepNumber) {
         this.client = client;
         this.id = id;
         this.conversationId = conversationId;
@@ -42,6 +61,8 @@ public final class AgentStep {
         this.actionTaken = actionTaken;
         this.result = result;
         this.createdAt = createdAt;
+        this.traceId = traceId;
+        this.stepNumber = stepNumber;
     }
 
     /** The stable identity of this Agent Step. */
@@ -72,6 +93,16 @@ public final class AgentStep {
     /** The creation time from this response snapshot; empty when the response did not supply one. */
     public Optional<Instant> createdAt() {
         return Optional.ofNullable(createdAt);
+    }
+
+    /** The Reasoning Trace this Agent Step was recorded under; empty without one and on the bridge. */
+    public Optional<UUID> traceId() {
+        return Optional.ofNullable(traceId);
+    }
+
+    /** This Agent Step's place in its Reasoning Trace, from 1; empty when {@link #traceId()} is. */
+    public Optional<Integer> stepNumber() {
+        return Optional.ofNullable(stepNumber);
     }
 
     /**

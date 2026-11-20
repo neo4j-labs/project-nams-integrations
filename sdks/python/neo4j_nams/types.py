@@ -9,6 +9,10 @@ MessageRole = Literal["user", "assistant", "system"]
 ToolCallStatus = Literal["pending", "success", "failure", "error", "timeout", "cancelled"]
 # A workspace key is bound to one workspace; an admin key is account-wide.
 ApiKeyCategory = Literal["workspace", "admin"]
+# What a conversation delete also removes: what was extracted only from it.
+ConversationPurge = Literal["extracted"]
+# Where entity extraction stands for a message: done and skipped are final.
+ExtractionState = Literal["pending", "processing", "done", "error", "skipped"]
 
 
 @dataclass
@@ -46,6 +50,47 @@ class ConversationPage:
     conversations: list[Conversation] = field(default_factory=list)
     # Pass as ``cursor`` to read the next page; None when there are no more.
     next_cursor: str | None = None
+
+
+@dataclass
+class MessageExtractionStatus:
+    """Entity extraction for one message of a conversation."""
+
+    id: str
+    role: str
+    status: ExtractionState
+    # When extraction last ran on the message; None before the first run.
+    last_run_at: str | None = None
+    attempts: int = 0
+    # Why the last run failed; None unless status is ``error``.
+    error: str | None = None
+
+
+@dataclass
+class ExtractionStatus:
+    """The result of ``short_term.get_extraction_status``."""
+
+    # The conversation's messages, oldest first.
+    messages: list[MessageExtractionStatus] = field(default_factory=list)
+    # The number of messages in each status that at least one message has.
+    summary: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
+class PurgeCounts:
+    """What a purge removed beyond the conversation's own content."""
+
+    entities: int = 0
+    relationships: int = 0
+    aliases: int = 0
+
+
+@dataclass
+class DeleteConversationResult:
+    """The result of ``short_term.delete_conversation``."""
+
+    # Set when the delete asked for a purge.
+    purged: PurgeCounts | None = None
 
 
 @dataclass
@@ -126,6 +171,8 @@ class Entity:
     relationships: list[EntityRelationshipRef] | None = None
     # Set by add_entity when NAMS merged the entity it sent onto an existing one.
     resolution: EntityResolution | None = None
+    # The user whose memory holds the entity; None for a shared entity.
+    user_id: str | None = None
 
 
 @dataclass
@@ -164,6 +211,30 @@ class EntityGraph:
     # NAMS returned as many nodes as the limit (250 when none is given), so the
     # graph may have more. None on the bridge transport.
     truncated: bool | None = None
+
+
+@dataclass
+class UserMemoryCounts:
+    conversations: int = 0
+    messages: int = 0
+    entities: int = 0
+    # Relationships between entities, not the links from an entity to the
+    # messages it was extracted from.
+    relationships: int = 0
+    aliases: int = 0
+    observations: int = 0
+    reflections: int = 0
+    reasoning_traces: int = 0
+    agent_steps: int = 0
+    tool_calls: int = 0
+
+
+@dataclass
+class UserMemoryDeletion:
+    """The result of ``delete_user_memory``: what every call it sent deleted."""
+
+    user_id: str
+    deleted: UserMemoryCounts = field(default_factory=UserMemoryCounts)
 
 
 @dataclass
@@ -382,6 +453,228 @@ class AccessTokenPair:
     refresh_token: str
     expires_in: int | None = None
     """The access token's lifetime in seconds. NAMS does not send it."""
+
+
+# ---- Ontologies -------------------------------------------------------------
+
+
+@dataclass
+class PropertyDef:
+    name: str
+    # string | datetime | date | float | integer
+    type: str
+    required: bool | None = None
+    unique: bool | None = None
+    enum: list[str] | None = None
+    # Values are transformed by the workspace's PII action wherever they flow.
+    pii: bool | None = None
+    # Any JSON value, passed as it is.
+    default: Any = None
+
+
+@dataclass
+class EntityTypeDef:
+    label: str
+    # PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT
+    pole_type: str
+    subtype: str | None = None
+    description: str | None = None
+    color: str | None = None
+    icon: str | None = None
+    # Entities of this type are subject to redaction policies.
+    pii_sensitive: bool | None = None
+    properties: list[PropertyDef] = field(default_factory=list)
+
+
+@dataclass
+class RelationshipDef:
+    type: str
+    source: str
+    target: str
+    description: str | None = None
+    cardinality: str | None = None
+    properties: list[PropertyDef] | None = None
+
+
+@dataclass
+class DomainInfo:
+    id: str
+    name: str
+    description: str | None = None
+    tagline: str | None = None
+    emoji: str | None = None
+
+
+@dataclass
+class OntologyDocument:
+    domain: DomainInfo | None = None
+    entity_types: list[EntityTypeDef] = field(default_factory=list)
+    relationships: list[RelationshipDef] = field(default_factory=list)
+    # Extraction surface form -> declared entity-type label.
+    extraction_aliases: dict[str, str] | None = None
+
+
+@dataclass
+class OntologySummary:
+    id: str
+    name: str
+    display_name: str | None = None
+    description: str | None = None
+    emoji: str | None = None
+    tagline: str | None = None
+    is_system: bool = False
+    current_revision: int | None = None
+    is_active: bool = False
+
+
+@dataclass
+class OntologyVersion:
+    id: str
+    ontology_id: str
+    revision: int
+    # strict | permissive | review
+    validation_mode: str
+    document: OntologyDocument | None = None
+    schema_hash: str | None = None
+    semver_tag: str | None = None
+    created_by: str | None = None
+    created_at: str | None = None
+    message: str | None = None
+
+
+@dataclass
+class OntologyRecord:
+    id: str
+    name: str
+    description: str | None = None
+    workspace_id: str | None = None
+    is_system: bool = False
+    source_sha: str | None = None
+    created_by: str | None = None
+    created_at: str | None = None
+    # Set on a deleted ontology.
+    deleted_at: str | None = None
+
+
+@dataclass
+class Ontology:
+    record: OntologyRecord
+    versions: list[OntologyVersion] = field(default_factory=list)
+
+
+@dataclass
+class ActiveOntology:
+    """The active document and the version it is bound to, which can be older
+    than the ontology's latest revision. ``document`` is None when NAMS sends
+    no ontology."""
+
+    document: OntologyDocument | None = None
+    validation_mode: str | None = None
+    revision: int | None = None
+    ontology_id: str | None = None
+    version_id: str | None = None
+    schema_hash: str | None = None
+
+
+@dataclass
+class ImportWarning:
+    code: str | None = None
+    message: str | None = None
+    path: str | None = None
+
+
+@dataclass
+class OntologyImportResult:
+    """A draft converted from an external format; NAMS does not store it."""
+
+    document: OntologyDocument | None = None
+    warnings: list[ImportWarning] = field(default_factory=list)
+    detected_format: str | None = None
+    suggested_name: str | None = None
+
+
+@dataclass
+class EntityTypeChange:
+    label: str
+    # The names of the fields that changed.
+    fields: list[str] = field(default_factory=list)
+
+
+@dataclass
+class TypeRename:
+    from_: str
+    to: str
+
+
+@dataclass
+class EntityTypeDiff:
+    added: list[EntityTypeDef] = field(default_factory=list)
+    removed: list[EntityTypeDef] = field(default_factory=list)
+    modified: list[EntityTypeChange] = field(default_factory=list)
+    renamed: list[TypeRename] = field(default_factory=list)
+
+
+@dataclass
+class RelationshipDiff:
+    added: list[RelationshipDef] = field(default_factory=list)
+    removed: list[RelationshipDef] = field(default_factory=list)
+
+
+@dataclass
+class ModeChange:
+    from_: str
+    to: str
+
+
+@dataclass
+class OntologyDiff:
+    from_revision: int | None = None
+    to_revision: int | None = None
+    entity_types: EntityTypeDiff = field(default_factory=EntityTypeDiff)
+    relationships: RelationshipDiff = field(default_factory=RelationshipDiff)
+    # None when the validation mode did not change.
+    mode_change: ModeChange | None = None
+
+
+@dataclass
+class TypeMapping:
+    from_: str
+    to: str
+    # "label" (the default) matches nodes by label; "property" by Entity.type.
+    match_by: str | None = None
+    # The POLE base label to add in property mode.
+    to_pole: str | None = None
+
+
+@dataclass
+class MigrationSpec:
+    from_version_id: str | None = None
+    to_version_id: str | None = None
+    type_mappings: list[TypeMapping] = field(default_factory=list)
+    dry_run: bool | None = None
+    batch_size: int | None = None
+    dedup_by_name: bool | None = None
+
+
+@dataclass
+class MigrationJob:
+    """An asynchronous label-rename migration."""
+
+    id: str
+    ontology_id: str | None = None
+    workspace_id: str | None = None
+    # pending | running | completed | failed | paused
+    status: str | None = None
+    total: int | None = None
+    processed: int | None = None
+    errored: int | None = None
+    error_message: str | None = None
+    spec: MigrationSpec | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    started_at: str | None = None
+    completed_at: str | None = None
+    created_by: str | None = None
 
 
 # What a skill distillation reads from the workspace's memory.

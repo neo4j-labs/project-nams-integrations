@@ -113,6 +113,11 @@ kinds apart with `errors.Is`:
 | 429 | `ErrRateLimited` |
 | 503 | `ErrServiceUnavailable` |
 
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, matches `ErrUnprocessableEntity` with the
+`Code` `schema_violation`; `Body` holds the rest of what NAMS reports, such
+as `declared_types`.
+
 ```go
 var te *nams.TransportError
 if errors.Is(err, nams.ErrConflict) && errors.As(err, &te) && te.Code == "database_unavailable" {
@@ -147,6 +152,7 @@ transport never retries.
 | `Connect(ctx)` | Validate connection |
 | `Close(ctx)` | Release resources |
 | `ClearAllData(ctx)` | Delete all memory of the whole workspace, for every user (see below) |
+| `DeleteUserMemory(ctx, userID)` | Delete one user's memory, and count what was deleted (see below) |
 
 `ClearAllData` deletes the conversations and their messages, reasoning traces,
 steps and tool calls, entities with their aliases, relationships and feedback,
@@ -156,6 +162,30 @@ settings, members and API keys stay. The key needs the `memory:write` and
 `DELETE /v1/memory/all` again until NAMS answers `deleted`. Each round can take
 up to about a minute, so its request times out after 60 seconds, or after the
 `WithTimeout` timeout when that is longer.
+
+`DeleteUserMemory` deletes everything stored for one user: the conversations
+created with that user, with everything they own, and the entities in that
+user's memory, with their aliases and relationships. Shared entities and other
+users' memory stay. NAMS deletes in batches, and the client sends
+`DELETE /v1/memory` again until NAMS answers `deleted`; the result counts what
+every call deleted.
+
+### Per-user memory
+
+On REST, every method whose NAMS operation takes a user accepts
+`WithUserID(userID)`. A read with a user returns only that user's memory, so
+shared entities are left out; a read without one returns every user's memory
+and the shared one. `Entity.UserID` is the user whose memory holds the entity,
+and empty on a shared one. A create with a user puts the entity in that user's
+memory, and without one shares it. The user scopes data for a trusted backend;
+it is not access control. A blank user fails with `*ValidationError`, and on
+the bridge transport any user but `CreateConversation`'s fails with
+`*NotSupportedError`.
+
+```go
+_, err := c.LongTerm.AddEntity(ctx, "Acme", "organization", nams.WithUserID("alice"))
+mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice"))
+```
 
 ### ShortTerm
 
@@ -175,8 +205,8 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `AddEntity(ctx, name, entityType, opts...)` | Create entity; after a merge, the existing entity with `Resolution` set |
 | `AddPreference(ctx, category, preference, opts...)` | Store preference |
 | `AddFact(ctx, subject, predicate, obj)` | Store fact |
-| `SearchEntities(ctx, query, limit)` | Search entities |
-| `GetEntityByName(ctx, name)` | Best match for a name, or nil |
+| `SearchEntities(ctx, query, limit, opts...)` | Search entities |
+| `GetEntityByName(ctx, name, opts...)` | Best match for a name, or nil; `WithEntityType` keeps the matches of one type |
 | `GetRelatedEntities(ctx, entityID, opts...)` | Traverse relationships |
 | `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities |
 | `MergeDuplicateEntities(ctx, sourceID, targetID, opts...)` | Merge a duplicate and return the entity that remains; `WithCanonicalName` names it |
@@ -190,9 +220,9 @@ up to about a minute, so its request times out after 60 seconds, or after the
 | `RecordToolCall(ctx, stepID, toolName, args, opts...)` | Record tool call |
 | `CompleteTrace(ctx, traceID, opts...)` | Complete trace |
 | `GetTraceWithSteps(ctx, traceID)` | The trace with its steps and their tool calls, or nil when there is none |
-| `ListTraces(ctx, opts...)` | One page of traces, each with its steps and their tool calls; `WithTracesOffset` reads a later page |
+| `ListTraces(ctx, opts...)` | One page of traces, each with its steps and their tool calls; `WithTracesOffset` reads a later page, and `WithUserID` keeps one user's |
 | `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
-| `GetSimilarTraces(ctx, in)` | Traces whose task is like `in.Task`, each with its steps; a `Limit` of 0 asks for 5 |
+| `GetSimilarTraces(ctx, in, opts...)` | Traces whose task is like `in.Task`, each with its steps; a `Limit` of 0 asks for 5 |
 | `SearchSteps(ctx, in)` | Steps like `in.Query`, each with its score and its trace's task, outcome and success; REST only |
 | `LinkTraceToMessage(ctx, traceID, messageID)` | Record the message that started a trace; REST only |
 
@@ -223,6 +253,25 @@ fields for these responses.
 `WithSkillVersion(versionID)` picks the version that `Download`, `Verify`,
 `ExplainProvenance` and `GetDrift` read; without it, NAMS reads the published
 version, else the latest.
+
+### Ontology
+
+REST only: on the bridge transport each method returns a `*NotSupportedError`.
+
+| Method | Description |
+|--------|-------------|
+| `List(ctx)` | System templates and the workspace's own ontologies |
+| `Get(ctx, ontologyID)` | One ontology with its version history |
+| `GetActive(ctx)` | The active document and the version it is bound to |
+| `CloneTemplate(ctx, templateName)` | Copy a system template into the workspace |
+| `Create(ctx, OntologyInput)` | Store a schema as a new ontology |
+| `Update(ctx, ontologyID, OntologyInput)` | Store a schema as the next revision |
+| `Activate(ctx, versionID)` | Bind a version for extraction |
+| `Delete(ctx, ontologyID)` | Delete a workspace-owned ontology |
+| `ImportDocument(ctx, ImportDocumentInput)` | Convert an external document into a draft, which NAMS does not store |
+| `Diff(ctx, ontologyID, fromRevision, toRevision)` | How two revisions differ |
+| `Migrate(ctx, ontologyID, MigrationSpec)` | Queue a migration that re-labels entities |
+| `GetMigration(ctx, jobID)` | A migration job's progress |
 
 ## TCK Compliance
 

@@ -8,6 +8,7 @@
 import { ValidationError } from "../errors.js";
 import { requireStringMetadata } from "../metadata.js";
 import type { Transport } from "../transport/index.js";
+import { userParam } from "../user-id.js";
 import type {
   AddMessageOptions,
   BulkMessageInput,
@@ -16,12 +17,17 @@ import type {
   ConversationContext,
   ConversationPage,
   CreateConversationOptions,
+  DeleteConversationOptions,
+  DeleteConversationResult,
+  ExtractionState,
+  ExtractionStatus,
   GetConversationOptions,
   ListConversationsOptions,
   ListSessionsOptions,
   Message,
   MessageRole,
   Observation,
+  PurgeCounts,
   Reflection,
   SearchMessagesOptions,
   SessionInfo,
@@ -115,6 +121,18 @@ interface WireReflection {
   source_obs_ids?: string[];
   superseded_by_id?: string;
   created_at: string;
+}
+
+interface WireExtractionStatus {
+  messages?: {
+    id: string;
+    role: string;
+    status: string;
+    last_run_at?: string | null;
+    attempts?: number;
+    error?: string | null;
+  }[];
+  summary?: Partial<Record<ExtractionState, number>>;
 }
 
 interface WireContext {
@@ -231,6 +249,7 @@ export class ShortTermMemory {
       session_id: conv,
       limit: options?.limit ?? 10,
       threshold,
+      user_id: userParam("searchMessages", options?.userId),
     });
     const messages = wire.map(toMessage);
     // Hosted NAMS takes no threshold, so the score is checked here.
@@ -279,7 +298,7 @@ export class ShortTermMemory {
   async listConversations(options?: ListConversationsOptions): Promise<ConversationPage> {
     const wire = await this.transport.request<WireConversationPage>("list_conversations", {
       limit: options?.limit,
-      userId: options?.userId,
+      user_id: userParam("listConversations", options?.userId),
       cursor: options?.cursor,
     });
     if (Array.isArray(wire)) return { conversations: wire.map(toConversation) };
@@ -297,9 +316,41 @@ export class ShortTermMemory {
     return toConversation(wire);
   }
 
-  /** Delete a conversation and all its messages. */
-  async deleteConversation(conversationId: string): Promise<void> {
-    await this.transport.request("delete_conversation", { conversation_id: conversationId });
+  /**
+   * Delete a conversation and all its messages. The entities extracted from
+   * it stay unless `purge` asks for their removal.
+   */
+  async deleteConversation(
+    conversationId: string,
+    options?: DeleteConversationOptions,
+  ): Promise<DeleteConversationResult> {
+    const wire = await this.transport.request<{ purged?: PurgeCounts } | undefined>(
+      "delete_conversation",
+      { conversation_id: conversationId, purge: options?.purge },
+    );
+    return wire?.purged ? { purged: wire.purged } : {};
+  }
+
+  /**
+   * Where entity extraction stands for each of the conversation's messages,
+   * oldest first. A conversation that does not exist has no messages. REST
+   * only: the bridge transport fails with `NotSupportedError`.
+   */
+  async getExtractionStatus(conversationId: string): Promise<ExtractionStatus> {
+    const wire = await this.transport.request<WireExtractionStatus>("get_extraction_status", {
+      conversation_id: conversationId,
+    });
+    return {
+      messages: (wire.messages ?? []).map((m) => ({
+        id: m.id,
+        role: m.role as MessageRole,
+        status: m.status as ExtractionState,
+        ...(m.last_run_at != null ? { lastRunAt: m.last_run_at } : {}),
+        attempts: m.attempts ?? 0,
+        ...(m.error != null ? { error: m.error } : {}),
+      })),
+      summary: wire.summary ?? {},
+    };
   }
 
   /**

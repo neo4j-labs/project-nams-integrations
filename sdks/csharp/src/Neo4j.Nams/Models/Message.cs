@@ -89,6 +89,65 @@ public class ConversationPage
     public string? NextCursor { get; set; }
 }
 
+/// <summary>The result of <c>GetExtractionStatusAsync</c>.</summary>
+public class ExtractionStatus
+{
+    /// <summary>The conversation's messages, oldest first.</summary>
+    [JsonPropertyName("messages")]
+    public List<MessageExtractionStatus> Messages { get; set; } = new();
+
+    /// <summary>The number of messages in each state that at least one message has, keyed as NAMS names the state.</summary>
+    [JsonPropertyName("summary")]
+    public Dictionary<string, int> Summary { get; set; } = new();
+}
+
+/// <summary>Entity extraction for one message of a conversation.</summary>
+public class MessageExtractionStatus
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("role")]
+    public string Role { get; set; } = "";
+
+    [JsonPropertyName("status")]
+    [JsonConverter(typeof(LowercaseEnumConverter<ExtractionState>))]
+    public ExtractionState Status { get; set; }
+
+    /// <summary>When extraction last ran on the message; null before the first run.</summary>
+    [JsonPropertyName("last_run_at")]
+    public string? LastRunAt { get; set; }
+
+    [JsonPropertyName("attempts")]
+    public int Attempts { get; set; }
+
+    /// <summary>Why the last run failed; null unless <see cref="Status"/> is <see cref="ExtractionState.Error"/>.</summary>
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>The result of <c>DeleteConversationAsync</c>.</summary>
+public class DeleteConversationResult
+{
+    /// <summary>Set when the delete asked for a purge.</summary>
+    [JsonPropertyName("purged")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PurgeCounts? Purged { get; set; }
+}
+
+/// <summary>What a purge removed beyond the conversation's own content.</summary>
+public class PurgeCounts
+{
+    [JsonPropertyName("entities")]
+    public int Entities { get; set; }
+
+    [JsonPropertyName("relationships")]
+    public int Relationships { get; set; }
+
+    [JsonPropertyName("aliases")]
+    public int Aliases { get; set; }
+}
+
 /// <summary>Summary information about a session.</summary>
 public class SessionInfo
 {

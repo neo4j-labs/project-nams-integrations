@@ -223,6 +223,26 @@ export interface ExpandedGraph {
   edges: Array<Record<string, unknown>>;
 }
 
+/** What `deleteUserMemory` deleted, counted over every call it sent. */
+export interface UserMemoryDeletion {
+  userId: string;
+  deleted: UserMemoryCounts;
+}
+
+export interface UserMemoryCounts {
+  conversations: number;
+  messages: number;
+  entities: number;
+  /** Relationships between entities, not the links from an entity to the messages it was extracted from. */
+  relationships: number;
+  aliases: number;
+  observations: number;
+  reflections: number;
+  reasoningTraces: number;
+  agentSteps: number;
+  toolCalls: number;
+}
+
 export interface EntityFeedbackResult {
   id: string;
   updated: boolean;
@@ -530,6 +550,11 @@ export interface SearchMessagesOptions {
    * and are kept.
    */
   threshold?: number;
+  /**
+   * Only the conversations created with this user, by exact match. Left out,
+   * every conversation. REST only; blank is refused.
+   */
+  userId?: string;
 }
 
 /** Options for the conversation-id alias. @inline */
@@ -545,6 +570,10 @@ export interface ListSessionsOptions {
 export interface SearchEntitiesOptions {
   limit?: number;
   type?: string;
+  /**
+   * Only this user's memory, by exact match: shared entities are left out.
+   * Left out, every user's memory and the shared one. REST only; blank is refused.
+   */
   userId?: string;
 }
 
@@ -589,6 +618,11 @@ export interface ListTracesOptions {
   limit?: number;
   /** Traces to skip, on REST. */
   offset?: number;
+  /**
+   * Only the traces of this user's conversations, by exact match. Left out,
+   * every user's traces and the shared ones. REST only; blank is refused.
+   */
+  userId?: string;
 }
 
 export interface RecordToolCallOptions {
@@ -615,11 +649,46 @@ export interface CompleteTraceOptions {
 
 export interface AddRelationshipOptions {
   properties?: Record<string, unknown>;
+  /**
+   * The user whose memory both entities must belong to. Left out, they must
+   * still belong to the same user, or both be shared. REST only; blank is refused.
+   */
   userId?: string;
 }
 
 export interface GetEntityByNameOptions {
   type?: string;
+  /**
+   * Only this user's memory, by exact match: shared entities are left out.
+   * Left out, every user's memory and the shared one. REST only; blank is refused.
+   */
+  userId?: string;
+}
+
+/** Options of `longTerm.getEntity`. */
+export interface GetEntityOptions {
+  /**
+   * Only within this user's memory: an entity outside it is not found.
+   * REST only; blank is refused.
+   */
+  userId?: string;
+}
+
+/** Options of `longTerm.getEntityHistory`. */
+export interface GetEntityHistoryOptions {
+  /**
+   * Only within this user's memory: an entity outside it has no history, and
+   * only this user's conversations are read. REST only; blank is refused.
+   */
+  userId?: string;
+}
+
+/** Options of `longTerm.expandGraph`. */
+export interface ExpandGraphOptions {
+  /**
+   * Only this user's memory: a node outside it expands to nothing.
+   * REST only; blank is refused.
+   */
   userId?: string;
 }
 
@@ -632,6 +701,8 @@ export interface GetSimilarTracesOptions {
   minScore?: number;
   /** Only the traces of this session; REST only. */
   sessionId?: string;
+  /** Only the traces of this user's conversations, by exact match. REST only; blank is refused. */
+  userId?: string;
 }
 
 export interface SearchStepsOptions {
@@ -653,15 +724,68 @@ export interface CreateConversationOptions {
 
 export interface ListConversationsOptions {
   limit?: number;
+  /** Only the conversations created with this user, by exact match. REST only; blank is refused. */
   userId?: string;
   /** The `nextCursor` of the previous page. */
   cursor?: string;
+}
+
+/** Where entity extraction stands for a message: `done` and `skipped` are final. */
+export type ExtractionState = "pending" | "processing" | "done" | "error" | "skipped";
+
+/** Entity extraction for one message of a conversation. */
+export interface MessageExtractionStatus {
+  id: string;
+  role: MessageRole;
+  status: ExtractionState;
+  /** When extraction last ran on the message; absent before the first run. */
+  lastRunAt?: string;
+  attempts: number;
+  /** Why the last run failed; absent unless `status` is `error`. */
+  error?: string;
+}
+
+/** Entity extraction for a conversation's messages. */
+export interface ExtractionStatus {
+  /** The conversation's messages, oldest first. */
+  messages: MessageExtractionStatus[];
+  /** The number of messages in each status that at least one message has. */
+  summary: Partial<Record<ExtractionState, number>>;
+}
+
+/** What a conversation delete also removes: `extracted` is what was extracted only from it. */
+export type ConversationPurge = "extracted";
+
+export interface DeleteConversationOptions {
+  /**
+   * Also remove what was extracted only from this conversation. Only the
+   * delete that removes the conversation can purge: a later one finds
+   * nothing to purge. REST only.
+   */
+  purge?: ConversationPurge;
+}
+
+/** What a purge removed beyond the conversation's own content. */
+export interface PurgeCounts {
+  entities: number;
+  relationships: number;
+  aliases: number;
+}
+
+export interface DeleteConversationResult {
+  /** Present when the delete asked for a purge. */
+  purged?: PurgeCounts;
 }
 
 /** Options of `longTerm.getEntityGraph`. */
 export interface GetEntityGraphOptions {
   /** Maximum nodes, 1 to 1000 (NAMS's default is 250). */
   limit?: number;
+  /**
+   * Only this user's entities and the relationships among them, by exact
+   * match. REST only; blank is refused.
+   */
+  userId?: string;
 }
 
 export interface BulkMessageInput {
@@ -674,6 +798,11 @@ export interface BulkMessageInput {
 export interface ListEntitiesOptions {
   type?: HostedEntityType | string;
   limit?: number;
+  /**
+   * Only this user's memory, by exact match: shared entities are left out.
+   * Left out, every user's memory and the shared one. REST only; blank is refused.
+   */
+  userId?: string;
 }
 
 export interface UpdateEntityOptions {

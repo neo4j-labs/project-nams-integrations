@@ -44,8 +44,14 @@ public class ShortTermMemory
         return result!;
     }
 
+    /// <param name="userId">
+    /// Only the conversations created with this user, by exact match. REST
+    /// only: on the bridge a user throws <see cref="NotSupportedException"/>,
+    /// and an empty one throws <see cref="Errors.ValidationException"/>, before
+    /// any request.
+    /// </param>
     public async Task<List<Message>> SearchMessagesAsync(
-        string query, string? sessionId = null, int limit = 10, double? threshold = null,
+        string query, string? sessionId = null, int limit = 10, double? threshold = null, string? userId = null,
         CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<List<Message>>("search_messages", new()
@@ -54,6 +60,7 @@ public class ShortTermMemory
             ["session_id"] = sessionId,
             ["limit"] = limit,
             ["threshold"] = threshold,
+            ["user_id"] = User.Param("SearchMessagesAsync", userId),
         }, ct);
         return result ?? new List<Message>();
     }
@@ -102,13 +109,15 @@ public class ShortTermMemory
     /// the page's <see cref="ConversationPage.NextCursor"/> as
     /// <paramref name="cursor"/> to read the next one.
     /// </summary>
+    /// <param name="userId">Only the conversations created with this user, by exact match. REST only.</param>
     public async Task<ConversationPage> ListConversationsAsync(
-        int? limit = null, string? cursor = null, CancellationToken ct = default)
+        int? limit = null, string? cursor = null, string? userId = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<JsonElement>("list_conversations", new()
         {
             ["limit"] = limit,
             ["cursor"] = cursor,
+            ["user_id"] = User.Param("ListConversationsAsync", userId),
         }, ct);
         // REST answers with a page; the bridge with the conversations alone.
         return result.ValueKind switch
@@ -128,12 +137,35 @@ public class ShortTermMemory
         return result!;
     }
 
-    public async Task DeleteConversationAsync(string conversationId, CancellationToken ct = default)
+    /// <summary>
+    /// Deletes a conversation and all its messages. The entities extracted from
+    /// it stay unless <paramref name="purge"/> asks for their removal; only the
+    /// delete that removes the conversation can purge. The bridge transport
+    /// refuses a purge with <see cref="NotSupportedException"/>.
+    /// </summary>
+    public async Task<DeleteConversationResult> DeleteConversationAsync(
+        string conversationId, ConversationPurge? purge = null, CancellationToken ct = default)
     {
-        await _transport.RequestAsync("delete_conversation", new()
+        var result = await _transport.RequestAsync<DeleteConversationResult>("delete_conversation", new()
+        {
+            ["conversation_id"] = conversationId,
+            ["purge"] = purge?.ToWireString(),
+        }, ct);
+        return result ?? new DeleteConversationResult();
+    }
+
+    /// <summary>
+    /// Where entity extraction stands for each of the conversation's messages,
+    /// oldest first. A conversation that does not exist has no messages. The
+    /// bridge transport throws <see cref="NotSupportedException"/>.
+    /// </summary>
+    public async Task<ExtractionStatus> GetExtractionStatusAsync(string conversationId, CancellationToken ct = default)
+    {
+        var result = await _transport.RequestAsync<ExtractionStatus>("get_extraction_status", new()
         {
             ["conversation_id"] = conversationId,
         }, ct);
+        return result ?? new ExtractionStatus();
     }
 
     /// <summary>Three-tier context (reflections + observations + recent messages).</summary>
@@ -200,6 +232,12 @@ internal static class EnumExtensions
         ToolCallStatus.Timeout => "timeout",
         ToolCallStatus.Cancelled => "cancelled",
         _ => throw new ArgumentOutOfRangeException(nameof(status))
+    };
+
+    public static string ToWireString(this ConversationPurge purge) => purge switch
+    {
+        ConversationPurge.Extracted => "extracted",
+        _ => throw new ArgumentOutOfRangeException(nameof(purge))
     };
 
     public static string ToWireString(this ApiKeyCategory category) => category switch

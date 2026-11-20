@@ -22,6 +22,9 @@ type Client struct {
 	// Auth manages API keys and OAuth refresh (hosted service only).
 	Auth *AuthClient
 
+	// Ontology manages the ontologies that extraction validates against
+	// (hosted service only).
+	Ontology *OntologyClient
 	// Skills reads and manages the skills distilled from the workspace's
 	// memory (hosted service only).
 	Skills *SkillsClient
@@ -53,6 +56,7 @@ func New(opts ...Option) (*Client, error) {
 		Reasoning: &ReasoningMemory{transport: t},
 		Query:     &QueryConsole{transport: t},
 		Auth:      &AuthClient{transport: t},
+		Ontology:  &OntologyClient{transport: t},
 		Skills:    &SkillsClient{transport: t},
 		transport: t,
 	}, nil
@@ -92,5 +96,58 @@ func (c *Client) ClearAllData(ctx context.Context) error {
 		if reply.Status != "incomplete" {
 			return nil
 		}
+	}
+}
+
+// DeleteUserMemory deletes everything stored for one user: the conversations
+// created with userID, with everything they own, and the entities in that
+// user's memory, with their aliases and relationships. Shared entities and
+// other users' memory stay. NAMS requires the memory:write and entities:write
+// scopes. REST only: on the bridge transport it fails with
+// *NotSupportedError, and a blank userID fails with *ValidationError, both
+// before any request.
+//
+// NAMS deletes in batches and answers incomplete when it runs out of time, so
+// DeleteUserMemory sends the call again until NAMS answers deleted, and the
+// result counts what every call deleted. Each round can take up to about a
+// minute, so its request times out after a minute, or after the WithTimeout
+// timeout when that is longer.
+func (c *Client) DeleteUserMemory(ctx context.Context, userID string) (*UserMemoryDeletion, error) {
+	params := map[string]any{}
+	if err := WithUserID(userID).scope().addTo("delete_user_memory", params); err != nil {
+		return nil, err
+	}
+	total := UserMemoryDeletion{UserID: userID}
+	for {
+		var reply struct {
+			UserID  string           `json:"user_id"`
+			Status  string           `json:"status"`
+			Deleted UserMemoryCounts `json:"deleted"`
+		}
+		if err := c.transport.Call(ctx, "delete_user_memory", params, &reply); err != nil {
+			return nil, err
+		}
+		if reply.UserID != "" {
+			total.UserID = reply.UserID
+		}
+		total.Deleted = total.Deleted.plus(reply.Deleted)
+		if reply.Status != "incomplete" {
+			return &total, nil
+		}
+	}
+}
+
+func (c UserMemoryCounts) plus(d UserMemoryCounts) UserMemoryCounts {
+	return UserMemoryCounts{
+		Conversations:   c.Conversations + d.Conversations,
+		Messages:        c.Messages + d.Messages,
+		Entities:        c.Entities + d.Entities,
+		Relationships:   c.Relationships + d.Relationships,
+		Aliases:         c.Aliases + d.Aliases,
+		Observations:    c.Observations + d.Observations,
+		Reflections:     c.Reflections + d.Reflections,
+		ReasoningTraces: c.ReasoningTraces + d.ReasoningTraces,
+		AgentSteps:      c.AgentSteps + d.AgentSteps,
+		ToolCalls:       c.ToolCalls + d.ToolCalls,
 	}
 }

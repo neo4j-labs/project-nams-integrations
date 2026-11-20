@@ -294,13 +294,15 @@ export class FakeNams {
           modified: [],
         },
         relationships: {
-          added: [],
-          removed: [],
-          renamed: [],
-          modified: [
+          added: [
             { type: "OPENED", source: "Customer", target: "SupportCase" },
             { type: "ABOUT", source: "SupportCase", target: "Order" },
             { type: "CONCERNS", source: "SupportCase", target: "Product" },
+          ],
+          removed: [
+            { type: "OPENED", source: "Customer", target: "Ticket" },
+            { type: "ABOUT", source: "Ticket", target: "Order" },
+            { type: "CONCERNS", source: "Ticket", target: "Product" },
           ],
         },
         mode_change: { from: "permissive", to: "strict" },

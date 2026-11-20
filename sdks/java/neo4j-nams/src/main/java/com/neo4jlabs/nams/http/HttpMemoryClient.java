@@ -5,9 +5,11 @@ import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.auth.AuthClient;
 import com.neo4jlabs.nams.conversation.ShortTermMemory;
 import com.neo4jlabs.nams.entity.LongTermMemory;
+import com.neo4jlabs.nams.ontology.OntologyClient;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
 import com.neo4jlabs.nams.skill.SkillsClient;
+import com.neo4jlabs.nams.user.UserMemoryCounts;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.net.URI;
 import java.time.Duration;
@@ -26,6 +28,7 @@ public final class HttpMemoryClient implements MemoryClient {
     private final ReasoningMemory reasoning;
     private final QueryConsole query;
     private final AuthClient auth;
+    private final OntologyClient ontology;
     private final SkillsClient skills;
 
     HttpMemoryClient(URI endpoint, String apiKey, HttpTransport transport, JsonCodec jsonCodec, ClientLogging logging) {
@@ -56,6 +59,7 @@ public final class HttpMemoryClient implements MemoryClient {
         this.reasoning = new RestReasoningMemory(this, rest);
         this.query = new RestQueryConsole(rest);
         this.auth = new RestAuthClient(rest);
+        this.ontology = new RestOntologyClient(rest, jsonCodec);
         this.skills = new RestSkillsClient(rest);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
     }
@@ -97,6 +101,11 @@ public final class HttpMemoryClient implements MemoryClient {
     @Override
     public AuthClient auth() {
         return auth;
+    }
+
+    @Override
+    public OntologyClient ontology() {
+        return ontology;
     }
 
     @Override
@@ -143,20 +152,68 @@ public final class HttpMemoryClient implements MemoryClient {
         if (userId.isBlank()) {
             throw new IllegalArgumentException("userId must not be blank");
         }
-        return rest.delete(
-                "deleteUserMemory",
-                "/memory?userId={userId}",
-                Map.of("userId", userId),
-                UserMemoryDeletionResponse.class,
-                response -> {
-                    var complete = switch (Objects.requireNonNull(response.status(), "status is required")) {
-                        case "deleted" -> true;
-                        case "incomplete" -> false;
-                        default -> throw new IllegalArgumentException("unknown deletion status");
-                    };
-                    return new UserMemoryDeletion(response.userId(), complete);
-                });
+        var calls = new CancelForwarding();
+        return calls.of(deleteUserMemory(calls, userId, new UserMemoryCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)));
     }
 
-    private record UserMemoryDeletionResponse(String userId, String status) {}
+    /** NAMS answers incomplete when it ran out of time, and a repeated call continues the deletion. */
+    private CompletableFuture<UserMemoryDeletion> deleteUserMemory(
+            CancelForwarding calls, String userId, UserMemoryCounts sofar) {
+        return calls.track(rest.delete(
+                        "deleteUserMemory",
+                        "/memory?userId={userId}",
+                        Map.of("userId", userId),
+                        UserMemoryDeletionResponse.class,
+                        response -> {
+                            var complete = switch (Objects.requireNonNull(response.status(), "status is required")) {
+                                case "deleted" -> true;
+                                case "incomplete" -> false;
+                                default -> throw new IllegalArgumentException("unknown deletion status");
+                            };
+                            var deletion = new UserMemoryDeletion(
+                                    response.userId() == null ? userId : response.userId(),
+                                    plus(sofar, response.deleted()));
+                            return new DeletionRound(complete, deletion);
+                        }))
+                .thenCompose(round -> round.complete()
+                        ? CompletableFuture.completedFuture(round.deletion())
+                        : deleteUserMemory(calls, userId, round.deletion().deleted()));
+    }
+
+    private static UserMemoryCounts plus(UserMemoryCounts sofar, CountsResponse more) {
+        if (more == null) {
+            return sofar;
+        }
+        return new UserMemoryCounts(
+                sofar.conversations() + count(more.conversations()),
+                sofar.messages() + count(more.messages()),
+                sofar.entities() + count(more.entities()),
+                sofar.relationships() + count(more.relationships()),
+                sofar.aliases() + count(more.aliases()),
+                sofar.observations() + count(more.observations()),
+                sofar.reflections() + count(more.reflections()),
+                sofar.reasoningTraces() + count(more.reasoningTraces()),
+                sofar.agentSteps() + count(more.agentSteps()),
+                sofar.toolCalls() + count(more.toolCalls()));
+    }
+
+    private static long count(Long reported) {
+        return reported == null ? 0 : reported;
+    }
+
+    private record DeletionRound(boolean complete, UserMemoryDeletion deletion) {}
+
+    private record UserMemoryDeletionResponse(String userId, String status, CountsResponse deleted) {}
+
+    private record CountsResponse(
+            Long conversations,
+            Long messages,
+            Long entities,
+            Long relationships,
+            Long aliases,
+            Long observations,
+            Long reflections,
+            Long reasoningTraces,
+            Long agentSteps,
+            Long toolCalls) {}
 }

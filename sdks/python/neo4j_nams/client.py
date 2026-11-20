@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import math
 import os
 import re
@@ -13,6 +14,15 @@ from .errors import TransportError, ValidationError
 from .transport import BridgeTransport, RestTransport, TokenProvider, Transport
 from .types import (
     AccessTokenPair,
+    ActiveOntology,
+    MigrationJob,
+    Ontology,
+    OntologyDiff,
+    OntologyDocument,
+    OntologyImportResult,
+    OntologySummary,
+    OntologyVersion,
+    TypeMapping,
     AgentStep,
     AgentStepExplanation,
     ApiKey,
@@ -21,8 +31,10 @@ from .types import (
     Conversation,
     ConversationContext,
     ConversationPage,
+    ConversationPurge,
     ConversationTrace,
     CypherResult,
+    DeleteConversationResult,
     Entity,
     EntityFeedbackResult,
     EntityGraph,
@@ -31,6 +43,7 @@ from .types import (
     EntityMergeResult,
     EntityProvenance,
     EntityResolution,
+    ExtractionStatus,
     Fact,
     Message,
     Preference,
@@ -46,11 +59,20 @@ from .types import (
     ToolCall,
     ToolStats,
     TracePage,
+    UserMemoryCounts,
+    UserMemoryDeletion,
 )
 from .types import Observation as Observation
 
 
 _REST_ENDPOINT_RE = re.compile(r"/v\d+(?:/|$)")
+
+
+def _user(method: str, user_id: str | None) -> str | None:
+    # NAMS reads an empty user as none, which widens a read to every user's memory.
+    if user_id is not None and not user_id.strip():
+        raise ValidationError(f"{method}: user_id must not be blank")
+    return user_id
 
 
 def _string_metadata(method: str, metadata: dict[str, str] | None) -> dict[str, str] | None:
@@ -113,7 +135,10 @@ class _ShortTerm:
         session_id: str | None = None,
         limit: int = 10,
         threshold: float | None = None,
+        user_id: str | None = None,
     ) -> list[Message]:
+        """Messages like ``query``. With ``user_id`` (REST only), only the
+        conversations created with that user are searched."""
         d = await self._t.request(
             "search_messages",
             {
@@ -121,6 +146,7 @@ class _ShortTerm:
                 "session_id": session_id,
                 "limit": limit,
                 "threshold": threshold,
+                "user_id": _user("search_messages", user_id),
             },
         )
         return [m for m in (P.parse_message(x) for x in d or []) if m]
@@ -151,19 +177,44 @@ class _ShortTerm:
         return P.parse_conversation(d)  # type: ignore[return-value]
 
     async def list_conversations(
-        self, *, limit: int | None = None, cursor: str | None = None
+        self, *, limit: int | None = None, cursor: str | None = None, user_id: str | None = None
     ) -> ConversationPage:
         """One page of conversations, newest first: 50 by default, 200 at most.
-        Pass the page's ``next_cursor`` as ``cursor`` to read the next one."""
-        d = await self._t.request("list_conversations", {"limit": limit, "cursor": cursor})
+        Pass the page's ``next_cursor`` as ``cursor`` to read the next one.
+        With ``user_id`` (REST only), only the conversations created with that
+        user."""
+        d = await self._t.request(
+            "list_conversations",
+            {
+                "limit": limit,
+                "cursor": cursor,
+                "user_id": _user("list_conversations", user_id),
+            },
+        )
         return P.parse_conversation_page(d)
 
     async def get_conversation_metadata(self, conversation_id: str) -> Conversation:
         d = await self._t.request("get_conversation_metadata", {"conversation_id": conversation_id})
         return P.parse_conversation(d)  # type: ignore[return-value]
 
-    async def delete_conversation(self, conversation_id: str) -> None:
-        await self._t.request("delete_conversation", {"conversation_id": conversation_id})
+    async def delete_conversation(
+        self, conversation_id: str, *, purge: ConversationPurge | None = None
+    ) -> DeleteConversationResult:
+        """Delete a conversation and all its messages. The entities extracted
+        from it stay unless ``purge="extracted"`` asks for their removal; only
+        the delete that removes the conversation can purge. The purge is
+        REST-only."""
+        d = await self._t.request(
+            "delete_conversation", {"conversation_id": conversation_id, "purge": purge}
+        )
+        return P.parse_delete_conversation(d)
+
+    async def get_extraction_status(self, conversation_id: str) -> ExtractionStatus:
+        """Where entity extraction stands for each of the conversation's
+        messages, oldest first. A conversation that does not exist has no
+        messages. REST-only: the bridge transport raises NotSupportedError."""
+        d = await self._t.request("get_extraction_status", {"conversation_id": conversation_id})
+        return P.parse_extraction_status(d)
 
     async def get_context(self, conversation_id: str) -> ConversationContext:
         d = await self._t.request("get_context", {"conversation_id": conversation_id})
@@ -219,11 +270,19 @@ class _LongTerm:
         self._t = transport
 
     async def add_entity(
-        self, name: str, entity_type: str, *, description: str | None = None
+        self,
+        name: str,
+        entity_type: str,
+        *,
+        description: str | None = None,
+        user_id: str | None = None,
     ) -> Entity:
         """Create an entity. When NAMS merges the name onto an existing entity,
         return that entity, read with ``get_entity``, with ``resolution`` set;
-        when that entity is gone, the name and type sent, under its id."""
+        when that entity is gone, the name and type sent, under its id.
+
+        With ``user_id`` (REST only), the entity belongs to that user's memory
+        and resolves only against it; without, it is shared."""
         d = await self._t.request(
             "add_entity",
             {
@@ -231,6 +290,7 @@ class _LongTerm:
                 "entity_type": entity_type,
                 "type": entity_type,
                 "description": description,
+                "user_id": _user("add_entity", user_id),
             },
         )
         if not isinstance(d, dict) or d.get("resolution") != "merged":
@@ -241,11 +301,13 @@ class _LongTerm:
             confidence=d.get("confidence"),
         )
         try:
-            entity = await self.get_entity(resolution.merged_into)
+            entity = await self.get_entity(resolution.merged_into, user_id=user_id)
         except TransportError as e:
             if e.status_code != 404:
                 raise
-            entity = Entity(id=resolution.merged_into, name=name, type=entity_type)
+            entity = Entity(
+                id=resolution.merged_into, name=name, type=entity_type, user_id=user_id
+            )
         entity.resolution = resolution
         return entity
 
@@ -274,14 +336,18 @@ class _LongTerm:
         return P.parse_fact(d)
 
     async def search_entities(
-        self, query: str, *, limit: int = 10, type: str | None = None
+        self, query: str, *, limit: int = 10, type: str | None = None, user_id: str | None = None
     ) -> list[Entity]:
+        """Entities like ``query``. With ``user_id`` (REST only), only that
+        user's entities, so shared ones are left out; without, every user's
+        and the shared ones."""
         d = await self._t.request(
             "search_entities",
             {
                 "query": query,
                 "limit": limit,
                 "type": type,
+                "user_id": _user("search_entities", user_id),
             },
         )
         return [e for e in (P.parse_entity(x) for x in d or []) if e]
@@ -299,14 +365,20 @@ class _LongTerm:
         )
         return [P.parse_preference(x) for x in d or []]
 
-    async def get_entity_by_name(self, name: str) -> Entity | None:
+    async def get_entity_by_name(
+        self, name: str, *, type: str | None = None, user_id: str | None = None
+    ) -> Entity | None:
         """The entity that best matches ``name``, or None when none does.
 
         On REST the match follows NAMS's resolver: case, punctuation and
         corporate suffixes are ignored, aliases count, and one name can match
-        entities of several types.
+        entities of several types. ``type`` keeps the matches of that type,
+        and ``user_id`` those of that user's memory (REST only).
         """
-        d = await self._t.request("get_entity_by_name", {"name": name})
+        d = await self._t.request(
+            "get_entity_by_name",
+            {"name": name, "type": type, "user_id": _user("get_entity_by_name", user_id)},
+        )
         return P.parse_entity(d) if d else None
 
     async def get_related_entities(
@@ -329,7 +401,10 @@ class _LongTerm:
         relationship_type: str,
         *,
         properties: dict[str, Any] | None = None,
+        user_id: str | None = None,
     ) -> Relationship:
+        """Relate two entities. With ``user_id`` (REST only), both must belong
+        to that user's memory; without, both to one user's, or both shared."""
         d = await self._t.request(
             "add_relationship",
             {
@@ -337,6 +412,7 @@ class _LongTerm:
                 "target_id": target_id,
                 "relationship_type": relationship_type,
                 "properties": properties,
+                "user_id": _user("add_relationship", user_id),
             },
         )
         return P.parse_relationship(d)
@@ -364,16 +440,24 @@ class _LongTerm:
     # ---- Volume 5 / hosted-native -----------------------------------------
 
     async def list_entities(
-        self, *, type: str | None = None, limit: int | None = None
+        self, *, type: str | None = None, limit: int | None = None, user_id: str | None = None
     ) -> EntityList:
         """Entities, most recently updated first. NAMS returns at most ``limit``
         of them (50 by default, 200 at most) and has no cursor; ``truncated``
-        tells that there may be more."""
-        d = await self._t.request("list_entities", {"type": type, "limit": limit})
+        tells that there may be more. With ``user_id`` (REST only), only that
+        user's entities, so shared ones are left out."""
+        d = await self._t.request(
+            "list_entities",
+            {"type": type, "limit": limit, "user_id": _user("list_entities", user_id)},
+        )
         return P.parse_entity_list(d)
 
-    async def get_entity(self, entity_id: str) -> Entity:
-        d = await self._t.request("get_entity", {"entity_id": entity_id})
+    async def get_entity(self, entity_id: str, *, user_id: str | None = None) -> Entity:
+        """One entity with its relationships. With ``user_id`` (REST only), an
+        entity outside that user's memory is not found."""
+        d = await self._t.request(
+            "get_entity", {"entity_id": entity_id, "user_id": _user("get_entity", user_id)}
+        )
         return P.parse_entity(d)  # type: ignore[return-value]
 
     async def update_entity(
@@ -407,8 +491,19 @@ class _LongTerm:
         )
         return P.parse_feedback(d or {})
 
-    async def get_entity_history(self, entity_id: str) -> EntityHistory:
-        d = await self._t.request("get_entity_history", {"entity_id": entity_id}) or {}
+    async def get_entity_history(
+        self, entity_id: str, *, user_id: str | None = None
+    ) -> EntityHistory:
+        """The messages that mention the entity. With ``user_id`` (REST only),
+        an entity outside that user's memory has none, and only that user's
+        conversations are read."""
+        d = (
+            await self._t.request(
+                "get_entity_history",
+                {"entity_id": entity_id, "user_id": _user("get_entity_history", user_id)},
+            )
+            or {}
+        )
         return P.parse_entity_history(d)
 
     async def merge_entities(self, source_id: str, target_id: str) -> EntityMergeResult:
@@ -424,10 +519,16 @@ class _LongTerm:
         )
         return P.parse_merge(d)
 
-    async def get_entity_graph(self, *, limit: int | None = None) -> EntityGraph:
+    async def get_entity_graph(
+        self, *, limit: int | None = None, user_id: str | None = None
+    ) -> EntityGraph:
         """The entities and their edges. NAMS returns at most ``limit`` nodes (250
-        by default, 1000 at most); ``truncated`` tells that there may be more."""
-        params = {} if limit is None else {"limit": limit}
+        by default, 1000 at most); ``truncated`` tells that there may be more.
+        With ``user_id`` (REST only), only that user's entities and the
+        relationships among them."""
+        params: dict[str, Any] = {} if limit is None else {"limit": limit}
+        if user_id is not None:
+            params["user_id"] = _user("get_entity_graph", user_id)
         d = await self._t.request("get_entity_graph", params) or {}
         return P.parse_graph(d)
 
@@ -550,14 +651,22 @@ class _Reasoning:
         session_id: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        user_id: str | None = None,
     ) -> TracePage:
         """One page of traces, newest first, each with its steps and their tool
         calls. On REST NAMS sends no tool output, which ``get_trace_with_steps``
         reads; it returns ``limit`` traces (20 by default, 100 at most) from
         ``offset`` and has no cursor: read the next page from ``offset`` plus
-        the traces read while ``has_more`` is true."""
+        the traces read while ``has_more`` is true. With ``user_id`` (REST
+        only), only the traces of that user's conversations."""
         d = await self._t.request(
-            "list_traces", {"session_id": session_id, "limit": limit, "offset": offset}
+            "list_traces",
+            {
+                "session_id": session_id,
+                "limit": limit,
+                "offset": offset,
+                "user_id": _user("list_traces", user_id),
+            },
         )
         return P.parse_trace_page(d)
 
@@ -573,11 +682,13 @@ class _Reasoning:
         success_only: bool = True,
         min_score: float | None = None,
         session_id: str | None = None,
+        user_id: str | None = None,
     ) -> list[ReasoningTrace]:
         """Traces for tasks like this one. ``min_score`` drops vector hits
         below it, 0 to 1, and ``session_id`` keeps one session's traces; both
         are REST only: the bridge raises ``NotSupportedError`` for either
-        before any request."""
+        before any request. With ``user_id`` (REST only), only the traces of
+        that user's conversations."""
         d = await self._t.request(
             "get_similar_traces",
             {
@@ -586,6 +697,7 @@ class _Reasoning:
                 "success_only": success_only,
                 "min_score": min_score,
                 "session_id": session_id,
+                "user_id": _user("get_similar_traces", user_id),
             },
         )
         return [t for t in (P.parse_trace(x) for x in d or []) if t]
@@ -893,6 +1005,153 @@ class _Skills:
         return await self._t.request("get_skill_governance", {})
 
 
+class _Ontology:
+    """Typed, versioned domain schemas that extraction validates against.
+
+    Hosted only: on the bridge transport each method raises
+    :class:`NotSupportedError` before any request.
+    """
+
+    def __init__(self, transport: Transport):
+        self._t = transport
+
+    async def list(self) -> list[OntologySummary]:
+        """The system templates and the workspace's own ontologies."""
+        d = await self._t.request("list_ontologies", {})
+        return [P.parse_ontology_summary(x) for x in d or []]
+
+    async def get(self, ontology_id: str) -> Ontology:
+        """One ontology, system or workspace-owned, with its version history."""
+        d = await self._t.request("get_ontology", {"ontology_id": ontology_id})
+        return P.parse_ontology(d or {})
+
+    async def get_active(self) -> ActiveOntology:
+        """The active document and the version it is bound to, which can be
+        older than the ontology's latest revision."""
+        d = await self._t.request("get_active_ontology", {})
+        return P.parse_active_ontology(d or {})
+
+    async def clone_template(self, template_name: str) -> OntologyVersion:
+        """Copy a system template into a workspace-owned ontology; returns its
+        first revision."""
+        d = await self._t.request("clone_ontology", {"template_name": template_name})
+        return P.parse_ontology_version(d or {})
+
+    async def create(
+        self,
+        schema: OntologyDocument,
+        *,
+        validation_mode: str | None = None,
+        message: str | None = None,
+    ) -> OntologyVersion:
+        """Store ``schema`` as a new ontology. NAMS takes its identity from
+        ``schema.domain``. ``message`` is a commit-style note on the revision."""
+        d = await self._t.request(
+            "create_ontology",
+            {
+                "ontology": dataclasses.asdict(schema),
+                "validation_mode": validation_mode,
+                "message": message,
+            },
+        )
+        return P.parse_ontology_version(d or {})
+
+    async def update(
+        self,
+        ontology_id: str,
+        schema: OntologyDocument,
+        *,
+        validation_mode: str | None = None,
+        message: str | None = None,
+    ) -> OntologyVersion:
+        """Mint a new revision of a workspace-owned ontology."""
+        d = await self._t.request(
+            "update_ontology",
+            {
+                "ontology_id": ontology_id,
+                "ontology": dataclasses.asdict(schema),
+                "validation_mode": validation_mode,
+                "message": message,
+            },
+        )
+        return P.parse_ontology_version(d or {})
+
+    async def activate(self, version_id: str) -> OntologyVersion:
+        """Bind a version: extraction validates against it from now on."""
+        d = await self._t.request("activate_ontology", {"version_id": version_id})
+        return P.parse_ontology_version(d or {})
+
+    async def delete(self, ontology_id: str) -> None:
+        await self._t.request("delete_ontology", {"ontology_id": ontology_id})
+
+    async def import_document(
+        self,
+        *,
+        content: str | None = None,
+        url: str | None = None,
+        format: str | None = None,
+    ) -> OntologyImportResult:
+        """Convert an Arrows, Neo4j Data Importer, RDF, GraphQL, Cypher, LinkML
+        or native document into a draft, which NAMS does not store; pass its
+        ``document`` to :meth:`create`.
+
+        Give one of ``content`` and ``url``, which NAMS fetches (https only).
+        ``format`` names the converter; NAMS detects it when it is None.
+        """
+        if not content and not url:
+            raise ValidationError("import_document: content or url is required")
+        d = await self._t.request(
+            "import_ontology", {"content": content, "url": url, "format": format}
+        )
+        return P.parse_ontology_import(d or {})
+
+    async def diff(
+        self, ontology_id: str, from_revision: int, to_revision: int
+    ) -> OntologyDiff:
+        d = await self._t.request(
+            "diff_ontology",
+            {
+                "ontology_id": ontology_id,
+                "from_revision": from_revision,
+                "to_revision": to_revision,
+            },
+        )
+        return P.parse_ontology_diff(d or {})
+
+    async def migrate(
+        self,
+        ontology_id: str,
+        from_version_id: str,
+        to_version_id: str,
+        type_mappings: list[TypeMapping],
+        *,
+        dry_run: bool = False,
+        batch_size: int | None = None,
+        dedup_by_name: bool | None = None,
+    ) -> MigrationJob:
+        """Queue a migration that re-labels the entities of the graph; poll
+        :meth:`get_migration` for its progress. A dry run only counts."""
+        d = await self._t.request(
+            "migrate_ontology",
+            {
+                "ontology_id": ontology_id,
+                "spec": {
+                    "from_version_id": from_version_id,
+                    "to_version_id": to_version_id,
+                    "type_mappings": [dataclasses.asdict(m) for m in type_mappings],
+                    "dry_run": dry_run,
+                    "batch_size": batch_size,
+                    "dedup_by_name": dedup_by_name,
+                },
+            },
+        )
+        return P.parse_migration_job(d or {})
+
+    async def get_migration(self, job_id: str) -> MigrationJob:
+        d = await self._t.request("get_ontology_migration", {"job_id": job_id})
+        return P.parse_migration_job(d or {})
+
+
 class MemoryClient:
     """Async client for the Neo4j Agent Memory Service."""
 
@@ -947,6 +1206,7 @@ class MemoryClient:
         self.query = _Query(self._transport)
         self.auth = _Auth(self._transport)
         self.skills = _Skills(self._transport)
+        self.ontology = _Ontology(self._transport)
 
     async def connect(self) -> None:
         await self._transport.connect()
@@ -977,6 +1237,29 @@ class MemoryClient:
             reply = await self._transport.request("clear_all_data")
             if not (isinstance(reply, dict) and reply.get("status") == "incomplete"):
                 return
+
+    async def delete_user_memory(self, user_id: str) -> UserMemoryDeletion:
+        """Delete everything stored for one user: the conversations created
+        with ``user_id``, with everything they own, and the entities in that
+        user's memory, with their aliases and relationships. Shared entities
+        and other users' memory stay. NAMS requires the ``memory:write`` and
+        ``entities:write`` scopes. REST only.
+
+        NAMS deletes in batches and answers ``incomplete`` when it runs out of
+        time, so the call is sent again until NAMS answers ``deleted``, and the
+        result counts what every call deleted. Each round can take up to about
+        a minute, so its request times out after 60 seconds, or after the
+        client's ``timeout`` when that is longer.
+        """
+        params = {"user_id": _user("delete_user_memory", user_id)}
+        deleted = UserMemoryCounts()
+        while True:
+            reply = await self._transport.request("delete_user_memory", params) or {}
+            for kind, count in (reply.get("deleted") or {}).items():
+                if isinstance(count, int) and hasattr(deleted, kind):
+                    setattr(deleted, kind, getattr(deleted, kind) + count)
+            if reply.get("status") != "incomplete":
+                return UserMemoryDeletion(user_id=reply.get("user_id") or user_id, deleted=deleted)
 
     async def __aenter__(self) -> "MemoryClient":
         await self.connect()

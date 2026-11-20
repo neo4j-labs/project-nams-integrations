@@ -190,6 +190,34 @@ revokes only keys with a CI label that are older than any e2e job can run and
 whose run has completed, because the account also has keys that are not from
 CI. Run it by hand with `dry-run` to see what it would revoke.
 
+## Claude
+
+The [Claude](.github/workflows/claude.yml) workflow runs Claude Code on Amazon
+Bedrock for the SDK work of a NAMS sync:
+
+- **Chunk PR.** When a bot PR merges into `main`, Claude maps the operations
+  that it added as `pending` in all six SDKs, on the branch
+  `claude/nams-sync-<bot PR>`. The job checks Claude's commits, pushes the
+  branch and opens the chunk PR, which links the bot PR and the NAMS PR.
+  To run it again, delete the branch and run the workflow from `main` with
+  the bot PR's number (`gh workflow run claude.yml -f bot-pr=<number>`).
+- **`@claude` on a PR.** A comment on a PR's conversation that mentions
+  `@claude` starts Claude on that PR's branch, and Claude pushes its commits
+  to it. It needs write access, and a PR from a branch of this repository
+  that is not a bot PR; a review comment does not start it. The `audit` job
+  then checks what Claude pushed.
+
+The jobs read the variables `CLAUDE_AWS_ROLE_ARN`, `CLAUDE_AWS_REGION` and
+`CLAUDE_MODEL`, an inference profile ID such as
+`us.anthropic.claude-sonnet-5-5`, from the `claude` environment, which only
+`main` may deploy to. The role may only call Bedrock models, and trusts only
+this workflow on `main` in that environment;
+its credentials last an hour, so a run that does not finish in 50 minutes
+stops. With the `nams-sdk-sync` App (`SDK_SYNC_APP_ID` and
+`SDK_SYNC_APP_PRIVATE_KEY`), Claude's pushes start CI; without it, the
+workflow token pushes, and CI starts when the PR is closed and reopened.
+The rules that Claude follows in these runs are in [`AGENTS.md`](AGENTS.md).
+
 ## Terraform templates
 
 Each directory under `terraform/` is a root module that deploys NAMS in

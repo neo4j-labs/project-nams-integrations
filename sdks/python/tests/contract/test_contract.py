@@ -9,6 +9,7 @@ strict xfail, so the PR that fixes the mismatch must remove the marker.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -17,14 +18,39 @@ import pytest
 import respx
 
 from neo4j_nams import (
+    ActiveOntology,
     AgentStep,
+    DomainInfo,
+    EntityTypeChange,
+    EntityTypeDef,
+    EntityTypeDiff,
+    ExtractionStatus,
+    ImportWarning,
     MemoryClient,
+    MessageExtractionStatus,
+    MigrationJob,
+    MigrationSpec,
+    ModeChange,
+    Ontology,
+    OntologyDiff,
+    OntologyDocument,
+    OntologyImportResult,
+    OntologyRecord,
+    OntologySummary,
+    OntologyVersion,
+    PropertyDef,
     ReasoningStep,
     ReasoningTrace,
+    RelationshipDef,
+    RelationshipDiff,
     SkillScope,
     StepMatch,
     ToolCall,
     TracePage,
+    TypeMapping,
+    TypeRename,
+    UserMemoryCounts,
+    UserMemoryDeletion,
     ValidationError,
 )
 from tests.contract.harness import Contract, Stub, coverage, fixture
@@ -48,6 +74,7 @@ CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE, TOOL2 = (
     _id(24),
 )
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
+ONT, VER, JOB, VER0 = _id(51), _id(52), _id(53), _id(54)
 RUN = f"run-{_id(81)}"
 SKILL, SKILL_VERSION = f"sk-{RUN}", f"sv-{RUN}"
 T1 = "2026-08-26T09:15:30Z"
@@ -60,6 +87,82 @@ ENDPOINT = "http://nams.stub/v1"
 SENT_METADATA = {"trip_id": "t-1"}
 RETURNED_METADATA = {"sourceApp": "docs"}
 SENT_METRICS = {"latency_ms": 820.5, "tokens": 1200}
+
+
+# The travel ontology of the ontology fixtures, and as NAMS spells it.
+TRAVEL = OntologyDocument(
+    domain=DomainInfo(
+        id="travel",
+        name="Travel",
+        description="Trips and places",
+        tagline="Go places",
+        emoji="plane",
+    ),
+    entity_types=[
+        EntityTypeDef(
+            label="Hotel",
+            pole_type="LOCATION",
+            subtype="Lodging",
+            description="A place to stay",
+            color="#1f77b4",
+            icon="hotel",
+            pii_sensitive=False,
+            properties=[
+                PropertyDef(
+                    name="rating",
+                    type="string",
+                    required=True,
+                    unique=False,
+                    enum=["budget", "standard", "luxury"],
+                    pii=False,
+                    default="standard",
+                )
+            ],
+        ),
+        EntityTypeDef(
+            label="Guest",
+            pole_type="PERSON",
+            pii_sensitive=True,
+            properties=[PropertyDef(name="email", type="string", unique=True, pii=True)],
+        ),
+    ],
+    relationships=[
+        RelationshipDef(
+            type="STAYED_AT",
+            source="Guest",
+            target="Hotel",
+            description="A guest's stay",
+            cardinality="many_to_many",
+            properties=[PropertyDef(name="since", type="date")],
+        )
+    ],
+    extraction_aliases={"inn": "Hotel", "guesthouse": "Hotel"},
+)
+TRAVEL_WIRE = fixture("GET /v1/ontologies/active")["body"]["ontology"]
+
+VERSION = OntologyVersion(
+    id=VER,
+    ontology_id=ONT,
+    revision=2,
+    validation_mode="strict",
+    document=TRAVEL,
+    schema_hash="sha256:1f2e",
+    semver_tag="1.1.0",
+    created_by="alice",
+    created_at=T1,
+    message="Add Guest",
+)
+
+MIGRATION_SPEC = MigrationSpec(
+    from_version_id=VER0,
+    to_version_id=VER,
+    type_mappings=[
+        TypeMapping(from_="Lodging", to="Hotel", match_by="property", to_pole="Location")
+    ],
+    batch_size=500,
+    dry_run=True,
+    dedup_by_name=True,
+)
 
 
 @dataclass
@@ -301,6 +404,28 @@ def _maps_entity_list(result: Any) -> None:
 
 CASES: dict[str, Case] = {
     "clear_all_data": Case(call=lambda c: c.clear_all_data()),
+    "delete_user_memory": Case(
+        call=lambda c: c.delete_user_memory("alice"),
+        query=lambda q: _equals(q, {"userId": "alice"}),
+        maps=lambda r: _equals(
+            r,
+            UserMemoryDeletion(
+                user_id="alice",
+                deleted=UserMemoryCounts(
+                    conversations=2,
+                    messages=7,
+                    entities=3,
+                    relationships=1,
+                    aliases=0,
+                    observations=1,
+                    reflections=1,
+                    reasoning_traces=1,
+                    agent_steps=2,
+                    tool_calls=1,
+                ),
+            ),
+        ),
+    ),
     # Short-term memory
     "short_term.add_message": Case(
         call=lambda c: c.short_term.add_message(
@@ -328,8 +453,10 @@ CASES: dict[str, Case] = {
         maps=lambda messages: _has(messages[0], id=MSG1, metadata=RETURNED_METADATA),
     ),
     "short_term.search_messages (POST /v1/messages/search)": Case(
-        call=lambda c: c.short_term.search_messages("hotels", limit=5, threshold=0.5),
-        sent=lambda body: _equals(body, {"query": "hotels", "limit": 5}),
+        call=lambda c: c.short_term.search_messages(
+            "hotels", limit=5, threshold=0.5, user_id="alice"
+        ),
+        sent=lambda body: _equals(body, {"query": "hotels", "limit": 5, "userId": "alice"}),
         maps=lambda messages: _has(
             messages[0], id=MSG1, conversation_id=CONV, metadata=RETURNED_METADATA
         ),
@@ -344,8 +471,10 @@ CASES: dict[str, Case] = {
         ),
     ),
     "short_term.list_conversations": Case(
-        call=lambda c: c.short_term.list_conversations(limit=1, cursor=CURSOR),
-        query=lambda q: _equals(q, {"limit": "1", "cursor": CURSOR}),
+        call=lambda c: c.short_term.list_conversations(
+            limit=1, cursor=CURSOR, user_id="alice"
+        ),
+        query=lambda q: _equals(q, {"limit": "1", "cursor": CURSOR, "userId": "alice"}),
         maps=_maps_conversation_page,
     ),
     "short_term.get_conversation_metadata": Case(
@@ -360,7 +489,35 @@ CASES: dict[str, Case] = {
         ),
     ),
     "short_term.delete_conversation": Case(
-        call=lambda c: c.short_term.delete_conversation(CONV)
+        call=lambda c: c.short_term.delete_conversation(CONV, purge="extracted"),
+        query=lambda q: _equals(q, {"purge": "extracted"}),
+        maps=lambda result: _has(result.purged, entities=4, relationships=6, aliases=2),
+    ),
+    "short_term.get_extraction_status": Case(
+        call=lambda c: c.short_term.get_extraction_status(CONV),
+        maps=lambda status: _equals(
+            status,
+            ExtractionStatus(
+                messages=[
+                    MessageExtractionStatus(
+                        id=MSG1,
+                        role="user",
+                        status="done",
+                        last_run_at="2026-08-26T09:15:42.517Z",
+                        attempts=1,
+                    ),
+                    MessageExtractionStatus(
+                        id=MSG2,
+                        role="assistant",
+                        status="error",
+                        last_run_at="2026-08-26T09:16:05.031Z",
+                        attempts=2,
+                        error="extraction timed out",
+                    ),
+                ],
+                summary={"done": 1, "error": 1},
+            ),
+        ),
     ),
     "short_term.get_context": Case(
         call=lambda c: c.short_term.get_context(CONV), maps=_maps_context
@@ -399,7 +556,11 @@ CASES: dict[str, Case] = {
     # Long-term memory
     "long_term.add_entity": Case(
         call=lambda c: c.long_term.add_entity(
-            "Alice", "PERSON", description="A traveller"
+            "Alice", "PERSON", description="A traveller", user_id="alice"
+        ),
+        sent=lambda body: _equals(
+            body,
+            {"name": "Alice", "type": "PERSON", "description": "A traveller", "userId": "alice"},
         ),
         maps=lambda e: _has(
             e,
@@ -407,28 +568,35 @@ CASES: dict[str, Case] = {
             name="Alice",
             type="PERSON",
             description="A traveller",
+            user_id="alice",
             resolution=None,
         ),
     ),
     "long_term.search_entities": Case(
-        call=lambda c: c.long_term.search_entities("Alice", limit=5),
+        call=lambda c: c.long_term.search_entities("Alice", limit=5, user_id="alice"),
+        sent=lambda body: _equals(body, {"query": "Alice", "limit": 5, "userId": "alice"}),
         maps=lambda es: _has(
-            es[0], id=ENT1, name="Alice", type="PERSON", confidence=0.9
+            es[0], id=ENT1, name="Alice", type="PERSON", confidence=0.9, user_id="alice"
         ),
     ),
     "long_term.get_entity_by_name": Case(
-        call=lambda c: c.long_term.get_entity_by_name("Alice"),
-        query=lambda q: _equals(q, {"name": "Alice"}),
+        call=lambda c: c.long_term.get_entity_by_name(
+            "Alice", type="PERSON", user_id="alice"
+        ),
+        query=lambda q: _equals(q, {"name": "Alice", "type": "PERSON", "userId": "alice"}),
         maps=lambda e: _has(
             e, id=ENT1, name="Alice", type="PERSON", source_stage="extraction"
         ),
     ),
     "long_term.list_entities": Case(
-        call=lambda c: c.long_term.list_entities(type="PERSON", limit=1),
+        call=lambda c: c.long_term.list_entities(type="PERSON", limit=1, user_id="alice"),
+        query=lambda q: _equals(q, {"type": "PERSON", "limit": "1", "userId": "alice"}),
         maps=_maps_entity_list,
     ),
     "long_term.get_entity": Case(
-        call=lambda c: c.long_term.get_entity(ENT1), maps=_maps_entity
+        call=lambda c: c.long_term.get_entity(ENT1, user_id="alice"),
+        query=lambda q: _equals(q, {"userId": "alice"}),
+        maps=_maps_entity,
     ),
     "long_term.update_entity": Case(
         call=lambda c: c.long_term.update_entity(
@@ -449,7 +617,8 @@ CASES: dict[str, Case] = {
         maps=lambda r: _has(r, id=ENT1, updated=True),
     ),
     "long_term.get_entity_history": Case(
-        call=lambda c: c.long_term.get_entity_history(ENT1),
+        call=lambda c: c.long_term.get_entity_history(ENT1, user_id="alice"),
+        query=lambda q: _equals(q, {"userId": "alice"}),
         maps=_maps_history,
     ),
     "long_term.merge_entities": Case(
@@ -457,15 +626,24 @@ CASES: dict[str, Case] = {
         maps=lambda r: _has(r, source_id=ENT2, target_id=ENT1, status="merged"),
     ),
     "long_term.get_entity_graph": Case(
-        call=lambda c: c.long_term.get_entity_graph(limit=2),
-        query=lambda q: _equals(q, {"limit": "2"}),
+        call=lambda c: c.long_term.get_entity_graph(limit=2, user_id="alice"),
+        query=lambda q: _equals(q, {"limit": "2", "userId": "alice"}),
         maps=_maps_graph,
     ),
     "long_term.add_relationship": Case(
         call=lambda c: c.long_term.add_relationship(
-            ENT1, ENT2, "VISITED", properties=SENT_METADATA
+            ENT1, ENT2, "VISITED", properties=SENT_METADATA, user_id="alice"
         ),
-        sent=lambda body: _has_key(body, "properties", SENT_METADATA),
+        sent=lambda body: _equals(
+            body,
+            {
+                "sourceId": ENT1,
+                "targetId": ENT2,
+                "relationshipType": "VISITED",
+                "properties": SENT_METADATA,
+                "userId": "alice",
+            },
+        ),
         maps=lambda r: _has(
             r,
             id=REL,
@@ -591,9 +769,11 @@ CASES: dict[str, Case] = {
         ),
     ),
     "reasoning.list_traces": Case(
-        call=lambda c: c.reasoning.list_traces(session_id=CONV, limit=1, offset=2),
+        call=lambda c: c.reasoning.list_traces(
+            session_id=CONV, limit=1, offset=2, user_id="alice"
+        ),
         query=lambda q: _equals(
-            q, {"conversationId": CONV, "limit": "1", "offset": "2"}
+            q, {"conversationId": CONV, "limit": "1", "offset": "2", "userId": "alice"}
         ),
         maps=_maps_trace_page,
     ),
@@ -667,6 +847,7 @@ CASES: dict[str, Case] = {
             success_only=False,
             min_score=0.5,
             session_id=CONV,
+            user_id="alice",
         ),
         sent=lambda body: _equals(
             body,
@@ -676,6 +857,7 @@ CASES: dict[str, Case] = {
                 "successOnly": False,
                 "minScore": 0.5,
                 "conversationId": CONV,
+                "userId": "alice",
             },
         ),
         maps=_maps_similar_traces,
@@ -876,6 +1058,201 @@ CASES: dict[str, Case] = {
         call=lambda c: c.skills.get_governance(),
         maps=lambda r: _equals(r, _body("GET /v1/skills/governance")),
     ),
+    # Ontologies
+    "ontology.list": Case(
+        call=lambda c: c.ontology.list(),
+        maps=lambda items: _equals(
+            items,
+            [
+                OntologySummary(
+                    id=ONT,
+                    name="travel",
+                    display_name="Travel",
+                    description="Trips and places",
+                    emoji="plane",
+                    tagline="Go places",
+                    is_system=False,
+                    current_revision=2,
+                    is_active=True,
+                )
+            ],
+        ),
+    ),
+    "ontology.get": Case(
+        call=lambda c: c.ontology.get(ONT),
+        maps=lambda o: _equals(
+            o,
+            Ontology(
+                record=OntologyRecord(
+                    id=ONT,
+                    name="travel",
+                    description="Trips and places",
+                    workspace_id=WS,
+                    is_system=False,
+                    source_sha="9c1d2e3",
+                    created_by="alice",
+                    created_at=T1,
+                ),
+                versions=[VERSION],
+            ),
+        ),
+    ),
+    "ontology.get_active": Case(
+        call=lambda c: c.ontology.get_active(),
+        maps=lambda a: _equals(
+            a,
+            ActiveOntology(
+                document=TRAVEL,
+                validation_mode="strict",
+                revision=2,
+                ontology_id=ONT,
+                version_id=VER,
+                schema_hash="sha256:1f2e",
+            ),
+        ),
+    ),
+    "ontology.clone_template": Case(
+        call=lambda c: c.ontology.clone_template("travel"),
+        maps=lambda v: _equals(v, dataclasses.replace(VERSION, revision=1)),
+    ),
+    "ontology.create": Case(
+        call=lambda c: c.ontology.create(
+            TRAVEL, validation_mode="strict", message="Add Guest"
+        ),
+        sent=lambda body: _equals(
+            body,
+            {"ontology": TRAVEL_WIRE, "validation_mode": "strict", "message": "Add Guest"},
+        ),
+        maps=lambda v: _equals(v, VERSION),
+    ),
+    "ontology.update": Case(
+        call=lambda c: c.ontology.update(
+            ONT, TRAVEL, validation_mode="strict", message="Add Guest"
+        ),
+        sent=lambda body: _equals(
+            body,
+            {"ontology": TRAVEL_WIRE, "validation_mode": "strict", "message": "Add Guest"},
+        ),
+        maps=lambda v: _equals(v, VERSION),
+    ),
+    "ontology.activate": Case(
+        call=lambda c: c.ontology.activate(VER),
+        sent=lambda body: _equals(body, {"version_id": VER}),
+        maps=lambda v: _equals(v, VERSION),
+    ),
+    "ontology.delete": Case(call=lambda c: c.ontology.delete(ONT)),
+    "ontology.import_document": Case(
+        call=lambda c: c.ontology.import_document(
+            content='{"nodes":[{"id":"n0","labels":["Hotel"]}]}', format="arrows"
+        ),
+        sent=lambda body: _equals(
+            body,
+            {"content": '{"nodes":[{"id":"n0","labels":["Hotel"]}]}', "format": "arrows"},
+        ),
+        maps=lambda r: _equals(
+            r,
+            OntologyImportResult(
+                document=TRAVEL,
+                warnings=[
+                    ImportWarning(
+                        code="unknown_field",
+                        message="Ignored field colour",
+                        path="entity_types[0].colour",
+                    )
+                ],
+                detected_format="arrows",
+                suggested_name="travel",
+            ),
+        ),
+    ),
+    "ontology.diff": Case(
+        call=lambda c: c.ontology.diff(ONT, 1, 2),
+        query=lambda q: _equals(q, {"from": "1", "to": "2"}),
+        maps=lambda d: _equals(
+            d,
+            OntologyDiff(
+                from_revision=1,
+                to_revision=2,
+                entity_types=EntityTypeDiff(
+                    added=[TRAVEL.entity_types[1]],
+                    removed=[EntityTypeDef(label="Lodging", pole_type="LOCATION")],
+                    modified=[
+                        EntityTypeChange(label="Hotel", fields=["description", "properties"])
+                    ],
+                    renamed=[TypeRename(from_="Inn", to="Hotel")],
+                ),
+                relationships=RelationshipDiff(
+                    added=[TRAVEL.relationships[0]],
+                    removed=[RelationshipDef(type="LOCATED_IN", source="Hotel", target="City")],
+                ),
+                mode_change=ModeChange(from_="permissive", to="strict"),
+            ),
+        ),
+    ),
+    "ontology.migrate": Case(
+        call=lambda c: c.ontology.migrate(
+            ONT,
+            VER0,
+            VER,
+            [TypeMapping(from_="Lodging", to="Hotel", match_by="property", to_pole="Location")],
+            dry_run=True,
+            batch_size=500,
+            dedup_by_name=True,
+        ),
+        sent=lambda body: _equals(
+            body,
+            {
+                "spec": {
+                    "from_version_id": VER0,
+                    "to_version_id": VER,
+                    "type_mappings": [
+                        {"from": "Lodging", "to": "Hotel", "match_by": "property", "to_pole": "Location"}
+                    ],
+                    "batch_size": 500,
+                    "dry_run": True,
+                    "dedup_by_name": True,
+                }
+            },
+        ),
+        maps=lambda j: _equals(
+            j,
+            MigrationJob(
+                id=JOB,
+                ontology_id=ONT,
+                workspace_id=WS,
+                status="pending",
+                total=10,
+                processed=0,
+                errored=0,
+                spec=MIGRATION_SPEC,
+                created_by="alice",
+                created_at=T1,
+                updated_at="2026-08-26T09:16:00Z",
+            ),
+        ),
+    ),
+    "ontology.get_migration": Case(
+        call=lambda c: c.ontology.get_migration(JOB),
+        maps=lambda j: _equals(
+            j,
+            MigrationJob(
+                id=JOB,
+                ontology_id=ONT,
+                workspace_id=WS,
+                status="failed",
+                total=10,
+                processed=10,
+                errored=1,
+                error_message="batch 2: constraint violation",
+                spec=MIGRATION_SPEC,
+                created_by="alice",
+                created_at=T1,
+                updated_at="2026-08-26T09:16:00Z",
+                started_at="2026-08-26T09:15:31Z",
+                completed_at="2026-08-26T09:16:00Z",
+            ),
+        ),
+    ),
 }
 
 
@@ -919,6 +1296,16 @@ def contract() -> Contract:
 
 def test_each_method_that_coverage_maps_for_python_has_a_contract_test() -> None:
     assert sorted(CASES) == sorted(MAPPED)
+
+
+async def test_no_ontology_method_is_one_that_coverage_does_not_map_for_python() -> None:
+    client = MemoryClient(endpoint=ENDPOINT, transport_mode="rest")
+    try:
+        methods = [n for n in dir(type(client.ontology)) if not n.startswith("_")]
+    finally:
+        await client.close()
+    assert "get" in methods
+    assert [m for m in methods if f"ontology.{m}" not in MAPPED] == []
 
 
 @pytest.mark.parametrize("method", _params())
@@ -992,6 +1379,25 @@ async def test_list_traces_without_a_limit_sends_none() -> None:
     assert len(requests) == 1
     assert requests[0].query == {}
     assert len(page.traces) == 1
+
+
+async def test_search_messages_with_a_session_and_a_user_searches_through_messages_search() -> None:
+    # The session's route takes no user; POST /v1/messages/search takes both.
+    messages, requests = await _called(
+        lambda c: c.short_term.search_messages(
+            "hotels", session_id=CONV, limit=5, user_id="alice"
+        )
+    )
+    contract = Contract.load()
+    assert [contract.operation_of(r) for r in requests] == ["POST /v1/messages/search"]
+    assert contract.validate_request(requests[0]) == []
+    assert requests[0].body == {
+        "query": "hotels",
+        "limit": 5,
+        "conversationId": CONV,
+        "userId": "alice",
+    }
+    _has(messages[0], id=MSG1, conversation_id=CONV)
 
 
 MERGE, PUT_ENTITY = "POST /v1/entities/{id}/merge", "PUT /v1/entities/{id}"

@@ -82,6 +82,21 @@ public interface ShortTermMemory {
     CompletableFuture<Void> deleteConversation(UUID conversationId);
 
     /**
+     * Deletes the identified Conversation, and in the same request what {@code purge} names. Only the delete that
+     * removes the Conversation can purge: a later one finds nothing to purge and reports zero. Over REST, the client
+     * sends the delete again after a refusal the service made before acting, or after its exchange failed. The
+     * bridge transport cannot purge, so there the future fails with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException} before any request. A response without the counts
+     * fails the future with {@link ResponseDecodingException}.
+     *
+     * @param conversationId the Conversation to delete
+     * @param purge what to remove with it
+     * @return a future containing what the purge removed
+     * @throws NullPointerException if purge is null; thrown before this method returns a future
+     */
+    CompletableFuture<PurgeCounts> deleteConversation(UUID conversationId, ConversationPurge purge);
+
+    /**
      * Deletes the Messages of a Session. On REST this deletes the Conversation.
      *
      * @param sessionId the Session to clear
@@ -90,23 +105,14 @@ public interface ShortTermMemory {
     CompletableFuture<Void> clearSession(UUID sessionId);
 
     /**
-     * Searches Messages with a limit of 10 in every Session.
-     * Delegates to {@link #searchMessages(MessageSearch)}.
-     *
-     * @param query the search text
-     * @return a future containing an immutable list of matching Messages
-     */
-    default CompletableFuture<List<Message>> searchMessages(String query) {
-        return searchMessages(new MessageSearch(query));
-    }
-
-    /**
      * Searches Messages by similarity, in one Session or in every Session. Preserves
      * service result order. The bridge receives the threshold; the hosted service
      * takes none. On both transports the client drops each result whose score is
-     * below the threshold.
+     * below the threshold. With a user ID, REST searches through the route that
+     * takes both a Conversation and a user, since the Conversation's own route
+     * takes no user. On the bridge, a user ID fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
      *
-     * @param search the query, optional session ID, limit, and optional threshold
+     * @param search the query, optional session ID, limit, optional threshold, and optional user ID
      * @return a future containing an immutable list of matching Messages
      */
     CompletableFuture<List<Message>> searchMessages(MessageSearch search);
@@ -201,6 +207,17 @@ public interface ShortTermMemory {
      *         thrown before this method returns a future or sends a request
      */
     CompletableFuture<ConversationHistory> getConversation(UUID sessionId, int limit);
+
+    /**
+     * Reads where entity extraction stands for each Message of a Conversation. A Conversation that does not exist
+     * has no Messages. The bridge transport has no such read, so there the future fails with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException} before any request. A missing or null required
+     * messages array fails the future with {@link ResponseDecodingException}.
+     *
+     * @param conversationId the Conversation to read
+     * @return a future containing the extraction status of its Messages
+     */
+    CompletableFuture<ExtractionStatus> getExtractionStatus(UUID conversationId);
 
     /**
      * Fetches Conversation Context containing reflections, observations,

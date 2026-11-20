@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Neo4j.Nams.Auth;
+using Neo4j.Nams.Ontologies;
 using Neo4j.Nams.LongTerm;
 using Neo4j.Nams.Models;
 using Neo4j.Nams.Query;
@@ -28,6 +29,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
     public ReasoningMemory Reasoning { get; }
     public QueryConsole Query { get; }
     public AuthClient Auth { get; }
+    public OntologyClient Ontology { get; }
     public SkillsClient Skills { get; }
 
     public MemoryClient(MemoryClientOptions options)
@@ -39,6 +41,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Reasoning = new ReasoningMemory(_transport);
         Query = new QueryConsole(_transport);
         Auth = new AuthClient(_transport);
+        Ontology = new OntologyClient(_transport);
         Skills = new SkillsClient(_transport);
     }
 
@@ -51,6 +54,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Reasoning = new ReasoningMemory(_transport);
         Query = new QueryConsole(_transport);
         Auth = new AuthClient(_transport);
+        Ontology = new OntologyClient(_transport);
         Skills = new SkillsClient(_transport);
     }
 
@@ -108,6 +112,41 @@ public class MemoryClient : IAsyncDisposable, IDisposable
     }
 
     private sealed record ClearAllDataReply([property: JsonPropertyName("status")] string? Status);
+
+    /// <summary>
+    /// Delete everything stored for one user: the conversations created with
+    /// <paramref name="userId"/>, with everything they own, and the entities in
+    /// that user's memory, with their aliases and relationships. Shared entities
+    /// and other users' memory stay. NAMS requires the <c>memory:write</c> and
+    /// <c>entities:write</c> scopes. REST only: on the bridge it throws
+    /// <see cref="NotSupportedException"/>, and a blank user throws
+    /// <see cref="Errors.ValidationException"/>, before any request.
+    /// </summary>
+    /// <remarks>
+    /// NAMS deletes in batches and answers <c>incomplete</c> when it runs out of
+    /// time, so the call is sent again until NAMS answers <c>deleted</c>, and the
+    /// result counts what every call deleted. Each round can take up to about a
+    /// minute, so its request times out after 60 seconds, or after
+    /// <see cref="MemoryClientOptions.Timeout"/> when that is longer.
+    /// </remarks>
+    public async Task<UserMemoryDeletion> DeleteUserMemoryAsync(string userId, CancellationToken ct = default)
+    {
+        var parameters = new Dictionary<string, object?> { ["user_id"] = User.Param("DeleteUserMemoryAsync", userId) };
+        var total = new UserMemoryDeletion { UserId = userId };
+        DeleteUserMemoryReply? reply;
+        do
+        {
+            reply = await _transport.RequestAsync<DeleteUserMemoryReply>("delete_user_memory", parameters, ct);
+            if (!string.IsNullOrEmpty(reply?.UserId)) total.UserId = reply.UserId;
+            total.Deleted.Add(reply?.Deleted);
+        } while (reply?.Status == "incomplete");
+        return total;
+    }
+
+    private sealed record DeleteUserMemoryReply(
+        [property: JsonPropertyName("user_id")] string? UserId,
+        [property: JsonPropertyName("status")] string? Status,
+        [property: JsonPropertyName("deleted")] UserMemoryCounts? Deleted);
 
     public async ValueTask DisposeAsync()
     {

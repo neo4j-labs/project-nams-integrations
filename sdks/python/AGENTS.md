@@ -10,7 +10,10 @@ CI: `python-tests` in Client Tests, `python-conformance` in TCK Tests, and
 ## Public API
 
 - **`MemoryClient` holds the namespaces** (`short_term`, `long_term`,
-  `reasoning`, `query`, `auth`). Methods are snake_case coroutines.
+  `reasoning`, `query`, `auth`, `ontology`). Methods are snake_case
+  coroutines.
+- **A field that NAMS names with a Python keyword takes a trailing
+  underscore**: `from` is `from_`. A route's field map names both.
 - **Required arguments are positional; optional ones are keyword-only**, with
   a default.
 - **An absent value is `None`.**

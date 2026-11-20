@@ -120,7 +120,8 @@ func e2eNewConv(t *testing.T, c *nams.Client, suffix string) *nams.Conversation 
 	require.NoError(t, err)
 	tckRecordProvenanceStep(t, c, conv.ID, t.Name(), "setup", "create_conversation")
 	e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
-		return c.ShortTerm.DeleteConversation(ctx, conv.ID)
+		_, err := c.ShortTerm.DeleteConversation(ctx, conv.ID)
+		return err
 	})
 	return conv
 }
@@ -243,7 +244,8 @@ func TestE2ECreateReturnsIDsAndUserID(t *testing.T) {
 	})
 	require.NoError(t, err)
 	e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
-		return c.ShortTerm.DeleteConversation(ctx, conv.ID)
+		_, err := c.ShortTerm.DeleteConversation(ctx, conv.ID)
+		return err
 	})
 	assert.GreaterOrEqual(t, len(conv.ID), 8, "conv.ID %q is too short", conv.ID)
 	assert.Equal(t, uid, conv.UserID)
@@ -296,8 +298,22 @@ func TestE2EDeleteIsIdempotent(t *testing.T) {
 	conv, err := c.ShortTerm.CreateConversation(context.Background(), nams.CreateConversationParams{UserID: e2eUserID("del")})
 	require.NoError(t, err)
 
-	require.NoError(t, c.ShortTerm.DeleteConversation(context.Background(), conv.ID), "first delete")
-	assert.NoError(t, c.ShortTerm.DeleteConversation(context.Background(), conv.ID), "second delete")
+	_, err = c.ShortTerm.DeleteConversation(context.Background(), conv.ID)
+	require.NoError(t, err, "first delete")
+	_, err = c.ShortTerm.DeleteConversation(context.Background(), conv.ID)
+	assert.NoError(t, err, "second delete")
+}
+
+func TestE2EDeleteWithPurgeReportsWhatItRemoved(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "purge")
+	_, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "Alice moved to Zermatt.")
+	require.NoError(t, err)
+
+	result, err := c.ShortTerm.DeleteConversation(context.Background(), conv.ID, nams.WithPurge(nams.PurgeExtracted))
+
+	require.NoError(t, err)
+	assert.NotNil(t, result.Purged)
 }
 
 // ===========================================================================
@@ -502,6 +518,23 @@ func TestE2EContextThreeTierShape(t *testing.T) {
 	assert.NotNil(t, ctx.Reflections)
 	assert.NotNil(t, ctx.Observations)
 	assert.NotNil(t, ctx.RecentMessages)
+}
+
+func TestE2EExtractionStatusReportsEachMessage(t *testing.T) {
+	c := e2eClient(t)
+	conv := e2eNewConv(t, c, "")
+	msg, err := c.ShortTerm.AddMessage(context.Background(), conv.ID, nams.RoleUser, "Alice moved to Zermatt.")
+	require.NoError(t, err)
+
+	status, err := c.ShortTerm.GetExtractionStatus(context.Background(), conv.ID)
+
+	require.NoError(t, err)
+	require.Len(t, status.Messages, 1)
+	assert.Equal(t, msg.ID, status.Messages[0].ID)
+	assert.Contains(t, []nams.ExtractionState{
+		nams.ExtractionPending, nams.ExtractionProcessing, nams.ExtractionDone, nams.ExtractionError, nams.ExtractionSkipped,
+	}, status.Messages[0].Status)
+	assert.Equal(t, map[nams.ExtractionState]int{status.Messages[0].Status: 1}, status.Summary)
 }
 
 func TestE2ESummariesOfANewConversationAreNotNil(t *testing.T) {
@@ -1523,22 +1556,34 @@ func TestE2EMessageFlowToExtractedEntities(t *testing.T) {
 		"Yes, "+uniqueName+" has a thin atmosphere.")
 	require.NoError(t, err)
 
+	var extracted []nams.MessageExtractionStatus
 	err = e2eWaitUntil(20*time.Second, func() (bool, error) {
-		hits, err := c.LongTerm.SearchEntities(context.Background(), uniqueName, 10)
+		status, err := c.ShortTerm.GetExtractionStatus(context.Background(), conv.ID)
 		if err != nil {
 			return false, err
 		}
-		for _, h := range hits {
-			if strings.Contains(strings.ToLower(h.Name), strings.ToLower(uniqueName)) {
-				return true, nil
-			}
-		}
-		return false, nil
+		extracted = status.Messages
+		return len(extracted) == 2 && !slices.ContainsFunc(extracted, extractionRunning), nil
 	})
-
 	if err != nil {
-		t.Skipf("extracted entity not indexed within 20s: %v", err)
+		t.Skipf("extraction did not finish within 20s: %v", err)
 	}
+	hits, err := c.LongTerm.SearchEntities(context.Background(), uniqueName, 10)
+	require.NoError(t, err)
+	if !slices.ContainsFunc(hits, func(h nams.BaseEntity) bool {
+		return strings.Contains(strings.ToLower(h.Name), strings.ToLower(uniqueName))
+	}) {
+		t.Skip("extraction found no entity named after the message")
+	}
+	assert.True(t, slices.ContainsFunc(extracted, func(m nams.MessageExtractionStatus) bool {
+		return m.Status == nams.ExtractionDone
+	}))
+}
+
+// extractionRunning reports whether extraction has yet to run, or is running,
+// on a message.
+func extractionRunning(m nams.MessageExtractionStatus) bool {
+	return m.Status == nams.ExtractionPending || m.Status == nams.ExtractionProcessing
 }
 
 func TestE2EMultiTurnConversationAppearsInContext(t *testing.T) {
@@ -1604,7 +1649,8 @@ func TestE2EConcurrentCallsEachMakeOne(t *testing.T) {
 						return "", err
 					}
 					e2eCleanup(t, "conversation "+conv.ID, func(ctx context.Context) error {
-						return c.ShortTerm.DeleteConversation(ctx, conv.ID)
+						_, err := c.ShortTerm.DeleteConversation(ctx, conv.ID)
+						return err
 					})
 					return conv.ID, nil
 				}
@@ -1635,6 +1681,155 @@ func TestE2EConcurrentCallsEachMakeOne(t *testing.T) {
 			assert.Len(t, uniq, tc.n, "every call makes its own")
 		})
 	}
+}
+
+// e2eUserMemory adds two entities to a new user's memory, and deletes that
+// user's memory when the test ends. It returns that user and another.
+func e2eUserMemory(t *testing.T, c *nams.Client) (alice, bob string, person, company *nams.BaseEntity) {
+	t.Helper()
+	ctx := context.Background()
+	alice, bob = e2eUserID("n1-alice"), e2eUserID("n1-bob")
+	description := nams.WithDescription(tckTagDescription(t.Name(), "tck e2e user entity"))
+	person, err := c.LongTerm.AddEntity(ctx, "TCK N1 Person "+e2eRandomHex(6), "person", description, nams.WithUserID(alice))
+	require.NoError(t, err)
+	company, err = c.LongTerm.AddEntity(ctx, "TCK N1 Acme "+e2eRandomHex(6), "organization", description, nams.WithUserID(alice))
+	require.NoError(t, err)
+	e2eCleanup(t, "memory of "+alice, func(ctx context.Context) error {
+		_, err := c.DeleteUserMemory(ctx, alice)
+		return err
+	})
+	return alice, bob, person, company
+}
+
+func ids[T any](items []T, id func(T) string) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		out = append(out, id(item))
+	}
+	return out
+}
+
+func entityID(e nams.BaseEntity) string { return e.ID }
+
+func TestE2EEntityReadsWithAUserSeeThatUsersEntitiesAndNoOther(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	alice, bob, person, company := e2eUserMemory(t, c)
+	assert.Equal(t, []string{alice, alice}, []string{person.UserID, company.UserID})
+
+	err := e2eWaitUntil(12*time.Second, func() (bool, error) {
+		found, err := c.LongTerm.SearchEntities(ctx, person.Name, 10, nams.WithUserID(alice))
+		return slices.Contains(ids(found, entityID), person.ID), err
+	})
+	require.NoError(t, err)
+	bobs, err := c.LongTerm.SearchEntities(ctx, person.Name, 10, nams.WithUserID(bob))
+	require.NoError(t, err)
+	assert.NotContains(t, ids(bobs, entityID), person.ID)
+
+	listed, err := c.LongTerm.ListEntities(ctx, "", 0, nams.WithUserID(alice))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{person.ID, company.ID}, ids(listed.Entities, entityID))
+
+	byName, err := c.LongTerm.GetEntityByName(ctx, person.Name, nams.WithUserID(alice))
+	require.NoError(t, err)
+	require.NotNil(t, byName)
+	assert.Equal(t, person.ID, byName.ID)
+	byName, err = c.LongTerm.GetEntityByName(ctx, person.Name, nams.WithUserID(bob))
+	require.NoError(t, err)
+	assert.Nil(t, byName)
+
+	got, err := c.LongTerm.GetEntity(ctx, person.ID, nams.WithUserID(alice))
+	require.NoError(t, err)
+	assert.Equal(t, alice, got.UserID)
+	_, err = c.LongTerm.GetEntity(ctx, person.ID, nams.WithUserID(bob))
+	assertStatus(t, http.StatusNotFound, err)
+
+	history, err := c.LongTerm.GetEntityHistory(ctx, person.ID, nams.WithUserID(alice))
+	require.NoError(t, err)
+	assert.Equal(t, person.ID, history.EntityID)
+
+	graph, err := c.LongTerm.GetEntityGraph(ctx, nams.WithUserID(alice))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{person.ID, company.ID},
+		ids(graph.Nodes, func(n nams.EntityGraphNode) string { return n.ID }))
+}
+
+func TestE2EAddRelationshipLinksTwoEntitiesOfTheUsersMemory(t *testing.T) {
+	c := e2eClient(t)
+	alice, _, person, company := e2eUserMemory(t, c)
+
+	added, err := c.LongTerm.AddRelationship(context.Background(), person.ID, company.ID, "WORKS_AT", nams.WithUserID(alice))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{person.ID, company.ID}, []string{added.SourceID, added.TargetID})
+}
+
+func TestE2EMessageAndTraceReadsWithAUserReadOnlyThatUsersConversations(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	alice, bob, _, _ := e2eUserMemory(t, c)
+	conv, err := c.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{UserID: alice})
+	require.NoError(t, err)
+	text := "TCK N1 chalet in Zermatt " + e2eRandomHex(8)
+	message, err := c.ShortTerm.AddMessage(ctx, conv.ID, nams.RoleUser, text)
+	require.NoError(t, err)
+	trace, err := c.Reasoning.StartTrace(ctx, conv.ID, text)
+	require.NoError(t, err)
+	messageID := func(m nams.Message) string { return m.ID }
+	traceID := func(tr nams.ReasoningTrace) string { return tr.ID }
+
+	err = e2eWaitUntil(12*time.Second, func() (bool, error) {
+		found, err := c.ShortTerm.SearchMessages(ctx, text, nams.WithSessionID(conv.ID), nams.WithUserID(alice))
+		return slices.Contains(ids(found, messageID), message.ID), err
+	})
+	require.NoError(t, err)
+	bobs, err := c.ShortTerm.SearchMessages(ctx, text, nams.WithUserID(bob))
+	require.NoError(t, err)
+	assert.NotContains(t, ids(bobs, messageID), message.ID)
+
+	var similar *nams.ReasoningTrace
+	err = e2eWaitUntil(12*time.Second, func() (bool, error) {
+		found, err := c.Reasoning.GetSimilarTraces(ctx, nams.SimilarTracesInput{Task: text, Limit: 5}, nams.WithUserID(alice))
+		for i := range found {
+			if found[i].ID == trace.ID {
+				similar = &found[i]
+			}
+		}
+		return similar != nil, err
+	})
+	require.NoError(t, err)
+	assert.Equal(t, alice, similar.UserID)
+	bobsTraces, err := c.Reasoning.GetSimilarTraces(ctx, nams.SimilarTracesInput{Task: text, Limit: 5}, nams.WithUserID(bob))
+	require.NoError(t, err)
+	assert.NotContains(t, ids(bobsTraces, traceID), trace.ID)
+
+	alicesPage, err := c.Reasoning.ListTraces(ctx, nams.WithUserID(alice))
+	require.NoError(t, err)
+	assert.Contains(t, ids(alicesPage.Traces, traceID), trace.ID)
+	for _, tr := range alicesPage.Traces {
+		assert.Equal(t, alice, tr.UserID)
+	}
+	bobsPage, err := c.Reasoning.ListTraces(ctx, nams.WithUserID(bob))
+	require.NoError(t, err)
+	assert.NotContains(t, ids(bobsPage.Traces, traceID), trace.ID)
+}
+
+func TestE2EDeleteUserMemoryDeletesTheUsersConversationsAndEntities(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	alice, _, _, _ := e2eUserMemory(t, c)
+	_, err := c.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{UserID: alice})
+	require.NoError(t, err)
+
+	result, err := c.DeleteUserMemory(ctx, alice)
+
+	require.NoError(t, err)
+	assert.Equal(t, alice, result.UserID)
+	assert.GreaterOrEqual(t, result.Deleted.Entities, 2)
+	assert.GreaterOrEqual(t, result.Deleted.Conversations, 1)
+	left, err := c.LongTerm.ListEntities(ctx, "", 0, nams.WithUserID(alice))
+	require.NoError(t, err)
+	assert.Empty(t, left.Entities)
 }
 
 func TestE2EClearAllDataDeletesTheConversationsAndEntitiesOfTheWorkspace(t *testing.T) {

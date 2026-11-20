@@ -40,8 +40,12 @@ MemoryClient
 ├── ShortTerm   — AddMessage, GetConversation, SearchMessages, ListSessions, DeleteMessage, ClearSession
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
 ├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces, SearchSteps, LinkTraceToMessage
+├── Ontology    — List, Get, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration
 └── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance
 ```
+
+`Ontology` manages the ontologies that extraction validates against, on REST
+only: on the bridge transport each method throws `NotSupportedException`.
 
 `Skills` is REST only: on the bridge transport each method throws
 `NotSupportedException`. Its methods return NAMS's JSON object as a
@@ -75,6 +79,30 @@ NAMS answers `deleted`. Each round can take up to about a minute, so its
 request times out after 60 seconds, or after `MemoryClientOptions.Timeout` when
 that is longer.
 
+### Per-user memory
+
+On REST, every method whose NAMS operation takes a user has a `userId`
+parameter. A read with a user returns only that user's memory, so shared
+entities are left out; a read without one returns every user's memory and the
+shared one. `Entity.UserId` is the user whose memory holds the entity, and
+null on a shared one. A create with a user puts the entity in that user's
+memory, and without one shares it. `userId` scopes data for a trusted backend;
+it is not access control. A blank `userId` throws `ValidationException`, and
+on the bridge transport any `userId` but `CreateConversationAsync`'s throws
+`NotSupportedException`.
+
+```csharp
+await client.LongTerm.AddEntityAsync("Acme", "organization", userId: "alice");
+var mine = await client.LongTerm.SearchEntitiesAsync("Acme", userId: "alice");
+```
+
+`await client.DeleteUserMemoryAsync("alice")` deletes everything stored for
+one user: the conversations created with that `userId`, with everything they
+own, and the entities in that user's memory, with their aliases and
+relationships. Shared entities and other users' memory stay. NAMS deletes in
+batches, and the client sends `DELETE /v1/memory` again until NAMS answers
+`deleted`; the result counts what every call deleted.
+
 ## Errors and retries
 
 A failed REST call throws a `TransportException` subclass, an
@@ -99,6 +127,11 @@ message, the 404's included, reads `<method> failed: HTTP <status>: <code>:
 | 429 | `RateLimitException` |
 | 503 | `ServiceUnavailableException` |
 | other | `TransportException` |
+
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, throws `UnprocessableEntityException` with the
+`Code` `schema_violation`; `ResponseBody` holds the rest of what NAMS reports,
+such as `declared_types`.
 
 The REST transport sends a request again, at most `MaxRetries` times (default
 2, `MaxRetries = 0` turns it off), in two cases:
@@ -157,6 +190,7 @@ sdks/csharp/
 │   ├── ShortTerm/                   # Short-term memory operations
 │   ├── LongTerm/                    # Long-term memory operations
 │   ├── Reasoning/                   # Reasoning memory operations
+│   ├── Ontologies/                  # Ontology operations
 │   ├── Skills/                      # Skills distilled from memory
 │   ├── Models/                      # Data models (Message, Entity, etc.)
 │   └── Errors/                      # Exception hierarchy

@@ -443,7 +443,8 @@ func handleGetConversationMetadata(ctx context.Context, body map[string]any) (an
 }
 
 func handleDeleteConversation(ctx context.Context, body map[string]any) (any, error) {
-	return nil, client.ShortTerm.DeleteConversation(ctx, s(body, "conversation_id"))
+	_, err := client.ShortTerm.DeleteConversation(ctx, s(body, "conversation_id"))
+	return nil, err
 }
 
 func handleGetContext(ctx context.Context, body map[string]any) (any, error) {

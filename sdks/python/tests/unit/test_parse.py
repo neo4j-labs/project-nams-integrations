@@ -79,6 +79,12 @@ class TestParseEntity:
         assert e.source_stage == "extract"
         assert e.relationships and e.relationships[0].type == "KNOWS"
 
+    @pytest.mark.parametrize(("sent", "read"), [("alice", "alice"), ("", None), (None, None)])
+    def test_user_id_is_none_for_a_shared_entity(self, sent, read):
+        e = parse_entity({"id": "e1", "name": "Alice", "type": "person", "user_id": sent})
+        assert e is not None
+        assert e.user_id == read
+
 
 @pytest.mark.unit
 class TestParseContext:

@@ -93,24 +93,15 @@ public interface ReasoningMemory {
     CompletableFuture<Optional<ReasoningTrace>> getTraceWithSteps(UUID traceId);
 
     /**
-     * Reads the first page of Reasoning Traces of every Session, at the default page size.
-     * Delegates to {@link #listTraces(ListTraces)}.
-     *
-     * @return a future containing the page
-     */
-    default CompletableFuture<TracePage> listTraces() {
-        return listTraces(new ListTraces());
-    }
-
-    /**
      * Reads one page of Reasoning Traces, newest first, optionally of one Session, each with its Reasoning Steps
      * and their Tool Calls. Over REST the service sends no Tool Call output, which
      * {@link #getTraceWithSteps(UUID)} reads; it returns the limit's Reasoning Traces (20 when none is sent) from
      * the offset, refuses a limit outside 1 to 100, and has no cursor: read the next page from the offset plus the
      * Reasoning Traces read while {@link TracePage#hasMore()} is true. The call performs one request and never
-     * follows the next page.
+     * follows the next page. With a user ID, only the Reasoning Traces of that user's Conversations are read; on the
+     * bridge a user ID fails the future with {@link NotSupportedException} without a request.
      *
-     * @param request the optional Session, limit and offset
+     * @param request the optional Session, limit, offset and user ID
      * @return a future containing the page
      */
     CompletableFuture<TracePage> listTraces(ListTraces request);
@@ -133,38 +124,31 @@ public interface ReasoningMemory {
     CompletableFuture<List<ToolStats>> getToolStats(String toolName);
 
     /**
-     * Finds up to 5 successful TCK reasoning traces for tasks like this one.
-     * Delegates to {@link #getSimilarTraces(String, int, boolean)}.
-     *
-     * @param task the task
-     * @return a future containing an immutable list of traces, most similar first
-     */
-    default CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task) {
-        return getSimilarTraces(new TraceSearch(task));
-    }
-
-    /**
-     * Finds Reasoning Traces for tasks like this one, of every Session and with any similarity.
-     * Delegates to {@link #getSimilarTraces(TraceSearch)}.
+     * Finds Reasoning Traces for tasks like this one, of every Session and with any similarity, among the traces of
+     * one user's Conversations or of every user's. Delegates to {@link #getSimilarTraces(TraceSearch)}.
      *
      * @param task the task
      * @param limit the maximum number of traces
      * @param successOnly whether to keep only successful traces
+     * @param userId the user whose Conversations' traces to search, or null for every user's
      * @return a future containing an immutable list of traces, most similar first when ranked by similarity
+     * @throws IllegalArgumentException if userId is blank, with message {@code userId must not be blank}; thrown
+     *     before this method returns a future
      */
-    default CompletableFuture<List<ReasoningTrace>> getSimilarTraces(String task, int limit, boolean successOnly) {
-        return getSimilarTraces(new TraceSearch(task, limit, successOnly));
+    default CompletableFuture<List<ReasoningTrace>> getSimilarTraces(
+            String task, int limit, boolean successOnly, String userId) {
+        return getSimilarTraces(new TraceSearch(task, limit, successOnly, null, null, userId));
     }
 
     /**
-     * Finds Reasoning Traces for tasks like this one, each with its Reasoning Steps and their Tool Calls. On
-     * REST the service ranks the traces by similarity when its embedding service answers, and otherwise matches
-     * the task as text; it takes a limit of 1 to 20 and fails the future with {@link InvalidLimitException} for
-     * another, and a Tool Call that it returns from a search has no output. The minimum score and the Session are
-     * REST only: the bridge fails the future with {@link NotSupportedException} before any request when either is
-     * given.
+     * Finds Reasoning Traces for tasks like this one, each with its Reasoning Steps and their Tool Calls, among the
+     * traces of one user's Conversations or of every user's. On REST the service ranks the traces by similarity when
+     * its embedding service answers, and otherwise matches the task as text; it takes a limit of 1 to 20 and fails
+     * the future with {@link InvalidLimitException} for another, and a Tool Call that it returns from a search has no
+     * output. The minimum score, the Session and the user ID are REST only: the bridge fails the future with
+     * {@link NotSupportedException} before any request when one is given.
      *
-     * @param search the task, the limit, the success filter, and the optional minimum score and Session
+     * @param search the task, the limit, the success filter, and the optional minimum score, Session and user ID
      * @return a future containing an immutable list of traces, most similar first when ranked by similarity
      */
     CompletableFuture<List<ReasoningTrace>> getSimilarTraces(TraceSearch search);

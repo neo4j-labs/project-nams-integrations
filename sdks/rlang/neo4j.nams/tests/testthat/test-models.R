@@ -129,6 +129,11 @@ test_that("parse_entity handles missing optional fields", {
   expect_null(entity$canonical_name)
 })
 
+test_that("parse_entity reads the user of an entity, and an empty one as a shared entity", {
+  expect_equal(parse_entity(list(id = "e1", name = "Bob", type = "PERSON", user_id = "alice"))$user_id, "alice")
+  expect_null(parse_entity(list(id = "e1", name = "Bob", type = "PERSON", user_id = ""))$user_id)
+})
+
 test_that("parse_entity returns NULL for NULL input", {
   expect_null(parse_entity(NULL))
 })

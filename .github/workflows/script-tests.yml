@@ -10,6 +10,8 @@ on:
       - '.github/workflows/e2e.yml'
       # go-lint-hook.test.js reads the golangci-lint version that it pins.
       - '.github/workflows/client-tests.yml'
+      # claude-workflow.test.js checks the pins, caches and wiring of claude.yml.
+      - '.github/workflows/claude.yml'
   pull_request:
     branches: [main]
     paths:
@@ -17,6 +19,7 @@ on:
       - '.github/workflows/script-tests.yml'
       - '.github/workflows/e2e.yml'
       - '.github/workflows/client-tests.yml'
+      - '.github/workflows/claude.yml'
 
 permissions:
   contents: read

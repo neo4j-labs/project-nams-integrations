@@ -72,9 +72,9 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
     expect(names).toContain("nams-default");
   });
 
-  it("clone → update (preserves schema) → activate → getActive", async () => {
+  it("cloneTemplate → get → update → diff → activate → getActive → migrate", async () => {
     const existingIds = new Set((await client!.ontology.list()).map((item) => item.id));
-    const v = await client!.ontology.clone(TEMPLATE);
+    const v = await client!.ontology.cloneTemplate(TEMPLATE);
     expect(existingIds.has(v.ontologyId)).toBe(false);
     ownedIds.add(v.ontologyId);
     ownedVersions.set(v.id, v.validationMode);
@@ -82,21 +82,68 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
     const typeCount = v.document?.entityTypes.length ?? 0;
     expect(typeCount).toBeGreaterThan(0);
 
+    const detail = await client!.ontology.get(v.ontologyId);
+    expect(detail.record).toMatchObject({ id: v.ontologyId, name: CLONE_NAME, isSystem: false });
+    expect(detail.versions.map((version) => version.id)).toContain(v.id);
+
     const v2 = await client!.ontology.update({
       id: v.ontologyId,
       schema: v.document!,
       validationMode: "strict",
+      message: "e2e: strict validation",
     });
-    expect(v2.revision).toBe(2);
-    expect(v2.document?.entityTypes.length).toBe(typeCount); // schema preserved
+    expect(v2).toMatchObject({ revision: 2, message: "e2e: strict validation" });
+    expect(v2.document).toEqual(v.document); // every field of the schema is kept
+
+    const diff = await client!.ontology.diff(v.ontologyId, 1, 2);
+    expect(diff).toMatchObject({ fromRevision: 1, toRevision: 2 });
+    expect(diff.entityTypes).toEqual({ added: [], removed: [], modified: [], renamed: [] });
 
     ownedVersions.set(v2.id, v2.validationMode);
     expect(await client!.ontology.getActive()).toEqual(before);
     await client!.ontology.activate(v2.id);
     const active = await client!.ontology.getActive();
-    expect(active.document.domain.id).toBe(CLONE_NAME);
+    expect(active.document.domain?.id).toBe(CLONE_NAME);
     expect(active.validationMode).toBe("strict");
     expect(active.revision).toBe(2);
     expect(active.versionId).toBe(v2.id);
+
+    const label = v.document!.entityTypes[0]!.label;
+    const job = await client!.ontology.migrate(v.ontologyId, {
+      fromVersionId: v.id,
+      toVersionId: v2.id,
+      typeMappings: [{ from: label, to: label }],
+      dryRun: true,
+    });
+    expect(job).toMatchObject({ ontologyId: v.ontologyId, spec: { fromVersionId: v.id, toVersionId: v2.id, dryRun: true } });
+    const polled = await client!.ontology.getMigration(job.id);
+    expect(polled).toMatchObject({ id: job.id, ontologyId: v.ontologyId });
+  });
+
+  it("importDocument converts an Arrows document without persisting it", async () => {
+    const count = (await client!.ontology.list()).length;
+    const draft = await client!.ontology.importDocument({
+      format: "arrows",
+      content: JSON.stringify({
+        nodes: [
+          { id: "n0", labels: ["Hotel"], properties: { stars: "integer" } },
+          { id: "n1", labels: ["City"], properties: {} },
+        ],
+        relationships: [{ id: "r0", type: "LOCATED_IN", fromId: "n0", toId: "n1", properties: {} }],
+      }),
+    });
+    expect(draft.detectedFormat).toBe("arrows");
+    expect(draft.document?.entityTypes.map((e) => e.label)).toEqual(expect.arrayContaining(["Hotel", "City"]));
+    expect((await client!.ontology.list()).length).toBe(count);
+  });
+
+  it("create persists a document as a new ontology", async () => {
+    const draft = (await client!.ontology.getActive()).document;
+    const name = `e2e-created-${Date.now().toString(36)}`;
+    const v = await client!.ontology.create({ schema: { ...draft, domain: { id: name, name } }, message: "e2e" });
+    ownedIds.add(v.ontologyId);
+    expect(v).toMatchObject({ revision: 1, message: "e2e" });
+    expect(v.document?.domain).toMatchObject({ id: name, name });
+    expect((await client!.ontology.list()).map((o) => o.name)).toContain(name);
   });
 });

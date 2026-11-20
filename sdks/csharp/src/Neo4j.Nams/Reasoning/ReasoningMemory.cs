@@ -118,15 +118,21 @@ public class ReasoningMemory
     /// <paramref name="limit"/> traces (20 by default, 100 at most) from
     /// <paramref name="offset"/> and has no cursor: read the next page from the
     /// offset plus the traces read while <see cref="TracePage.HasMore"/> is true.
+    /// With <paramref name="userId"/> (REST only), only the traces of that
+    /// user's conversations; on the bridge a user throws
+    /// <see cref="NotSupportedException"/>, and a blank one throws
+    /// <see cref="Errors.ValidationException"/>, before any request.
     /// </summary>
     public async Task<TracePage> ListTracesAsync(
-        string? sessionId = null, int? limit = null, int? offset = null, CancellationToken ct = default)
+        string? sessionId = null, int? limit = null, int? offset = null, string? userId = null,
+        CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<JsonElement>("list_traces", new()
         {
             ["session_id"] = sessionId,
             ["limit"] = limit,
             ["offset"] = offset,
+            ["user_id"] = User.Param("ListTracesAsync", userId),
         }, ct);
         // REST answers with a page; the bridge with the traces alone.
         return result.ValueKind switch
@@ -152,8 +158,9 @@ public class ReasoningMemory
     /// session's traces; both are REST only: the bridge throws
     /// <see cref="System.NotSupportedException"/> for either before any request.
     /// </summary>
+    /// <param name="userId">Only the traces of this user's conversations, by exact match. REST only.</param>
     public async Task<List<ReasoningTrace>> GetSimilarTracesAsync(string task, int limit = 5, bool successOnly = true,
-        double? minScore = null, string? sessionId = null, CancellationToken ct = default)
+        double? minScore = null, string? sessionId = null, string? userId = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<List<ReasoningTrace>>("get_similar_traces", new()
         {
@@ -162,6 +169,7 @@ public class ReasoningMemory
             ["success_only"] = successOnly,
             ["min_score"] = minScore,
             ["session_id"] = sessionId,
+            ["user_id"] = User.Param("GetSimilarTracesAsync", userId),
         }, ct);
         return result ?? new List<ReasoningTrace>();
     }

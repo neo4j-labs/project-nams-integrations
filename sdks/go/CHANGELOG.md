@@ -18,6 +18,23 @@ follows [Semantic Versioning](https://semver.org).
   A `Limit` of 0 still asks for 5.
 - **`AgentStep` has new fields** (see Added). A composite literal that builds
   one without field names no longer compiles; name the fields.
+- **The option types are interfaces.** `AddEntityOption`,
+  `AddRelationshipOption`, `GetEntityGraphOption`, `SearchMessagesOption`,
+  `ListConversationsOption` and `ListTracesOption` were function types; each
+  `With…` option still returns its type, so a call that passes options
+  compiles as before.
+- **A user on the bridge transport fails with `*NotSupportedError`**, before
+  any request, on every method but `ShortTerm.CreateConversation`: the TCK
+  bridge protocol gives no other method a user.
+- **`ShortTerm.DeleteConversation` returns a `*DeleteConversationResult`**
+  with the error, and takes `DeleteConversationOption`s. `WithPurge(PurgeExtracted)`
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted`, and `Purged` holds the `PurgeCounts` (`Entities`,
+  `Relationships`, `Aliases`) that NAMS removed; without a purge `Purged` is
+  nil and the entities stay. Only the delete that removes the conversation can
+  purge. On the bridge transport, whose `delete_conversation` takes no purge,
+  a purge fails with a `*NotSupportedError` before any request.
 - **`ShortTerm.ListConversations` returns one page**, a `*ConversationPage`
   with `Conversations` and `NextCursor`. Pass `NextCursor` to the new
   `WithCursor` option to read the next page; it is empty on the last one.
@@ -143,6 +160,41 @@ follows [Semantic Versioning](https://semver.org).
   `GetTraceWithSteps` does; it returned a `*NotSupportedError` before. NAMS
   sends no tool output in the list, so a listed tool call's `Output` is
   empty. The bridge still sends `list_traces`.
+- **`WithUserID(userID)` on every method whose NAMS operation takes a user**:
+  `ShortTerm.ListConversations` and `SearchMessages`, `LongTerm.AddEntity`,
+  `SearchEntities`, `GetEntityByName`, `ListEntities`, `GetEntity`,
+  `GetEntityHistory`, `GetEntityGraph` and `AddRelationship`, and
+  `Reasoning.GetSimilarTraces` and `ListTraces`. `SearchEntities`,
+  `GetEntityByName`, `ListEntities`, `GetEntity`, `GetEntityHistory` and
+  `GetSimilarTraces` take options for it. A read with a user returns only that
+  user's memory, so shared entities are left out; a read without one returns
+  every user's memory and the shared one. `Entity.UserID` is the user whose
+  memory holds the entity, and empty on a shared one. `SearchMessages` with a
+  session and a user sends `POST /v1/messages/search` with both, since the
+  session's route takes no user. An `AddEntity` with a user that NAMS merges
+  reads the merged entity in that user's memory. A blank user, empty or
+  whitespace only, fails with `*ValidationError` before any request, on both
+  transports. REST only.
+- **`WithEntityType(t)` for `LongTerm.GetEntityByName`**, which keeps the
+  matches of that type.
+- **`Client.DeleteUserMemory(ctx, userID)`** deletes one user's memory: the
+  conversations created with that user, with everything they own, and the
+  entities in that user's memory. It sends `DELETE /v1/memory` again while
+  NAMS answers `incomplete`, and returns a `*UserMemoryDeletion`, whose
+  `Deleted` adds up what every call deleted. Each call can take up to about a
+  minute, so its request times out after a minute, or after the
+  `WithTimeout` timeout when that is longer. REST only: it fails with
+  `*NotSupportedError` on the bridge.
+- **`ShortTerm.GetExtractionStatus(ctx, conversationID)`** reads where entity
+  extraction stands for each of the conversation's messages, oldest first: an
+  `*ExtractionStatus` with `Messages`, each a `MessageExtractionStatus` (`ID`,
+  `Role`, `Status`, `LastRunAt`, `Attempts`, `Error`), and `Summary`, the
+  number of messages in each state. `Status` is an `ExtractionState`:
+  `ExtractionPending`, `ExtractionProcessing`, `ExtractionDone`,
+  `ExtractionError` or `ExtractionSkipped`. It sends
+  `GET /v1/conversations/{id}/extraction-status`. The bridge transport fails
+  with a `*NotSupportedError` before any request, since the bridge protocol
+  has no such method.
 - **`Reasoning.GetTraceWithSteps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it returned a
@@ -186,6 +238,19 @@ follows [Semantic Versioning](https://semver.org).
 - **REST: `Connect` returns a `*TransportError` that matches `ErrBadRequest`
   when NAMS answers 400**, as it does for an admin key without a workspace
   (`workspace_id required`). It returned nil before, and the next call failed.
+- **REST: `Client.Ontology`**, the ontologies that extraction validates
+  against: `List`, `Get`, `GetActive`, `CloneTemplate`, `Create`,
+  `Update`, `Activate`, `Delete`, `ImportDocument`, `Diff`, `Migrate` and
+  `GetMigration`, with the types `OntologySummary`, `Ontology`,
+  `OntologyRecord`, `OntologyVersion`, `OntologyDocument`, `DomainInfo`,
+  `EntityTypeDef`, `PropertyDef`, `RelationshipDef`, `ActiveOntology`,
+  `OntologyInput`, `ImportDocumentInput`, `OntologyImportResult`,
+  `ImportWarning`, `OntologyDiff`, `EntityTypeDiff`, `EntityTypeChange`,
+  `TypeRename`, `RelationshipDiff`, `ModeChange`, `TypeMapping`,
+  `MigrationSpec` and `MigrationJob`. On the bridge transport each method
+  returns a `*NotSupportedError` before any request: the TCK bridge protocol
+  has no ontology methods. `ImportDocument` without `Content` or `URL`
+  returns a `*ValidationError` before any request.
 - **`Reasoning.StartTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it returned a `*NotSupportedError`

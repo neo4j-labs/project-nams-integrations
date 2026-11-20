@@ -33,15 +33,26 @@ import com.neo4jlabs.nams.MemoryClientConfiguration;
 import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.NewApiKey;
 import com.neo4jlabs.nams.conversation.Conversation;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ExtractionState;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.conversation.PurgeCounts;
+import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
+import com.neo4jlabs.nams.ontology.DomainInfo;
+import com.neo4jlabs.nams.ontology.EntityTypeDef;
+import com.neo4jlabs.nams.ontology.ImportDocument;
+import com.neo4jlabs.nams.ontology.MigrationSpec;
+import com.neo4jlabs.nams.ontology.NewOntologyRevision;
+import com.neo4jlabs.nams.ontology.OntologyDocument;
+import com.neo4jlabs.nams.ontology.TypeMapping;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
@@ -139,7 +150,7 @@ class MemoryClientContractTest {
                 .withQueryParam("userId", absent())
                 .willReturn(OpenApiContract.response("get", "/v1/conversations", "next_cursor", "")));
 
-        var page = await(client.shortTerm().listConversations(new ListConversations(25)));
+        var page = await(client.shortTerm().listConversations(new ListConversations(25, null)));
 
         assertThat(page.conversations()).isNotEmpty();
         assertThat(page.nextCursor()).isNull();
@@ -202,7 +213,8 @@ class MemoryClientContractTest {
         var result = await(client.deleteUserMemory("alice"));
 
         assertThat(result.userId()).isEqualTo(body.get("userId").asText());
-        assertThat(result.complete()).isTrue();
+        assertThat(result.deleted().entities())
+                .isEqualTo(body.get("deleted").get("entities").asLong());
         verify(1, deleteRequestedFor(urlPathEqualTo("/v1/memory")).withQueryParam("userId", equalTo("alice")));
     }
 
@@ -226,12 +238,36 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void getExtractionStatus() {
+        var conversationId = UUID.randomUUID();
+        stubFor(get(urlEqualTo("/v1/conversations/" + conversationId + "/extraction-status"))
+                .willReturn(OpenApiContract.response("get", "/v1/conversations/{id}/extraction-status")));
+
+        var status = await(client.shortTerm().getExtractionStatus(conversationId));
+
+        assertThat(status.messages()).singleElement().satisfies(message -> {
+            assertThat(message.status()).isEqualTo(ExtractionState.PENDING);
+            assertThat(message.attempts()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void deleteConversationWithPurge() {
+        var conversationId = UUID.randomUUID();
+        stubFor(delete(urlEqualTo("/v1/conversations/" + conversationId + "?purge=extracted"))
+                .willReturn(OpenApiContract.response("delete", "/v1/conversations/{id}")));
+
+        assertThat(await(client.shortTerm().deleteConversation(conversationId, ConversationPurge.EXTRACTED)))
+                .isEqualTo(new PurgeCounts(1, 1, 1));
+    }
+
+    @Test
     void searchMessages() {
         var conversationId = UUID.randomUUID();
         stubFor(post(urlEqualTo("/v1/conversations/" + conversationId + "/search"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations/{id}/search")));
 
-        assertThat(await(client.shortTerm().searchMessages(new MessageSearch("trip", conversationId))))
+        assertThat(await(client.shortTerm().searchMessages(new MessageSearch("trip", conversationId, 10, null, null))))
                 .isNotEmpty();
     }
 
@@ -241,7 +277,8 @@ class MemoryClientContractTest {
                 .withRequestBody(equalToJson("{\"query\":\"trip\",\"limit\":10}"))
                 .willReturn(OpenApiContract.response("post", "/v1/messages/search")));
 
-        assertThat(await(client.shortTerm().searchMessages("trip"))).isNotEmpty();
+        assertThat(await(client.shortTerm().searchMessages(new MessageSearch("trip", null, 10, null, null))))
+                .isNotEmpty();
     }
 
     @Test
@@ -319,7 +356,7 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/entities/search"))
                 .willReturn(OpenApiContract.response("post", "/v1/entities/search")));
 
-        assertThat(await(client.longTerm().searchEntities(new EntitySearch("neo4j", "person", 5))))
+        assertThat(await(client.longTerm().searchEntities(new EntitySearch("neo4j", "person", 5, null))))
                 .isNotEmpty();
     }
 
@@ -327,7 +364,7 @@ class MemoryClientContractTest {
     void addEntity() {
         stubFor(post(urlEqualTo("/v1/entities")).willReturn(OpenApiContract.response("post", "/v1/entities", 201)));
 
-        assertThat(await(client.longTerm().addEntity(new NewEntity("Acme", "organization", "A company")))
+        assertThat(await(client.longTerm().addEntity(new NewEntity("Acme", "organization", "A company", null)))
                         .id())
                 .isNotNull();
     }
@@ -338,7 +375,8 @@ class MemoryClientContractTest {
                 .withQueryParam("name", equalTo("Acme"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/by-name")));
 
-        assertThat(await(client.longTerm().getEntityByName("Acme"))).isPresent();
+        assertThat(await(client.longTerm().getEntityByName(new EntityLookup("Acme", null, null))))
+                .isPresent();
     }
 
     @Test
@@ -347,14 +385,15 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/" + entityId))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/{id}")));
 
-        assertThat(await(client.longTerm().getEntity(entityId)).relationships()).isNotEmpty();
+        assertThat(await(client.longTerm().getEntity(entityId, null)).relationships())
+                .isNotEmpty();
     }
 
     @Test
     void listEntities() {
         stubFor(get(urlPathEqualTo("/v1/entities")).willReturn(OpenApiContract.response("get", "/v1/entities")));
 
-        assertThat(await(client.longTerm().listEntities(new ListEntities("organization", 5)))
+        assertThat(await(client.longTerm().listEntities(new ListEntities("organization", 5, null)))
                         .entities())
                 .isNotEmpty();
     }
@@ -399,7 +438,7 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/" + entityId + "/history"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/{id}/history")));
 
-        assertThat(await(client.longTerm().getEntityHistory(entityId)).entityId())
+        assertThat(await(client.longTerm().getEntityHistory(entityId, null)).entityId())
                 .isNotNull();
     }
 
@@ -435,7 +474,7 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/graph"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/graph")));
 
-        assertThat(await(client.longTerm().getEntityGraph()).edges()).isNotEmpty();
+        assertThat(await(client.longTerm().getEntityGraph(null)).edges()).isNotEmpty();
     }
 
     @Test
@@ -443,7 +482,7 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/graph?limit=1"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/graph")));
 
-        assertThat(await(client.longTerm().getEntityGraph(1)).nodes()).isNotEmpty();
+        assertThat(await(client.longTerm().getEntityGraph(1, null)).nodes()).isNotEmpty();
     }
 
     @Test
@@ -451,7 +490,8 @@ class MemoryClientContractTest {
         stubFor(post(urlEqualTo("/v1/relationships"))
                 .willReturn(OpenApiContract.response("post", "/v1/relationships")));
 
-        assertThat(await(client.longTerm().addRelationship(UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS"))
+        assertThat(await(client.longTerm()
+                                .addRelationship(UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of(), null))
                         .id())
                 .isNotNull();
     }
@@ -464,7 +504,7 @@ class MemoryClientContractTest {
 
         assertThat(await(client.longTerm()
                                 .addRelationship(
-                                        UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of("since", 2020)))
+                                        UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of("since", 2020), null))
                         .id())
                 .isNotNull();
     }
@@ -579,7 +619,7 @@ class MemoryClientContractTest {
                 .withQueryParam("offset", equalTo("10"))
                 .willReturn(OpenApiContract.response("get", "/v1/reasoning/traces")));
 
-        var page = await(client.reasoning().listTraces(new ListTraces(sessionId, 5, 10)));
+        var page = await(client.reasoning().listTraces(new ListTraces(sessionId, 5, 10, null)));
 
         assertThat(page.traces())
                 .singleElement()
@@ -702,7 +742,7 @@ class MemoryClientContractTest {
                 .withRequestBody(equalToJson("{\"query\":\"plan a trip\",\"limit\":5,\"successOnly\":true}"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces/similar")));
 
-        var traces = await(client.reasoning().getSimilarTraces("plan a trip"));
+        var traces = await(client.reasoning().getSimilarTraces("plan a trip", 5, true, null));
 
         assertThat(traces)
                 .singleElement()
@@ -719,7 +759,8 @@ class MemoryClientContractTest {
                         + "\"minScore\":0.5,\"conversationId\":\"" + sessionId + "\"}"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/traces/similar")));
 
-        assertThat(await(client.reasoning().getSimilarTraces(new TraceSearch("plan a trip", 3, false, 0.5, sessionId))))
+        assertThat(await(client.reasoning()
+                        .getSimilarTraces(new TraceSearch("plan a trip", 3, false, 0.5, sessionId, null))))
                 .hasSize(1);
     }
 
@@ -824,6 +865,113 @@ class MemoryClientContractTest {
 
         assertThat(await(client.auth().refreshAccessToken("refresh-fixture")).accessToken())
                 .isNotNull();
+    }
+
+    private static final OntologyDocument SCHEMA = new OntologyDocument(
+            new DomainInfo("travel", "Travel"), List.of(new EntityTypeDef("Hotel", "LOCATION")), List.of(), Map.of());
+
+    @Test
+    void listOntologies() {
+        stubFor(get(urlEqualTo("/v1/ontologies")).willReturn(OpenApiContract.response("get", "/v1/ontologies")));
+
+        assertThat(await(client.ontology().list())).isNotEmpty();
+    }
+
+    @Test
+    void getOntology() {
+        stubFor(get(urlEqualTo("/v1/ontologies/ont-1"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/{id}")));
+
+        assertThat(await(client.ontology().get("ont-1")).versions()).isNotEmpty();
+    }
+
+    @Test
+    void getActiveOntology() {
+        stubFor(get(urlEqualTo("/v1/ontologies/active"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/active")));
+
+        assertThat(await(client.ontology().getActive()).versionId()).isNotNull();
+    }
+
+    @Test
+    void cloneOntologyTemplate() {
+        stubFor(post(urlEqualTo("/v1/ontologies/conservation/clone"))
+                .willReturn(OpenApiContract.response("post", "/v1/ontologies/{id}/clone")));
+
+        assertThat(await(client.ontology().cloneTemplate("conservation")).id()).isNotNull();
+    }
+
+    @Test
+    void createOntology() {
+        stubFor(post(urlEqualTo("/v1/ontologies")).willReturn(OpenApiContract.response("post", "/v1/ontologies")));
+
+        assertThat(await(client.ontology().create(new NewOntologyRevision(SCHEMA, "strict", "first")))
+                        .id())
+                .isNotNull();
+        verify(postRequestedFor(urlEqualTo("/v1/ontologies"))
+                .withRequestBody(matchingJsonPath("$.ontology.entity_types[0].pole_type", equalTo("LOCATION"))));
+    }
+
+    @Test
+    void updateOntology() {
+        stubFor(put(urlEqualTo("/v1/ontologies/ont-1"))
+                .willReturn(OpenApiContract.response("put", "/v1/ontologies/{id}")));
+
+        assertThat(await(client.ontology().update("ont-1", new NewOntologyRevision(SCHEMA)))
+                        .id())
+                .isNotNull();
+    }
+
+    @Test
+    void activateOntology() {
+        stubFor(post(urlEqualTo("/v1/ontologies/active"))
+                .willReturn(OpenApiContract.response("post", "/v1/ontologies/active")));
+
+        assertThat(await(client.ontology().activate("ov-1")).id()).isNotNull();
+    }
+
+    @Test
+    void deleteOntology() {
+        stubFor(delete(urlEqualTo("/v1/ontologies/ont-1"))
+                .willReturn(OpenApiContract.response("delete", "/v1/ontologies/{id}")));
+
+        assertThatNoException().isThrownBy(() -> await(client.ontology().delete("ont-1")));
+    }
+
+    @Test
+    void importOntologyDocument() {
+        stubFor(post(urlEqualTo("/v1/ontologies/import"))
+                .willReturn(OpenApiContract.response("post", "/v1/ontologies/import")));
+
+        assertThat(await(client.ontology().importDocument(ImportDocument.ofContent("{}", "native")))
+                        .warnings())
+                .isNotEmpty();
+    }
+
+    @Test
+    void diffOntology() {
+        stubFor(get(urlEqualTo("/v1/ontologies/ont-1/diff?from=1&to=2"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/{id}/diff")));
+
+        assertThat(await(client.ontology().diff("ont-1", 1, 2)).entityTypes().added())
+                .isNotEmpty();
+    }
+
+    @Test
+    void migrateOntology() {
+        stubFor(post(urlEqualTo("/v1/ontologies/ont-1/migrate"))
+                .willReturn(OpenApiContract.response("post", "/v1/ontologies/{id}/migrate")));
+
+        var spec = new MigrationSpec("ov-1", "ov-2", List.of(new TypeMapping("Lodging", "Hotel")));
+        assertThat(await(client.ontology().migrate("ont-1", spec)).id()).isNotNull();
+    }
+
+    @Test
+    void getOntologyMigration() {
+        stubFor(get(urlEqualTo("/v1/ontologies/migrations/mig-1"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/migrations/{job_id}")));
+
+        assertThat(await(client.ontology().getMigration("mig-1")).id()).isNotNull();
     }
 
     @Test
@@ -983,6 +1131,6 @@ class MemoryClientContractTest {
     private Conversation conversation() {
         stubFor(post(urlEqualTo("/v1/conversations"))
                 .willReturn(OpenApiContract.response("post", "/v1/conversations")));
-        return await(client.shortTerm().createConversation(new CreateConversation()));
+        return await(client.shortTerm().createConversation(new CreateConversation(null)));
     }
 }

@@ -101,6 +101,30 @@ batches, and the client sends `DELETE /v1/memory/all` again until NAMS answers
 `deleted`. Each round can take up to about a minute, so its request times out
 after 60 seconds, or after the client's `timeout` when that is longer.
 
+### Per-user memory
+
+On REST, every method whose NAMS operation takes a user has a `userId`
+option. A read with a user returns only that user's memory, so shared
+entities are left out; a read without one returns every user's memory and the
+shared one. `Entity.userId` is the user whose memory holds the entity, and is
+absent on a shared entity. A create with a user puts the entity in that user's
+memory, and without one shares it. `userId` scopes data for a trusted backend;
+it is not access control. A blank `userId` fails with `ValidationError`, and
+any `userId` but `createConversation`'s fails with `NotSupportedError` on the
+bridge transport.
+
+```ts
+await client.longTerm.addEntity("Acme", "organization", { userId: "alice" });
+const mine = await client.longTerm.searchEntities("Acme", { userId: "alice" });
+```
+
+`await client.deleteUserMemory("alice")` deletes everything stored for one
+user: the conversations created with that `userId`, with everything they own,
+and the entities in that user's memory, with their aliases and relationships.
+Shared entities and other users' memory stay. NAMS deletes in batches, and the
+client sends `DELETE /v1/memory` again until NAMS answers `deleted`; the result
+counts what every call deleted.
+
 ## 🧩 Integrations
 
 All four ship as subpath exports. See each integration's
@@ -182,6 +206,11 @@ date is ignored).
 | 429 | `RateLimitError` | `TransportError` |
 | 503 | `ServiceUnavailableError` | `TransportError` |
 | other | `TransportError` | `MemoryError` |
+
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, rejects with `UnprocessableEntityError` and
+the code `schema_violation`; `responseBody` holds the rest of what NAMS
+reports, such as `declared_types`.
 
 Its message reads `<method> failed: HTTP <status>: <code>: <text>`, for
 example `list_conversations failed: HTTP 409: database_busy: the workspace

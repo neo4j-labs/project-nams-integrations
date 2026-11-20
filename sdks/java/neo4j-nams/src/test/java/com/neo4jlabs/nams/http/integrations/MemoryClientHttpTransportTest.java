@@ -197,7 +197,7 @@ class MemoryClientHttpTransportTest {
                                 """)));
         var client = client(wireMock);
 
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation()));
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
         var step = await(conversation.recordStep(new NewAgentStep("reason", "act")));
         final var call =
                 await(step.recordToolCall(NewToolCall.builder("search", "{}").build()));

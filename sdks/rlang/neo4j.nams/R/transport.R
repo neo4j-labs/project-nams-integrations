@@ -1,20 +1,27 @@
 # Methods of the hosted REST API that the TCK bridge protocol has no method for.
 bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key",
-  "reveal_api_key", "refresh_access_token",
+  "reveal_api_key", "refresh_access_token", "delete_user_memory", "get_extraction_status",
   "get_skill_capabilities", "generate_skill", "get_skill_run", "list_skills", "get_skill",
   "review_skill", "publish_skill", "delete_skill", "list_published_skills", "download_skill",
   "verify_skill", "explain_skill_provenance", "get_skill_drift", "get_skill_governance",
+  "list_ontologies", "get_ontology", "get_active_ontology", "clone_ontology",
+  "create_ontology", "update_ontology", "activate_ontology", "delete_ontology", "import_ontology",
+  "diff_ontology", "migrate_ontology", "get_ontology_migration",
   "search_steps", "link_trace_to_message")
 
 # Params that only NAMS takes: the TCK bridge protocol has no field for them in
 # these methods.
 bridge_rest_only_params <- list(
+  delete_conversation = "purge",
   start_trace = c("metadata", "triggered_by_message_id"),
   record_step = c("trace_id", "metadata"),
   record_tool_call = c("message_id", "touched_entity_ids"),
   complete_trace = c("error_kind", "metrics", "related_entity_ids"),
   get_similar_traces = c("min_score", "session_id")
 )
+
+# The only bridge method that the TCK bridge protocol gives a user.
+bridge_takes_user <- "create_conversation"
 
 #' @title BridgeTransport — TCK bridge protocol HTTP transport
 #'
@@ -48,6 +55,11 @@ BridgeTransport <- R6::R6Class("BridgeTransport",
       if (method %in% bridge_rest_only) {
         stop(nams_condition(
           sprintf("Method '%s' is not supported by BridgeTransport: it is REST-only", method),
+          "nams_rest_only_error", method = method))
+      }
+      if (!identical(method, bridge_takes_user) && !is.null(params$user_id)) {
+        stop(nams_condition(
+          sprintf("Method '%s' takes no user on BridgeTransport: a user is REST-only", method),
           "nams_rest_only_error", method = method))
       }
       for (param in bridge_rest_only_params[[method]]) {

@@ -19,11 +19,13 @@ import contextlib
 import os
 import time
 import uuid
+from typing import get_args
 
 import pytest
 
 from neo4j_nams import (
     BulkMessageInput,
+    ExtractionState,
     MemoryClient,
     SkillScope,
 )
@@ -57,6 +59,9 @@ pytestmark = [
     pytest.mark.skipif(SETTINGS is None, reason=SETUP.skip_reason or ""),
 ]
 
+
+# The statuses after which a message's extraction has run, successfully or not.
+_EXTRACTION_ENDED = {"done", "error", "skipped"}
 
 UNIQUE_TAG = uuid.uuid4().hex[:8]
 USER_PREFIX = "tck-e2e-py"
@@ -294,6 +299,15 @@ class TestConversationLifecycle:
         # Second call must not raise
         await client.short_term.delete_conversation(c.id)
 
+    async def test_delete_with_purge_reports_what_it_removed(
+        self, client: MemoryClient, conv_factory
+    ):
+        c = await conv_factory()
+        await client.short_term.add_message(c.id, "user", "Alice moved to Zermatt.")
+        result = await client.short_term.delete_conversation(c.id, purge="extracted")
+        assert result.purged is not None
+        assert all(isinstance(n, int) for n in vars(result.purged).values())
+
 
 # ===========================================================================
 # 3. Short-term memory: messages
@@ -427,6 +441,15 @@ class TestContextEndpoints:
         assert hasattr(ctx, "observations")
         assert hasattr(ctx, "recent_messages")
         assert isinstance(ctx.recent_messages, list)
+
+    async def test_get_extraction_status_reports_each_message(
+        self, client: MemoryClient, conv
+    ):
+        message = await client.short_term.add_message(conv.id, "user", "Alice moved.")
+        status = await client.short_term.get_extraction_status(conv.id)
+        assert [m.id for m in status.messages] == [message.id]
+        assert status.messages[0].status in get_args(ExtractionState)
+        assert status.summary == {status.messages[0].status: 1}
 
     async def test_get_observations_returns_list(self, client: MemoryClient, conv):
         # Observations are generated asynchronously after enough messages.
@@ -628,6 +651,122 @@ class TestEntityGraph:
         graph = await client.long_term.get_entity_graph(limit=1)
         assert len(graph.nodes) == 1
         assert graph.truncated is True
+
+
+@pytest.fixture
+async def user_memory(client: MemoryClient, _test_name: str):
+    """Two entities in one user's memory, deleted with that user's memory."""
+    alice, bob = _user_id("n1-alice"), _user_id("n1-bob")
+    description = tag_description(_test_name, "tck e2e user entity")
+    person = await client.long_term.add_entity(
+        f"TCK N1 Person {uuid.uuid4().hex[:6]}",
+        "person",
+        description=description,
+        user_id=alice,
+    )
+    company = await client.long_term.add_entity(
+        f"TCK N1 Acme {uuid.uuid4().hex[:6]}",
+        "organization",
+        description=description,
+        user_id=alice,
+    )
+    yield alice, bob, person, company
+    with contextlib.suppress(Exception):
+        await client.delete_user_memory(alice)
+
+
+class TestPerUserMemory:
+    async def test_entity_reads_with_a_user_see_that_users_entities_and_no_other(
+        self, client: MemoryClient, user_memory
+    ):
+        alice, bob, person, company = user_memory
+        assert (person.user_id, company.user_id) == (alice, alice)
+
+        async def _found():
+            entities = await client.long_term.search_entities(person.name, user_id=alice)
+            return next((e for e in entities if e.id == person.id), None)
+
+        assert (await _wait_until(_found, timeout=12.0, interval=1.0)) is not None
+        bobs = await client.long_term.search_entities(person.name, user_id=bob)
+        assert person.id not in [e.id for e in bobs]
+
+        listed = await client.long_term.list_entities(user_id=alice)
+        assert sorted(e.id for e in listed.entities) == sorted([person.id, company.id])
+
+        by_name = await client.long_term.get_entity_by_name(person.name, user_id=alice)
+        assert by_name is not None and by_name.id == person.id
+        assert await client.long_term.get_entity_by_name(person.name, user_id=bob) is None
+
+        assert (await client.long_term.get_entity(person.id, user_id=alice)).user_id == alice
+        with pytest.raises(TransportError) as missing:
+            await client.long_term.get_entity(person.id, user_id=bob)
+        assert missing.value.status_code == 404
+
+        history = await client.long_term.get_entity_history(person.id, user_id=alice)
+        assert history.entity_id == person.id
+
+        graph = await client.long_term.get_entity_graph(user_id=alice)
+        assert sorted(n.id for n in graph.nodes) == sorted([person.id, company.id])
+
+    async def test_add_relationship_links_two_entities_of_the_users_memory(
+        self, client: MemoryClient, user_memory
+    ):
+        alice, _, person, company = user_memory
+        added = await client.long_term.add_relationship(
+            person.id, company.id, "WORKS_AT", user_id=alice
+        )
+        assert (added.source_id, added.target_id) == (person.id, company.id)
+
+    async def test_message_and_trace_reads_with_a_user_read_only_that_users_conversations(
+        self, client: MemoryClient, user_memory
+    ):
+        alice, bob, _, _ = user_memory
+        conv = await client.short_term.create_conversation(user_id=alice)
+        text = f"TCK N1 chalet in Zermatt {uuid.uuid4().hex[:8]}"
+        message = await client.short_term.add_message(conv.id, "user", text)
+        trace = await client.reasoning.start_trace(conv.id, text)
+
+        async def _message():
+            found = await client.short_term.search_messages(
+                text, session_id=conv.id, user_id=alice
+            )
+            return next((m for m in found if m.id == message.id), None)
+
+        assert (await _wait_until(_message, timeout=12.0, interval=1.0)) is not None
+        bobs = await client.short_term.search_messages(text, user_id=bob)
+        assert message.id not in [m.id for m in bobs]
+
+        async def _trace():
+            found = await client.reasoning.get_similar_traces(
+                text, success_only=False, user_id=alice
+            )
+            return next((t for t in found if t.id == trace.id), None)
+
+        similar = await _wait_until(_trace, timeout=12.0, interval=1.0)
+        assert similar is not None and similar.user_id == alice
+        bobs_traces = await client.reasoning.get_similar_traces(
+            text, success_only=False, user_id=bob
+        )
+        assert trace.id not in [t.id for t in bobs_traces]
+
+        alices_page = await client.reasoning.list_traces(user_id=alice)
+        assert trace.id in [t.id for t in alices_page.traces]
+        assert all(t.user_id == alice for t in alices_page.traces)
+        bobs_page = await client.reasoning.list_traces(user_id=bob)
+        assert trace.id not in [t.id for t in bobs_page.traces]
+
+    async def test_delete_user_memory_deletes_the_users_conversations_and_entities(
+        self, client: MemoryClient, user_memory
+    ):
+        alice, _, _, _ = user_memory
+        await client.short_term.create_conversation(user_id=alice)
+
+        result = await client.delete_user_memory(alice)
+
+        assert result.user_id == alice
+        assert result.deleted.entities >= 2
+        assert result.deleted.conversations >= 1
+        assert (await client.long_term.list_entities(user_id=alice)).entities == []
 
 
 class TestEntityMerge:
@@ -1213,14 +1352,18 @@ class TestAgentWorkflow:
             c.id, "assistant", f"Yes, {unique_name} has a thin atmosphere."
         )
 
-        async def _try():
-            ents = await client.long_term.search_entities(unique_name, limit=10)
-            return ents if any(unique_name.lower() in e.name.lower() for e in ents) else None
+        async def _extracted():
+            status = await client.short_term.get_extraction_status(c.id)
+            ended = all(m.status in _EXTRACTION_ENDED for m in status.messages)
+            return status.messages if len(status.messages) == 2 and ended else None
 
-        found = await _wait_until(_try, timeout=20.0, interval=2.0)
-        if found is None:
-            pytest.skip("extracted entity not indexed within 20s")
-        assert any(unique_name.lower() in e.name.lower() for e in found)
+        extracted = await _wait_until(_extracted, timeout=20.0, interval=2.0)
+        if extracted is None:
+            pytest.skip("extraction did not finish within 20s")
+        found = await client.long_term.search_entities(unique_name, limit=10)
+        if not any(unique_name.lower() in e.name.lower() for e in found):
+            pytest.skip("extraction found no entity named after the message")
+        assert any(m.status == "done" for m in extracted)
 
     async def test_record_steps_then_get_full_trace(self, client: MemoryClient, conv):
         """Simulate a multi-step reasoning chain and verify it round-trips."""

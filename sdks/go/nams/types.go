@@ -144,6 +144,61 @@ type ConversationPage struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 }
 
+// ExtractionState is where entity extraction stands for a message.
+type ExtractionState string
+
+// The extraction states. ExtractionDone and ExtractionSkipped are final; a
+// message in ExtractionError may be retried.
+const (
+	ExtractionPending    ExtractionState = "pending"
+	ExtractionProcessing ExtractionState = "processing"
+	ExtractionDone       ExtractionState = "done"
+	ExtractionError      ExtractionState = "error"
+	ExtractionSkipped    ExtractionState = "skipped"
+)
+
+// ExtractionStatus is entity extraction for a conversation's messages.
+type ExtractionStatus struct {
+	// Messages are the conversation's messages, oldest first.
+	Messages []MessageExtractionStatus `json:"messages"`
+	// Summary is the number of messages in each state that at least one
+	// message has.
+	Summary map[ExtractionState]int `json:"summary"`
+}
+
+// MessageExtractionStatus is entity extraction for one message.
+type MessageExtractionStatus struct {
+	ID     string          `json:"id"`
+	Role   MessageRole     `json:"role"`
+	Status ExtractionState `json:"status"`
+	// LastRunAt is when extraction last ran on the message; nil before the
+	// first run.
+	LastRunAt *string `json:"last_run_at,omitempty"`
+	Attempts  int     `json:"attempts"`
+	// Error is why the last run failed; nil unless Status is ExtractionError.
+	Error *string `json:"error,omitempty"`
+}
+
+// ConversationPurge names what DeleteConversation also removes.
+type ConversationPurge string
+
+// PurgeExtracted removes what was extracted only from the conversation: its
+// entities and their aliases, and the relationships between them.
+const PurgeExtracted ConversationPurge = "extracted"
+
+// DeleteConversationResult is the result of DeleteConversation.
+type DeleteConversationResult struct {
+	// Purged is set when the delete asked for a purge.
+	Purged *PurgeCounts `json:"purged,omitempty"`
+}
+
+// PurgeCounts is what a purge removed beyond the conversation's own content.
+type PurgeCounts struct {
+	Entities      int `json:"entities"`
+	Relationships int `json:"relationships"`
+	Aliases       int `json:"aliases"`
+}
+
 // SessionInfo provides summary information about a session.
 type SessionInfo struct {
 	SessionID    string    `json:"session_id"`
@@ -214,7 +269,10 @@ type Entity[T any] struct {
 	// Resolution is set by AddEntity when NAMS merged the entity it sent onto
 	// an existing one.
 	Resolution *EntityResolution `json:"resolution,omitempty"`
-	Extra      T                 `json:"extra,omitempty"`
+	// UserID is the user whose memory holds the entity; empty for a shared
+	// entity.
+	UserID string `json:"user_id,omitempty"`
+	Extra  T      `json:"extra,omitempty"`
 }
 
 // EntityResolution is how NAMS resolved the name that AddEntity sent.
@@ -229,6 +287,29 @@ type EntityResolution struct {
 
 // BaseEntity is the common entity type without extra metadata.
 type BaseEntity = Entity[struct{}]
+
+// UserMemoryDeletion is what DeleteUserMemory deleted, over every call it
+// sent.
+type UserMemoryDeletion struct {
+	UserID  string           `json:"user_id"`
+	Deleted UserMemoryCounts `json:"deleted"`
+}
+
+// UserMemoryCounts counts the memory that DeleteUserMemory deleted, by kind.
+type UserMemoryCounts struct {
+	Conversations int `json:"conversations"`
+	Messages      int `json:"messages"`
+	Entities      int `json:"entities"`
+	// Relationships counts the relationships between entities, not the links
+	// from an entity to the messages it was extracted from.
+	Relationships   int `json:"relationships"`
+	Aliases         int `json:"aliases"`
+	Observations    int `json:"observations"`
+	Reflections     int `json:"reflections"`
+	ReasoningTraces int `json:"reasoning_traces"`
+	AgentSteps      int `json:"agent_steps"`
+	ToolCalls       int `json:"tool_calls"`
+}
 
 // EntityHistory groups all conversation mentions of one entity.
 type EntityHistory struct {

@@ -126,6 +126,7 @@ final class RestReasoningMemory implements ReasoningMemory {
         request.getSessionId().ifPresent(sessionId -> variables.put("conversationId", sessionId));
         request.getLimit().ifPresent(limit -> variables.put("limit", limit));
         request.getOffset().ifPresent(offset -> variables.put("offset", offset));
+        request.getUserId().ifPresent(userId -> variables.put("userId", userId));
         var query = variables.keySet().stream()
                 .map(name -> name + "={" + name + "}")
                 .collect(Collectors.joining("&"));
@@ -168,7 +169,12 @@ final class RestReasoningMemory implements ReasoningMemory {
                 "/reasoning/traces/similar",
                 Map.of(),
                 new SimilarTracesRequest(
-                        search.task(), search.limit(), search.successOnly(), search.minScore(), search.sessionId()),
+                        search.task(),
+                        search.limit(),
+                        search.successOnly(),
+                        search.minScore(),
+                        search.sessionId(),
+                        search.userId()),
                 SimilarTracesResponse.class,
                 response -> nullToEmpty(response.traces()).stream()
                         .map(RestReasoningMemory::trace)
@@ -452,7 +458,7 @@ final class RestReasoningMemory implements ReasoningMemory {
     private record AddStepRequest(UUID traceId, String reasoning, String actionTaken, String result) {}
 
     private record SimilarTracesRequest(
-            String query, int limit, boolean successOnly, Double minScore, UUID conversationId) {}
+            String query, int limit, boolean successOnly, Double minScore, UUID conversationId, String userId) {}
 
     private record SearchStepsRequest(String query, Integer limit, Boolean successOnly, Double minScore) {}
 

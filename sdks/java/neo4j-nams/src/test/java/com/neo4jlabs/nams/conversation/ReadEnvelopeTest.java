@@ -1,5 +1,6 @@
 package com.neo4jlabs.nams.conversation;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
@@ -30,7 +31,16 @@ class ReadEnvelopeTest {
     void listConversationsRejectsMissingOrNullArray(String body, WireMockRuntimeInfo server) {
         stubFor(get(urlEqualTo("/v1/conversations?limit=20")).willReturn(okJson(body)));
 
-        assertDecodingFailure(client(server).shortTerm().listConversations(new ListConversations(20)));
+        assertDecodingFailure(client(server).shortTerm().listConversations(new ListConversations(20, null)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"status\":\"deleted\"}", "{\"status\":\"deleted\",\"purged\":null}"})
+    void purgeRejectsMissingOrNullCounts(String body, WireMockRuntimeInfo server) {
+        stubFor(delete(urlEqualTo("/v1/conversations/" + ID + "?purge=extracted"))
+                .willReturn(okJson(body)));
+
+        assertDecodingFailure(client(server).shortTerm().deleteConversation(ID, ConversationPurge.EXTRACTED));
     }
 
     @ParameterizedTest
@@ -81,7 +91,7 @@ class ReadEnvelopeTest {
                 ]}
                 """)));
 
-        assertThat(await(client(server).shortTerm().listConversations(new ListConversations(20)))
+        assertThat(await(client(server).shortTerm().listConversations(new ListConversations(20, null)))
                         .conversations())
                 .extracting(Conversation::id)
                 .containsExactly(
@@ -93,7 +103,7 @@ class ReadEnvelopeTest {
         if (read.equals("conversations")) {
             return client(server)
                     .shortTerm()
-                    .listConversations(new ListConversations(20))
+                    .listConversations(new ListConversations(20, null))
                     .thenApply(ConversationPage::conversations);
         }
         var conversation = conversation(server);

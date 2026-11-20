@@ -42,7 +42,8 @@ func updateEntity(ctx context.Context, c *nams.Client) error {
 }
 
 func deleteConversation(ctx context.Context, c *nams.Client) error {
-	return c.ShortTerm.DeleteConversation(ctx, retryConversation)
+	_, err := c.ShortTerm.DeleteConversation(ctx, retryConversation)
+	return err
 }
 
 func connect(ctx context.Context, c *nams.Client) error {
@@ -113,6 +114,16 @@ func TestAFailureNamesItsKindStatusAndText(t *testing.T) {
 			reply:   reply{status: 422, body: `{"error":"cross_user_merge","message":"entities belong to different users"}`},
 			code:    "cross_user_merge",
 			message: "list_conversations failed: HTTP 422: cross_user_merge: entities belong to different users",
+			kinds:   []error{nams.ErrUnprocessableEntity},
+		},
+		"422 schema_violation on AddEntity": {
+			reply: reply{status: 422, body: `{"error":"schema_violation","message":"Type \"Spaceship\" is not declared in the active ontology (revision 2)","declared_types":["Person","Hotel"]}`},
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.AddEntity(ctx, "Enterprise", "Spaceship")
+				return err
+			},
+			code:    "schema_violation",
+			message: `add_entity failed: HTTP 422: schema_violation: Type "Spaceship" is not declared in the active ontology (revision 2)`,
 			kinds:   []error{nams.ErrUnprocessableEntity},
 		},
 		"424 external_database_error": {

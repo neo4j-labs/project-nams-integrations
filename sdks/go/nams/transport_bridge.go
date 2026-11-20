@@ -14,12 +14,14 @@ import (
 // restOnly holds the methods of the hosted REST API that the TCK bridge
 // protocol has no method for.
 var restOnly = map[string]bool{
-	"list_api_keys":        true,
-	"create_api_key":       true,
-	"revoke_api_key":       true,
-	"rotate_api_key":       true,
-	"reveal_api_key":       true,
-	"refresh_access_token": true,
+	"list_api_keys":         true,
+	"create_api_key":        true,
+	"revoke_api_key":        true,
+	"rotate_api_key":        true,
+	"reveal_api_key":        true,
+	"refresh_access_token":  true,
+	"get_extraction_status": true,
+	"delete_user_memory":    true,
 
 	"get_skill_capabilities":   true,
 	"generate_skill":           true,
@@ -36,6 +38,19 @@ var restOnly = map[string]bool{
 	"get_skill_drift":          true,
 	"get_skill_governance":     true,
 
+	"list_ontologies":        true,
+	"get_ontology":           true,
+	"get_active_ontology":    true,
+	"clone_ontology":         true,
+	"create_ontology":        true,
+	"update_ontology":        true,
+	"activate_ontology":      true,
+	"delete_ontology":        true,
+	"import_ontology":        true,
+	"diff_ontology":          true,
+	"migrate_ontology":       true,
+	"get_ontology_migration": true,
+
 	"search_steps":          true,
 	"link_trace_to_message": true,
 }
@@ -43,12 +58,17 @@ var restOnly = map[string]bool{
 // restOnlyParams holds the params that only NAMS takes: the TCK bridge
 // protocol has no field for them in these methods.
 var restOnlyParams = map[string][]string{
-	"start_trace":        {"metadata", "triggered_by_message_id"},
-	"record_step":        {"trace_id", "metadata"},
-	"record_tool_call":   {"message_id", "touched_entity_ids"},
-	"complete_trace":     {"error_kind", "metrics", "related_entity_ids"},
-	"get_similar_traces": {"min_score", "session_id"},
+	"delete_conversation": {"purge"},
+	"start_trace":         {"metadata", "triggered_by_message_id"},
+	"record_step":         {"trace_id", "metadata"},
+	"record_tool_call":    {"message_id", "touched_entity_ids"},
+	"complete_trace":      {"error_kind", "metrics", "related_entity_ids"},
+	"get_similar_traces":  {"min_score", "session_id"},
 }
+
+// takesUser is the only bridge method that the TCK bridge protocol gives a
+// user.
+const takesUser = "create_conversation"
 
 // bridgeTransport speaks the TCK bridge protocol.
 type bridgeTransport struct {
@@ -77,6 +97,9 @@ func (*bridgeTransport) Close(context.Context) error { return nil }
 func (t *bridgeTransport) Call(ctx context.Context, method string, params map[string]any, result any) error {
 	if restOnly[method] {
 		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q is not supported by BridgeTransport: it is REST-only", method)}}
+	}
+	if _, user := params["user_id"]; user && method != takesUser {
+		return &NotSupportedError{MemoryError{Message: fmt.Sprintf("method %q takes no user on BridgeTransport: a user is REST-only", method)}}
 	}
 	for _, param := range restOnlyParams[method] {
 		if _, ok := params[param]; ok {

@@ -221,7 +221,7 @@ class MemoryClientFactoryTest {
     }
 
     private void assertConversationList(MemoryClient client, String apiKey) {
-        assertThat(await(client.shortTerm().listConversations(new ListConversations(10)))
+        assertThat(await(client.shortTerm().listConversations(new ListConversations(10, null)))
                         .conversations())
                 .isNotEmpty();
         verify(getRequestedFor(urlEqualTo("/v1/conversations?limit=10"))

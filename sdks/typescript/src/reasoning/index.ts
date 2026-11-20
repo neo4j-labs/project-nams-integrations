@@ -9,6 +9,7 @@
 import { ValidationError } from "../errors.js";
 import { requireStringMetadata } from "../metadata.js";
 import type { Transport } from "../transport/index.js";
+import { userParam } from "../user-id.js";
 import type {
   AgentStep,
   AgentStepExplanation,
@@ -307,6 +308,7 @@ export class ReasoningMemory {
       session_id: options?.sessionId,
       limit: options?.limit,
       offset: options?.offset,
+      user_id: userParam("listTraces", options?.userId),
     });
     // REST answers with a page; the bridge with the traces alone.
     if (Array.isArray(wire)) return { traces: wire.map(toTrace) };
@@ -330,6 +332,7 @@ export class ReasoningMemory {
       success_only: options?.successOnly ?? true,
       min_score: options?.minScore,
       session_id: options?.sessionId,
+      user_id: userParam("getSimilarTraces", options?.userId),
     });
     return wire.map(toTrace);
   }

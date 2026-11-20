@@ -8,6 +8,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -23,25 +24,55 @@ import com.neo4jlabs.nams.conversation.Conversation;
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.ConversationHistory;
 import com.neo4jlabs.nams.conversation.ConversationPage;
+import com.neo4jlabs.nams.conversation.ConversationPurge;
 import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.ExtractionState;
+import com.neo4jlabs.nams.conversation.ExtractionStatus;
 import com.neo4jlabs.nams.conversation.ListConversations;
 import com.neo4jlabs.nams.conversation.Message;
+import com.neo4jlabs.nams.conversation.MessageExtractionStatus;
 import com.neo4jlabs.nams.conversation.MessageRole;
 import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
+import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.conversation.Reflection;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityFeedbackResult;
 import com.neo4jlabs.nams.entity.EntityGraph;
 import com.neo4jlabs.nams.entity.EntityHistory;
 import com.neo4jlabs.nams.entity.EntityList;
+import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.Relationship;
+import com.neo4jlabs.nams.ontology.ActiveOntology;
+import com.neo4jlabs.nams.ontology.DomainInfo;
+import com.neo4jlabs.nams.ontology.EntityTypeChange;
+import com.neo4jlabs.nams.ontology.EntityTypeDef;
+import com.neo4jlabs.nams.ontology.EntityTypeDiff;
+import com.neo4jlabs.nams.ontology.ImportDocument;
+import com.neo4jlabs.nams.ontology.ImportWarning;
+import com.neo4jlabs.nams.ontology.MigrationJob;
+import com.neo4jlabs.nams.ontology.MigrationSpec;
+import com.neo4jlabs.nams.ontology.ModeChange;
+import com.neo4jlabs.nams.ontology.NewOntologyRevision;
+import com.neo4jlabs.nams.ontology.Ontology;
+import com.neo4jlabs.nams.ontology.OntologyClient;
+import com.neo4jlabs.nams.ontology.OntologyDiff;
+import com.neo4jlabs.nams.ontology.OntologyDocument;
+import com.neo4jlabs.nams.ontology.OntologyImportResult;
+import com.neo4jlabs.nams.ontology.OntologyRecord;
+import com.neo4jlabs.nams.ontology.OntologySummary;
+import com.neo4jlabs.nams.ontology.OntologyVersion;
+import com.neo4jlabs.nams.ontology.PropertyDef;
+import com.neo4jlabs.nams.ontology.RelationshipDef;
+import com.neo4jlabs.nams.ontology.RelationshipDiff;
+import com.neo4jlabs.nams.ontology.TypeMapping;
+import com.neo4jlabs.nams.ontology.TypeRename;
 import com.neo4jlabs.nams.query.CypherResult;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
@@ -67,6 +98,7 @@ import com.neo4jlabs.nams.skill.SkillProcedureFormat;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
 import com.neo4jlabs.nams.testsupport.OpenApiContract;
+import com.neo4jlabs.nams.user.UserMemoryCounts;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import java.time.Duration;
 import java.time.Instant;
@@ -112,6 +144,10 @@ class PinnedContractTest {
     private static final UUID REL = id(61);
     private static final String KEY = id(41).toString();
     private static final String WS = id(71).toString();
+    private static final String ONT = id(51).toString();
+    private static final String VER = id(52).toString();
+    private static final String JOB = id(53).toString();
+    private static final String VER0 = id(54).toString();
     private static final String RUN = "run-" + id(81);
     private static final String SKILL = "sk-" + RUN;
     private static final String SKILL_VERSION = "sv-" + RUN;
@@ -126,6 +162,78 @@ class PinnedContractTest {
     private static final Map<String, String> RETURNED_METADATA = Map.of("sourceApp", "docs");
 
     private static final Map<String, Double> SENT_METRICS = Map.of("latency_ms", 820.5, "tokens", 1200.0);
+
+    /** The travel ontology of the ontology fixtures. */
+    private static final OntologyDocument TRAVEL = new OntologyDocument(
+            new DomainInfo("travel", "Travel", "Trips and places", "Go places", "plane"),
+            List.of(
+                    new EntityTypeDef(
+                            "Hotel",
+                            "LOCATION",
+                            "Lodging",
+                            "A place to stay",
+                            "#1f77b4",
+                            "hotel",
+                            false,
+                            List.of(new PropertyDef(
+                                    "rating",
+                                    "string",
+                                    true,
+                                    false,
+                                    List.of("budget", "standard", "luxury"),
+                                    false,
+                                    "standard"))),
+                    new EntityTypeDef(
+                            "Guest",
+                            "PERSON",
+                            null,
+                            null,
+                            null,
+                            null,
+                            true,
+                            List.of(new PropertyDef("email", "string", false, true, List.of(), true, null)))),
+            List.of(new RelationshipDef(
+                    "STAYED_AT",
+                    "Guest",
+                    "Hotel",
+                    "A guest's stay",
+                    "many_to_many",
+                    List.of(new PropertyDef("since", "date")))),
+            Map.of("inn", "Hotel", "guesthouse", "Hotel"));
+
+    private static OntologyVersion travelVersion(int revision) {
+        return new OntologyVersion(
+                VER, ONT, revision, "strict", TRAVEL, "sha256:1f2e", "1.1.0", "alice", T1.toString(), "Add Guest");
+    }
+
+    private static final MigrationSpec MIGRATION_SPEC = new MigrationSpec(
+            VER0, VER, List.of(new TypeMapping("Lodging", "Hotel", "property", "Location")), true, 500, true);
+
+    private static JsonNode fixtureJson(String operation) {
+        try {
+            return JSON.readTree(OpenApiContract.fixture(operation).body());
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    /** The travel ontology as the client sends it: NAMS reads an absent flag as false. */
+    private static JsonNode travelSent() {
+        var travel = fixtureJson("GET /v1/ontologies/active").get("ontology").deepCopy();
+        var hotel = (ObjectNode) travel.get("entity_types").get(0);
+        hotel.remove("pii_sensitive");
+        var rating = (ObjectNode) hotel.get("properties").get(0);
+        rating.remove("unique");
+        rating.remove("pii");
+        return travel;
+    }
+
+    private static JsonNode revisionSent() {
+        return JSON.createObjectNode()
+                .put("message", "Add Guest")
+                .put("validation_mode", "strict")
+                .set("ontology", travelSent());
+    }
 
     private record Case(
             Function<MemoryClient, CompletableFuture<?>> call,
@@ -202,18 +310,26 @@ class PinnedContractTest {
                             .query(Map.of("limit", "2"))),
             Map.entry(
                     "shortTerm().searchMessages (POST /v1/conversations/{id}/search)",
-                    Case.of(c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, 0.5)), r -> {
+                    Case.of(c -> c.shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, 0.5, null)), r -> {
                         List<Message> messages = listOf(r, Message.class);
                         assertThat(messages.get(0).id()).isEqualTo(MSG1);
                         assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
                     })),
             Map.entry(
                     "shortTerm().searchMessages (POST /v1/messages/search)",
-                    Case.of(c -> c.shortTerm().searchMessages("hotels"), r -> {
-                        List<Message> messages = listOf(r, Message.class);
-                        assertThat(messages.get(0).id()).isEqualTo(MSG1);
-                        assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
-                    })),
+                    Case.of(
+                                    c -> c.shortTerm()
+                                            .searchMessages(new MessageSearch("hotels", null, 5, null, "alice")),
+                                    r -> {
+                                        List<Message> messages = listOf(r, Message.class);
+                                        assertThat(messages.get(0).id()).isEqualTo(MSG1);
+                                        assertThat(messages.get(0).metadata()).isEqualTo(RETURNED_METADATA);
+                                    })
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("query", "hotels")
+                                            .put("limit", 5)
+                                            .put("userId", "alice")))),
             Map.entry(
                     "shortTerm().createConversation",
                     Case.of(
@@ -249,7 +365,33 @@ class PinnedContractTest {
                         assertThat(conv.metadata()).isEqualTo(RETURNED_METADATA);
                     })),
             Map.entry(
-                    "shortTerm().deleteConversation", Case.of(c -> c.shortTerm().deleteConversation(CONV), r -> {})),
+                    "shortTerm().deleteConversation",
+                    Case.of(
+                                    c -> c.shortTerm().deleteConversation(CONV, ConversationPurge.EXTRACTED),
+                                    r -> assertThat(r).isEqualTo(new PurgeCounts(4, 6, 2)))
+                            .query(Map.of("purge", "extracted"))),
+            Map.entry(
+                    "shortTerm().getExtractionStatus",
+                    Case.of(
+                            c -> c.shortTerm().getExtractionStatus(CONV),
+                            r -> assertThat(r)
+                                    .isEqualTo(new ExtractionStatus(
+                                            List.of(
+                                                    new MessageExtractionStatus(
+                                                            MSG1,
+                                                            MessageRole.USER,
+                                                            ExtractionState.DONE,
+                                                            Instant.parse("2026-08-26T09:15:42.517Z"),
+                                                            1,
+                                                            null),
+                                                    new MessageExtractionStatus(
+                                                            MSG2,
+                                                            MessageRole.ASSISTANT,
+                                                            ExtractionState.ERROR,
+                                                            Instant.parse("2026-08-26T09:16:05.031Z"),
+                                                            2,
+                                                            "extraction timed out")),
+                                            Map.of("done", 1L, "error", 1L))))),
             Map.entry("shortTerm().getContext", Case.of(c -> c.shortTerm().getContext(CONV), r -> {
                 ConversationContext ctx = as(r, ConversationContext.class);
                 assertThat(ctx.recentMessages().get(0).id()).isEqualTo(MSG2);
@@ -290,61 +432,89 @@ class PinnedContractTest {
                 assertThat(component(list.get(0), "sourceObsIds")).isEqualTo(List.of(OBS));
                 assertThat(component(list.get(0), "supersededById")).isEqualTo(REFL0);
             })),
-            Map.entry("deleteUserMemory", Case.of(c -> c.deleteUserMemory("alice"), r -> {
-                UserMemoryDeletion d = as(r, UserMemoryDeletion.class);
-                assertThat(d.userId()).isEqualTo("alice");
-                assertThat(d.complete()).isTrue();
-            })),
+            Map.entry(
+                    "deleteUserMemory",
+                    Case.of(
+                                    c -> c.deleteUserMemory("alice"),
+                                    r -> assertThat(as(r, UserMemoryDeletion.class))
+                                            .isEqualTo(new UserMemoryDeletion(
+                                                    "alice", new UserMemoryCounts(2, 7, 3, 1, 0, 1, 1, 1, 2, 1))))
+                            .query(Map.of("userId", "alice"))),
 
             // Long-term memory
             Map.entry(
                     "longTerm().addEntity",
-                    Case.of(c -> c.longTerm().addEntity(new NewEntity("Alice", "PERSON", "A traveller")), r -> {
-                        Entity e = as(r, Entity.class);
-                        assertThat(List.of(e.id(), e.name(), e.type(), e.description()))
-                                .containsExactly(ENT1, "Alice", "PERSON", "A traveller");
-                        assertThat(e.getResolution()).isEmpty();
-                    })),
+                    Case.of(
+                                    c -> c.longTerm()
+                                            .addEntity(new NewEntity("Alice", "PERSON", "A traveller", "alice")),
+                                    r -> {
+                                        Entity e = as(r, Entity.class);
+                                        assertThat(List.of(e.id(), e.name(), e.type(), e.description(), e.userId()))
+                                                .containsExactly(ENT1, "Alice", "PERSON", "A traveller", "alice");
+                                        assertThat(e.getResolution()).isEmpty();
+                                    })
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("name", "Alice")
+                                            .put("type", "PERSON")
+                                            .put("description", "A traveller")
+                                            .put("userId", "alice")))),
             Map.entry(
                     "longTerm().searchEntities",
-                    Case.of(c -> c.longTerm().searchEntities(new EntitySearch("Alice", null, 5)), r -> {
-                        List<Entity> list = listOf(r, Entity.class);
-                        assertThat(List.of(
-                                        list.get(0).id(),
-                                        list.get(0).name(),
-                                        list.get(0).type()))
-                                .containsExactly(ENT1, "Alice", "PERSON");
-                    })),
+                    Case.of(c -> c.longTerm().searchEntities(new EntitySearch("Alice", null, 5, "alice")), r -> {
+                                List<Entity> list = listOf(r, Entity.class);
+                                assertThat(List.of(
+                                                list.get(0).id(),
+                                                list.get(0).name(),
+                                                list.get(0).type(),
+                                                list.get(0).userId()))
+                                        .containsExactly(ENT1, "Alice", "PERSON", "alice");
+                            })
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("query", "Alice")
+                                            .put("limit", 5)
+                                            .put("userId", "alice")))),
             Map.entry(
                     "longTerm().listEntities",
-                    Case.of(c -> c.longTerm().listEntities(new ListEntities("PERSON", 1)), r -> {
+                    Case.of(c -> c.longTerm().listEntities(new ListEntities("PERSON", 1, "alice")), r -> {
                                 EntityList list = as(r, EntityList.class);
                                 var e = list.entities().get(0);
                                 assertThat(List.of(e.id(), e.name(), e.createdAt()))
                                         .containsExactly(ENT1, "Alice", T1);
                                 assertThat(list.truncated()).isTrue();
                             })
-                            .query(Map.of("type", "PERSON", "limit", "1"))),
-            Map.entry("longTerm().getEntityByName", Case.of(c -> c.longTerm().getEntityByName("Alice"), r -> {
-                Optional<Entity> e = optionalOf(r, Entity.class);
-                assertThat(e)
-                        .hasValueSatisfying(entity -> assertThat(entity.id()).isEqualTo(ENT1));
-            })),
-            Map.entry("longTerm().getEntity", Case.of(c -> c.longTerm().getEntity(ENT1), r -> {
-                Entity e = as(r, Entity.class);
-                assertThat(e.name()).isEqualTo("Alice");
-                var rel = e.relationships().get(0);
-                assertThat(List.of(rel.id(), rel.type(), rel.targetId(), rel.targetName()))
-                        .containsExactly(REL.toString(), "VISITED", ENT2, "Zermatt");
-                assertThat(component(rel, "direction")).isEqualTo("out");
-            })),
-            Map.entry("longTerm().getEntityHistory", Case.of(c -> c.longTerm().getEntityHistory(ENT1), r -> {
-                EntityHistory h = as(r, EntityHistory.class);
-                assertThat(h.entityId()).isEqualTo(ENT1);
-                var m = h.mentions().get(0);
-                assertThat(List.of(m.conversationId(), m.messageId(), m.timestamp()))
-                        .containsExactly(CONV, MSG1, T1);
-            })),
+                            .query(Map.of("type", "PERSON", "limit", "1", "userId", "alice"))),
+            Map.entry(
+                    "longTerm().getEntityByName",
+                    Case.of(c -> c.longTerm().getEntityByName(new EntityLookup("Alice", "PERSON", "alice")), r -> {
+                                Optional<Entity> e = optionalOf(r, Entity.class);
+                                assertThat(e)
+                                        .hasValueSatisfying(entity ->
+                                                assertThat(entity.id()).isEqualTo(ENT1));
+                            })
+                            .query(Map.of("name", "Alice", "type", "PERSON", "userId", "alice"))),
+            Map.entry(
+                    "longTerm().getEntity",
+                    Case.of(c -> c.longTerm().getEntity(ENT1, "alice"), r -> {
+                                Entity e = as(r, Entity.class);
+                                assertThat(e.name()).isEqualTo("Alice");
+                                var rel = e.relationships().get(0);
+                                assertThat(List.of(rel.id(), rel.type(), rel.targetId(), rel.targetName()))
+                                        .containsExactly(REL.toString(), "VISITED", ENT2, "Zermatt");
+                                assertThat(component(rel, "direction")).isEqualTo("out");
+                            })
+                            .query(Map.of("userId", "alice"))),
+            Map.entry(
+                    "longTerm().getEntityHistory",
+                    Case.of(c -> c.longTerm().getEntityHistory(ENT1, "alice"), r -> {
+                                EntityHistory h = as(r, EntityHistory.class);
+                                assertThat(h.entityId()).isEqualTo(ENT1);
+                                var m = h.mentions().get(0);
+                                assertThat(List.of(m.conversationId(), m.messageId(), m.timestamp()))
+                                        .containsExactly(CONV, MSG1, T1);
+                            })
+                            .query(Map.of("userId", "alice"))),
             Map.entry("longTerm().deleteEntity", Case.of(c -> c.longTerm().deleteEntity(ENT1), r -> {})),
             Map.entry(
                     "longTerm().updateEntity",
@@ -380,7 +550,7 @@ class PinnedContractTest {
                                     .isEqualTo(new EntityMergeResult(ENT2, ENT1, "merged")))),
             Map.entry(
                     "longTerm().getEntityGraph",
-                    Case.of(c -> c.longTerm().getEntityGraph(2), r -> {
+                    Case.of(c -> c.longTerm().getEntityGraph(2, "alice"), r -> {
                                 EntityGraph g = as(r, EntityGraph.class);
                                 assertThat(g.nodes().get(0).id()).isEqualTo(ENT1);
                                 var edge = g.edges().get(0);
@@ -388,16 +558,19 @@ class PinnedContractTest {
                                         .containsExactly(REL.toString(), ENT1, ENT2, "VISITED");
                                 assertThat(g.truncated()).isTrue();
                             })
-                            .query(Map.of("limit", "2"))),
+                            .query(Map.of("limit", "2", "userId", "alice"))),
             Map.entry(
                     "longTerm().addRelationship",
-                    Case.of(c -> c.longTerm().addRelationship(ENT1, ENT2, "VISITED", SENT_METADATA), r -> {
+                    Case.of(c -> c.longTerm().addRelationship(ENT1, ENT2, "VISITED", SENT_METADATA, "alice"), r -> {
                                 assertThat(as(r, Relationship.class))
                                         .isEqualTo(new Relationship(
                                                 REL.toString(), ENT1, ENT2, "VISITED", "visited", 0.8, true));
                             })
-                            .sent(body -> assertThat((Object) JSON.convertValue(body.get("properties"), Map.class))
-                                    .isEqualTo(SENT_METADATA))),
+                            .sent(body -> {
+                                assertThat((Object) JSON.convertValue(body.get("properties"), Map.class))
+                                        .isEqualTo(SENT_METADATA);
+                                assertThat(body.get("userId").asText()).isEqualTo("alice");
+                            })),
 
             // Reasoning memory
             Map.entry(
@@ -530,7 +703,7 @@ class PinnedContractTest {
             Map.entry(
                     "reasoning().listTraces",
                     Case.of(
-                                    c -> c.reasoning().listTraces(new ListTraces(CONV, 1, 2)),
+                                    c -> c.reasoning().listTraces(new ListTraces(CONV, 1, 2, "alice")),
                                     r -> assertThat(as(r, TracePage.class))
                                             .usingRecursiveComparison()
                                             .isEqualTo(new TracePage(
@@ -582,7 +755,15 @@ class PinnedContractTest {
                                                             null,
                                                             Instant.parse("2026-08-26T09:16:10Z"))),
                                                     true)))
-                            .query(Map.of("conversationId", CONV.toString(), "limit", "1", "offset", "2"))),
+                            .query(Map.of(
+                                    "conversationId",
+                                    CONV.toString(),
+                                    "limit",
+                                    "1",
+                                    "offset",
+                                    "2",
+                                    "userId",
+                                    "alice"))),
             Map.entry(
                     "reasoning().recordStep",
                     Case.of(
@@ -665,8 +846,8 @@ class PinnedContractTest {
                     "reasoning().getSimilarTraces",
                     Case.of(
                                     c -> c.reasoning()
-                                            .getSimilarTraces(
-                                                    new TraceSearch("Find a hotel in Zermatt", 3, false, 0.5, CONV)),
+                                            .getSimilarTraces(new TraceSearch(
+                                                    "Find a hotel in Zermatt", 3, false, 0.5, CONV, "alice")),
                                     r -> assertThat(listOf(r, ReasoningTrace.class))
                                             .usingRecursiveFieldByFieldElementComparator()
                                             .containsExactly(new ReasoningTrace(
@@ -709,7 +890,8 @@ class PinnedContractTest {
                                             .put("limit", 3)
                                             .put("successOnly", false)
                                             .put("minScore", 0.5)
-                                            .put("conversationId", CONV.toString())))),
+                                            .put("conversationId", CONV.toString())
+                                            .put("userId", "alice")))),
             Map.entry(
                     "reasoning().searchSteps",
                     Case.of(
@@ -863,6 +1045,163 @@ class PinnedContractTest {
                         .containsExactly("contract-access-token", "contract-refresh-token");
             })),
 
+            // Ontologies
+            Map.entry(
+                    "ontology().list",
+                    Case.of(
+                            c -> c.ontology().list(),
+                            r -> assertThat(listOf(r, OntologySummary.class))
+                                    .containsExactly(new OntologySummary(
+                                            ONT,
+                                            "travel",
+                                            "Travel",
+                                            "Trips and places",
+                                            "plane",
+                                            "Go places",
+                                            false,
+                                            2,
+                                            true)))),
+            Map.entry(
+                    "ontology().get",
+                    Case.of(
+                            c -> c.ontology().get(ONT),
+                            r -> assertThat(as(r, Ontology.class))
+                                    .isEqualTo(new Ontology(
+                                            new OntologyRecord(
+                                                    ONT,
+                                                    "travel",
+                                                    "Trips and places",
+                                                    WS,
+                                                    false,
+                                                    "9c1d2e3",
+                                                    "alice",
+                                                    "2026-08-26T09:15:30Z",
+                                                    null),
+                                            List.of(travelVersion(2)))))),
+            Map.entry(
+                    "ontology().getActive",
+                    Case.of(
+                            c -> c.ontology().getActive(),
+                            r -> assertThat(as(r, ActiveOntology.class))
+                                    .isEqualTo(new ActiveOntology(TRAVEL, ONT, VER, 2, "strict", "sha256:1f2e")))),
+            Map.entry(
+                    "ontology().cloneTemplate",
+                    Case.of(
+                            c -> c.ontology().cloneTemplate("travel"),
+                            r -> assertThat(as(r, OntologyVersion.class)).isEqualTo(travelVersion(1)))),
+            Map.entry(
+                    "ontology().create",
+                    Case.of(
+                                    c -> c.ontology().create(new NewOntologyRevision(TRAVEL, "strict", "Add Guest")),
+                                    r -> assertThat(as(r, OntologyVersion.class))
+                                            .isEqualTo(travelVersion(2)))
+                            .sent(body -> assertThat(body).isEqualTo(revisionSent()))),
+            Map.entry(
+                    "ontology().update",
+                    Case.of(
+                                    c -> c.ontology()
+                                            .update(ONT, new NewOntologyRevision(TRAVEL, "strict", "Add Guest")),
+                                    r -> assertThat(as(r, OntologyVersion.class))
+                                            .isEqualTo(travelVersion(2)))
+                            .sent(body -> assertThat(body).isEqualTo(revisionSent()))),
+            Map.entry(
+                    "ontology().activate",
+                    Case.of(
+                                    c -> c.ontology().activate(VER),
+                                    r -> assertThat(as(r, OntologyVersion.class))
+                                            .isEqualTo(travelVersion(2)))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode().put("version_id", VER)))),
+            Map.entry(
+                    "ontology().delete",
+                    Case.of(c -> c.ontology().delete(ONT), r -> assertThat(r).isNull())),
+            Map.entry(
+                    "ontology().importDocument",
+                    Case.of(
+                                    c -> c.ontology()
+                                            .importDocument(ImportDocument.ofContent(
+                                                    "{\"nodes\":[{\"id\":\"n0\",\"labels\":[\"Hotel\"]}]}", "arrows")),
+                                    r -> assertThat(as(r, OntologyImportResult.class))
+                                            .isEqualTo(new OntologyImportResult(
+                                                    TRAVEL,
+                                                    List.of(new ImportWarning(
+                                                            "unknown_field",
+                                                            "Ignored field colour",
+                                                            "entity_types[0].colour")),
+                                                    "arrows",
+                                                    "travel")))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("content", "{\"nodes\":[{\"id\":\"n0\",\"labels\":[\"Hotel\"]}]}")
+                                            .put("format", "arrows")))),
+            Map.entry(
+                    "ontology().diff",
+                    Case.of(
+                                    c -> c.ontology().diff(ONT, 1, 2),
+                                    r -> assertThat(as(r, OntologyDiff.class))
+                                            .isEqualTo(new OntologyDiff(
+                                                    1,
+                                                    2,
+                                                    new EntityTypeDiff(
+                                                            List.of(TRAVEL.entityTypes()
+                                                                    .get(1)),
+                                                            List.of(new EntityTypeDef("Lodging", "LOCATION")),
+                                                            List.of(new EntityTypeChange(
+                                                                    "Hotel", List.of("description", "properties"))),
+                                                            List.of(new TypeRename("Inn", "Hotel"))),
+                                                    new RelationshipDiff(
+                                                            List.of(TRAVEL.relationships()
+                                                                    .get(0)),
+                                                            List.of(new RelationshipDef(
+                                                                    "LOCATED_IN", "Hotel", "City"))),
+                                                    new ModeChange("permissive", "strict"))))
+                            .query(Map.of("from", "1", "to", "2"))),
+            Map.entry(
+                    "ontology().migrate",
+                    Case.of(
+                                    c -> c.ontology().migrate(ONT, MIGRATION_SPEC),
+                                    r -> assertThat(as(r, MigrationJob.class))
+                                            .isEqualTo(new MigrationJob(
+                                                    JOB,
+                                                    ONT,
+                                                    WS,
+                                                    MIGRATION_SPEC,
+                                                    "pending",
+                                                    10,
+                                                    0,
+                                                    0,
+                                                    null,
+                                                    "alice",
+                                                    "2026-08-26T09:15:30Z",
+                                                    "2026-08-26T09:16:00Z",
+                                                    null,
+                                                    null)))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .set(
+                                                    "spec",
+                                                    fixtureJson("POST /v1/ontologies/{id}/migrate")
+                                                            .get("spec"))))),
+            Map.entry(
+                    "ontology().getMigration",
+                    Case.of(
+                            c -> c.ontology().getMigration(JOB),
+                            r -> assertThat(as(r, MigrationJob.class))
+                                    .isEqualTo(new MigrationJob(
+                                            JOB,
+                                            ONT,
+                                            WS,
+                                            MIGRATION_SPEC,
+                                            "failed",
+                                            10,
+                                            10,
+                                            1,
+                                            "batch 2: constraint violation",
+                                            "alice",
+                                            "2026-08-26T09:15:30Z",
+                                            "2026-08-26T09:16:00Z",
+                                            "2026-08-26T09:15:31Z",
+                                            "2026-08-26T09:16:00Z")))),
             // Skills: the service's body as it is, which the pinned spec declares as an open object.
             Map.entry(
                     "skills().getCapabilities",
@@ -980,6 +1319,16 @@ class PinnedContractTest {
     @Test
     void eachMethodThatCoverageMapsForJavaHasAContractTest() {
         assertThat(CASES.keySet()).containsExactlyInAnyOrderElementsOf(MAPPED.keySet());
+    }
+
+    @Test
+    void noOntologyMethodIsOneThatCoverageDoesNotMapForJava() {
+        var methods = Stream.of(OntologyClient.class.getMethods())
+                .map(method -> "ontology()." + method.getName())
+                .toList();
+
+        assertThat(methods).contains("ontology().get");
+        assertThat(methods).filteredOn(method -> !MAPPED.containsKey(method)).isEmpty();
     }
 
     @ParameterizedTest
@@ -1117,9 +1466,28 @@ class PinnedContractTest {
         assertThat(List.of(entity.id(), entity.name())).containsExactly(ENT1, "Alice Smith");
     }
 
+    /** The session's route takes no user; {@code POST /v1/messages/search} takes both. */
+    @Test
+    void searchMessagesWithASessionAndAUserSearchesThroughMessagesSearch() throws Exception {
+        var messages =
+                await(restClient().shortTerm().searchMessages(new MessageSearch("hotels", CONV, 5, null, "alice")));
+
+        assertThat(requests()).singleElement().satisfies(r -> {
+            assertThat(OpenApiContract.operationOf(r)).isEqualTo("POST /v1/messages/search");
+            assertThat(OpenApiContract.violations(r)).isEmpty();
+            assertThat(JSON.readTree(r.getBodyAsString()))
+                    .isEqualTo(JSON.createObjectNode()
+                            .put("query", "hotels")
+                            .put("limit", 5)
+                            .put("conversationId", CONV.toString())
+                            .put("userId", "alice"));
+        });
+        assertThat(messages.get(0).id()).isEqualTo(MSG1);
+    }
+
     @Test
     void listTracesWithoutALimitSendsNone() throws Exception {
-        var page = await(restClient().reasoning().listTraces());
+        var page = await(restClient().reasoning().listTraces(new ListTraces(null, null, null, null)));
 
         assertThat(requests())
                 .singleElement()
@@ -1129,7 +1497,7 @@ class PinnedContractTest {
 
     @Test
     void getEntityGraphWithoutALimitIsNotTruncatedBelowTheDefaultOf250() throws Exception {
-        var graph = await(restClient().longTerm().getEntityGraph());
+        var graph = await(restClient().longTerm().getEntityGraph(null));
 
         assertThat(requests())
                 .singleElement()

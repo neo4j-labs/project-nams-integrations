@@ -12,20 +12,23 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
     # read with get_entity, with `resolution` (outcome, merged_into,
     # confidence); when that entity is gone, the name and type sent, under its
     # id.
-    add_entity = function(name, entity_type, description = NULL) {
+    # With user_id (REST only), the entity belongs to that user's memory and
+    # resolves only against it; without, it is shared.
+    add_entity = function(name, entity_type, description = NULL, user_id = NULL) {
       result <- private$transport$request("add_entity", list(
         name = name,
         entity_type = entity_type,
         type = entity_type,
-        description = description
+        description = description,
+        user_id = user_param("add_entity", user_id)
       ))
       if (!identical(result$resolution, "merged")) return(parse_entity(result))
 
       merged_into <- if (is.null(result$merged_into) || !nzchar(result$merged_into)) result$id else result$merged_into
       resolution <- list(outcome = "merged", merged_into = merged_into, confidence = result$confidence)
-      entity <- tryCatch(self$get_entity(merged_into), nams_transport_error = function(e) {
+      entity <- tryCatch(self$get_entity(merged_into, user_id = user_id), nams_transport_error = function(e) {
         if (!identical(e$status, 404L)) stop(e)
-        parse_entity(list(id = merged_into, name = name, type = entity_type))
+        parse_entity(list(id = merged_into, name = name, type = entity_type, user_id = user_id))
       })
       entity$resolution <- resolution
       entity
@@ -49,11 +52,14 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       parse_fact(result)
     },
 
-    search_entities = function(query, limit = 10L, type = NULL) {
+    # With user_id (REST only), only that user's entities, so shared ones are
+    # left out; without, every user's and the shared ones.
+    search_entities = function(query, limit = 10L, type = NULL, user_id = NULL) {
       result <- private$transport$request("search_entities", list(
         query = query,
         limit = as.integer(limit),
-        type = type
+        type = type,
+        user_id = user_param("search_entities", user_id)
       ))
       if (is.null(result)) return(list())
       lapply(result, parse_entity)
@@ -69,8 +75,14 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       lapply(result, parse_preference)
     },
 
-    get_entity_by_name = function(name) {
-      result <- private$transport$request("get_entity_by_name", list(name = name))
+    # type keeps the matches of that type, and user_id (REST only) those of
+    # that user's memory.
+    get_entity_by_name = function(name, type = NULL, user_id = NULL) {
+      result <- private$transport$request("get_entity_by_name", list(
+        name = name,
+        type = type,
+        user_id = user_param("get_entity_by_name", user_id)
+      ))
       if (is.null(result)) return(NULL)
       parse_entity(result)
     },
@@ -85,12 +97,15 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       lapply(result, parse_entity)
     },
 
-    add_relationship = function(source_id, target_id, relationship_type, properties = NULL) {
+    # With user_id (REST only), both entities must belong to that user's
+    # memory; without, both to one user's, or both shared.
+    add_relationship = function(source_id, target_id, relationship_type, properties = NULL, user_id = NULL) {
       result <- private$transport$request("add_relationship", list(
         source_id = as.character(source_id),
         target_id = as.character(target_id),
         relationship_type = relationship_type,
-        properties = properties
+        properties = properties,
+        user_id = user_param("add_relationship", user_id)
       ))
       parse_relationship(result)
     },
@@ -115,18 +130,22 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
 
     # Entities, most recently updated first. NAMS returns at most limit of them
     # (50 by default, 200 at most) and has no cursor; truncated tells that there
-    # may be more.
-    list_entities = function(type = NULL, limit = NULL) {
+    # may be more. With user_id (REST only), only that user's entities.
+    list_entities = function(type = NULL, limit = NULL, user_id = NULL) {
       result <- private$transport$request("list_entities", list(
         type = type,
-        limit = if (!is.null(limit)) as.integer(limit) else NULL
+        limit = if (!is.null(limit)) as.integer(limit) else NULL,
+        user_id = user_param("list_entities", user_id)
       ))
       parse_entity_list(result)
     },
 
-    get_entity = function(entity_id) {
+    # With user_id (REST only), an entity outside that user's memory is not
+    # found.
+    get_entity = function(entity_id, user_id = NULL) {
       result <- private$transport$request("get_entity", list(
-        entity_id = as.character(entity_id)
+        entity_id = as.character(entity_id),
+        user_id = user_param("get_entity", user_id)
       ))
       parse_entity(result)
     },
@@ -158,9 +177,12 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       list(id = result$id, updated = isTRUE(result$updated))
     },
 
-    get_entity_history = function(entity_id) {
+    # With user_id (REST only), an entity outside that user's memory has no
+    # history, and only that user's conversations are read.
+    get_entity_history = function(entity_id, user_id = NULL) {
       result <- private$transport$request("get_entity_history", list(
-        entity_id = as.character(entity_id)
+        entity_id = as.character(entity_id),
+        user_id = user_param("get_entity_history", user_id)
       ))
       parse_entity_history(result)
     },
@@ -178,9 +200,13 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
     },
 
     # NAMS returns at most limit nodes (250 by default, 1000 at most);
-    # truncated tells that the graph may have more.
-    get_entity_graph = function(limit = NULL) {
-      params <- if (is.null(limit)) NULL else list(limit = as.integer(limit))
+    # truncated tells that the graph may have more. With user_id (REST only),
+    # only that user's entities and the relationships among them.
+    get_entity_graph = function(limit = NULL, user_id = NULL) {
+      params <- list(
+        limit = if (is.null(limit)) NULL else as.integer(limit),
+        user_id = user_param("get_entity_graph", user_id)
+      )
       result <- private$transport$request("get_entity_graph", params)
       list(
         nodes = if (is.null(result$nodes)) list() else result$nodes,

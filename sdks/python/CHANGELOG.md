@@ -9,6 +9,9 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **A user on the bridge transport raises `NotSupportedError`**, before any
+  request, on every method but `short_term.create_conversation`: the TCK
+  bridge protocol gives no other method a user.
 - **The package is now `neo4j-nams`, imported as `neo4j_nams`.** It was
   `neo4j-agent-memory-client`, imported as `neo4j_agent_memory_client`.
 - **REST: user data keeps its keys in both directions.** The REST transport
@@ -95,6 +98,48 @@ follows [Semantic Versioning](https://semver.org).
   `get_trace_with_steps` does; it raised `NotSupportedError` before. NAMS
   sends no tool output in the list, so a listed tool call's `output` is None.
   The bridge still sends `list_traces`.
+- **`user_id` on every method whose NAMS operation takes it**, keyword-only:
+  `short_term.list_conversations` and `search_messages`,
+  `long_term.add_entity`, `search_entities`, `get_entity_by_name`,
+  `list_entities`, `get_entity`, `get_entity_history`, `get_entity_graph` and
+  `add_relationship`, and `reasoning.get_similar_traces` and `list_traces`. A
+  read with a user returns only that user's memory, so shared entities are
+  left out; a read without one returns every user's memory and the shared one.
+  `Entity.user_id` is the user whose memory holds the entity, and `None` on a
+  shared one. `search_messages` with a session and a user sends
+  `POST /v1/messages/search` with both, since the session's route takes no
+  user. An `add_entity` with a user that NAMS merges reads the merged entity
+  in that user's memory. A blank `user_id`, empty or whitespace only, raises
+  `ValidationError` before any request, on both transports. REST only.
+- **`long_term.get_entity_by_name` takes `type`**, which keeps the matches of
+  that type.
+- **`client.delete_user_memory(user_id)`** deletes one user's memory: the
+  conversations created with `user_id`, with everything they own, and the
+  entities in that user's memory. It sends `DELETE /v1/memory` again while
+  NAMS answers `incomplete`, and returns a `UserMemoryDeletion`, whose
+  `deleted` adds up what every call deleted. Each call can take up to about a
+  minute, so its request times out after 60 seconds, or after the client's
+  `timeout` when that is longer. REST only: it raises `NotSupportedError` on
+  the bridge.
+- **`short_term.get_extraction_status(conversation_id)`** reads where entity
+  extraction stands for each of the conversation's messages, oldest first:
+  an `ExtractionStatus` with `messages`, each a `MessageExtractionStatus`
+  (`id`, `role`, `status`, `last_run_at`, `attempts`, `error`), and
+  `summary`, the number of messages in each status. `status` is an
+  `ExtractionState`: `pending`, `processing`, `done`, `error` or `skipped`.
+  It sends `GET /v1/conversations/{id}/extraction-status`. The bridge
+  transport raises `NotSupportedError` before any request, since the bridge
+  protocol has no such method.
+- **`short_term.delete_conversation(conversation_id, purge="extracted")`**
+  also removes what was extracted only from the conversation: its entities
+  and their aliases, and the relationships between them. It sends
+  `purge=extracted`, and the result's `purged` holds the `PurgeCounts`
+  (`entities`, `relationships`, `aliases`) that NAMS removed. The method now
+  returns a `DeleteConversationResult`, whose `purged` is None without a
+  purge, when the entities stay. Only the delete that removes the
+  conversation can purge. On the bridge transport, whose
+  `delete_conversation` takes no purge, a purge raises `NotSupportedError`
+  before any request.
 - **`reasoning.get_trace_with_steps` works on REST.** It sends
   `GET /v1/reasoning/traces/{traceId}` and reads the trace with its steps in
   step order, each with its tool calls in time order; it raised
@@ -134,6 +179,18 @@ follows [Semantic Versioning](https://semver.org).
 - **REST: `connect()` raises `BadRequestError` when NAMS answers 400**, as it
   does for an admin key without a workspace (`workspace_id required`). It
   returned before, and the next call failed.
+- **REST: `client.ontology`**, the ontologies that extraction validates
+  against: `list`, `get`, `get_active`, `clone_template`, `create`,
+  `update`, `activate`, `delete`, `import_document`, `diff`, `migrate` and
+  `get_migration`, with the types `OntologySummary`,
+  `Ontology`, `OntologyRecord`, `OntologyVersion`, `OntologyDocument`,
+  `DomainInfo`, `EntityTypeDef`, `PropertyDef`, `RelationshipDef`,
+  `ActiveOntology`, `OntologyImportResult`, `ImportWarning`, `OntologyDiff`,
+  `EntityTypeDiff`, `EntityTypeChange`, `TypeRename`, `RelationshipDiff`,
+  `ModeChange`, `TypeMapping`, `MigrationSpec` and `MigrationJob`. A field
+  that NAMS names `from` is `from_`. On the bridge transport each method
+  raises `NotSupportedError` before any request: the TCK bridge protocol has
+  no ontology methods.
 - **`reasoning.start_trace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it raised `NotSupportedError`

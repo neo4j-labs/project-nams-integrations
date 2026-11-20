@@ -37,6 +37,8 @@ const REST_ONLY = new Set([
   "rotate_api_key",
   "reveal_api_key",
   "refresh_access_token",
+  "delete_user_memory",
+  "get_extraction_status",
   "search_steps",
   "link_trace_to_message",
   "get_skill_capabilities",
@@ -53,10 +55,26 @@ const REST_ONLY = new Set([
   "explain_skill_provenance",
   "get_skill_drift",
   "get_skill_governance",
+  "list_ontologies",
+  "get_ontology",
+  "get_active_ontology",
+  "clone_ontology",
+  "create_ontology",
+  "update_ontology",
+  "activate_ontology",
+  "delete_ontology",
+  "import_ontology",
+  "diff_ontology",
+  "migrate_ontology",
+  "get_ontology_migration",
 ]);
 
+/** The only bridge method that the TCK bridge protocol gives a user. */
+const TAKES_USER = "create_conversation";
+
 /** Params that only NAMS takes: the TCK bridge protocol has no field for them in these methods. */
-const REST_ONLY_PARAMS: Record<string, readonly string[]> = {
+const REST_ONLY_PARAMS: Readonly<Record<string, readonly string[]>> = {
+  delete_conversation: ["purge"],
   start_trace: ["metadata", "triggered_by_message_id"],
   record_step: ["trace_id", "metadata"],
   record_tool_call: ["message_id", "touched_entity_ids"],
@@ -160,6 +178,9 @@ export class BridgeTransport implements Transport {
   async request<T>(method: string, params: Record<string, unknown>): Promise<T> {
     if (REST_ONLY.has(method)) {
       throw new NotSupportedError(`Method '${method}' is not supported by BridgeTransport: it is REST-only.`);
+    }
+    if (method !== TAKES_USER && params["user_id"] !== undefined && params["user_id"] !== null) {
+      throw new NotSupportedError(`Method '${method}' takes no user on BridgeTransport: a user is REST-only.`);
     }
     const restOnlyParam = REST_ONLY_PARAMS[method]?.find((param) => params[param] !== undefined && params[param] !== null);
     if (restOnlyParam) {

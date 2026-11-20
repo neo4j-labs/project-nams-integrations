@@ -82,6 +82,73 @@ public class Entity
     [JsonPropertyName("resolution")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EntityResolution? Resolution { get; set; }
+
+    /// <summary>The user whose memory holds the entity; null for a shared entity.</summary>
+    [JsonPropertyName("user_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UserId { get => _userId; set => _userId = string.IsNullOrEmpty(value) ? null : value; }
+
+    private string? _userId;
+}
+
+/// <summary>What <c>DeleteUserMemoryAsync</c> deleted, over every call it sent.</summary>
+public class UserMemoryDeletion
+{
+    [JsonPropertyName("user_id")]
+    public string UserId { get; set; } = "";
+
+    [JsonPropertyName("deleted")]
+    public UserMemoryCounts Deleted { get; set; } = new();
+}
+
+/// <summary>The memory that <c>DeleteUserMemoryAsync</c> deleted, by kind.</summary>
+public class UserMemoryCounts
+{
+    [JsonPropertyName("conversations")]
+    public int Conversations { get; set; }
+
+    [JsonPropertyName("messages")]
+    public int Messages { get; set; }
+
+    [JsonPropertyName("entities")]
+    public int Entities { get; set; }
+
+    /// <summary>Relationships between entities, not the links from an entity to the messages it was extracted from.</summary>
+    [JsonPropertyName("relationships")]
+    public int Relationships { get; set; }
+
+    [JsonPropertyName("aliases")]
+    public int Aliases { get; set; }
+
+    [JsonPropertyName("observations")]
+    public int Observations { get; set; }
+
+    [JsonPropertyName("reflections")]
+    public int Reflections { get; set; }
+
+    [JsonPropertyName("reasoning_traces")]
+    public int ReasoningTraces { get; set; }
+
+    [JsonPropertyName("agent_steps")]
+    public int AgentSteps { get; set; }
+
+    [JsonPropertyName("tool_calls")]
+    public int ToolCalls { get; set; }
+
+    internal void Add(UserMemoryCounts? other)
+    {
+        if (other == null) return;
+        Conversations += other.Conversations;
+        Messages += other.Messages;
+        Entities += other.Entities;
+        Relationships += other.Relationships;
+        Aliases += other.Aliases;
+        Observations += other.Observations;
+        Reflections += other.Reflections;
+        ReasoningTraces += other.ReasoningTraces;
+        AgentSteps += other.AgentSteps;
+        ToolCalls += other.ToolCalls;
+    }
 }
 
 /// <summary>How NAMS resolved the name that <c>AddEntityAsync</c> sent.</summary>

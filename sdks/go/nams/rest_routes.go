@@ -794,7 +794,7 @@ var restRoutes = map[string]*restRoute{
 		},
 		result: listOf("traces", traceWithStepsFields)},
 	"search_steps": {method: http.MethodPost, path: "/reasoning/steps/search",
-		body:   fieldMap{"query": "query", "limit": "limit", "success_only": "successOnly", "min_score": "minScore"},
+		body:   fieldMap{"query": "query", "limit": "limit", "success_only": "successOnly", "min_score": "minScore", "user_id": "userId"},
 		result: stepMatches},
 	"link_trace_to_message": {method: http.MethodPut, path: "/reasoning/traces/{traceId}/message",
 		pathParams: fieldMap{"trace_id": "traceId"},

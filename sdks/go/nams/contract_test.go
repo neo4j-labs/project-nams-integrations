@@ -758,7 +758,7 @@ var contractCases = map[string]contractCase{
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.SearchSteps(ctx, SearchStepsInput{
 				Query: "hotels in Zermatt", Limit: 5, SuccessOnly: true, MinScore: 0.5,
-			})
+			}, WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
 			require.Equal(t, map[string]any{
@@ -766,6 +766,7 @@ var contractCases = map[string]contractCase{
 				"limit":       float64(5),
 				"successOnly": true,
 				"minScore":    0.5,
+				"userId":      "alice",
 			}, body)
 		},
 		maps: func(t testing.TB, r any) {

@@ -223,7 +223,7 @@ mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice")
 | `ListTraces(ctx, opts...)` | One page of traces, each with its steps and their tool calls; `WithTracesOffset` reads a later page, and `WithUserID` keeps one user's |
 | `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
 | `GetSimilarTraces(ctx, in, opts...)` | Traces whose task is like `in.Task`, each with its steps; a `Limit` of 0 asks for 5 |
-| `SearchSteps(ctx, in)` | Steps like `in.Query`, each with its score and its trace's task, outcome and success; REST only |
+| `SearchSteps(ctx, in, opts...)` | Steps like `in.Query`, each with its score and its trace's task, outcome and success; `WithUserID` keeps one user's; REST only |
 | `LinkTraceToMessage(ctx, traceID, messageID)` | Record the message that started a trace; REST only |
 
 ### Skills

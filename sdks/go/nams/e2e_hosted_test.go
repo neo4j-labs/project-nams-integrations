@@ -1397,7 +1397,7 @@ func TestE2EGetSimilarTracesNarrowsToASessionAndTakesAMinScore(t *testing.T) {
 	}
 }
 
-func TestE2ESearchStepsFindsAStepWithItsTracesTask(t *testing.T) {
+func TestE2ESearchStepsFindsAStepWithItsTracesTaskAndAUsersSteps(t *testing.T) {
 	c := e2eClient(t)
 	ctx := context.Background()
 	conv := e2eNewConv(t, c, "")
@@ -1408,9 +1408,10 @@ func TestE2ESearchStepsFindsAStepWithItsTracesTask(t *testing.T) {
 	step, err := c.Reasoning.AddStep(ctx, tr.ID, nams.WithThought("Look up chalets "+tag), nams.WithAction("search_chalets"))
 	require.NoError(t, err)
 
+	search := nams.SearchStepsInput{Query: "chalets " + tag, Limit: 50, MinScore: 0.01}
 	var found *nams.StepMatch
 	err = e2eWaitUntil(e2eWorkerWait, func() (bool, error) {
-		matches, err := c.Reasoning.SearchSteps(ctx, nams.SearchStepsInput{Query: "chalets " + tag, Limit: 50, MinScore: 0.01})
+		matches, err := c.Reasoning.SearchSteps(ctx, search)
 		for i := range matches {
 			if matches[i].Step.ID == step.ID {
 				found = &matches[i]
@@ -1424,6 +1425,14 @@ func TestE2ESearchStepsFindsAStepWithItsTracesTask(t *testing.T) {
 	}
 	require.NoError(t, err)
 	assert.Equal(t, []string{task, tr.ID, "Look up chalets " + tag}, []string{found.Task, found.Step.TraceID, found.Step.Thought})
+
+	hasStep := func(m nams.StepMatch) bool { return m.Step.ID == step.ID }
+	mine, err := c.Reasoning.SearchSteps(ctx, search, nams.WithUserID(conv.UserID))
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(mine, hasStep), "step %s not among its user's steps", step.ID)
+	others, err := c.Reasoning.SearchSteps(ctx, search, nams.WithUserID(e2eUserID("other")))
+	require.NoError(t, err)
+	assert.False(t, slices.ContainsFunc(others, hasStep), "step %s among another user's steps", step.ID)
 }
 
 // ===========================================================================

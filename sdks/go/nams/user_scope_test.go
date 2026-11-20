@@ -63,6 +63,10 @@ var scopedCalls = map[string]func(ctx context.Context, c *nams.Client, userID st
 		_, err := c.Reasoning.GetSimilarTraces(ctx, nams.SimilarTracesInput{Task: "Find a hotel", Limit: 5, SuccessOnly: true}, nams.WithUserID(userID))
 		return err
 	},
+	"Reasoning.SearchSteps": func(ctx context.Context, c *nams.Client, userID string) error {
+		_, err := c.Reasoning.SearchSteps(ctx, nams.SearchStepsInput{Query: "hotels"}, nams.WithUserID(userID))
+		return err
+	},
 	"DeleteUserMemory": func(ctx context.Context, c *nams.Client, userID string) error {
 		_, err := c.DeleteUserMemory(ctx, userID)
 		return err

@@ -131,13 +131,14 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
-- **`Reasoning.SearchSteps(ctx, SearchStepsInput)`** sends
+- **`Reasoning.SearchSteps(ctx, SearchStepsInput, opts...)`** sends
   `POST /v1/reasoning/steps/search` and returns the steps like the query as
   `StepMatch` values: each step as a trace returns it, with its `Score` and
   its trace's `Task`, `Outcome` and `Success` beside it. NAMS ranks the steps
   by similarity when its embedding service answers, and otherwise matches the
   text of their thought, action and observation. `Limit` (1 to 50, NAMS's
-  default 10), `SuccessOnly` and `MinScore` are sent only when set. REST only:
+  default 10), `SuccessOnly` and `MinScore` are sent only when set, and
+  `WithUserID` keeps only the steps of that user's conversations. REST only:
   the bridge transport returns a `*NotSupportedError` before any request.
 - **`Reasoning.LinkTraceToMessage(ctx, traceID, messageID)`** sends
   `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that

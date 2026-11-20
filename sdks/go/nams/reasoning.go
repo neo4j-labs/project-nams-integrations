@@ -444,7 +444,11 @@ type SearchStepsInput struct {
 // its embedding service answers, and otherwise matches the text of their
 // thought, action and observation. REST only: the bridge transport fails with
 // a *NotSupportedError before any request.
-func (r *ReasoningMemory) SearchSteps(ctx context.Context, in SearchStepsInput) ([]StepMatch, error) {
+func (r *ReasoningMemory) SearchSteps(ctx context.Context, in SearchStepsInput, opts ...SearchStepsOption) ([]StepMatch, error) {
+	p := searchStepsParams{}
+	for _, o := range opts {
+		o.applySearchSteps(&p)
+	}
 	params := map[string]any{"query": in.Query}
 	if in.Limit != 0 {
 		params["limit"] = in.Limit
@@ -455,6 +459,9 @@ func (r *ReasoningMemory) SearchSteps(ctx context.Context, in SearchStepsInput) 
 	if in.MinScore != 0 {
 		params["min_score"] = in.MinScore
 	}
+	if err := p.user.addTo("search_steps", params); err != nil {
+		return nil, err
+	}
 	var result []StepMatch
 	if err := r.transport.Call(ctx, "search_steps", params, &result); err != nil {
 		return nil, err
@@ -464,6 +471,12 @@ func (r *ReasoningMemory) SearchSteps(ctx context.Context, in SearchStepsInput) 
 	}
 	return result, nil
 }
+
+// SearchStepsOption sets an optional field of SearchSteps: WithUserID, for
+// only the steps of that user's conversations.
+type SearchStepsOption interface{ applySearchSteps(*searchStepsParams) }
+
+type searchStepsParams struct{ user userScope }
 
 // LinkTraceToMessage records the message that started a trace, for a trace
 // started before the message was known. REST only: the bridge transport fails

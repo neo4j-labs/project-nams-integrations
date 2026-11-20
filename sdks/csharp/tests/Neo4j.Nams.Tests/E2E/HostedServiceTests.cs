@@ -1078,7 +1078,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
-    public async Task SearchSteps_FindsAStepWithItsTracesTask()
+    public async Task SearchSteps_FindsAStepWithItsTracesTask_AndWithAUserOnlyThatUsersSteps()
     {
         var conv = await NewConvAsync();
         var tag = RandomHex(8);
@@ -1096,6 +1096,11 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
 
         Skip.IfNot(seen, $"the NAMS worker did not embed the step within {WorkerWait.TotalSeconds} s");
         Assert.Equal((task, trace.Id, $"Look up chalets {tag}"), (found!.Task, found.Step.TraceId, found.Step.Thought));
+
+        var mine = await Client.Reasoning.SearchStepsAsync($"chalets {tag}", limit: 50, minScore: 0.01, userId: conv.UserId);
+        Assert.Contains(mine, m => m.Step.Id == step.Id);
+        var others = await Client.Reasoning.SearchStepsAsync($"chalets {tag}", limit: 50, minScore: 0.01, userId: _fx.UserId("other"));
+        Assert.DoesNotContain(others, m => m.Step.Id == step.Id);
     }
 
     [SkippableFact]

@@ -184,8 +184,9 @@ public class ReasoningMemory
     /// only: the bridge throws <see cref="System.NotSupportedException"/> before
     /// any request.
     /// </summary>
+    /// <param name="userId">Only the steps of this user's conversations, by exact match.</param>
     public async Task<List<StepMatch>> SearchStepsAsync(string query, int? limit = null, bool? successOnly = null,
-        double? minScore = null, CancellationToken ct = default)
+        double? minScore = null, string? userId = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<List<StepMatch>>("search_steps", new()
         {
@@ -193,6 +194,7 @@ public class ReasoningMemory
             ["limit"] = limit,
             ["success_only"] = successOnly,
             ["min_score"] = minScore,
+            ["user_id"] = User.Param("SearchStepsAsync", userId),
         }, ct);
         return result ?? new List<StepMatch>();
     }

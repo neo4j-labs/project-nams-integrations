@@ -16,7 +16,7 @@ public class UserScopeTests
         "LongTerm.SearchEntitiesAsync", "LongTerm.ListEntitiesAsync", "LongTerm.GetEntityAsync",
         "LongTerm.GetEntityHistoryAsync", "LongTerm.GetEntityGraphAsync", "LongTerm.GetEntityByNameAsync",
         "LongTerm.AddRelationshipAsync", "Reasoning.GetSimilarTracesAsync", "Reasoning.ListTracesAsync",
-        "DeleteUserMemoryAsync",
+        "Reasoning.SearchStepsAsync", "DeleteUserMemoryAsync",
     };
 
     private static Task Call(MemoryClient c, string method, string userId) => method switch
@@ -33,6 +33,7 @@ public class UserScopeTests
         "LongTerm.AddRelationshipAsync" => c.LongTerm.AddRelationshipAsync(Entity, Entity, "KNOWS", userId: userId),
         "Reasoning.GetSimilarTracesAsync" => c.Reasoning.GetSimilarTracesAsync("Find a hotel", userId: userId),
         "Reasoning.ListTracesAsync" => c.Reasoning.ListTracesAsync(userId: userId),
+        "Reasoning.SearchStepsAsync" => c.Reasoning.SearchStepsAsync("hotels", userId: userId),
         "DeleteUserMemoryAsync" => c.DeleteUserMemoryAsync(userId),
         _ => throw new ArgumentOutOfRangeException(nameof(method)),
     };

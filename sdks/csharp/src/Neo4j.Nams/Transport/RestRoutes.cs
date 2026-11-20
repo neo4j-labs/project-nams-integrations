@@ -813,7 +813,14 @@ internal static class RestRoutes
             },
             Result: ListOf("traces", TraceWithSteps)),
         ["search_steps"] = new("POST", "/reasoning/steps/search",
-            Body: new() { ["query"] = "query", ["limit"] = "limit", ["success_only"] = "successOnly", ["min_score"] = "minScore" },
+            Body: new()
+            {
+                ["query"] = "query",
+                ["limit"] = "limit",
+                ["success_only"] = "successOnly",
+                ["min_score"] = "minScore",
+                ["user_id"] = "userId",
+            },
             Result: StepMatches),
         ["link_trace_to_message"] = new("PUT", "/reasoning/traces/{traceId}/message",
             PathParams: new() { ["trace_id"] = "traceId" },

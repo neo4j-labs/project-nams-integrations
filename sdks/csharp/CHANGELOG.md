@@ -96,14 +96,16 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
-- **`Reasoning.SearchStepsAsync(query, limit, successOnly, minScore)`** sends
-  `POST /v1/reasoning/steps/search` and returns the steps like the query as
-  `StepMatch` values: each step as a trace returns it, with its `Score` and
+- **`Reasoning.SearchStepsAsync(query, limit, successOnly, minScore, userId)`**
+  sends `POST /v1/reasoning/steps/search` and returns the steps like the query
+  as `StepMatch` values: each step as a trace returns it, with its `Score` and
   its trace's `Task`, `Outcome` and `Success` beside it. NAMS ranks the steps
   by similarity when its embedding service answers, and otherwise matches the
   text of their thought, action and observation. `limit` is 1 to 50 (NAMS's
-  default is 10); an argument left null is not sent. REST only: the bridge
-  transport throws `NotSupportedException` before any request.
+  default is 10), and `userId` keeps only the steps of that user's
+  conversations; an argument left null is not sent, and a blank `userId`
+  throws `ValidationException`. REST only: the bridge transport throws
+  `NotSupportedException` before any request.
 - **`Reasoning.LinkTraceToMessageAsync(traceId, messageId)`** sends
   `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that
   started a trace that was started before the message was known. REST only.

@@ -630,7 +630,8 @@ public class ContractTests
                         sent["minScore"]!.GetValue<double>(), sent["conversationId"]!.GetValue<string>(), sent["userId"]!.GetValue<string>()));
             }),
         ["Reasoning.SearchStepsAsync"] = new(
-            async c => await c.Reasoning.SearchStepsAsync("hotels in Zermatt", limit: 5, successOnly: true, minScore: 0.5),
+            async c => await c.Reasoning.SearchStepsAsync("hotels in Zermatt", limit: 5, successOnly: true, minScore: 0.5,
+                userId: "alice"),
             r =>
             {
                 var m = Assert.Single((List<StepMatch>)r!);
@@ -645,7 +646,11 @@ public class ContractTests
                     (call.Id, call.ToolName, call.Input, call.Status, call.DurationMs, call.CreatedAt));
             },
             body => Assert.True(JsonNode.DeepEquals(
-                new JsonObject { ["query"] = "hotels in Zermatt", ["limit"] = 5, ["successOnly"] = true, ["minScore"] = 0.5 },
+                new JsonObject
+                {
+                    ["query"] = "hotels in Zermatt", ["limit"] = 5, ["successOnly"] = true, ["minScore"] = 0.5,
+                    ["userId"] = "alice",
+                },
                 body), body!.ToJsonString())),
         ["Reasoning.LinkTraceToMessageAsync"] = new(
             async c => { await c.Reasoning.LinkTraceToMessageAsync(Trace, Msg1); return null; },

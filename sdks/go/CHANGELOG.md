@@ -26,6 +26,13 @@ follows [Semantic Versioning](https://semver.org).
 - **A user on the bridge transport fails with `*NotSupportedError`**, before
   any request, on every method but `ShortTerm.CreateConversation`: the TCK
   bridge protocol gives no other method a user.
+- **The paging and filter options that only NAMS takes fail with
+  `*NotSupportedError` on the bridge transport**, before any request, where
+  the bridge sent them: `WithCursor` on `ShortTerm.ListConversations`,
+  `WithTracesOffset` on `Reasoning.ListTraces`, `WithEntityType` on
+  `LongTerm.GetEntityByName`, `WithGraphLimit` on `LongTerm.GetEntityGraph`,
+  and an `Offset` above 0 on `Query.Cypher`. The TCK bridge protocol has no
+  field for them. The REST transport sends them as before.
 - **`ShortTerm.DeleteConversation` returns a `*DeleteConversationResult`**
   with the error, and takes `DeleteConversationOption`s. `WithPurge(PurgeExtracted)`
   also removes what was extracted only from the conversation: its entities

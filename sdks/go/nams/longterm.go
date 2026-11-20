@@ -234,6 +234,8 @@ type getEntityByNameFunc func(*getEntityByNameParams)
 func (f getEntityByNameFunc) applyGetEntityByName(p *getEntityByNameParams) { f(p) }
 
 // WithEntityType keeps the matches of GetEntityByName that have this type.
+// REST only: the bridge transport fails with a *NotSupportedError before any
+// request.
 func WithEntityType(t string) GetEntityByNameOption {
 	return getEntityByNameFunc(func(p *getEntityByNameParams) { p.entityType = t })
 }
@@ -540,7 +542,8 @@ type getEntityGraphFunc func(*getEntityGraphParams)
 
 func (f getEntityGraphFunc) applyGetEntityGraph(p *getEntityGraphParams) { f(p) }
 
-// WithGraphLimit sets the maximum number of nodes, 1 to 1000.
+// WithGraphLimit sets the maximum number of nodes, 1 to 1000. REST only: the
+// bridge transport fails with a *NotSupportedError before any request.
 func WithGraphLimit(n int) GetEntityGraphOption {
 	return getEntityGraphFunc(func(p *getEntityGraphParams) { p.limit = n })
 }

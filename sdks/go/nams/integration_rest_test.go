@@ -793,7 +793,7 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 	}
 }
 
-func TestReasoningThatOnlyNAMSTakesIsNotSupportedOnTheBridge(t *testing.T) {
+func TestWhatOnlyNAMSTakesIsNotSupportedOnTheBridge(t *testing.T) {
 	restOnly := func(method string) string {
 		return fmt.Sprintf("method %q is not supported by BridgeTransport: it is REST-only", method)
 	}
@@ -895,6 +895,41 @@ func TestReasoningThatOnlyNAMSTakesIsNotSupportedOnTheBridge(t *testing.T) {
 				return err
 			},
 			want: noField("get_similar_traces", "session_id"),
+		},
+		"ListConversations from a cursor": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.ShortTerm.ListConversations(ctx, 5, nams.WithCursor("cur-1"))
+				return err
+			},
+			want: noField("list_conversations", "cursor"),
+		},
+		"ListTraces from an offset": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Reasoning.ListTraces(ctx, nams.WithTracesOffset(0))
+				return err
+			},
+			want: noField("list_traces", "offset"),
+		},
+		"GetEntityByName of one type": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.GetEntityByName(ctx, "Alice", nams.WithEntityType("PERSON"))
+				return err
+			},
+			want: noField("get_entity_by_name", "type"),
+		},
+		"GetEntityGraph with a limit": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.GetEntityGraph(ctx, nams.WithGraphLimit(10))
+				return err
+			},
+			want: noField("get_entity_graph", "limit"),
+		},
+		"Cypher from an offset": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.Query.Cypher(ctx, nams.CypherInput{Cypher: "RETURN 1", Offset: 1000})
+				return err
+			},
+			want: noField("cypher_query", "offset"),
 		},
 	}
 	for name, tc := range cases {

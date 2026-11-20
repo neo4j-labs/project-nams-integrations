@@ -271,7 +271,9 @@ type listConversationsFunc func(*listConversationsParams)
 
 func (f listConversationsFunc) applyListConversations(p *listConversationsParams) { f(p) }
 
-// WithCursor reads the page after the one whose NextCursor is cursor.
+// WithCursor reads the page after the one whose NextCursor is cursor. REST
+// only: the bridge transport fails with a *NotSupportedError before any
+// request.
 func WithCursor(cursor string) ListConversationsOption {
 	return listConversationsFunc(func(p *listConversationsParams) { p.cursor = cursor })
 }

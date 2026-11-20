@@ -601,8 +601,10 @@ const cases: Record<string, Case> = {
       ]),
   },
   "reasoning.searchSteps": {
-    call: (c) => c.reasoning.searchSteps("hotels in Zermatt", { limit: 5, successOnly: true, minScore: 0.5 }),
-    sent: (body) => expect(body).toEqual({ query: "hotels in Zermatt", limit: 5, successOnly: true, minScore: 0.5 }),
+    call: (c) =>
+      c.reasoning.searchSteps("hotels in Zermatt", { limit: 5, successOnly: true, minScore: 0.5, userId: "alice" }),
+    sent: (body) =>
+      expect(body).toEqual({ query: "hotels in Zermatt", limit: 5, successOnly: true, minScore: 0.5, userId: "alice" }),
     maps: (matches) =>
       expect(matches).toEqual([
         {

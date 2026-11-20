@@ -138,10 +138,11 @@ appear in minor versions with a callout in this file.
   its trace's `task`, `outcome` and `success` beside it. NAMS ranks the steps
   by similarity when its embedding service answers, and otherwise matches the
   text of their thought, action and observation. It takes `limit` (1 to 50,
-  NAMS's default 10), `successOnly` and `minScore`, and sends none it is not
-  given. REST only: the bridge transport fails with `NotSupportedError` before
-  any request. _Code:_ `reasoning/index.ts`, `types.ts`,
-  `transport/rest-routes.ts`, `transport/bridge.ts`.
+  NAMS's default 10), `successOnly`, `minScore` and `userId`, for only the
+  steps of that user's conversations, and sends none it is not given; a blank
+  `userId` fails with `ValidationError`. REST only: the bridge transport fails
+  with `NotSupportedError` before any request. _Code:_ `reasoning/index.ts`,
+  `types.ts`, `transport/rest-routes.ts`, `transport/bridge.ts`.
 - **`reasoning.linkTraceToMessage(traceId, messageId)`** sends
   `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that
   started a trace that was started before the message was known. REST only.

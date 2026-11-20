@@ -978,15 +978,16 @@ describeOrSkip("hosted service e2e", () => {
       expect(new Set(found!.map((t) => t.sessionId))).toEqual(new Set([conv.id]));
     });
 
-    it("searchSteps finds a step with its trace's task", async (ctx) => {
+    it("searchSteps finds a step with its trace's task, and with a user only that user's steps", async (ctx) => {
       const conv = await newConv();
       const tag = randomHex(8);
       const task = `TCK e2e: find a chalet ${tag}`;
       const trace = await client.reasoning.startTrace(conv.id, task);
       const step = await client.reasoning.addStep(trace.id, { thought: `Look up chalets ${tag}`, action: "search_chalets" });
 
+      const search = { limit: 50, minScore: 0.01 };
       const match = await waitUntil(async () => {
-        const matches = await client.reasoning.searchSteps(`chalets ${tag}`, { limit: 50, minScore: 0.01 });
+        const matches = await client.reasoning.searchSteps(`chalets ${tag}`, search);
         return matches.find((m) => m.step.id === step.id) ?? null;
       }, { timeout: WORKER_WAIT_MS });
       if (!match) ctx.skip(`the NAMS worker did not embed the step within ${WORKER_WAIT_MS / 1000} s`);
@@ -994,6 +995,11 @@ describeOrSkip("hosted service e2e", () => {
         task,
         step: { id: step.id, traceId: trace.id, thought: `Look up chalets ${tag}`, action: "search_chalets" },
       });
+
+      const mine = await client.reasoning.searchSteps(`chalets ${tag}`, { ...search, userId: conv.userId });
+      expect(mine.map((m) => m.step.id)).toContain(step.id);
+      const others = await client.reasoning.searchSteps(`chalets ${tag}`, { ...search, userId: userId("other") });
+      expect(others.map((m) => m.step.id)).not.toContain(step.id);
     }, WORKER_WAIT_MS + 30_000);
 
     it("getTraceByConversation works for empty conversation", async () => {

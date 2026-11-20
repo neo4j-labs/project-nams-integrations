@@ -22,6 +22,7 @@ const scopedCalls: [string, Call][] = [
   ["longTerm.expandGraph", (c, userId) => c.longTerm.expandGraph(ENT, [], { userId })],
   ["reasoning.getSimilarTraces", (c, userId) => c.reasoning.getSimilarTraces("Find a hotel", { userId })],
   ["reasoning.listTraces", (c, userId) => c.reasoning.listTraces({ userId })],
+  ["reasoning.searchSteps", (c, userId) => c.reasoning.searchSteps("hotels", { userId })],
   ["deleteUserMemory", (c, userId) => c.deleteUserMemory(userId)],
 ];
 

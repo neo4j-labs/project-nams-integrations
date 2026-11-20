@@ -349,6 +349,7 @@ export class ReasoningMemory {
       limit: options?.limit,
       success_only: options?.successOnly,
       min_score: options?.minScore,
+      user_id: userParam("searchSteps", options?.userId),
     });
     return wire.map((w) => ({
       step: toStep(w.step),

@@ -712,6 +712,8 @@ export interface SearchStepsOptions {
   successOnly?: boolean;
   /** Drops vector hits whose similarity is below it, 0 to 1. */
   minScore?: number;
+  /** Only the steps of this user's conversations, by exact match. Blank is refused. */
+  userId?: string;
 }
 
 // Hosted-service options ----------------------------------------------------

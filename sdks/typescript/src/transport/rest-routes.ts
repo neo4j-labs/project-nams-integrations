@@ -595,7 +595,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   search_steps: {
     method: "POST",
     path: "/reasoning/steps/search",
-    body: { query: "query", limit: "limit", success_only: "successOnly", min_score: "minScore" },
+    body: { query: "query", limit: "limit", success_only: "successOnly", min_score: "minScore", user_id: "userId" },
     result: (raw) => {
       const steps = isRecord(raw) ? raw["steps"] : undefined;
       return Array.isArray(steps) ? steps.map((item) => ({ step: read(item, TRACE_STEP), ...read(item, STEP_MATCH) })) : [];

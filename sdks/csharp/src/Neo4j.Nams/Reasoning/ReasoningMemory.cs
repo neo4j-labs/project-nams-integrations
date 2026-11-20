@@ -116,8 +116,10 @@ public class ReasoningMemory
     /// calls. On REST NAMS sends no tool output, which
     /// <see cref="GetTraceWithStepsAsync"/> reads; it returns
     /// <paramref name="limit"/> traces (20 by default, 100 at most) from
-    /// <paramref name="offset"/> and has no cursor: read the next page from the
-    /// offset plus the traces read while <see cref="TracePage.HasMore"/> is true.
+    /// <paramref name="offset"/> (REST only) and has no cursor: read the next page
+    /// from the offset plus the traces read while <see cref="TracePage.HasMore"/>
+    /// is true. On the bridge an offset throws <see cref="NotSupportedException"/>,
+    /// before any request.
     /// With <paramref name="userId"/> (REST only), only the traces of that
     /// user's conversations; on the bridge a user throws
     /// <see cref="NotSupportedException"/>, and a blank one throws

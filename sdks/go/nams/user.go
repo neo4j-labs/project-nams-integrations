@@ -52,3 +52,4 @@ func (o UserOption) applySearchMessages(p *searchMessagesParams)       { p.user 
 func (o UserOption) applyListConversations(p *listConversationsParams) { p.user = o.scope() }
 func (o UserOption) applyGetSimilarTraces(p *getSimilarTracesParams)   { p.user = o.scope() }
 func (o UserOption) applyListTraces(p *listTracesParams)               { p.user = o.scope() }
+func (o UserOption) applySearchSteps(p *searchStepsParams)             { p.user = o.scope() }

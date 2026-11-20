@@ -22,7 +22,7 @@ An ordered user message and assistant response belonging to the same conversatio
 _Avoid_: Turn
 
 **Agent Step**:
-A persisted account of reasoning, action, and an optional result within a Conversation. It has a stable identity and groups the Tool Calls made while carrying out that action.
+A persisted account of reasoning, action, and an optional result within a Conversation. It has a stable identity and groups the Tool Calls made while carrying out that action. Over REST it can be recorded under a Reasoning Trace of its Conversation, as that trace's next step.
 _Avoid_: Reasoning Step (a step of a Reasoning Trace)
 
 **Reasoning**:

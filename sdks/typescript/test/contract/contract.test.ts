@@ -27,6 +27,7 @@ const NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 /** User data that the SDK sends, and that NAMS returns, with its keys as written. */
 const SENT_METADATA = { trip_id: "t-1" };
 const RETURNED_METADATA = { sourceApp: "docs" };
+const SENT_METRICS = { latency_ms: 820.5, tokens: 1200 };
 
 /** The travel ontology of the ontology fixtures, as the SDK names its fields. */
 const TRAVEL = {
@@ -312,8 +313,15 @@ const cases: Record<string, Case> = {
 
   // Reasoning memory
   "reasoning.startTrace": {
-    call: (c) => c.reasoning.startTrace(CONV, "Find a hotel in Zermatt"),
-    sent: (body) => expect(body).toEqual({ conversationId: CONV, task: "Find a hotel in Zermatt" }),
+    call: (c) =>
+      c.reasoning.startTrace(CONV, "Find a hotel in Zermatt", { metadata: SENT_METADATA, triggeredByMessageId: MSG1 }),
+    sent: (body) =>
+      expect(body).toEqual({
+        conversationId: CONV,
+        task: "Find a hotel in Zermatt",
+        metadata: SENT_METADATA,
+        triggeredByMessageId: MSG1,
+      }),
     maps: (t) =>
       expect(t).toEqual({
         id: TRACE,
@@ -379,8 +387,22 @@ const cases: Record<string, Case> = {
       }),
   },
   "reasoning.completeTrace": {
-    call: (c) => c.reasoning.completeTrace(TRACE, { outcome: "Booked the Hotel Matterhorn", success: true }),
-    sent: (body) => expect(body).toEqual({ outcome: "Booked the Hotel Matterhorn", success: true }),
+    call: (c) =>
+      c.reasoning.completeTrace(TRACE, {
+        outcome: "Booked the Hotel Matterhorn",
+        success: true,
+        errorKind: "none",
+        metrics: SENT_METRICS,
+        relatedEntityIds: [ENT2],
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        outcome: "Booked the Hotel Matterhorn",
+        success: true,
+        errorKind: "none",
+        metrics: SENT_METRICS,
+        relatedEntityIds: [ENT2],
+      }),
     maps: (t) =>
       expect(t).toEqual({
         id: TRACE,
@@ -455,12 +477,54 @@ const cases: Record<string, Case> = {
   },
   "reasoning.recordStep": {
     call: (c) =>
-      c.reasoning.recordStep({ conversationId: CONV, reasoning: "Look up hotels", actionTaken: "search_hotels", result: "Found 3 hotels" }),
-    maps: (s) => expect(s).toMatchObject({ id: STEP, conversationId: CONV, reasoning: "Look up hotels", actionTaken: "search_hotels" }),
+      c.reasoning.recordStep({
+        conversationId: CONV,
+        traceId: TRACE,
+        reasoning: "Look up hotels",
+        actionTaken: "search_hotels",
+        result: "Found 3 hotels",
+        metadata: SENT_METADATA,
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        conversationId: CONV,
+        traceId: TRACE,
+        reasoning: "Look up hotels",
+        actionTaken: "search_hotels",
+        result: "Found 3 hotels",
+        metadata: SENT_METADATA,
+      }),
+    maps: (s) =>
+      expect(s).toEqual({
+        id: STEP,
+        conversationId: CONV,
+        traceId: TRACE,
+        stepNumber: 1,
+        reasoning: "Look up hotels",
+        actionTaken: "search_hotels",
+        result: "Found 3 hotels",
+        createdAt: "",
+      }),
   },
   "reasoning.recordToolCall": {
-    call: (c) => c.reasoning.recordToolCall(STEP, "search_hotels", { city: "Zermatt" }, { result: '{"count":3}', durationMs: 120 }),
-    sent: (body) => expect(body).toMatchObject({ input: '{"city":"Zermatt"}', output: '{"count":3}' }),
+    call: (c) =>
+      c.reasoning.recordToolCall(STEP, "search_hotels", { city: "Zermatt" }, {
+        result: '{"count":3}',
+        durationMs: 120,
+        messageId: MSG1,
+        touchedEntityIds: [ENT2],
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        stepId: STEP,
+        toolName: "search_hotels",
+        input: '{"city":"Zermatt"}',
+        output: '{"count":3}',
+        status: "success",
+        durationMs: 120,
+        messageId: MSG1,
+        touchedEntityIds: [ENT2],
+      }),
     maps: (t) => expect(t).toMatchObject({ id: TOOL, toolName: "search_hotels", status: "success" }),
   },
   "reasoning.getToolStats": {
@@ -480,8 +544,23 @@ const cases: Record<string, Case> = {
       ]),
   },
   "reasoning.getSimilarTraces": {
-    call: (c) => c.reasoning.getSimilarTraces("Find a hotel in Zermatt", { limit: 3, successOnly: false, userId: "alice" }),
-    sent: (body) => expect(body).toEqual({ query: "Find a hotel in Zermatt", limit: 3, successOnly: false, userId: "alice" }),
+    call: (c) =>
+      c.reasoning.getSimilarTraces("Find a hotel in Zermatt", {
+        limit: 3,
+        successOnly: false,
+        minScore: 0.5,
+        sessionId: CONV,
+        userId: "alice",
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        query: "Find a hotel in Zermatt",
+        limit: 3,
+        successOnly: false,
+        minScore: 0.5,
+        conversationId: CONV,
+        userId: "alice",
+      }),
     maps: (traces) =>
       expect(traces).toEqual([
         {
@@ -521,9 +600,52 @@ const cases: Record<string, Case> = {
         },
       ]),
   },
+  "reasoning.searchSteps": {
+    call: (c) =>
+      c.reasoning.searchSteps("hotels in Zermatt", { limit: 5, successOnly: true, minScore: 0.5, userId: "alice" }),
+    sent: (body) =>
+      expect(body).toEqual({ query: "hotels in Zermatt", limit: 5, successOnly: true, minScore: 0.5, userId: "alice" }),
+    maps: (matches) =>
+      expect(matches).toEqual([
+        {
+          step: {
+            id: STEP,
+            traceId: TRACE,
+            sessionId: CONV,
+            stepNumber: 1,
+            thought: "Look up hotels",
+            action: "search_hotels",
+            observation: "Found 3 hotels",
+            metadata: { model: "gpt-4o" },
+            createdAt: T1,
+            toolCalls: [
+              {
+                id: TOOL,
+                toolName: "search_hotels",
+                arguments: {},
+                input: '{"city":"Zermatt"}',
+                status: "success",
+                durationMs: 120,
+                createdAt: T1,
+              },
+            ],
+          },
+          score: 0.88,
+          task: "Find a hotel in Zermatt",
+          outcome: "Booked the Hotel Matterhorn",
+          success: true,
+        },
+      ]),
+  },
+  "reasoning.linkTraceToMessage": {
+    call: (c) => c.reasoning.linkTraceToMessage(TRACE, MSG1),
+    sent: (body) => expect(body).toEqual({ messageId: MSG1 }),
+    maps: (result) => expect(result).toBeUndefined(),
+  },
   "reasoning.listSteps": {
     call: (c) => c.reasoning.listSteps(CONV),
-    maps: (list) => expect(list[0]).toMatchObject({ id: STEP, reasoning: "Look up hotels", actionTaken: "search_hotels" }),
+    maps: (list) =>
+      expect(list[0]).toMatchObject({ id: STEP, traceId: TRACE, stepNumber: 1, reasoning: "Look up hotels", actionTaken: "search_hotels" }),
   },
   "reasoning.explainStep": {
     call: (c) => c.reasoning.explainStep(STEP),
@@ -546,7 +668,7 @@ const cases: Record<string, Case> = {
     call: (c) => c.reasoning.getTraceByConversation(CONV),
     maps: (t) => {
       expect(t.conversationId).toBe(CONV);
-      expect(t.steps[0]).toMatchObject({ id: STEP, reasoning: "Look up hotels" });
+      expect(t.steps[0]).toMatchObject({ id: STEP, traceId: TRACE, stepNumber: 1, reasoning: "Look up hotels" });
       expect(t.toolCalls[0]).toMatchObject({ id: TOOL, toolName: "search_hotels" });
     },
   },

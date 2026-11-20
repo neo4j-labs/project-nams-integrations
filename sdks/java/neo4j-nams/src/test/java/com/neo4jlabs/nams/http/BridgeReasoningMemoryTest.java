@@ -1,6 +1,7 @@
 package com.neo4jlabs.nams.http;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
@@ -10,13 +11,17 @@ import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningTrace;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningStep;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
@@ -24,11 +29,19 @@ import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
+import com.neo4jlabs.nams.reasoning.TraceSearch;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** Reasoning memory over the bridge: one Bridge Method per operation, with its snake_case body. */
@@ -303,5 +316,96 @@ class BridgeReasoningMemoryTest {
         assertThat(provenance.steps()).extracting(AgentStep::id).containsExactly(STEP);
         verify(postRequestedFor(urlEqualTo("/get_entity_provenance"))
                 .withRequestBody(equalToJson("{\"entity_id\":\"%s\"}".formatted(entity))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("partsOnlyTheHostedServiceTakes")
+    void aPartOnlyTheHostedServiceTakesFailsWithoutARequest(
+            String part,
+            String operation,
+            Function<MemoryClient, CompletableFuture<?>> call,
+            WireMockRuntimeInfo server) {
+        var future = call.apply(bridge(server));
+
+        assertThatThrownBy(() -> await(future)).isInstanceOfSatisfying(NotSupportedException.class, failure -> {
+            assertThat(failure.operation()).isEqualTo(operation);
+            assertThat(failure)
+                    .hasMessage(operation + " takes no " + part + " on the bridge transport: it is REST-only");
+        });
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+
+    static Stream<Arguments> partsOnlyTheHostedServiceTakes() {
+        var entities = List.of(STEP);
+        return Stream.of(
+                part(
+                        "metadata",
+                        "startTrace",
+                        client -> client.reasoning()
+                                .startTrace(
+                                        SESSION, new NewReasoningTrace("Plan a trip", Map.of("channel", "web"), null))),
+                part(
+                        "triggeredByMessageId",
+                        "startTrace",
+                        client -> client.reasoning()
+                                .startTrace(SESSION, new NewReasoningTrace("Plan a trip", null, STEP))),
+                part(
+                        "traceId",
+                        "recordStep",
+                        client -> client.reasoning()
+                                .recordStep(SESSION, new NewAgentStep("why", "act", null, TRACE, null))),
+                part(
+                        "metadata",
+                        "recordStep",
+                        client -> client.reasoning()
+                                .recordStep(SESSION, new NewAgentStep("why", "act", null, null, Map.of("model", "m")))),
+                part(
+                        "messageId",
+                        "recordToolCall",
+                        client -> client.reasoning()
+                                .recordToolCall(
+                                        STEP,
+                                        NewToolCall.builder("search", "{}")
+                                                .messageId(CALL)
+                                                .build())),
+                part(
+                        "touchedEntityIds",
+                        "recordToolCall",
+                        client -> client.reasoning()
+                                .recordToolCall(
+                                        STEP,
+                                        NewToolCall.builder("search", "{}")
+                                                .touchedEntityIds(entities)
+                                                .build())),
+                part(
+                        "errorKind",
+                        "completeTrace",
+                        client -> client.reasoning()
+                                .completeTrace(TRACE, new TraceCompletion(null, null, "timeout", null, null))),
+                part(
+                        "metrics",
+                        "completeTrace",
+                        client -> client.reasoning()
+                                .completeTrace(
+                                        TRACE, new TraceCompletion(null, null, null, Map.of("tokens", 1200.0), null))),
+                part(
+                        "relatedEntityIds",
+                        "completeTrace",
+                        client -> client.reasoning()
+                                .completeTrace(TRACE, new TraceCompletion(null, null, null, null, entities))),
+                part(
+                        "minScore",
+                        "getSimilarTraces",
+                        client -> client.reasoning()
+                                .getSimilarTraces(new TraceSearch("Plan a trip", 5, true, 0.5, null, null))),
+                part(
+                        "sessionId",
+                        "getSimilarTraces",
+                        client -> client.reasoning()
+                                .getSimilarTraces(new TraceSearch("Plan a trip", 5, true, null, SESSION, null))));
+    }
+
+    private static Arguments part(String part, String operation, Function<MemoryClient, CompletableFuture<?>> call) {
+        return Arguments.of(part, operation, call);
     }
 }

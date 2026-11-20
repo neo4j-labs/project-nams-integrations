@@ -60,6 +60,7 @@ from .types import (
     Reflection,
     Relationship,
     SessionInfo,
+    StepMatch,
     ToolCall,
     ToolStats,
     TracePage,
@@ -349,6 +350,16 @@ def parse_step(d: dict[str, Any]) -> ReasoningStep:
     )
 
 
+def parse_step_match(d: dict[str, Any]) -> StepMatch:
+    return StepMatch(
+        step=parse_step(d.get("step") or {}),
+        score=d.get("score"),
+        task=d.get("task"),
+        outcome=d.get("outcome"),
+        success=d.get("success"),
+    )
+
+
 def parse_trace(d: dict[str, Any] | None) -> ReasoningTrace | None:
     if d is None:
         return None
@@ -402,6 +413,8 @@ def parse_agent_step(d: dict[str, Any]) -> AgentStep:
         action_taken=d.get("action_taken", ""),
         result=d.get("result"),
         created_at=d.get("created_at", ""),
+        trace_id=d.get("trace_id"),
+        step_number=d.get("step_number"),
     )
 
 

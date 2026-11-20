@@ -5,6 +5,7 @@ status: accepted
 # Find similar reasoning traces over REST
 
 > Amended by [ADR 0050](0050-scope-each-operation-to-one-user.md): `getSimilarTraces(task, limit, successOnly, userId)` sends the user as `userId`, and is the only overload; `conversationId` and `minScore` are still not sent.
+> Amended by [ADR 0051](0051-carry-the-reasoning-parts-that-only-nams-takes-and-search-steps-over-rest.md): `getSimilarTraces` takes a `TraceSearch`, whose minimum score and Session REST sends as `minScore` and `conversationId` and the bridge refuses, and `getSimilarTraces(task, limit, successOnly, userId)` delegates to it.
 
 NAMS has `POST /v1/reasoning/traces/similar`, which returns the Reasoning Traces whose task is like a query, each with its Reasoning Steps and their Tool Calls. Over REST, `getSimilarTraces(task, limit, successOnly)` sends it, where [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md) had it fail with `NotSupportedException`. The bridge still posts `get_similar_traces`.
 

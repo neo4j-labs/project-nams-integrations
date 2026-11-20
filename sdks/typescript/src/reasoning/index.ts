@@ -6,6 +6,8 @@
  * provenance views for the reasoning trail behind any entity.
  */
 
+import { ValidationError } from "../errors.js";
+import { requireStringMetadata } from "../metadata.js";
 import type { Transport } from "../transport/index.js";
 import { userParam } from "../user-id.js";
 import type {
@@ -21,11 +23,27 @@ import type {
   ReasoningTrace,
   RecordStepInput,
   RecordToolCallOptions,
+  SearchStepsOptions,
+  StartTraceOptions,
+  StepMatch,
   ToolCall,
   ToolCallStatus,
   ToolStats,
   TracePage,
 } from "../types.js";
+
+/** NAMS stores trace metrics as numbers, and JSON has no NaN or Infinity. */
+function requireNumberMetrics(
+  method: string,
+  metrics: Record<string, number> | undefined,
+): Record<string, number> | undefined {
+  for (const [key, value] of Object.entries(metrics ?? {})) {
+    if (!Number.isFinite(value) && value !== undefined) {
+      throw new ValidationError(`${method}: metric "${key}" must be a finite number`);
+    }
+  }
+  return metrics;
+}
 
 /** NAMS takes tool-call input and output as JSON text: a string as it is, any other value encoded. */
 function jsonText(value: unknown): string | undefined {
@@ -78,6 +96,14 @@ interface WireTrace {
   updated_at?: string;
 }
 
+interface WireStepMatch {
+  step: WireStep;
+  score?: number;
+  task?: string;
+  outcome?: string | null;
+  success?: boolean | null;
+}
+
 interface WireTracePage {
   traces?: WireTrace[];
   has_more?: boolean;
@@ -96,6 +122,8 @@ interface WireToolStats {
 interface WireAgentStep {
   id: string;
   conversation_id: string;
+  trace_id?: string;
+  step_number?: number;
   reasoning: string;
   action_taken: string;
   result?: string;
@@ -183,6 +211,8 @@ function toAgentStep(w: WireAgentStep): AgentStep {
   return {
     id: w.id,
     conversationId: w.conversation_id,
+    traceId: w.trace_id,
+    stepNumber: w.step_number,
     reasoning: w.reasoning,
     actionTaken: w.action_taken,
     result: w.result,
@@ -195,10 +225,12 @@ export class ReasoningMemory {
 
   // ---- Silver tier (bridge) ----------------------------------------------
 
-  async startTrace(sessionId: string, task: string): Promise<ReasoningTrace> {
+  async startTrace(sessionId: string, task: string, options?: StartTraceOptions): Promise<ReasoningTrace> {
     const wire = await this.transport.request<WireTrace>("start_trace", {
       session_id: sessionId,
       task,
+      metadata: requireStringMetadata("startTrace", options?.metadata),
+      triggered_by_message_id: options?.triggeredByMessageId,
     });
     return toTrace(wire);
   }
@@ -237,6 +269,8 @@ export class ReasoningMemory {
       status: options?.status ?? "success",
       duration_ms: options?.durationMs,
       error: options?.error,
+      message_id: options?.messageId,
+      touched_entity_ids: options?.touchedEntityIds,
     });
     return toToolCall(wire);
   }
@@ -249,6 +283,9 @@ export class ReasoningMemory {
       trace_id: traceId,
       outcome: options?.outcome,
       success: options?.success,
+      error_kind: options?.errorKind,
+      metrics: requireNumberMetrics("completeTrace", options?.metrics),
+      related_entity_ids: options?.relatedEntityIds,
     });
     return toTrace(wire);
   }
@@ -293,9 +330,39 @@ export class ReasoningMemory {
       task,
       limit: options?.limit ?? 5,
       success_only: options?.successOnly ?? true,
+      min_score: options?.minScore,
+      session_id: options?.sessionId,
       user_id: userParam("getSimilarTraces", options?.userId),
     });
     return wire.map(toTrace);
+  }
+
+  /**
+   * Steps like the query, each with its trace's task and outcome beside it:
+   * past thoughts on similar problems. NAMS ranks the steps by similarity when
+   * its embedding service answers, and otherwise matches the text of their
+   * thought, action and observation. REST only.
+   */
+  async searchSteps(query: string, options?: SearchStepsOptions): Promise<StepMatch[]> {
+    const wire = await this.transport.request<WireStepMatch[]>("search_steps", {
+      query,
+      limit: options?.limit,
+      success_only: options?.successOnly,
+      min_score: options?.minScore,
+      user_id: userParam("searchSteps", options?.userId),
+    });
+    return wire.map((w) => ({
+      step: toStep(w.step),
+      score: w.score,
+      task: w.task,
+      outcome: w.outcome ?? undefined,
+      success: w.success ?? undefined,
+    }));
+  }
+
+  /** Records the message that started a trace, for a trace started before it was known. REST only. */
+  async linkTraceToMessage(traceId: string, messageId: string): Promise<void> {
+    await this.transport.request("link_trace_to_message", { trace_id: traceId, message_id: messageId });
   }
 
   // ---- Volume 5 / hosted-native methods -----------------------------------
@@ -304,9 +371,11 @@ export class ReasoningMemory {
   async recordStep(input: RecordStepInput): Promise<AgentStep> {
     const wire = await this.transport.request<WireAgentStep>("record_step", {
       conversation_id: input.conversationId,
+      trace_id: input.traceId,
       reasoning: input.reasoning,
       action_taken: input.actionTaken,
       result: input.result,
+      metadata: requireStringMetadata("recordStep", input.metadata),
     });
     return toAgentStep(wire);
   }

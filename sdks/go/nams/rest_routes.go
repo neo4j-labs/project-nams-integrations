@@ -345,7 +345,10 @@ var (
 		"result":          "result",
 		"created_at":      "createdAt",
 	}
-	toolCallFields = fieldMap{
+	// conversationStepFields reads a step with the trace NAMS recorded it
+	// under, and its place there, when it has one.
+	conversationStepFields = merge(stepFields, fieldMap{"trace_id": "traceId", "step_number": "stepNumber"})
+	toolCallFields         = fieldMap{
 		"id":          "id",
 		"tool_name":   "toolName",
 		"input":       "input",
@@ -407,6 +410,9 @@ var (
 		"tool_calls":  nest{"toolCalls", toolCallFields},
 	}
 	traceWithStepsFields = merge(traceFields, fieldMap{"steps": nest{"steps", traceStepFields}})
+	// stepMatchFields reads what a step search adds to the step it found: its
+	// score, and its trace's task and outcome.
+	stepMatchFields = fieldMap{"score": "score", "task": "task", "outcome": "outcome", "success": "success"}
 )
 
 // Ontologies: NAMS names these fields in snake_case, as the SDK types do. A
@@ -568,6 +574,18 @@ func apiKeyList(raw any, params map[string]any) any {
 	return keys
 }
 
+// stepMatches reads each step of a step search with what the search adds
+// beside it.
+func stepMatches(raw any, _ map[string]any) any {
+	m, _ := raw.(map[string]any)
+	items, _ := m["steps"].([]any)
+	return eachObject(items, func(item map[string]any) map[string]any {
+		match := read(item, stepMatchFields)
+		match["step"] = read(item, traceStepFields)
+		return match
+	})
+}
+
 // filled reports whether NAMS may have cut a list off: it returns at most
 // limit items, or namsDefault when no limit is sent, so a full list may have
 // more.
@@ -716,7 +734,12 @@ var restRoutes = map[string]*restRoute{
 
 	// Reasoning
 	"start_trace": {method: http.MethodPost, path: "/reasoning/traces",
-		body:   fieldMap{"session_id": "conversationId", "task": "task"},
+		body: fieldMap{
+			"session_id":              "conversationId",
+			"task":                    "task",
+			"metadata":                "metadata",
+			"triggered_by_message_id": "triggeredByMessageId",
+		},
 		result: object(traceFields)},
 	"add_step": {method: http.MethodPost, path: "/reasoning/steps",
 		body: fieldMap{
@@ -729,19 +752,27 @@ var restRoutes = map[string]*restRoute{
 		result:   object(traceStepFields)},
 	"record_tool_call": {method: http.MethodPost, path: "/reasoning/tool-calls",
 		body: fieldMap{
-			"step_id":     "stepId",
-			"tool_name":   "toolName",
-			"arguments":   jsonText("input"),
-			"result":      jsonText("output"),
-			"status":      "status",
-			"duration_ms": "durationMs",
-			"error":       "error",
+			"step_id":            "stepId",
+			"tool_name":          "toolName",
+			"arguments":          jsonText("input"),
+			"result":             jsonText("output"),
+			"status":             "status",
+			"duration_ms":        "durationMs",
+			"error":              "error",
+			"message_id":         "messageId",
+			"touched_entity_ids": "touchedEntityIds",
 		},
 		result: object(toolCallFields)},
 	"complete_trace": {method: http.MethodPost, path: "/reasoning/traces/{traceId}/complete",
 		pathParams: fieldMap{"trace_id": "traceId"},
-		body:       fieldMap{"outcome": "outcome", "success": "success"},
-		result:     object(traceFields)},
+		body: fieldMap{
+			"outcome":            "outcome",
+			"success":            "success",
+			"error_kind":         "errorKind",
+			"metrics":            "metrics",
+			"related_entity_ids": "relatedEntityIds",
+		},
+		result: object(traceFields)},
 	"get_trace_with_steps": {method: http.MethodGet, path: "/reasoning/traces/{traceId}",
 		pathParams:    fieldMap{"trace_id": "traceId"},
 		result:        object(traceWithStepsFields),
@@ -753,8 +784,21 @@ var restRoutes = map[string]*restRoute{
 		query:  fieldMap{"tool_name": "toolName"},
 		result: listOf("tools", toolStatsFields)},
 	"get_similar_traces": {method: http.MethodPost, path: "/reasoning/traces/similar",
-		body:   fieldMap{"task": "query", "limit": "limit", "success_only": "successOnly", "user_id": "userId"},
+		body: fieldMap{
+			"task":         "query",
+			"limit":        "limit",
+			"success_only": "successOnly",
+			"min_score":    "minScore",
+			"session_id":   "conversationId",
+			"user_id":      "userId",
+		},
 		result: listOf("traces", traceWithStepsFields)},
+	"search_steps": {method: http.MethodPost, path: "/reasoning/steps/search",
+		body:   fieldMap{"query": "query", "limit": "limit", "success_only": "successOnly", "min_score": "minScore", "user_id": "userId"},
+		result: stepMatches},
+	"link_trace_to_message": {method: http.MethodPut, path: "/reasoning/traces/{traceId}/message",
+		pathParams: fieldMap{"trace_id": "traceId"},
+		body:       fieldMap{"message_id": "messageId"}},
 
 	// ---- Hosted-native routes -------------------------------------------
 	"create_conversation": {method: http.MethodPost, path: "/conversations",
@@ -838,7 +882,7 @@ var restRoutes = map[string]*restRoute{
 		pathParams: fieldMap{"conversation_id": "conversationId"},
 		result: object(fieldMap{
 			"conversation_id": "conversationId",
-			"steps":           nest{"steps", stepFields},
+			"steps":           nest{"steps", conversationStepFields},
 			"tool_calls":      nest{"toolCalls", toolCallFields},
 		})},
 	"get_entity_provenance": {method: http.MethodGet, path: "/reasoning/provenance/{entityId}",
@@ -847,14 +891,16 @@ var restRoutes = map[string]*restRoute{
 	"record_step": {method: http.MethodPost, path: "/reasoning/steps",
 		body: fieldMap{
 			"conversation_id": "conversationId",
+			"trace_id":        "traceId",
 			"reasoning":       "reasoning",
 			"action_taken":    "actionTaken",
 			"result":          "result",
+			"metadata":        "metadata",
 		},
-		result: object(stepFields)},
+		result: object(conversationStepFields)},
 	"list_steps": {method: http.MethodGet, path: "/reasoning/steps",
 		query:  fieldMap{"conversation_id": "conversation_id"},
-		result: listOf("steps", stepFields)},
+		result: listOf("steps", conversationStepFields)},
 	"cypher_query": {method: http.MethodPost, path: "/query",
 		body: fieldMap{"cypher": "cypher", "params": "params", "offset": "offset"},
 		result: object(fieldMap{

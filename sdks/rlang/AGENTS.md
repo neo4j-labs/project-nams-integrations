@@ -27,9 +27,10 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
   `nams_invalid_limit_error`) does. The SDK's own check of an argument, before
   any request, stops with a `nams_validation_error`.
 - **R has no `NotSupported` class.** The REST transport's unsupported route
-  stops with a plain error. A REST-only method on the bridge transport stops
-  with a `nams_rest_only_error`, before any request, and so does a `user_id`
-  on any method but `create_conversation()`.
+  stops with a plain error. A REST-only method on the bridge transport, or a
+  value that only REST carries, stops with a `nams_rest_only_error`, before
+  any request, and so does a `user_id` on any method but
+  `create_conversation()`.
 - **The client options are `max_retries` and `max_retry_wait` (seconds).** An
   interrupt stops a request and the wait before a retry. The workspace option
   is `workspace_id`.

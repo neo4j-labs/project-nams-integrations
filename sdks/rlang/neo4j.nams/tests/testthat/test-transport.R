@@ -79,6 +79,7 @@ user_scoped_calls <- function(client, user_id) list(
                                                                               user_id = user_id),
   "reasoning$get_similar_traces" = function() client$reasoning$get_similar_traces("Find a hotel", user_id = user_id),
   "reasoning$list_traces" = function() client$reasoning$list_traces(user_id = user_id),
+  "reasoning$search_steps" = function() client$reasoning$search_steps("hotels", user_id = user_id),
   "delete_user_memory" = function() client$delete_user_memory(user_id)
 )
 

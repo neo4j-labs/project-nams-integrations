@@ -68,6 +68,35 @@
 
 ## New features
 
+* `reasoning$search_steps(query, limit = NULL, success_only = NULL,
+  min_score = NULL, user_id = NULL)` sends `POST /v1/reasoning/steps/search`
+  and returns the steps like the query, each as a list of `step`, as a trace
+  returns it, and its `score` and its trace's `task`, `outcome` and `success`
+  (`NULL` for a text match and for a step recorded without a trace). NAMS
+  ranks the steps by similarity when its embedding service answers, and
+  otherwise matches the text of their thought, action and observation.
+  `limit` is 1 to 50 (NAMS's default is 10), and `user_id` keeps only the
+  steps of that user's conversations; an argument left `NULL` is not sent,
+  and a blank `user_id` stops with a `nams_validation_error`. REST only: the
+  bridge transport stops with a `nams_rest_only_error` before any request.
+* `reasoning$link_trace_to_message(trace_id, message_id)` sends
+  `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that
+  started a trace that was started before the message was known, and returns
+  `NULL` invisibly. REST only.
+* Traces, steps and tool calls take the fields that only NAMS takes.
+  `start_trace()` takes `metadata` and `triggered_by_message_id`;
+  `record_step()` takes `trace_id`, which records the step as the trace's next
+  step, and `metadata`; `record_tool_call()` takes `message_id` and
+  `touched_entity_ids`; `complete_trace()` takes `error_kind`, `metrics` and
+  `related_entity_ids`; `get_similar_traces()` takes `min_score` and
+  `session_id`. Entity ids go as a JSON array, even when there is one.
+  Metadata holds single strings and metrics single finite numbers: any other
+  value stops with a `nams_validation_error` before any request. The TCK
+  bridge protocol has no field for any of them, so the bridge transport stops
+  with a `nams_rest_only_error`, before any request, when one is given.
+* A step that `record_step()`, `list_steps()` or
+  `get_trace_by_conversation()` reads gains `trace_id` and `step_number` on
+  REST, for a step recorded under a trace.
 * `reasoning$list_traces()` works on the REST transport. It sends
   `GET /v1/reasoning/traces` with the session id as `conversationId`, and
   reads each trace with its steps and their tool calls, as

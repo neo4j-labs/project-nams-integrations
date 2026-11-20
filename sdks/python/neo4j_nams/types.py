@@ -325,6 +325,19 @@ class ReasoningStep:
 
 
 @dataclass
+class StepMatch:
+    """A step that ``reasoning.search_steps`` found, with what the search adds
+    beside it: its score (None for a text match), and its trace's task,
+    outcome and success (None for a step recorded without a trace)."""
+
+    step: ReasoningStep
+    score: float | None = None
+    task: str | None = None
+    outcome: str | None = None
+    success: bool | None = None
+
+
+@dataclass
 class ReasoningTrace:
     id: str
     session_id: str = ""
@@ -372,6 +385,10 @@ class AgentStep:
     action_taken: str
     result: str | None = None
     created_at: str = ""
+    # The trace NAMS recorded the step under, and its place there; None
+    # without one and on the bridge.
+    trace_id: str | None = None
+    step_number: int | None = None
 
 
 @dataclass

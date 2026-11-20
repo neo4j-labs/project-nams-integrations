@@ -270,6 +270,9 @@ const STEP: FieldMap = {
   created_at: "createdAt",
 };
 
+/** A step with the trace NAMS recorded it under, and its place there, when it has one. */
+const CONVERSATION_STEP: FieldMap = { ...STEP, trace_id: "traceId", step_number: "stepNumber" };
+
 const TOOL_CALL: FieldMap = {
   id: "id",
   tool_name: "toolName",
@@ -323,6 +326,9 @@ const TRACE_STEP: FieldMap = {
 };
 
 const TRACE_WITH_STEPS: FieldMap = { ...TRACE, steps: ["steps", TRACE_STEP] };
+
+/** What a step search adds to the step it found: its score, and its trace's task and outcome. */
+const STEP_MATCH: FieldMap = { score: "score", task: "task", outcome: "outcome", success: "success" };
 
 const API_KEY: FieldMap = {
   id: "id",
@@ -510,7 +516,12 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   start_trace: {
     method: "POST",
     path: "/reasoning/traces",
-    body: { session_id: "conversationId", task: "task" },
+    body: {
+      session_id: "conversationId",
+      task: "task",
+      metadata: "metadata",
+      triggered_by_message_id: "triggeredByMessageId",
+    },
     result: TRACE,
   },
   add_step: {
@@ -531,6 +542,8 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
       status: "status",
       duration_ms: "durationMs",
       error: "error",
+      message_id: "messageId",
+      touched_entity_ids: "touchedEntityIds",
     },
     result: TOOL_CALL,
   },
@@ -538,7 +551,13 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "POST",
     path: "/reasoning/traces/{traceId}/complete",
     pathParams: { trace_id: "traceId" },
-    body: { outcome: "outcome", success: "success" },
+    body: {
+      outcome: "outcome",
+      success: "success",
+      error_kind: "errorKind",
+      metrics: "metrics",
+      related_entity_ids: "relatedEntityIds",
+    },
     result: TRACE,
   },
   get_trace_with_steps: {
@@ -563,8 +582,30 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   get_similar_traces: {
     method: "POST",
     path: "/reasoning/traces/similar",
-    body: { task: "query", limit: "limit", success_only: "successOnly", user_id: "userId" },
+    body: {
+      task: "query",
+      limit: "limit",
+      success_only: "successOnly",
+      min_score: "minScore",
+      session_id: "conversationId",
+      user_id: "userId",
+    },
     result: listOf("traces", TRACE_WITH_STEPS),
+  },
+  search_steps: {
+    method: "POST",
+    path: "/reasoning/steps/search",
+    body: { query: "query", limit: "limit", success_only: "successOnly", min_score: "minScore", user_id: "userId" },
+    result: (raw) => {
+      const steps = isRecord(raw) ? raw["steps"] : undefined;
+      return Array.isArray(steps) ? steps.map((item) => ({ step: read(item, TRACE_STEP), ...read(item, STEP_MATCH) })) : [];
+    },
+  },
+  link_trace_to_message: {
+    method: "PUT",
+    path: "/reasoning/traces/{traceId}/message",
+    pathParams: { trace_id: "traceId" },
+    body: { message_id: "messageId" },
   },
 
   // ---- Hosted-native methods ----------------------------------------------
@@ -715,7 +756,7 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     pathParams: { conversation_id: "conversationId" },
     result: {
       conversation_id: "conversationId",
-      steps: ["steps", STEP],
+      steps: ["steps", CONVERSATION_STEP],
       tool_calls: ["toolCalls", TOOL_CALL],
     },
   },
@@ -730,17 +771,19 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     path: "/reasoning/steps",
     body: {
       conversation_id: "conversationId",
+      trace_id: "traceId",
       reasoning: "reasoning",
       action_taken: "actionTaken",
       result: "result",
+      metadata: "metadata",
     },
-    result: STEP,
+    result: CONVERSATION_STEP,
   },
   list_steps: {
     method: "GET",
     path: "/reasoning/steps",
     query: { conversation_id: "conversation_id" },
-    result: listOf("steps", STEP),
+    result: listOf("steps", CONVERSATION_STEP),
   },
   cypher_query: {
     method: "POST",

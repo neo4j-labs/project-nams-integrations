@@ -285,6 +285,13 @@ STEP: FieldMap = {
     "created_at": "createdAt",
 }
 
+# A step with the trace NAMS recorded it under, and its place there, when it has one.
+CONVERSATION_STEP: FieldMap = {
+    **STEP,
+    "trace_id": "traceId",
+    "step_number": "stepNumber",
+}
+
 TOOL_CALL: FieldMap = {
     "id": "id",
     "tool_name": "toolName",
@@ -338,6 +345,24 @@ TRACE_STEP: FieldMap = {
 }
 
 TRACE_WITH_STEPS: FieldMap = {**TRACE, "steps": ("steps", TRACE_STEP)}
+
+# What a step search adds to the step it found: its score, and its trace's
+# task and outcome.
+STEP_MATCH: FieldMap = {
+    "score": "score",
+    "task": "task",
+    "outcome": "outcome",
+    "success": "success",
+}
+
+
+def _step_matches(raw: Any, _: Mapping[str, Any]) -> list[dict[str, Any]]:
+    items = raw.get("steps") if isinstance(raw, dict) else None
+    if not isinstance(items, list):
+        return []
+    return [
+        {"step": read(item, TRACE_STEP), **read(item, STEP_MATCH)} for item in items
+    ]
 
 API_KEY: FieldMap = {
     "id": "id",
@@ -715,7 +740,12 @@ ROUTES: dict[str, Route] = {
     "start_trace": Route(
         "POST",
         "/reasoning/traces",
-        body={"session_id": "conversationId", "task": "task"},
+        body={
+            "session_id": "conversationId",
+            "task": "task",
+            "metadata": "metadata",
+            "triggered_by_message_id": "triggeredByMessageId",
+        },
         result=TRACE,
     ),
     "add_step": Route(
@@ -741,6 +771,8 @@ ROUTES: dict[str, Route] = {
             "status": "status",
             "duration_ms": "durationMs",
             "error": "error",
+            "message_id": "messageId",
+            "touched_entity_ids": "touchedEntityIds",
         },
         result=TOOL_CALL,
     ),
@@ -748,7 +780,13 @@ ROUTES: dict[str, Route] = {
         "POST",
         "/reasoning/traces/{traceId}/complete",
         path_params={"trace_id": "traceId"},
-        body={"outcome": "outcome", "success": "success"},
+        body={
+            "outcome": "outcome",
+            "success": "success",
+            "error_kind": "errorKind",
+            "metrics": "metrics",
+            "related_entity_ids": "relatedEntityIds",
+        },
         result=TRACE,
     ),
     "get_trace_with_steps": Route(
@@ -782,9 +820,29 @@ ROUTES: dict[str, Route] = {
             "task": "query",
             "limit": "limit",
             "success_only": "successOnly",
+            "min_score": "minScore",
+            "session_id": "conversationId",
             "user_id": "userId",
         },
         result=list_of("traces", TRACE_WITH_STEPS),
+    ),
+    "search_steps": Route(
+        "POST",
+        "/reasoning/steps/search",
+        body={
+            "query": "query",
+            "limit": "limit",
+            "success_only": "successOnly",
+            "min_score": "minScore",
+            "user_id": "userId",
+        },
+        result=_step_matches,
+    ),
+    "link_trace_to_message": Route(
+        "PUT",
+        "/reasoning/traces/{traceId}/message",
+        path_params={"trace_id": "traceId"},
+        body={"message_id": "messageId"},
     ),
     # ---- Hosted-native -------------------------------------------------------
     "create_conversation": Route(
@@ -915,7 +973,7 @@ ROUTES: dict[str, Route] = {
         path_params={"conversation_id": "conversationId"},
         result={
             "conversation_id": "conversationId",
-            "steps": ("steps", STEP),
+            "steps": ("steps", CONVERSATION_STEP),
             "tool_calls": ("toolCalls", TOOL_CALL),
         },
     ),
@@ -930,17 +988,19 @@ ROUTES: dict[str, Route] = {
         "/reasoning/steps",
         body={
             "conversation_id": "conversationId",
+            "trace_id": "traceId",
             "reasoning": "reasoning",
             "action_taken": "actionTaken",
             "result": "result",
+            "metadata": "metadata",
         },
-        result=STEP,
+        result=CONVERSATION_STEP,
     ),
     "list_steps": Route(
         "GET",
         "/reasoning/steps",
         query={"conversation_id": "conversation_id"},
-        result=list_of("steps", STEP),
+        result=list_of("steps", CONVERSATION_STEP),
     ),
     "cypher_query": Route(
         "POST",

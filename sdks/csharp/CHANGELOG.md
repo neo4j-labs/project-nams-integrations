@@ -9,6 +9,10 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **A `CancellationToken` passed by position to `StartTraceAsync`,
+  `RecordStepAsync`, `RecordToolCallAsync`, `CompleteTraceAsync` or
+  `GetSimilarTracesAsync` no longer compiles**: their new optional parameters
+  (see Added) come before it. Pass it as `ct:`.
 - **A `userId` parameter comes before `ct`** in
   `ShortTerm.ListConversationsAsync` and `SearchMessagesAsync`,
   `LongTerm.AddEntityAsync`, `SearchEntitiesAsync`, `ListEntitiesAsync`,
@@ -92,6 +96,32 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.SearchStepsAsync(query, limit, successOnly, minScore, userId)`**
+  sends `POST /v1/reasoning/steps/search` and returns the steps like the query
+  as `StepMatch` values: each step as a trace returns it, with its `Score` and
+  its trace's `Task`, `Outcome` and `Success` beside it. NAMS ranks the steps
+  by similarity when its embedding service answers, and otherwise matches the
+  text of their thought, action and observation. `limit` is 1 to 50 (NAMS's
+  default is 10), and `userId` keeps only the steps of that user's
+  conversations; an argument left null is not sent, and a blank `userId`
+  throws `ValidationException`. REST only: the bridge transport throws
+  `NotSupportedException` before any request.
+- **`Reasoning.LinkTraceToMessageAsync(traceId, messageId)`** sends
+  `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that
+  started a trace that was started before the message was known. REST only.
+- **Traces, steps and tool calls take the fields that only NAMS takes.**
+  `StartTraceAsync` takes `metadata` and `triggeredByMessageId`;
+  `RecordStepAsync` takes `traceId`, which records the step as the trace's
+  next step, and `metadata`; `RecordToolCallAsync` takes `messageId` and
+  `touchedEntityIds`; `CompleteTraceAsync` takes `errorKind`, `metrics` and
+  `relatedEntityIds`; `GetSimilarTracesAsync` takes `minScore` and
+  `sessionId`. A metric that is NaN or infinite throws `ValidationException`
+  before any request. The TCK bridge protocol has no field for any of them,
+  so the bridge transport throws `NotSupportedException`, before any request,
+  when one is given.
+- **`AgentStep` gains `TraceId` and `StepNumber`** on REST, from
+  `RecordStepAsync`, `ListStepsAsync` and `GetTraceByConversationAsync`, for a
+  step recorded under a trace.
 - **`Reasoning.ListTracesAsync` works on REST.** It sends
   `GET /v1/reasoning/traces` with the session id as `conversationId`, and
   reads each trace with its steps and their tool calls, as

@@ -194,14 +194,16 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `longTerm()` | `getEntityHistory(entityId, userId)` | `get_entity_history` | `GET /entities/{id}/history`, with `?userId=` when given |
 | `longTerm()` | `mergeEntities(sourceId, targetId)` | `merge_entities` | `POST /entities/{sourceId}/merge` |
 | `longTerm()` | `getEntityGraph([limit, ]userId)` | `get_entity_graph` | `GET /entities/graph`, with `?limit=` and `userId=` when given |
-| `reasoning()` | `startTrace(sessionId, task)` | `start_trace` | `POST /reasoning/traces`, with the session as `conversationId` |
+| `reasoning()` | `startTrace(sessionId, task)` or `startTrace(sessionId, trace)` | `start_trace` | `POST /reasoning/traces`, with the session as `conversationId` |
+| `reasoning()` | `linkTraceToMessage(traceId, messageId)` | not supported | `PUT /reasoning/traces/{traceId}/message` |
 | `reasoning()` | `addStep(traceId, step)` | `add_step` | `POST /reasoning/steps`, with the trace as `traceId`; the thought and the action are required |
 | `reasoning()` | `recordToolCall(stepId, call)` | `record_tool_call` | `POST /reasoning/tool-calls` |
 | `reasoning()` | `completeTrace(traceId[, completion])` | `complete_trace` | `POST /reasoning/traces/{traceId}/complete` |
 | `reasoning()` | `getTraceWithSteps(traceId)` | `get_trace_with_steps` | `GET /reasoning/traces/{traceId}`; empty on a 404 |
 | `reasoning()` | `listTraces(request)` | `list_traces` | `GET /reasoning/traces`, with the session as `conversationId`, and `?limit=`, `?offset=` and `?userId=` when given |
 | `reasoning()` | `getToolStats([toolName])` | `get_tool_stats` | `GET /reasoning/tools/stats`, with `?toolName=` when given |
-| `reasoning()` | `getSimilarTraces(task, limit, successOnly, userId)` | `get_similar_traces` | `POST /reasoning/traces/similar`, with the task as `query` |
+| `reasoning()` | `getSimilarTraces(task, limit, successOnly, userId)` or `getSimilarTraces(search)` | `get_similar_traces` | `POST /reasoning/traces/similar`, with the task as `query` and the session as `conversationId` |
+| `reasoning()` | `searchSteps(search)` | not supported | `POST /reasoning/steps/search` |
 | `reasoning()` | `recordStep(conversationId, step)` | `record_step` | `POST /reasoning/steps` |
 | `reasoning()` | `listSteps(conversationId)` | `list_steps` | `GET /reasoning/steps?conversation_id=` |
 | `reasoning()` | `explainStep(stepId)` | `explain_step` | `GET /reasoning/explain/{stepId}` |
@@ -240,6 +242,8 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `skills()` | `explainProvenance(skillId[, versionId])` | not supported | `GET /skills/{id}/explain-provenance`, with `?version=` when given |
 | `skills()` | `getDrift(skillId[, versionId])` | not supported | `GET /skills/{id}/drift`, with `?version=` when given |
 | `skills()` | `getGovernance()` | not supported | `GET /skills/governance` |
+
+The parts that only the hosted service takes are REST only, and the bridge fails with `NotSupportedException` before any request when one is given: a `NewReasoningTrace`'s metadata and triggering message, a `NewAgentStep`'s Reasoning Trace and metadata, a `NewToolCall`'s triggering message and touched Entities, a `TraceCompletion`'s error kind, metrics and related Entities, and a `TraceSearch`'s minimum score and Session. See [ADR 0051](docs/adr/0051-carry-the-reasoning-parts-that-only-nams-takes-and-search-steps-over-rest.md).
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
 

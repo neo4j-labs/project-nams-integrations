@@ -453,6 +453,21 @@ type ReasoningStep struct {
 	ToolCalls   []ToolCall `json:"tool_calls,omitempty"`
 }
 
+// StepMatch is a step that SearchSteps found, with what the search adds
+// beside it.
+type StepMatch struct {
+	Step ReasoningStep `json:"step"`
+	// Score is the similarity the search ranked the step by; nil for a text
+	// match.
+	Score *float64 `json:"score,omitempty"`
+	// Task, Outcome and Success are the step's trace's: empty and nil for a
+	// step recorded without a trace, and Outcome and Success until the trace
+	// is completed.
+	Task    string `json:"task,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
+	Success *bool  `json:"success,omitempty"`
+}
+
 // ToolCall represents a single tool invocation within a reasoning step.
 type ToolCall struct {
 	ID       string `json:"id"`
@@ -481,15 +496,19 @@ type ToolStats struct {
 	LastUsedAt *FlexTime `json:"last_used_at,omitempty"`
 }
 
-// AgentStep is the hosted-service flat reasoning step (per conversation, no
-// trace wrapper).
+// AgentStep is the hosted-service reasoning step of a conversation, recorded
+// under a trace or not.
 type AgentStep struct {
-	ID             string   `json:"id"`
-	ConversationID string   `json:"conversation_id"`
-	Reasoning      string   `json:"reasoning"`
-	ActionTaken    string   `json:"action_taken"`
-	Result         string   `json:"result,omitempty"`
-	CreatedAt      FlexTime `json:"created_at"`
+	ID             string `json:"id"`
+	ConversationID string `json:"conversation_id"`
+	// TraceID and StepNumber place a step recorded under a trace; they are
+	// empty without one and on the bridge transport.
+	TraceID     string   `json:"trace_id,omitempty"`
+	StepNumber  int      `json:"step_number,omitempty"`
+	Reasoning   string   `json:"reasoning"`
+	ActionTaken string   `json:"action_taken"`
+	Result      string   `json:"result,omitempty"`
+	CreatedAt   FlexTime `json:"created_at"`
 }
 
 // AgentStepExplanation is a detailed step view: tool calls + influenced entities.

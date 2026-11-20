@@ -398,7 +398,8 @@ public class ContractTests
 
         // Reasoning memory
         ["Reasoning.StartTraceAsync"] = new(
-            async c => await c.Reasoning.StartTraceAsync(Conv, "Find a hotel in Zermatt"),
+            async c => await c.Reasoning.StartTraceAsync(Conv, "Find a hotel in Zermatt",
+                metadata: SentMetadata(), triggeredByMessageId: Msg1),
             r =>
             {
                 var t = (ReasoningTrace)r!;
@@ -406,10 +407,18 @@ public class ContractTests
                 Assert.Empty(t.Steps);
                 Assert.Equal((null, null, null), (t.Outcome, t.Success, t.CompletedAt));
             },
-            body => Assert.Equal(new Dictionary<string, string?> { ["conversationId"] = Conv, ["task"] = "Find a hotel in Zermatt" },
-                Strings(body))),
+            body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject
+                {
+                    ["conversationId"] = Conv,
+                    ["task"] = "Find a hotel in Zermatt",
+                    ["metadata"] = new JsonObject { ["trip_id"] = "t-1" },
+                    ["triggeredByMessageId"] = Msg1,
+                },
+                body), body!.ToJsonString())),
         ["Reasoning.CompleteTraceAsync"] = new(
-            async c => await c.Reasoning.CompleteTraceAsync(Trace, "Booked the Hotel Matterhorn", true),
+            async c => await c.Reasoning.CompleteTraceAsync(Trace, "Booked the Hotel Matterhorn", true,
+                errorKind: "none", metrics: new() { ["latency_ms"] = 820.5, ["tokens"] = 1200 }, relatedEntityIds: [Ent2]),
             r =>
             {
                 var t = (ReasoningTrace)r!;
@@ -417,7 +426,16 @@ public class ContractTests
                 Assert.Empty(t.Steps);
                 Assert.Equal(("Booked the Hotel Matterhorn", true, T2), (t.Outcome, t.Success, t.CompletedAt));
             },
-            body => Assert.Equal("""{"outcome":"Booked the Hotel Matterhorn","success":true}""", body!.ToJsonString())),
+            body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject
+                {
+                    ["outcome"] = "Booked the Hotel Matterhorn",
+                    ["success"] = true,
+                    ["errorKind"] = "none",
+                    ["metrics"] = new JsonObject { ["latency_ms"] = 820.5, ["tokens"] = 1200.0 },
+                    ["relatedEntityIds"] = new JsonArray(Ent2),
+                },
+                body), body!.ToJsonString())),
         ["Reasoning.GetTraceWithStepsAsync"] = new(
             async c => await c.Reasoning.GetTraceWithStepsAsync(Trace),
             r => Assert.Equivalent(new ReasoningTrace
@@ -536,22 +554,47 @@ public class ContractTests
             }, (TracePage)r!, strict: true),
             Query: new() { ["conversationId"] = Conv, ["limit"] = "1", ["offset"] = "2", ["userId"] = "alice" }),
         ["Reasoning.RecordStepAsync"] = new(
-            async c => await c.Reasoning.RecordStepAsync(Conv, "Look up hotels", "search_hotels", "Found 3 hotels"),
+            async c => await c.Reasoning.RecordStepAsync(Conv, "Look up hotels", "search_hotels", "Found 3 hotels",
+                traceId: Trace, metadata: SentMetadata()),
             r =>
             {
                 var s = (AgentStep)r!;
-                Assert.Equal((Step, Conv, "Look up hotels", "search_hotels"), (s.Id, s.ConversationId, s.Reasoning, s.ActionTaken));
-            }),
+                Assert.Equal((Step, Conv, (string?)Trace, (int?)1, "Look up hotels", "search_hotels", "Found 3 hotels"),
+                    (s.Id, s.ConversationId, s.TraceId, s.StepNumber, s.Reasoning, s.ActionTaken, s.Result));
+            },
+            body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject
+                {
+                    ["conversationId"] = Conv,
+                    ["traceId"] = Trace,
+                    ["reasoning"] = "Look up hotels",
+                    ["actionTaken"] = "search_hotels",
+                    ["result"] = "Found 3 hotels",
+                    ["metadata"] = new JsonObject { ["trip_id"] = "t-1" },
+                },
+                body), body!.ToJsonString())),
         ["Reasoning.RecordToolCallAsync"] = new(
             async c => await c.Reasoning.RecordToolCallAsync(Step, "search_hotels",
-                new Dictionary<string, object?> { ["city"] = "Zermatt" }, "{\"count\":3}", durationMs: 120),
+                new Dictionary<string, object?> { ["city"] = "Zermatt" }, "{\"count\":3}", durationMs: 120,
+                messageId: Msg1, touchedEntityIds: [Ent2]),
             r =>
             {
                 var t = (ToolCall)r!;
                 Assert.Equal((Tool, "search_hotels", ToolCallStatus.Success), (t.Id, t.ToolName, t.Status));
             },
-            Sent: body => Assert.Equal(("{\"city\":\"Zermatt\"}", "{\"count\":3}"),
-                (body!["input"]!.GetValue<string>(), body["output"]!.GetValue<string>()))),
+            Sent: body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject
+                {
+                    ["stepId"] = Step,
+                    ["toolName"] = "search_hotels",
+                    ["input"] = "{\"city\":\"Zermatt\"}",
+                    ["output"] = "{\"count\":3}",
+                    ["status"] = "success",
+                    ["durationMs"] = 120,
+                    ["messageId"] = Msg1,
+                    ["touchedEntityIds"] = new JsonArray(Ent2),
+                },
+                body), body!.ToJsonString())),
         ["Reasoning.GetToolStatsAsync"] = new(
             async c => await c.Reasoning.GetToolStatsAsync("search_hotels"),
             r =>
@@ -563,7 +606,8 @@ public class ContractTests
             },
             Query: new() { ["toolName"] = "search_hotels" }),
         ["Reasoning.GetSimilarTracesAsync"] = new(
-            async c => await c.Reasoning.GetSimilarTracesAsync("Find a hotel in Zermatt", limit: 3, successOnly: false, userId: "alice"),
+            async c => await c.Reasoning.GetSimilarTracesAsync("Find a hotel in Zermatt", limit: 3, successOnly: false,
+                minScore: 0.5, sessionId: Conv, userId: "alice"),
             r =>
             {
                 var t = Assert.Single((List<ReasoningTrace>)r!);
@@ -580,17 +624,44 @@ public class ContractTests
             body =>
             {
                 var sent = body!.AsObject();
-                Assert.Equal(new[] { "limit", "query", "successOnly", "userId" }, sent.Select(kv => kv.Key).Order());
-                Assert.Equal(("Find a hotel in Zermatt", 3, false, "alice"),
+                Assert.Equal(new[] { "conversationId", "limit", "minScore", "query", "successOnly", "userId" }, sent.Select(kv => kv.Key).Order());
+                Assert.Equal(("Find a hotel in Zermatt", 3, false, 0.5, Conv, "alice"),
                     (sent["query"]!.GetValue<string>(), sent["limit"]!.GetValue<int>(), sent["successOnly"]!.GetValue<bool>(),
-                        sent["userId"]!.GetValue<string>()));
+                        sent["minScore"]!.GetValue<double>(), sent["conversationId"]!.GetValue<string>(), sent["userId"]!.GetValue<string>()));
             }),
+        ["Reasoning.SearchStepsAsync"] = new(
+            async c => await c.Reasoning.SearchStepsAsync("hotels in Zermatt", limit: 5, successOnly: true, minScore: 0.5,
+                userId: "alice"),
+            r =>
+            {
+                var m = Assert.Single((List<StepMatch>)r!);
+                Assert.Equal(((double?)0.88, "Find a hotel in Zermatt", "Booked the Hotel Matterhorn", (bool?)true),
+                    (m.Score, m.Task, m.Outcome, m.Success));
+                var s = m.Step;
+                Assert.Equal((Step, Trace, (string?)Conv, 1, "Look up hotels", "search_hotels", "Found 3 hotels", (string?)T1),
+                    (s.Id, s.TraceId, s.SessionId, s.StepNumber, s.Thought, s.Action, s.Observation, s.CreatedAt));
+                Assert.Equal(new Dictionary<string, string> { ["model"] = "gpt-4o" }, s.Metadata);
+                var call = Assert.Single(s.ToolCalls);
+                Assert.Equal((Tool, "search_hotels", (string?)"{\"city\":\"Zermatt\"}", ToolCallStatus.Success, (int?)120, (string?)T1),
+                    (call.Id, call.ToolName, call.Input, call.Status, call.DurationMs, call.CreatedAt));
+            },
+            body => Assert.True(JsonNode.DeepEquals(
+                new JsonObject
+                {
+                    ["query"] = "hotels in Zermatt", ["limit"] = 5, ["successOnly"] = true, ["minScore"] = 0.5,
+                    ["userId"] = "alice",
+                },
+                body), body!.ToJsonString())),
+        ["Reasoning.LinkTraceToMessageAsync"] = new(
+            async c => { await c.Reasoning.LinkTraceToMessageAsync(Trace, Msg1); return null; },
+            Sent: body => Assert.True(JsonNode.DeepEquals(new JsonObject { ["messageId"] = Msg1 }, body), body!.ToJsonString())),
         ["Reasoning.ListStepsAsync"] = new(
             async c => await c.Reasoning.ListStepsAsync(Conv),
             r =>
             {
                 var s = ((List<AgentStep>)r!)[0];
-                Assert.Equal((Step, "Look up hotels", "search_hotels"), (s.Id, s.Reasoning, s.ActionTaken));
+                Assert.Equal((Step, (string?)Trace, (int?)1, "Look up hotels", "search_hotels"),
+                    (s.Id, s.TraceId, s.StepNumber, s.Reasoning, s.ActionTaken));
             }),
         ["Reasoning.ExplainStepAsync"] = new(
             async c => await c.Reasoning.ExplainStepAsync(Step),
@@ -607,6 +678,7 @@ public class ContractTests
             {
                 var t = (ConversationTrace)r!;
                 Assert.Equal((Conv, Step, Tool, "search_hotels"), (t.ConversationId, t.Steps[0].Id, t.ToolCalls[0].Id, t.ToolCalls[0].ToolName));
+                Assert.Equal(((string?)Trace, (int?)1), (t.Steps[0].TraceId, t.Steps[0].StepNumber));
             }),
         ["Reasoning.GetEntityProvenanceAsync"] = new(
             async c => await c.Reasoning.GetEntityProvenanceAsync(Ent2),

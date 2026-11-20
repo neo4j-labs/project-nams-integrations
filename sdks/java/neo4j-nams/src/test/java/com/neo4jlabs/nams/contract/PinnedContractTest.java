@@ -81,14 +81,18 @@ import com.neo4jlabs.nams.reasoning.EntityProvenance;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
+import com.neo4jlabs.nams.reasoning.NewReasoningTrace;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.ReasoningStep;
 import com.neo4jlabs.nams.reasoning.ReasoningTrace;
+import com.neo4jlabs.nams.reasoning.StepMatch;
+import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TracePage;
+import com.neo4jlabs.nams.reasoning.TraceSearch;
 import com.neo4jlabs.nams.skill.GenerateSkill;
 import com.neo4jlabs.nams.skill.SkillProcedureFormat;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
@@ -156,6 +160,8 @@ class PinnedContractTest {
     private static final Map<String, String> SENT_METADATA = Map.of("trip_id", "t-1");
 
     private static final Map<String, String> RETURNED_METADATA = Map.of("sourceApp", "docs");
+
+    private static final Map<String, Double> SENT_METRICS = Map.of("latency_ms", 820.5, "tokens", 1200.0);
 
     /** The travel ontology of the ontology fixtures. */
     private static final OntologyDocument TRAVEL = new OntologyDocument(
@@ -570,7 +576,11 @@ class PinnedContractTest {
             Map.entry(
                     "reasoning().startTrace",
                     Case.of(
-                                    c -> c.reasoning().startTrace(CONV, "Find a hotel in Zermatt"),
+                                    c -> c.reasoning()
+                                            .startTrace(
+                                                    CONV,
+                                                    new NewReasoningTrace(
+                                                            "Find a hotel in Zermatt", SENT_METADATA, MSG1)),
                                     r -> assertThat(as(r, ReasoningTrace.class))
                                             .usingRecursiveComparison()
                                             .isEqualTo(new ReasoningTrace(
@@ -591,13 +601,23 @@ class PinnedContractTest {
                             .sent(body -> assertThat(body)
                                     .isEqualTo(JSON.createObjectNode()
                                             .put("conversationId", CONV.toString())
-                                            .put("task", "Find a hotel in Zermatt")))),
+                                            .put("task", "Find a hotel in Zermatt")
+                                            .put("triggeredByMessageId", MSG1.toString())
+                                            .set(
+                                                    "metadata",
+                                                    JSON.createObjectNode().put("trip_id", "t-1"))))),
             Map.entry(
                     "reasoning().completeTrace",
                     Case.of(
                                     c -> c.reasoning()
                                             .completeTrace(
-                                                    TRACE, new TraceCompletion("Booked the Hotel Matterhorn", true)),
+                                                    TRACE,
+                                                    new TraceCompletion(
+                                                            "Booked the Hotel Matterhorn",
+                                                            true,
+                                                            "none",
+                                                            SENT_METRICS,
+                                                            List.of(ENT2))),
                                     r -> assertThat(as(r, ReasoningTrace.class))
                                             .usingRecursiveComparison()
                                             .isEqualTo(new ReasoningTrace(
@@ -618,7 +638,16 @@ class PinnedContractTest {
                             .sent(body -> assertThat(body)
                                     .isEqualTo(JSON.createObjectNode()
                                             .put("outcome", "Booked the Hotel Matterhorn")
-                                            .put("success", true)))),
+                                            .put("success", true)
+                                            .put("errorKind", "none")
+                                            .<ObjectNode>set(
+                                                    "metrics",
+                                                    JSON.createObjectNode()
+                                                            .put("latency_ms", 820.5)
+                                                            .put("tokens", 1200.0))
+                                            .set(
+                                                    "relatedEntityIds",
+                                                    JSON.createArrayNode().add(ENT2.toString()))))),
             Map.entry(
                     "reasoning().getTraceWithSteps",
                     Case.of(
@@ -738,15 +767,44 @@ class PinnedContractTest {
             Map.entry(
                     "reasoning().recordStep",
                     Case.of(
-                            c -> c.reasoning()
-                                    .recordStep(
-                                            CONV,
-                                            new NewAgentStep("Look up hotels", "search_hotels", "Found 3 hotels")),
-                            r -> {
-                                AgentStep s = as(r, AgentStep.class);
-                                assertThat(List.of(s.id(), s.conversationId(), s.reasoning(), s.actionTaken()))
-                                        .containsExactly(STEP, CONV, "Look up hotels", "search_hotels");
-                            })),
+                                    c -> c.reasoning()
+                                            .recordStep(
+                                                    CONV,
+                                                    new NewAgentStep(
+                                                            "Look up hotels",
+                                                            "search_hotels",
+                                                            "Found 3 hotels",
+                                                            TRACE,
+                                                            SENT_METADATA)),
+                                    r -> {
+                                        AgentStep s = as(r, AgentStep.class);
+                                        assertThat(List.of(
+                                                        s.id(),
+                                                        s.conversationId(),
+                                                        s.reasoning(),
+                                                        s.actionTaken(),
+                                                        s.result(),
+                                                        s.traceId(),
+                                                        s.stepNumber()))
+                                                .containsExactly(
+                                                        STEP,
+                                                        CONV,
+                                                        "Look up hotels",
+                                                        "search_hotels",
+                                                        Optional.of("Found 3 hotels"),
+                                                        Optional.of(TRACE),
+                                                        Optional.of(1));
+                                    })
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("conversationId", CONV.toString())
+                                            .put("traceId", TRACE.toString())
+                                            .put("reasoning", "Look up hotels")
+                                            .put("actionTaken", "search_hotels")
+                                            .put("result", "Found 3 hotels")
+                                            .set(
+                                                    "metadata",
+                                                    JSON.createObjectNode().put("trip_id", "t-1"))))),
             Map.entry(
                     "reasoning().recordToolCall",
                     Case.of(
@@ -756,16 +814,26 @@ class PinnedContractTest {
                                                     NewToolCall.builder("search_hotels", "{\"city\":\"Zermatt\"}")
                                                             .output("{\"count\":3}")
                                                             .duration(Duration.ofMillis(120))
+                                                            .messageId(MSG1)
+                                                            .touchedEntityIds(List.of(ENT2))
                                                             .build()),
                                     r -> {
                                         ToolCall t = as(r, ToolCall.class);
                                         assertThat(List.of(t.id(), t.toolName()))
                                                 .containsExactly(TOOL, "search_hotels");
                                     })
-                            .sent(body -> assertThat(List.of(
-                                            body.path("input").asText(),
-                                            body.path("output").asText()))
-                                    .containsExactly("{\"city\":\"Zermatt\"}", "{\"count\":3}"))),
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("stepId", STEP.toString())
+                                            .put("toolName", "search_hotels")
+                                            .put("input", "{\"city\":\"Zermatt\"}")
+                                            .put("status", "success")
+                                            .put("output", "{\"count\":3}")
+                                            .put("durationMs", 120)
+                                            .put("messageId", MSG1.toString())
+                                            .set(
+                                                    "touchedEntityIds",
+                                                    JSON.createArrayNode().add(ENT2.toString()))))),
             Map.entry(
                     "reasoning().getToolStats",
                     Case.of(
@@ -777,7 +845,9 @@ class PinnedContractTest {
             Map.entry(
                     "reasoning().getSimilarTraces",
                     Case.of(
-                                    c -> c.reasoning().getSimilarTraces("Find a hotel in Zermatt", 3, false, "alice"),
+                                    c -> c.reasoning()
+                                            .getSimilarTraces(new TraceSearch(
+                                                    "Find a hotel in Zermatt", 3, false, 0.5, CONV, "alice")),
                                     r -> assertThat(listOf(r, ReasoningTrace.class))
                                             .usingRecursiveFieldByFieldElementComparator()
                                             .containsExactly(new ReasoningTrace(
@@ -819,11 +889,63 @@ class PinnedContractTest {
                                             .put("query", "Find a hotel in Zermatt")
                                             .put("limit", 3)
                                             .put("successOnly", false)
+                                            .put("minScore", 0.5)
+                                            .put("conversationId", CONV.toString())
                                             .put("userId", "alice")))),
+            Map.entry(
+                    "reasoning().searchSteps",
+                    Case.of(
+                                    c -> c.reasoning()
+                                            .searchSteps(new StepSearch("hotels in Zermatt", 5, true, 0.5, "alice")),
+                                    r -> assertThat(listOf(r, StepMatch.class))
+                                            .usingRecursiveFieldByFieldElementComparator()
+                                            .containsExactly(new StepMatch(
+                                                    new ReasoningStep(
+                                                            STEP,
+                                                            TRACE,
+                                                            1,
+                                                            "Look up hotels",
+                                                            "search_hotels",
+                                                            "Found 3 hotels",
+                                                            List.of(new ToolCall(
+                                                                    TOOL,
+                                                                    null,
+                                                                    "search_hotels",
+                                                                    "{\"city\":\"Zermatt\"}",
+                                                                    null,
+                                                                    ToolCallStatus.SUCCESS,
+                                                                    Duration.ofMillis(120),
+                                                                    T1,
+                                                                    null)),
+                                                            CONV,
+                                                            Map.of("model", "gpt-4o"),
+                                                            T1),
+                                                    0.88,
+                                                    "Find a hotel in Zermatt",
+                                                    "Booked the Hotel Matterhorn",
+                                                    true)))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("query", "hotels in Zermatt")
+                                            .put("limit", 5)
+                                            .put("successOnly", true)
+                                            .put("minScore", 0.5)
+                                            .put("userId", "alice")))),
+            Map.entry(
+                    "reasoning().linkTraceToMessage",
+                    Case.of(
+                                    c -> c.reasoning().linkTraceToMessage(TRACE, MSG1),
+                                    r -> assertThat(r).isNull())
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode().put("messageId", MSG1.toString())))),
             Map.entry("reasoning().listSteps", Case.of(c -> c.reasoning().listSteps(CONV), r -> {
                 List<AgentStep> steps = listOf(r, AgentStep.class);
-                assertThat(List.of(steps.get(0).id(), steps.get(0).reasoning()))
-                        .containsExactly(STEP, "Look up hotels");
+                assertThat(List.of(
+                                steps.get(0).id(),
+                                steps.get(0).reasoning(),
+                                steps.get(0).traceId(),
+                                steps.get(0).stepNumber()))
+                        .containsExactly(STEP, "Look up hotels", Optional.of(TRACE), Optional.of(1));
             })),
             Map.entry("reasoning().explainStep", Case.of(c -> c.reasoning().explainStep(STEP), r -> {
                 AgentStepExplanation s = as(r, AgentStepExplanation.class);
@@ -845,6 +967,10 @@ class PinnedContractTest {
                                         t.steps().get(0).id(),
                                         t.toolCalls().get(0).id()))
                                 .containsExactly(CONV, STEP, TOOL);
+                        assertThat(List.of(
+                                        t.steps().get(0).traceId(),
+                                        t.steps().get(0).stepNumber()))
+                                .containsExactly(Optional.of(TRACE), Optional.of(1));
                     })),
             Map.entry(
                     "reasoning().getEntityProvenance",

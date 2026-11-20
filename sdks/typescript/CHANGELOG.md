@@ -132,6 +132,38 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **`reasoning.searchSteps(query, options?)`** sends
+  `POST /v1/reasoning/steps/search` and returns the steps like the query as
+  `StepMatch` values: each step as a trace returns it, with its `score` and
+  its trace's `task`, `outcome` and `success` beside it. NAMS ranks the steps
+  by similarity when its embedding service answers, and otherwise matches the
+  text of their thought, action and observation. It takes `limit` (1 to 50,
+  NAMS's default 10), `successOnly`, `minScore` and `userId`, for only the
+  steps of that user's conversations, and sends none it is not given; a blank
+  `userId` fails with `ValidationError`. REST only: the bridge transport fails
+  with `NotSupportedError` before any request. _Code:_ `reasoning/index.ts`,
+  `types.ts`, `transport/rest-routes.ts`, `transport/bridge.ts`.
+- **`reasoning.linkTraceToMessage(traceId, messageId)`** sends
+  `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that
+  started a trace that was started before the message was known. REST only.
+  _Code:_ `reasoning/index.ts`, `transport/rest-routes.ts`,
+  `transport/bridge.ts`.
+- **Traces, steps and tool calls take the fields that only NAMS takes.**
+  `startTrace(sessionId, task, options?)` takes `metadata` and
+  `triggeredByMessageId`; `RecordStepInput` takes `traceId`, which records the
+  step as the trace's next step, and `metadata`; `RecordToolCallOptions` takes
+  `messageId` and `touchedEntityIds`; `CompleteTraceOptions` takes
+  `errorKind`, `metrics` and `relatedEntityIds`; `GetSimilarTracesOptions`
+  takes `minScore` and `sessionId`. Metadata holds strings and metrics finite
+  numbers: any other value is refused with `ValidationError` before any
+  request. The TCK bridge protocol has no field for any of them, so the bridge
+  transport fails with `NotSupportedError`, before any request, when one is
+  given. _Code:_ `reasoning/index.ts`, `types.ts`, `metadata.ts`,
+  `transport/rest-routes.ts`, `transport/bridge.ts`.
+- **`AgentStep` gains `traceId` and `stepNumber`** on REST, from
+  `recordStep`, `listSteps` and `getTraceByConversation`, for a step recorded
+  under a trace. _Code:_ `types.ts`, `reasoning/index.ts`,
+  `transport/rest-routes.ts`.
 - **`reasoning.listTraces` works on REST.** It sends
   `GET /v1/reasoning/traces` with the session id as `conversationId`, and
   reads each trace with its steps and their tool calls, as

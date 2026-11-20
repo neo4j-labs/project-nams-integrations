@@ -490,10 +490,16 @@ var contractCases = map[string]contractCase{
 	// Reasoning memory
 	"Reasoning.StartTrace": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.StartTrace(ctx, cConv, "Find a hotel in Zermatt")
+			return c.Reasoning.StartTrace(ctx, cConv, "Find a hotel in Zermatt",
+				WithTraceMetadata(sentMetadata), WithTriggeredByMessageID(cMsg1))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"conversationId": cConv, "task": "Find a hotel in Zermatt"}, body)
+			require.Equal(t, map[string]any{
+				"conversationId":       cConv,
+				"task":                 "Find a hotel in Zermatt",
+				"metadata":             sentMetadataBody,
+				"triggeredByMessageId": cMsg1,
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			tr := as[*ReasoningTrace](t, r)
@@ -506,10 +512,18 @@ var contractCases = map[string]contractCase{
 	},
 	"Reasoning.CompleteTrace": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.CompleteTrace(ctx, cTrace, WithOutcome("Booked the Hotel Matterhorn"), WithSuccess(true))
+			return c.Reasoning.CompleteTrace(ctx, cTrace, WithOutcome("Booked the Hotel Matterhorn"), WithSuccess(true),
+				WithErrorKind("none"), WithMetrics(map[string]float64{"latency_ms": 820.5, "tokens": 1200}),
+				WithRelatedEntityIDs(cEnt2))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"outcome": "Booked the Hotel Matterhorn", "success": true}, body)
+			require.Equal(t, map[string]any{
+				"outcome":          "Booked the Hotel Matterhorn",
+				"success":          true,
+				"errorKind":        "none",
+				"metrics":          map[string]any{"latency_ms": 820.5, "tokens": float64(1200)},
+				"relatedEntityIds": []any{cEnt2},
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			tr := as[*ReasoningTrace](t, r)
@@ -632,20 +646,53 @@ var contractCases = map[string]contractCase{
 	},
 	"Reasoning.RecordStep": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.RecordStep(ctx, RecordStepInput{ConversationID: cConv, Reasoning: "Look up hotels", ActionTaken: "search_hotels", Result: "Found 3 hotels"})
+			return c.Reasoning.RecordStep(ctx, RecordStepInput{
+				ConversationID: cConv,
+				TraceID:        cTrace,
+				Reasoning:      "Look up hotels",
+				ActionTaken:    "search_hotels",
+				Result:         "Found 3 hotels",
+				Metadata:       sentMetadata,
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"conversationId": cConv,
+				"traceId":        cTrace,
+				"reasoning":      "Look up hotels",
+				"actionTaken":    "search_hotels",
+				"result":         "Found 3 hotels",
+				"metadata":       sentMetadataBody,
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
-			s := as[*AgentStep](t, r)
-			require.Equal(t, []string{cStep, cConv, "Look up hotels", "search_hotels"}, []string{s.ID, s.ConversationID, s.Reasoning, s.ActionTaken})
+			require.Equal(t, &AgentStep{
+				ID:             cStep,
+				ConversationID: cConv,
+				TraceID:        cTrace,
+				StepNumber:     1,
+				Reasoning:      "Look up hotels",
+				ActionTaken:    "search_hotels",
+				Result:         "Found 3 hotels",
+			}, as[*AgentStep](t, r))
 		},
 	},
 	"Reasoning.RecordToolCall": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Reasoning.RecordToolCall(ctx, cStep, "search_hotels", map[string]any{"city": "Zermatt"},
-				WithResult(`{"count":3}`), WithDurationMs(120))
+				WithResult(`{"count":3}`), WithDurationMs(120), WithMessageID(cMsg1), WithTouchedEntityIDs(cEnt2))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, []any{`{"city":"Zermatt"}`, `{"count":3}`}, []any{body["input"], body["output"]})
+			require.Equal(t, map[string]any{
+				"stepId":           cStep,
+				"toolName":         "search_hotels",
+				"input":            `{"city":"Zermatt"}`,
+				"output":           `{"count":3}`,
+				"status":           "success",
+				"durationMs":       float64(120),
+				"messageId":        cMsg1,
+				"touchedEntityIds": []any{cEnt2},
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			tc := as[*ToolCall](t, r)
@@ -671,11 +718,18 @@ var contractCases = map[string]contractCase{
 	},
 	"Reasoning.GetSimilarTraces": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.Reasoning.GetSimilarTraces(ctx, "Find a hotel in Zermatt", 3, false, WithUserID("alice"))
+			return c.Reasoning.GetSimilarTraces(ctx, SimilarTracesInput{
+				Task: "Find a hotel in Zermatt", Limit: 3, MinScore: 0.5, SessionID: cConv,
+			}, WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
 			require.Equal(t, map[string]any{
-				"query": "Find a hotel in Zermatt", "limit": float64(3), "successOnly": false, "userId": "alice",
+				"query":          "Find a hotel in Zermatt",
+				"limit":          float64(3),
+				"successOnly":    false,
+				"minScore":       0.5,
+				"conversationId": cConv,
+				"userId":         "alice",
 			}, body)
 		},
 		maps: func(t testing.TB, r any) {
@@ -700,11 +754,54 @@ var contractCases = map[string]contractCase{
 			}}, tr.Steps)
 		},
 	},
+	"Reasoning.SearchSteps": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reasoning.SearchSteps(ctx, SearchStepsInput{
+				Query: "hotels in Zermatt", Limit: 5, SuccessOnly: true, MinScore: 0.5,
+			}, WithUserID("alice"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{
+				"query":       "hotels in Zermatt",
+				"limit":       float64(5),
+				"successOnly": true,
+				"minScore":    0.5,
+				"userId":      "alice",
+			}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			score, success, durationMs := 0.88, true, 120
+			require.Equal(t, []StepMatch{{
+				Step: ReasoningStep{
+					ID: cStep, TraceID: cTrace, SessionID: cConv, StepNumber: 1,
+					Thought: "Look up hotels", Action: "search_hotels", Observation: "Found 3 hotels",
+					Metadata:  Metadata{"model": "gpt-4o"},
+					CreatedAt: flexTime(t, cT1),
+					ToolCalls: []ToolCall{{
+						ID: cTool, ToolName: "search_hotels", Input: `{"city":"Zermatt"}`, Status: StatusSuccess,
+						DurationMs: &durationMs, CreatedAt: flexTime(t, cT1),
+					}},
+				},
+				Score:   &score,
+				Task:    "Find a hotel in Zermatt",
+				Outcome: "Booked the Hotel Matterhorn",
+				Success: &success,
+			}}, as[[]StepMatch](t, r))
+		},
+	},
+	"Reasoning.LinkTraceToMessage": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return nil, c.Reasoning.LinkTraceToMessage(ctx, cTrace, cMsg1)
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"messageId": cMsg1}, body)
+		},
+	},
 	"Reasoning.ListSteps": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Reasoning.ListSteps(ctx, cConv) },
 		maps: func(t testing.TB, r any) {
 			s := first[AgentStep](t, r)
-			require.Equal(t, []string{cStep, "Look up hotels", "search_hotels"}, []string{s.ID, s.Reasoning, s.ActionTaken})
+			require.Equal(t, []any{cStep, cTrace, 1, "Look up hotels", "search_hotels"}, []any{s.ID, s.TraceID, s.StepNumber, s.Reasoning, s.ActionTaken})
 		},
 	},
 	"Reasoning.ExplainStep": {
@@ -727,6 +824,7 @@ var contractCases = map[string]contractCase{
 			step := first[AgentStep](t, tr.Steps)
 			call := first[ToolCall](t, tr.ToolCalls)
 			require.Equal(t, []string{cConv, cStep, cTool, "search_hotels"}, []string{tr.ConversationID, step.ID, call.ID, call.ToolName})
+			require.Equal(t, []any{cTrace, 1}, []any{step.TraceID, step.StepNumber})
 		},
 	},
 	"Reasoning.GetEntityProvenance": {

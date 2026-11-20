@@ -41,6 +41,7 @@ import com.neo4jlabs.nams.ontology.NewOntologyRevision;
 import com.neo4jlabs.nams.ontology.OntologyDocument;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.skill.GenerateSkill;
@@ -273,7 +274,11 @@ class BridgeTransportTest {
                 operation(
                         "migrateOntology",
                         client -> client.ontology().migrate("ont-1", new MigrationSpec("ov-1", "ov-2", List.of()))),
-                operation("getOntologyMigration", client -> client.ontology().getMigration("mig-1")));
+                operation("getOntologyMigration", client -> client.ontology().getMigration("mig-1")),
+                operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("hotels", null))),
+                operation(
+                        "linkTraceToMessage",
+                        client -> client.reasoning().linkTraceToMessage(CONVERSATION, CONVERSATION)));
     }
 
     @Test

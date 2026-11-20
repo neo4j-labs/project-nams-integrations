@@ -6,10 +6,19 @@ bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rota
   "verify_skill", "explain_skill_provenance", "get_skill_drift", "get_skill_governance",
   "list_ontologies", "get_ontology", "get_active_ontology", "clone_ontology",
   "create_ontology", "update_ontology", "activate_ontology", "delete_ontology", "import_ontology",
-  "diff_ontology", "migrate_ontology", "get_ontology_migration")
+  "diff_ontology", "migrate_ontology", "get_ontology_migration",
+  "search_steps", "link_trace_to_message")
 
-# Params of a bridge method that only the hosted REST API takes.
-bridge_rest_only_params <- list(delete_conversation = "purge")
+# Params that only NAMS takes: the TCK bridge protocol has no field for them in
+# these methods.
+bridge_rest_only_params <- list(
+  delete_conversation = "purge",
+  start_trace = c("metadata", "triggered_by_message_id"),
+  record_step = c("trace_id", "metadata"),
+  record_tool_call = c("message_id", "touched_entity_ids"),
+  complete_trace = c("error_kind", "metrics", "related_entity_ids"),
+  get_similar_traces = c("min_score", "session_id")
+)
 
 # The only bridge method that the TCK bridge protocol gives a user.
 bridge_takes_user <- "create_conversation"
@@ -56,9 +65,8 @@ BridgeTransport <- R6::R6Class("BridgeTransport",
       for (param in bridge_rest_only_params[[method]]) {
         if (!is.null(params[[param]])) {
           stop(nams_condition(
-            sprintf("Parameter '%s' of '%s' is not supported by BridgeTransport: it is REST-only",
-              param, method),
-            "nams_rest_only_error", method = method))
+            sprintf("Method '%s' takes no '%s' on BridgeTransport: it is REST-only", method, param),
+            "nams_rest_only_error", method = method, param = param))
         }
       }
       params <- params[!vapply(params, is.null, logical(1))]

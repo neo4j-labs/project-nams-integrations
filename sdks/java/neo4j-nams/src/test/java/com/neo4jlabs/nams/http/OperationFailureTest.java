@@ -32,6 +32,7 @@ import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
+import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
 import java.util.List;
@@ -238,7 +239,11 @@ class OperationFailureTest {
                                         .migrate("ont-1", new MigrationSpec("ov-1", "ov-2", List.of()))),
                         operation(
                                 "getOntologyMigration",
-                                client -> client.ontology().getMigration("mig-1"))));
+                                client -> client.ontology().getMigration("mig-1")),
+                        operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("q", null))),
+                        operation(
+                                "linkTraceToMessage",
+                                client -> client.reasoning().linkTraceToMessage(ID, ID))));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

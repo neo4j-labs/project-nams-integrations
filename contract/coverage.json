@@ -760,12 +760,12 @@
     "java": "reasoning().recordStep"
   },
   "POST /v1/reasoning/steps/search": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.searchSteps",
+    "python": "reasoning.search_steps",
+    "go": "Reasoning.SearchSteps",
+    "csharp": "Reasoning.SearchStepsAsync",
+    "r": "reasoning$search_steps",
+    "java": "reasoning().searchSteps"
   },
   "POST /v1/reasoning/tool-calls": {
     "typescript": "reasoning.recordToolCall",
@@ -1028,12 +1028,12 @@
     "java": "ontology().update"
   },
   "PUT /v1/reasoning/traces/{traceId}/message": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reasoning.linkTraceToMessage",
+    "python": "reasoning.link_trace_to_message",
+    "go": "Reasoning.LinkTraceToMessage",
+    "csharp": "Reasoning.LinkTraceToMessageAsync",
+    "r": "reasoning$link_trace_to_message",
+    "java": "reasoning().linkTraceToMessage"
   },
   "PUT /v1/workspace": {
     "typescript": "pending",

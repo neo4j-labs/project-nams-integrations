@@ -6,6 +6,7 @@
  */
 
 import { ValidationError } from "../errors.js";
+import { requireStringMetadata } from "../metadata.js";
 import type { Transport } from "../transport/index.js";
 import { userParam } from "../user-id.js";
 import type {
@@ -50,18 +51,6 @@ function resolveConversationId(
     );
   }
   return resolved;
-}
-
-function requireStringMetadata(
-  method: string,
-  metadata: Record<string, string> | undefined,
-): Record<string, string> | undefined {
-  for (const [key, value] of Object.entries(metadata ?? {})) {
-    if (typeof value !== "string" && value !== undefined) {
-      throw new ValidationError(`${method}: metadata "${key}" must be a string`);
-    }
-  }
-  return metadata;
 }
 
 /** NAMS sends strings only, but the TCK reference bridge adds a search's similarity as a number. */

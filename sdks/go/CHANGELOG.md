@@ -10,6 +10,14 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`Reasoning.GetSimilarTraces` takes a `SimilarTracesInput`**, with `Task`,
+  `Limit`, `SuccessOnly`, and the new `MinScore` and `SessionID`, where it
+  took the task, the limit and success-only as arguments:
+  `GetSimilarTraces(ctx, task, 5, true)` is
+  `GetSimilarTraces(ctx, nams.SimilarTracesInput{Task: task, Limit: 5, SuccessOnly: true})`.
+  A `Limit` of 0 still asks for 5.
+- **`AgentStep` has new fields** (see Added). A composite literal that builds
+  one without field names no longer compiles; name the fields.
 - **The option types are interfaces.** `AddEntityOption`,
   `AddRelationshipOption`, `GetEntityGraphOption`, `SearchMessagesOption`,
   `ListConversationsOption` and `ListTracesOption` were function types; each
@@ -123,6 +131,30 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **`Reasoning.SearchSteps(ctx, SearchStepsInput, opts...)`** sends
+  `POST /v1/reasoning/steps/search` and returns the steps like the query as
+  `StepMatch` values: each step as a trace returns it, with its `Score` and
+  its trace's `Task`, `Outcome` and `Success` beside it. NAMS ranks the steps
+  by similarity when its embedding service answers, and otherwise matches the
+  text of their thought, action and observation. `Limit` (1 to 50, NAMS's
+  default 10), `SuccessOnly` and `MinScore` are sent only when set, and
+  `WithUserID` keeps only the steps of that user's conversations. REST only:
+  the bridge transport returns a `*NotSupportedError` before any request.
+- **`Reasoning.LinkTraceToMessage(ctx, traceID, messageID)`** sends
+  `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that
+  started a trace that was started before the message was known. REST only.
+- **Traces, steps and tool calls take the fields that only NAMS takes.**
+  `StartTrace` takes `WithTraceMetadata` and `WithTriggeredByMessageID`;
+  `RecordStepInput` has `TraceID`, which records the step as the trace's next
+  step, and `Metadata`; `RecordToolCall` takes `WithMessageID` and
+  `WithTouchedEntityIDs`; `CompleteTrace` takes `WithErrorKind`, `WithMetrics`
+  and `WithRelatedEntityIDs`; `SimilarTracesInput` has `MinScore` and
+  `SessionID`. A metric that is NaN or infinite returns a `*ValidationError`
+  before any request. The TCK bridge protocol has no field for any of them,
+  so the bridge transport returns a `*NotSupportedError`, before any request,
+  when one is set.
+- **`AgentStep` has `TraceID` and `StepNumber`** on REST, from `RecordStep`,
+  `ListSteps` and `GetTraceByConversation`, for a step recorded under a trace.
 - **`Reasoning.ListTraces` works on REST.** It sends
   `GET /v1/reasoning/traces` with the session id as `conversationId`, and
   reads each trace with its steps and their tool calls, as

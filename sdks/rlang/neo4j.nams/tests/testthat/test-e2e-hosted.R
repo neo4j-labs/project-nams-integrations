@@ -61,6 +61,10 @@ e2e_user_id_with <- function(suffix = "") {
   if (nzchar(suffix)) paste0(rid, "-", suffix) else rid
 }
 
+# What NAMS's worker writes, such as a step's embedding, can be minutes late on
+# NAMS dev under load. A test that waits on it skips after this long.
+worker_wait <- 60
+
 wait_until <- function(predicate, timeout = 12) {
   deadline <- Sys.time() + timeout
   while (Sys.time() < deadline) {
@@ -913,6 +917,119 @@ test_that("e2e: list_traces pages traces with their steps and tool calls but no 
   expect_equal(tool[c("id", "tool_name", "input")],
                list(id = call$id, tool_name = "search_hotels", input = "{\"city\":\"Zermatt\"}"))
   expect_null(tool$output)
+})
+
+test_that("e2e: start_trace keeps its metadata and links the message that started it", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  msg <- client$short_term$add_message(conv$id, "user", "Find me a hotel in Zermatt")
+
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt",
+                                        metadata = list(channel = "tck_e2e"), triggered_by_message_id = msg$id)
+  expect_equal(trace$metadata, list(channel = "tck_e2e"))
+
+  later <- client$reasoning$start_trace(conv$id, "TCK e2e: book the hotel")
+  expect_null(client$reasoning$link_trace_to_message(later$id, msg$id))
+})
+
+test_that("e2e: record_step records a step with its metadata under a trace", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+
+  step <- client$reasoning$record_step(conv$id, "Look up hotels", "search_hotels",
+                                       trace_id = trace$id, metadata = list(model = "tck_e2e"))
+  expect_equal(step[c("conversation_id", "trace_id", "step_number")],
+               list(conversation_id = conv$id, trace_id = trace$id, step_number = 1L))
+
+  read <- client$reasoning$get_trace_with_steps(trace$id)
+  expect_length(read$steps, 1)
+  expect_equal(read$steps[[1]][c("id", "step_number", "metadata")],
+               list(id = step$id, step_number = 1L, metadata = list(model = "tck_e2e")))
+})
+
+test_that("e2e: record_tool_call records its message and the entities it touched", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  msg <- client$short_term$add_message(conv$id, "user", "Find me a hotel in Zermatt")
+  hotel <- new_entity(client); on.exit(cleanup(hotel), add = TRUE)
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  step <- client$reasoning$add_step(trace$id, thought = "Look up hotels", action = "search_hotels")
+
+  client$reasoning$record_tool_call(step$id, "search_hotels", list(city = "Zermatt"), status = "failure",
+                                    error = "upstream timed out", message_id = msg$id,
+                                    touched_entity_ids = hotel$id)
+
+  read <- client$reasoning$get_trace_with_steps(trace$id)
+  expect_length(read$steps[[1]]$tool_calls, 1)
+  expect_equal(read$steps[[1]]$tool_calls[[1]][c("status", "error")],
+               list(status = "failure", error = "upstream timed out"))
+  explanation <- client$reasoning$explain_step(step$id)
+  expect_true(hotel$id %in% vapply(explanation$influenced_entities, `[[`, "", "id"))
+})
+
+test_that("e2e: complete_trace records the error kind, the metrics and the entities the run touched", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  hotel <- new_entity(client); on.exit(cleanup(hotel), add = TRUE)
+  trace <- client$reasoning$start_trace(conv$id, "TCK e2e: find a hotel in Zermatt")
+  step <- client$reasoning$add_step(trace$id, thought = "Look up hotels", action = "search_hotels")
+
+  completed <- client$reasoning$complete_trace(trace$id, success = FALSE, error_kind = "no_results",
+                                               metrics = list(latency_ms = 820.5, tokens = 1200),
+                                               related_entity_ids = hotel$id)
+
+  expect_equal(completed[c("success", "error_kind")], list(success = FALSE, error_kind = "no_results"))
+  expect_equal(completed$metrics, list(latency_ms = 820.5, tokens = 1200))
+  explanation <- client$reasoning$explain_step(step$id)
+  expect_true(hotel$id %in% vapply(explanation$influenced_entities, `[[`, "", "id"))
+})
+
+test_that("e2e: get_similar_traces narrows to a session and takes a minimum score", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  other <- new_conv(client); on.exit(cleanup(other), add = TRUE)
+  task <- paste0("TCK e2e: book a chalet in Saas-Fee ", random_hex(8))
+  started <- client$reasoning$start_trace(conv$id, task)
+  client$reasoning$start_trace(other$id, task)
+
+  traces <- list()
+  seen <- wait_until(function() {
+    traces <<- client$reasoning$get_similar_traces(task, success_only = FALSE, min_score = 0.01,
+                                                   session_id = conv$id)
+    started$id %in% vapply(traces, `[[`, "", "id")
+  })
+
+  expect_true(seen)
+  expect_equal(unique(vapply(traces, `[[`, "", "session_id")), conv$id)
+})
+
+test_that("e2e: search_steps finds a step with its trace's task, and with a user only that user's steps", {
+  client <- new_e2e_client()
+  conv <- new_conv(client); on.exit(cleanup(conv))
+  tag <- random_hex(8)
+  task <- paste0("TCK e2e: find a chalet ", tag)
+  trace <- client$reasoning$start_trace(conv$id, task)
+  step <- client$reasoning$add_step(trace$id, thought = paste0("Look up chalets ", tag), action = "search_chalets")
+
+  found <- NULL
+  seen <- wait_until(function() {
+    matches <- client$reasoning$search_steps(paste0("chalets ", tag), limit = 50L, min_score = 0.01)
+    found <<- Find(function(m) identical(m$step$id, step$id), matches)
+    !is.null(found)
+  }, timeout = worker_wait)
+
+  if (!seen) skip(sprintf("the NAMS worker did not embed the step within %d s", worker_wait))
+  expect_equal(list(found$task, found$step$trace_id, found$step$thought),
+               list(task, trace$id, paste0("Look up chalets ", tag)))
+
+  step_ids <- function(matches) vapply(matches, function(m) m$step$id, "")
+  mine <- client$reasoning$search_steps(paste0("chalets ", tag), limit = 50L, min_score = 0.01,
+                                        user_id = conv$user_id)
+  expect_true(step$id %in% step_ids(mine))
+  others <- client$reasoning$search_steps(paste0("chalets ", tag), limit = 50L, min_score = 0.01,
+                                          user_id = e2e_user_id_with("other"))
+  expect_false(step$id %in% step_ids(others))
 })
 
 test_that("e2e: getTraceByConversation empty conv", {

@@ -23,12 +23,18 @@ public class BridgeTransport : ITransport, IDisposable
         "list_ontologies", "get_ontology", "get_active_ontology", "clone_ontology",
         "create_ontology", "update_ontology", "activate_ontology", "delete_ontology", "import_ontology",
         "diff_ontology", "migrate_ontology", "get_ontology_migration",
+        "search_steps", "link_trace_to_message",
     };
 
-    /// <summary>Params of a bridge method that only the hosted REST API takes.</summary>
+    /// <summary>Params that only NAMS takes: the TCK bridge protocol has no field for them in these methods.</summary>
     private static readonly Dictionary<string, string[]> RestOnlyParams = new()
     {
-        ["delete_conversation"] = new[] { "purge" },
+        ["delete_conversation"] = ["purge"],
+        ["start_trace"] = ["metadata", "triggered_by_message_id"],
+        ["record_step"] = ["trace_id", "metadata"],
+        ["record_tool_call"] = ["message_id", "touched_entity_ids"],
+        ["complete_trace"] = ["error_kind", "metrics", "related_entity_ids"],
+        ["get_similar_traces"] = ["min_score", "session_id"],
     };
 
     /// <summary>The only bridge method that the TCK bridge protocol gives a user.</summary>
@@ -88,15 +94,10 @@ public class BridgeTransport : ITransport, IDisposable
             throw new NotSupportedException($"Method '{method}' is not supported by BridgeTransport: it is REST-only.");
         if (method != TakesUser && parameters != null && parameters.TryGetValue("user_id", out var user) && user != null)
             throw new NotSupportedException($"Method '{method}' takes no user on BridgeTransport: a user is REST-only.");
-        if (RestOnlyParams.TryGetValue(method, out var restOnlyParams))
-        {
-            foreach (var param in restOnlyParams)
-            {
-                if (parameters?.GetValueOrDefault(param) != null)
-                    throw new NotSupportedException(
-                        $"Parameter '{param}' of '{method}' is not supported by BridgeTransport: it is REST-only.");
-            }
-        }
+        var restOnlyParam = RestOnlyParams.GetValueOrDefault(method, [])
+            .FirstOrDefault(param => parameters != null && parameters.TryGetValue(param, out var value) && value != null);
+        if (restOnlyParam != null)
+            throw new NotSupportedException($"Method '{method}' takes no '{restOnlyParam}' on BridgeTransport: it is REST-only.");
         var url = $"{_endpoint}/{method}";
 
         Dictionary<string, object?>? cleanParams = null;

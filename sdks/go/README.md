@@ -215,14 +215,16 @@ mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice")
 
 | Method | Description |
 |--------|-------------|
-| `StartTrace(ctx, sessionID, task)` | Start trace |
+| `StartTrace(ctx, sessionID, task, opts...)` | Start trace; on REST, `WithTraceMetadata` and `WithTriggeredByMessageID` |
 | `AddStep(ctx, traceID, opts...)` | Add the next step; on REST, `WithThought` and `WithAction` are required |
 | `RecordToolCall(ctx, stepID, toolName, args, opts...)` | Record tool call |
 | `CompleteTrace(ctx, traceID, opts...)` | Complete trace |
 | `GetTraceWithSteps(ctx, traceID)` | The trace with its steps and their tool calls, or nil when there is none |
 | `ListTraces(ctx, opts...)` | One page of traces, each with its steps and their tool calls; `WithTracesOffset` reads a later page, and `WithUserID` keeps one user's |
 | `GetToolStats(ctx, toolName)` | Call counters per tool, most-called first; `""` for every tool |
-| `GetSimilarTraces(ctx, task, limit, successOnly, opts...)` | Traces whose task is like `task`, each with its steps; a `limit` of 0 asks for 5 |
+| `GetSimilarTraces(ctx, in, opts...)` | Traces whose task is like `in.Task`, each with its steps; a `Limit` of 0 asks for 5 |
+| `SearchSteps(ctx, in, opts...)` | Steps like `in.Query`, each with its score and its trace's task, outcome and success; `WithUserID` keeps one user's; REST only |
+| `LinkTraceToMessage(ctx, traceID, messageID)` | Record the message that started a trace; REST only |
 
 ### Skills
 

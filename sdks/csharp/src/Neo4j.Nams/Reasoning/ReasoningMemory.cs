@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
 using Neo4j.Nams.ShortTerm;
 using Neo4j.Nams.Transport;
@@ -14,12 +15,21 @@ public class ReasoningMemory
 
     // ---- Silver tier (bridge) -------------------------------------------
 
-    public async Task<ReasoningTrace> StartTraceAsync(string sessionId, string task, CancellationToken ct = default)
+    /// <summary>
+    /// Starts a trace for a task in a session. <paramref name="metadata"/> and
+    /// <paramref name="triggeredByMessageId"/>, the message that started the
+    /// trace, are REST only: the bridge throws
+    /// <see cref="System.NotSupportedException"/> for either before any request.
+    /// </summary>
+    public async Task<ReasoningTrace> StartTraceAsync(string sessionId, string task,
+        Dictionary<string, string>? metadata = null, string? triggeredByMessageId = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<ReasoningTrace>("start_trace", new()
         {
             ["session_id"] = sessionId,
-            ["task"] = task
+            ["task"] = task,
+            ["metadata"] = metadata,
+            ["triggered_by_message_id"] = triggeredByMessageId,
         }, ct);
         return result!;
     }
@@ -41,9 +51,16 @@ public class ReasoningMemory
         return result!;
     }
 
+    /// <summary>
+    /// Records a tool call of a step. <paramref name="messageId"/>, the message
+    /// that triggered the call, and <paramref name="touchedEntityIds"/>, the
+    /// entities it touched, are REST only: the bridge throws
+    /// <see cref="System.NotSupportedException"/> for either before any request.
+    /// </summary>
     public async Task<ToolCall> RecordToolCallAsync(string stepId, string toolName, Dictionary<string, object?> arguments,
         object? result = null, ToolCallStatus status = ToolCallStatus.Success, int? durationMs = null,
-        string? error = null, CancellationToken ct = default)
+        string? error = null, string? messageId = null, IEnumerable<string>? touchedEntityIds = null,
+        CancellationToken ct = default)
     {
         var response = await _transport.RequestAsync<ToolCall>("record_tool_call", new()
         {
@@ -53,18 +70,38 @@ public class ReasoningMemory
             ["result"] = result,
             ["status"] = status.ToWireString(),
             ["duration_ms"] = durationMs,
-            ["error"] = error
+            ["error"] = error,
+            ["message_id"] = messageId,
+            ["touched_entity_ids"] = touchedEntityIds?.ToList(),
         }, ct);
         return response!;
     }
 
-    public async Task<ReasoningTrace> CompleteTraceAsync(string traceId, string? outcome = null, bool? success = null, CancellationToken ct = default)
+    /// <summary>
+    /// Completes a trace. <paramref name="errorKind"/>, an indexable error
+    /// category, <paramref name="metrics"/> and <paramref name="relatedEntityIds"/>,
+    /// recorded from the trace's last step, are REST only: the bridge throws
+    /// <see cref="System.NotSupportedException"/> for any of them before any
+    /// request. A metric that is NaN or infinite throws
+    /// <see cref="ValidationException"/> before any request.
+    /// </summary>
+    public async Task<ReasoningTrace> CompleteTraceAsync(string traceId, string? outcome = null, bool? success = null,
+        string? errorKind = null, Dictionary<string, double>? metrics = null, IEnumerable<string>? relatedEntityIds = null,
+        CancellationToken ct = default)
     {
+        foreach (var (key, value) in metrics ?? new Dictionary<string, double>())
+        {
+            if (!double.IsFinite(value))
+                throw new ValidationException($"CompleteTraceAsync: metric \"{key}\" must be a finite number");
+        }
         var result = await _transport.RequestAsync<ReasoningTrace>("complete_trace", new()
         {
             ["trace_id"] = traceId,
             ["outcome"] = outcome,
-            ["success"] = success
+            ["success"] = success,
+            ["error_kind"] = errorKind,
+            ["metrics"] = metrics,
+            ["related_entity_ids"] = relatedEntityIds?.ToList(),
         }, ct);
         return result!;
     }
@@ -115,31 +152,86 @@ public class ReasoningMemory
         return result ?? new List<ToolStats>();
     }
 
+    /// <summary>
+    /// Traces for tasks like this one. <paramref name="minScore"/> drops vector
+    /// hits below it, 0 to 1, and <paramref name="sessionId"/> keeps one
+    /// session's traces; both are REST only: the bridge throws
+    /// <see cref="System.NotSupportedException"/> for either before any request.
+    /// </summary>
     /// <param name="userId">Only the traces of this user's conversations, by exact match. REST only.</param>
-    public async Task<List<ReasoningTrace>> GetSimilarTracesAsync(string task, int limit = 5, bool successOnly = true, string? userId = null,
-        CancellationToken ct = default)
+    public async Task<List<ReasoningTrace>> GetSimilarTracesAsync(string task, int limit = 5, bool successOnly = true,
+        double? minScore = null, string? sessionId = null, string? userId = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<List<ReasoningTrace>>("get_similar_traces", new()
         {
             ["task"] = task,
             ["limit"] = limit,
             ["success_only"] = successOnly,
+            ["min_score"] = minScore,
+            ["session_id"] = sessionId,
             ["user_id"] = User.Param("GetSimilarTracesAsync", userId),
         }, ct);
         return result ?? new List<ReasoningTrace>();
     }
 
+    /// <summary>
+    /// Steps like the query, each with its score and its trace's task, outcome
+    /// and success. NAMS ranks the steps by similarity when its embedding
+    /// service answers, and otherwise matches the text of their thought, action
+    /// and observation. <paramref name="limit"/> is 1 to 50 (NAMS's default is
+    /// 10), <paramref name="successOnly"/> leaves out a step recorded without a
+    /// trace, and <paramref name="minScore"/> drops vector hits below it. REST
+    /// only: the bridge throws <see cref="System.NotSupportedException"/> before
+    /// any request.
+    /// </summary>
+    /// <param name="userId">Only the steps of this user's conversations, by exact match.</param>
+    public async Task<List<StepMatch>> SearchStepsAsync(string query, int? limit = null, bool? successOnly = null,
+        double? minScore = null, string? userId = null, CancellationToken ct = default)
+    {
+        var result = await _transport.RequestAsync<List<StepMatch>>("search_steps", new()
+        {
+            ["query"] = query,
+            ["limit"] = limit,
+            ["success_only"] = successOnly,
+            ["min_score"] = minScore,
+            ["user_id"] = User.Param("SearchStepsAsync", userId),
+        }, ct);
+        return result ?? new List<StepMatch>();
+    }
+
+    /// <summary>
+    /// Records the message that started a trace, for a trace started before the
+    /// message was known. REST only: the bridge throws
+    /// <see cref="System.NotSupportedException"/> before any request.
+    /// </summary>
+    public async Task LinkTraceToMessageAsync(string traceId, string messageId, CancellationToken ct = default)
+    {
+        await _transport.RequestAsync<object>("link_trace_to_message", new()
+        {
+            ["trace_id"] = traceId,
+            ["message_id"] = messageId,
+        }, ct);
+    }
+
     // ---- Volume 5 / hosted-native ---------------------------------------
 
-    /// <summary>Record one reasoning step under a conversation (hosted REACT model).</summary>
-    public async Task<AgentStep> RecordStepAsync(string conversationId, string reasoning, string actionTaken, string? result = null, CancellationToken ct = default)
+    /// <summary>
+    /// Record one reasoning step under a conversation (hosted REACT model).
+    /// <paramref name="traceId"/> records it as that trace's next step; it and
+    /// <paramref name="metadata"/> are REST only: the bridge throws
+    /// <see cref="System.NotSupportedException"/> for either before any request.
+    /// </summary>
+    public async Task<AgentStep> RecordStepAsync(string conversationId, string reasoning, string actionTaken, string? result = null,
+        string? traceId = null, Dictionary<string, string>? metadata = null, CancellationToken ct = default)
     {
         var step = await _transport.RequestAsync<AgentStep>("record_step", new()
         {
             ["conversation_id"] = conversationId,
+            ["trace_id"] = traceId,
             ["reasoning"] = reasoning,
             ["action_taken"] = actionTaken,
-            ["result"] = result
+            ["result"] = result,
+            ["metadata"] = metadata,
         }, ct);
         return step!;
     }

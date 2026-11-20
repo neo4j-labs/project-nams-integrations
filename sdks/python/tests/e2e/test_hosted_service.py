@@ -27,6 +27,7 @@ from neo4j_nams import (
     BulkMessageInput,
     ExtractionState,
     MemoryClient,
+    SkillEditOp,
     SkillScope,
 )
 from neo4j_nams.errors import (
@@ -1206,11 +1207,11 @@ class TestSkills:
         self, client: MemoryClient
     ):
         capabilities = await client.skills.get_capabilities()
-        assert isinstance(capabilities["distillation"], bool)
-        assert isinstance(capabilities["groundingThreshold"], float | int)
-        assert isinstance((await client.skills.list())["skills"], list)
-        assert isinstance((await client.skills.list_published())["skills"], list)
-        assert isinstance((await client.skills.get_governance())["drifted"], list)
+        assert isinstance(capabilities.distillation, bool)
+        assert isinstance(capabilities.grounding_threshold, float | int)
+        assert isinstance(await client.skills.list(), list)
+        assert isinstance((await client.skills.list_published()).skills, list)
+        assert isinstance((await client.skills.get_governance()).drifted, list)
 
     async def test_generate_starts_a_run_that_get_run_reads_or_fails_with_501_when_off(
         self, client: MemoryClient, conv
@@ -1219,7 +1220,7 @@ class TestSkills:
             conv.id, "user", "Book the cheapest hotel in Zermatt for two nights."
         )
         scope = SkillScope("conversations", conversation_ids=[conv.id])
-        if not (await client.skills.get_capabilities())["distillation"]:
+        if not (await client.skills.get_capabilities()).distillation:
             with pytest.raises(TransportError) as failure:
                 await client.skills.generate(scope)
             assert (failure.value.status_code, failure.value.code) == (
@@ -1227,9 +1228,9 @@ class TestSkills:
                 "feature_disabled",
             )
             return
-        run_id = (await client.skills.generate(scope))["runId"]
+        run_id = (await client.skills.generate(scope)).run_id
         assert isinstance(run_id, str)
-        assert (await client.skills.get_run(run_id))["id"] == run_id
+        assert (await client.skills.get_run(run_id)).id == run_id
 
     async def test_each_call_on_a_missing_skill_reaches_nams_which_answers_not_found(
         self, client: MemoryClient
@@ -1251,7 +1252,29 @@ class TestSkills:
             assert failure.value.status_code == 404, name
             assert "not found" in (failure.value.code or ""), name
         provenance = await client.skills.explain_provenance(skill_id)
-        assert provenance["skillId"] == skill_id
+        assert provenance.skill_id == skill_id
+
+    async def test_nams_refuses_an_edit_or_an_extraction_of_a_missing_skill(
+        self, client: MemoryClient
+    ):
+        skill_id = f"sk-e2e-missing-{uuid.uuid4().hex[:8]}"
+        ops = [SkillEditOp("remove", "step-001")]
+        capabilities = await client.skills.get_capabilities()
+        calls = {
+            "preview_edit": (lambda: client.skills.preview_edit(skill_id, ops), 400),
+            "commit_edit": (
+                lambda: client.skills.commit_edit(skill_id, ops),
+                404 if capabilities.distillation else 501,
+            ),
+            "extract_subprocedure": (
+                lambda: client.skills.extract_subprocedure(skill_id, ["step-001"]),
+                404 if capabilities.distillation and capabilities.composition else 501,
+            ),
+        }
+        for name, (call, status) in calls.items():
+            with pytest.raises(TransportError) as failure:
+                await call()
+            assert failure.value.status_code == status, name
 
 
 # ===========================================================================
@@ -1355,6 +1378,8 @@ class TestWorkspaceAdministration:
         resolution = await client.workspace.get_resolution_config()
         assert isinstance(resolution.enabled, bool)
         assert isinstance(resolution.auto_merge_threshold, float)
+        assert isinstance(resolution.coref_merge, bool)
+        assert isinstance(resolution.vector_overfetch, int)
         relations = await client.workspace.get_relations_config()
         effective = set(relations.effective_allowed_types or [])
         assert effective

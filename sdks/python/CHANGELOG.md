@@ -9,6 +9,20 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **The Skills methods return typed dataclasses**, with the fields that the
+  pinned spec now declares for each response, in snake_case:
+  `SkillCapabilities`, `GenerateSkillResult`, `SkillRun`, `SkillDetail`,
+  `ReviewSkillResult`, `PublishSkillResult`, `DeleteSkillResult`,
+  `PublishedSkills`, `SkillVerification`, `SkillProvenance`,
+  `SkillDriftReport` and `SkillGovernance`. A field that NAMS sends as null is
+  `None`. `skills.list` returns a list of `SkillSummary`, not `{"skills"}`,
+  and `PublishedSkills` names the manifest's `$schema` `schema`.
+- **`OntologyVersion.semver_tag`, `DatabaseConnection.expires_at` and
+  `DatabaseConnections.ro` are removed.** NAMS never sent them, and its spec
+  no longer declares them.
+- **`WorkspaceMember.role` is `str | None`.** NAMS sends no role for a
+  membership stored without one.
+
 - **A user on the bridge transport raises `NotSupportedError`**, before any
   request, on every method but `short_term.create_conversation`: the TCK
   bridge protocol gives no other method a user.
@@ -67,6 +81,17 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `ontology.get_version(ontology_id, revision)`** reads one revision
+  of an ontology, with its document, from
+  `GET /v1/ontologies/{id}/versions/{revision}`. REST only.
+- **`DatabaseSwitch.retry` and `message`.** A switch to a managed database
+  that is still starting answers 202 with `retry` and `status`
+  `provisioning`: the workspace is already managed, and
+  `workspace.provision` continues the work.
+- **`ResolutionConfig.coref_merge` and `vector_overfetch`**, read from NAMS
+  and sent by `workspace.set_resolution_config`.
+- **`workspace.reprovision(restore_from_archive=...)`** restores a snapshot,
+  as `provision` does.
 - **`reasoning.search_steps(query, *, limit=None, success_only=None,
   min_score=None, user_id=None)`** sends `POST /v1/reasoning/steps/search`
   and returns the steps like the query as `StepMatch` values: each step as a
@@ -273,10 +298,14 @@ follows [Semantic Versioning](https://semver.org).
   workspace's memory: `get_capabilities`, `generate`, `get_run`, `list`,
   `get`, `review`, `publish`, `delete`, `list_published`, `download`,
   `verify`, `explain_provenance`, `get_drift` and `get_governance`, with the
-  `SkillScope` that `generate` takes. Each returns the JSON object that NAMS
-  sends, as a `dict`, because the pinned spec declares no fields for these
-  responses; `download` returns the zip's `bytes`. They are REST only: the
-  bridge transport raises `NotSupportedError` before any request.
+  `SkillScope` that `generate` takes; `download` returns the zip's `bytes`.
+  They are REST only: the bridge transport raises `NotSupportedError` before
+  any request.
+- **`skills.preview_edit`, `skills.commit_edit` and
+  `skills.extract_subprocedure`**: check an edit of a skill's procedure without
+  changing it (`SkillEditPreview`), queue a run that applies it as a new
+  version for review, and queue a run that lifts steps into a sub-procedure
+  skill. An edit is a list of `SkillEditOp`. REST only.
 - **`client.workspace`**, a namespace for workspace administration:
   `create`, `list`, `get`, `rename`, `delete`, `provision`, `reprovision`,
   `list_archives`, `list_members`, `invite_member`, `remove_member`,

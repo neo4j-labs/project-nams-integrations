@@ -40,8 +40,8 @@ MemoryClient
 ├── ShortTerm   — AddMessage, GetConversation, SearchMessages, ListSessions, DeleteMessage, ClearSession
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
 ├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces, SearchSteps, LinkTraceToMessage
-├── Ontology    — List, Get, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration
-├── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance
+├── Ontology    — List, Get, GetVersion, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration
+├── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance, PreviewEdit, CommitEdit, ExtractSubprocedure
 └── Workspace   — Create, List, Get, Rename, Delete, Provision, Reprovision, ListArchives, ListMembers, InviteMember, RemoveMember, ListInvitations, RevokeInvitation, ListMyInvitations, AcceptInvitation, DeclineInvitation, Leave, GetDatabase, SwitchDatabase, TestDatabaseConnection, RevealDatabaseCredentials, GetResolutionConfig, SetResolutionConfig, GetRelationsConfig, SetRelationsConfig
 ```
 
@@ -49,9 +49,9 @@ MemoryClient
 only: on the bridge transport each method throws `NotSupportedException`.
 
 `Skills` is REST only: on the bridge transport each method throws
-`NotSupportedException`. Its methods return NAMS's JSON object as a
-`JsonElement`, because the pinned spec declares no fields for these responses,
-and `DownloadAsync` returns the skill package's zip bytes.
+`NotSupportedException`. Each result has the properties that the pinned spec
+declares for its response, and `DownloadAsync` returns the skill package's zip
+bytes.
 
 All methods are `async Task<T>` with optional `CancellationToken`. The client implements `IAsyncDisposable` for deterministic cleanup.
 

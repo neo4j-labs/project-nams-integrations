@@ -9,6 +9,24 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **The Skills methods return typed results**, with the properties that the
+  pinned spec now declares for each response: `SkillCapabilities`,
+  `GenerateSkillResult`, `SkillRun`, `SkillDetail`, `ReviewSkillResult`,
+  `PublishSkillResult`, `DeleteSkillResult`, `PublishedSkills`,
+  `SkillVerification`, `SkillProvenance`, `SkillDriftReport` and
+  `SkillGovernance`, in `Neo4j.Nams.Models`, where they returned a
+  `JsonElement`. A field that NAMS sends as null is null. `ListAsync` returns
+  `List<SkillSummary>`, and `PublishedSkills.Schema` is the manifest's
+  `$schema`.
+- **`OntologyVersion.SemverTag`, `DatabaseConnection.ExpiresAt` and
+  `DatabaseConnections.Ro` are removed.** NAMS never sent them, and its spec
+  no longer declares them.
+- **`WorkspaceMember.Role` is a `string?`.** NAMS sends no role for a
+  membership stored without one.
+- **A `CancellationToken` passed by position to `ReprovisionAsync`** no longer
+  compiles: the method takes `restoreFromArchive` first, as `ProvisionAsync`
+  does. Pass it as `ct:`.
+
 - **A `CancellationToken` passed by position to `StartTraceAsync`,
   `RecordStepAsync`, `RecordToolCallAsync`, `CompleteTraceAsync` or
   `GetSimilarTracesAsync` no longer compiles**: their new optional parameters
@@ -96,6 +114,17 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `Ontology.GetVersionAsync(ontologyId, revision)`** reads one
+  revision of an ontology, with its document, from
+  `GET /v1/ontologies/{id}/versions/{revision}`. REST only.
+- **`DatabaseSwitch.Retry` and `Message`.** A switch to a managed database
+  that is still starting answers 202 with `Retry` and `Status`
+  `provisioning`: the workspace is already managed, and
+  `Workspace.ProvisionAsync` continues the work.
+- **`ResolutionConfig.CorefMerge` and `VectorOverfetch`**, read from NAMS and
+  sent by `Workspace.SetResolutionConfigAsync`.
+- **`Workspace.ReprovisionAsync(restoreFromArchive)`** restores a snapshot,
+  as `ProvisionAsync` does.
 - **`Reasoning.SearchStepsAsync(query, limit, successOnly, minScore, userId)`**
   sends `POST /v1/reasoning/steps/search` and returns the steps like the query
   as `StepMatch` values: each step as a trace returns it, with its `Score` and
@@ -305,10 +334,14 @@ follows [Semantic Versioning](https://semver.org).
   `DeleteAsync`, `ListPublishedAsync`, `DownloadAsync`, `VerifyAsync`,
   `ExplainProvenanceAsync`, `GetDriftAsync` and `GetGovernanceAsync`, with
   `SkillScope`, `SkillScopeType`, `SkillProcedureFormat` and
-  `SkillReviewDecision`. Each returns the JSON object that NAMS sends, as a
-  `JsonElement`, because the pinned spec declares no fields for these
-  responses; `DownloadAsync` returns the zip's bytes. They are REST only: the
-  bridge transport throws `NotSupportedException` before any request.
+  `SkillReviewDecision`; `DownloadAsync` returns the zip's bytes. They are
+  REST only: the bridge transport throws `NotSupportedException` before any
+  request.
+- **`Skills.PreviewEditAsync`, `Skills.CommitEditAsync` and
+  `Skills.ExtractSubprocedureAsync`**: check an edit of a skill's procedure
+  without changing it (`SkillEditPreview`), queue a run that applies it as a
+  new version for review, and queue a run that lifts steps into a
+  sub-procedure skill. An edit is a list of `SkillEditOp`. REST only.
 - **`MemoryClient.Workspace`**, a namespace for workspace administration:
   `CreateAsync`, `ListAsync`, `GetAsync`, `RenameAsync`, `DeleteAsync`,
   `ProvisionAsync`, `ReprovisionAsync`, `ListArchivesAsync`,

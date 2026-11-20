@@ -782,12 +782,10 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     [SkippableFact]
     public async Task Skills_ReadsTheCapabilitiesTheSkillsThePublishedSkillsAndTheAudit()
     {
-        var capabilities = await Client.Skills.GetCapabilitiesAsync();
-        Assert.True(capabilities.GetProperty("distillation").ValueKind is JsonValueKind.True or JsonValueKind.False);
-        Assert.Equal(JsonValueKind.Number, capabilities.GetProperty("groundingThreshold").ValueKind);
-        Assert.Equal(JsonValueKind.Array, (await Client.Skills.ListAsync()).GetProperty("skills").ValueKind);
-        Assert.Equal(JsonValueKind.Array, (await Client.Skills.ListPublishedAsync()).GetProperty("skills").ValueKind);
-        Assert.Equal(JsonValueKind.Array, (await Client.Skills.GetGovernanceAsync()).GetProperty("drifted").ValueKind);
+        Assert.NotNull(await Client.Skills.GetCapabilitiesAsync());
+        Assert.NotNull(await Client.Skills.ListAsync());
+        Assert.NotNull((await Client.Skills.ListPublishedAsync()).Skills);
+        Assert.NotNull((await Client.Skills.GetGovernanceAsync()).Drifted);
     }
 
     [SkippableFact]
@@ -796,7 +794,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         var conv = await NewConvAsync();
         await Client.ShortTerm.AddMessageAsync(conv.Id, MessageRole.User, "Book the cheapest hotel in Zermatt for two nights.");
         var scope = new SkillScope(SkillScopeType.Conversations) { ConversationIds = [conv.Id] };
-        var distillation = (await Client.Skills.GetCapabilitiesAsync()).GetProperty("distillation").GetBoolean();
+        var distillation = (await Client.Skills.GetCapabilitiesAsync()).Distillation;
 
         if (!distillation)
         {
@@ -804,8 +802,8 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
             Assert.Equal((501, "feature_disabled"), (off.StatusCode, off.Code));
             return;
         }
-        var runId = (await Client.Skills.GenerateAsync(scope)).GetProperty("runId").GetString()!;
-        Assert.Equal(runId, (await Client.Skills.GetRunAsync(runId)).GetProperty("id").GetString());
+        var runId = (await Client.Skills.GenerateAsync(scope)).RunId;
+        Assert.Equal(runId, (await Client.Skills.GetRunAsync(runId)).Id);
     }
 
     public static TheoryData<string> SkillCallsOnAMissingSkill => new()
@@ -841,7 +839,45 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     {
         var skillId = $"sk-e2e-missing-{RandomHex(8)}";
         var provenance = await Client.Skills.ExplainProvenanceAsync(skillId);
-        Assert.Equal(skillId, provenance.GetProperty("skillId").GetString());
+        Assert.Equal(skillId, provenance.SkillId);
+    }
+
+    public static TheoryData<string> EditsOfAMissingSkill => new() { "PreviewEditAsync", "CommitEditAsync", "ExtractSubprocedureAsync" };
+
+    [SkippableTheory]
+    [MemberData(nameof(EditsOfAMissingSkill))]
+    public async Task Edit_OfAMissingSkill_IsRefusedByNams(string method)
+    {
+        var skillId = $"sk-e2e-missing-{RandomHex(8)}";
+        SkillEditOp[] ops = [new SkillEditOp(SkillEditOpKind.Remove, "step-001")];
+        var capabilities = await Client.Skills.GetCapabilitiesAsync();
+        Func<Task> call = method switch
+        {
+            "PreviewEditAsync" => () => Client.Skills.PreviewEditAsync(skillId, ops),
+            "CommitEditAsync" => () => Client.Skills.CommitEditAsync(skillId, ops),
+            "ExtractSubprocedureAsync" => () => Client.Skills.ExtractSubprocedureAsync(skillId, ["step-001"]),
+            _ => throw new ArgumentOutOfRangeException(nameof(method)),
+        };
+        var on = method switch
+        {
+            "PreviewEditAsync" => true,
+            "CommitEditAsync" => capabilities.Distillation,
+            _ => capabilities.Distillation && capabilities.Composition,
+        };
+
+        if (!on)
+        {
+            var off = await Assert.ThrowsAnyAsync<TransportException>(call);
+            Assert.Equal(501, off.StatusCode);
+        }
+        else if (method == "PreviewEditAsync")
+        {
+            await Assert.ThrowsAsync<BadRequestException>(call);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<NotFoundException>(call);
+        }
     }
 
     [SkippableFact]
@@ -1314,6 +1350,8 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
         var resolution = await Client.Workspace.GetResolutionConfigAsync();
         Assert.NotNull(resolution.Enabled);
         Assert.NotNull(resolution.AutoMergeThreshold);
+        Assert.NotNull(resolution.CorefMerge);
+        Assert.NotNull(resolution.VectorOverfetch);
         var relations = await Client.Workspace.GetRelationsConfigAsync();
         var effective = new HashSet<string>(relations.EffectiveAllowedTypes ?? new());
         Assert.NotEmpty(effective);

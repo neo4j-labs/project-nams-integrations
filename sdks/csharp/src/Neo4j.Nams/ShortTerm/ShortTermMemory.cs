@@ -271,4 +271,13 @@ internal static class EnumExtensions
         SkillReviewDecision.Reject => "reject",
         _ => throw new ArgumentOutOfRangeException(nameof(decision))
     };
+
+    public static string ToWireString(this SkillEditOpKind op) => op switch
+    {
+        SkillEditOpKind.Reorder => "reorder",
+        SkillEditOpKind.Retype => "retype",
+        SkillEditOpKind.EditCriterion => "edit_criterion",
+        SkillEditOpKind.Remove => "remove",
+        _ => throw new ArgumentOutOfRangeException(nameof(op))
+    };
 }

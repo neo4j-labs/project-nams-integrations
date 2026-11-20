@@ -88,6 +88,10 @@ public class LongTermMemory
         return result!;
     }
 
+    /// <param name="type">
+    /// Keeps the matches of this type. REST only: on the bridge it throws
+    /// <see cref="NotSupportedException"/>, before any request.
+    /// </param>
     /// <param name="userId">
     /// Only this user's memory, by exact match: shared entities are left out.
     /// Null for every user's memory and the shared one. REST only: on the
@@ -123,7 +127,10 @@ public class LongTermMemory
     /// follows NAMS's resolver: case, punctuation and corporate suffixes are ignored, aliases count, and
     /// one name can match entities of several types.
     /// </summary>
-    /// <param name="type">Keeps the matches of this type.</param>
+    /// <param name="type">
+    /// Keeps the matches of this type. REST only: on the bridge it throws
+    /// <see cref="NotSupportedException"/>, before any request.
+    /// </param>
     /// <param name="userId">
     /// Only this user's memory, by exact match: shared entities are left out.
     /// Null for every user's memory and the shared one. REST only: on the
@@ -291,6 +298,7 @@ public class LongTermMemory
     /// nodes (250 by default, 1000 at most); <see cref="EntityGraph.Truncated"/>
     /// tells that there may be more.
     /// </summary>
+    /// <param name="limit">REST only: on the bridge it throws <see cref="NotSupportedException"/>, before any request.</param>
     /// <param name="userId">Only this user's entities and the relationships among them. REST only.</param>
     public async Task<EntityGraph> GetEntityGraphAsync(int? limit = null, string? userId = null, CancellationToken ct = default)
     {

@@ -22,7 +22,10 @@ public class MemoryConnector
         return entity.Id;
     }
 
-    /// <summary>Search the long-term graph by similarity.</summary>
+    /// <summary>
+    /// Search the long-term graph by similarity. A <paramref name="type"/> is REST
+    /// only: on the bridge it throws <see cref="Errors.NotSupportedException"/>.
+    /// </summary>
     public async Task<IReadOnlyList<MemoryRecord>> SearchAsync(string query, string? type = null, int limit = 10, CancellationToken ct = default)
     {
         var entities = await _client.LongTerm.SearchEntitiesAsync(query, limit, type, ct: ct);

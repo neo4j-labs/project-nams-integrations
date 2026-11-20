@@ -3,7 +3,8 @@
 #'   one page `{ columns, rows, stats, offset, has_more, next_offset }` of up
 #'   to 1000 rows from `offset`. NAMS runs the statement again for each page,
 #'   so add ORDER BY for a stable order; read the next page from `next_offset`
-#'   while `has_more` is TRUE.
+#'   while `has_more` is TRUE. The offset is REST only: the bridge transport
+#'   stops with a `nams_rest_only_error`, before any request.
 #' @export
 QueryConsole <- R6::R6Class("QueryConsole",
   public = list(

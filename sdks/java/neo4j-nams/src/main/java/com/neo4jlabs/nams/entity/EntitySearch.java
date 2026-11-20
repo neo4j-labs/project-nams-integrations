@@ -8,7 +8,9 @@ import java.util.Optional;
  * A blank user ID throws {@link IllegalArgumentException} with the message {@code userId must not be blank}.
  *
  * <p>The type is null when the search is not restricted. With a user ID, only that user's Entities are searched, so
- * shared Entities are left out; without one, every user's Entities and the shared ones are. A user ID is REST only.
+ * shared Entities are left out; without one, every user's Entities and the shared ones are. A type and a user ID are
+ * REST only: on the bridge either fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException}
+ * without a request.
  *
  * @param query the text to search for
  * @param type the Entity type to restrict the search to, or null

@@ -36,12 +36,18 @@ public class BridgeTransport : ITransport, IDisposable
     /// <summary>Params that only NAMS takes: the TCK bridge protocol has no field for them in these methods.</summary>
     private static readonly Dictionary<string, string[]> RestOnlyParams = new()
     {
+        ["list_conversations"] = ["cursor"],
         ["delete_conversation"] = ["purge"],
+        ["search_entities"] = ["type"],
+        ["get_entity_by_name"] = ["type"],
+        ["get_entity_graph"] = ["limit"],
         ["start_trace"] = ["metadata", "triggered_by_message_id"],
         ["record_step"] = ["trace_id", "metadata"],
         ["record_tool_call"] = ["message_id", "touched_entity_ids"],
         ["complete_trace"] = ["error_kind", "metrics", "related_entity_ids"],
+        ["list_traces"] = ["offset"],
         ["get_similar_traces"] = ["min_score", "session_id"],
+        ["cypher_query"] = ["offset"],
     };
 
     /// <summary>The only bridge method that the TCK bridge protocol gives a user.</summary>

@@ -74,6 +74,11 @@ final class BridgeCalls {
                 operation, log -> CompletableFuture.failedFuture(new NotSupportedException(operation, message)));
     }
 
+    /** Fails without a request: the bridge protocol has no field for this part of the operation. */
+    <T> CompletableFuture<T> restOnlyPart(String operation, String part) {
+        return notSupported(operation, operation + " takes no " + part + " on the bridge transport: it is REST-only");
+    }
+
     Object json(String text) {
         return jsonCodec.decode(text.getBytes(UTF_8), Object.class);
     }

@@ -109,6 +109,7 @@ public class ShortTermMemory
     /// the page's <see cref="ConversationPage.NextCursor"/> as
     /// <paramref name="cursor"/> to read the next one.
     /// </summary>
+    /// <param name="cursor">REST only: on the bridge it throws <see cref="Errors.NotSupportedException"/>, before any request.</param>
     /// <param name="userId">Only the conversations created with this user, by exact match. REST only.</param>
     public async Task<ConversationPage> ListConversationsAsync(
         int? limit = null, string? cursor = null, string? userId = null, CancellationToken ct = default)

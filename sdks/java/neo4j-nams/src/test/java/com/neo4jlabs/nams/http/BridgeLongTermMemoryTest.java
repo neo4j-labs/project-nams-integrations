@@ -69,18 +69,17 @@ class BridgeLongTermMemoryTest {
     }
 
     @Test
-    void searchEntitiesPostsTheQueryTypeAndLimit(WireMockRuntimeInfo server) {
+    void searchEntitiesPostsTheQueryAndLimit(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/search_entities")).willReturn(okJson("[" + ACME + "]")));
 
-        var entities =
-                await(bridge(server).longTerm().searchEntities(new EntitySearch("Acme", "ORGANIZATION", 5, null)));
+        var entities = await(bridge(server).longTerm().searchEntities(new EntitySearch("Acme", null, 5, null)));
 
         assertThat(entities).singleElement().satisfies(entity -> {
             assertThat(entity.id()).isEqualTo(ENTITY);
             assertThat(entity.createdAt()).isEqualTo(Instant.parse("2026-11-09T10:00:00Z"));
         });
         verify(postRequestedFor(urlEqualTo("/search_entities"))
-                .withRequestBody(equalToJson("{\"query\":\"Acme\",\"type\":\"ORGANIZATION\",\"limit\":5}")));
+                .withRequestBody(equalToJson("{\"query\":\"Acme\",\"limit\":5}")));
     }
 
     @Test

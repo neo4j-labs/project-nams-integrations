@@ -14,9 +14,12 @@ final class BridgeQueryConsole implements QueryConsole {
         this.bridge = bridge;
     }
 
-    /** The bridge protocol's cypher_query takes no offset. */
+    /** The bridge protocol's cypher_query takes no offset; REST sends one only above 0, so only that is refused. */
     @Override
     public CompletableFuture<CypherResult> cypher(String cypher, Map<String, Object> params, int offset) {
+        if (offset > 0) {
+            return bridge.restOnlyPart("cypher", "offset");
+        }
         return bridge.call(
                 "cypher",
                 "cypher_query",

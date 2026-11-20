@@ -23,7 +23,8 @@ export class QueryConsole {
    * Execute a read-only Cypher query. NAMS returns one page of up to 1000
    * rows from `offset` (default 0), and re-runs the statement for each page,
    * so add `ORDER BY` for a stable order. Read the next page from
-   * `nextOffset` while `hasMore` is true.
+   * `nextOffset` while `hasMore` is true. The offset is REST only: the
+   * bridge transport refuses it with `NotSupportedError`.
    *
    * @example
    * const r = await client.query.cypher({

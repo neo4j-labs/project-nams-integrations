@@ -40,8 +40,12 @@ MemoryClient
 ├── ShortTerm   — AddMessage, GetConversation, SearchMessages, ListSessions, DeleteMessage, ClearSession
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
 ├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces
+├── Ontology    — List, Get, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration
 └── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance
 ```
+
+`Ontology` manages the ontologies that extraction validates against, on REST
+only: on the bridge transport each method throws `NotSupportedException`.
 
 `Skills` is REST only: on the bridge transport each method throws
 `NotSupportedException`. Its methods return NAMS's JSON object as a
@@ -124,6 +128,11 @@ message, the 404's included, reads `<method> failed: HTTP <status>: <code>:
 | 503 | `ServiceUnavailableException` |
 | other | `TransportException` |
 
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, throws `UnprocessableEntityException` with the
+`Code` `schema_violation`; `ResponseBody` holds the rest of what NAMS reports,
+such as `declared_types`.
+
 The REST transport sends a request again, at most `MaxRetries` times (default
 2, `MaxRetries = 0` turns it off), in two cases:
 
@@ -181,6 +190,7 @@ sdks/csharp/
 │   ├── ShortTerm/                   # Short-term memory operations
 │   ├── LongTerm/                    # Long-term memory operations
 │   ├── Reasoning/                   # Reasoning memory operations
+│   ├── Ontologies/                  # Ontology operations
 │   ├── Skills/                      # Skills distilled from memory
 │   ├── Models/                      # Data models (Message, Entity, etc.)
 │   └── Errors/                      # Exception hierarchy

@@ -34,6 +34,13 @@ import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
+import com.neo4jlabs.nams.ontology.DomainInfo;
+import com.neo4jlabs.nams.ontology.EntityTypeDef;
+import com.neo4jlabs.nams.ontology.ImportDocument;
+import com.neo4jlabs.nams.ontology.NewOntologyRevision;
+import com.neo4jlabs.nams.ontology.OntologyDocument;
+import com.neo4jlabs.nams.ontology.OntologySummary;
+import com.neo4jlabs.nams.ontology.OntologyVersion;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
@@ -636,6 +643,105 @@ class HostedServiceIT {
                 .isInstanceOfSatisfying(
                         AuthenticationException.class,
                         failure -> assertThat(failure.statusCode()).isEqualTo(401));
+    }
+
+    private static final String ONTOLOGY_TEMPLATE = "conservation";
+    private static final String ONTOLOGY_CLONE = ONTOLOGY_TEMPLATE + "-clone";
+
+    /**
+     * Revises a clone of a system template. The other workflows share the workspace, and a strict Ontology would
+     * refuse their Entity writes, so no workflow here activates a version or migrates.
+     */
+    @Test
+    void clonesRevisesDiffsAndDeletesAnOntology() {
+        var client = client();
+        var before = await(client.ontology().getActive());
+        var summaries = await(client.ontology().list());
+        assertThat(summaries).extracting(OntologySummary::name).contains(ONTOLOGY_TEMPLATE);
+        // A run that was cancelled leaves its clone, and the service refuses a second one.
+        for (var stale : summaries) {
+            if (stale.name().equals(ONTOLOGY_CLONE) && !stale.system()) {
+                await(client.ontology().delete(stale.id()));
+            }
+        }
+
+        var first = await(client.ontology().cloneTemplate(ONTOLOGY_TEMPLATE));
+        try {
+            assertThat(first.revision()).isEqualTo(1);
+            assertThat(first.getDocument())
+                    .hasValueSatisfying(
+                            document -> assertThat(document.entityTypes()).isNotEmpty());
+
+            var detail = await(client.ontology().get(first.ontologyId()));
+            assertThat(detail.record().name()).isEqualTo(ONTOLOGY_CLONE);
+            assertThat(detail.versions()).extracting(OntologyVersion::id).contains(first.id());
+
+            var second = await(client.ontology()
+                    .update(
+                            first.ontologyId(),
+                            new NewOntologyRevision(first.document(), "strict", "e2e: strict validation")));
+            assertThat(List.of(second.revision(), second.message())).containsExactly(2, "e2e: strict validation");
+            assertThat(second.document()).isEqualTo(first.document());
+
+            var diff = await(client.ontology().diff(first.ontologyId(), 1, 2));
+            assertThat(List.of(diff.fromRevision(), diff.toRevision())).containsExactly(1, 2);
+            assertThat(diff.entityTypes().added()).isEmpty();
+            assertThat(diff.entityTypes().removed()).isEmpty();
+
+            assertThat(await(client.ontology().getActive())).isEqualTo(before);
+        } finally {
+            await(client.ontology().delete(first.ontologyId()));
+        }
+
+        assertThatThrownBy(() -> await(client.ontology().get(first.ontologyId())))
+                .isInstanceOfSatisfying(
+                        MemoryServiceException.class,
+                        failure -> assertThat(failure.statusCode()).isEqualTo(404));
+    }
+
+    @Test
+    void importsAnArrowsDocumentWithoutStoringIt() {
+        var client = client();
+        var count = await(client.ontology().list()).size();
+
+        var draft = await(client.ontology()
+                .importDocument(ImportDocument.ofContent(
+                        "{\"nodes\":[{\"id\":\"n0\",\"labels\":[\"Hotel\"],\"properties\":{\"stars\":\"integer\"}},"
+                                + "{\"id\":\"n1\",\"labels\":[\"City\"],\"properties\":{}}],"
+                                + "\"relationships\":[{\"id\":\"r0\",\"type\":\"LOCATED_IN\",\"fromId\":\"n0\","
+                                + "\"toId\":\"n1\",\"properties\":{}}]}",
+                        "arrows")));
+
+        assertThat(draft.detectedFormat()).isEqualTo("arrows");
+        assertThat(draft.getDocument())
+                .hasValueSatisfying(document -> assertThat(document.entityTypes())
+                        .extracting(EntityTypeDef::label)
+                        .contains("Hotel", "City"));
+        assertThat(await(client.ontology().list())).hasSize(count);
+    }
+
+    @Test
+    void storesADocumentAsANewOntology() {
+        var client = client();
+        var name = "e2e-created-" + UUID.randomUUID().toString().substring(0, 8);
+        var active = await(client.ontology().getActive())
+                .getDocument()
+                .orElseThrow(() -> new AssertionError("the service sent no active ontology"));
+        var schema = new OntologyDocument(
+                new DomainInfo(name, name), active.entityTypes(), active.relationships(), active.extractionAliases());
+
+        var version = await(client.ontology().create(new NewOntologyRevision(schema, null, "e2e")));
+        try {
+            assertThat(List.of(version.revision(), version.message())).containsExactly(1, "e2e");
+            assertThat(version.getDocument())
+                    .hasValueSatisfying(
+                            document -> assertThat(document.domain()).isEqualTo(new DomainInfo(name, name)));
+            assertThat(await(client.ontology().list()))
+                    .extracting(OntologySummary::name)
+                    .contains(name);
+        } finally {
+            await(client.ontology().delete(version.ontologyId()));
+        }
     }
 
     @Test

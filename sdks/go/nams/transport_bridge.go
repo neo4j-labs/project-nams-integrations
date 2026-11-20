@@ -37,6 +37,19 @@ var restOnly = map[string]bool{
 	"explain_skill_provenance": true,
 	"get_skill_drift":          true,
 	"get_skill_governance":     true,
+
+	"list_ontologies":        true,
+	"get_ontology":           true,
+	"get_active_ontology":    true,
+	"clone_ontology":         true,
+	"create_ontology":        true,
+	"update_ontology":        true,
+	"activate_ontology":      true,
+	"delete_ontology":        true,
+	"import_ontology":        true,
+	"diff_ontology":          true,
+	"migrate_ontology":       true,
+	"get_ontology_migration": true,
 }
 
 // restOnlyParams holds the params of a bridge method that only the hosted

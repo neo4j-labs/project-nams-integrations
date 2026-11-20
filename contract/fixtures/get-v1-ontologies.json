@@ -8,6 +8,8 @@
         "name": "travel",
         "display_name": "Travel",
         "description": "Trips and places",
+        "emoji": "plane",
+        "tagline": "Go places",
         "is_active": true,
         "is_system": false,
         "current_revision": 2

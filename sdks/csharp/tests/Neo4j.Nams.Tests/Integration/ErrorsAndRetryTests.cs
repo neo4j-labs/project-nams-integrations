@@ -85,6 +85,18 @@ public class ErrorsAndRetryTests
     }
 
     [Fact]
+    public async Task ATypeTheActiveOntologyDoesNotDeclareIsASchemaViolation()
+    {
+        const string body = """{"error":"schema_violation","message":"Type \"Spaceship\" is not declared in the active ontology (revision 2)","declared_types":["Person","Hotel"]}""";
+        using var server = new ReplyServer(new Reply(422, body));
+        using var client = server.Client();
+
+        var ex = await Assert.ThrowsAsync<UnprocessableEntityException>(() => client.LongTerm.AddEntityAsync("Enterprise", "Spaceship"));
+
+        Assert.Equal((422, "schema_violation", body), (ex.StatusCode, ex.Code, ex.ResponseBody));
+    }
+
+    [Fact]
     public async Task A401NamesTheMethodStatusCodeAndText()
     {
         using var server = new ReplyServer(new Reply(401, """{"error":"unauthorized","message":"invalid API key"}"""));

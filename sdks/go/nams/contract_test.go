@@ -34,6 +34,7 @@ var (
 	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
+	cOnt, cVer, cJob, cVer0   = cid(51), cid(52), cid(53), cid(54)
 	cRun                      = "run-" + cid(81)
 	cSkill, cSkillVersion     = "sk-" + cRun, "sv-" + cRun
 	cT1                       = "2026-08-26T09:15:30Z"
@@ -44,6 +45,80 @@ var (
 	sentMetadataBody          = map[string]any{"trip_id": "t-1"}
 	returnedMetadata          = Metadata{"sourceApp": "docs"}
 )
+
+// travel is the ontology of the ontology fixtures.
+var travel = OntologyDocument{
+	Domain: &DomainInfo{ID: "travel", Name: "Travel", Description: "Trips and places", Tagline: "Go places", Emoji: "plane"},
+	EntityTypes: []EntityTypeDef{
+		{
+			Label: "Hotel", PoleType: "LOCATION", Subtype: "Lodging", Description: "A place to stay",
+			Color: "#1f77b4", Icon: "hotel",
+			Properties: []PropertyDef{{
+				Name: "rating", Type: "string", Required: true,
+				Enum: []string{"budget", "standard", "luxury"}, Default: "standard",
+			}},
+		},
+		{
+			Label: "Guest", PoleType: "PERSON", PIISensitive: true,
+			Properties: []PropertyDef{{Name: "email", Type: "string", Unique: true, PII: true}},
+		},
+	},
+	Relationships: []RelationshipDef{{
+		Type: "STAYED_AT", Source: "Guest", Target: "Hotel", Description: "A guest's stay",
+		Cardinality: "many_to_many", Properties: []PropertyDef{{Name: "since", Type: "date"}},
+	}},
+	ExtractionAliases: map[string]string{"inn": "Hotel", "guesthouse": "Hotel"},
+}
+
+// travelSent is travel as the SDK sends it: NAMS reads an absent flag as
+// false.
+var travelSent = map[string]any{
+	"domain": map[string]any{
+		"id": "travel", "name": "Travel", "description": "Trips and places", "tagline": "Go places", "emoji": "plane",
+	},
+	"entity_types": []any{
+		map[string]any{
+			"label": "Hotel", "pole_type": "LOCATION", "subtype": "Lodging", "description": "A place to stay",
+			"color": "#1f77b4", "icon": "hotel",
+			"properties": []any{map[string]any{
+				"name": "rating", "type": "string", "required": true,
+				"enum": []any{"budget", "standard", "luxury"}, "default": "standard",
+			}},
+		},
+		map[string]any{
+			"label": "Guest", "pole_type": "PERSON", "pii_sensitive": true,
+			"properties": []any{map[string]any{"name": "email", "type": "string", "unique": true, "pii": true}},
+		},
+	},
+	"relationships": []any{map[string]any{
+		"type": "STAYED_AT", "source": "Guest", "target": "Hotel", "description": "A guest's stay",
+		"cardinality": "many_to_many", "properties": []any{map[string]any{"name": "since", "type": "date"}},
+	}},
+	"extraction_aliases": map[string]any{"inn": "Hotel", "guesthouse": "Hotel"},
+}
+
+func travelVersion(revision int) OntologyVersion {
+	doc := travel
+	return OntologyVersion{
+		ID: cVer, OntologyID: cOnt, Revision: revision, Message: "Add Guest",
+		SchemaHash: "sha256:1f2e", SemverTag: "1.1.0", ValidationMode: "strict", CreatedBy: "alice",
+		CreatedAt: ontologyTime(cT1), Document: &doc,
+	}
+}
+
+var migrationSpec = MigrationSpec{
+	FromVersionID: cVer0, ToVersionID: cVer,
+	TypeMappings: []TypeMapping{{From: "Lodging", To: "Hotel", MatchBy: "property", ToPole: "Location"}},
+	BatchSize:    500, DryRun: true, DedupByName: true,
+}
+
+func ontologyTime(s string) FlexTime {
+	tm, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		panic(err)
+	}
+	return FlexTime{Time: tm}
+}
 
 type contractCase struct {
 	call func(ctx context.Context, c *Client) (any, error)
@@ -746,6 +821,159 @@ var contractCases = map[string]contractCase{
 		},
 	},
 
+	// Ontologies
+	"Ontology.List": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.List(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, []OntologySummary{{
+				ID: cOnt, Name: "travel", DisplayName: "Travel", Description: "Trips and places", Emoji: "plane",
+				Tagline: "Go places", IsActive: true, CurrentRevision: 2,
+			}}, r)
+		},
+	},
+	"Ontology.Get": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.Get(ctx, cOnt) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &Ontology{
+				Record: OntologyRecord{
+					ID: cOnt, Name: "travel", Description: "Trips and places", WorkspaceID: cWS,
+					SourceSHA: "9c1d2e3", CreatedBy: "alice", CreatedAt: ontologyTime(cT1),
+				},
+				Versions: []OntologyVersion{travelVersion(2)},
+			}, r)
+		},
+	},
+	"Ontology.GetActive": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.GetActive(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &ActiveOntology{
+				Document: &travel, OntologyID: cOnt, VersionID: cVer, Revision: 2,
+				ValidationMode: "strict", SchemaHash: "sha256:1f2e",
+			}, r)
+		},
+	},
+	"Ontology.CloneTemplate": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.CloneTemplate(ctx, "travel") },
+		maps: func(t testing.TB, r any) {
+			v := travelVersion(1)
+			require.Equal(t, &v, r)
+		},
+	},
+	"Ontology.Create": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Ontology.Create(ctx, OntologyInput{Schema: travel, ValidationMode: "strict", Message: "Add Guest"})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"ontology": travelSent, "validation_mode": "strict", "message": "Add Guest"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			v := travelVersion(2)
+			require.Equal(t, &v, r)
+		},
+	},
+	"Ontology.Update": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Ontology.Update(ctx, cOnt, OntologyInput{Schema: travel, ValidationMode: "strict", Message: "Add Guest"})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"ontology": travelSent, "validation_mode": "strict", "message": "Add Guest"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			v := travelVersion(2)
+			require.Equal(t, &v, r)
+		},
+	},
+	"Ontology.Activate": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.Activate(ctx, cVer) },
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"version_id": cVer}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			v := travelVersion(2)
+			require.Equal(t, &v, r)
+		},
+	},
+	"Ontology.Delete": {
+		call: func(ctx context.Context, c *Client) (any, error) { return nil, c.Ontology.Delete(ctx, cOnt) },
+	},
+	"Ontology.ImportDocument": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Ontology.ImportDocument(ctx, ImportDocumentInput{
+				Content: `{"nodes":[{"id":"n0","labels":["Hotel"]}]}`, Format: "arrows",
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"content": `{"nodes":[{"id":"n0","labels":["Hotel"]}]}`, "format": "arrows"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			doc := travel
+			require.Equal(t, &OntologyImportResult{
+				Document: &doc,
+				Warnings: []ImportWarning{{
+					Code: "unknown_field", Message: "Ignored field colour", Path: "entity_types[0].colour",
+				}},
+				DetectedFormat: "arrows",
+				SuggestedName:  "travel",
+			}, r)
+		},
+	},
+	"Ontology.Diff": {
+		call:  func(ctx context.Context, c *Client) (any, error) { return c.Ontology.Diff(ctx, cOnt, 1, 2) },
+		query: map[string]string{"from": "1", "to": "2"},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &OntologyDiff{
+				FromRevision: 1,
+				ToRevision:   2,
+				EntityTypes: EntityTypeDiff{
+					Added:    []EntityTypeDef{travel.EntityTypes[1]},
+					Removed:  []EntityTypeDef{{Label: "Lodging", PoleType: "LOCATION"}},
+					Modified: []EntityTypeChange{{Label: "Hotel", Fields: []string{"description", "properties"}}},
+					Renamed:  []TypeRename{{From: "Inn", To: "Hotel"}},
+				},
+				Relationships: RelationshipDiff{
+					Added:   []RelationshipDef{travel.Relationships[0]},
+					Removed: []RelationshipDef{{Type: "LOCATED_IN", Source: "Hotel", Target: "City"}},
+				},
+				ModeChange: &ModeChange{From: "permissive", To: "strict"},
+			}, r)
+		},
+	},
+	"Ontology.Migrate": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.Migrate(ctx, cOnt, migrationSpec) },
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"spec": map[string]any{
+				"from_version_id": cVer0,
+				"to_version_id":   cVer,
+				"type_mappings": []any{map[string]any{
+					"from": "Lodging", "to": "Hotel", "match_by": "property", "to_pole": "Location",
+				}},
+				"batch_size":    float64(500),
+				"dry_run":       true,
+				"dedup_by_name": true,
+			}}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			spec := migrationSpec
+			require.Equal(t, &MigrationJob{
+				ID: cJob, OntologyID: cOnt, WorkspaceID: cWS, Spec: &spec, Status: "pending", Total: 10,
+				CreatedBy: "alice", CreatedAt: ontologyTime(cT1), UpdatedAt: ontologyTime("2026-08-26T09:16:00Z"),
+			}, r)
+		},
+	},
+	"Ontology.GetMigration": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.GetMigration(ctx, cJob) },
+		maps: func(t testing.TB, r any) {
+			spec := migrationSpec
+			started, completed := ontologyTime("2026-08-26T09:15:31Z"), ontologyTime("2026-08-26T09:16:00Z")
+			require.Equal(t, &MigrationJob{
+				ID: cJob, OntologyID: cOnt, WorkspaceID: cWS, Spec: &spec, Status: "failed", Total: 10,
+				Processed: 10, Errored: 1, ErrorMessage: "batch 2: constraint violation",
+				CreatedBy: "alice", CreatedAt: ontologyTime(cT1), UpdatedAt: ontologyTime("2026-08-26T09:16:00Z"),
+				StartedAt: &started, CompletedAt: &completed,
+			}, r)
+		},
+	},
+
 	// Skills: NAMS's body as it is, which the pinned spec declares as an open object.
 	"Skills.GetCapabilities": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetCapabilities(ctx) },
@@ -862,6 +1090,19 @@ func TestEachMethodThatCoverageMapsForGoHasAContractTest(t *testing.T) {
 		got = append(got, m)
 	}
 	assert.ElementsMatch(t, want, got)
+}
+
+func TestNoOntologyMethodIsOneThatCoverageDoesNotMapForGo(t *testing.T) {
+	mapped := contractCoverage(t, "go")
+	ontology := reflect.TypeOf(&OntologyClient{})
+	require.Positive(t, ontology.NumMethod())
+	var unmapped []string
+	for i := range ontology.NumMethod() {
+		if name := "Ontology." + ontology.Method(i).Name; mapped[name] == "" {
+			unmapped = append(unmapped, name)
+		}
+	}
+	assert.Empty(t, unmapped)
 }
 
 func TestContract(t *testing.T) {

@@ -176,6 +176,15 @@ describe("REST errors", () => {
       body: { error: "cross_user_merge", message: "entities belong to different users" },
     },
     {
+      status: 422,
+      type: "UnprocessableEntityError",
+      body: {
+        error: "schema_violation",
+        message: 'Type "Spaceship" is not declared in the active ontology (revision 2)',
+        declared_types: ["Person", "Hotel"],
+      },
+    },
+    {
       status: 424,
       type: "ExternalDatabaseError",
       body: { error: "external_database_error", message: "the workspace database refused the query", workspaceID: "ws" },
@@ -195,7 +204,7 @@ describe("REST errors", () => {
 
     const error = await failure((client) => client.shortTerm.listConversations());
 
-    expect(error).toMatchObject({ name: type, statusCode: status, code: body.error });
+    expect(error).toMatchObject({ name: type, statusCode: status, code: body.error, responseBody: body });
     expect((error as Error).message).toBe(`list_conversations failed: HTTP ${status}: ${body.error}: ${body.message}`);
     expect(error).toBeInstanceOf(nams[type as keyof typeof nams] as new () => unknown);
     expect(error).toBeInstanceOf(TransportError);

@@ -9,6 +9,7 @@ strict xfail, so the PR that fixes the mismatch must remove the marker.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -17,14 +18,35 @@ import pytest
 import respx
 
 from neo4j_nams import (
+    ActiveOntology,
+    DomainInfo,
+    EntityTypeChange,
+    EntityTypeDef,
+    EntityTypeDiff,
     ExtractionStatus,
+    ImportWarning,
     MemoryClient,
     MessageExtractionStatus,
+    MigrationJob,
+    MigrationSpec,
+    ModeChange,
+    Ontology,
+    OntologyDiff,
+    OntologyDocument,
+    OntologyImportResult,
+    OntologyRecord,
+    OntologySummary,
+    OntologyVersion,
+    PropertyDef,
     ReasoningStep,
     ReasoningTrace,
+    RelationshipDef,
+    RelationshipDiff,
     SkillScope,
     ToolCall,
     TracePage,
+    TypeMapping,
+    TypeRename,
     UserMemoryCounts,
     UserMemoryDeletion,
     ValidationError,
@@ -50,6 +72,7 @@ CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE, TOOL2 = (
     _id(24),
 )
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
+ONT, VER, JOB, VER0 = _id(51), _id(52), _id(53), _id(54)
 RUN = f"run-{_id(81)}"
 SKILL, SKILL_VERSION = f"sk-{RUN}", f"sv-{RUN}"
 T1 = "2026-08-26T09:15:30Z"
@@ -61,6 +84,82 @@ ENDPOINT = "http://nams.stub/v1"
 # User data that the SDK sends, and that NAMS returns, with its keys as written.
 SENT_METADATA = {"trip_id": "t-1"}
 RETURNED_METADATA = {"sourceApp": "docs"}
+
+
+# The travel ontology of the ontology fixtures, and as NAMS spells it.
+TRAVEL = OntologyDocument(
+    domain=DomainInfo(
+        id="travel",
+        name="Travel",
+        description="Trips and places",
+        tagline="Go places",
+        emoji="plane",
+    ),
+    entity_types=[
+        EntityTypeDef(
+            label="Hotel",
+            pole_type="LOCATION",
+            subtype="Lodging",
+            description="A place to stay",
+            color="#1f77b4",
+            icon="hotel",
+            pii_sensitive=False,
+            properties=[
+                PropertyDef(
+                    name="rating",
+                    type="string",
+                    required=True,
+                    unique=False,
+                    enum=["budget", "standard", "luxury"],
+                    pii=False,
+                    default="standard",
+                )
+            ],
+        ),
+        EntityTypeDef(
+            label="Guest",
+            pole_type="PERSON",
+            pii_sensitive=True,
+            properties=[PropertyDef(name="email", type="string", unique=True, pii=True)],
+        ),
+    ],
+    relationships=[
+        RelationshipDef(
+            type="STAYED_AT",
+            source="Guest",
+            target="Hotel",
+            description="A guest's stay",
+            cardinality="many_to_many",
+            properties=[PropertyDef(name="since", type="date")],
+        )
+    ],
+    extraction_aliases={"inn": "Hotel", "guesthouse": "Hotel"},
+)
+TRAVEL_WIRE = fixture("GET /v1/ontologies/active")["body"]["ontology"]
+
+VERSION = OntologyVersion(
+    id=VER,
+    ontology_id=ONT,
+    revision=2,
+    validation_mode="strict",
+    document=TRAVEL,
+    schema_hash="sha256:1f2e",
+    semver_tag="1.1.0",
+    created_by="alice",
+    created_at=T1,
+    message="Add Guest",
+)
+
+MIGRATION_SPEC = MigrationSpec(
+    from_version_id=VER0,
+    to_version_id=VER,
+    type_mappings=[
+        TypeMapping(from_="Lodging", to="Hotel", match_by="property", to_pole="Location")
+    ],
+    batch_size=500,
+    dry_run=True,
+    dedup_by_name=True,
+)
 
 
 @dataclass
@@ -833,6 +932,201 @@ CASES: dict[str, Case] = {
         call=lambda c: c.skills.get_governance(),
         maps=lambda r: _equals(r, _body("GET /v1/skills/governance")),
     ),
+    # Ontologies
+    "ontology.list": Case(
+        call=lambda c: c.ontology.list(),
+        maps=lambda items: _equals(
+            items,
+            [
+                OntologySummary(
+                    id=ONT,
+                    name="travel",
+                    display_name="Travel",
+                    description="Trips and places",
+                    emoji="plane",
+                    tagline="Go places",
+                    is_system=False,
+                    current_revision=2,
+                    is_active=True,
+                )
+            ],
+        ),
+    ),
+    "ontology.get": Case(
+        call=lambda c: c.ontology.get(ONT),
+        maps=lambda o: _equals(
+            o,
+            Ontology(
+                record=OntologyRecord(
+                    id=ONT,
+                    name="travel",
+                    description="Trips and places",
+                    workspace_id=WS,
+                    is_system=False,
+                    source_sha="9c1d2e3",
+                    created_by="alice",
+                    created_at=T1,
+                ),
+                versions=[VERSION],
+            ),
+        ),
+    ),
+    "ontology.get_active": Case(
+        call=lambda c: c.ontology.get_active(),
+        maps=lambda a: _equals(
+            a,
+            ActiveOntology(
+                document=TRAVEL,
+                validation_mode="strict",
+                revision=2,
+                ontology_id=ONT,
+                version_id=VER,
+                schema_hash="sha256:1f2e",
+            ),
+        ),
+    ),
+    "ontology.clone_template": Case(
+        call=lambda c: c.ontology.clone_template("travel"),
+        maps=lambda v: _equals(v, dataclasses.replace(VERSION, revision=1)),
+    ),
+    "ontology.create": Case(
+        call=lambda c: c.ontology.create(
+            TRAVEL, validation_mode="strict", message="Add Guest"
+        ),
+        sent=lambda body: _equals(
+            body,
+            {"ontology": TRAVEL_WIRE, "validation_mode": "strict", "message": "Add Guest"},
+        ),
+        maps=lambda v: _equals(v, VERSION),
+    ),
+    "ontology.update": Case(
+        call=lambda c: c.ontology.update(
+            ONT, TRAVEL, validation_mode="strict", message="Add Guest"
+        ),
+        sent=lambda body: _equals(
+            body,
+            {"ontology": TRAVEL_WIRE, "validation_mode": "strict", "message": "Add Guest"},
+        ),
+        maps=lambda v: _equals(v, VERSION),
+    ),
+    "ontology.activate": Case(
+        call=lambda c: c.ontology.activate(VER),
+        sent=lambda body: _equals(body, {"version_id": VER}),
+        maps=lambda v: _equals(v, VERSION),
+    ),
+    "ontology.delete": Case(call=lambda c: c.ontology.delete(ONT)),
+    "ontology.import_document": Case(
+        call=lambda c: c.ontology.import_document(
+            content='{"nodes":[{"id":"n0","labels":["Hotel"]}]}', format="arrows"
+        ),
+        sent=lambda body: _equals(
+            body,
+            {"content": '{"nodes":[{"id":"n0","labels":["Hotel"]}]}', "format": "arrows"},
+        ),
+        maps=lambda r: _equals(
+            r,
+            OntologyImportResult(
+                document=TRAVEL,
+                warnings=[
+                    ImportWarning(
+                        code="unknown_field",
+                        message="Ignored field colour",
+                        path="entity_types[0].colour",
+                    )
+                ],
+                detected_format="arrows",
+                suggested_name="travel",
+            ),
+        ),
+    ),
+    "ontology.diff": Case(
+        call=lambda c: c.ontology.diff(ONT, 1, 2),
+        query=lambda q: _equals(q, {"from": "1", "to": "2"}),
+        maps=lambda d: _equals(
+            d,
+            OntologyDiff(
+                from_revision=1,
+                to_revision=2,
+                entity_types=EntityTypeDiff(
+                    added=[TRAVEL.entity_types[1]],
+                    removed=[EntityTypeDef(label="Lodging", pole_type="LOCATION")],
+                    modified=[
+                        EntityTypeChange(label="Hotel", fields=["description", "properties"])
+                    ],
+                    renamed=[TypeRename(from_="Inn", to="Hotel")],
+                ),
+                relationships=RelationshipDiff(
+                    added=[TRAVEL.relationships[0]],
+                    removed=[RelationshipDef(type="LOCATED_IN", source="Hotel", target="City")],
+                ),
+                mode_change=ModeChange(from_="permissive", to="strict"),
+            ),
+        ),
+    ),
+    "ontology.migrate": Case(
+        call=lambda c: c.ontology.migrate(
+            ONT,
+            VER0,
+            VER,
+            [TypeMapping(from_="Lodging", to="Hotel", match_by="property", to_pole="Location")],
+            dry_run=True,
+            batch_size=500,
+            dedup_by_name=True,
+        ),
+        sent=lambda body: _equals(
+            body,
+            {
+                "spec": {
+                    "from_version_id": VER0,
+                    "to_version_id": VER,
+                    "type_mappings": [
+                        {"from": "Lodging", "to": "Hotel", "match_by": "property", "to_pole": "Location"}
+                    ],
+                    "batch_size": 500,
+                    "dry_run": True,
+                    "dedup_by_name": True,
+                }
+            },
+        ),
+        maps=lambda j: _equals(
+            j,
+            MigrationJob(
+                id=JOB,
+                ontology_id=ONT,
+                workspace_id=WS,
+                status="pending",
+                total=10,
+                processed=0,
+                errored=0,
+                spec=MIGRATION_SPEC,
+                created_by="alice",
+                created_at=T1,
+                updated_at="2026-08-26T09:16:00Z",
+            ),
+        ),
+    ),
+    "ontology.get_migration": Case(
+        call=lambda c: c.ontology.get_migration(JOB),
+        maps=lambda j: _equals(
+            j,
+            MigrationJob(
+                id=JOB,
+                ontology_id=ONT,
+                workspace_id=WS,
+                status="failed",
+                total=10,
+                processed=10,
+                errored=1,
+                error_message="batch 2: constraint violation",
+                spec=MIGRATION_SPEC,
+                created_by="alice",
+                created_at=T1,
+                updated_at="2026-08-26T09:16:00Z",
+                started_at="2026-08-26T09:15:31Z",
+                completed_at="2026-08-26T09:16:00Z",
+            ),
+        ),
+    ),
 }
 
 
@@ -876,6 +1170,16 @@ def contract() -> Contract:
 
 def test_each_method_that_coverage_maps_for_python_has_a_contract_test() -> None:
     assert sorted(CASES) == sorted(MAPPED)
+
+
+async def test_no_ontology_method_is_one_that_coverage_does_not_map_for_python() -> None:
+    client = MemoryClient(endpoint=ENDPOINT, transport_mode="rest")
+    try:
+        methods = [n for n in dir(type(client.ontology)) if not n.startswith("_")]
+    finally:
+        await client.close()
+    assert "get" in methods
+    assert [m for m in methods if f"ontology.{m}" not in MAPPED] == []
 
 
 @pytest.mark.parametrize("method", _params())

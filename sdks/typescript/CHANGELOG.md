@@ -108,6 +108,27 @@ appear in minor versions with a callout in this file.
   transport, before any request.** The TCK bridge protocol has no refresh
   method, and a bridge answered the `refresh_access_token` that it sent with
   a 404. REST is unchanged. _Code:_ `transport/bridge.ts`.
+- **`ontology.clone` is `ontology.cloneTemplate`, and `ontology.import` is
+  `ontology.importDocument`**, the names that every SDK can spell: `import`
+  is a keyword in Python and Java, and R6 reserves `clone`.
+- **`OntologyDiff` maps its sections to types.** `entityTypes` is
+  `{ added, removed, modified, renamed }` of `EntityTypeDef`,
+  `EntityTypeChange` and `TypeRename`, and `relationships` is
+  `{ added, removed }` of `RelationshipDef`, as the pinned spec declares them;
+  they were NAMS's snake_case objects passed through. `modeChange` is a
+  `ModeChange`, `undefined` when the mode did not change, where it was `null`.
+- **`MigrationJob.spec` is a `MigrationSpec`** (`fromVersionId`,
+  `toVersionId`, `typeMappings`, `dryRun`, `batchSize`, `dedupByName`), where
+  it was NAMS's snake_case object.
+- **`OntologyDocument.domain` is optional**, as the pinned spec declares it. A
+  document that NAMS sends without one is no longer dropped.
+- **`ontology.getActive` returns `ActiveOntology.document` as NAMS sends
+  it**, and the field is optional. When the response has no ontology the
+  call no longer throws `NotSupportedError`; NAMS answers 500 when it cannot
+  bind a default, so a 200 carries one.
+- **The ontology methods fail with `NotSupportedError` on the bridge
+  transport, before any request.** The TCK bridge protocol has no ontology
+  methods; they were sent to the bridge.
 
 ### Added
 
@@ -194,6 +215,19 @@ appear in minor versions with a callout in this file.
   threw `NotSupportedError` before. Without either it still marks the trace
   complete. The bridge still sends `complete_trace`. _Code:_
   `transport/rest-routes.ts`.
+- **The ontology types carry the fields that the pinned spec declares**, so
+  `update({ id, schema: version.document })` keeps them all:
+  `EntityTypeDef.description` and `piiSensitive`, `PropertyDef.pii` and
+  `default`, `RelationshipDef.description`, `cardinality` and `properties`,
+  `OntologyDocument.extractionAliases`, `OntologyVersion.semverTag` and
+  `createdBy`, and `OntologyRecord.sourceSha`, `createdBy` and `deletedAt`.
+  A version has no parent version id: NAMS never sets the
+  `parent_version_id` that the spec declares.
+- **`create` and `update` send `message`**, the revision's commit-style note.
+  `CreateOntologyOptions.name`, which was never sent, is optional and
+  deprecated: NAMS takes the identity from `schema.domain`.
+- **`migrate` sends `dedupByName`, and each `TypeMapping` its `matchBy` and
+  `toPole`.**
 - **`reasoning.startTrace` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedError` before.
@@ -331,6 +365,10 @@ appear in minor versions with a callout in this file.
 
 ### Fixed
 
+- **`ontology.getActive` accepts the `review` validation mode**, which the
+  pinned spec declares; it threw.
+- **`ontology.importDocument` without `content` or `url` rejects with
+  `ValidationError`**, before any request; it threw a plain `Error`.
 - **REST: `recordToolCall` sends only the fields that NAMS declares.** It
   also sent `arguments` and `result`, which NAMS does not read, and sent
   `output` only when `result` was a string. It now sends `input` and

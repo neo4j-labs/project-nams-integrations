@@ -79,6 +79,14 @@ relationships. Shared entities and other users' memory stay. NAMS deletes in
 batches, and the client sends `DELETE /v1/memory` again until NAMS answers
 `deleted`; the result counts what every call deleted.
 
+### Ontologies
+
+`client.ontology` manages the ontologies that extraction validates against,
+on REST only: `list`, `get`, `get_active`, `clone_template`, `create`,
+`update`, `activate`, `delete`, `import_document`, `diff`, `migrate` and
+`get_migration`. A migration runs as a job: poll `get_migration` until its
+`status` is `completed` or `failed`.
+
 ## Errors and retries
 
 A failed REST call raises a `TransportError` subclass, or an
@@ -102,6 +110,11 @@ transport keep their own messages.
 | 429 | `RateLimitError` |
 | 503 | `ServiceUnavailableError` |
 | other | `TransportError` |
+
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, raises `UnprocessableEntityError` with the
+code `schema_violation`; `body` holds the rest of what NAMS reports, such as
+`declared_types`.
 
 `ValidationError` is raised by the client itself, before anything is sent.
 

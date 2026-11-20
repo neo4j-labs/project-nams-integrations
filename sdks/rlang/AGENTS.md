@@ -10,7 +10,8 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
 ## Public API
 
 - **`MemoryClient` holds the namespaces** (`short_term`, `long_term`,
-  `reasoning`, `query`, `auth`), reached with `$`. Methods are snake_case.
+  `reasoning`, `query`, `auth`, `ontology`), reached with `$`. Methods are
+  snake_case. R6 reserves `clone`, so no method has that name.
 - **Optional arguments are named, with a `NULL` default.** An absent value is
   `NULL`.
 - **A read keeps the order in which NAMS sent the fields.**

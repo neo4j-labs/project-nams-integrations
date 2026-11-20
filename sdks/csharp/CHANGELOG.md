@@ -178,6 +178,19 @@ follows [Semantic Versioning](https://semver.org).
 - **REST: `ConnectAsync` throws `BadRequestException` when NAMS answers 400**,
   as it does for an admin key without a workspace (`workspace_id required`).
   It returned before, and the next call failed.
+- **REST: `MemoryClient.Ontology`**, the ontologies that extraction
+  validates against: `ListAsync`, `GetAsync`, `GetActiveAsync`,
+  `CloneTemplateAsync`, `CreateAsync`, `UpdateAsync`, `ActivateAsync`,
+  `DeleteAsync`, `ImportDocumentAsync`, `DiffAsync`, `MigrateAsync` and
+  `GetMigrationAsync`, on `Neo4j.Nams.Ontologies.OntologyClient`,
+  with the models `OntologySummary`, `Ontology`, `OntologyRecord`,
+  `OntologyVersion`, `OntologyDocument`, `DomainInfo`, `EntityTypeDef`,
+  `PropertyDef`, `RelationshipDef`, `ActiveOntology`, `OntologyImportResult`,
+  `ImportWarning`, `OntologyDiff`, `EntityTypeDiff`, `EntityTypeChange`,
+  `TypeRename`, `RelationshipDiff`, `ModeChange`, `TypeMapping`,
+  `MigrationSpec` and `MigrationJob`. On the bridge transport each method
+  throws `NotSupportedException` before any request: the TCK bridge protocol
+  has no ontology methods.
 - **`Reasoning.StartTraceAsync` works on REST.** It sends
   `POST /v1/reasoning/traces` with the session ID as `conversationId` and the
   task, and reads the trace NAMS returns; it threw `NotSupportedException`

@@ -34,7 +34,7 @@ run it.
 | Step | Calls | Why it's here |
 |---|---|---|
 | 1. Survey | `ontology.list()`, `ontology.getActive()` | System templates vs workspace-owned, and what extraction validates against *right now* |
-| 2. Import | `ontology.import({ content, format: "arrows" })` | Converts `schemas/support-desk.arrows.json` into a draft — plus the conversion warnings, because the conversion guesses |
+| 2. Import | `ontology.importDocument({ content, format: "arrows" })` | Converts `schemas/support-desk.arrows.json` into a draft — plus the conversion warnings, because the conversion guesses |
 | 3. Activate | `ontology.create()` / `ontology.update()`, `ontology.activate()` | Persist the draft as an immutable revision, then bind it |
 | 4. Ingest | `shortTerm.bulkAddMessages()`, `longTerm.waitForExtraction()`, `searchEntities()` | The entities NAMS extracts from the transcript are typed by the ontology you just activated |
 | 5. Revise | `ontology.update({ validationMode: "strict" })` | `Ticket` → `SupportCase`, `permissive` → `strict`; revisions are immutable, so this mints revision 2 |
@@ -44,17 +44,16 @@ run it.
 
 ### The draft is not persisted
 
-`import()` returns a **draft** — a converted document plus warnings, stored
-nowhere. `create()` is what persists it, and the ontology's identity comes from
-the document's `domain` block (NAMS reads `domain.id` / `domain.name`), not from
-the `name` option:
+`importDocument()` returns a **draft** — a converted document plus warnings,
+stored nowhere. `create()` is what persists it, and the ontology's identity
+comes from the document's `domain` block (NAMS reads `domain.id` /
+`domain.name`):
 
 ```ts
-const draft = await client.ontology.import({ content: arrowsJson, format: "arrows" });
+const draft = await client.ontology.importDocument({ content: arrowsJson, format: "arrows" });
 const document = draft.document!;
-document.domain.id = "support-desk";          // identity lives here
+document.domain = { ...document.domain, id: "support-desk", name: "Support Desk" }; // identity lives here
 const v1 = await client.ontology.create({
-  name: "Support Desk",
   schema: document,
   validationMode: "permissive",
 });
@@ -149,7 +148,7 @@ Extraction settled: true; 5 entity(ies) searchable
 Revision 2: Ticket -> SupportCase, validation mode permissive -> strict
 Diff revision 1 -> 2:
    entity types: renamed=1 [Ticket -> SupportCase]
-   relationships: modified=3 [OPENED, ABOUT, CONCERNS]
+   relationships: added=3 [OPENED, ABOUT, CONCERNS], removed=3 [OPENED, ABOUT, CONCERNS]
    validation mode: {"from":"permissive","to":"strict"}
 
 Migrating existing entities onto revision 2:
@@ -199,7 +198,7 @@ that cannot exist in production.
 `schemas/support-desk.arrows.json` is a plain [Arrows](https://arrows.app)
 export — open it in Arrows, change it, export it again. Node labels become entity
 types (mapped onto POLE+O), node properties become typed properties, and
-relationships become typed relationships. `import()` also accepts Neo4j Data
+relationships become typed relationships. `importDocument()` also accepts Neo4j Data
 Importer, RDF, GraphQL, Cypher, LinkML and native documents — omit `format` to
 let the service detect, or pass `url` to have it fetch the document (https only,
 SSRF-guarded, rate-limited).

@@ -3,7 +3,10 @@ bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rota
   "reveal_api_key", "refresh_access_token", "delete_user_memory", "get_extraction_status",
   "get_skill_capabilities", "generate_skill", "get_skill_run", "list_skills", "get_skill",
   "review_skill", "publish_skill", "delete_skill", "list_published_skills", "download_skill",
-  "verify_skill", "explain_skill_provenance", "get_skill_drift", "get_skill_governance")
+  "verify_skill", "explain_skill_provenance", "get_skill_drift", "get_skill_governance",
+  "list_ontologies", "get_ontology", "get_active_ontology", "clone_ontology",
+  "create_ontology", "update_ontology", "activate_ontology", "delete_ontology", "import_ontology",
+  "diff_ontology", "migrate_ontology", "get_ontology_migration")
 
 # Params of a bridge method that only the hosted REST API takes.
 bridge_rest_only_params <- list(delete_conversation = "purge")

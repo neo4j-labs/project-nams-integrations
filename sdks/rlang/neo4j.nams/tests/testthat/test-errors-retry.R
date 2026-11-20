@@ -89,6 +89,18 @@ test_that("a transport error carries the service's code", {
   expect_equal(err$code, "database_unavailable")
 })
 
+test_that("a type the active ontology does not declare is a schema violation", {
+  stub <- reply_stub(list(status = 422L,
+    body = '{"error":"schema_violation","message":"Type Spaceship is not declared","declared_types":["Person","Hotel"]}'))
+  client <- stub_client(stub)
+
+  err <- caught(client$long_term$add_entity("Enterprise", "Spaceship"))
+
+  expect_s3_class(err, "nams_unprocessable_entity_error")
+  expect_equal(list(err$status, err$code), list(422L, "schema_violation"))
+  expect_equal(err$body$declared_types, list("Person", "Hotel"))
+})
+
 test_that("a code field is the code when error is free text", {
   stub <- reply_stub(list(status = 409L,
     body = '{"code":"database_busy","error":"the workspace database is busy"}'))

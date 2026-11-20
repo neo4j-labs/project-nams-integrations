@@ -20,6 +20,9 @@ public class BridgeTransport : ITransport, IDisposable
         "get_skill_capabilities", "generate_skill", "get_skill_run", "list_skills", "get_skill", "review_skill",
         "publish_skill", "delete_skill", "list_published_skills", "download_skill", "verify_skill",
         "explain_skill_provenance", "get_skill_drift", "get_skill_governance",
+        "list_ontologies", "get_ontology", "get_active_ontology", "clone_ontology",
+        "create_ontology", "update_ontology", "activate_ontology", "delete_ontology", "import_ontology",
+        "diff_ontology", "migrate_ontology", "get_ontology_migration",
     };
 
     /// <summary>Params of a bridge method that only the hosted REST API takes.</summary>

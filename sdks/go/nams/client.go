@@ -22,6 +22,9 @@ type Client struct {
 	// Auth manages API keys and OAuth refresh (hosted service only).
 	Auth *AuthClient
 
+	// Ontology manages the ontologies that extraction validates against
+	// (hosted service only).
+	Ontology *OntologyClient
 	// Skills reads and manages the skills distilled from the workspace's
 	// memory (hosted service only).
 	Skills *SkillsClient
@@ -53,6 +56,7 @@ func New(opts ...Option) (*Client, error) {
 		Reasoning: &ReasoningMemory{transport: t},
 		Query:     &QueryConsole{transport: t},
 		Auth:      &AuthClient{transport: t},
+		Ontology:  &OntologyClient{transport: t},
 		Skills:    &SkillsClient{transport: t},
 		transport: t,
 	}, nil

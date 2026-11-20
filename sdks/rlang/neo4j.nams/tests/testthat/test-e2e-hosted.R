@@ -1094,6 +1094,80 @@ test_that("e2e: workflow — multi-turn conversation appears in context", {
   expect_true(grepl("Tokyo|Tsukiji", joined))
 })
 
+# The other e2e tests share this workspace, and a strict ontology would refuse
+# their entity writes, so no ontology test calls activate() or migrate().
+ONTOLOGY_TEMPLATE <- "conservation"
+ONTOLOGY_CLONE <- paste0(ONTOLOGY_TEMPLATE, "-clone")
+
+test_that("e2e: an ontology is cloned, revised, diffed and deleted", {
+  client <- new_e2e_client()
+  before <- client$ontology$get_active()
+  summaries <- client$ontology$list()
+  expect_true(ONTOLOGY_TEMPLATE %in% vapply(summaries, function(s) s$name, ""))
+  # A run that was cancelled leaves its clone, and NAMS refuses a second one.
+  for (s in summaries) {
+    if (identical(s$name, ONTOLOGY_CLONE) && !isTRUE(s$is_system)) client$ontology$delete(s$id)
+  }
+
+  v1 <- client$ontology$clone_template(ONTOLOGY_TEMPLATE)
+  deleted <- FALSE
+  on.exit(if (!deleted) tryCatch(client$ontology$delete(v1$ontology_id), error = function(e) NULL), add = TRUE)
+  expect_equal(v1$revision, 1L)
+  expect_gt(length(v1$document$entity_types), 0)
+
+  detail <- client$ontology$get(v1$ontology_id)
+  expect_equal(detail$record$name, ONTOLOGY_CLONE)
+  expect_true(v1$id %in% vapply(detail$versions, function(v) v$id, ""))
+
+  v2 <- client$ontology$update(v1$ontology_id, v1$document, validation_mode = "strict",
+    message = "e2e: strict validation")
+  expect_equal(list(v2$revision, v2$message), list(2L, "e2e: strict validation"))
+  expect_equal(v2$document, v1$document)
+
+  diff <- client$ontology$diff(v1$ontology_id, 1L, 2L)
+  expect_equal(list(diff$from_revision, diff$to_revision), list(1L, 2L))
+  expect_length(diff$entity_types$added, 0)
+  expect_length(diff$entity_types$removed, 0)
+
+  expect_equal(client$ontology$get_active(), before)
+
+  client$ontology$delete(v1$ontology_id)
+  deleted <- TRUE
+  err <- tryCatch({ client$ontology$get(v1$ontology_id); NULL }, nams_transport_error = function(e) e)
+  expect_s3_class(err, "nams_transport_error")
+  expect_equal(err$status, 404L)
+})
+
+test_that("e2e: import_document converts an Arrows document without storing it", {
+  client <- new_e2e_client()
+  count <- length(client$ontology$list())
+
+  draft <- client$ontology$import_document(format = "arrows", content = paste0(
+    '{"nodes":[{"id":"n0","labels":["Hotel"],"properties":{"stars":"integer"}},',
+    '{"id":"n1","labels":["City"],"properties":{}}],',
+    '"relationships":[{"id":"r0","type":"LOCATED_IN","fromId":"n0","toId":"n1","properties":{}}]}'))
+
+  expect_equal(draft$detected_format, "arrows")
+  labels <- vapply(draft$document$entity_types, function(e) e$label, "")
+  expect_true(all(c("Hotel", "City") %in% labels))
+  expect_equal(length(client$ontology$list()), count)
+})
+
+test_that("e2e: create stores a document as a new ontology", {
+  client <- new_e2e_client()
+  name <- paste0("e2e-created-", random_hex(8))
+  schema <- client$ontology$get_active()$document
+  expect_false(is.null(schema))
+  schema$domain <- list(id = name, name = name)
+
+  v <- client$ontology$create(schema, message = "e2e")
+  on.exit(tryCatch(client$ontology$delete(v$ontology_id), error = function(e) NULL), add = TRUE)
+
+  expect_equal(list(v$revision, v$message), list(1L, "e2e"))
+  expect_equal(v$document$domain, list(id = name, name = name))
+  expect_true(name %in% vapply(client$ontology$list(), function(s) s$name, ""))
+})
+
 test_that("e2e: clear_all_data deletes the conversations and entities of the workspace", {
   client <- new_e2e_client()
   conv <- client$short_term$create_conversation(user_id = e2e_user_id_with("clear-all-data"))

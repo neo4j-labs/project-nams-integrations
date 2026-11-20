@@ -7,6 +7,27 @@ from typing import Any
 
 from .types import (
     AccessTokenPair,
+    ActiveOntology,
+    DomainInfo,
+    EntityTypeChange,
+    EntityTypeDef,
+    EntityTypeDiff,
+    ImportWarning,
+    MigrationJob,
+    MigrationSpec,
+    ModeChange,
+    Ontology,
+    OntologyDiff,
+    OntologyDocument,
+    OntologyImportResult,
+    OntologyRecord,
+    OntologySummary,
+    OntologyVersion,
+    PropertyDef,
+    RelationshipDef,
+    RelationshipDiff,
+    TypeMapping,
+    TypeRename,
     AgentStep,
     AgentStepExplanation,
     ApiKey,
@@ -459,4 +480,212 @@ def parse_merge(d: dict[str, Any]) -> EntityMergeResult:
         source_id=d.get("source_id", ""),
         target_id=d.get("target_id", ""),
         status=d.get("status", ""),
+    )
+
+
+# ---- Ontologies -------------------------------------------------------------
+
+
+def _items(d: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    return [x for x in d.get(key) or [] if isinstance(x, dict)]
+
+
+def parse_property_def(d: dict[str, Any]) -> PropertyDef:
+    return PropertyDef(
+        name=d.get("name", ""),
+        type=d.get("type", ""),
+        required=d.get("required"),
+        unique=d.get("unique"),
+        enum=d.get("enum"),
+        pii=d.get("pii"),
+        default=d.get("default"),
+    )
+
+
+def parse_entity_type_def(d: dict[str, Any]) -> EntityTypeDef:
+    return EntityTypeDef(
+        label=d.get("label", ""),
+        pole_type=d.get("pole_type", ""),
+        subtype=d.get("subtype"),
+        description=d.get("description"),
+        color=d.get("color"),
+        icon=d.get("icon"),
+        pii_sensitive=d.get("pii_sensitive"),
+        properties=[parse_property_def(p) for p in _items(d, "properties")],
+    )
+
+
+def parse_relationship_def(d: dict[str, Any]) -> RelationshipDef:
+    properties = d.get("properties")
+    return RelationshipDef(
+        type=d.get("type", ""),
+        source=d.get("source", ""),
+        target=d.get("target", ""),
+        description=d.get("description"),
+        cardinality=d.get("cardinality"),
+        properties=[parse_property_def(p) for p in _items(d, "properties")]
+        if isinstance(properties, list)
+        else None,
+    )
+
+
+def parse_ontology_document(d: dict[str, Any] | None) -> OntologyDocument | None:
+    if not isinstance(d, dict):
+        return None
+    domain = d.get("domain")
+    return OntologyDocument(
+        domain=DomainInfo(
+            id=domain.get("id", ""),
+            name=domain.get("name", ""),
+            description=domain.get("description"),
+            tagline=domain.get("tagline"),
+            emoji=domain.get("emoji"),
+        )
+        if isinstance(domain, dict)
+        else None,
+        entity_types=[parse_entity_type_def(e) for e in _items(d, "entity_types")],
+        relationships=[parse_relationship_def(r) for r in _items(d, "relationships")],
+        extraction_aliases=d.get("extraction_aliases"),
+    )
+
+
+def parse_ontology_summary(d: dict[str, Any]) -> OntologySummary:
+    return OntologySummary(
+        id=d["id"],
+        name=d.get("name", ""),
+        display_name=d.get("display_name"),
+        description=d.get("description"),
+        emoji=d.get("emoji"),
+        tagline=d.get("tagline"),
+        is_system=bool(d.get("is_system", False)),
+        current_revision=d.get("current_revision"),
+        is_active=bool(d.get("is_active", False)),
+    )
+
+
+def parse_ontology_version(d: dict[str, Any]) -> OntologyVersion:
+    return OntologyVersion(
+        id=d["id"],
+        ontology_id=d.get("ontology_id", ""),
+        revision=d.get("revision", 0),
+        validation_mode=d.get("validation_mode", ""),
+        document=parse_ontology_document(d.get("document")),
+        schema_hash=d.get("schema_hash"),
+        semver_tag=d.get("semver_tag"),
+        created_by=d.get("created_by"),
+        created_at=d.get("created_at"),
+        message=d.get("message"),
+    )
+
+
+def parse_ontology(d: dict[str, Any]) -> Ontology:
+    r = d.get("record") or {}
+    return Ontology(
+        record=OntologyRecord(
+            id=r.get("id", ""),
+            name=r.get("name", ""),
+            description=r.get("description"),
+            workspace_id=r.get("workspace_id"),
+            is_system=bool(r.get("is_system", False)),
+            source_sha=r.get("source_sha"),
+            created_by=r.get("created_by"),
+            created_at=r.get("created_at"),
+            deleted_at=r.get("deleted_at"),
+        ),
+        versions=[parse_ontology_version(v) for v in _items(d, "versions")],
+    )
+
+
+def parse_active_ontology(d: dict[str, Any]) -> ActiveOntology:
+    document = parse_ontology_document(d.get("document"))
+    v = d.get("version")
+    if not isinstance(v, dict):
+        return ActiveOntology(document=document)
+    return ActiveOntology(
+        document=document,
+        validation_mode=v.get("validation_mode"),
+        revision=v.get("revision"),
+        ontology_id=v.get("ontology_id"),
+        version_id=v.get("id"),
+        schema_hash=v.get("schema_hash"),
+    )
+
+
+def parse_ontology_import(d: dict[str, Any]) -> OntologyImportResult:
+    return OntologyImportResult(
+        document=parse_ontology_document(d.get("document")),
+        warnings=[
+            ImportWarning(code=w.get("code"), message=w.get("message"), path=w.get("path"))
+            for w in _items(d, "warnings")
+        ],
+        detected_format=d.get("detected_format"),
+        suggested_name=d.get("suggested_name"),
+    )
+
+
+def parse_ontology_diff(d: dict[str, Any]) -> OntologyDiff:
+    types = d.get("entity_types") or {}
+    relationships = d.get("relationships") or {}
+    mode = d.get("mode_change")
+    return OntologyDiff(
+        from_revision=d.get("from_revision"),
+        to_revision=d.get("to_revision"),
+        entity_types=EntityTypeDiff(
+            added=[parse_entity_type_def(e) for e in _items(types, "added")],
+            removed=[parse_entity_type_def(e) for e in _items(types, "removed")],
+            modified=[
+                EntityTypeChange(label=m.get("label", ""), fields=list(m.get("fields") or []))
+                for m in _items(types, "modified")
+            ],
+            renamed=[
+                TypeRename(from_=r.get("from_", ""), to=r.get("to", ""))
+                for r in _items(types, "renamed")
+            ],
+        ),
+        relationships=RelationshipDiff(
+            added=[parse_relationship_def(r) for r in _items(relationships, "added")],
+            removed=[parse_relationship_def(r) for r in _items(relationships, "removed")],
+        ),
+        mode_change=ModeChange(from_=mode.get("from_", ""), to=mode.get("to", ""))
+        if isinstance(mode, dict)
+        else None,
+    )
+
+
+def _parse_migration_spec(d: dict[str, Any]) -> MigrationSpec:
+    return MigrationSpec(
+        from_version_id=d.get("from_version_id"),
+        to_version_id=d.get("to_version_id"),
+        type_mappings=[
+            TypeMapping(
+                from_=m.get("from_", ""),
+                to=m.get("to", ""),
+                match_by=m.get("match_by"),
+                to_pole=m.get("to_pole"),
+            )
+            for m in _items(d, "type_mappings")
+        ],
+        dry_run=d.get("dry_run"),
+        batch_size=d.get("batch_size"),
+        dedup_by_name=d.get("dedup_by_name"),
+    )
+
+
+def parse_migration_job(d: dict[str, Any]) -> MigrationJob:
+    spec = d.get("spec")
+    return MigrationJob(
+        id=d["id"],
+        ontology_id=d.get("ontology_id"),
+        workspace_id=d.get("workspace_id"),
+        status=d.get("status"),
+        total=d.get("total"),
+        processed=d.get("processed"),
+        errored=d.get("errored"),
+        error_message=d.get("error_message"),
+        spec=_parse_migration_spec(spec) if isinstance(spec, dict) else None,
+        created_at=d.get("created_at"),
+        updated_at=d.get("updated_at"),
+        started_at=d.get("started_at"),
+        completed_at=d.get("completed_at"),
+        created_by=d.get("created_by"),
     )

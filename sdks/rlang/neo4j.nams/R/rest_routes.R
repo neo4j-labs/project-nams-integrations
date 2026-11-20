@@ -132,6 +132,115 @@ rest_api_key_list <- function(raw, params) {
   lapply(items, rest_api_key, params = params)
 }
 
+# Ontologies: NAMS names these fields in snake_case, as the SDK does.
+rest_ontology_property <- list(name = "name", type = "type", required = "required", unique = "unique",
+  enum = "enum", pii = "pii", default = "default")
+
+rest_ontology_entity_type <- list(
+  label = "label",
+  pole_type = "pole_type",
+  subtype = "subtype",
+  description = "description",
+  color = "color",
+  icon = "icon",
+  pii_sensitive = "pii_sensitive",
+  properties = rest_nest("properties", rest_ontology_property)
+)
+
+rest_ontology_relationship <- list(
+  type = "type",
+  source = "source",
+  target = "target",
+  description = "description",
+  cardinality = "cardinality",
+  properties = rest_nest("properties", rest_ontology_property)
+)
+
+rest_ontology_document <- list(
+  domain = rest_nest("domain", list(id = "id", name = "name", description = "description",
+    tagline = "tagline", emoji = "emoji")),
+  entity_types = rest_nest("entity_types", rest_ontology_entity_type),
+  relationships = rest_nest("relationships", rest_ontology_relationship),
+  extraction_aliases = "extraction_aliases"
+)
+
+rest_ontology_version_fields <- list(
+  id = "id",
+  ontology_id = "ontology_id",
+  revision = "revision",
+  message = "message",
+  schema_hash = "schema_hash",
+  semver_tag = "semver_tag",
+  validation_mode = "validation_mode",
+  created_by = "created_by",
+  created_at = "created_at"
+)
+
+rest_ontology_revision_body <- list(
+  ontology = rest_nest("ontology", rest_ontology_document),
+  validation_mode = "validation_mode",
+  message = "message"
+)
+
+rest_from_to <- list(from = "from", to = "to")
+
+rest_migration_spec <- list(
+  from_version_id = "from_version_id",
+  to_version_id = "to_version_id",
+  type_mappings = rest_nest("type_mappings", c(rest_from_to, list(match_by = "match_by", to_pole = "to_pole"))),
+  batch_size = "batch_size",
+  dry_run = "dry_run",
+  dedup_by_name = "dedup_by_name"
+)
+
+rest_migration_job <- list(
+  id = "id",
+  ontology_id = "ontology_id",
+  workspace_id = "workspace_id",
+  spec = rest_nest("spec", rest_migration_spec),
+  status = "status",
+  total = "total",
+  processed = "processed",
+  errored = "errored",
+  error_message = "error_message",
+  created_by = "created_by",
+  created_at = "created_at",
+  updated_at = "updated_at",
+  started_at = "started_at",
+  completed_at = "completed_at"
+)
+
+# Reads a version, with the document that NAMS sends as JSON text in
+# schema_json; a schema_json that is not a JSON object leaves it out.
+rest_ontology_version <- function(raw, params) {
+  if (!rest_is_object(raw)) return(raw)
+  version <- rest_read(raw, rest_ontology_version_fields)
+  text <- raw$schema_json
+  document <- if (is.character(text)) tryCatch(jsonlite::fromJSON(text, simplifyVector = FALSE),
+    error = function(e) NULL)
+  if (rest_is_object(document)) version$document <- rest_read(document, rest_ontology_document)
+  version
+}
+
+rest_ontology_detail <- function(raw, params) {
+  versions <- if (rest_is_object(raw)) raw$versions else NULL
+  list(
+    record = rest_read(if (rest_is_object(raw)) raw$record else NULL, list(id = "id", name = "name",
+      description = "description", is_system = "is_system", workspace_id = "workspace_id",
+      source_sha = "source_sha", created_by = "created_by", created_at = "created_at",
+      deleted_at = "deleted_at")),
+    versions = if (is.list(versions)) lapply(versions, rest_ontology_version, params = params) else list()
+  )
+}
+
+# Reads the active document and the binding of its version.
+rest_active_ontology <- function(raw, params) {
+  active <- if (rest_is_object(raw)) raw else list()
+  document <- if (rest_is_object(active$ontology)) list(document = rest_read(active$ontology, rest_ontology_document))
+  c(document, rest_read(active$version, list(version_id = "id", ontology_id = "ontology_id", revision = "revision",
+    schema_hash = "schema_hash", validation_mode = "validation_mode")))
+}
+
 rest_message <- list(
   id = "id",
   conversation_id = "conversationId",
@@ -671,5 +780,59 @@ rest_routes <- list(
     path_params = list(skill_id = "id"), query = list(version = "version")),
   get_skill_drift = rest_route("GET", "/skills/{id}/drift",
     path_params = list(skill_id = "id"), query = list(version = "version")),
-  get_skill_governance = rest_route("GET", "/skills/governance")
+  get_skill_governance = rest_route("GET", "/skills/governance"),
+
+  # Ontologies
+  list_ontologies = rest_route("GET", "/ontologies",
+    result = rest_list_of("ontologies", list(id = "id", name = "name", display_name = "display_name",
+      description = "description", emoji = "emoji", tagline = "tagline", is_system = "is_system",
+      current_revision = "current_revision", is_active = "is_active"))),
+  get_ontology = rest_route("GET", "/ontologies/{id}",
+    path_params = list(ontology_id = "id"),
+    result = rest_ontology_detail),
+  get_active_ontology = rest_route("GET", "/ontologies/active", result = rest_active_ontology),
+  clone_ontology = rest_route("POST", "/ontologies/{id}/clone",
+    path_params = list(template_name = "id"),
+    result = rest_ontology_version),
+  create_ontology = rest_route("POST", "/ontologies",
+    body = rest_ontology_revision_body,
+    result = rest_ontology_version),
+  update_ontology = rest_route("PUT", "/ontologies/{id}",
+    path_params = list(ontology_id = "id"),
+    body = rest_ontology_revision_body,
+    result = rest_ontology_version),
+  activate_ontology = rest_route("POST", "/ontologies/active",
+    body = list(version_id = "version_id"),
+    result = rest_ontology_version),
+  delete_ontology = rest_route("DELETE", "/ontologies/{id}",
+    path_params = list(ontology_id = "id")),
+  import_ontology = rest_route("POST", "/ontologies/import",
+    body = list(content = "content", url = "url", format = "format"),
+    result = rest_object(list(
+      document = rest_nest("ontology", rest_ontology_document),
+      warnings = rest_nest("warnings", list(code = "code", message = "message", path = "path")),
+      detected_format = "detected_format",
+      suggested_name = "suggested_name"))),
+  diff_ontology = rest_route("GET", "/ontologies/{id}/diff",
+    path_params = list(ontology_id = "id"),
+    query = list(from_revision = "from", to_revision = "to"),
+    result = rest_object(list(
+      from_revision = "from_revision",
+      to_revision = "to_revision",
+      entity_types = rest_nest("entity_types", list(
+        added = rest_nest("added", rest_ontology_entity_type),
+        removed = rest_nest("removed", rest_ontology_entity_type),
+        modified = rest_nest("modified", list(label = "label", fields = "fields")),
+        renamed = rest_nest("renamed", rest_from_to))),
+      relationships = rest_nest("relationships", list(
+        added = rest_nest("added", rest_ontology_relationship),
+        removed = rest_nest("removed", rest_ontology_relationship))),
+      mode_change = rest_nest("mode_change", rest_from_to)))),
+  migrate_ontology = rest_route("POST", "/ontologies/{id}/migrate",
+    path_params = list(ontology_id = "id"),
+    body = list(spec = rest_nest("spec", rest_migration_spec)),
+    result = rest_object(rest_migration_job)),
+  get_ontology_migration = rest_route("GET", "/ontologies/migrations/{job_id}",
+    path_params = list(job_id = "job_id"),
+    result = rest_object(rest_migration_job))
 )

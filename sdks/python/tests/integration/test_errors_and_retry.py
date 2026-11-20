@@ -163,6 +163,28 @@ async def test_a_transport_error_carries_the_services_code(client: MemoryClient)
 
 @pytest.mark.integration
 @respx.mock
+async def test_a_type_the_active_ontology_does_not_declare_is_a_schema_violation(
+    client: MemoryClient,
+):
+    body = {
+        "error": "schema_violation",
+        "message": 'Type "Spaceship" is not declared in the active ontology (revision 2)',
+        "declared_types": ["Person", "Hotel"],
+    }
+    respx.post(f"{ENDPOINT}/entities").mock(return_value=httpx.Response(422, json=body))
+
+    with pytest.raises(UnprocessableEntityError) as raised:
+        await client.long_term.add_entity("Enterprise", "Spaceship")
+
+    assert (raised.value.status_code, raised.value.code, raised.value.body) == (
+        422,
+        "schema_violation",
+        body,
+    )
+
+
+@pytest.mark.integration
+@respx.mock
 async def test_a_code_field_is_the_code_when_error_is_free_text(client: MemoryClient):
     respx.get(f"{ENDPOINT}/conversations").mock(
         return_value=httpx.Response(

@@ -12,6 +12,7 @@ import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.exception.ResponseDecodingException;
 import com.neo4jlabs.nams.http.BridgeMemoryClient;
 import com.neo4jlabs.nams.http.HttpMemoryClient;
+import com.neo4jlabs.nams.ontology.OntologyClient;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
@@ -163,6 +164,9 @@ public interface MemoryClient {
 
     /** API-key management and token refresh. */
     AuthClient auth();
+
+    /** The Ontologies that extraction validates against; hosted-only. */
+    OntologyClient ontology();
 
     /** The Skills distilled from the workspace's memory. */
     SkillsClient skills();

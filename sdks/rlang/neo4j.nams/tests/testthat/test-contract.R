@@ -10,6 +10,7 @@ cid <- function(n) sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n)
 CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
 STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); TOOL2 <- cid(24); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71)
+ONT <- cid(51); VER <- cid(52); JOB <- cid(53); VER0 <- cid(54)
 T1 <- "2026-08-26T09:15:30Z"
 T2 <- "2026-08-26T09:16:00Z"
 CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
@@ -19,11 +20,27 @@ NEXT_CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 SENT_METADATA <- list(trip_id = "t-1")
 RETURNED_METADATA <- list(sourceApp = "docs")
 
+# The ontology fixtures name their fields in snake_case, as the SDK does, so
+# a result reads as the fixture's body.
+fixture_body <- function(operation) {
+  jsonlite::fromJSON(contract_fixture(operation)$body, simplifyVector = FALSE)
+}
+TRAVEL <- fixture_body("GET /v1/ontologies/active")$ontology
+
+# A version as the SDK reads it: with the document that NAMS sends as JSON
+# text in schema_json, and without the parent_version_id that NAMS never sets.
+version_read <- function(wire) {
+  document <- jsonlite::fromJSON(wire$schema_json, simplifyVector = FALSE)
+  wire$schema_json <- NULL
+  wire$parent_version_id <- NULL
+  c(wire, list(document = document))
+}
+
 RUN <- paste0("run-", cid(81)); SKILL <- paste0("sk-", RUN); SKILL_VERSION <- paste0("sv-", RUN)
 
 # Asserts that the result is the fixture's body as it is.
 maps_fixture_body <- function(operation) {
-  function(r) expect_equal(r, jsonlite::fromJSON(contract_fixture(operation)$body, simplifyVector = FALSE))
+  function(r) expect_equal(r, fixture_body(operation))
 }
 
 # `query` is the query that the first request must carry, beyond the spec.
@@ -472,13 +489,87 @@ cases <- list(
     maps = maps_fixture_body("GET /v1/skills/{id}/drift")),
   "skills$get_governance" = contract_case(
     function(c) c$skills$get_governance(),
-    maps = maps_fixture_body("GET /v1/skills/governance"))
+    maps = maps_fixture_body("GET /v1/skills/governance")),
+
+  # Ontologies
+  "ontology$list" = contract_case(
+    function(c) c$ontology$list(),
+    maps = function(items) expect_equal(items, fixture_body("GET /v1/ontologies")$ontologies)),
+  "ontology$get" = contract_case(
+    function(c) c$ontology$get(ONT),
+    maps = function(o) {
+      wire <- fixture_body("GET /v1/ontologies/{id}")
+      expect_equal(o, list(record = wire$record, versions = list(version_read(wire$versions[[1]]))))
+    }),
+  "ontology$get_active" = contract_case(
+    function(c) c$ontology$get_active(),
+    maps = function(a) {
+      expect_equal(a, list(document = TRAVEL, version_id = VER, ontology_id = ONT, revision = 2L,
+                           schema_hash = "sha256:1f2e", validation_mode = "strict"))
+    }),
+  "ontology$clone_template" = contract_case(
+    function(c) c$ontology$clone_template("travel"),
+    maps = function(v) expect_equal(v, version_read(fixture_body("POST /v1/ontologies/{id}/clone")))),
+  "ontology$create" = contract_case(
+    function(c) c$ontology$create(TRAVEL, validation_mode = "strict", message = "Add Guest"),
+    maps = function(v) expect_equal(v, version_read(fixture_body("POST /v1/ontologies"))),
+    sent = function(body) {
+      expect_equal(body, list(ontology = TRAVEL, validation_mode = "strict", message = "Add Guest"))
+    }),
+  "ontology$update" = contract_case(
+    function(c) c$ontology$update(ONT, TRAVEL, validation_mode = "strict", message = "Add Guest"),
+    maps = function(v) expect_equal(v, version_read(fixture_body("PUT /v1/ontologies/{id}"))),
+    sent = function(body) {
+      expect_equal(body, list(ontology = TRAVEL, validation_mode = "strict", message = "Add Guest"))
+    }),
+  "ontology$activate" = contract_case(
+    function(c) c$ontology$activate(VER),
+    maps = function(v) expect_equal(v, version_read(fixture_body("POST /v1/ontologies/active"))),
+    sent = function(body) expect_equal(body, list(version_id = VER))),
+  "ontology$delete" = contract_case(
+    function(c) c$ontology$delete(ONT)),
+  "ontology$import_document" = contract_case(
+    function(c) c$ontology$import_document(content = '{"nodes":[{"id":"n0","labels":["Hotel"]}]}', format = "arrows"),
+    maps = function(r) {
+      wire <- fixture_body("POST /v1/ontologies/import")
+      expect_equal(r, list(detected_format = "arrows", suggested_name = "travel", document = TRAVEL,
+                           warnings = wire$warnings))
+    },
+    sent = function(body) {
+      expect_equal(body, list(content = '{"nodes":[{"id":"n0","labels":["Hotel"]}]}', format = "arrows"))
+    }),
+  "ontology$diff" = contract_case(
+    function(c) c$ontology$diff(ONT, 1L, 2L),
+    maps = function(d) expect_equal(d, fixture_body("GET /v1/ontologies/{id}/diff")),
+    query = list(from = "1", to = "2")),
+  "ontology$migrate" = contract_case(
+    function(c) {
+      c$ontology$migrate(ONT, VER0, VER,
+        list(list(from = "Lodging", to = "Hotel", match_by = "property", to_pole = "Location")),
+        dry_run = TRUE, batch_size = 500L, dedup_by_name = TRUE)
+    },
+    maps = function(j) expect_equal(j, fixture_body("POST /v1/ontologies/{id}/migrate")),
+    sent = function(body) {
+      expect_equal(body, list(spec = list(
+        from_version_id = VER0, to_version_id = VER,
+        type_mappings = list(list(from = "Lodging", to = "Hotel", match_by = "property", to_pole = "Location")),
+        batch_size = 500L, dry_run = TRUE, dedup_by_name = TRUE)))
+    }),
+  "ontology$get_migration" = contract_case(
+    function(c) c$ontology$get_migration(JOB),
+    maps = function(j) expect_equal(j, fixture_body("GET /v1/ontologies/migrations/{job_id}")))
 )
 
 mapped <- contract_coverage("r")
 
 test_that("each method that coverage.json maps for R has a contract test", {
   expect_equal(sort(names(cases)), sort(names(mapped)))
+})
+
+test_that("no ontology method is one that coverage.json does not map for R", {
+  methods <- setdiff(names(OntologyClient$public_methods), c("initialize", "clone"))
+  expect_true("get" %in% methods)
+  expect_equal(setdiff(paste0("ontology$", methods), names(mapped)), character())
 })
 
 stub <- contract_stub()

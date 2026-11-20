@@ -71,7 +71,7 @@ describe("ontology lifecycle", () => {
     // 5/6. revise + diff
     expect(out).toContain("Revision 2: Ticket -> SupportCase, validation mode permissive -> strict");
     expect(out).toContain("renamed=1 [Ticket -> SupportCase]");
-    expect(out).toContain("modified=3");
+    expect(out).toContain("added=3 [OPENED, ABOUT, CONCERNS], removed=3 [OPENED, ABOUT, CONCERNS]");
     expect(out).toContain('{"from":"permissive","to":"strict"}');
     // 7. migrate, dry run then real, each polled to completion
     expect(out).toContain("migration mig_1 queued (dry run), status=pending");

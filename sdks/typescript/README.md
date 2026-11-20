@@ -207,6 +207,11 @@ date is ignored).
 | 503 | `ServiceUnavailableError` | `TransportError` |
 | other | `TransportError` | `MemoryError` |
 
+A write whose type the active ontology does not declare, or that lacks a
+property the ontology requires, rejects with `UnprocessableEntityError` and
+the code `schema_violation`; `responseBody` holds the rest of what NAMS
+reports, such as `declared_types`.
+
 Its message reads `<method> failed: HTTP <status>: <code>: <text>`, for
 example `list_conversations failed: HTTP 409: database_busy: the workspace
 database is busy`; the code and text are left out when the body has neither.

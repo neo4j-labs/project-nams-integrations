@@ -53,6 +53,18 @@ const REST_ONLY = new Set([
   "explain_skill_provenance",
   "get_skill_drift",
   "get_skill_governance",
+  "list_ontologies",
+  "get_ontology",
+  "get_active_ontology",
+  "clone_ontology",
+  "create_ontology",
+  "update_ontology",
+  "activate_ontology",
+  "delete_ontology",
+  "import_ontology",
+  "diff_ontology",
+  "migrate_ontology",
+  "get_ontology_migration",
 ]);
 
 /** The only bridge method that the TCK bridge protocol gives a user. */

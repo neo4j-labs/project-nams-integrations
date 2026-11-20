@@ -454,6 +454,152 @@ def _name_the_entity_that_remains(
     return "update_entity", {"entity_id": entity.get("id"), "name": name}
 
 
+# Ontologies: NAMS names these fields in snake_case, as the SDK does.
+ONTOLOGY_PROPERTY: FieldMap = {
+    "name": "name",
+    "type": "type",
+    "required": "required",
+    "unique": "unique",
+    "enum": "enum",
+    "pii": "pii",
+    "default": "default",
+}
+
+ONTOLOGY_ENTITY_TYPE: FieldMap = {
+    "label": "label",
+    "pole_type": "pole_type",
+    "subtype": "subtype",
+    "description": "description",
+    "color": "color",
+    "icon": "icon",
+    "pii_sensitive": "pii_sensitive",
+    "properties": ("properties", ONTOLOGY_PROPERTY),
+}
+
+ONTOLOGY_RELATIONSHIP: FieldMap = {
+    "type": "type",
+    "source": "source",
+    "target": "target",
+    "description": "description",
+    "cardinality": "cardinality",
+    "properties": ("properties", ONTOLOGY_PROPERTY),
+}
+
+ONTOLOGY_DOCUMENT: FieldMap = {
+    "domain": (
+        "domain",
+        {
+            "id": "id",
+            "name": "name",
+            "description": "description",
+            "tagline": "tagline",
+            "emoji": "emoji",
+        },
+    ),
+    "entity_types": ("entity_types", ONTOLOGY_ENTITY_TYPE),
+    "relationships": ("relationships", ONTOLOGY_RELATIONSHIP),
+    "extraction_aliases": "extraction_aliases",
+}
+
+ONTOLOGY_VERSION: FieldMap = {
+    "id": "id",
+    "ontology_id": "ontology_id",
+    "revision": "revision",
+    "message": "message",
+    "schema_hash": "schema_hash",
+    "semver_tag": "semver_tag",
+    "validation_mode": "validation_mode",
+    "created_by": "created_by",
+    "created_at": "created_at",
+}
+
+ONTOLOGY_REVISION_BODY: FieldMap = {
+    "ontology": ("ontology", ONTOLOGY_DOCUMENT),
+    "validation_mode": "validation_mode",
+    "message": "message",
+}
+
+FROM_TO: FieldMap = {"from_": "from", "to": "to"}
+
+MIGRATION_SPEC: FieldMap = {
+    "from_version_id": "from_version_id",
+    "to_version_id": "to_version_id",
+    "type_mappings": (
+        "type_mappings",
+        {**FROM_TO, "match_by": "match_by", "to_pole": "to_pole"},
+    ),
+    "batch_size": "batch_size",
+    "dry_run": "dry_run",
+    "dedup_by_name": "dedup_by_name",
+}
+
+MIGRATION_JOB: FieldMap = {
+    "id": "id",
+    "ontology_id": "ontology_id",
+    "workspace_id": "workspace_id",
+    "spec": ("spec", MIGRATION_SPEC),
+    "status": "status",
+    "total": "total",
+    "processed": "processed",
+    "errored": "errored",
+    "error_message": "error_message",
+    "created_by": "created_by",
+    "created_at": "created_at",
+    "updated_at": "updated_at",
+    "started_at": "started_at",
+    "completed_at": "completed_at",
+}
+
+
+def _ontology_version(raw: Any, _: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """A version, with the document that NAMS sends as JSON text in ``schema_json``."""
+    version = read(raw, ONTOLOGY_VERSION)
+    text = raw.get("schema_json") if isinstance(raw, dict) else None
+    if isinstance(text, str):
+        try:
+            document = json.loads(text)
+        except ValueError:
+            document = None
+        if isinstance(document, dict):
+            version["document"] = read(document, ONTOLOGY_DOCUMENT)
+    return version
+
+
+def _ontology_detail(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
+    record = raw.get("record") if isinstance(raw, dict) else None
+    versions = raw.get("versions") if isinstance(raw, dict) else None
+    return {
+        "record": read(
+            record,
+            {
+                "id": "id",
+                "name": "name",
+                "description": "description",
+                "workspace_id": "workspace_id",
+                "is_system": "is_system",
+                "source_sha": "source_sha",
+                "created_by": "created_by",
+                "created_at": "created_at",
+                "deleted_at": "deleted_at",
+            },
+        ),
+        "versions": [_ontology_version(v) for v in versions]
+        if isinstance(versions, list)
+        else [],
+    }
+
+
+def _active_ontology(raw: Any, _: Mapping[str, Any]) -> dict[str, Any]:
+    active = raw if isinstance(raw, dict) else {}
+    version = active.get("version")
+    return {
+        "document": read(active.get("ontology"), ONTOLOGY_DOCUMENT)
+        if isinstance(active.get("ontology"), dict)
+        else None,
+        "version": _ontology_version(version) if isinstance(version, dict) else None,
+    }
+
+
 ROUTES: dict[str, Route] = {
     "setup": NOOP,
     "teardown": NOOP,
@@ -900,4 +1046,108 @@ ROUTES: dict[str, Route] = {
         query={"version": "version"},
     ),
     "get_skill_governance": Route("GET", "/skills/governance"),
+    # Ontologies
+    "list_ontologies": Route(
+        "GET",
+        "/ontologies",
+        result=list_of(
+            "ontologies",
+            {
+                "id": "id",
+                "name": "name",
+                "display_name": "display_name",
+                "description": "description",
+                "emoji": "emoji",
+                "tagline": "tagline",
+                "is_system": "is_system",
+                "current_revision": "current_revision",
+                "is_active": "is_active",
+            },
+        ),
+    ),
+    "get_ontology": Route(
+        "GET",
+        "/ontologies/{id}",
+        path_params={"ontology_id": "id"},
+        result=_ontology_detail,
+    ),
+    "get_active_ontology": Route(
+        "GET", "/ontologies/active", result=_active_ontology
+    ),
+    "clone_ontology": Route(
+        "POST",
+        "/ontologies/{id}/clone",
+        path_params={"template_name": "id"},
+        result=_ontology_version,
+    ),
+    "create_ontology": Route(
+        "POST", "/ontologies", body=ONTOLOGY_REVISION_BODY, result=_ontology_version
+    ),
+    "update_ontology": Route(
+        "PUT",
+        "/ontologies/{id}",
+        path_params={"ontology_id": "id"},
+        body=ONTOLOGY_REVISION_BODY,
+        result=_ontology_version,
+    ),
+    "activate_ontology": Route(
+        "POST",
+        "/ontologies/active",
+        body={"version_id": "version_id"},
+        result=_ontology_version,
+    ),
+    "delete_ontology": Route(
+        "DELETE", "/ontologies/{id}", path_params={"ontology_id": "id"}
+    ),
+    "import_ontology": Route(
+        "POST",
+        "/ontologies/import",
+        body={"content": "content", "url": "url", "format": "format"},
+        result={
+            "document": ("ontology", ONTOLOGY_DOCUMENT),
+            "warnings": ("warnings", {"code": "code", "message": "message", "path": "path"}),
+            "detected_format": "detected_format",
+            "suggested_name": "suggested_name",
+        },
+    ),
+    "diff_ontology": Route(
+        "GET",
+        "/ontologies/{id}/diff",
+        path_params={"ontology_id": "id"},
+        query={"from_revision": "from", "to_revision": "to"},
+        result={
+            "from_revision": "from_revision",
+            "to_revision": "to_revision",
+            "entity_types": (
+                "entity_types",
+                {
+                    "added": ("added", ONTOLOGY_ENTITY_TYPE),
+                    "removed": ("removed", ONTOLOGY_ENTITY_TYPE),
+                    "modified": ("modified", {"label": "label", "fields": "fields"}),
+                    "renamed": ("renamed", FROM_TO),
+                },
+            ),
+            "relationships": (
+                "relationships",
+                {
+                    "added": ("added", ONTOLOGY_RELATIONSHIP),
+                    "removed": ("removed", ONTOLOGY_RELATIONSHIP),
+                },
+            ),
+            "mode_change": ("mode_change", FROM_TO),
+        },
+    ),
+    "migrate_ontology": Route(
+        "POST",
+        "/ontologies/{id}/migrate",
+        path_params={"ontology_id": "id"},
+        body={"spec": ("spec", MIGRATION_SPEC)},
+        result=MIGRATION_JOB,
+    ),
+    "get_ontology_migration": Route(
+        "GET",
+        "/ontologies/migrations/{job_id}",
+        path_params={"job_id": "job_id"},
+        result=MIGRATION_JOB,
+    ),
 }

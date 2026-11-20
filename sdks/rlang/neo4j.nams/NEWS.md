@@ -158,6 +158,14 @@
 * On the REST transport, `connect()` stops with a `nams_bad_request_error`
   when NAMS answers 400, as it does for an admin key without a workspace
   (`workspace_id required`). It returned before, and the next call failed.
+* `MemoryClient$ontology`, an `OntologyClient`, manages the ontologies that
+  extraction validates against on REST: `list()`, `get()`, `get_active()`,
+  `clone_template()`, `create()`, `update()`, `activate()`, `delete()`,
+  `import_document()`, `diff()`, `migrate()` and `get_migration()`. Each
+  result names its fields as NAMS does; a version's `document` is read from
+  NAMS's `schema_json`. On the bridge transport each method stops with a
+  `nams_rest_only_error` before any request: the TCK bridge protocol has no
+  ontology methods.
 * `reasoning$start_trace()` works on the REST transport. It sends
   `POST /v1/reasoning/traces` with the session id as `conversationId` and the
   task, and reads the trace NAMS returns; it stopped with an error before. The

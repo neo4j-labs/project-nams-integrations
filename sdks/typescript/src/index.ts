@@ -137,7 +137,13 @@ export type {
   OntologyImportResult,
   ImportWarning,
   OntologyDiff,
+  EntityTypeDiff,
+  EntityTypeChange,
+  TypeRename,
+  RelationshipDiff,
+  ModeChange,
   MigrateOptions,
+  MigrationSpec,
   TypeMapping,
   MigrationJob,
 } from "./ontology/index.js";

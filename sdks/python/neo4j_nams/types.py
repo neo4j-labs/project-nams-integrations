@@ -438,6 +438,228 @@ class AccessTokenPair:
     """The access token's lifetime in seconds. NAMS does not send it."""
 
 
+# ---- Ontologies -------------------------------------------------------------
+
+
+@dataclass
+class PropertyDef:
+    name: str
+    # string | datetime | date | float | integer
+    type: str
+    required: bool | None = None
+    unique: bool | None = None
+    enum: list[str] | None = None
+    # Values are transformed by the workspace's PII action wherever they flow.
+    pii: bool | None = None
+    # Any JSON value, passed as it is.
+    default: Any = None
+
+
+@dataclass
+class EntityTypeDef:
+    label: str
+    # PERSON | ORGANIZATION | LOCATION | EVENT | OBJECT
+    pole_type: str
+    subtype: str | None = None
+    description: str | None = None
+    color: str | None = None
+    icon: str | None = None
+    # Entities of this type are subject to redaction policies.
+    pii_sensitive: bool | None = None
+    properties: list[PropertyDef] = field(default_factory=list)
+
+
+@dataclass
+class RelationshipDef:
+    type: str
+    source: str
+    target: str
+    description: str | None = None
+    cardinality: str | None = None
+    properties: list[PropertyDef] | None = None
+
+
+@dataclass
+class DomainInfo:
+    id: str
+    name: str
+    description: str | None = None
+    tagline: str | None = None
+    emoji: str | None = None
+
+
+@dataclass
+class OntologyDocument:
+    domain: DomainInfo | None = None
+    entity_types: list[EntityTypeDef] = field(default_factory=list)
+    relationships: list[RelationshipDef] = field(default_factory=list)
+    # Extraction surface form -> declared entity-type label.
+    extraction_aliases: dict[str, str] | None = None
+
+
+@dataclass
+class OntologySummary:
+    id: str
+    name: str
+    display_name: str | None = None
+    description: str | None = None
+    emoji: str | None = None
+    tagline: str | None = None
+    is_system: bool = False
+    current_revision: int | None = None
+    is_active: bool = False
+
+
+@dataclass
+class OntologyVersion:
+    id: str
+    ontology_id: str
+    revision: int
+    # strict | permissive | review
+    validation_mode: str
+    document: OntologyDocument | None = None
+    schema_hash: str | None = None
+    semver_tag: str | None = None
+    created_by: str | None = None
+    created_at: str | None = None
+    message: str | None = None
+
+
+@dataclass
+class OntologyRecord:
+    id: str
+    name: str
+    description: str | None = None
+    workspace_id: str | None = None
+    is_system: bool = False
+    source_sha: str | None = None
+    created_by: str | None = None
+    created_at: str | None = None
+    # Set on a deleted ontology.
+    deleted_at: str | None = None
+
+
+@dataclass
+class Ontology:
+    record: OntologyRecord
+    versions: list[OntologyVersion] = field(default_factory=list)
+
+
+@dataclass
+class ActiveOntology:
+    """The active document and the version it is bound to, which can be older
+    than the ontology's latest revision. ``document`` is None when NAMS sends
+    no ontology."""
+
+    document: OntologyDocument | None = None
+    validation_mode: str | None = None
+    revision: int | None = None
+    ontology_id: str | None = None
+    version_id: str | None = None
+    schema_hash: str | None = None
+
+
+@dataclass
+class ImportWarning:
+    code: str | None = None
+    message: str | None = None
+    path: str | None = None
+
+
+@dataclass
+class OntologyImportResult:
+    """A draft converted from an external format; NAMS does not store it."""
+
+    document: OntologyDocument | None = None
+    warnings: list[ImportWarning] = field(default_factory=list)
+    detected_format: str | None = None
+    suggested_name: str | None = None
+
+
+@dataclass
+class EntityTypeChange:
+    label: str
+    # The names of the fields that changed.
+    fields: list[str] = field(default_factory=list)
+
+
+@dataclass
+class TypeRename:
+    from_: str
+    to: str
+
+
+@dataclass
+class EntityTypeDiff:
+    added: list[EntityTypeDef] = field(default_factory=list)
+    removed: list[EntityTypeDef] = field(default_factory=list)
+    modified: list[EntityTypeChange] = field(default_factory=list)
+    renamed: list[TypeRename] = field(default_factory=list)
+
+
+@dataclass
+class RelationshipDiff:
+    added: list[RelationshipDef] = field(default_factory=list)
+    removed: list[RelationshipDef] = field(default_factory=list)
+
+
+@dataclass
+class ModeChange:
+    from_: str
+    to: str
+
+
+@dataclass
+class OntologyDiff:
+    from_revision: int | None = None
+    to_revision: int | None = None
+    entity_types: EntityTypeDiff = field(default_factory=EntityTypeDiff)
+    relationships: RelationshipDiff = field(default_factory=RelationshipDiff)
+    # None when the validation mode did not change.
+    mode_change: ModeChange | None = None
+
+
+@dataclass
+class TypeMapping:
+    from_: str
+    to: str
+    # "label" (the default) matches nodes by label; "property" by Entity.type.
+    match_by: str | None = None
+    # The POLE base label to add in property mode.
+    to_pole: str | None = None
+
+
+@dataclass
+class MigrationSpec:
+    from_version_id: str | None = None
+    to_version_id: str | None = None
+    type_mappings: list[TypeMapping] = field(default_factory=list)
+    dry_run: bool | None = None
+    batch_size: int | None = None
+    dedup_by_name: bool | None = None
+
+
+@dataclass
+class MigrationJob:
+    """An asynchronous label-rename migration."""
+
+    id: str
+    ontology_id: str | None = None
+    workspace_id: str | None = None
+    # pending | running | completed | failed | paused
+    status: str | None = None
+    total: int | None = None
+    processed: int | None = None
+    errored: int | None = None
+    error_message: str | None = None
+    spec: MigrationSpec | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    started_at: str | None = None
+    completed_at: str | None = None
+    created_by: str | None = None
+
+
 # What a skill distillation reads from the workspace's memory.
 SkillScopeType = Literal[
     "workspace", "conversations", "traces", "entity", "ontology_class", "time"

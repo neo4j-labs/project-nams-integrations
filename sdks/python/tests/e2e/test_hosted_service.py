@@ -1159,7 +1159,7 @@ class TestReasoningTrace:
         assert similar is not None
         assert {t.session_id for t in similar} == {conv.id}
 
-    async def test_search_steps_finds_a_step_with_its_traces_task(
+    async def test_search_steps_finds_a_step_with_its_traces_task_and_a_users_steps(
         self, client: MemoryClient, conv
     ):
         tag = uuid.uuid4().hex[:8]
@@ -1185,6 +1185,15 @@ class TestReasoningTrace:
             trace.id,
             f"Look up chalets {tag}",
         )
+
+        mine = await client.reasoning.search_steps(
+            f"chalets {tag}", limit=50, min_score=0.01, user_id=conv.user_id
+        )
+        assert step.id in [m.step.id for m in mine]
+        others = await client.reasoning.search_steps(
+            f"chalets {tag}", limit=50, min_score=0.01, user_id=_user_id("other")
+        )
+        assert step.id not in [m.step.id for m in others]
 
     async def test_get_trace_with_one_step(self, client: MemoryClient, conv):
         await client.reasoning.record_step(conversation_id=conv.id, reasoning="r", action_taken="a")

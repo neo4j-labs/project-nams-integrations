@@ -834,6 +834,7 @@ ROUTES: dict[str, Route] = {
             "limit": "limit",
             "success_only": "successOnly",
             "min_score": "minScore",
+            "user_id": "userId",
         },
         result=_step_matches,
     ),

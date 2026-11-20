@@ -709,13 +709,15 @@ class _Reasoning:
         limit: int | None = None,
         success_only: bool | None = None,
         min_score: float | None = None,
+        user_id: str | None = None,
     ) -> list[StepMatch]:
         """Steps like the query, each with its score and its trace's task,
         outcome and success. NAMS ranks the steps by similarity when its
         embedding service answers, and otherwise matches the text of their
         thought, action and observation. ``limit`` is 1 to 50 (NAMS's default
         is 10), ``success_only`` leaves out a step recorded without a trace,
-        and ``min_score`` drops vector hits below it. REST only."""
+        ``min_score`` drops vector hits below it, and ``user_id`` keeps only
+        the steps of that user's conversations. REST only."""
         d = await self._t.request(
             "search_steps",
             {
@@ -723,6 +725,7 @@ class _Reasoning:
                 "limit": limit,
                 "success_only": success_only,
                 "min_score": min_score,
+                "user_id": _user("search_steps", user_id),
             },
         )
         return [P.parse_step_match(x) for x in d or []]

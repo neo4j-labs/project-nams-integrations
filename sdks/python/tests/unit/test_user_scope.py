@@ -47,6 +47,9 @@ SCOPED_CALLS: dict[str, Callable[[MemoryClient, str], Awaitable[Any]]] = {
         "Find a hotel", user_id=u
     ),
     "reasoning.list_traces": lambda c, u: c.reasoning.list_traces(user_id=u),
+    "reasoning.search_steps": lambda c, u: c.reasoning.search_steps(
+        "hotels", user_id=u
+    ),
     "delete_user_memory": lambda c, u: c.delete_user_memory(u),
 }
 

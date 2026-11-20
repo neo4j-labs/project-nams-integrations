@@ -864,7 +864,11 @@ CASES: dict[str, Case] = {
     ),
     "reasoning.search_steps": Case(
         call=lambda c: c.reasoning.search_steps(
-            "hotels in Zermatt", limit=5, success_only=True, min_score=0.5
+            "hotels in Zermatt",
+            limit=5,
+            success_only=True,
+            min_score=0.5,
+            user_id="alice",
         ),
         sent=lambda body: _equals(
             body,
@@ -873,6 +877,7 @@ CASES: dict[str, Case] = {
                 "limit": 5,
                 "successOnly": True,
                 "minScore": 0.5,
+                "userId": "alice",
             },
         ),
         maps=_maps_step_matches,

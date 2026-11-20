@@ -68,14 +68,15 @@ follows [Semantic Versioning](https://semver.org).
 ### Added
 
 - **`reasoning.search_steps(query, *, limit=None, success_only=None,
-  min_score=None)`** sends `POST /v1/reasoning/steps/search` and returns the
-  steps like the query as `StepMatch` values: each step as a trace returns
-  it, with its `score` and its trace's `task`, `outcome` and `success` beside
-  it. NAMS ranks the steps by similarity when its embedding service answers,
-  and otherwise matches the text of their thought, action and observation.
-  `limit` is 1 to 50 (NAMS's default is 10); an argument left None is not
-  sent. REST only: the bridge transport raises `NotSupportedError` before any
-  request.
+  min_score=None, user_id=None)`** sends `POST /v1/reasoning/steps/search`
+  and returns the steps like the query as `StepMatch` values: each step as a
+  trace returns it, with its `score` and its trace's `task`, `outcome` and
+  `success` beside it. NAMS ranks the steps by similarity when its embedding
+  service answers, and otherwise matches the text of their thought, action
+  and observation. `limit` is 1 to 50 (NAMS's default is 10), and `user_id`
+  keeps only the steps of that user's conversations; an argument left None
+  is not sent, and a blank `user_id` raises `ValidationError`. REST only: the
+  bridge transport raises `NotSupportedError` before any request.
 - **`reasoning.link_trace_to_message(trace_id, message_id)`** sends
   `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that
   started a trace that was started before the message was known. REST only.

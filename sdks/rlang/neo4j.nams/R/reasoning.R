@@ -98,9 +98,9 @@ ReasoningMemory <- R6::R6Class("ReasoningMemory",
     # One page of traces, newest first, each with its steps and their tool
     # calls. On REST NAMS sends no tool output, which get_trace_with_steps
     # reads; it returns limit traces (20 by default, 100 at most) from offset
-    # and has no cursor: read the next page from offset plus the traces read
-    # while has_more is TRUE. With user_id (REST only), only the traces of that
-    # user's conversations.
+    # (REST only) and has no cursor: read the next page from offset plus the
+    # traces read while has_more is TRUE. With user_id (REST only), only the
+    # traces of that user's conversations.
     list_traces = function(session_id = NULL, limit = NULL, offset = NULL, user_id = NULL) {
       result <- private$transport$request("list_traces", list(
         session_id = session_id,

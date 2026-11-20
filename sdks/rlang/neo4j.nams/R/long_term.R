@@ -52,8 +52,9 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       parse_fact(result)
     },
 
-    # With user_id (REST only), only that user's entities, so shared ones are
-    # left out; without, every user's and the shared ones.
+    # type (REST only) keeps the matches of that type. With user_id (REST
+    # only), only that user's entities, so shared ones are left out; without,
+    # every user's and the shared ones.
     search_entities = function(query, limit = 10L, type = NULL, user_id = NULL) {
       result <- private$transport$request("search_entities", list(
         query = query,
@@ -75,8 +76,8 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       lapply(result, parse_preference)
     },
 
-    # type keeps the matches of that type, and user_id (REST only) those of
-    # that user's memory.
+    # type (REST only) keeps the matches of that type, and user_id (REST only)
+    # those of that user's memory.
     get_entity_by_name = function(name, type = NULL, user_id = NULL) {
       result <- private$transport$request("get_entity_by_name", list(
         name = name,
@@ -199,9 +200,9 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       )
     },
 
-    # NAMS returns at most limit nodes (250 by default, 1000 at most);
-    # truncated tells that the graph may have more. With user_id (REST only),
-    # only that user's entities and the relationships among them.
+    # NAMS returns at most limit (REST only) nodes (250 by default, 1000 at
+    # most); truncated tells that the graph may have more. With user_id (REST
+    # only), only that user's entities and the relationships among them.
     get_entity_graph = function(limit = NULL, user_id = NULL) {
       params <- list(
         limit = if (is.null(limit)) NULL else as.integer(limit),

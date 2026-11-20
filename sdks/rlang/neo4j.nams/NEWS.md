@@ -2,6 +2,16 @@
 
 ## Breaking changes
 
+* The Skills methods return each field that the pinned spec now declares for
+  their response, under its snake_case name (`run_id`, `skill_version_id`,
+  `grounding_score`), in the order that NAMS sent it, where they returned
+  NAMS's camelCase names. `skills$list()` returns the list of skill
+  summaries, not `list(skills = ...)`, and `list_published()` names the
+  manifest's `$schema` `schema`.
+* A version no longer reads `semver_tag`, and a database connection no
+  longer reads `expires_at`, nor the connections `ro`: NAMS never sent them,
+  and its spec no longer declares them.
+
 * A user on the bridge transport stops with a `nams_rest_only_error`, before
   any request, on every method but `short_term$create_conversation()`: the
   TCK bridge protocol gives no other method a user.
@@ -68,6 +78,16 @@
 
 ## New features
 
+* `ontology$get_version(ontology_id, revision)` reads one revision of an
+  ontology, with its document, from
+  `GET /v1/ontologies/{id}/versions/{revision}`. REST only.
+* `workspace$switch_database()` returns `retry` and `message` when NAMS
+  answers 202: the managed database is still starting, the workspace is
+  already managed, and `workspace$provision()` continues the work.
+* The resolution config reads and sends `coref_merge` and
+  `vector_overfetch`.
+* `workspace$reprovision(restore_from_archive = )` restores a snapshot, as
+  `provision()` does.
 * `reasoning$search_steps(query, limit = NULL, success_only = NULL,
   min_score = NULL, user_id = NULL)` sends `POST /v1/reasoning/steps/search`
   and returns the steps like the query, each as a list of `step`, as a trace
@@ -269,11 +289,14 @@
   `list()`, `get()`, `review()`, `publish()`, `delete()`, `list_published()`,
   `download()`, `verify()`, `explain_provenance()`, `get_drift()` and
   `get_governance()`, with `skill_scope()` to build the scope that
-  `generate()` takes. Each returns the list that NAMS's JSON parses to, with
-  NAMS's field names, because the pinned spec declares no fields for these
-  responses; `download()` returns the zip's bytes as a raw vector. They are
-  REST only: the bridge transport stops with a `nams_rest_only_error` before
-  any request.
+  `generate()` takes; `download()` returns the zip's bytes as a raw vector.
+  They are REST only: the bridge transport stops with a `nams_rest_only_error`
+  before any request.
+* `skills$preview_edit()`, `skills$commit_edit()` and
+  `skills$extract_subprocedure()`: check an edit of a skill's procedure
+  without changing it, queue a run that applies it as a new version for
+  review, and queue a run that lifts steps into a sub-procedure skill. An edit
+  is a list of `skill_edit_op()`. REST only.
 * `client$workspace`, a namespace for workspace administration: `create()`,
   `list()`, `get()`, `rename()`, `delete()`, `provision()`, `reprovision()`,
   `list_archives()`, `list_members()`, `invite_member()`, `remove_member()`,

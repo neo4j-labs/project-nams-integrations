@@ -21,6 +21,11 @@ OntologyClient <- R6::R6Class("OntologyClient",
       private$transport$request("get_ontology", list(ontology_id = ontology_id))
     },
 
+    # One revision of an ontology, with its document.
+    get_version = function(ontology_id, revision) {
+      private$transport$request("get_ontology_version", list(ontology_id = ontology_id, revision = revision))
+    },
+
     # The active document and the version it is bound to, which can be older
     # than the ontology's latest revision.
     get_active = function() {

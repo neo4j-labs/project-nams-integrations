@@ -231,14 +231,13 @@ mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice")
 ### Skills
 
 Hosted only: on the bridge transport each method returns a
-`*NotSupportedError`. A method returns NAMS's JSON object as a
-`SkillsResponse` (a `map[string]any`), because the pinned spec declares no
-fields for these responses.
+`*NotSupportedError`. Each result has the fields that the pinned spec
+declares for its response.
 
 | Method | Description |
 |--------|-------------|
 | `GetCapabilities(ctx)` | The skill features this NAMS enables, and the publish thresholds |
-| `Generate(ctx, scope, opts...)` | Start distilling a skill from a `SkillScope`; returns the `runId` |
+| `Generate(ctx, scope, opts...)` | Start distilling a skill from a `SkillScope`; returns the `RunID` |
 | `GetRun(ctx, runID)` | A distillation run's status, progress and scores |
 | `List(ctx)` | The workspace's skills |
 | `Get(ctx, skillID)` | A skill, its versions and the steps of its served version |
@@ -251,10 +250,13 @@ fields for these responses.
 | `ExplainProvenance(ctx, skillID, opts...)` | The sources that ground each claim and step |
 | `GetDrift(ctx, skillID, opts...)` | The claims and steps whose sources were deleted or merged |
 | `GetGovernance(ctx)` | An audit of the workspace's skills |
+| `PreviewEdit(ctx, skillID, ops, opts...)` | The steps with an edit applied, and whether they are valid, without changing the skill |
+| `CommitEdit(ctx, skillID, ops, opts...)` | Queue a run that applies an edit as a new version for review |
+| `ExtractSubprocedure(ctx, skillID, stepIDs, opts...)` | Queue a run that lifts steps into a sub-procedure skill; `WithSubprocedureName` names it |
 
 `WithSkillVersion(versionID)` picks the version that `Download`, `Verify`,
-`ExplainProvenance` and `GetDrift` read; without it, NAMS reads the published
-version, else the latest.
+`ExplainProvenance`, `GetDrift`, `PreviewEdit` and `CommitEdit` read; without
+it, NAMS reads the published version, else the latest.
 
 ### Ontology
 
@@ -264,6 +266,7 @@ REST only: on the bridge transport each method returns a `*NotSupportedError`.
 |--------|-------------|
 | `List(ctx)` | System templates and the workspace's own ontologies |
 | `Get(ctx, ontologyID)` | One ontology with its version history |
+| `GetVersion(ctx, ontologyID, revision)` | One revision of an ontology, with its document |
 | `GetActive(ctx)` | The active document and the version it is bound to |
 | `CloneTemplate(ctx, templateName)` | Copy a system template into the workspace |
 | `Create(ctx, OntologyInput)` | Store a schema as a new ontology |
@@ -289,7 +292,7 @@ refuses another with 403 (`ErrForbidden`).
 | `Rename(ctx, name)` | Rename the workspace | user token |
 | `Delete(ctx)` | Delete the workspace and a managed database, permanently | user token of an owner |
 | `Provision(ctx, opts...)` | Create the managed database; `WithRestoreFromArchive` restores a snapshot | user token, Admin API key, or a Workspace API key with `AllowProvision` |
-| `Reprovision(ctx)` | Bring back a failed or deleted database | as `Provision` |
+| `Reprovision(ctx, opts...)` | Bring back a failed or deleted database, from the snapshot that `WithRestoreFromArchive` names | as `Provision` |
 | `ListArchives(ctx)` | The snapshots `Provision` can restore | user token or Admin API key |
 | `ListMembers(ctx)` | The workspace's members | user token or Admin API key |
 | `InviteMember(ctx, in)` | Invite by `Email` or `UserID`, or give a member a new role | user token |
@@ -301,7 +304,7 @@ refuses another with 403 (`ErrForbidden`).
 | `DeclineInvitation(ctx, invitationID)` | Close an invitation addressed to the caller | user token |
 | `Leave(ctx, workspaceID)` | Leave a workspace | user token |
 | `GetDatabase(ctx)` | The database mode and connection, without the password | user token or Admin API key |
-| `SwitchDatabase(ctx, mode, opts...)` | Switch to managed, or to an external Neo4j named with `WithDatabaseConnection` | user token |
+| `SwitchDatabase(ctx, mode, opts...)` | Switch to managed, or to an external Neo4j named with `WithDatabaseConnection`; a result with `Retry` is managed already, and `Provision` continues | user token |
 | `TestDatabaseConnection(ctx, conn)` | Test an external Neo4j without storing anything | user token |
 | `RevealDatabaseCredentials(ctx)` | The database with its password | user token |
 | `GetResolutionConfig(ctx)` / `SetResolutionConfig(ctx, cfg)` | The entity-resolution thresholds | any / user token |

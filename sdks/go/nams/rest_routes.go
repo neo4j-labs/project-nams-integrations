@@ -458,7 +458,6 @@ var (
 		"revision":        "revision",
 		"message":         "message",
 		"schema_hash":     "schema_hash",
-		"semver_tag":      "semver_tag",
 		"validation_mode": "validation_mode",
 		"created_by":      "created_by",
 		"created_at":      "created_at",
@@ -504,6 +503,21 @@ func ontologyVersion(raw any, _ map[string]any) any {
 	text, _ := m["schema_json"].(string)
 	var document map[string]any
 	if json.Unmarshal([]byte(text), &document) == nil && document != nil {
+		version["document"] = read(document, ontologyDocumentFields)
+	}
+	return version
+}
+
+// ontologyVersionWithDocument reads a version, with the document that NAMS
+// sends parsed beside it.
+func ontologyVersionWithDocument(raw any, p map[string]any) any {
+	// A reply that is not an object has no version and no document.
+	m, _ := raw.(map[string]any)
+	version, _ := ontologyVersion(m["version"], p).(map[string]any)
+	if version == nil {
+		version = map[string]any{}
+	}
+	if document, ok := m["ontology"].(map[string]any); ok {
 		version["document"] = read(document, ontologyDocumentFields)
 	}
 	return version
@@ -950,6 +964,9 @@ var restRoutes = map[string]*restRoute{
 	"get_ontology": {method: http.MethodGet, path: "/ontologies/{id}",
 		pathParams: fieldMap{"ontology_id": "id"},
 		result:     ontologyDetail},
+	"get_ontology_version": {method: http.MethodGet, path: "/ontologies/{id}/versions/{revision}",
+		pathParams: fieldMap{"ontology_id": "id", "revision": "revision"},
+		result:     ontologyVersionWithDocument},
 	"get_active_ontology": {method: http.MethodGet, path: "/ontologies/active",
 		result: activeOntology},
 	"clone_ontology": {method: http.MethodPost, path: "/ontologies/{id}/clone",
@@ -1003,41 +1020,60 @@ var restRoutes = map[string]*restRoute{
 
 	// Skills: the pinned spec declares no response fields, so a route keeps
 	// the NAMS body as it is.
-	"get_skill_capabilities": {method: http.MethodGet, path: "/skills/capabilities"},
+	"get_skill_capabilities": {method: http.MethodGet, path: "/skills/capabilities", result: object(skillCapabilitiesFields)},
 	"generate_skill": {method: http.MethodPost, path: "/skills/generate",
 		body: fieldMap{
 			"scope":            nest{"scope", skillScopeFields},
 			"name_hint":        "nameHint",
 			"skill_id":         "skillId",
 			"procedure_format": "procedureFormat",
-		}},
+		},
+		result: object(merge(skillRunStartedFields, fieldMap{"deduplicated": "deduplicated"}))},
 	"get_skill_run": {method: http.MethodGet, path: "/skills/runs/{id}",
-		pathParams: fieldMap{"run_id": "id"}},
-	"list_skills": {method: http.MethodGet, path: "/skills"},
+		pathParams: fieldMap{"run_id": "id"}, result: object(skillRunFields)},
+	"list_skills": {method: http.MethodGet, path: "/skills", result: listOf("skills", skillSummaryFields)},
 	"get_skill": {method: http.MethodGet, path: "/skills/{id}",
-		pathParams: fieldMap{"skill_id": "id"}},
+		pathParams: fieldMap{"skill_id": "id"}, result: object(skillDetailFields)},
 	"review_skill": {method: http.MethodPost, path: "/skills/{id}/review",
 		pathParams: fieldMap{"skill_id": "id"},
-		body:       fieldMap{"decision": "decision", "feedback": "feedback"}},
+		body:       fieldMap{"decision": "decision", "feedback": "feedback"},
+		result:     object(fieldMap{"review_status": "reviewStatus", "skill_id": "skillId"})},
 	"publish_skill": {method: http.MethodPost, path: "/skills/{id}/publish",
-		pathParams: fieldMap{"skill_id": "id"}},
+		pathParams: fieldMap{"skill_id": "id"},
+		result:     object(fieldMap{"status": "status", "skill_id": "skillId", "attested": "attested"})},
 	"delete_skill": {method: http.MethodDelete, path: "/skills/{id}",
-		pathParams: fieldMap{"skill_id": "id"}},
-	"list_published_skills": {method: http.MethodGet, path: "/skills/published"},
+		pathParams: fieldMap{"skill_id": "id"},
+		result:     object(fieldMap{"status": "status", "skill_id": "skillId"})},
+	"list_published_skills": {method: http.MethodGet, path: "/skills/published", result: object(publishedSkillsFields)},
 	"download_skill": {method: http.MethodGet, path: "/skills/{id}/download",
 		pathParams: fieldMap{"skill_id": "id"},
 		query:      fieldMap{"version": "version"},
 		binary:     true},
 	"verify_skill": {method: http.MethodGet, path: "/skills/{id}/verify",
 		pathParams: fieldMap{"skill_id": "id"},
-		query:      fieldMap{"version": "version"}},
+		query:      fieldMap{"version": "version"},
+		result:     object(skillVerificationFields)},
 	"explain_skill_provenance": {method: http.MethodGet, path: "/skills/{id}/explain-provenance",
 		pathParams: fieldMap{"skill_id": "id"},
-		query:      fieldMap{"version": "version"}},
+		query:      fieldMap{"version": "version"},
+		result:     object(skillProvenanceFields)},
 	"get_skill_drift": {method: http.MethodGet, path: "/skills/{id}/drift",
 		pathParams: fieldMap{"skill_id": "id"},
-		query:      fieldMap{"version": "version"}},
-	"get_skill_governance": {method: http.MethodGet, path: "/skills/governance"},
+		query:      fieldMap{"version": "version"},
+		result:     object(skillDriftReportFields)},
+	"get_skill_governance": {method: http.MethodGet, path: "/skills/governance", result: object(skillGovernanceFields)},
+	"preview_skill_edit": {method: http.MethodPost, path: "/skills/{id}/edit",
+		pathParams: fieldMap{"skill_id": "id"},
+		body:       skillEditFields,
+		result:     object(skillEditPreviewFields)},
+	"commit_skill_edit": {method: http.MethodPost, path: "/skills/{id}/edit/commit",
+		pathParams: fieldMap{"skill_id": "id"},
+		body:       skillEditFields,
+		result:     object(skillRunStartedFields)},
+	"extract_skill_subprocedure": {method: http.MethodPost, path: "/skills/{id}/extract-subprocedure",
+		pathParams: fieldMap{"skill_id": "id"},
+		body:       fieldMap{"step_ids": "stepIds", "name": "name"},
+		result:     object(merge(skillRunStartedFields, fieldMap{"compose_step_ids": "composeStepIds"}))},
 
 	// Workspace. The routes under /users/me, and creating a workspace, act on
 	// the caller rather than a workspace.
@@ -1051,7 +1087,7 @@ var restRoutes = map[string]*restRoute{
 	"provision_workspace": {method: http.MethodPost, path: "/workspace/provision",
 		body: fieldMap{"restore_from_archive": "restoreFromArchive"}, result: object(provisionFields), minTimeout: time.Minute},
 	"reprovision_workspace": {method: http.MethodPost, path: "/workspace/reprovision",
-		result: object(provisionFields), minTimeout: time.Minute},
+		body: fieldMap{"restore_from_archive": "restoreFromArchive"}, result: object(provisionFields), minTimeout: time.Minute},
 	"list_workspace_archives": {method: http.MethodGet, path: "/workspace/archives",
 		result: listOf("archives", archiveFields)},
 	"list_workspace_members": {method: http.MethodGet, path: "/workspace/members",
@@ -1083,7 +1119,7 @@ var restRoutes = map[string]*restRoute{
 	"switch_workspace_database": {method: http.MethodPut, path: "/workspace/database",
 		body:       fieldMap{"mode": "mode", "connection": nest{"connection", connectionInputFields}},
 		invalid:    externalConnection,
-		result:     object(fieldMap{"mode": "mode", "status": "status", "reused": "reused"}),
+		result:     object(fieldMap{"mode": "mode", "status": "status", "reused": "reused", "retry": "retry", "message": "message"}),
 		minTimeout: time.Minute},
 	"test_workspace_database_connection": {method: http.MethodPost, path: "/workspace/database/test",
 		body: connectionInputFields, result: object(fieldMap{"success": "success", "error": "error"})},
@@ -1132,16 +1168,15 @@ var (
 		"expires_at":      "expiresAt",
 	}
 	connectionFields = fieldMap{
-		"uri":        "uri",
-		"database":   "database",
-		"username":   "username",
-		"password":   "password",
-		"expires_at": "expiresAt",
+		"uri":      "uri",
+		"database": "database",
+		"username": "username",
+		"password": "password",
 	}
 	databaseConfigFields = fieldMap{
 		"mode":        "mode",
 		"connection":  nest{"connection", connectionFields},
-		"connections": nest{"connections", fieldMap{"rw": nest{"rw", connectionFields}, "ro": nest{"ro", connectionFields}}},
+		"connections": nest{"connections", fieldMap{"rw": nest{"rw", connectionFields}}},
 	}
 	connectionInputFields  = fieldMap{"uri": "uri", "username": "username", "password": "password", "database": "database"}
 	resolutionConfigFields = fieldMap{
@@ -1154,6 +1189,8 @@ var (
 		"semantic_min_score":   "semantic_min_score",
 		"top_k":                "top_k",
 		"type_strict":          "type_strict",
+		"coref_merge":          "coref_merge",
+		"vector_overfetch":     "vector_overfetch",
 	}
 	relationsConfigInputFields = fieldMap{
 		"enabled":             "enabled",
@@ -1202,6 +1239,206 @@ var skillScopeFields = fieldMap{
 	"to":               "to",
 	"focus_entity_ids": "focusEntityIds",
 }
+
+var (
+	skillCapabilitiesFields = fieldMap{
+		"distillation":           "distillation",
+		"composition":            "composition",
+		"autosuggest":            "autosuggest",
+		"attestation_configured": "attestationConfigured",
+		"grounding_threshold":    "groundingThreshold",
+		"coverage_threshold":     "coverageThreshold",
+	}
+	skillRunStartedFields = fieldMap{"run_id": "runId", "status": "status"}
+	skillRunFields        = fieldMap{
+		"id":               "id",
+		"status":           "status",
+		"progress":         "progress",
+		"error":            "error",
+		"skill_id":         "skillId",
+		"skill_version_id": "skillVersionId",
+		"grounding_score":  "groundingScore",
+		"coverage_score":   "coverageScore",
+		"fail_code":        "failCode",
+		"suggest_split": nest{"suggestSplit", fieldMap{
+			"label": "label", "conversation_ids": "conversationIds", "focus_entity_ids": "focusEntityIds",
+		}},
+		"suggest_split_json": "suggestSplitJson",
+		"scope_json":         "scopeJson",
+		"created_at":         "createdAt",
+		"completed_at":       "completedAt",
+		"kind":               "kind",
+		"batch_id":           "batchId",
+	}
+	skillSummaryFields = fieldMap{
+		"id":                 "id",
+		"name":               "name",
+		"description":        "description",
+		"status":             "status",
+		"latest_version_id":  "latestVersionId",
+		"updated_at":         "updatedAt",
+		"latest_version":     "latestVersion",
+		"grounding_score":    "groundingScore",
+		"review_status":      "reviewStatus",
+		"attested":           "attested",
+		"drift_status":       "driftStatus",
+		"drift_stale_claims": "driftStaleClaims",
+		"drift_checked_at":   "driftCheckedAt",
+	}
+	skillFields = fieldMap{
+		"id":                         "id",
+		"name":                       "name",
+		"description":                "description",
+		"status":                     "status",
+		"latest_version_id":          "latestVersionId",
+		"published_version_id":       "publishedVersionId",
+		"served_version_id":          "servedVersionId",
+		"skill_md":                   "skillMd",
+		"procedure_format":           "procedureFormat",
+		"requested_procedure_format": "requestedProcedureFormat",
+		"procedure_degrade_reason":   "procedureDegradeReason",
+		"coherence_score":            "coherenceScore",
+		"coherence_communities":      "coherenceCommunities",
+		"coherence_cluster_conv_ids": "coherenceClusterConvIds",
+		"attested":                   "attested",
+		"leading_word":               "leadingWord",
+		"quality_report":             nest{"qualityReport", fieldMap{"severity": "severity", "code": "code", "message": "message"}},
+		"drift_status":               "driftStatus",
+		"drift_stale_claims":         "driftStaleClaims",
+		"drift_checked_at":           "driftCheckedAt",
+		"created_at":                 "createdAt",
+		"updated_at":                 "updatedAt",
+	}
+	skillVersionFields = fieldMap{
+		"id":               "id",
+		"version":          "version",
+		"grounding_score":  "groundingScore",
+		"coverage_score":   "coverageScore",
+		"review_status":    "reviewStatus",
+		"review_feedback":  "reviewFeedback",
+		"spec_lint_status": "specLintStatus",
+		"pii_scan_status":  "piiScanStatus",
+		"pii_findings":     "piiFindings",
+		"digest":           "digest",
+		"attested":         "attested",
+		"distilled_at":     "distilledAt",
+		"published_at":     "publishedAt",
+	}
+	skillStepFields = fieldMap{
+		"id":                   "id",
+		"name":                 "name",
+		"description":          "description",
+		"kind":                 "kind",
+		"tool":                 "tool",
+		"inputs":               "inputs",
+		"outputs":              "outputs",
+		"expect_status":        "expectStatus",
+		"completion_criterion": "completionCriterion",
+		"position":             "position",
+		"depends_on":           "dependsOn",
+		"branch_type":          "branchType",
+		"condition":            "condition",
+		"grounded":             nest{"grounded", fieldMap{"id": "id", "kind": "kind"}},
+	}
+	skillDetailFields = fieldMap{
+		"skill":    nest{"skill", skillFields},
+		"versions": nest{"versions", skillVersionFields},
+		"steps":    nest{"steps", skillStepFields},
+	}
+	publishedSkillsFields = fieldMap{
+		"schema":       "$schema",
+		"workspace_id": "workspaceId",
+		"skills": nest{"skills", fieldMap{
+			"name":             "name",
+			"type":             "type",
+			"description":      "description",
+			"version":          "version",
+			"digest":           "digest",
+			"procedure_format": "procedureFormat",
+			"attested":         "attested",
+			"download_url":     "downloadUrl",
+			"explain_url":      "explainUrl",
+		}},
+	}
+	skillVerificationFields = fieldMap{
+		"verified":     "verified",
+		"reason":       "reason",
+		"version_id":   "versionId",
+		"digest":       "digest",
+		"workspace_id": "workspaceId",
+	}
+	skillProvenanceSourceFields = fieldMap{"id": "id", "kind": "kind", "summary": "summary"}
+	skillProvenanceFields       = fieldMap{
+		"skill_id": "skillId",
+		"claims": nest{"claims", fieldMap{
+			"claim_id":    "claimId",
+			"component":   "component",
+			"text":        "text",
+			"grounded_in": nest{"groundedIn", skillProvenanceSourceFields},
+		}},
+		"steps": nest{"steps", fieldMap{
+			"step_id":              "stepId",
+			"name":                 "name",
+			"kind":                 "kind",
+			"tool":                 "tool",
+			"completion_criterion": "completionCriterion",
+			"grounded_in":          nest{"groundedIn", skillProvenanceSourceFields},
+		}},
+	}
+	skillStaleEntryFields = fieldMap{
+		"claim_id":        "claimId",
+		"step_id":         "stepId",
+		"missing_sources": "missingSources",
+		"changed_sources": "changedSources",
+	}
+	skillDriftReportFields = fieldMap{
+		"skill_version_id": "skillVersionId",
+		"status":           "status",
+		"total_claims":     "totalClaims",
+		"stale_claims":     nest{"staleClaims", skillStaleEntryFields},
+		"total_steps":      "totalSteps",
+		"stale_steps":      nest{"staleSteps", skillStaleEntryFields},
+		"contradicted_steps": nest{"contradictedSteps", fieldMap{
+			"step_id": "stepId", "expect_status": "expectStatus", "live_status": "liveStatus",
+		}},
+	}
+	skillOverlapGroupFields = fieldMap{
+		"skill_ids":           "skillIds",
+		"skill_names":         "skillNames",
+		"shared_source_count": "sharedSourceCount",
+		"sample_sources":      nest{"sampleSources", fieldMap{"source_id": "sourceId", "source_label": "sourceLabel"}},
+		"overlap_ratio":       "overlapRatio",
+	}
+	skillGovernanceFields = fieldMap{
+		"ungrounded_steps": nest{"ungroundedSteps", fieldMap{
+			"skill_id": "skillId", "skill_name": "skillName", "step_id": "stepId", "step_name": "stepName",
+		}},
+		"missing_validation": nest{"missingValidation", fieldMap{"skill_id": "skillId", "skill_name": "skillName"}},
+		"reuse_candidates":   nest{"reuseCandidates", skillOverlapGroupFields},
+		"duplicate_skills":   nest{"duplicateSkills", skillOverlapGroupFields},
+		"drifted": nest{"drifted", fieldMap{
+			"skill_id": "skillId", "skill_name": "skillName", "stale_claims": "staleClaims",
+		}},
+	}
+	skillEditFields = fieldMap{
+		"ops": nest{"ops", fieldMap{
+			"op": "op", "step_id": "stepId", "position": "position", "kind": "kind", "criterion": "criterion",
+		}},
+		"version": "version",
+	}
+	skillEditPreviewFields = fieldMap{
+		"valid":  "valid",
+		"errors": "errors",
+		"steps": nest{"steps", fieldMap{
+			"id":                   "id",
+			"kind":                 "kind",
+			"position":             "position",
+			"depends_on":           "dependsOn",
+			"branch_type":          "branchType",
+			"completion_criterion": "completionCriterion",
+		}},
+	}
+)
 
 // nameTheEntityThatRemains follows a merge with the PUT that sets the
 // canonical name: NAMS has no name in a merge. The entity it returns is the

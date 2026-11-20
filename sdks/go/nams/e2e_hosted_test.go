@@ -1002,23 +1002,16 @@ func TestE2ESkillsReadsTheCapabilitiesTheSkillsThePublishedSkillsAndTheAudit(t *
 	ctx := context.Background()
 	c := e2eClient(t)
 
-	capabilities, err := c.Skills.GetCapabilities(ctx)
+	_, err := c.Skills.GetCapabilities(ctx)
 	require.NoError(t, err)
-	assert.IsType(t, true, capabilities["distillation"])
-	assert.IsType(t, 0.0, capabilities["groundingThreshold"])
-	reads := map[string]struct {
-		read func() (nams.SkillsResponse, error)
-		list string
-	}{
-		"List":          {read: func() (nams.SkillsResponse, error) { return c.Skills.List(ctx) }, list: "skills"},
-		"ListPublished": {read: func() (nams.SkillsResponse, error) { return c.Skills.ListPublished(ctx) }, list: "skills"},
-		"GetGovernance": {read: func() (nams.SkillsResponse, error) { return c.Skills.GetGovernance(ctx) }, list: "drifted"},
+	reads := map[string]func() error{
+		"List":          func() error { _, err := c.Skills.List(ctx); return err },
+		"ListPublished": func() error { _, err := c.Skills.ListPublished(ctx); return err },
+		"GetGovernance": func() error { _, err := c.Skills.GetGovernance(ctx); return err },
 	}
-	for name, r := range reads {
+	for name, read := range reads {
 		t.Run(name, func(t *testing.T) {
-			got, err := r.read()
-			require.NoError(t, err)
-			assert.IsType(t, []any{}, got[r.list])
+			require.NoError(t, read())
 		})
 	}
 }
@@ -1035,18 +1028,17 @@ func TestE2EGenerateSkillStartsARunThatGetRunReadsOrFailsWhenDistillationIsOff(t
 
 	run, err := c.Skills.Generate(ctx, scope)
 
-	if on, _ := capabilities["distillation"].(bool); !on {
+	if !capabilities.Distillation {
 		var te *nams.TransportError
 		require.ErrorAs(t, err, &te)
 		assert.Equal(t, []any{501, "feature_disabled"}, []any{te.StatusCode, te.Code})
 		return
 	}
 	require.NoError(t, err)
-	runID, ok := run["runId"].(string)
-	require.True(t, ok, "runId is a string")
-	got, err := c.Skills.GetRun(ctx, runID)
+	require.NotEmpty(t, run.RunID)
+	got, err := c.Skills.GetRun(ctx, run.RunID)
 	require.NoError(t, err)
-	assert.Equal(t, runID, got["id"])
+	assert.Equal(t, run.RunID, got.ID)
 }
 
 func TestE2ESkillCallsOnAMissingSkillReachNAMSWhichAnswersNotFound(t *testing.T) {
@@ -1074,8 +1066,47 @@ func TestE2ESkillCallsOnAMissingSkillReachNAMSWhichAnswersNotFound(t *testing.T)
 	t.Run("ExplainProvenance", func(t *testing.T) {
 		got, err := c.Skills.ExplainProvenance(ctx, skillID)
 		require.NoError(t, err)
-		assert.Equal(t, skillID, got["skillId"])
+		assert.Equal(t, skillID, got.SkillID)
 	})
+}
+
+func TestE2ENAMSRefusesAnEditOrAnExtractionOfAMissingSkill(t *testing.T) {
+	ctx := context.Background()
+	c := e2eClient(t)
+	skillID := "sk-e2e-missing-" + e2eRandomHex(8)
+	ops := []nams.SkillEditOp{{Op: nams.SkillEditRemove, StepID: "step-001"}}
+	capabilities, err := c.Skills.GetCapabilities(ctx)
+	require.NoError(t, err)
+	statusUnless := func(on bool) int {
+		if on {
+			return http.StatusNotFound
+		}
+		return http.StatusNotImplemented
+	}
+	calls := map[string]struct {
+		call   func() error
+		status int
+	}{
+		"PreviewEdit": {
+			call:   func() error { _, err := c.Skills.PreviewEdit(ctx, skillID, ops); return err },
+			status: http.StatusBadRequest,
+		},
+		"CommitEdit": {
+			call:   func() error { _, err := c.Skills.CommitEdit(ctx, skillID, ops); return err },
+			status: statusUnless(capabilities.Distillation),
+		},
+		"ExtractSubprocedure": {
+			call:   func() error { _, err := c.Skills.ExtractSubprocedure(ctx, skillID, []string{"step-001"}); return err },
+			status: statusUnless(capabilities.Distillation && capabilities.Composition),
+		},
+	}
+	for name, tc := range calls {
+		t.Run(name, func(t *testing.T) {
+			var te *nams.TransportError
+			require.ErrorAs(t, tc.call(), &te)
+			assert.Equal(t, tc.status, te.StatusCode)
+		})
+	}
 }
 
 func TestE2ETraceHasTheRecordedSteps(t *testing.T) {
@@ -1573,6 +1604,8 @@ func TestE2EWorkspaceReadsTheSettingsAndTheCallersInvitations(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, resolution.Enabled)
 	assert.NotNil(t, resolution.AutoMergeThreshold)
+	assert.NotNil(t, resolution.CorefMerge)
+	assert.NotNil(t, resolution.VectorOverfetch)
 	relations, err := c.Workspace.GetRelationsConfig(ctx)
 	require.NoError(t, err)
 	assert.NotEmpty(t, relations.EffectiveAllowedTypes)

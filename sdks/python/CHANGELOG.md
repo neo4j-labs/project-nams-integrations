@@ -12,6 +12,13 @@ follows [Semantic Versioning](https://semver.org).
 - **A user on the bridge transport raises `NotSupportedError`**, before any
   request, on every method but `short_term.create_conversation`: the TCK
   bridge protocol gives no other method a user.
+- **The paging and filter options that only NAMS takes raise
+  `NotSupportedError` on the bridge transport**, before any request, where
+  the bridge sent them: `cursor` on `short_term.list_conversations`, `type` on
+  `long_term.search_entities` and `long_term.get_entity_by_name`, `limit` on
+  `long_term.get_entity_graph`, `offset` on `reasoning.list_traces` and
+  `offset` on `query.cypher`. The TCK bridge protocol has no field for them.
+  The REST transport sends them as before.
 - **The package is now `neo4j-nams`, imported as `neo4j_nams`.** It was
   `neo4j-agent-memory-client`, imported as `neo4j_agent_memory_client`.
 - **REST: user data keeps its keys in both directions.** The REST transport

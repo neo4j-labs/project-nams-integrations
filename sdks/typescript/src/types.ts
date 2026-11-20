@@ -570,6 +570,7 @@ export interface ListSessionsOptions {
 
 export interface SearchEntitiesOptions {
   limit?: number;
+  /** Only the matches of this type. REST only. */
   type?: string;
   /**
    * Only this user's memory, by exact match: shared entities are left out.
@@ -617,7 +618,7 @@ export interface ListTracesOptions {
   sessionId?: string;
   /** Traces per page, 1 to 100 on REST; NAMS's default is 20. */
   limit?: number;
-  /** Traces to skip, on REST. */
+  /** Traces to skip. REST only. */
   offset?: number;
   /**
    * Only the traces of this user's conversations, by exact match. Left out,
@@ -658,6 +659,7 @@ export interface AddRelationshipOptions {
 }
 
 export interface GetEntityByNameOptions {
+  /** Only the matches of this type. REST only. */
   type?: string;
   /**
    * Only this user's memory, by exact match: shared entities are left out.
@@ -729,7 +731,7 @@ export interface ListConversationsOptions {
   limit?: number;
   /** Only the conversations created with this user, by exact match. REST only; blank is refused. */
   userId?: string;
-  /** The `nextCursor` of the previous page. */
+  /** The `nextCursor` of the previous page. REST only. */
   cursor?: string;
 }
 
@@ -782,7 +784,7 @@ export interface DeleteConversationResult {
 
 /** Options of `longTerm.getEntityGraph`. */
 export interface GetEntityGraphOptions {
-  /** Maximum nodes, 1 to 1000 (NAMS's default is 250). */
+  /** Maximum nodes, 1 to 1000 (NAMS's default is 250). REST only. */
   limit?: number;
   /**
    * Only this user's entities and the relationships among them, by exact

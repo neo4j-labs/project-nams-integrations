@@ -16,6 +16,17 @@ appear in minor versions with a callout in this file.
   bridge protocol gives no other method a user. `shortTerm.listConversations`
   and the long-term methods that took a `userId` sent it to the bridge, which
   ignored it. _Code:_ `transport/bridge.ts`.
+- **The paging and filter options that only NAMS takes fail with
+  `NotSupportedError` on the bridge transport**, before any request, where
+  the bridge sent them: `cursor` on `shortTerm.listConversations`, `type` on
+  `longTerm.searchEntities` and `longTerm.getEntityByName`, `limit` on
+  `longTerm.getEntityGraph`, `offset` on `reasoning.listTraces` and `offset`
+  on `query.cypher`. The TCK bridge protocol has no field for them. A
+  LangChain `Neo4jEntityRetriever` built with a `type` fails the same way on
+  the bridge. `longTerm.expandGraph`, which the TCK bridge protocol has no
+  method for, fails the same way, where the bridge sent it. The REST
+  transport sends them as before. _Code:_
+  `transport/bridge.ts`.
 - **The Strands `Neo4jMemoryStore` needs the REST transport.** It finds its
   sink by listing conversations with a user, which the bridge transport now
   refuses with `NotSupportedError`. Over the bridge it listed every user's

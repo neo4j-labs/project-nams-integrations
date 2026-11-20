@@ -8,6 +8,9 @@
     "staleClaims": [
       {
         "claimId": "c2",
+        "missingSources": [
+          "3f2b8c1e-5d4a-4e7b-9c6f-000000000013"
+        ],
         "changedSources": [
           "3f2b8c1e-5d4a-4e7b-9c6f-000000000012"
         ]
@@ -20,6 +23,13 @@
         "missingSources": [
           "3f2b8c1e-5d4a-4e7b-9c6f-000000000021"
         ]
+      }
+    ],
+    "contradictedSteps": [
+      {
+        "stepId": "step-001",
+        "expectStatus": "success",
+        "liveStatus": "error"
       }
     ]
   }

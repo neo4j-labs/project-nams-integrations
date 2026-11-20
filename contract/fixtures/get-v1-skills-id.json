@@ -12,7 +12,7 @@
       "servedVersionId": "sv-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
       "skillMd": "---\nname: book-a-hotel\ndescription: Search hotels for a city, compare prices and book the best match.\n---\n\n# Book a hotel\n\n1. Search hotels in the city.\n2. Book the best match.\n",
       "procedureFormat": "graph",
-      "requestedProcedureFormat": "",
+      "requestedProcedureFormat": "auto",
       "procedureDegradeReason": "",
       "coherenceScore": 0.74,
       "coherenceCommunities": 1,
@@ -21,7 +21,13 @@
       ],
       "attested": true,
       "leadingWord": "Book",
-      "qualityReport": [],
+      "qualityReport": [
+        {
+          "severity": "warn",
+          "code": "sprawl",
+          "message": "The description names three tasks."
+        }
+      ],
       "driftStatus": "current",
       "driftStaleClaims": 0,
       "driftCheckedAt": "2026-08-26T10:02:11Z",
@@ -29,6 +35,21 @@
       "updatedAt": "2026-08-26T10:02:11Z"
     },
     "versions": [
+      {
+        "id": "sv-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000082",
+        "version": "1.1.0",
+        "groundingScore": 0.93,
+        "coverageScore": 0.8,
+        "reviewStatus": "pending",
+        "reviewFeedback": null,
+        "specLintStatus": "pass",
+        "piiScanStatus": "redacted",
+        "piiFindings": 2,
+        "digest": "sha256:4c2d0e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3d5e7f9a1b3c5d",
+        "attested": false,
+        "distilledAt": "2026-08-27T08:00:00Z",
+        "publishedAt": null
+      },
       {
         "id": "sv-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000081",
         "version": "1.0.0",
@@ -52,14 +73,19 @@
         "description": "Search hotels in the city.",
         "kind": "script",
         "tool": "search_hotels",
-        "inputs": "{\"city\":\"string\"}",
-        "outputs": "{\"hotels\":\"array\"}",
+        "inputs": [
+          "city",
+          "check_in"
+        ],
+        "outputs": [
+          "hotels"
+        ],
         "expectStatus": "success",
         "completionCriterion": "At least one hotel is found.",
         "position": 1,
         "dependsOn": [],
         "branchType": "seq",
-        "condition": null,
+        "condition": "",
         "grounded": [
           {
             "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000022",
@@ -72,17 +98,19 @@
         "name": "Book the best match",
         "description": "Book the hotel with the best price.",
         "kind": "description",
-        "tool": null,
-        "inputs": null,
-        "outputs": null,
-        "expectStatus": null,
+        "tool": "",
+        "inputs": [
+          "hotels"
+        ],
+        "outputs": [],
+        "expectStatus": "",
         "completionCriterion": "A booking is confirmed.",
         "position": 2,
         "dependsOn": [
           "step-001"
         ],
-        "branchType": "seq",
-        "condition": null,
+        "branchType": "retry",
+        "condition": "the booking fails",
         "grounded": [
           {
             "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000021",

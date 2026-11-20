@@ -1,0 +1,28 @@
+{
+  "operation": "POST /v1/skills/{id}/edit",
+  "status": 200,
+  "body": {
+    "valid": true,
+    "errors": null,
+    "steps": [
+      {
+        "id": "step-001",
+        "kind": "script",
+        "position": 1,
+        "dependsOn": null,
+        "branchType": "seq",
+        "completionCriterion": "At least three hotels are found."
+      },
+      {
+        "id": "step-002",
+        "kind": "description",
+        "position": 2,
+        "dependsOn": [
+          "step-001"
+        ],
+        "branchType": "retry",
+        "completionCriterion": "A booking is confirmed."
+      }
+    ]
+  }
+}

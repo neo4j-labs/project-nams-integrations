@@ -10,6 +10,8 @@
     "fuzzy_min_score": 0.5,
     "semantic_min_score": 0.55,
     "top_k": 25,
-    "type_strict": true
+    "type_strict": true,
+    "coref_merge": true,
+    "vector_overfetch": 4
   }
 }

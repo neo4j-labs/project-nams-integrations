@@ -949,6 +949,16 @@ const cases: Record<string, Case> = {
         attested: false,
         driftStatus: "unknown",
       });
+      expect(r[2]).toStrictEqual({
+        id: `sk-run-${id(83)}`,
+        name: "cancel-a-booking",
+        description: "Cancel a hotel booking and confirm the refund.",
+        status: "in_review",
+        latestVersionId: `sv-run-${id(83)}`,
+        updatedAt: "2026-08-26T09:40:00Z",
+        attested: false,
+        driftStatus: "unknown",
+      });
     },
   },
   "skills.get": {

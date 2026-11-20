@@ -520,7 +520,11 @@ cases <- list(
     maps = maps_skill_fixture("GET /v1/skills/runs/{id}")),
   "skills$list" = contract_case(
     function(c) c$skills$list(),
-    maps = function(r) expect_equal(r, skill_fixture("GET /v1/skills")$skills)),
+    maps = function(r) {
+      expect_equal(r, skill_fixture("GET /v1/skills")$skills)
+      nulls <- c("latest_version", "grounding_score", "review_status", "drift_stale_claims", "drift_checked_at")
+      expect_equal(r[[3]][nulls], setNames(vector("list", length(nulls)), nulls))
+    }),
   "skills$get" = contract_case(
     function(c) c$skills$get(SKILL),
     maps = maps_skill_fixture("GET /v1/skills/{id}")),

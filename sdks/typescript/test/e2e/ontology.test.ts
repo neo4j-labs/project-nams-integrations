@@ -94,6 +94,7 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
     });
     expect(v2).toMatchObject({ revision: 2, message: "e2e: strict validation" });
     expect(v2.document).toEqual(v.document); // every field of the schema is kept
+    expect(await client!.ontology.getVersion(v.ontologyId, 1)).toMatchObject({ id: v.id, revision: 1, document: v.document });
 
     const diff = await client!.ontology.diff(v.ontologyId, 1, 2);
     expect(diff).toMatchObject({ fromRevision: 1, toRevision: 2 });

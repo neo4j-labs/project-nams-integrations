@@ -22,6 +22,9 @@ describe("SkillsClient", () => {
     ["explainProvenance", (c: MemoryClient) => c.skills.explainProvenance("sk-1")],
     ["getDrift", (c: MemoryClient) => c.skills.getDrift("sk-1")],
     ["getGovernance", (c: MemoryClient) => c.skills.getGovernance()],
+    ["previewEdit", (c: MemoryClient) => c.skills.previewEdit("sk-1", [{ op: "remove", stepId: "step-1" }])],
+    ["commitEdit", (c: MemoryClient) => c.skills.commitEdit("sk-1", [{ op: "remove", stepId: "step-1" }])],
+    ["extractSubprocedure", (c: MemoryClient) => c.skills.extractSubprocedure("sk-1", ["step-1"])],
   ])("%s is not supported on the bridge transport, and sends nothing", async (_, call) => {
     const fetch = vi.spyOn(globalThis, "fetch");
     try {

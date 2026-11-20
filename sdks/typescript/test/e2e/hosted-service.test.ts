@@ -1025,11 +1025,11 @@ describeOrSkip("hosted service e2e", () => {
   describe("Skills", () => {
     it("reads the capabilities, the skills, the published skills and the audit", async () => {
       const capabilities = await client.skills.getCapabilities();
-      expect(typeof capabilities["distillation"]).toBe("boolean");
-      expect(typeof capabilities["groundingThreshold"]).toBe("number");
-      expect(Array.isArray((await client.skills.list())["skills"])).toBe(true);
-      expect(Array.isArray((await client.skills.listPublished())["skills"])).toBe(true);
-      expect(Array.isArray((await client.skills.getGovernance())["drifted"])).toBe(true);
+      expect(typeof capabilities.distillation).toBe("boolean");
+      expect(typeof capabilities.groundingThreshold).toBe("number");
+      expect(Array.isArray(await client.skills.list())).toBe(true);
+      expect(Array.isArray((await client.skills.listPublished()).skills)).toBe(true);
+      expect(Array.isArray((await client.skills.getGovernance()).drifted)).toBe(true);
     });
 
     it("generate starts a run that getRun reads, or fails with 501 when distillation is off", async () => {
@@ -1043,7 +1043,7 @@ describeOrSkip("hosted service e2e", () => {
       }
       const { runId } = await generate;
       expect(typeof runId).toBe("string");
-      expect((await client.skills.getRun(runId as string))["id"]).toBe(runId);
+      expect((await client.skills.getRun(runId)).id).toBe(runId);
     });
 
     it("each call on a skill that does not exist reaches NAMS, which answers that it is not found", async () => {
@@ -1068,6 +1068,17 @@ describeOrSkip("hosted service e2e", () => {
         expect((error as TransportError).code, name).toMatch(/not found/);
       }
       expect(await client.skills.explainProvenance(skillId)).toMatchObject({ skillId });
+    });
+
+    it("NAMS refuses an edit or an extraction of a skill that does not exist", async () => {
+      const skillId = `sk-e2e-missing-${randomHex(8)}`;
+      const ops = [{ op: "remove" as const, stepId: "step-001" }];
+      const { distillation, composition } = await client.skills.getCapabilities();
+      await expect(client.skills.previewEdit(skillId, ops)).rejects.toMatchObject({ statusCode: 400 });
+      await expect(client.skills.commitEdit(skillId, ops)).rejects.toMatchObject({ statusCode: distillation ? 404 : 501 });
+      await expect(client.skills.extractSubprocedure(skillId, ["step-001"])).rejects.toMatchObject({
+        statusCode: distillation && composition ? 404 : 501,
+      });
     });
   });
 
@@ -1189,6 +1200,8 @@ describeOrSkip("hosted service e2e", () => {
       const resolution = await client.workspace.getResolutionConfig();
       expect(typeof resolution.enabled).toBe("boolean");
       expect(typeof resolution.autoMergeThreshold).toBe("number");
+      expect(typeof resolution.corefMerge).toBe("boolean");
+      expect(typeof resolution.vectorOverfetch).toBe("number");
       const relations = await client.workspace.getRelationsConfig();
       expect(relations.effectiveAllowedTypes?.length).toBeGreaterThan(0);
       expect(relations.effectiveAllowedTypes).toEqual(

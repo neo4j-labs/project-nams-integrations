@@ -55,12 +55,13 @@ export interface WorkspaceArchive {
   relationships?: number;
 }
 
+/** A member of a workspace. NAMS may have no email, name, role or join time for a member. */
 export interface WorkspaceMember {
   /** The member's user id. */
   id: string;
   email?: string;
   name?: string;
-  role: WorkspaceRole;
+  role?: WorkspaceRole;
   joinedAt?: string;
 }
 
@@ -106,14 +107,13 @@ export interface DatabaseConnection {
   username?: string;
   /** Only {@link WorkspaceClient.revealDatabaseCredentials} returns it. */
   password?: string;
-  expiresAt?: string;
 }
 
 /** The workspace's database: `connections` for a managed one, `connection` for an external one. */
 export interface DatabaseConfig {
   mode: string;
   connection?: DatabaseConnection;
-  connections?: { rw?: DatabaseConnection; ro?: DatabaseConnection };
+  connections?: { rw?: DatabaseConnection };
 }
 
 /** An external Neo4j. A blank `database` is the instance's home database. */
@@ -124,11 +124,20 @@ export interface DatabaseConnectionInput {
   database?: string;
 }
 
+/**
+ * The answer to {@link WorkspaceClient.switchDatabase}. A switch to managed
+ * whose database is still starting has `retry`: the workspace is already
+ * managed, and {@link WorkspaceClient.provision} continues the work.
+ */
 export interface DatabaseSwitch {
   mode: string;
+  /** `active`, or `provisioning` while the managed database starts. */
   status?: string;
   /** Whether a switch to managed reused the workspace's earlier managed database. */
   reused?: boolean;
+  /** The managed database is still starting: call {@link WorkspaceClient.provision} to continue. */
+  retry?: boolean;
+  message?: string;
 }
 
 export interface DatabaseConnectionTest {
@@ -147,6 +156,10 @@ export interface ResolutionConfig {
   semanticMinScore?: number;
   topK?: number;
   typeStrict?: boolean;
+  /** Merge an entity into the one that a coreference resolves it to. */
+  corefMerge?: boolean;
+  /** How many more vector candidates than `topK` NAMS reads before it scores them. */
+  vectorOverfetch?: number;
 }
 
 /** The typed-relation allowlist. */
@@ -166,11 +179,11 @@ export interface RelationsConfig {
 interface WireWorkspace {
   id: string;
   name: string;
-  status?: string;
-  status_message?: string;
-  role?: WorkspaceRole;
+  status?: string | null;
+  status_message?: string | null;
+  role?: WorkspaceRole | null;
   db_mode?: string;
-  plan?: string;
+  plan?: string | null;
   created_at?: string;
   managed_db_inactivity_days?: number;
 }
@@ -185,10 +198,10 @@ interface WireArchive {
 
 interface WireMember {
   id: string;
-  email?: string;
-  name?: string;
-  role: WorkspaceRole;
-  joined_at?: string;
+  email?: string | null;
+  name?: string | null;
+  role?: WorkspaceRole | null;
+  joined_at?: string | null;
 }
 
 interface WireInvitation {
@@ -217,13 +230,12 @@ interface WireConnection {
   database?: string;
   username?: string;
   password?: string;
-  expires_at?: string;
 }
 
 interface WireDatabaseConfig {
   mode: string;
   connection?: WireConnection;
-  connections?: { rw?: WireConnection; ro?: WireConnection };
+  connections?: { rw?: WireConnection };
 }
 
 interface WireResolutionConfig {
@@ -236,6 +248,8 @@ interface WireResolutionConfig {
   semantic_min_score?: number;
   top_k?: number;
   type_strict?: boolean;
+  coref_merge?: boolean;
+  vector_overfetch?: number;
 }
 
 interface WireRelationsConfig {
@@ -257,11 +271,11 @@ function toWorkspace(w: WireWorkspace): Workspace {
   return defined({
     id: w.id,
     name: w.name,
-    status: w.status,
-    statusMessage: w.status_message,
-    role: w.role,
+    status: w.status ?? undefined,
+    statusMessage: w.status_message ?? undefined,
+    role: w.role ?? undefined,
     dbMode: w.db_mode,
-    plan: w.plan,
+    plan: w.plan ?? undefined,
     createdAt: w.created_at,
     managedDbInactivityDays: w.managed_db_inactivity_days,
   });
@@ -278,7 +292,13 @@ function toArchive(w: WireArchive): WorkspaceArchive {
 }
 
 function toMember(w: WireMember): WorkspaceMember {
-  return defined({ id: w.id, email: w.email, name: w.name, role: w.role, joinedAt: w.joined_at });
+  return defined({
+    id: w.id,
+    email: w.email ?? undefined,
+    name: w.name ?? undefined,
+    role: w.role ?? undefined,
+    joinedAt: w.joined_at ?? undefined,
+  });
 }
 
 function toInvitation(w: WireInvitation): WorkspaceInvitation {
@@ -304,7 +324,6 @@ function toConnection(w: WireConnection | undefined): DatabaseConnection | undef
     database: w.database,
     username: w.username,
     password: w.password,
-    expiresAt: w.expires_at,
   });
 }
 
@@ -312,7 +331,7 @@ function toDatabaseConfig(w: WireDatabaseConfig): DatabaseConfig {
   return defined({
     mode: w.mode,
     connection: toConnection(w.connection),
-    connections: w.connections && defined({ rw: toConnection(w.connections.rw), ro: toConnection(w.connections.ro) }),
+    connections: w.connections && defined({ rw: toConnection(w.connections.rw) }),
   });
 }
 
@@ -327,6 +346,8 @@ function toResolutionConfig(w: WireResolutionConfig): ResolutionConfig {
     semanticMinScore: w.semantic_min_score,
     topK: w.top_k,
     typeStrict: w.type_strict,
+    corefMerge: w.coref_merge,
+    vectorOverfetch: w.vector_overfetch,
   });
 }
 
@@ -408,11 +429,14 @@ export class WorkspaceClient {
 
   /**
    * Bring back a workspace whose database failed or was deleted for
-   * inactivity, as {@link provision} does. A Workspace API key restores the
-   * newest snapshot.
+   * inactivity, as {@link provision} does, from `restoreFromArchive` when it
+   * is given. A Workspace API key restores the newest snapshot, and cannot
+   * choose one.
    */
-  async reprovision(): Promise<ProvisionResult> {
-    return this.transport.request<ProvisionResult>("reprovision_workspace", {});
+  async reprovision(options: ProvisionOptions = {}): Promise<ProvisionResult> {
+    return this.transport.request<ProvisionResult>("reprovision_workspace", {
+      restore_from_archive: options.restoreFromArchive,
+    });
   }
 
   /** The snapshots that {@link provision} can restore, newest first. Needs a user token or an Admin API key. */
@@ -491,7 +515,9 @@ export class WorkspaceClient {
 
   /**
    * Switch between a managed database and an external Neo4j. NAMS tests an
-   * external one before it switches, and copies no data. A self-hosted NAMS
+   * external one before it switches, and copies no data. When a managed
+   * database is still starting, the result has `retry`: the workspace is
+   * managed, and {@link provision} continues the work. A self-hosted NAMS
    * answers a switch to managed with 409 `managed_provisioning_disabled`.
    * Needs a user token of an owner or admin. On the REST transport, a switch
    * to external without `connection` is refused with `ValidationError` before
@@ -539,6 +565,8 @@ export class WorkspaceClient {
       semantic_min_score: config.semanticMinScore,
       top_k: config.topK,
       type_strict: config.typeStrict,
+      coref_merge: config.corefMerge,
+      vector_overfetch: config.vectorOverfetch,
     });
     return toResolutionConfig(wire);
   }

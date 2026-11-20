@@ -93,7 +93,6 @@ export interface OntologyVersion {
   validationMode: string; // strict | permissive | review
   document?: OntologyDocument;
   schemaHash?: string;
-  semverTag?: string;
   createdBy?: string;
   createdAt?: string;
   message?: string;
@@ -312,7 +311,6 @@ interface WireVersion {
   validation_mode: string;
   schema_json?: string | null;
   schema_hash?: string;
-  semver_tag?: string;
   created_by?: string;
   created_at?: string;
   message?: string;
@@ -432,7 +430,6 @@ function toVersion(raw: WireVersion): OntologyVersion {
     revision: raw.revision,
     message: raw.message,
     schemaHash: raw.schema_hash,
-    semverTag: raw.semver_tag,
     validationMode: raw.validation_mode,
     createdBy: raw.created_by,
     createdAt: raw.created_at,
@@ -674,6 +671,16 @@ export class OntologyClient {
       record: toRecord(raw.record ?? ({} as WireRecord)),
       versions: (raw.versions ?? []).map(toVersion),
     };
+  }
+
+  /** One revision of an ontology, with its document. */
+  async getVersion(id: string, revision: number): Promise<OntologyVersion> {
+    const raw = await this.transport.request<{ version: WireVersion; ontology?: WireDocument }>("get_ontology_version", {
+      id,
+      revision,
+    });
+    const { document, ...version } = toVersion(raw.version);
+    return { ...version, document: toDocument(raw.ontology) ?? document };
   }
 
   /**

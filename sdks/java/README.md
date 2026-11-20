@@ -218,6 +218,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `auth()` | `refreshAccessToken(refreshToken)` | not supported | `POST /auth/refresh` |
 | `ontology()` | `list()` | not supported | `GET /ontologies` |
 | `ontology()` | `get(ontologyId)` | not supported | `GET /ontologies/{id}` |
+| `ontology()` | `getVersion(ontologyId, revision)` | not supported | `GET /ontologies/{id}/versions/{revision}` |
 | `ontology()` | `getActive()` | not supported | `GET /ontologies/active` |
 | `ontology()` | `cloneTemplate(templateName)` | not supported | `POST /ontologies/{name}/clone` |
 | `ontology()` | `create(revision)` | not supported | `POST /ontologies` |
@@ -242,13 +243,16 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `skills()` | `explainProvenance(skillId[, versionId])` | not supported | `GET /skills/{id}/explain-provenance`, with `?version=` when given |
 | `skills()` | `getDrift(skillId[, versionId])` | not supported | `GET /skills/{id}/drift`, with `?version=` when given |
 | `skills()` | `getGovernance()` | not supported | `GET /skills/governance` |
+| `skills()` | `previewEdit(skillId, ops[, versionId])` | not supported | `POST /skills/{id}/edit` |
+| `skills()` | `commitEdit(skillId, ops[, versionId])` | not supported | `POST /skills/{id}/edit/commit` |
+| `skills()` | `extractSubprocedure(skillId, stepIds[, name])` | not supported | `POST /skills/{id}/extract-subprocedure` |
 | `workspace()` | `create(name)` | not supported | `POST /workspaces` |
 | `workspace()` | `list()` | not supported | `GET /users/me/workspaces` |
 | `workspace()` | `get()` | not supported | `GET /workspace` |
 | `workspace()` | `rename(name)` | not supported | `PUT /workspace` |
 | `workspace()` | `delete()` | not supported | `DELETE /workspace` |
 | `workspace()` | `provision([restoreFromArchive])` | not supported | `POST /workspace/provision` |
-| `workspace()` | `reprovision()` | not supported | `POST /workspace/reprovision` |
+| `workspace()` | `reprovision([restoreFromArchive])` | not supported | `POST /workspace/reprovision` |
 | `workspace()` | `listArchives()` | not supported | `GET /workspace/archives` |
 | `workspace()` | `listMembers()` | not supported | `GET /workspace/members` |
 | `workspace()` | `inviteMember(invitation)` | not supported | `POST /workspace/members` |
@@ -272,11 +276,11 @@ The parts that only the hosted service takes are REST only, and the bridge fails
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
 
-`ontology()` reads and writes the Ontologies that extraction validates against, with the fields that the pinned spec declares, so `update(id, new NewOntologyRevision(version.document()))` keeps them all. A version's schema is its `document()`, which the service sends as JSON text. A version has no parent version id: the service never sets the `parent_version_id` that the spec declares. See [ADR 0048](docs/adr/0048-manage-ontologies-over-rest.md).
+`ontology()` reads and writes the Ontologies that extraction validates against, with the fields that the pinned spec declares, so `update(id, new NewOntologyRevision(version.document()))` keeps them all. A version's schema is its `document()`, which the service sends as JSON text, or, from `getVersion`, parsed beside the version. See [ADR 0048](docs/adr/0048-manage-ontologies-over-rest.md) and [ADR 0054](docs/adr/0054-type-skills-results-and-catch-up-ontology-and-workspace-answers.md).
 
-The pinned spec declares no fields for a Skills response, so each `skills()` method returns the JSON object that NAMS sends as an immutable `Map<String, Object>`, and `download` the package's zip bytes. See [ADR 0049](docs/adr/0049-manage-skills-on-rest-only-as-nams-returns-them.md).
+Each `skills()` method returns a record with the fields that the pinned spec declares for its answer, named as NAMS names them, and `download` the package's zip bytes. A value that NAMS sends as null is null, and a list that it leaves out is empty. An edit is a list of `SkillEditOp`. See [ADR 0049](docs/adr/0049-manage-skills-on-rest-only-as-nams-returns-them.md) and [ADR 0054](docs/adr/0054-type-skills-results-and-catch-up-ontology-and-workspace-answers.md).
 
-NAMS decides which credential may call each `workspace()` method, and refuses another with `ForbiddenException`. Any credential can call `list`, `listMyInvitations`, `getResolutionConfig` and `getRelationsConfig`; a user token or an Admin API key `create`, `get`, `listArchives`, `listMembers` and `getDatabase`; those, or a Workspace API key created with `allowProvision`, `provision` and `reprovision`; and only a user token every other method. On a workspace, the caller must also be an owner or admin, or an owner to `delete` it; reading the resolution and relations settings needs only membership. A user token is an access token of the deployment's identity provider, as the console sends it, or a NAMS access token that `auth().refreshAccessToken` returns. Pass it to `apiKey(String)`, or supply it from a `TokenProvider`, set with `tokenProvider(TokenProvider)`, which the REST transport asks for a token before each request; a NAMS access token acts on the workspace that it was issued for. The client has no sign-in flow. `revealDatabaseCredentials()` returns the database password: the client logs no request or response body, so keep the result out of your logs too. See [ADR 0052](docs/adr/0052-administer-workspaces-on-rest-only-with-a-user-token.md).
+NAMS decides which credential may call each `workspace()` method, and refuses another with `ForbiddenException`. Any credential can call `list`, `listMyInvitations`, `getResolutionConfig` and `getRelationsConfig`; a user token or an Admin API key `create`, `get`, `listArchives`, `listMembers` and `getDatabase`; those, or a Workspace API key created with `allowProvision`, `provision` and `reprovision`; and only a user token every other method. On a workspace, the caller must also be an owner or admin, or an owner to `delete` it; reading the resolution and relations settings needs only membership. A user token is an access token of the deployment's identity provider, as the console sends it, or a NAMS access token that `auth().refreshAccessToken` returns. Pass it to `apiKey(String)`, or supply it from a `TokenProvider`, set with `tokenProvider(TokenProvider)`, which the REST transport asks for a token before each request; a NAMS access token acts on the workspace that it was issued for. The client has no sign-in flow. `revealDatabaseCredentials()` returns the database password: the client logs no request or response body, so keep the result out of your logs too. A switch to managed whose database is still starting returns a `DatabaseSwitch` with `retry()` true: the workspace is managed already, and `provision()` continues the work. See [ADR 0052](docs/adr/0052-administer-workspaces-on-rest-only-with-a-user-token.md) and [ADR 0054](docs/adr/0054-type-skills-results-and-catch-up-ontology-and-workspace-answers.md).
 
 On REST, the `Relationship` that `addRelationship` returns carries what the service reports: `predicate`, the type as written when the service stored the relationship under its fallback type `RELATED_TO`; `confidence`; and `created`, false when the service re-asserted a relationship that already existed. The bridge transport leaves the three null. See [ADR 0038](docs/adr/0038-return-what-nams-reports-for-a-relationship.md).
 

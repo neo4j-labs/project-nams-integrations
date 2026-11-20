@@ -11,8 +11,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class WireNamesTest {
-    /** JSON names that are Java keywords, so no component can take them. */
-    private static final Map<String, String> KEYWORD_NAMES = Map.of("enumValues", "enum", "defaultValue", "default");
+    /** JSON names that no component can take: Java keywords, and the {@code $} of a JSON Schema keyword. */
+    private static final Map<String, String> KEYWORD_NAMES =
+            Map.of("enumValues", "enum", "defaultValue", "default", "schema", "$schema");
 
     @Test
     void jsonPropertyNamesAreTheSnakeCaseOfTheirComponents() throws ReflectiveOperationException {

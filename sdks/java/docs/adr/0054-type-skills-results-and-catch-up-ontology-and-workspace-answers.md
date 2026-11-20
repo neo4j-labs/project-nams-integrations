@@ -1,0 +1,17 @@
+---
+status: accepted
+---
+
+# Type the Skills results, and read the ontology and workspace answers that NAMS now declares
+
+The NAMS spec pinned at the merge of its #503 declares the Skills success responses field by field, the request bodies of editing a Skill, committing an edit and extracting a sub-procedure, the version answer of `GET /v1/ontologies/{id}/versions/{revision}`, the 202 answer of a switch to a managed database, two more resolution settings, a restore on reprovision, and nine workspace fields that can be null. It drops the version's `semver_tag` and `parent_version_id`, the connection's `expiresAt` and the read-only connection `ro`, which no NAMS answer carried.
+
+Each `skills()` operation but `download` returns a record of the `skill` package with the components that the spec declares, named as NAMS names them: `SkillCapabilities`, `GenerateSkillResult`, `SkillRun`, `List<SkillSummary>`, `SkillDetail`, `ReviewSkillResult`, `PublishSkillResult`, `DeleteSkillResult`, `PublishedSkills`, `SkillVerification`, `SkillProvenance`, `SkillDriftReport` and `SkillGovernance`, with the records within them. This replaces the `Map<String, Object>` answers of [ADR 0049](0049-manage-skills-on-rest-only-as-nams-returns-them.md), as it foresaw. A value that NAMS can send as null is a boxed or reference component, null then; a list that NAMS sends as null or leaves out is empty, as [ADR 0015](0015-distinguish-missing-read-results-from-empty-memory.md) has the optional collections do. Times stay the strings that NAMS writes, as for the Ontologies of [ADR 0048](0048-manage-ontologies-over-rest.md). Statuses, kinds and formats in an answer are strings, so a value that NAMS adds reads as it is. The records hold no Jackson annotation, as [ADR 0003](0003-optional-internal-json-adapters.md) requires: the REST client decodes the manifest through a wire record, because its `$schema` is no Java name, and the generate answer through one, because NAMS sends `deduplicated` only when it is true.
+
+`previewEdit`, `commitEdit` and `extractSubprocedure` map the three operations that ADR 0049 left unmapped. An edit is a list of `SkillEditOp`, built by one factory per `SkillEditOpKind`; `previewEdit` changes nothing, and `commitEdit` and `extractSubprocedure` return the run that NAMS queued. They are REST only, as the other Skills operations are.
+
+`ontology().getVersion(ontologyId, revision)` reads one revision as an `OntologyVersion`, with the schema that NAMS sends parsed beside the version, and is REST only. `OntologyVersion` loses its `semverTag` component, so its canonical constructor changes.
+
+`switchDatabase` returns NAMS's 202 as the same `DatabaseSwitch` as its 200, with `retry` true and NAMS's `message`: the workspace is already managed, and `provision` continues the work, not another switch. `DatabaseSwitch` gains the two components, and `DatabaseConnection` and `DatabaseConnections` lose `expiresAt` and `ro`. `ResolutionConfig` gains `corefMerge` and `vectorOverfetch`, read and sent with the others, so that a config read, changed and sent back keeps them. `reprovision(String)` restores a snapshot, as `provision(String)` does, and `reprovision()` delegates to it. The workspace records already hold a null for the fields that NAMS sends as null.
+
+This amends ADR 0049, whose answers were maps, ADR 0048, whose version carried a semantic version tag, and [ADR 0052](0052-administer-workspaces-on-rest-only-with-a-user-token.md), whose switch to managed read no retry.

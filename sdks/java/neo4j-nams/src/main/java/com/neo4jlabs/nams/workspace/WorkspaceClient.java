@@ -83,12 +83,23 @@ public interface WorkspaceClient {
     CompletableFuture<ProvisionResult> provision(String restoreFromArchive);
 
     /**
-     * Brings back a workspace whose database failed or was deleted for inactivity, as {@link #provision()} does. A
-     * Workspace API key restores the newest snapshot.
+     * Brings back a workspace's database. Delegates to {@link #reprovision(String)} with no snapshot.
      *
      * @return a future containing the service's answer
      */
-    CompletableFuture<ProvisionResult> reprovision();
+    default CompletableFuture<ProvisionResult> reprovision() {
+        return reprovision(null);
+    }
+
+    /**
+     * Brings back a workspace whose database failed or was deleted for inactivity, as {@link #provision(String)}
+     * does. A Workspace API key restores the newest snapshot, and cannot choose one.
+     *
+     * @param restoreFromArchive a snapshot from {@link #listArchives()}, restored into the new database, or null for
+     *     none
+     * @return a future containing the service's answer
+     */
+    CompletableFuture<ProvisionResult> reprovision(String restoreFromArchive);
 
     /**
      * Lists the snapshots that {@link #provision(String)} can restore, newest first. Needs a user token or an Admin API
@@ -189,7 +200,8 @@ public interface WorkspaceClient {
 
     /**
      * Switches between a managed database and an external Neo4j. The service tests an external one before it switches,
-     * and copies no data. A self-hosted service fails a switch to managed with a
+     * and copies no data. When a managed database is still starting, the result has {@code retry}: the workspace is
+     * managed, and {@link #provision()} continues the work. A self-hosted service fails a switch to managed with a
      * {@link com.neo4jlabs.nams.exception.ConflictException} with code {@code managed_provisioning_disabled}. Needs a
      * user token.
      *

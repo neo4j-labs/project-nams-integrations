@@ -54,6 +54,7 @@ import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TraceSearch;
+import com.neo4jlabs.nams.skill.SkillEditOp;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
 import java.time.Duration;
@@ -876,6 +877,10 @@ class HostedServiceIT {
             assertThat(List.of(second.revision(), second.message())).containsExactly(2, "e2e: strict validation");
             assertThat(second.document()).isEqualTo(first.document());
 
+            var revisionOne = await(client.ontology().getVersion(first.ontologyId(), 1));
+            assertThat(List.of(revisionOne.id(), revisionOne.revision())).containsExactly(first.id(), 1);
+            assertThat(revisionOne.document()).isEqualTo(first.document());
+
             var diff = await(client.ontology().diff(first.ontologyId(), 1, 2));
             assertThat(List.of(diff.fromRevision(), diff.toRevision())).containsExactly(1, 2);
             assertThat(diff.entityTypes().added()).isEmpty();
@@ -943,11 +948,10 @@ class HostedServiceIT {
 
         var capabilities = await(skills.getCapabilities());
 
-        assertThat(capabilities.get("distillation")).isInstanceOf(Boolean.class);
-        assertThat(capabilities.get("groundingThreshold")).isInstanceOf(Number.class);
-        assertThat(await(skills.list()).get("skills")).isInstanceOf(List.class);
-        assertThat(await(skills.listPublished()).get("skills")).isInstanceOf(List.class);
-        assertThat(await(skills.getGovernance()).get("drifted")).isInstanceOf(List.class);
+        assertThat(capabilities).isNotNull();
+        assertThat(await(skills.list())).isNotNull();
+        assertThat(await(skills.listPublished()).skills()).isNotNull();
+        assertThat(await(skills.getGovernance()).drifted()).isNotNull();
     }
 
     @Test
@@ -958,9 +962,9 @@ class HostedServiceIT {
                 .addMessage(conversation.id(), user("Book the cheapest hotel in Zermatt for two nights.")));
         var scope = SkillScope.conversations(List.of(conversation.id()));
 
-        if (Boolean.TRUE.equals(await(client.skills().getCapabilities()).get("distillation"))) {
-            var runId = (String) await(client.skills().generate(scope)).get("runId");
-            assertThat(await(client.skills().getRun(runId))).containsEntry("id", runId);
+        if (await(client.skills().getCapabilities()).distillation()) {
+            var runId = await(client.skills().generate(scope)).runId();
+            assertThat(await(client.skills().getRun(runId)).id()).isEqualTo(runId);
         } else {
             assertThatThrownBy(() -> await(client.skills().generate(scope)))
                     .isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
@@ -994,7 +998,28 @@ class HostedServiceIT {
                                 .hasValueSatisfying(code -> assertThat(code).contains("not found"));
                     });
         }
-        assertThat(await(skills.explainProvenance(skillId))).containsEntry("skillId", skillId);
+        assertThat(await(skills.explainProvenance(skillId)).skillId()).isEqualTo(skillId);
+    }
+
+    @Test
+    void refusesAnEditOrAnExtractionOfASkillThatDoesNotExist() {
+        var skills = client().skills();
+        var skillId = "sk-e2e-missing-" + UUID.randomUUID();
+        var ops = List.of(SkillEditOp.remove("step-001"));
+        var capabilities = await(skills.getCapabilities());
+
+        assertRefused(() -> skills.previewEdit(skillId, ops), 400);
+        assertRefused(() -> skills.commitEdit(skillId, ops), capabilities.distillation() ? 404 : 501);
+        assertRefused(
+                () -> skills.extractSubprocedure(skillId, List.of("step-001")),
+                capabilities.distillation() && capabilities.composition() ? 404 : 501);
+    }
+
+    private static void assertRefused(Supplier<CompletableFuture<?>> call, int status) {
+        assertThatThrownBy(() -> await(call.get()))
+                .isInstanceOfSatisfying(
+                        MemoryServiceException.class,
+                        failure -> assertThat(failure.statusCode()).isEqualTo(status));
     }
 
     /** The job's key is a Workspace API key: it reads its own workspace and settings, and no more. */
@@ -1016,6 +1041,8 @@ class HostedServiceIT {
         var resolution = await(workspace.getResolutionConfig());
         assertThat(resolution.enabled()).isNotNull();
         assertThat(resolution.autoMergeThreshold()).isNotNull();
+        assertThat(resolution.corefMerge()).isNotNull();
+        assertThat(resolution.vectorOverfetch()).isNotNull();
         var relations = await(workspace.getRelationsConfig());
         assertThat(relations.effectiveAllowedTypes()).isNotEmpty();
         Stream.of(relations.allowedTypes(), relations.ontologyTypes())

@@ -84,11 +84,12 @@ final class RestWorkspaceClient implements WorkspaceClient {
     }
 
     @Override
-    public CompletableFuture<ProvisionResult> reprovision() {
-        return rest.postWithoutBody(
+    public CompletableFuture<ProvisionResult> reprovision(String restoreFromArchive) {
+        return rest.post(
                 "reprovisionWorkspace",
                 "/workspace/reprovision",
                 Map.of(),
+                new ProvisionRequest(restoreFromArchive),
                 ProvisionResponse.class,
                 ProvisionResponse::result);
     }
@@ -234,8 +235,12 @@ final class RestWorkspaceClient implements WorkspaceClient {
                 Map.of(),
                 new SwitchRequest(mode.wireValue(), connection == null ? null : ConnectionRequest.of(connection)),
                 SwitchResponse.class,
-                response ->
-                        new DatabaseSwitch(response.mode(), response.status(), Boolean.TRUE.equals(response.reused())));
+                response -> new DatabaseSwitch(
+                        response.mode(),
+                        response.status(),
+                        Boolean.TRUE.equals(response.reused()),
+                        Boolean.TRUE.equals(response.retry()),
+                        response.message()));
     }
 
     @Override
@@ -405,13 +410,13 @@ final class RestWorkspaceClient implements WorkspaceClient {
 
     private record AcceptResponse(InvitationResponse invitation) {}
 
-    private record ConnectionResponse(String uri, String database, String username, String password, String expiresAt) {
+    private record ConnectionResponse(String uri, String database, String username, String password) {
         DatabaseConnection connection() {
-            return new DatabaseConnection(uri, database, username, password, instant(expiresAt));
+            return new DatabaseConnection(uri, database, username, password);
         }
     }
 
-    private record ConnectionsResponse(ConnectionResponse rw, ConnectionResponse ro) {}
+    private record ConnectionsResponse(ConnectionResponse rw) {}
 
     private record DatabaseResponse(String mode, ConnectionResponse connection, ConnectionsResponse connections) {
         DatabaseConfig config() {
@@ -423,14 +428,11 @@ final class RestWorkspaceClient implements WorkspaceClient {
                             : new DatabaseConnections(
                                     connections.rw() == null
                                             ? null
-                                            : connections.rw().connection(),
-                                    connections.ro() == null
-                                            ? null
-                                            : connections.ro().connection()));
+                                            : connections.rw().connection()));
         }
     }
 
-    private record SwitchResponse(String mode, String status, Boolean reused) {}
+    private record SwitchResponse(String mode, String status, Boolean reused, Boolean retry, String message) {}
 
     private record TestResponse(Boolean success, String error) {}
 
@@ -444,7 +446,9 @@ final class RestWorkspaceClient implements WorkspaceClient {
             @JsonProperty("fuzzy_min_score") Double fuzzyMinScore,
             @JsonProperty("semantic_min_score") Double semanticMinScore,
             @JsonProperty("top_k") Integer topK,
-            @JsonProperty("type_strict") Boolean typeStrict) {
+            @JsonProperty("type_strict") Boolean typeStrict,
+            @JsonProperty("coref_merge") Boolean corefMerge,
+            @JsonProperty("vector_overfetch") Integer vectorOverfetch) {
         static ResolutionWire of(ResolutionConfig config) {
             return new ResolutionWire(
                     config.enabled(),
@@ -455,7 +459,9 @@ final class RestWorkspaceClient implements WorkspaceClient {
                     config.fuzzyMinScore(),
                     config.semanticMinScore(),
                     config.topK(),
-                    config.typeStrict());
+                    config.typeStrict(),
+                    config.corefMerge(),
+                    config.vectorOverfetch());
         }
 
         ResolutionConfig config() {
@@ -468,7 +474,9 @@ final class RestWorkspaceClient implements WorkspaceClient {
                     fuzzyMinScore,
                     semanticMinScore,
                     topK,
-                    typeStrict);
+                    typeStrict,
+                    corefMerge,
+                    vectorOverfetch);
         }
     }
 

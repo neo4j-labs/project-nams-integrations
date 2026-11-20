@@ -45,6 +45,7 @@ import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.skill.GenerateSkill;
+import com.neo4jlabs.nams.skill.SkillEditOp;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
 import com.neo4jlabs.nams.workspace.DatabaseMode;
@@ -259,8 +260,18 @@ class BridgeTransportTest {
                 operation("explainSkillProvenance", client -> client.skills().explainProvenance("sk-1")),
                 operation("getSkillDrift", client -> client.skills().getDrift("sk-1")),
                 operation("getSkillGovernance", client -> client.skills().getGovernance()),
+                operation(
+                        "previewSkillEdit",
+                        client -> client.skills().previewEdit("sk-1", List.of(SkillEditOp.remove("step-1")))),
+                operation(
+                        "commitSkillEdit",
+                        client -> client.skills().commitEdit("sk-1", List.of(SkillEditOp.remove("step-1")))),
+                operation(
+                        "extractSkillSubprocedure",
+                        client -> client.skills().extractSubprocedure("sk-1", List.of("step-1"))),
                 operation("listOntologies", client -> client.ontology().list()),
                 operation("getOntology", client -> client.ontology().get("ont-1")),
+                operation("getOntologyVersion", client -> client.ontology().getVersion("ont-1", 1)),
                 operation("getActiveOntology", client -> client.ontology().getActive()),
                 operation("cloneOntologyTemplate", client -> client.ontology().cloneTemplate("legal")),
                 operation(

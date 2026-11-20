@@ -1300,6 +1300,21 @@ class PinnedContractTest {
                 assertThat(values(r)).isEqualTo(skillFixture("GET /v1/skills").get("skills"));
                 assertThat(listOf(r, SkillSummary.class).get(1).driftStaleClaims())
                         .isNull();
+                assertThat(listOf(r, SkillSummary.class).get(2))
+                        .isEqualTo(new SkillSummary(
+                                "sk-run-" + id(83),
+                                "cancel-a-booking",
+                                "Cancel a hotel booking and confirm the refund.",
+                                "in_review",
+                                "sv-run-" + id(83),
+                                "2026-08-26T09:40:00Z",
+                                null,
+                                null,
+                                null,
+                                false,
+                                "unknown",
+                                null,
+                                null));
             })),
             Map.entry("skills().get", Case.of(c -> c.skills().get(SKILL), readsSkillFixture("GET /v1/skills/{id}"))),
             Map.entry(

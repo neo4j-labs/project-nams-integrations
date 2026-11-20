@@ -275,7 +275,7 @@ class BridgeTransportTest {
                         "migrateOntology",
                         client -> client.ontology().migrate("ont-1", new MigrationSpec("ov-1", "ov-2", List.of()))),
                 operation("getOntologyMigration", client -> client.ontology().getMigration("mig-1")),
-                operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("hotels"))),
+                operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("hotels", null))),
                 operation(
                         "linkTraceToMessage",
                         client -> client.reasoning().linkTraceToMessage(CONVERSATION, CONVERSATION)));

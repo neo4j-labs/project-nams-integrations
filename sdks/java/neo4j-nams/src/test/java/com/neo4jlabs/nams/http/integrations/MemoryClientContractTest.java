@@ -770,7 +770,7 @@ class MemoryClientContractTest {
                 .withRequestBody(equalToJson("{\"query\":\"plan a trip\",\"limit\":5,\"minScore\":0.5}"))
                 .willReturn(OpenApiContract.response("post", "/v1/reasoning/steps/search")));
 
-        var matches = await(client.reasoning().searchSteps(new StepSearch("plan a trip", 5, null, 0.5)));
+        var matches = await(client.reasoning().searchSteps(new StepSearch("plan a trip", 5, null, 0.5, null)));
 
         assertThat(matches).singleElement().satisfies(match -> {
             assertThat(match.step().id()).isNotNull();

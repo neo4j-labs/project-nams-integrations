@@ -157,10 +157,11 @@ public interface ReasoningMemory {
      * Finds the Reasoning Steps like a query, each with its similarity and its Reasoning Trace's task, outcome and
      * success. The service ranks the steps by similarity when its embedding service answers, and otherwise matches
      * the text of their thought, action and observation; it takes a limit of 1 to 50 and fails the future with
-     * {@link InvalidLimitException} for another, and a Tool Call that it returns from a search has no output. REST
-     * only: the bridge fails the future with {@link NotSupportedException} before any request.
+     * {@link InvalidLimitException} for another, and a Tool Call that it returns from a search has no output. With a
+     * user ID, only the Reasoning Steps of that user's Conversations are searched. REST only: the bridge fails the
+     * future with {@link NotSupportedException} before any request.
      *
-     * @param search the query, and the optional limit, success filter and minimum score
+     * @param search the query, and the optional limit, success filter, minimum score and user ID
      * @return a future containing an immutable list of matches, most similar first when ranked by similarity
      */
     CompletableFuture<List<StepMatch>> searchSteps(StepSearch search);

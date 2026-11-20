@@ -188,7 +188,8 @@ final class RestReasoningMemory implements ReasoningMemory {
                 "searchSteps",
                 "/reasoning/steps/search",
                 Map.of(),
-                new SearchStepsRequest(search.query(), search.limit(), search.successOnly(), search.minScore()),
+                new SearchStepsRequest(
+                        search.query(), search.limit(), search.successOnly(), search.minScore(), search.userId()),
                 StepSearchResponse.class,
                 response -> nullToEmpty(response.steps()).stream()
                         .map(match -> new StepMatch(
@@ -460,7 +461,8 @@ final class RestReasoningMemory implements ReasoningMemory {
     private record SimilarTracesRequest(
             String query, int limit, boolean successOnly, Double minScore, UUID conversationId, String userId) {}
 
-    private record SearchStepsRequest(String query, Integer limit, Boolean successOnly, Double minScore) {}
+    private record SearchStepsRequest(
+            String query, Integer limit, Boolean successOnly, Double minScore, String userId) {}
 
     private record StepSearchResponse(List<StepMatchResponse> steps) {}
 

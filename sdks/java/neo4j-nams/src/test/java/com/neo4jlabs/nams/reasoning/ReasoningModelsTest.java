@@ -64,6 +64,17 @@ class ReasoningModelsTest {
         assertThat(new TraceCompletion("done", true).relatedEntityIds()).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void aBlankUserIsRefused(String userId) {
+        assertThatThrownBy(() -> new TraceSearch("Find a hotel", 5, true, null, null, userId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> new StepSearch("hotels", userId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
+    }
+
     @Test
     void buildsSuccessfulToolCallsByDefault() {
         var request = NewToolCall.builder("memory_search_entities", "{\"query\":\"alice\"}")

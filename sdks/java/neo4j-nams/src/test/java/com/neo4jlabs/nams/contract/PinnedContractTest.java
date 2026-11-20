@@ -895,7 +895,8 @@ class PinnedContractTest {
             Map.entry(
                     "reasoning().searchSteps",
                     Case.of(
-                                    c -> c.reasoning().searchSteps(new StepSearch("hotels in Zermatt", 5, true, 0.5)),
+                                    c -> c.reasoning()
+                                            .searchSteps(new StepSearch("hotels in Zermatt", 5, true, 0.5, "alice")),
                                     r -> assertThat(listOf(r, StepMatch.class))
                                             .usingRecursiveFieldByFieldElementComparator()
                                             .containsExactly(new StepMatch(
@@ -928,7 +929,8 @@ class PinnedContractTest {
                                             .put("query", "hotels in Zermatt")
                                             .put("limit", 5)
                                             .put("successOnly", true)
-                                            .put("minScore", 0.5)))),
+                                            .put("minScore", 0.5)
+                                            .put("userId", "alice")))),
             Map.entry(
                     "reasoning().linkTraceToMessage",
                     Case.of(

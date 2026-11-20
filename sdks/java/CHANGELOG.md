@@ -103,8 +103,10 @@ follows [Semantic Versioning](https://semver.org).
   ranks the steps by similarity when its embedding service answers, and
   otherwise matches the text of their thought, action and observation. A
   `StepSearch` sends only the limit (1 to 50, the service's default 10),
-  success filter and minimum score that it is given. REST only: the bridge
-  fails with `NotSupportedException` before any request.
+  success filter, minimum score and user ID that it is given; with a user ID,
+  only the Reasoning Steps of that user's Conversations are searched, and a
+  blank one throws `IllegalArgumentException`. REST only: the bridge fails
+  with `NotSupportedException` before any request.
 - **`reasoning().linkTraceToMessage(traceId, messageId)`** sends
   `PUT /reasoning/traces/{traceId}/message`: it records the message that
   started a Reasoning Trace that was started before the message was known.

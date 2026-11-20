@@ -661,31 +661,41 @@ class HostedServiceIT {
 
     @Test
     @Timeout(value = 90, unit = SECONDS)
-    void findsAStepWithItsTracesTask() throws InterruptedException {
+    void findsAStepWithItsTracesTaskAndWithAUserOnlyThatUsersSteps() throws InterruptedException {
         var client = client();
-        var conversation = await(client.shortTerm().createConversation(new CreateConversation(null)));
-        var tag = UUID.randomUUID().toString().substring(0, 8);
-        var task = "TCK e2e: find a chalet " + tag;
-        var trace = await(client.reasoning().startTrace(conversation.id(), task));
-        var step = await(client.reasoning()
-                .addStep(trace.id(), new NewReasoningStep("Look up chalets " + tag, "search_chalets", null)));
-        var search = new StepSearch("chalets " + tag, 50, null, 0.01);
+        var userId = uniqueUserId();
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation(userId)));
+        try {
+            var tag = UUID.randomUUID().toString().substring(0, 8);
+            var task = "TCK e2e: find a chalet " + tag;
+            var trace = await(client.reasoning().startTrace(conversation.id(), task));
+            var step = await(client.reasoning()
+                    .addStep(trace.id(), new NewReasoningStep("Look up chalets " + tag, "search_chalets", null)));
+            var query = "chalets " + tag;
+            var search = new StepSearch(query, 50, null, 0.01, null);
 
-        var deadline = Instant.now().plus(WORKER_WAIT);
-        var found = stepMatch(client, search, step.id());
-        while (found.isEmpty() && Instant.now().isBefore(deadline)) {
-            Thread.sleep(1000);
-            found = stepMatch(client, search, step.id());
+            var deadline = Instant.now().plus(WORKER_WAIT);
+            var found = stepMatch(client, search, step.id());
+            while (found.isEmpty() && Instant.now().isBefore(deadline)) {
+                Thread.sleep(1000);
+                found = stepMatch(client, search, step.id());
+            }
+
+            assumeTrue(
+                    found.isPresent(),
+                    "the NAMS worker did not embed the step within " + WORKER_WAIT.toSeconds() + " s");
+            assertThat(found).hasValueSatisfying(match -> {
+                assertThat(match.getTask()).contains(task);
+                assertThat(List.of(match.step().traceId(), match.step().thought()))
+                        .containsExactly(trace.id(), "Look up chalets " + tag);
+            });
+            assertThat(stepMatch(client, new StepSearch(query, 50, null, 0.01, userId), step.id()))
+                    .isPresent();
+            assertThat(stepMatch(client, new StepSearch(query, 50, null, 0.01, uniqueUserId()), step.id()))
+                    .isEmpty();
+        } finally {
+            await(client.shortTerm().deleteConversation(conversation.id()));
         }
-        await(client.shortTerm().deleteConversation(conversation.id()));
-
-        assumeTrue(
-                found.isPresent(), "the NAMS worker did not embed the step within " + WORKER_WAIT.toSeconds() + " s");
-        assertThat(found).hasValueSatisfying(match -> {
-            assertThat(match.getTask()).contains(task);
-            assertThat(List.of(match.step().traceId(), match.step().thought()))
-                    .containsExactly(trace.id(), "Look up chalets " + tag);
-        });
     }
 
     private static Optional<StepMatch> stepMatch(MemoryClient client, StepSearch search, UUID stepId) {

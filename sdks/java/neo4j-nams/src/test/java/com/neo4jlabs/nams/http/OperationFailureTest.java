@@ -240,7 +240,7 @@ class OperationFailureTest {
                         operation(
                                 "getOntologyMigration",
                                 client -> client.ontology().getMigration("mig-1")),
-                        operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("q"))),
+                        operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("q", null))),
                         operation(
                                 "linkTraceToMessage",
                                 client -> client.reasoning().linkTraceToMessage(ID, ID))));

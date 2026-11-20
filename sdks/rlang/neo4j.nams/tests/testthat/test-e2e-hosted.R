@@ -1004,7 +1004,7 @@ test_that("e2e: get_similar_traces narrows to a session and takes a minimum scor
   expect_equal(unique(vapply(traces, `[[`, "", "session_id")), conv$id)
 })
 
-test_that("e2e: search_steps finds a step with its trace's task", {
+test_that("e2e: search_steps finds a step with its trace's task, and with a user only that user's steps", {
   client <- new_e2e_client()
   conv <- new_conv(client); on.exit(cleanup(conv))
   tag <- random_hex(8)
@@ -1022,6 +1022,14 @@ test_that("e2e: search_steps finds a step with its trace's task", {
   if (!seen) skip(sprintf("the NAMS worker did not embed the step within %d s", worker_wait))
   expect_equal(list(found$task, found$step$trace_id, found$step$thought),
                list(task, trace$id, paste0("Look up chalets ", tag)))
+
+  step_ids <- function(matches) vapply(matches, function(m) m$step$id, "")
+  mine <- client$reasoning$search_steps(paste0("chalets ", tag), limit = 50L, min_score = 0.01,
+                                        user_id = conv$user_id)
+  expect_true(step$id %in% step_ids(mine))
+  others <- client$reasoning$search_steps(paste0("chalets ", tag), limit = 50L, min_score = 0.01,
+                                          user_id = e2e_user_id_with("other"))
+  expect_false(step$id %in% step_ids(others))
 })
 
 test_that("e2e: getTraceByConversation empty conv", {

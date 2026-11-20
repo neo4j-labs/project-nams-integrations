@@ -139,15 +139,18 @@ ReasoningMemory <- R6::R6Class("ReasoningMemory",
     # Steps like the query, each with its score and its trace's task, outcome
     # and success. NAMS ranks the steps by similarity when its embedding
     # service answers, and otherwise matches the text of their thought, action
-    # and observation. limit is 1 to 50 (NAMS's default is 10). REST only: the
-    # bridge transport stops with a nams_rest_only_error before any request.
-    search_steps = function(query, limit = NULL, success_only = NULL, min_score = NULL) {
-      result <- private$transport$request("search_steps", list(
+    # and observation. limit is 1 to 50 (NAMS's default is 10), and user_id
+    # keeps only the steps of that user's conversations. REST only: the bridge
+    # transport stops with a nams_rest_only_error before any request.
+    search_steps = function(query, limit = NULL, success_only = NULL, min_score = NULL, user_id = NULL) {
+      params <- list(
         query = query,
         limit = if (!is.null(limit)) as.integer(limit) else NULL,
         success_only = success_only,
-        min_score = min_score
-      ))
+        min_score = min_score,
+        user_id = user_param("search_steps", user_id)
+      )
+      result <- private$transport$request("search_steps", params)
       if (is.null(result)) return(list())
       lapply(result, parse_step_match)
     },

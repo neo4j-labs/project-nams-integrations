@@ -374,9 +374,11 @@ cases <- list(
       )))
     }),
   "reasoning$search_steps" = contract_case(
-    function(c) c$reasoning$search_steps("hotels in Zermatt", limit = 5L, success_only = TRUE, min_score = 0.5),
+    function(c) c$reasoning$search_steps("hotels in Zermatt", limit = 5L, success_only = TRUE, min_score = 0.5,
+                                         user_id = "alice"),
     sent = function(body) {
-      expect_equal(body, list(query = "hotels in Zermatt", limit = 5L, successOnly = TRUE, minScore = 0.5))
+      expect_equal(body, list(query = "hotels in Zermatt", limit = 5L, successOnly = TRUE, minScore = 0.5,
+                              userId = "alice"))
     },
     maps = function(matches) {
       expect_equal(matches, list(list(

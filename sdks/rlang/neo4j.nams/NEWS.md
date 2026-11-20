@@ -69,14 +69,16 @@
 ## New features
 
 * `reasoning$search_steps(query, limit = NULL, success_only = NULL,
-  min_score = NULL)` sends `POST /v1/reasoning/steps/search` and returns the
-  steps like the query, each as a list of `step`, as a trace returns it, and
-  its `score` and its trace's `task`, `outcome` and `success` (`NULL` for a
-  text match and for a step recorded without a trace). NAMS ranks the steps
-  by similarity when its embedding service answers, and otherwise matches the
-  text of their thought, action and observation. `limit` is 1 to 50 (NAMS's
-  default is 10); an argument left `NULL` is not sent. REST only: the bridge
-  transport stops with a `nams_rest_only_error` before any request.
+  min_score = NULL, user_id = NULL)` sends `POST /v1/reasoning/steps/search`
+  and returns the steps like the query, each as a list of `step`, as a trace
+  returns it, and its `score` and its trace's `task`, `outcome` and `success`
+  (`NULL` for a text match and for a step recorded without a trace). NAMS
+  ranks the steps by similarity when its embedding service answers, and
+  otherwise matches the text of their thought, action and observation.
+  `limit` is 1 to 50 (NAMS's default is 10), and `user_id` keeps only the
+  steps of that user's conversations; an argument left `NULL` is not sent,
+  and a blank `user_id` stops with a `nams_validation_error`. REST only: the
+  bridge transport stops with a `nams_rest_only_error` before any request.
 * `reasoning$link_trace_to_message(trace_id, message_id)` sends
   `PUT /v1/reasoning/traces/{traceId}/message`: it records the message that
   started a trace that was started before the message was known, and returns

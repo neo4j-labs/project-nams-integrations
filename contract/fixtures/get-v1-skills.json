@@ -32,6 +32,21 @@
         "driftStatus": "unknown",
         "driftStaleClaims": null,
         "driftCheckedAt": null
+      },
+      {
+        "id": "sk-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000083",
+        "name": "cancel-a-booking",
+        "description": "Cancel a hotel booking and confirm the refund.",
+        "status": "in_review",
+        "latestVersionId": "sv-run-3f2b8c1e-5d4a-4e7b-9c6f-000000000083",
+        "updatedAt": "2026-08-26T09:40:00Z",
+        "latestVersion": null,
+        "groundingScore": null,
+        "reviewStatus": null,
+        "attested": false,
+        "driftStatus": "unknown",
+        "driftStaleClaims": null,
+        "driftCheckedAt": null
       }
     ]
   }

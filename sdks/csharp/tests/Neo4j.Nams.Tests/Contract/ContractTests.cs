@@ -905,7 +905,16 @@ public class ContractTests
             r =>
             {
                 AssertReads(SkillFixture("GET /v1/skills")["skills"]!, r);
-                Assert.Null(((List<SkillSummary>)r!)[1].DriftStaleClaims);
+                var skills = (List<SkillSummary>)r!;
+                Assert.Null(skills[1].DriftStaleClaims);
+                Assert.Equal(3, skills.Count);
+                var missing = skills[2];
+                Assert.Equal("cancel-a-booking", missing.Name);
+                Assert.Null(missing.LatestVersion);
+                Assert.Null(missing.GroundingScore);
+                Assert.Null(missing.ReviewStatus);
+                Assert.Null(missing.DriftStaleClaims);
+                Assert.Null(missing.DriftCheckedAt);
             }),
         ["Skills.GetAsync"] = new(
             async c => await c.Skills.GetAsync(Skill),

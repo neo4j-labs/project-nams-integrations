@@ -1123,6 +1123,16 @@ var contractCases = map[string]contractCase{
 			skills := as[[]SkillSummary](t, r)
 			require.Equal(t, as[map[string]any](t, skillFixture(t, "GET /v1/skills"))["skills"], jsonValue(t, skills))
 			assert.Nil(t, skills[1].DriftStaleClaims)
+			require.Len(t, skills, 3)
+			assert.Equal(t, SkillSummary{
+				ID:              "sk-run-" + cid(83),
+				Name:            "cancel-a-booking",
+				Description:     "Cancel a hotel booking and confirm the refund.",
+				Status:          "in_review",
+				LatestVersionID: "sv-run-" + cid(83),
+				UpdatedAt:       "2026-08-26T09:40:00Z",
+				DriftStatus:     "unknown",
+			}, skills[2])
 		},
 	},
 	"Skills.Get": {

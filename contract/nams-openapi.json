@@ -2513,7 +2513,8 @@
             "enum": [
               "pending",
               "approved",
-              "rejected"
+              "rejected",
+              null
             ],
             "nullable": true,
             "type": "string"

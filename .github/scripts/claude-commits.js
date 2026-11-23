@@ -2,14 +2,17 @@
 // root of a git repository that has both:
 //   node .github/scripts/claude-commits.js <base> <head> [--report <file>]
 // The commits must form one line on top of base, and each must change only
-// regular files under ALLOWED, carry no AI attribution and hold nothing that
-// looks like a credential. Otherwise it exits 1 and writes the problems, as a
-// Markdown list, to --report and the job summary.
+// regular files under ALLOWED that are not agent instruction files, carry no AI
+// attribution and hold nothing that looks like a credential. Otherwise it exits
+// 1 and writes the problems, as a Markdown list, to --report and the job summary.
 const { spawnSync } = require('node:child_process');
 const { appendFileSync, writeFileSync } = require('node:fs');
 
 const USAGE = 'usage: claude-commits.js <base> <head> [--report <file>]';
 const ALLOWED = ['sdks/', 'contract/coverage.json', 'contract/fixtures/'];
+// A path with one of these names as a segment is an agent instruction file:
+// an AGENTS.md or a CLAUDE.md, or a file under a .agents/ or .claude/ directory.
+const INSTRUCTIONS = new Set(['AGENTS.md', 'CLAUDE.md', '.agents', '.claude']);
 // A deleted file has mode 000000.
 const FILE_MODES = new Set(['100644', '100755', '000000']);
 const MODE_NAMES = { 120000: 'a symbolic link', 160000: 'a submodule' };
@@ -55,6 +58,7 @@ function codeSpan(text) {
 }
 
 const isAllowed = (path) => ALLOWED.some((allowed) => (allowed.endsWith('/') ? path.startsWith(allowed) : path === allowed));
+const isInstructions = (path) => path.split('/').some((segment) => INSTRUCTIONS.has(segment));
 
 // --raw -z prints ":<old mode> <new mode> <old sha> <new sha> <status>\0<path>\0" for each file.
 function changedFiles(commit) {
@@ -82,7 +86,9 @@ function problemsOf(commit) {
     problems.push(`${short} holds what looks like a credential, in its message or an added line.`);
   }
   for (const { path, mode } of changedFiles(commit)) {
-    if (!isAllowed(path)) {
+    if (isInstructions(path)) {
+      problems.push(`${short} changes ${codeSpan(path)}, an agent instruction file, which Claude follows and may not change.`);
+    } else if (!isAllowed(path)) {
       problems.push(`${short} changes ${codeSpan(path)}, outside the paths that Claude may change.`);
     }
     if (!FILE_MODES.has(mode)) {
@@ -135,7 +141,7 @@ function main() {
 function fail(report, short, problems) {
   const text = [
     `The commits on top of ${short} break the Claude workflow's rules. `
-      + `A commit may change only ${ALLOWED.map(codeSpan).join(', ')}.`,
+      + `A commit may change only ${ALLOWED.map(codeSpan).join(', ')}, and no agent instruction file.`,
     '',
     ...problems.map((problem) => `- ${problem}`),
     '',

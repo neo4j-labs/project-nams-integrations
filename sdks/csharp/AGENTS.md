@@ -1,6 +1,6 @@
 # C# SDK
 
-The rules for every SDK are in the root [`AGENTS.md`](../../AGENTS.md).
+The rules for every SDK are in [`sdks/AGENTS.md`](../AGENTS.md).
 
 NuGet `Neo4j.Nams`, namespace `Neo4j.Nams`, for .NET 8. The client is
 `MemoryClient`, configured with `MemoryClientOptions`.

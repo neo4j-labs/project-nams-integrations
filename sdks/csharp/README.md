@@ -5,6 +5,12 @@
 
 C# client for [neo4j-agent-memory](https://github.com/neo4j-labs/agent-memory) — short-term, long-term, and reasoning memory for AI agents backed by Neo4j.
 
+## Installation
+
+```bash
+dotnet add package Neo4j.Nams
+```
+
 ## Quick Start
 
 ```csharp

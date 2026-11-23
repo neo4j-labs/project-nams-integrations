@@ -1,6 +1,6 @@
 # R SDK
 
-The rules for every SDK are in the root [`AGENTS.md`](../../AGENTS.md).
+The rules for every SDK are in [`sdks/AGENTS.md`](../AGENTS.md).
 
 R package `neo4j.nams`. Classes are R6, and HTTP is httr2.
 

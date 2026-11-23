@@ -55,3 +55,4 @@ func (o UserOption) applyListTraces(p *listTracesParams)               { p.user 
 func (o UserOption) applySearchSteps(p *searchStepsParams)             { p.user = o.scope() }
 
 func (o UserOption) applyGetRelatedEntities(p *getRelatedEntitiesParams) { p.user = o.scope() }
+func (o UserOption) applyExpandGraph(p *expandGraphParams)               { p.user = o.scope() }

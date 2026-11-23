@@ -348,6 +348,31 @@ func TestGetRelatedEntitiesRefusesADepthThatNAMSDoesNotWalk(t *testing.T) {
 	}
 }
 
+func TestExpandGraphRefusesADepthThatNAMSDoesNotWalk(t *testing.T) {
+	for _, depth := range []int{0, 4, -1} {
+		t.Run(fmt.Sprint(depth), func(t *testing.T) {
+			c, stub := newRESTClient(t, nil, reply{status: 200, body: `{"nodes":[],"edges":[]}`})
+
+			_, err := c.LongTerm.ExpandGraph(context.Background(), "n1", nil, nams.WithDepth(depth))
+
+			var invalid *nams.ValidationError
+			require.ErrorAs(t, err, &invalid)
+			require.EqualError(t, err, `method "expand_graph" needs "depth" from 1 to 3 on the REST transport: NAMS requires it`)
+			assert.Zero(t, stub.count())
+		})
+	}
+}
+
+func TestExpandGraphSendsNoDepthWhenNoneIsGiven(t *testing.T) {
+	c, stub := newRESTClient(t, nil, reply{status: 200, body: `{"nodes":[],"edges":[],"truncated":{"nodeId":"n1","shown":0,"total":0}}`})
+
+	graph, err := c.LongTerm.ExpandGraph(context.Background(), "n1", nil)
+
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"nodeId":"n1","loadedIds":[]}`, string(stub.last(t).body))
+	assert.Equal(t, &nams.ExpandedGraph{Nodes: []nams.ExpandedNode{}, Edges: []nams.ExpandedEdge{}}, graph)
+}
+
 func TestGetRelatedEntitiesFailsWithTheNotFoundOfNAMS(t *testing.T) {
 	c, _ := newRESTClient(t, nil, reply{status: 404, body: `{"error":"entity not found"}`})
 
@@ -859,6 +884,34 @@ func TestWhatOnlyNAMSTakesIsNotSupportedOnTheBridge(t *testing.T) {
 				return err
 			},
 			want: restOnly("search_steps"),
+		},
+		"ExpandGraph": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.ExpandGraph(ctx, "n1", nil)
+				return err
+			},
+			want: restOnly("expand_graph"),
+		},
+		"BulkAddEntities": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.BulkAddEntities(ctx, []nams.NewEntity{{Name: "Alice", Type: "PERSON"}})
+				return err
+			},
+			want: restOnly("bulk_add_entities"),
+		},
+		"BulkAddRelationships": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.BulkAddRelationships(ctx, []nams.NewRelationship{{SourceID: "e1", TargetID: "e2", RelationshipType: "KNOWS"}})
+				return err
+			},
+			want: restOnly("bulk_add_relationships"),
+		},
+		"AddEntity with properties": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.AddEntity(ctx, "Alice", "PERSON", nams.WithEntityProperties(map[string]string{"home_town": "Bern"}))
+				return err
+			},
+			want: noField("add_entity", "properties"),
 		},
 		"LinkTraceToMessage": {
 			call: func(ctx context.Context, c *nams.Client) error {

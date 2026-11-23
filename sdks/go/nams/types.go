@@ -375,6 +375,135 @@ type RelatedEntityList struct {
 	Truncated bool `json:"truncated,omitempty"`
 }
 
+// NewEntity is one entity of BulkAddEntities.
+type NewEntity struct {
+	Name        string
+	Type        string
+	Description string
+	// Properties are the entity's typed property values, with their keys as
+	// written.
+	Properties map[string]string
+	// UserID is the user whose memory the entity belongs to; empty for a
+	// shared entity. One of whitespace only fails with *ValidationError.
+	UserID string
+}
+
+// BulkEntitiesResult is what NAMS did with the entities of one
+// BulkAddEntities call, with one outcome per entity sent, in the order sent.
+type BulkEntitiesResult struct {
+	Created       int                 `json:"created"`
+	Merged        int                 `json:"merged"`
+	ReviewPending int                 `json:"review_pending"`
+	Failed        int                 `json:"failed"`
+	Results       []BulkEntityOutcome `json:"results"`
+}
+
+// BulkEntityOutcome is what NAMS did with the entity at Index of the list
+// sent. Error is set, and ID and Resolution are empty, when NAMS did not
+// write it.
+type BulkEntityOutcome struct {
+	Index int    `json:"index"`
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	// ID is, for a merged entity, the id of the entity it was merged into.
+	ID string `json:"id,omitempty"`
+	// Resolution is created, merged or review_pending.
+	Resolution string `json:"resolution,omitempty"`
+	MergedInto string `json:"merged_into,omitempty"`
+	// DuplicateOf is, for review_pending, the entity that NAMS queued it for
+	// review against.
+	DuplicateOf string `json:"duplicate_of,omitempty"`
+	UserID      string `json:"user_id,omitempty"`
+	Error       string `json:"error,omitempty"`
+}
+
+// NewRelationship is one relationship of BulkAddRelationships.
+type NewRelationship struct {
+	SourceID         string
+	TargetID         string
+	RelationshipType string
+	// Confidence is above 0 up to 1; nil leaves NAMS's 1.
+	Confidence *float64
+	Properties map[string]any
+	// UserID is the user whose memory both entities must belong to. One of
+	// whitespace only fails with *ValidationError.
+	UserID string
+}
+
+// BulkRelationshipsResult is what NAMS did with the relationships of one
+// BulkAddRelationships call, with one outcome per relationship sent, in the
+// order sent.
+type BulkRelationshipsResult struct {
+	Created int `json:"created"`
+	// Reasserted counts the relationships that already existed, and that NAMS
+	// asserted again.
+	Reasserted int                       `json:"reasserted"`
+	Failed     int                       `json:"failed"`
+	Results    []BulkRelationshipOutcome `json:"results"`
+}
+
+// BulkRelationshipOutcome is what NAMS did with the relationship at Index of
+// the list sent. Error is set, and ID is empty, when NAMS did not write it.
+type BulkRelationshipOutcome struct {
+	Index            int    `json:"index"`
+	ID               string `json:"id,omitempty"`
+	SourceID         string `json:"source_id"`
+	TargetID         string `json:"target_id"`
+	RelationshipType string `json:"relationship_type,omitempty"`
+	// Predicate is the type as the caller wrote it, when NAMS stored the
+	// relationship under its fallback type.
+	Predicate  string   `json:"predicate,omitempty"`
+	Confidence *float64 `json:"confidence,omitempty"`
+	// Created is false when NAMS asserted a relationship that already existed,
+	// or did not write it.
+	Created bool   `json:"created,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// ExpandedGraph is the neighbourhood of a node, from ExpandGraph.
+type ExpandedGraph struct {
+	// Nodes are the new neighbours, nearest first and then most recently
+	// updated: neither the node nor the loaded ids.
+	Nodes []ExpandedNode `json:"nodes"`
+	// Edges are the relationships among the node, the loaded ids and the new
+	// neighbours.
+	Edges []ExpandedEdge `json:"edges"`
+	// Truncated is set when NAMS found more new neighbours than it returned:
+	// Total is above Shown.
+	Truncated bool `json:"truncated"`
+	Total     int  `json:"total"`
+	// Shown is the number of new neighbours that NAMS returned, 200 at most.
+	Shown int `json:"shown"`
+}
+
+// ExpandedNode is a node of any memory label: an Entity, a Message, a
+// ReasoningTrace and so on.
+type ExpandedNode struct {
+	ID     string   `json:"id"`
+	Labels []string `json:"labels"`
+	// Properties are the node's properties as NAMS stores them, with their
+	// keys as written.
+	Properties map[string]any `json:"properties"`
+}
+
+// ExpandedEdge is a relationship of an ExpandedGraph. Its ID is the same in
+// every expansion.
+type ExpandedEdge struct {
+	ID         string  `json:"id"`
+	SourceID   string  `json:"source_id"`
+	TargetID   string  `json:"target_id"`
+	Type       string  `json:"type"`
+	LegacyType string  `json:"legacy_type,omitempty"`
+	Confidence float64 `json:"confidence"`
+	Method     string  `json:"method,omitempty"`
+	// Predicate is the type as the caller wrote it, when NAMS stored the
+	// relationship under its fallback type.
+	Predicate string `json:"predicate,omitempty"`
+	// SourceMessageCount is the number of messages that the relationship was
+	// extracted from.
+	SourceMessageCount int `json:"source_message_count"`
+}
+
 // EntityFeedbackResult is returned by SetEntityFeedback.
 type EntityFeedbackResult struct {
 	ID      string `json:"id"`

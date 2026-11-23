@@ -30,6 +30,9 @@ func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string,
 	if p.description != "" {
 		params["description"] = p.description
 	}
+	if p.properties != nil {
+		params["properties"] = p.properties
+	}
 	if err := p.user.addTo("add_entity", params); err != nil {
 		return nil, err
 	}
@@ -65,14 +68,16 @@ func (l *LongTermMemory) AddEntity(ctx context.Context, name, entityType string,
 	return entity, nil
 }
 
-// AddEntityOption sets an optional field of AddEntity: WithDescription, or
-// WithUserID for the user whose memory the entity belongs to. With a user,
-// the name resolves only against that user's entities; without one, the
-// entity is shared and resolves only against shared ones.
+// AddEntityOption sets an optional field of AddEntity: WithDescription,
+// WithEntityProperties, or WithUserID for the user whose memory the entity
+// belongs to. With a user, the name resolves only against that user's
+// entities; without one, the entity is shared and resolves only against
+// shared ones.
 type AddEntityOption interface{ applyAddEntity(*addEntityParams) }
 
 type addEntityParams struct {
 	description string
+	properties  map[string]string
 	user        userScope
 }
 
@@ -83,6 +88,111 @@ func (f addEntityFunc) applyAddEntity(p *addEntityParams) { f(p) }
 // WithDescription sets the entity description.
 func WithDescription(d string) AddEntityOption {
 	return addEntityFunc(func(p *addEntityParams) { p.description = d })
+}
+
+// WithEntityProperties sets the entity's typed property values, sent with
+// their keys as written; the active ontology's required properties must be
+// there. REST only: the bridge transport fails with a *NotSupportedError
+// before any request.
+func WithEntityProperties(props map[string]string) AddEntityOption {
+	return addEntityFunc(func(p *addEntityParams) { p.properties = props })
+}
+
+// BulkAddEntities creates entities in one request, in order: each one is
+// resolved against those before it, so a duplicate in the list merges. An
+// entity that NAMS does not write has its Error in its outcome, and the
+// others are written. NAMS takes at most 100 entities per call, and refuses a
+// longer or empty list with its 400. REST only: the bridge transport fails
+// with a *NotSupportedError before any request.
+func (l *LongTermMemory) BulkAddEntities(ctx context.Context, entities []NewEntity) (*BulkEntitiesResult, error) {
+	items := make([]any, 0, len(entities))
+	for _, e := range entities {
+		item := map[string]any{"name": e.Name, "type": e.Type}
+		if e.Description != "" {
+			item["description"] = e.Description
+		}
+		if e.Properties != nil {
+			item["properties"] = e.Properties
+		}
+		if err := itemUser(e.UserID).addTo("bulk_add_entities", item); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	result := BulkEntitiesResult{Results: []BulkEntityOutcome{}}
+	if err := l.transport.Call(ctx, "bulk_add_entities", map[string]any{"entities": items}, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// BulkAddRelationships creates relationships in one request. A relationship
+// that NAMS does not write has its Error in its outcome, and the others are
+// written. NAMS takes at most 100 relationships per call, and refuses a longer
+// or empty list with its 400. REST only: the bridge transport fails with a
+// *NotSupportedError before any request.
+func (l *LongTermMemory) BulkAddRelationships(ctx context.Context, relationships []NewRelationship) (*BulkRelationshipsResult, error) {
+	items := make([]any, 0, len(relationships))
+	for _, r := range relationships {
+		item := map[string]any{"source_id": r.SourceID, "target_id": r.TargetID, "relationship_type": r.RelationshipType}
+		if r.Confidence != nil {
+			item["confidence"] = *r.Confidence
+		}
+		if r.Properties != nil {
+			item["properties"] = r.Properties
+		}
+		if err := itemUser(r.UserID).addTo("bulk_add_relationships", item); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	result := BulkRelationshipsResult{Results: []BulkRelationshipOutcome{}}
+	if err := l.transport.Call(ctx, "bulk_add_relationships", map[string]any{"relationships": items}, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// itemUser is the user of one item of a bulk write, where an empty one is a
+// shared item.
+func itemUser(userID string) userScope { return userScope{id: userID, set: userID != ""} }
+
+// ExpandGraph returns the neighbourhood of a node of any memory label, up to
+// the depth of WithDepth (NAMS walks 1 hop by default): its new neighbours,
+// and the relationships among them, the node and loadedIDs. Pass the ids
+// already shown as loadedIDs to read only what is new. NAMS returns 200 new
+// neighbours at most, and takes 1000 loadedIDs at most. With WithUserID, only
+// that user's memory. REST only: the bridge transport fails with a
+// *NotSupportedError before any request.
+func (l *LongTermMemory) ExpandGraph(ctx context.Context, nodeID string, loadedIDs []string, opts ...ExpandGraphOption) (*ExpandedGraph, error) {
+	p := expandGraphParams{}
+	for _, o := range opts {
+		o.applyExpandGraph(&p)
+	}
+	if loadedIDs == nil {
+		loadedIDs = []string{}
+	}
+	params := map[string]any{"node_id": nodeID, "loaded_ids": loadedIDs}
+	if p.depth != nil {
+		params["depth"] = *p.depth
+	}
+	if err := p.user.addTo("expand_graph", params); err != nil {
+		return nil, err
+	}
+	result := ExpandedGraph{Nodes: []ExpandedNode{}, Edges: []ExpandedEdge{}}
+	if err := l.transport.Call(ctx, "expand_graph", params, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ExpandGraphOption sets an optional field of ExpandGraph: WithDepth or
+// WithUserID.
+type ExpandGraphOption interface{ applyExpandGraph(*expandGraphParams) }
+
+type expandGraphParams struct {
+	depth *int
+	user  userScope
 }
 
 // AddPreference stores a user preference.
@@ -298,11 +408,16 @@ func WithRelType(t string) GetRelatedEntitiesOption {
 	return getRelatedEntitiesFunc(func(p *getRelatedEntitiesParams) { p.relationshipType = t })
 }
 
+// DepthOption sets the hops that GetRelatedEntities or ExpandGraph walks.
+type DepthOption struct{ depth int }
+
 // WithDepth sets the hops to walk. The REST transport refuses one outside 1
 // to 3 with a *ValidationError, before any request.
-func WithDepth(d int) GetRelatedEntitiesOption {
-	return getRelatedEntitiesFunc(func(p *getRelatedEntitiesParams) { p.depth = d })
-}
+func WithDepth(d int) DepthOption { return DepthOption{depth: d} }
+
+func (o DepthOption) applyGetRelatedEntities(p *getRelatedEntitiesParams) { p.depth = o.depth }
+
+func (o DepthOption) applyExpandGraph(p *expandGraphParams) { p.depth = &o.depth }
 
 // WithRelatedLimit sets the most entities to return, 1 to 200. REST only: the
 // bridge transport fails with a *NotSupportedError before any request.

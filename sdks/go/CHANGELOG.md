@@ -15,7 +15,8 @@ follows [Semantic Versioning](https://semver.org).
   that embeds `BaseEntity` and adds `Hops`. On the bridge transport
   `Truncated` is false and `Hops` is 0, and `WithRelatedLimit` fails with
   `*NotSupportedError` before any request. `GetRelatedEntitiesOption` is an
-  interface, and `WithRelType` and `WithDepth` still return it.
+  interface, and `WithRelType` still returns it. `WithDepth` returns a
+  `DepthOption`, which `GetRelatedEntities` and `ExpandGraph` take.
 
 - **The Skills methods return typed results**, with the fields that the
   pinned spec now declares for each response: `*SkillCapabilities`,
@@ -158,6 +159,38 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.BulkAddEntities(ctx, entities)`** creates up to 100
+  entities with `POST /v1/entities/bulk`, in order, each resolved against
+  those before it. Each `NewEntity` has `Name`, `Type`, `Description`,
+  `Properties` and its own `UserID`. The `*BulkEntitiesResult` counts the
+  entities created, merged, queued for review and failed, and has one
+  `BulkEntityOutcome` per entity sent, by `Index`: its `ID` and `Resolution`
+  (with `MergedInto` or `DuplicateOf`), or the `Error` that NAMS reports for
+  an entity it did not write. NAMS writes the others and answers 200, so a
+  failed entity is not an error. A longer or empty list fails with NAMS's
+  400, `ErrBadRequest`.
+- **REST: `LongTerm.BulkAddRelationships(ctx, relationships)`** creates up to
+  100 relationships with `POST /v1/relationships/bulk`. Each
+  `NewRelationship` has `SourceID`, `TargetID`, `RelationshipType`,
+  `Confidence`, `Properties` and its own `UserID`. The
+  `*BulkRelationshipsResult` counts the relationships created, reasserted and
+  failed, and has one `BulkRelationshipOutcome` per relationship sent, with
+  its `ID` or its `Error`.
+- **REST: `LongTerm.ExpandGraph(ctx, nodeID, loadedIDs, opts...)`** reads the
+  neighbourhood of a node of any memory label with `POST /v1/graph/expand`:
+  the new neighbours, as `ExpandedNode` (`ID`, `Labels`, and its `Properties`
+  as NAMS stores them), the relationships among them, the node and
+  `loadedIDs`, as `ExpandedEdge`, and `Truncated`, `Total` and `Shown`, since
+  NAMS returns 200 new neighbours at most. It takes `WithDepth`, 1 to 3
+  (NAMS walks 1 hop when it is left out; another fails with
+  `*ValidationError` before any request), and `WithUserID`.
+- **`WithEntityProperties`** sends an entity's typed property values with
+  `AddEntity`, with their keys as written. On the bridge transport it fails
+  with `*NotSupportedError`, before any request.
+- The bulk methods and `ExpandGraph` are REST only: the bridge transport fails
+  with `*NotSupportedError` before any request. An item's `UserID` of
+  whitespace only fails with `*ValidationError`; an empty one is a shared
+  item.
 - **REST: `LongTerm.GetRelatedEntities(ctx, entityID, opts...)`** walks the
   relationships between entities from one entity, in both directions, with
   `GET /v1/entities/{id}/related`. It takes `WithRelType`, `WithDepth` (1 to

@@ -353,7 +353,33 @@ var (
 		"created":           "created",
 	}
 	graphEdgeFields = fieldMap{"id": "id", "source": "sourceId", "target": "targetId", "type": "type"}
-	stepFields      = fieldMap{
+	newEntityFields = fieldMap{
+		"name":        "name",
+		"type":        "type",
+		"description": "description",
+		"properties":  "properties",
+		"user_id":     "userId",
+	}
+	newRelationshipFields = fieldMap{
+		"source_id":         "sourceId",
+		"target_id":         "targetId",
+		"relationship_type": "relationshipType",
+		"confidence":        "confidence",
+		"properties":        "properties",
+		"user_id":           "userId",
+	}
+	expandedEdgeFields = fieldMap{
+		"id":                   "id",
+		"source_id":            "sourceId",
+		"target_id":            "targetId",
+		"type":                 "type",
+		"legacy_type":          "legacyType",
+		"confidence":           "confidence",
+		"method":               "method",
+		"predicate":            "predicate",
+		"source_message_count": "sourceMessageCount",
+	}
+	stepFields = fieldMap{
 		"id":              "id",
 		"conversation_id": "conversationId",
 		"reasoning":       "reasoning",
@@ -667,6 +693,25 @@ func bestMatch(raw any, p map[string]any) any {
 	return matches[0]
 }
 
+// expandedGraph reads a node's neighbourhood, and whether NAMS returned
+// fewer new neighbours than it found.
+func expandedGraph(raw any, p map[string]any) any {
+	// A reply without the truncation, or a count that is not a number, reads
+	// as no neighbours.
+	m, _ := raw.(map[string]any)
+	truncation, _ := m["truncated"].(map[string]any)
+	counts := read(truncation, fieldMap{"shown": "shown", "total": "total"})
+	shown, _ := counts["shown"].(float64)
+	total, _ := counts["total"].(float64)
+	return map[string]any{
+		"nodes":     listOf("nodes", fieldMap{"id": "id", "labels": "labels", "properties": "properties"})(raw, p),
+		"edges":     listOf("edges", expandedEdgeFields)(raw, p),
+		"truncated": total > shown,
+		"total":     total,
+		"shown":     shown,
+	}
+}
+
 func entityGraph(raw any, p map[string]any) any {
 	// listOf always returns a list.
 	nodes, _ := listOf("nodes", namedEntityFields)(raw, p).([]any)
@@ -739,9 +784,28 @@ var restRoutes = map[string]*restRoute{
 
 	// Long-term
 	"add_entity": {method: http.MethodPost, path: "/entities",
-		body: fieldMap{"name": "name", "type": "type", "description": "description", "user_id": "userId"},
+		body: newEntityFields,
 		// A merged answer is id, resolution, merged_into and confidence.
 		result: object(merge(entityFields, fieldMap{"resolution": "resolution", "merged_into": "merged_into"}))},
+	"bulk_add_entities": {method: http.MethodPost, path: "/entities/bulk",
+		body: fieldMap{"entities": nest{"entities", newEntityFields}},
+		result: object(fieldMap{
+			"created":        "created",
+			"merged":         "merged",
+			"review_pending": "review_pending",
+			"failed":         "failed",
+			"results": nest{"results", fieldMap{
+				"index":        "index",
+				"name":         "name",
+				"type":         "type",
+				"id":           "id",
+				"resolution":   "resolution",
+				"merged_into":  "merged_into",
+				"duplicate_of": "duplicate_of",
+				"user_id":      "userId",
+				"error":        "error",
+			}},
+		})},
 	"search_entities": {method: http.MethodPost, path: "/entities/search",
 		body:   fieldMap{"query": "query", "limit": "limit", "user_id": "userId"},
 		result: listOf("entities", entityFields)},
@@ -757,6 +821,18 @@ var restRoutes = map[string]*restRoute{
 			"user_id":           "userId",
 		},
 		result: object(relationshipFields)},
+	"bulk_add_relationships": {method: http.MethodPost, path: "/relationships/bulk",
+		body: fieldMap{"relationships": nest{"relationships", newRelationshipFields}},
+		result: object(fieldMap{
+			"created":    "created",
+			"reasserted": "reasserted",
+			"failed":     "failed",
+			"results":    nest{"results", merge(relationshipFields, fieldMap{"index": "index", "error": "error"})},
+		})},
+	"expand_graph": {method: http.MethodPost, path: "/graph/expand",
+		body:    fieldMap{"node_id": "nodeId", "loaded_ids": "loadedIds", "depth": "depth", "user_id": "userId"},
+		result:  expandedGraph,
+		invalid: servedDepth},
 	"add_preference":     unsupportedRoute,
 	"add_fact":           unsupportedRoute,
 	"search_preferences": unsupportedRoute,

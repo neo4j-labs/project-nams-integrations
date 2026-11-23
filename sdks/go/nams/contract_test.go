@@ -32,6 +32,7 @@ func cid(n int) string { return fmt.Sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%
 var (
 	cConv, cMsg1, cMsg2       = cid(1), cid(2), cid(3)
 	cEnt1, cEnt2, cEnt3       = cid(11), cid(12), cid(13)
+	cEnt4, cRel2              = cid(14), cid(62)
 	cStep, cTool, cTrace      = cid(21), cid(22), cid(23)
 	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
@@ -48,6 +49,8 @@ var (
 	cNextCursor               = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 	sentMetadata              = Metadata{"trip_id": "t-1"}
 	sentMetadataBody          = map[string]any{"trip_id": "t-1"}
+	sentProperties            = map[string]string{"home_town": "Bern"}
+	sentPropertiesBody        = map[string]any{"home_town": "Bern"}
 	returnedMetadata          = Metadata{"sourceApp": "docs"}
 	// Relation types are user data: their keys go to NAMS and come back as written.
 	relationDescriptions = map[string]string{"WORKS_AT": "Employment, current or past", "located-in": "Kept as written"}
@@ -362,15 +365,51 @@ var contractCases = map[string]contractCase{
 	// Long-term memory
 	"LongTerm.AddEntity": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.AddEntity(ctx, "Alice", "PERSON", WithDescription("A traveller"), WithUserID("alice"))
+			return c.LongTerm.AddEntity(ctx, "Alice", "PERSON", WithDescription("A traveller"),
+				WithEntityProperties(sentProperties), WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"name": "Alice", "type": "PERSON", "description": "A traveller", "userId": "alice"}, body)
+			require.Equal(t, map[string]any{
+				"name": "Alice", "type": "PERSON", "description": "A traveller",
+				"properties": sentPropertiesBody, "userId": "alice",
+			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			e := as[*BaseEntity](t, r)
 			require.Equal(t, []string{cEnt1, "Alice", "PERSON", "A traveller", "alice"}, []string{e.ID, e.Name, e.Type, e.Description, e.UserID})
 			require.Nil(t, e.Resolution)
+		},
+	},
+	"LongTerm.BulkAddEntities": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.BulkAddEntities(ctx, []NewEntity{
+				{Name: "Alice", Type: "PERSON", Description: "A traveller", Properties: sentProperties, UserID: "alice"},
+				{Name: "Alice Smith", Type: "PERSON", UserID: "alice"},
+				{Name: "Zermat", Type: "LOCATION"},
+				{Name: "Matterhorn", Type: "Peak"},
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"entities": []any{
+				map[string]any{
+					"name": "Alice", "type": "PERSON", "description": "A traveller",
+					"properties": sentPropertiesBody, "userId": "alice",
+				},
+				map[string]any{"name": "Alice Smith", "type": "PERSON", "userId": "alice"},
+				map[string]any{"name": "Zermat", "type": "LOCATION"},
+				map[string]any{"name": "Matterhorn", "type": "Peak"},
+			}}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &BulkEntitiesResult{
+				Created: 1, Merged: 1, ReviewPending: 1, Failed: 1,
+				Results: []BulkEntityOutcome{
+					{Index: 0, Name: "Alice", Type: "PERSON", ID: cEnt1, Resolution: "created", UserID: "alice"},
+					{Index: 1, Name: "Alice Smith", Type: "PERSON", ID: cEnt1, Resolution: "merged", MergedInto: cEnt1, UserID: "alice"},
+					{Index: 2, Name: "Zermat", Type: "LOCATION", ID: cEnt3, Resolution: "review_pending", DuplicateOf: cEnt2},
+					{Index: 3, Name: "Matterhorn", Type: "Peak", Error: `Type "Peak" is not declared in the active ontology (revision 2)`},
+				},
+			}, r)
 		},
 	},
 	"LongTerm.SearchEntities": {
@@ -518,6 +557,77 @@ var contractCases = map[string]contractCase{
 			require.Equal(t, &Relationship{
 				ID: cRel, SourceID: cEnt1, TargetID: cEnt2, RelationshipType: "VISITED",
 				Predicate: "visited", Confidence: &confidence, Created: &created,
+			}, r)
+		},
+	},
+	"LongTerm.BulkAddRelationships": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.BulkAddRelationships(ctx, []NewRelationship{
+				{SourceID: cEnt1, TargetID: cEnt2, RelationshipType: "VISITED", Confidence: ptrTo(0.8), Properties: sentMetadataBody, UserID: "alice"},
+				{SourceID: cEnt1, TargetID: cEnt3, RelationshipType: "admires"},
+				{SourceID: cEnt2, TargetID: cEnt4, RelationshipType: "NEAR"},
+			})
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"relationships": []any{
+				map[string]any{
+					"sourceId": cEnt1, "targetId": cEnt2, "relationshipType": "VISITED",
+					"confidence": 0.8, "properties": sentMetadataBody, "userId": "alice",
+				},
+				map[string]any{"sourceId": cEnt1, "targetId": cEnt3, "relationshipType": "admires"},
+				map[string]any{"sourceId": cEnt2, "targetId": cEnt4, "relationshipType": "NEAR"},
+			}}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &BulkRelationshipsResult{
+				Created: 1, Reasserted: 1, Failed: 1,
+				Results: []BulkRelationshipOutcome{
+					{
+						Index: 0, ID: cRel, SourceID: cEnt1, TargetID: cEnt2, RelationshipType: "VISITED",
+						Predicate: "visited", Confidence: ptrTo(0.8), Created: true,
+					},
+					{
+						Index: 1, ID: cRel2, SourceID: cEnt1, TargetID: cEnt3, RelationshipType: "RELATED_TO",
+						Predicate: "admires", Confidence: ptrTo(0.9),
+					},
+					{Index: 2, SourceID: cEnt2, TargetID: cEnt4, Error: "source or target entity not found in this workspace"},
+				},
+			}, r)
+		},
+	},
+	"LongTerm.ExpandGraph": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.ExpandGraph(ctx, cEnt1, []string{cEnt3}, WithDepth(2), WithUserID("alice"))
+		},
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"nodeId": cEnt1, "loadedIds": []any{cEnt3}, "depth": float64(2), "userId": "alice"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &ExpandedGraph{
+				Nodes: []ExpandedNode{
+					{
+						ID: cEnt2, Labels: []string{"Entity", "LOCATION"},
+						Properties: map[string]any{
+							"id": cEnt2, "name": "Zermatt", "type": "LOCATION",
+							"aliases": []any{"Zermatt VS"}, "mention_count": float64(3),
+						},
+					},
+					{
+						ID: cMsg1, Labels: []string{"Message"},
+						Properties: map[string]any{"id": cMsg1, "role": "user", "content": "Alice is planning a trip to Zermatt."},
+					},
+				},
+				Edges: []ExpandedEdge{
+					{
+						ID: cEnt1 + "|VISITED|" + cEnt2, SourceID: cEnt1, TargetID: cEnt2, Type: "VISITED",
+						Confidence: 0.8, Method: "api", Predicate: "visited",
+					},
+					{
+						ID: cMsg1 + "|MENTIONS|" + cEnt1, SourceID: cMsg1, TargetID: cEnt1, Type: "MENTIONS",
+						Confidence: 0.95, Method: "llm", SourceMessageCount: 1,
+					},
+				},
+				Truncated: true, Total: 5, Shown: 2,
 			}, r)
 		},
 	},

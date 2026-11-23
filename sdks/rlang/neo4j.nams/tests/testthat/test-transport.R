@@ -132,6 +132,8 @@ test_that("a paging or filter option that the bridge protocol lacks stops on the
     list("search_entities", "type", function() client$long_term$search_entities("Alice", type = "PERSON")),
     list("get_entity_by_name", "type", function() client$long_term$get_entity_by_name("Alice", type = "PERSON")),
     list("get_entity_graph", "limit", function() client$long_term$get_entity_graph(limit = 10L)),
+    list("add_relationship", "confidence",
+         function() client$long_term$add_relationship("e1", "e2", "KNOWS", confidence = 0.8)),
     list("get_related_entities", "limit", function() client$long_term$get_related_entities("e1", limit = 10L)),
     list("list_traces", "offset", function() client$reasoning$list_traces(offset = 0L)),
     list("cypher_query", "offset", function() client$query$cypher("RETURN 1", offset = 1000L))

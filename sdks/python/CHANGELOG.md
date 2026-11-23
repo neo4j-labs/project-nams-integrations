@@ -93,6 +93,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `long_term.add_relationship(..., confidence=)`** sends the
+  relationship's confidence, which NAMS stores and returns. NAMS takes 1
+  when it is `None`, or 0 or below. One above 1, which NAMS refuses with its
+  400, and NaN or an infinity, which JSON cannot carry, raise
+  `ValidationError` before any request. The bridge transport raises
+  `NotSupportedError` for a confidence before any request: the TCK bridge
+  protocol's `add_relationship` has no field for it.
 - **REST: `client.reviews`, the entity-resolution review queue.**
   `reviews.list(status=, band=, limit=, offset=)` returns one `ReviewPage`
   of `GET /v1/reviews`: its `ReviewPair`s, and `truncated` when NAMS

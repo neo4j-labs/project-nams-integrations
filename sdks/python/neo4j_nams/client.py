@@ -154,6 +154,21 @@ def _number_metrics(
     return metrics
 
 
+def _relationship_confidence(method: str, confidence: float | None) -> float | None:
+    # NAMS refuses a confidence above 1, and JSON has no NaN or Infinity; a
+    # bool is an int in Python but true or false in JSON.
+    if confidence is None:
+        return None
+    if (
+        isinstance(confidence, bool)
+        or not isinstance(confidence, (int, float))
+        or not math.isfinite(confidence)
+        or confidence > 1
+    ):
+        raise ValidationError(f"{method}: confidence must be a finite number of at most 1")
+    return confidence
+
+
 class _ShortTerm:
     def __init__(self, transport: Transport):
         self._t = transport
@@ -479,17 +494,22 @@ class _LongTerm:
         target_id: str,
         relationship_type: str,
         *,
+        confidence: float | None = None,
         properties: dict[str, Any] | None = None,
         user_id: str | None = None,
     ) -> Relationship:
-        """Relate two entities. With ``user_id`` (REST only), both must belong
-        to that user's memory; without, both to one user's, or both shared."""
+        """Relate two entities. ``confidence`` (REST only) is from above 0 to
+        1; NAMS takes 1 when it is None, or 0 or below, and one above 1, NaN
+        or an infinity raises ``ValidationError`` before any request. With
+        ``user_id`` (REST only), both must belong to that user's memory;
+        without, both to one user's, or both shared."""
         d = await self._t.request(
             "add_relationship",
             {
                 "source_id": source_id,
                 "target_id": target_id,
                 "relationship_type": relationship_type,
+                "confidence": _relationship_confidence("add_relationship", confidence),
                 "properties": properties,
                 "user_id": _user("add_relationship", user_id),
             },

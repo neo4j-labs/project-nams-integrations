@@ -737,6 +737,30 @@ func TestE2ESearchFindsCreatedEntity(t *testing.T) {
 	}
 }
 
+func TestE2ESearchEntitiesKeepsTheMatchesOfOneType(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	e := e2eNewEntity(t, c, "TCKConcept-"+e2eRandomHex(6), "concept", "")
+	err := e2eWaitUntil(12*time.Second, func() (bool, error) {
+		hits, err := c.LongTerm.SearchEntities(ctx, e.Name, 10, nams.WithEntityType("concept"))
+		if err != nil {
+			return false, err
+		}
+		return slices.ContainsFunc(hits, func(h nams.BaseEntity) bool { return h.ID == e.ID }), nil
+	})
+	if err != nil {
+		t.Skipf("entity not yet indexed for search after 12s: %v", err)
+	}
+
+	people, err := c.LongTerm.SearchEntities(ctx, e.Name, 10, nams.WithEntityType("person"))
+
+	require.NoError(t, err)
+	for _, h := range people {
+		assert.NotEqual(t, e.ID, h.ID)
+		assert.Equal(t, "person", strings.ToLower(h.Type))
+	}
+}
+
 // ===========================================================================
 // 7. Entity feedback + history + provenance + graph + merge
 // ===========================================================================
@@ -797,18 +821,18 @@ func TestE2EEntityGraph(t *testing.T) {
 	assert.NotNil(t, graph.Edges)
 }
 
-func TestE2EARelationshipReadsBackWithItsDirectionAndEndpoints(t *testing.T) {
+func TestE2EARelationshipReadsBackWithItsDirectionEndpointsAndConfidence(t *testing.T) {
 	c := e2eClient(t)
 	alice := e2eNewEntity(t, c, "TCK Alice "+e2eRandomHex(6), "person", "")
 	acme := e2eNewEntity(t, c, "TCK Acme "+e2eRandomHex(6), "organization", "")
 	added, err := c.LongTerm.AddRelationship(context.Background(), alice.ID, acme.ID, "WORKS_AT",
-		nams.WithProperties(map[string]any{"since_year": 2024}))
+		nams.WithConfidence(0.75), nams.WithProperties(map[string]any{"since_year": 2024}))
 	require.NoError(t, err)
 	assert.Equal(t, []string{alice.ID, acme.ID}, []string{added.SourceID, added.TargetID})
 	require.NotNil(t, added.Created)
 	assert.True(t, *added.Created)
 	require.NotNil(t, added.Confidence)
-	assert.InDelta(t, 1.0, *added.Confidence, 1e-9)
+	assert.InDelta(t, 0.75, *added.Confidence, 1e-9)
 
 	full, err := c.LongTerm.GetEntity(context.Background(), alice.ID)
 	require.NoError(t, err)

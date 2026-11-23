@@ -533,7 +533,8 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("post", "/v1/relationships")));
 
         assertThat(await(client.longTerm()
-                                .addRelationship(UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of(), null))
+                                .addRelationship(new NewRelationship(
+                                        UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", null, Map.of(), null)))
                         .id())
                 .isNotNull();
     }
@@ -545,8 +546,13 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("post", "/v1/relationships")));
 
         assertThat(await(client.longTerm()
-                                .addRelationship(
-                                        UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of("since", 2020), null))
+                                .addRelationship(new NewRelationship(
+                                        UUID.randomUUID(),
+                                        UUID.randomUUID(),
+                                        "EMPLOYS",
+                                        null,
+                                        Map.of("since", 2020),
+                                        null)))
                         .id())
                 .isNotNull();
     }

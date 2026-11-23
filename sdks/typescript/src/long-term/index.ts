@@ -397,6 +397,14 @@ function stringProperties(
   return properties;
 }
 
+/** NAMS refuses a relationship confidence above 1, and JSON has no NaN or Infinity. */
+function relationshipConfidence(method: string, confidence: number | undefined): number | undefined {
+  if (confidence !== undefined && !(Number.isFinite(confidence) && confidence <= 1)) {
+    throw new ValidationError(`${method}: confidence must be a finite number of at most 1`);
+  }
+  return confidence;
+}
+
 export class LongTermMemory {
   constructor(private readonly transport: Transport) {}
 
@@ -627,6 +635,7 @@ export class LongTermMemory {
       source_id: sourceId,
       target_id: targetId,
       relationship_type: relationshipType,
+      confidence: relationshipConfidence("addRelationship", options?.confidence),
       properties: options?.properties,
       user_id: userParam("addRelationship", options?.userId),
     });

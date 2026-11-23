@@ -1,6 +1,7 @@
 package com.neo4jlabs.nams.http;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
 import static com.github.tomakehurst.wiremock.client.WireMock.noContent;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -11,6 +12,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.neo4jlabs.nams.http.BridgeShortTermMemoryTest.bridge;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
@@ -30,6 +32,7 @@ import com.neo4jlabs.nams.entity.Fact;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.Preference;
 import com.neo4jlabs.nams.entity.PreferenceSearch;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
@@ -235,7 +238,9 @@ class BridgeLongTermMemoryTest {
                 {"id":"rel-1","source_id":"%s","target_id":"%s","relationship_type":"EMPLOYS","properties":{}}
                 """.formatted(ENTITY, OTHER))));
 
-        assertThat(await(bridge(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of(), null)))
+        assertThat(await(bridge(server)
+                        .longTerm()
+                        .addRelationship(new NewRelationship(ENTITY, OTHER, "EMPLOYS", null, Map.of(), null))))
                 .isEqualTo(new Relationship("rel-1", ENTITY, OTHER, "EMPLOYS", null, null, null));
         verify(postRequestedFor(urlEqualTo("/add_relationship"))
                 .withRequestBody(equalToJson("""
@@ -249,12 +254,26 @@ class BridgeLongTermMemoryTest {
                 {"id":"rel-1","source_id":"%s","target_id":"%s","relationship_type":"EMPLOYS","properties":{}}
                 """.formatted(ENTITY, OTHER))));
 
-        await(bridge(server).longTerm().addRelationship(ENTITY, OTHER, "EMPLOYS", Map.of("since", 2020), null));
+        await(bridge(server)
+                .longTerm()
+                .addRelationship(new NewRelationship(ENTITY, OTHER, "EMPLOYS", null, Map.of("since", 2020), null)));
 
         verify(postRequestedFor(urlEqualTo("/add_relationship"))
                 .withRequestBody(equalToJson("""
                 {"source_id":"%s","target_id":"%s","relationship_type":"EMPLOYS","properties":{"since":2020}}
                 """.formatted(ENTITY, OTHER))));
+    }
+
+    /** A confidence that the service would refuse is refused before the bridge refuses any confidence. */
+    @Test
+    void addRelationshipRefusesAConfidenceAbove1BeforeAnyRequest(WireMockRuntimeInfo server) {
+        var longTerm = bridge(server).longTerm();
+        var relationship = new NewRelationship(ENTITY, OTHER, "EMPLOYS", 1.5, Map.of(), null);
+
+        assertThat(catchThrowable(() -> longTerm.addRelationship(relationship)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("confidence must be a finite number of at most 1");
+        assertThat(getAllServeEvents()).isEmpty();
     }
 
     @Test

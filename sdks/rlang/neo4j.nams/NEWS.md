@@ -2,6 +2,15 @@
 
 ## Breaking changes
 
+* `long_term$add_relationship()` takes a `confidence`, after `properties`
+  and before `user_id`, so a call that passed `user_id` by position names it
+  now. NAMS stores the confidence and returns it, and takes 1 when it is
+  `NULL`, or 0 or below. One above 1 or anything but a single number, which
+  NAMS refuses with its 400, and `NaN`, `NA` or an infinity, which JSON
+  cannot carry, stop with a `nams_validation_error` before any request. The
+  bridge transport stops a confidence with a `nams_rest_only_error` before
+  any request: the TCK bridge protocol's `add_relationship` has no field for
+  it.
 * `long_term$add_entity()` takes `properties` after `description`, so a call
   that passed `user_id` by position names it now.
 * `long_term$get_related_entities()` returns `list(entities, truncated)`,

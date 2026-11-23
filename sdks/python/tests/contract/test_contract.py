@@ -817,8 +817,12 @@ CASES: dict[str, Case] = {
         ),
     ),
     "long_term.search_entities": Case(
-        call=lambda c: c.long_term.search_entities("Alice", limit=5, user_id="alice"),
-        sent=lambda body: _equals(body, {"query": "Alice", "limit": 5, "userId": "alice"}),
+        call=lambda c: c.long_term.search_entities(
+            "Alice", limit=5, type="PERSON", user_id="alice"
+        ),
+        sent=lambda body: _equals(
+            body, {"query": "Alice", "limit": 5, "type": "PERSON", "userId": "alice"}
+        ),
         maps=lambda es: _has(
             es[0], id=ENT1, name="Alice", type="PERSON", confidence=0.9, user_id="alice"
         ),
@@ -919,7 +923,7 @@ CASES: dict[str, Case] = {
     ),
     "long_term.add_relationship": Case(
         call=lambda c: c.long_term.add_relationship(
-            ENT1, ENT2, "VISITED", properties=SENT_METADATA, user_id="alice"
+            ENT1, ENT2, "VISITED", confidence=0.8, properties=SENT_METADATA, user_id="alice"
         ),
         sent=lambda body: _equals(
             body,
@@ -927,6 +931,7 @@ CASES: dict[str, Case] = {
                 "sourceId": ENT1,
                 "targetId": ENT2,
                 "relationshipType": "VISITED",
+                "confidence": 0.8,
                 "properties": SENT_METADATA,
                 "userId": "alice",
             },

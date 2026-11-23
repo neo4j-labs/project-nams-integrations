@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 )
 
@@ -248,6 +249,9 @@ func (l *LongTermMemory) SearchEntities(ctx context.Context, query string, limit
 		"query": query,
 		"limit": limit,
 	}
+	if p.entityType != "" {
+		params["type"] = p.entityType
+	}
 	if err := p.user.addTo("search_entities", params); err != nil {
 		return nil, err
 	}
@@ -261,10 +265,14 @@ func (l *LongTermMemory) SearchEntities(ctx context.Context, query string, limit
 	return result, nil
 }
 
-// SearchEntitiesOption sets an optional field of SearchEntities: WithUserID.
+// SearchEntitiesOption sets an optional field of SearchEntities:
+// WithEntityType or WithUserID.
 type SearchEntitiesOption interface{ applySearchEntities(*searchEntitiesParams) }
 
-type searchEntitiesParams struct{ user userScope }
+type searchEntitiesParams struct {
+	entityType string
+	user       userScope
+}
 
 // SearchPreferences searches preferences by semantic similarity.
 func (l *LongTermMemory) SearchPreferences(ctx context.Context, query string, opts ...SearchPreferencesOption) ([]Preference, error) {
@@ -339,16 +347,18 @@ type getEntityByNameParams struct {
 	user       userScope
 }
 
-type getEntityByNameFunc func(*getEntityByNameParams)
+// EntityTypeOption keeps the matches of GetEntityByName or SearchEntities
+// that have one type.
+type EntityTypeOption struct{ entityType string }
 
-func (f getEntityByNameFunc) applyGetEntityByName(p *getEntityByNameParams) { f(p) }
+// WithEntityType keeps the matches that have this type, which NAMS compares
+// without regard to case. REST only: the bridge transport fails with a
+// *NotSupportedError before any request.
+func WithEntityType(t string) EntityTypeOption { return EntityTypeOption{entityType: t} }
 
-// WithEntityType keeps the matches of GetEntityByName that have this type.
-// REST only: the bridge transport fails with a *NotSupportedError before any
-// request.
-func WithEntityType(t string) GetEntityByNameOption {
-	return getEntityByNameFunc(func(p *getEntityByNameParams) { p.entityType = t })
-}
+func (o EntityTypeOption) applyGetEntityByName(p *getEntityByNameParams) { p.entityType = o.entityType }
+
+func (o EntityTypeOption) applySearchEntities(p *searchEntitiesParams) { p.entityType = o.entityType }
 
 // GetRelatedEntities returns the entities that relationships between
 // entities reach from entityID, in both directions, up to the depth of
@@ -436,6 +446,13 @@ func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID
 		"target_id":         targetID,
 		"relationship_type": relType,
 	}
+	if p.confidence != nil {
+		if c := *p.confidence; math.IsNaN(c) || math.IsInf(c, 0) || c > 1 {
+			// NAMS refuses a confidence above 1, and JSON cannot carry NaN or an infinity.
+			return nil, &ValidationError{MemoryError{Message: "AddRelationship: confidence must be a finite number of at most 1"}}
+		}
+		params["confidence"] = *p.confidence
+	}
 	if len(p.properties) > 0 {
 		params["properties"] = p.properties
 	}
@@ -450,12 +467,13 @@ func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID
 }
 
 // AddRelationshipOption sets an optional field of AddRelationship:
-// WithProperties, or WithUserID for the user whose memory both entities must
-// belong to. Without a user, both must still belong to one user, or both be
-// shared.
+// WithConfidence, WithProperties, or WithUserID for the user whose memory both
+// entities must belong to. Without a user, both must still belong to one user,
+// or both be shared.
 type AddRelationshipOption interface{ applyAddRelationship(*addRelationshipParams) }
 
 type addRelationshipParams struct {
+	confidence *float64
 	properties map[string]any
 	user       userScope
 }
@@ -463,6 +481,15 @@ type addRelationshipParams struct {
 type addRelationshipFunc func(*addRelationshipParams)
 
 func (f addRelationshipFunc) applyAddRelationship(p *addRelationshipParams) { f(p) }
+
+// WithConfidence sets the relationship's confidence, from above 0 to 1.
+// Without it, or with 0 or below, NAMS takes 1. One above 1, NaN or an
+// infinity fails the call with *ValidationError, before any request. REST
+// only: the bridge transport fails with a *NotSupportedError before any
+// request.
+func WithConfidence(c float64) AddRelationshipOption {
+	return addRelationshipFunc(func(p *addRelationshipParams) { p.confidence = &c })
+}
 
 // WithProperties sets the relationship's properties, sent as they are.
 func WithProperties(props map[string]any) AddRelationshipOption {

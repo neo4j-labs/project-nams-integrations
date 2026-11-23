@@ -7,9 +7,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * One relationship of {@link LongTermMemory#bulkAddRelationships(java.util.List)}. Both Entities must belong to the
- * user's memory, or, without a user ID, to one user's or both be shared. A blank user ID throws
- * {@link IllegalArgumentException} with the message {@code userId must not be blank}.
+ * A relationship of {@link LongTermMemory#addRelationship(NewRelationship)} or of
+ * {@link LongTermMemory#bulkAddRelationships(java.util.List)}. Both Entities must belong to the user's memory, or,
+ * without a user ID, to one user's or both be shared. A blank user ID throws {@link IllegalArgumentException} with the
+ * message {@code userId must not be blank}.
  *
  * @param sourceId the Entity the relationship starts at
  * @param targetId the Entity the relationship ends at

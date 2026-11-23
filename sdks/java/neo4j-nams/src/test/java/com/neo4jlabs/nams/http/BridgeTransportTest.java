@@ -455,7 +455,8 @@ class BridgeTransportTest {
                 operation(
                         "addRelationship",
                         client -> client.longTerm()
-                                .addRelationship(CONVERSATION, CONVERSATION, "KNOWS", Map.of(), "alice")),
+                                .addRelationship(new NewRelationship(
+                                        CONVERSATION, CONVERSATION, "KNOWS", null, Map.of(), "alice"))),
                 operation(
                         "getSimilarTraces",
                         client -> client.reasoning().getSimilarTraces("Find a hotel", 5, true, "alice")),
@@ -477,7 +478,8 @@ class BridgeTransportTest {
         assertThatThrownBy(() -> client.longTerm().getEntityGraph(10, ""))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("userId must not be blank");
-        assertThatThrownBy(() -> client.longTerm().addRelationship(CONVERSATION, CONVERSATION, "KNOWS", Map.of(), ""))
+        assertThatThrownBy(() -> client.longTerm()
+                        .addRelationship(new NewRelationship(CONVERSATION, CONVERSATION, "KNOWS", null, Map.of(), "")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("userId must not be blank");
         assertThatThrownBy(() -> client.reasoning().getSimilarTraces("Find a hotel", 5, true, ""))
@@ -523,6 +525,12 @@ class BridgeTransportTest {
                         "getEntityByName",
                         client -> client.longTerm().getEntityByName(new EntityLookup("Acme", "ORGANIZATION", null))),
                 option("limit", "getEntityGraph", client -> client.longTerm().getEntityGraph(10, null)),
+                option(
+                        "confidence",
+                        "addRelationship",
+                        client -> client.longTerm()
+                                .addRelationship(
+                                        new NewRelationship(CONVERSATION, CONVERSATION, "KNOWS", 0.8, Map.of(), null))),
                 option(
                         "limit",
                         "getRelatedEntities",

@@ -592,6 +592,23 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task SearchEntities_WithAType_KeepsTheMatchesOfThatType()
+    {
+        var e = await NewEntityAsync(name: $"TCKConcept-{RandomHex(6)}", entityType: "concept");
+        var found = await WaitUntilAsync(async () =>
+        {
+            var hits = await Client.LongTerm.SearchEntitiesAsync(e.Name, limit: 10, type: "concept");
+            return hits.Any(h => h.Id == e.Id);
+        }, TimeSpan.FromSeconds(12));
+        Skip.If(!found, "entity not yet indexed for search after 12s");
+
+        var people = await Client.LongTerm.SearchEntitiesAsync(e.Name, limit: 10, type: "person");
+
+        Assert.DoesNotContain(people, h => h.Id == e.Id);
+        Assert.All(people, h => Assert.Equal("person", h.Type.ToLowerInvariant()));
+    }
+
+    [SkippableFact]
     public async Task SetEntityFeedback_ReturnsUpdated()
     {
         var e = await NewEntityAsync();
@@ -635,14 +652,14 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
-    public async Task Relationship_ReadsBackWithItsDirectionAndEndpoints()
+    public async Task Relationship_ReadsBackWithItsDirectionEndpointsAndConfidence()
     {
         var alice = await NewEntityAsync(name: $"TCK Alice {RandomHex(6)}", entityType: "person");
         var acme = await NewEntityAsync(name: $"TCK Acme {RandomHex(6)}", entityType: "organization");
         var added = await Client.LongTerm.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT",
-            new() { ["since_year"] = 2024 });
+            new() { ["since_year"] = 2024 }, confidence: 0.75);
         Assert.Equal((alice.Id, acme.Id), (added.SourceId, added.TargetId));
-        Assert.Equal((true, 1.0), (added.Created, added.Confidence));
+        Assert.Equal((true, 0.75), (added.Created, added.Confidence));
 
         var full = await Client.LongTerm.GetEntityAsync(alice.Id);
         var graph = await Client.LongTerm.GetEntityGraphAsync();

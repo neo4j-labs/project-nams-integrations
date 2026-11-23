@@ -263,8 +263,8 @@ const cases: Record<string, Case> = {
     },
   },
   "longTerm.searchEntities": {
-    call: (c) => c.longTerm.searchEntities("Alice", { limit: 5, userId: "alice" }),
-    sent: (body) => expect(body).toEqual({ query: "Alice", limit: 5, userId: "alice" }),
+    call: (c) => c.longTerm.searchEntities("Alice", { type: "PERSON", limit: 5, userId: "alice" }),
+    sent: (body) => expect(body).toEqual({ query: "Alice", type: "PERSON", limit: 5, userId: "alice" }),
     maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", confidence: 0.9, userId: "alice" }),
   },
   "longTerm.listEntities": {
@@ -345,9 +345,17 @@ const cases: Record<string, Case> = {
     },
   },
   "longTerm.addRelationship": {
-    call: (c) => c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { properties: SENT_METADATA, userId: "alice" }),
+    call: (c) =>
+      c.longTerm.addRelationship(ENT1, ENT2, "VISITED", { confidence: 0.8, properties: SENT_METADATA, userId: "alice" }),
     sent: (body) =>
-      expect(body).toEqual({ sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED", properties: SENT_METADATA, userId: "alice" }),
+      expect(body).toEqual({
+        sourceId: ENT1,
+        targetId: ENT2,
+        relationshipType: "VISITED",
+        confidence: 0.8,
+        properties: SENT_METADATA,
+        userId: "alice",
+      }),
     maps: (r) =>
       expect(r).toMatchObject({
         id: REL,

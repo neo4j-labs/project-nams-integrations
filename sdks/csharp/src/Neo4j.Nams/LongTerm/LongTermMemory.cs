@@ -191,18 +191,29 @@ public class LongTermMemory
         };
     }
 
+    /// <param name="confidence">
+    /// From above 0 to 1; NAMS takes 1 when it is null, or 0 or below. One
+    /// above 1, NaN or an infinity throws <see cref="ValidationException"/>,
+    /// before any request. REST only: on the bridge it throws
+    /// <see cref="NotSupportedException"/>, before any request.
+    /// </param>
     /// <param name="userId">
     /// The user whose memory both entities must belong to. Null: both must
     /// still belong to one user, or both be shared. REST only.
     /// </param>
     public async Task<Relationship> AddRelationshipAsync(string sourceId, string targetId, string relationshipType,
-        Dictionary<string, object?>? properties = null, string? userId = null, CancellationToken ct = default)
+        Dictionary<string, object?>? properties = null, double? confidence = null, string? userId = null,
+        CancellationToken ct = default)
     {
+        // NAMS refuses a confidence above 1, and JSON cannot carry NaN or an infinity.
+        if (confidence is { } c && !(double.IsFinite(c) && c <= 1))
+            throw new ValidationException("AddRelationshipAsync: confidence must be a finite number of at most 1");
         var result = await _transport.RequestAsync<Relationship>("add_relationship", new()
         {
             ["source_id"] = sourceId,
             ["target_id"] = targetId,
             ["relationship_type"] = relationshipType,
+            ["confidence"] = confidence,
             ["properties"] = properties,
             ["user_id"] = User.Param("AddRelationshipAsync", userId),
         }, ct);

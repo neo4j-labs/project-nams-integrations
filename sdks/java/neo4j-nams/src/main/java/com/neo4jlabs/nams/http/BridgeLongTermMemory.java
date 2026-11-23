@@ -218,16 +218,22 @@ final class BridgeLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<Relationship> addRelationship(
-            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties, String userId) {
-        Objects.requireNonNull(properties, "properties");
-        if (UserScope.requireNotBlank(userId) != null) {
+    public CompletableFuture<Relationship> addRelationship(NewRelationship relationship) {
+        RelationshipConfidence.requireAccepted(relationship.confidence());
+        if (relationship.userId() != null) {
             return userNotSupported("addRelationship");
+        }
+        if (relationship.confidence() != null) {
+            return bridge.restOnlyPart("addRelationship", "confidence");
         }
         return bridge.call(
                 "addRelationship",
                 "add_relationship",
-                () -> new AddRelationship(sourceId, targetId, relationshipType, nullIfEmpty(properties)),
+                () -> new AddRelationship(
+                        relationship.sourceId(),
+                        relationship.targetId(),
+                        relationship.relationshipType(),
+                        nullIfEmpty(relationship.properties())),
                 RelationshipResponse.class,
                 response -> new Relationship(
                         response.id(), response.sourceId(), response.targetId(), response.relationshipType()));

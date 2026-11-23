@@ -580,10 +580,22 @@ class TestEntitySearch:
             pytest.skip("entity not yet indexed for search after 12s")
         assert found.id == e.id
 
-    async def test_search_with_type_filter(self, client: MemoryClient, entity_factory):
+    async def test_search_with_a_type_filter_keeps_the_matches_of_that_type(
+        self, client: MemoryClient, entity_factory
+    ):
         e = await entity_factory(entity_type="concept", name=f"TCKConcept-{uuid.uuid4().hex[:6]}")
-        hits = await client.long_term.search_entities(e.name, type="concept", limit=5)
-        assert isinstance(hits, list)
+
+        async def _try():
+            hits = await client.long_term.search_entities(e.name, type="concept", limit=10)
+            return next((h for h in hits if h.id == e.id), None)
+
+        if await _wait_until(_try, timeout=12.0, interval=1.0) is None:
+            pytest.skip("entity not yet indexed for search after 12s")
+
+        people = await client.long_term.search_entities(e.name, type="person", limit=10)
+
+        assert e.id not in [h.id for h in people]
+        assert [h for h in people if h.type.lower() != "person"] == []
 
 
 class TestEntityFeedback:
@@ -633,11 +645,11 @@ class TestEntityGraph:
             name=f"TCK Acme {uuid.uuid4().hex[:6]}", entity_type="organization"
         )
         added = await client.long_term.add_relationship(
-            alice.id, acme.id, "WORKS_AT", properties={"since_year": 2024}
+            alice.id, acme.id, "WORKS_AT", confidence=0.75, properties={"since_year": 2024}
         )
         assert (added.source_id, added.target_id) == (alice.id, acme.id)
         assert added.created is True
-        assert added.confidence == 1.0
+        assert added.confidence == 0.75
 
         full = await client.long_term.get_entity(alice.id)
         graph = await client.long_term.get_entity_graph()

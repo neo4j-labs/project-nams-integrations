@@ -10,6 +10,7 @@ import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.PreferenceSearch;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.reasoning.ListTraces;
@@ -111,9 +112,9 @@ final class BridgeMethods {
         methods.put("get_tool_stats", body -> json.array(await(reasoning.getToolStats(
                 json.optional(body, "tool_name").orElse(null))), json::toolStats));
 
-        methods.put("add_relationship", body -> json.relationship(await(longTerm.addRelationship(
+        methods.put("add_relationship", body -> json.relationship(await(longTerm.addRelationship(new NewRelationship(
                 json.uuid(body, "source_id"), json.uuid(body, "target_id"), json.required(body, "relationship_type"),
-                json.objectArgument(body, "properties"), null))));
+                null, json.objectArgument(body, "properties"), null)))));
         methods.put("merge_duplicate_entities", body -> json.entity(await(longTerm.mergeDuplicateEntities(
                 json.uuid(body, "source_id"), json.uuid(body, "target_id"),
                 json.optional(body, "canonical_name").orElse(null)))));

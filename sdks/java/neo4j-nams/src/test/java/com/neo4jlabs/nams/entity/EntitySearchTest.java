@@ -26,6 +26,12 @@ class EntitySearchTest {
         assertThatThrownBy(() -> new EntityLookup("Alice", null, userId))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> new NewRelationship(ID, ID, "KNOWS", null, null, userId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> new GraphExpansion(ID.toString(), null, null, userId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
     }
 
     @Test

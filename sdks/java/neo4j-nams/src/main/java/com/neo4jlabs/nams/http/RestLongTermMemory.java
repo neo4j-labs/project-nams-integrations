@@ -4,6 +4,10 @@ import static com.neo4jlabs.nams.http.RestCalls.instant;
 import static com.neo4jlabs.nams.http.RestCalls.nullToEmpty;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.neo4jlabs.nams.entity.BulkEntitiesResult;
+import com.neo4jlabs.nams.entity.BulkEntityOutcome;
+import com.neo4jlabs.nams.entity.BulkRelationshipOutcome;
+import com.neo4jlabs.nams.entity.BulkRelationshipsResult;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityFeedbackResult;
 import com.neo4jlabs.nams.entity.EntityGraph;
@@ -17,11 +21,16 @@ import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntityResolution;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.ExpandedEdge;
+import com.neo4jlabs.nams.entity.ExpandedGraph;
+import com.neo4jlabs.nams.entity.ExpandedNode;
 import com.neo4jlabs.nams.entity.Fact;
+import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.LongTermMemory;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.Preference;
 import com.neo4jlabs.nams.entity.PreferenceSearch;
 import com.neo4jlabs.nams.entity.RelatedEntity;
@@ -45,8 +54,8 @@ final class RestLongTermMemory implements LongTermMemory {
     private static final int DEFAULT_ENTITY_LIMIT = 50;
     /** The service's graph nodes when no limit is sent. */
     private static final int DEFAULT_GRAPH_LIMIT = 250;
-    /** The most hops the service walks from an Entity. */
-    private static final int MAX_RELATED_DEPTH = 3;
+    /** The most hops the service walks from an Entity or another node. */
+    private static final int MAX_DEPTH = 3;
 
     private final RestCalls rest;
 
@@ -77,7 +86,7 @@ final class RestLongTermMemory implements LongTermMemory {
                         "addEntity",
                         "/entities",
                         Map.of(),
-                        new AddEntityRequest(entity.name(), entity.type(), entity.description(), entity.userId()),
+                        AddEntityRequest.of(entity),
                         CreatedEntity.class,
                         created -> created))
                 .thenCompose(created -> {
@@ -116,6 +125,19 @@ final class RestLongTermMemory implements LongTermMemory {
                             })
                             .thenApply(found -> withResolution(found, resolution));
                 }));
+    }
+
+    @Override
+    public CompletableFuture<BulkEntitiesResult> bulkAddEntities(List<NewEntity> entities) {
+        Objects.requireNonNull(entities, "entities");
+        return rest.post(
+                "bulkAddEntities",
+                "/entities/bulk",
+                Map.of(),
+                new BulkEntitiesRequest(
+                        entities.stream().map(AddEntityRequest::of).toList()),
+                BulkEntitiesResponse.class,
+                BulkEntitiesResponse::read);
     }
 
     @Override
@@ -279,7 +301,7 @@ final class RestLongTermMemory implements LongTermMemory {
                 "/relationships",
                 Map.of(),
                 new AddRelationshipRequest(
-                        sourceId, targetId, relationshipType, properties.isEmpty() ? null : properties, userId),
+                        sourceId, targetId, relationshipType, null, properties.isEmpty() ? null : properties, userId),
                 RelationshipResponse.class,
                 response -> new Relationship(
                         response.id(),
@@ -292,8 +314,43 @@ final class RestLongTermMemory implements LongTermMemory {
     }
 
     @Override
+    public CompletableFuture<BulkRelationshipsResult> bulkAddRelationships(List<NewRelationship> relationships) {
+        Objects.requireNonNull(relationships, "relationships");
+        return rest.post(
+                "bulkAddRelationships",
+                "/relationships/bulk",
+                Map.of(),
+                new BulkRelationshipsRequest(relationships.stream()
+                        .map(relationship -> new AddRelationshipRequest(
+                                relationship.sourceId(),
+                                relationship.targetId(),
+                                relationship.relationshipType(),
+                                relationship.confidence(),
+                                relationship.properties().isEmpty() ? null : relationship.properties(),
+                                relationship.userId()))
+                        .toList()),
+                BulkRelationshipsResponse.class,
+                BulkRelationshipsResponse::read);
+    }
+
+    @Override
+    public CompletableFuture<ExpandedGraph> expandGraph(GraphExpansion expansion) {
+        if (expansion.depth() != null && (expansion.depth() < 1 || expansion.depth() > MAX_DEPTH)) {
+            throw new IllegalArgumentException(
+                    "expandGraph needs a depth from 1 to 3 on the REST transport: NAMS requires it");
+        }
+        return rest.post(
+                "expandGraph",
+                "/graph/expand",
+                Map.of(),
+                new ExpandRequest(expansion.nodeId(), expansion.loadedIds(), expansion.depth(), expansion.userId()),
+                ExpandResponse.class,
+                ExpandResponse::read);
+    }
+
+    @Override
     public CompletableFuture<RelatedEntityList> getRelatedEntities(RelatedEntityLookup lookup) {
-        if (lookup.depth() < 1 || lookup.depth() > MAX_RELATED_DEPTH) {
+        if (lookup.depth() < 1 || lookup.depth() > MAX_DEPTH) {
             throw new IllegalArgumentException(
                     "getRelatedEntities needs a depth from 1 to 3 on the REST transport: NAMS requires it");
         }
@@ -385,7 +442,147 @@ final class RestLongTermMemory implements LongTermMemory {
         }
     }
 
-    private record AddEntityRequest(String name, String type, String description, String userId) {}
+    private record AddEntityRequest(
+            String name, String type, String description, Map<String, String> properties, String userId) {
+        static AddEntityRequest of(NewEntity entity) {
+            return new AddEntityRequest(
+                    entity.name(),
+                    entity.type(),
+                    entity.description(),
+                    entity.properties().isEmpty() ? null : entity.properties(),
+                    entity.userId());
+        }
+    }
+
+    private record BulkEntitiesRequest(List<AddEntityRequest> entities) {}
+
+    private record BulkEntityResponse(
+            int index,
+            String name,
+            String type,
+            UUID id,
+            String resolution,
+            @JsonProperty("merged_into") UUID mergedInto,
+            @JsonProperty("duplicate_of") UUID duplicateOf,
+            String userId,
+            String error) {
+        BulkEntityOutcome outcome() {
+            return new BulkEntityOutcome(
+                    index,
+                    name,
+                    type,
+                    id,
+                    resolution,
+                    mergedInto,
+                    duplicateOf,
+                    userId == null || userId.isEmpty() ? null : userId,
+                    error);
+        }
+    }
+
+    private record BulkEntitiesResponse(
+            int created,
+            int merged,
+            @JsonProperty("review_pending") int reviewPending,
+            int failed,
+            List<BulkEntityResponse> results) {
+        BulkEntitiesResult read() {
+            return new BulkEntitiesResult(
+                    created,
+                    merged,
+                    reviewPending,
+                    failed,
+                    nullToEmpty(results).stream()
+                            .map(result ->
+                                    Objects.requireNonNull(result, "result").outcome())
+                            .toList());
+        }
+    }
+
+    private record BulkRelationshipsRequest(List<AddRelationshipRequest> relationships) {}
+
+    private record BulkRelationshipResponse(
+            int index,
+            String id,
+            UUID sourceId,
+            UUID targetId,
+            String relationshipType,
+            String predicate,
+            Double confidence,
+            Boolean created,
+            String error) {
+        /** The service leaves out {@code created} for a relationship that it did not create. */
+        BulkRelationshipOutcome outcome() {
+            return new BulkRelationshipOutcome(
+                    index,
+                    id,
+                    sourceId,
+                    targetId,
+                    relationshipType,
+                    predicate == null || predicate.isEmpty() ? null : predicate,
+                    confidence,
+                    Boolean.TRUE.equals(created),
+                    error);
+        }
+    }
+
+    private record BulkRelationshipsResponse(
+            int created, int reasserted, int failed, List<BulkRelationshipResponse> results) {
+        BulkRelationshipsResult read() {
+            return new BulkRelationshipsResult(
+                    created,
+                    reasserted,
+                    failed,
+                    nullToEmpty(results).stream()
+                            .map(result ->
+                                    Objects.requireNonNull(result, "result").outcome())
+                            .toList());
+        }
+    }
+
+    private record ExpandRequest(String nodeId, List<String> loadedIds, Integer depth, String userId) {}
+
+    private record ExpandNodeResponse(String id, List<String> labels, Map<String, Object> properties) {
+        ExpandedNode node() {
+            return new ExpandedNode(id, labels, properties == null ? Map.of() : JsonValues.object(properties));
+        }
+    }
+
+    private record ExpandEdgeResponse(
+            String id,
+            String sourceId,
+            String targetId,
+            String type,
+            String legacyType,
+            double confidence,
+            String method,
+            String predicate,
+            int sourceMessageCount) {
+        ExpandedEdge edge() {
+            return new ExpandedEdge(
+                    id, sourceId, targetId, type, legacyType, confidence, method, predicate, sourceMessageCount);
+        }
+    }
+
+    private record ExpandTruncation(int shown, int total) {}
+
+    private record ExpandResponse(
+            List<ExpandNodeResponse> nodes, List<ExpandEdgeResponse> edges, ExpandTruncation truncated) {
+        ExpandedGraph read() {
+            int shown = truncated == null ? 0 : truncated.shown();
+            int total = truncated == null ? 0 : truncated.total();
+            return new ExpandedGraph(
+                    nullToEmpty(nodes).stream()
+                            .map(node -> Objects.requireNonNull(node, "node").node())
+                            .toList(),
+                    nullToEmpty(edges).stream()
+                            .map(edge -> Objects.requireNonNull(edge, "edge").edge())
+                            .toList(),
+                    total > shown,
+                    total,
+                    shown);
+        }
+    }
 
     private record UpdateEntityRequest(String name, String description) {}
 
@@ -416,7 +613,12 @@ final class RestLongTermMemory implements LongTermMemory {
     private record GraphResponse(List<NodeResponse> nodes, List<EdgeResponse> edges) {}
 
     private record AddRelationshipRequest(
-            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties, String userId) {}
+            UUID sourceId,
+            UUID targetId,
+            String relationshipType,
+            Double confidence,
+            Map<String, ?> properties,
+            String userId) {}
 
     private record RelationshipResponse(
             String id,

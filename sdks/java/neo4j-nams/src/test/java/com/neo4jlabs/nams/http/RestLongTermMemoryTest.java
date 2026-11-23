@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.neo4jlabs.nams.entity.BulkRelationshipOutcome;
+import com.neo4jlabs.nams.entity.BulkRelationshipsResult;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityGraph;
 import com.neo4jlabs.nams.entity.EntityGraphEdge;
@@ -34,8 +36,11 @@ import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntityRelationship;
 import com.neo4jlabs.nams.entity.EntityResolution;
 import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.ExpandedGraph;
+import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.entity.Relationship;
 import com.neo4jlabs.nams.exception.ExternalDatabaseException;
@@ -272,6 +277,51 @@ class RestLongTermMemoryTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("getRelatedEntities needs a depth from 1 to 3 on the REST transport: NAMS requires it");
         assertThat(getAllServeEvents()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 4})
+    void expandGraphRefusesADepthThatNamsDoesNotWalkBeforeAnyRequest(int depth, WireMockRuntimeInfo server) {
+        var longTerm = rest(server).longTerm();
+        var expansion = new GraphExpansion(ENTITY.toString(), null, depth, null);
+
+        assertThat(catchThrowable(() -> longTerm.expandGraph(expansion)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("expandGraph needs a depth from 1 to 3 on the REST transport: NAMS requires it");
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+
+    @Test
+    void expandGraphSendsNoDepthWhenNoneIsGiven(WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/graph/expand"))
+                .willReturn(
+                        okJson("{\"nodes\":[],\"edges\":[],\"truncated\":{\"nodeId\":\"%s\",\"shown\":0,\"total\":0}}"
+                                .formatted(ENTITY))));
+
+        var graph = await(rest(server).longTerm().expandGraph(new GraphExpansion(ENTITY.toString(), null, null, null)));
+
+        assertThat(graph).isEqualTo(new ExpandedGraph(List.of(), List.of(), false, 0, 0));
+        verify(postRequestedFor(urlEqualTo("/v1/graph/expand"))
+                .withRequestBody(equalToJson("{\"nodeId\":\"%s\",\"loadedIds\":[]}".formatted(ENTITY))));
+    }
+
+    @Test
+    void bulkAddRelationshipsReadsTheOutcomeOfAnItemSentWithoutEndpoints(WireMockRuntimeInfo server) {
+        var refused = "sourceId, targetId, and relationshipType are required";
+        stubFor(post(urlEqualTo("/v1/relationships/bulk")).willReturn(okJson("""
+                        {"created":0,"reasserted":0,"failed":1,
+                         "results":[{"index":0,"sourceId":"","targetId":"","error":"%s"}]}""".formatted(refused))));
+
+        var result = await(rest(server)
+                .longTerm()
+                .bulkAddRelationships(List.of(new NewRelationship(null, null, null, null, null, null))));
+
+        assertThat(result)
+                .isEqualTo(new BulkRelationshipsResult(
+                        0,
+                        0,
+                        1,
+                        List.of(new BulkRelationshipOutcome(0, null, null, null, null, null, null, false, refused))));
     }
 
     @Test

@@ -345,10 +345,15 @@ public final class OpenApiContract {
     /**
      * The document declares no format on any property, so these four naming conventions carry the
      * constraints this client actually binds: identities, times, roles, and statuses. Anything else
-     * keeps the plain value its declared type implies.
+     * keeps the plain value its declared type implies. NAMS names two identities in snake_case,
+     * {@code merged_into} and {@code duplicate_of}.
      */
     private static Object scalar(String type, String name) {
-        if (name.equals("id") || name.endsWith("Id") || name.endsWith("Ids")) {
+        if (name.equals("id")
+                || name.endsWith("Id")
+                || name.endsWith("Ids")
+                || name.equals("merged_into")
+                || name.equals("duplicate_of")) {
             return UUID.randomUUID().toString();
         }
         if (name.endsWith("At")) {

@@ -1,6 +1,8 @@
 package com.neo4jlabs.nams.http;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.neo4jlabs.nams.entity.BulkEntitiesResult;
+import com.neo4jlabs.nams.entity.BulkRelationshipsResult;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityFeedbackResult;
 import com.neo4jlabs.nams.entity.EntityGraph;
@@ -13,11 +15,14 @@ import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.ExpandedGraph;
 import com.neo4jlabs.nams.entity.Fact;
+import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.LongTermMemory;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.Preference;
 import com.neo4jlabs.nams.entity.PreferenceSearch;
 import com.neo4jlabs.nams.entity.RelatedEntity;
@@ -62,12 +67,30 @@ final class BridgeLongTermMemory implements LongTermMemory {
         if (entity.userId() != null) {
             return userNotSupported("addEntity");
         }
+        if (!entity.properties().isEmpty()) {
+            return bridge.restOnlyPart("addEntity", "properties");
+        }
         return bridge.call(
                 "addEntity",
                 "add_entity",
                 () -> new AddEntity(entity.name(), entity.type(), entity.type(), entity.description()),
                 BridgeEntity.class,
                 BridgeEntity::entity);
+    }
+
+    @Override
+    public CompletableFuture<BulkEntitiesResult> bulkAddEntities(List<NewEntity> entities) {
+        return bridge.notSupported("bulkAddEntities");
+    }
+
+    @Override
+    public CompletableFuture<BulkRelationshipsResult> bulkAddRelationships(List<NewRelationship> relationships) {
+        return bridge.notSupported("bulkAddRelationships");
+    }
+
+    @Override
+    public CompletableFuture<ExpandedGraph> expandGraph(GraphExpansion expansion) {
+        return bridge.notSupported("expandGraph");
     }
 
     @Override

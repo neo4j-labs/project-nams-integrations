@@ -29,12 +29,26 @@ public interface LongTermMemory {
      * Entity and merge it there; REST then reads that Entity in the same user's memory, or
      * returns the request's name, lower-cased type and user ID under the merged identity
      * when the read finds nothing.
-     * On the bridge, a user ID fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
+     * On the bridge, a user ID or properties fail the future with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
      *
-     * @param entity the name, type, optional description, and optional user ID
+     * @param entity the name, type, optional description, properties, and optional user ID
      * @return a future containing the created or merged Entity
      */
     CompletableFuture<Entity> addEntity(NewEntity entity);
+
+    /**
+     * Creates Entities in one request, in order: the service resolves each one against those before it, so a duplicate
+     * in the list merges. An Entity that the service does not write is reported in its outcome, with its error, and
+     * the others are written; the future completes normally. The service takes at most 100 Entities per call, and
+     * refuses a longer or empty list with its 400, which fails the future with
+     * {@link com.neo4jlabs.nams.exception.BadRequestException}. REST only: on the bridge the future fails with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
+     *
+     * @param entities the Entities to create, each with its own optional user ID
+     * @return a future containing the counts and one outcome per Entity, in the order sent
+     */
+    CompletableFuture<BulkEntitiesResult> bulkAddEntities(List<NewEntity> entities);
 
     /**
      * Finds the Entity that best matches a name, optionally of one type and in one user's memory. On REST the
@@ -160,6 +174,32 @@ public interface LongTermMemory {
      */
     CompletableFuture<Relationship> addRelationship(
             UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties, String userId);
+
+    /**
+     * Creates relationships in one request. A relationship that the service does not write is reported in its
+     * outcome, with its error, and the others are written; the future completes normally. The service takes at most
+     * 100 relationships per call, and refuses a longer or empty list with its 400, which fails the future with
+     * {@link com.neo4jlabs.nams.exception.BadRequestException}. REST only: on the bridge the future fails with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
+     *
+     * @param relationships the relationships to create, each with its own optional user ID
+     * @return a future containing the counts and one outcome per relationship, in the order sent
+     */
+    CompletableFuture<BulkRelationshipsResult> bulkAddRelationships(List<NewRelationship> relationships);
+
+    /**
+     * Reads the neighbourhood of a node of any memory label, up to the expansion's depth: the new neighbours, nearest
+     * first, and the relationships among them, the node, and the loaded nodes. The service returns 200 new neighbours
+     * at most, and {@link ExpandedGraph#truncated()} tells that it found more. On REST a depth outside 1 through 3
+     * throws {@link IllegalArgumentException} before this method returns a future. REST only: on the bridge the future
+     * fails with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
+     *
+     * @param expansion the node, the loaded nodes, and the optional depth and user ID
+     * @return a future containing the new neighbours and the relationships
+     * @throws IllegalArgumentException on REST, if the depth is outside 1 through 3; thrown before this method returns a
+     *     future
+     */
+    CompletableFuture<ExpandedGraph> expandGraph(GraphExpansion expansion);
 
     /**
      * Reads the Entities that relationships between Entities reach from an Entity, in both directions, up to the

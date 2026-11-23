@@ -637,7 +637,7 @@ class PinnedContractTest {
                                     """)))),
             Map.entry(
                     "longTerm().searchEntities",
-                    Case.of(c -> c.longTerm().searchEntities(new EntitySearch("Alice", null, 5, "alice")), r -> {
+                    Case.of(c -> c.longTerm().searchEntities(new EntitySearch("Alice", "PERSON", 5, "alice")), r -> {
                                 List<Entity> list = listOf(r, Entity.class);
                                 assertThat(List.of(
                                                 list.get(0).id(),
@@ -649,6 +649,7 @@ class PinnedContractTest {
                             .sent(body -> assertThat(body)
                                     .isEqualTo(JSON.createObjectNode()
                                             .put("query", "Alice")
+                                            .put("type", "PERSON")
                                             .put("limit", 5)
                                             .put("userId", "alice")))),
             Map.entry(
@@ -770,16 +771,23 @@ class PinnedContractTest {
                             .query(Map.of("limit", "2", "userId", "alice"))),
             Map.entry(
                     "longTerm().addRelationship",
-                    Case.of(c -> c.longTerm().addRelationship(ENT1, ENT2, "VISITED", SENT_METADATA, "alice"), r -> {
-                                assertThat(as(r, Relationship.class))
-                                        .isEqualTo(new Relationship(
-                                                REL.toString(), ENT1, ENT2, "VISITED", "visited", 0.8, true));
-                            })
-                            .sent(body -> {
-                                assertThat((Object) JSON.convertValue(body.get("properties"), Map.class))
-                                        .isEqualTo(SENT_METADATA);
-                                assertThat(body.get("userId").asText()).isEqualTo("alice");
-                            })),
+                    Case.of(
+                                    c -> c.longTerm()
+                                            .addRelationship(new NewRelationship(
+                                                    ENT1, ENT2, "VISITED", 0.8, SENT_METADATA, "alice")),
+                                    r -> assertThat(as(r, Relationship.class))
+                                            .isEqualTo(new Relationship(
+                                                    REL.toString(), ENT1, ENT2, "VISITED", "visited", 0.8, true)))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode()
+                                            .put("sourceId", ENT1.toString())
+                                            .put("targetId", ENT2.toString())
+                                            .put("relationshipType", "VISITED")
+                                            .put("confidence", 0.8)
+                                            .put("userId", "alice")
+                                            .set(
+                                                    "properties",
+                                                    JSON.createObjectNode().put("trip_id", "t-1"))))),
             Map.entry(
                     "longTerm().bulkAddRelationships",
                     Case.of(

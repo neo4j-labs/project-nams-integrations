@@ -292,16 +292,19 @@ final class RestLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<Relationship> addRelationship(
-            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties, String userId) {
-        Objects.requireNonNull(properties, "properties");
-        UserScope.requireNotBlank(userId);
+    public CompletableFuture<Relationship> addRelationship(NewRelationship relationship) {
+        RelationshipConfidence.requireAccepted(relationship.confidence());
         return rest.post(
                 "addRelationship",
                 "/relationships",
                 Map.of(),
                 new AddRelationshipRequest(
-                        sourceId, targetId, relationshipType, null, properties.isEmpty() ? null : properties, userId),
+                        relationship.sourceId(),
+                        relationship.targetId(),
+                        relationship.relationshipType(),
+                        relationship.confidence(),
+                        relationship.properties().isEmpty() ? null : relationship.properties(),
+                        relationship.userId()),
                 RelationshipResponse.class,
                 response -> new Relationship(
                         response.id(),

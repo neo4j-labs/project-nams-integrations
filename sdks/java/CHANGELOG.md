@@ -9,6 +9,17 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`longTerm().addRelationship` takes a `NewRelationship`**, the record of
+  `bulkAddRelationships`, and sends its confidence, which NAMS stores and
+  returns. `addRelationship(sourceId, targetId, type, properties, userId)`
+  is removed: write `addRelationship(new NewRelationship(sourceId, targetId,
+  type, confidence, properties, userId))`, with a null confidence for NAMS's
+  1. A confidence above 1, which NAMS refuses with its 400, and NaN or an
+  infinity, which JSON cannot carry, throw `IllegalArgumentException` before
+  the method returns a future, on both transports. On the bridge a
+  confidence fails with `NotSupportedException` without a request: the TCK
+  bridge protocol's `add_relationship` has no field for it. See
+  [ADR 0059](docs/adr/0059-send-a-relationships-confidence-when-it-is-added.md).
 - **`OntologyClient` has new abstract methods**, `listPendingTypes()`,
   `listPendingTypes(ontologyId)` and `mapPendingType`. See
   [ADR 0058](docs/adr/0058-list-and-map-pending-types-over-rest.md).

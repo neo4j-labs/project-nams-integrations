@@ -139,7 +139,8 @@ class OperationFailureTest {
                         client -> client.longTerm().getEntityByName(new EntityLookup("Acme", null, null))),
                 operation(
                         "addRelationship",
-                        client -> client.longTerm().addRelationship(ID, ID, "KNOWS", Map.of(), null)),
+                        client -> client.longTerm()
+                                .addRelationship(new NewRelationship(ID, ID, "KNOWS", null, Map.of(), null))),
                 operation("listEntities", client -> client.longTerm().listEntities(new ListEntities(null, null, null))),
                 operation("getEntity", client -> client.longTerm().getEntity(ID, null)),
                 operation("deleteEntity", client -> client.longTerm().deleteEntity(ID)),

@@ -401,11 +401,12 @@ class HostedServiceIT {
             var feedback = await(longTerm.setEntityFeedback(acme.id(), 0.9, true));
             assertThat(feedback.updated()).isTrue();
 
-            var relationship = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT", Map.of(), null));
+            var relationship = await(longTerm.addRelationship(
+                    new NewRelationship(alice.id(), acme.id(), "WORKS_AT", 0.75, Map.of(), null)));
             assertThat(relationship.sourceId()).isEqualTo(alice.id());
             assertThat(relationship.targetId()).isEqualTo(acme.id());
             assertThat(relationship.created()).isTrue();
-            assertThat(relationship.confidence()).isEqualTo(1.0);
+            assertThat(relationship.confidence()).isEqualTo(0.75);
             assertThat(await(longTerm.getEntity(alice.id(), null)).relationships())
                     .filteredOn(r -> acme.id().equals(r.targetId()))
                     .extracting(EntityRelationship::direction)
@@ -431,7 +432,8 @@ class HostedServiceIT {
                 longTerm.addEntity(new NewEntity("TCK Employer " + UUID.randomUUID(), "organization", null, null)));
         try {
             assertThat(acme.id()).isNotEqualTo(alice.id());
-            var added = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT", Map.of(), null));
+            var added = await(longTerm.addRelationship(
+                    new NewRelationship(alice.id(), acme.id(), "WORKS_AT", null, Map.of(), null)));
 
             for (String relationshipType : Arrays.asList(null, added.relationshipType())) {
                 var related = await(longTerm.getRelatedEntities(
@@ -458,7 +460,8 @@ class HostedServiceIT {
                 "TCK Neighbour " + UUID.randomUUID(), "organization", null, Map.of("home_town", "Bern"), null)));
         try {
             assertThat(acme.id()).isNotEqualTo(alice.id());
-            await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT", Map.of(), null));
+            await(longTerm.addRelationship(
+                    new NewRelationship(alice.id(), acme.id(), "WORKS_AT", null, Map.of(), null)));
 
             var graph = await(longTerm.expandGraph(new GraphExpansion(alice.id().toString(), null, 1, null)));
 
@@ -517,7 +520,8 @@ class HostedServiceIT {
                 longTerm.addEntity(new NewEntity("TCK Review Neighbour " + UUID.randomUUID(), "person", null, null)));
         UUID sourceId = null;
         try {
-            await(longTerm.addRelationship(neighbour.id(), target.id(), "WORKS_AT", Map.of(), null));
+            await(longTerm.addRelationship(
+                    new NewRelationship(neighbour.id(), target.id(), "WORKS_AT", null, Map.of(), null)));
             var added = await(longTerm.bulkAddEntities(List.of(new NewEntity(name, "location", null, null))));
             sourceId = added.results().get(0).id();
             assertThat(sourceId).isNotNull();
@@ -525,7 +529,8 @@ class HostedServiceIT {
                             added.results().get(0).resolution(),
                             added.results().get(0).getDuplicateOf()))
                     .containsExactly("review_pending", Optional.of(target.id()));
-            await(longTerm.addRelationship(neighbour.id(), sourceId, "WORKS_AT", Map.of(), null));
+            await(longTerm.addRelationship(
+                    new NewRelationship(neighbour.id(), sourceId, "WORKS_AT", null, Map.of(), null)));
             final var source = sourceId;
 
             var page = await(reviews.list(new ListReviews(null, ReviewBand.TYPE_CONFLICT, 200, null)));
@@ -1330,6 +1335,27 @@ class HostedServiceIT {
     }
 
     @Test
+    void searchesTheEntitiesOfOneType() throws InterruptedException {
+        var longTerm = client().longTerm();
+        var concept =
+                await(longTerm.addEntity(new NewEntity("TCKConcept-" + UUID.randomUUID(), "concept", null, null)));
+        try {
+            assumeTrue(
+                    until(() -> ids(await(
+                                    longTerm.searchEntities(new EntitySearch(concept.name(), "concept", 10, null))))
+                            .contains(concept.id())),
+                    "entity not yet indexed for search after 12s");
+
+            var people = await(longTerm.searchEntities(new EntitySearch(concept.name(), "person", 10, null)));
+
+            assertThat(ids(people)).doesNotContain(concept.id());
+            assertThat(people).allSatisfy(e -> assertThat(e.type()).isEqualToIgnoringCase("person"));
+        } finally {
+            await(longTerm.deleteEntity(concept.id()));
+        }
+    }
+
+    @Test
     void readsOnlyTheEntitiesOfOneUser() throws InterruptedException {
         var client = client();
         var longTerm = client.longTerm();
@@ -1375,8 +1401,9 @@ class HostedServiceIT {
             var person = addUserEntity(client, "TCK N1 Person", "person", alice);
             var company = addUserEntity(client, "TCK N1 Acme", "organization", alice);
 
-            var relationship =
-                    await(client.longTerm().addRelationship(person.id(), company.id(), "WORKS_AT", Map.of(), alice));
+            var relationship = await(client.longTerm()
+                    .addRelationship(
+                            new NewRelationship(person.id(), company.id(), "WORKS_AT", null, Map.of(), alice)));
 
             assertThat(List.of(relationship.sourceId(), relationship.targetId()))
                     .containsExactly(person.id(), company.id());

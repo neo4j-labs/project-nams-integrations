@@ -2,7 +2,6 @@ package com.neo4jlabs.nams.entity;
 
 import com.neo4jlabs.nams.MemoryClient;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -157,23 +156,20 @@ public interface LongTermMemory {
     CompletableFuture<EntityGraph> getEntityGraph(int limit, String userId);
 
     /**
-     * Relates two Entities with a type and properties. Both transports send the properties as a JSON object; an
-     * empty map sends none. With a user ID, both Entities belong to that user's memory; without one, both must still
-     * belong to the same user, or both be shared. On the bridge, a user ID fails the future with
+     * Relates two Entities with a type, an optional confidence, and properties. Both transports send the properties
+     * as a JSON object; an empty map sends none. The service stores the confidence, and takes 1 without one, or for
+     * one of 0 or below. With a user ID, both Entities belong to that user's memory; without one, both must still
+     * belong to the same user, or both be shared. On the bridge, a confidence or a user ID fails the future with
      * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
      *
-     * @param sourceId the Entity the relationship starts at
-     * @param targetId the Entity the relationship ends at
-     * @param relationshipType the relationship type
-     * @param properties the relationship's properties, as JSON values
-     * @param userId the user whose memory both Entities belong to, or null
+     * @param relationship the two Entities, the type, the optional confidence, the properties, and the optional user
+     *     ID
      * @return a future containing the relationship
-     * @throws NullPointerException synchronously when properties is null
-     * @throws IllegalArgumentException if userId is blank, with message {@code userId must not be blank}; thrown
-     *     before this method returns a future
+     * @throws IllegalArgumentException if the confidence is above 1, which the service refuses, or NaN or infinite,
+     *     which JSON cannot carry, with message {@code confidence must be a finite number of at most 1}; thrown
+     *     before this method returns a future, on both transports
      */
-    CompletableFuture<Relationship> addRelationship(
-            UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties, String userId);
+    CompletableFuture<Relationship> addRelationship(NewRelationship relationship);
 
     /**
      * Creates relationships in one request. A relationship that the service does not write is reported in its

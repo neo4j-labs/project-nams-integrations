@@ -789,6 +789,11 @@ export interface CompleteTraceOptions {
 }
 
 export interface AddRelationshipOptions {
+  /**
+   * From above 0 to 1; NAMS takes 1 when it is left out, or 0 or below. One
+   * above 1, NaN or an infinity is refused with `ValidationError`. REST only.
+   */
+  confidence?: number;
   properties?: Record<string, unknown>;
   /**
    * The user whose memory both entities must belong to. Left out, they must

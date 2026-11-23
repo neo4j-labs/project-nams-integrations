@@ -176,6 +176,14 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **REST: `longTerm.addRelationship` sends a `confidence`**, an option that
+  NAMS stores on the relationship and returns. NAMS takes 1 when it is left
+  out, or 0 or below. One above 1, which NAMS refuses with its 400, and NaN
+  or an infinity, which JSON cannot carry, throw `ValidationError` before any
+  request. The bridge transport refuses a confidence with
+  `NotSupportedError` before any request: the TCK bridge protocol's
+  `add_relationship` has no field for it. _Code:_ `long-term/index.ts`,
+  `transport/rest-routes.ts`, `transport/bridge.ts`.
 - **REST: the `reviews` namespace, the entity-resolution review queue.**
   `reviews.list({ status, band, limit, offset })` returns one `ReviewPage`
   of `GET /v1/reviews`: its `ReviewPair`s, and `truncated` when NAMS

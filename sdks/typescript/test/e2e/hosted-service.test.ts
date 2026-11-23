@@ -556,16 +556,24 @@ describeOrSkip("hosted service e2e", () => {
       expect(found.id).toBe(e.id);
     });
 
-    it("search with type filter returns array", async () => {
+    it("search with a type filter keeps the matches of that type", async (ctx) => {
       const e = await newEntity({
         entityType: "concept",
         name: `TCKConcept-${randomHex(6)}`,
       });
-      const hits = await client.longTerm.searchEntities(e.name, {
-        type: "concept",
-        limit: 5,
+      const found = await waitUntil(async () => {
+        const hits = await client.longTerm.searchEntities(e.name, { type: "concept", limit: 10 });
+        return hits.find((h) => h.id === e.id) ?? null;
       });
-      expect(Array.isArray(hits)).toBe(true);
+      if (!found) {
+        ctx.skip();
+        return;
+      }
+
+      const people = await client.longTerm.searchEntities(e.name, { type: "person", limit: 10 });
+
+      expect(people.map((h) => h.id)).not.toContain(e.id);
+      expect(people.filter((h) => h.type.toLowerCase() !== "person")).toEqual([]);
     });
   });
 
@@ -616,15 +624,15 @@ describeOrSkip("hosted service e2e", () => {
       }
     });
 
-    it("a relationship reads back with its direction and its endpoints", async () => {
+    it("a relationship reads back with its direction, its endpoints and its confidence", async () => {
       const alice = await newEntity({ name: `TCK Alice ${randomHex(6)}`, entityType: "person" });
       const acme = await newEntity({ name: `TCK Acme ${randomHex(6)}`, entityType: "organization" });
-      const added = await client.longTerm.addRelationship(alice.id, acme.id, "WORKS_AT");
-      expect(added).toMatchObject({ sourceId: alice.id, targetId: acme.id, confidence: 1, created: true });
+      const added = await client.longTerm.addRelationship(alice.id, acme.id, "WORKS_AT", { confidence: 0.75 });
+      expect(added).toMatchObject({ sourceId: alice.id, targetId: acme.id, confidence: 0.75, created: true });
 
       const full = await client.longTerm.getEntity(alice.id);
       const rel = full.relationships?.find((r) => r.targetId === acme.id);
-      expect(rel).toMatchObject({ direction: "out" });
+      expect(rel).toMatchObject({ direction: "out", confidence: 0.75 });
       expect(rel?.type).toBeTruthy();
       const graph = await client.longTerm.getEntityGraph();
       expect(graph.edges).toContainEqual(expect.objectContaining({ source: alice.id, target: acme.id }));

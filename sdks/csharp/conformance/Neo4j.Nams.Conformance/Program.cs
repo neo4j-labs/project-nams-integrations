@@ -263,11 +263,11 @@ app.MapPost("/get_related_entities", async (HttpRequest req) =>
 {
     var body = await ReadBody(req);
     var relType = S(body, "relationship_type");
-    var entities = await client.LongTerm.GetRelatedEntitiesAsync(
+    var related = await client.LongTerm.GetRelatedEntitiesAsync(
         S(body, "entity_id"),
         string.IsNullOrEmpty(relType) ? null : relType,
         I(body, "depth", 1));
-    return Results.Ok(entities);
+    return Results.Ok(related.Entities);
 });
 
 app.MapPost("/add_relationship", async (HttpRequest req) =>

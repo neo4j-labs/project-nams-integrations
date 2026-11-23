@@ -5,9 +5,9 @@ using Xunit;
 namespace Neo4j.Nams.Tests.Unit;
 
 /// <summary>
-/// The TCK bridge protocol has no cursor, offset, entity type filter or graph
-/// limit for these methods: the bridge refuses each before any request rather
-/// than drop it.
+/// The TCK bridge protocol has no cursor, offset, entity type filter, graph
+/// limit or related-entities limit for these methods: the bridge refuses each
+/// before any request rather than drop it.
 /// </summary>
 [Trait("Category", "Unit")]
 public class BridgeOptionsTests
@@ -25,6 +25,7 @@ public class BridgeOptionsTests
         { "SearchEntitiesAsync of one type", "search_entities", "type" },
         { "GetEntityByNameAsync of one type", "get_entity_by_name", "type" },
         { "GetEntityGraphAsync with a limit", "get_entity_graph", "limit" },
+        { "GetRelatedEntitiesAsync with a limit", "get_related_entities", "limit" },
         { "ListTracesAsync from an offset", "list_traces", "offset" },
         { "CypherAsync from an offset", "cypher_query", "offset" },
     };
@@ -35,6 +36,7 @@ public class BridgeOptionsTests
         "SearchEntitiesAsync of one type" => client.LongTerm.SearchEntitiesAsync("Alice", type: "PERSON"),
         "GetEntityByNameAsync of one type" => client.LongTerm.GetEntityByNameAsync("Alice", type: "PERSON"),
         "GetEntityGraphAsync with a limit" => client.LongTerm.GetEntityGraphAsync(limit: 10),
+        "GetRelatedEntitiesAsync with a limit" => client.LongTerm.GetRelatedEntitiesAsync("e1", limit: 10),
         "ListTracesAsync from an offset" => client.Reasoning.ListTracesAsync(offset: 0),
         "CypherAsync from an offset" => client.Query.CypherAsync("RETURN 1", offset: 1000),
         _ => throw new ArgumentOutOfRangeException(nameof(call)),

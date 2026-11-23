@@ -41,6 +41,7 @@ public class BridgeTransport : ITransport, IDisposable
         ["delete_conversation"] = ["purge"],
         ["search_entities"] = ["type"],
         ["get_entity_by_name"] = ["type"],
+        ["get_related_entities"] = ["limit"],
         ["get_entity_graph"] = ["limit"],
         ["start_trace"] = ["metadata", "triggered_by_message_id"],
         ["record_step"] = ["trace_id", "metadata"],

@@ -15,7 +15,7 @@ public class UserScopeTests
         "ShortTerm.ListConversationsAsync", "ShortTerm.SearchMessagesAsync", "LongTerm.AddEntityAsync",
         "LongTerm.SearchEntitiesAsync", "LongTerm.ListEntitiesAsync", "LongTerm.GetEntityAsync",
         "LongTerm.GetEntityHistoryAsync", "LongTerm.GetEntityGraphAsync", "LongTerm.GetEntityByNameAsync",
-        "LongTerm.AddRelationshipAsync", "Reasoning.GetSimilarTracesAsync", "Reasoning.ListTracesAsync",
+        "LongTerm.GetRelatedEntitiesAsync", "LongTerm.AddRelationshipAsync", "Reasoning.GetSimilarTracesAsync", "Reasoning.ListTracesAsync",
         "Reasoning.SearchStepsAsync", "DeleteUserMemoryAsync",
     };
 
@@ -30,6 +30,7 @@ public class UserScopeTests
         "LongTerm.GetEntityHistoryAsync" => c.LongTerm.GetEntityHistoryAsync(Entity, userId: userId),
         "LongTerm.GetEntityGraphAsync" => c.LongTerm.GetEntityGraphAsync(userId: userId),
         "LongTerm.GetEntityByNameAsync" => c.LongTerm.GetEntityByNameAsync("Alice", userId: userId),
+        "LongTerm.GetRelatedEntitiesAsync" => c.LongTerm.GetRelatedEntitiesAsync(Entity, userId: userId),
         "LongTerm.AddRelationshipAsync" => c.LongTerm.AddRelationshipAsync(Entity, Entity, "KNOWS", userId: userId),
         "Reasoning.GetSimilarTracesAsync" => c.Reasoning.GetSimilarTracesAsync("Find a hotel", userId: userId),
         "Reasoning.ListTracesAsync" => c.Reasoning.ListTracesAsync(userId: userId),

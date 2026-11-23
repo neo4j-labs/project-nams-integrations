@@ -542,6 +542,20 @@ internal static class RestRoutes
         ["relationships"] = new Nest("relationships", RelationshipRef),
     };
 
+    private static readonly FieldMap RelatedEntity = new()
+    {
+        ["id"] = "id",
+        ["name"] = "name",
+        ["type"] = "type",
+        ["description"] = "description",
+        ["confidence"] = "confidence",
+        ["source_stage"] = "sourceStage",
+        ["user_id"] = "userId",
+        ["created_at"] = "createdAt",
+        ["updated_at"] = "updatedAt",
+        ["hops"] = "hops",
+    };
+
     private static readonly FieldMap UserMemoryCounts = new()
     {
         ["conversations"] = "conversations",
@@ -1033,6 +1047,10 @@ internal static class RestRoutes
     private static string? OneInvitee(IReadOnlyDictionary<string, object?> args) =>
         Given(args, "email") ^ Given(args, "user_id") ? null : "exactly one of 'email' and 'user_id'";
 
+    /// <summary>NAMS walks a depth from 1 to 3.</summary>
+    private static string? ServedDepth(IReadOnlyDictionary<string, object?> args) =>
+        args.TryGetValue("depth", out var depth) && depth is int hops && hops is < 1 or > 3 ? "'depth' from 1 to 3" : null;
+
     /// <summary>NAMS switches to an external database only with its connection.</summary>
     private static string? ExternalConnection(IReadOnlyDictionary<string, object?> args) =>
         args.TryGetValue("mode", out var mode) && Equals(mode, "external") && !Given(args, "connection")
@@ -1110,7 +1128,11 @@ internal static class RestRoutes
         ["add_preference"] = Unsupported,
         ["add_fact"] = Unsupported,
         ["search_preferences"] = Unsupported,
-        ["get_related_entities"] = Unsupported,
+        ["get_related_entities"] = new("GET", "/entities/{id}/related",
+            PathParams: new() { ["entity_id"] = "id" },
+            Query: new() { ["depth"] = "depth", ["relationship_type"] = "relationshipType", ["limit"] = "limit", ["user_id"] = "userId" },
+            Result: ReadObject(new FieldMap { ["entities"] = new Nest("entities", RelatedEntity), ["truncated"] = "truncated" }),
+            Invalid: ServedDepth),
 
         // Reasoning
         ["start_trace"] = new("POST", "/reasoning/traces",

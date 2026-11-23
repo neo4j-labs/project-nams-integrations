@@ -332,6 +332,29 @@ public class EntityGraph
     public bool? Truncated { get; set; }
 }
 
+/// <summary>An entity that <c>GetRelatedEntitiesAsync</c> reached.</summary>
+public class RelatedEntity : Entity
+{
+    /// <summary>
+    /// The length of its shortest path from the start entity. Null on the
+    /// bridge transport.
+    /// </summary>
+    [JsonPropertyName("hops")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Hops { get; set; }
+}
+
+/// <summary>The result of <c>GetRelatedEntitiesAsync</c>, nearest first on the hosted service.</summary>
+public class RelatedEntityList
+{
+    [JsonPropertyName("entities")] public List<RelatedEntity> Entities { get; set; } = new();
+
+    /// <summary>NAMS reached more entities than the limit. Null on the bridge transport.</summary>
+    [JsonPropertyName("truncated")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Truncated { get; set; }
+}
+
 /// <summary>The result of <c>ListEntitiesAsync</c>.</summary>
 public class EntityList
 {

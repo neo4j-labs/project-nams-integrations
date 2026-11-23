@@ -42,7 +42,7 @@ public class ContractTests
 {
     private static string Id(int n) => $"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:00}";
 
-    private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Step = Id(21),
+    private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Ent3 = Id(13), Step = Id(21),
         Tool = Id(22), Trace = Id(23), Tool2 = Id(24), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71),
         Ont = Id(51), Ver = Id(52), Job = Id(53), Ver0 = Id(54);
     private static readonly string Ws2 = Id(72), Inv = Id(91), Inv2 = Id(92);
@@ -344,6 +344,25 @@ public class ContractTests
                 Assert.True(list.Truncated);
             },
             Query: new() { ["type"] = "PERSON", ["limit"] = "1", ["userId"] = "alice" }),
+        ["LongTerm.GetRelatedEntitiesAsync"] = new(
+            async c => await c.LongTerm.GetRelatedEntitiesAsync(Ent1, relationshipType: "knows", depth: 3, limit: 2, userId: "alice"),
+            r => Assert.Equivalent(new RelatedEntityList
+            {
+                Entities =
+                [
+                    new RelatedEntity
+                    {
+                        Id = Ent2, Name = "Zermatt", Type = "LOCATION", Description = "A village below the Matterhorn",
+                        CreatedAt = T1, UpdatedAt = T2, Confidence = 0.8, SourceStage = "extraction", UserId = "alice", Hops = 1,
+                    },
+                    new RelatedEntity
+                    {
+                        Id = Ent3, Name = "Gornergrat", Type = "LOCATION", Description = "", CreatedAt = T2, UserId = "alice", Hops = 2,
+                    },
+                ],
+                Truncated = true,
+            }, r, strict: true),
+            Query: new() { ["depth"] = "3", ["relationshipType"] = "knows", ["limit"] = "2", ["userId"] = "alice" }),
         ["LongTerm.GetEntityAsync"] = new(
             async c => await c.LongTerm.GetEntityAsync(Ent1, userId: "alice"),
             r =>
@@ -1319,7 +1338,7 @@ public class ContractTests
             ApiKey = "nams_contract-test",
             Transport = TransportMode.Rest,
         });
-        var target = canonicalName == null ? Ent1 : Id(13);
+        var target = canonicalName == null ? Ent1 : Ent3;
 
         var e = await client.LongTerm.MergeDuplicateEntitiesAsync(Ent2, target, canonicalName);
 
@@ -1379,6 +1398,58 @@ public class ContractTests
 
         Assert.Contains(missing, error.Message);
         Assert.Empty(stub.Requests);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public async Task GetRelatedEntitiesAsyncRefusesADepthThatNamsDoesNotWalkBeforeAnyRequest(int depth)
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => client.LongTerm.GetRelatedEntitiesAsync(Ent1, depth: depth));
+
+        Assert.Equal("Method 'get_related_entities' needs 'depth' from 1 to 3 on the REST transport: NAMS requires it.", error.Message);
+        Assert.Empty(stub.Requests);
+    }
+
+    [Fact]
+    public async Task GetRelatedEntitiesAsyncSendsDepth1WhenNoneIsGiven()
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        await client.LongTerm.GetRelatedEntitiesAsync(Ent1);
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        Assert.Equal("1", Assert.Single(request.QueryValues, q => q.Key == "depth").Value);
+    }
+
+    // NAMS answers 404 for an unknown entity, or one outside the user's memory.
+    [Fact]
+    public async Task GetRelatedEntitiesAsyncThrowsTheNotFoundOfNams()
+    {
+        const string notFound = """{"error":"entity not found"}""";
+        Assert.Equal(new List<string>(), PinnedSpec.Instance.ValidateResponse("GET /v1/entities/{id}/related", 404, notFound));
+        using var server = new Integration.OneReplyServer(404, notFound);
+        using var client = server.Client();
+
+        var error = await Assert.ThrowsAsync<NotFoundException>(() => client.LongTerm.GetRelatedEntitiesAsync(Ent1, userId: "alice"));
+
+        Assert.Equal("get_related_entities failed: HTTP 404: entity not found", error.Message);
     }
 
     // The session's route takes no user; POST /v1/messages/search takes both.

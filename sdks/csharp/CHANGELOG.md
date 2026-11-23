@@ -9,6 +9,10 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`LongTerm.AddEntityAsync` takes `properties` after `description`**, so a
+  call that passed `userId` by position names it now:
+  `AddEntityAsync(name, type, description, userId: "alice")`.
+
 - **`LongTerm.GetRelatedEntitiesAsync` returns a `RelatedEntityList`**, not a
   `List<Entity>`: `Entities` and `Truncated`, each entity a `RelatedEntity`,
   an `Entity` with its `Hops`. It takes `limit` and `userId` before the
@@ -130,6 +134,37 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.BulkAddEntitiesAsync(entities)`** creates up to 100
+  entities with `POST /v1/entities/bulk`, in order, each resolved against
+  those before it. Each `NewEntity` has `Name`, `Type`, `Description`,
+  `Properties` and its own `UserId`. The `BulkEntitiesResult` counts the
+  entities created, merged, queued for review and failed, and has one
+  `BulkEntityOutcome` per entity sent, by `Index`: its `Id` and `Resolution`
+  (with `MergedInto` or `DuplicateOf`), or the `Error` that NAMS reports for
+  an entity it did not write. NAMS writes the others and answers 200, so a
+  failed entity throws nothing. A longer or empty list throws NAMS's 400,
+  `BadRequestException`.
+- **REST: `LongTerm.BulkAddRelationshipsAsync(relationships)`** creates up to
+  100 relationships with `POST /v1/relationships/bulk`. Each
+  `NewRelationship` has `SourceId`, `TargetId`, `RelationshipType`,
+  `Confidence`, `Properties` and its own `UserId`. The
+  `BulkRelationshipsResult` counts the relationships created, reasserted and
+  failed, and has one `BulkRelationshipOutcome` per relationship sent, with
+  its `Id` or its `Error`.
+- **REST: `LongTerm.ExpandGraphAsync(nodeId, loadedIds, depth, userId)`**
+  reads the neighbourhood of a node of any memory label with
+  `POST /v1/graph/expand`: the new neighbours, as `ExpandedNode` (`Id`,
+  `Labels`, and its `Properties` as NAMS stores them, as `JsonElement`
+  values), the relationships among them, the node and `loadedIds`, as
+  `ExpandedEdge`, and `Truncated`, `Total` and `Shown`, since NAMS returns 200
+  new neighbours at most. `depth` is 1 to 3, NAMS's default 1; another
+  throws `ValidationException` before any request.
+- **`LongTerm.AddEntityAsync` takes `properties`**, the entity's typed
+  property values, sent with their keys as written. On the bridge transport
+  they throw `NotSupportedException`, before any request.
+- The bulk methods and `ExpandGraphAsync` are REST only: the bridge transport
+  throws `NotSupportedException` before any request. A blank `UserId`, on any
+  item of a bulk call, throws `ValidationException`.
 - **REST: `LongTerm.GetRelatedEntitiesAsync(entityId, ...)`** walks the
   relationships between entities from one entity, in both directions, with
   `GET /v1/entities/{id}/related`. It takes `relationshipType`, `depth` (1 to

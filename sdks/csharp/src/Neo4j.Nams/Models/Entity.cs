@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Neo4j.Nams.Models;
@@ -281,6 +282,174 @@ public class EntityMention
 }
 
 /// <summary>Result of SetEntityFeedbackAsync.</summary>
+/// <summary>An entity of <c>BulkAddEntitiesAsync</c>.</summary>
+public class NewEntity
+{
+    public string Name { get; set; } = "";
+
+    public string Type { get; set; } = "";
+
+    public string? Description { get; set; }
+
+    /// <summary>The entity's typed property values, with their keys as written.</summary>
+    public IReadOnlyDictionary<string, string>? Properties { get; set; }
+
+    /// <summary>
+    /// The user whose memory the entity belongs to; null for a shared entity. A
+    /// blank one throws <see cref="Errors.ValidationException"/>.
+    /// </summary>
+    public string? UserId { get; set; }
+}
+
+/// <summary>
+/// What NAMS did with the entities of one <c>BulkAddEntitiesAsync</c> call,
+/// with one outcome per entity sent, in the order sent.
+/// </summary>
+public class BulkEntitiesResult
+{
+    [JsonPropertyName("created")] public int Created { get; set; }
+    [JsonPropertyName("merged")] public int Merged { get; set; }
+    [JsonPropertyName("review_pending")] public int ReviewPending { get; set; }
+    [JsonPropertyName("failed")] public int Failed { get; set; }
+    [JsonPropertyName("results")] public List<BulkEntityOutcome> Results { get; set; } = new();
+}
+
+/// <summary>
+/// What NAMS did with the entity at <see cref="Index"/> of the list sent.
+/// <see cref="Error"/> is set, and <see cref="Id"/> and <see cref="Resolution"/>
+/// are null, when NAMS did not write it.
+/// </summary>
+public class BulkEntityOutcome
+{
+    [JsonPropertyName("index")] public int Index { get; set; }
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("type")] public string Type { get; set; } = "";
+
+    /// <summary>For a merged entity, the id of the entity it was merged into.</summary>
+    [JsonPropertyName("id")] public string? Id { get; set; }
+
+    /// <summary><c>created</c>, <c>merged</c> or <c>review_pending</c>.</summary>
+    [JsonPropertyName("resolution")] public string? Resolution { get; set; }
+
+    [JsonPropertyName("merged_into")] public string? MergedInto { get; set; }
+
+    /// <summary>For <c>review_pending</c>, the entity that NAMS queued it for review against.</summary>
+    [JsonPropertyName("duplicate_of")] public string? DuplicateOf { get; set; }
+
+    [JsonPropertyName("user_id")] public string? UserId { get; set; }
+    [JsonPropertyName("error")] public string? Error { get; set; }
+}
+
+/// <summary>A relationship of <c>BulkAddRelationshipsAsync</c>.</summary>
+public class NewRelationship
+{
+    public string SourceId { get; set; } = "";
+
+    public string TargetId { get; set; } = "";
+
+    public string RelationshipType { get; set; } = "";
+
+    /// <summary>Above 0 up to 1; null leaves NAMS's 1.</summary>
+    public double? Confidence { get; set; }
+
+    public Dictionary<string, object?>? Properties { get; set; }
+
+    /// <summary>
+    /// The user whose memory both entities must belong to. A blank one throws
+    /// <see cref="Errors.ValidationException"/>.
+    /// </summary>
+    public string? UserId { get; set; }
+}
+
+/// <summary>
+/// What NAMS did with the relationships of one <c>BulkAddRelationshipsAsync</c>
+/// call, with one outcome per relationship sent, in the order sent.
+/// </summary>
+public class BulkRelationshipsResult
+{
+    [JsonPropertyName("created")] public int Created { get; set; }
+
+    /// <summary>Relationships that already existed, and that NAMS asserted again.</summary>
+    [JsonPropertyName("reasserted")] public int Reasserted { get; set; }
+
+    [JsonPropertyName("failed")] public int Failed { get; set; }
+    [JsonPropertyName("results")] public List<BulkRelationshipOutcome> Results { get; set; } = new();
+}
+
+/// <summary>
+/// What NAMS did with the relationship at <see cref="Index"/> of the list
+/// sent. <see cref="Error"/> is set, and <see cref="Id"/> is null, when NAMS
+/// did not write it.
+/// </summary>
+public class BulkRelationshipOutcome
+{
+    [JsonPropertyName("index")] public int Index { get; set; }
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("source_id")] public string SourceId { get; set; } = "";
+    [JsonPropertyName("target_id")] public string TargetId { get; set; } = "";
+    [JsonPropertyName("relationship_type")] public string? RelationshipType { get; set; }
+
+    /// <summary>The type as the caller wrote it, when NAMS stored the relationship under its fallback type.</summary>
+    [JsonPropertyName("predicate")] public string? Predicate { get; set; }
+
+    [JsonPropertyName("confidence")] public double? Confidence { get; set; }
+
+    /// <summary>False when NAMS asserted a relationship that already existed, or did not write it.</summary>
+    [JsonPropertyName("created")] public bool Created { get; set; }
+
+    [JsonPropertyName("error")] public string? Error { get; set; }
+}
+
+/// <summary>The neighbourhood of a node, from <c>ExpandGraphAsync</c>.</summary>
+public class ExpandedGraph
+{
+    /// <summary>
+    /// The new neighbours, nearest first and then most recently updated:
+    /// neither the node nor the loaded ids.
+    /// </summary>
+    [JsonPropertyName("nodes")] public List<ExpandedNode> Nodes { get; set; } = new();
+
+    /// <summary>The relationships among the node, the loaded ids and the new neighbours.</summary>
+    [JsonPropertyName("edges")] public List<ExpandedEdge> Edges { get; set; } = new();
+
+    /// <summary>NAMS found more new neighbours than it returned: <see cref="Total"/> is above <see cref="Shown"/>.</summary>
+    [JsonPropertyName("truncated")] public bool Truncated { get; set; }
+
+    [JsonPropertyName("total")] public int Total { get; set; }
+
+    /// <summary>The new neighbours that NAMS returned, 200 at most.</summary>
+    [JsonPropertyName("shown")] public int Shown { get; set; }
+}
+
+/// <summary>A node of any memory label: an Entity, a Message, a ReasoningTrace and so on.</summary>
+public class ExpandedNode
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("labels")] public List<string> Labels { get; set; } = new();
+
+    /// <summary>The node's properties as NAMS stores them, with their keys as written.</summary>
+    [JsonPropertyName("properties")]
+    public IReadOnlyDictionary<string, JsonElement> Properties { get; set; } = new Dictionary<string, JsonElement>();
+}
+
+/// <summary>A relationship of an <see cref="ExpandedGraph"/>. Its id is the same in every expansion.</summary>
+public class ExpandedEdge
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("source_id")] public string SourceId { get; set; } = "";
+    [JsonPropertyName("target_id")] public string TargetId { get; set; } = "";
+    [JsonPropertyName("type")] public string Type { get; set; } = "";
+    [JsonPropertyName("legacy_type")] public string? LegacyType { get; set; }
+    [JsonPropertyName("confidence")] public double Confidence { get; set; }
+    [JsonPropertyName("method")] public string? Method { get; set; }
+
+    /// <summary>The type as the caller wrote it, when NAMS stored the relationship under its fallback type.</summary>
+    [JsonPropertyName("predicate")] public string? Predicate { get; set; }
+
+    /// <summary>The messages that the relationship was extracted from.</summary>
+    [JsonPropertyName("source_message_count")] public int SourceMessageCount { get; set; }
+}
+
 public class EntityFeedbackResult
 {
     [JsonPropertyName("id")]

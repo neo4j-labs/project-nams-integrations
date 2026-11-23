@@ -18,13 +18,17 @@ public class LongTermMemory
     /// <summary>Create an entity. When NAMS merges the name onto an existing entity, return that
     /// entity, read with <see cref="GetEntityAsync"/>, with <see cref="Entity.Resolution"/> set; when
     /// that entity is gone, the name and type sent, under its id.</summary>
+    /// <param name="properties">
+    /// The entity's typed property values, sent with their keys as written; the
+    /// active ontology's required properties must be there. REST only.
+    /// </param>
     /// <param name="userId">
     /// The user whose memory the entity belongs to; the name resolves only
     /// against that user's entities. Null shares the entity, and it resolves
     /// only against shared ones. REST only.
     /// </param>
-    public async Task<Entity> AddEntityAsync(string name, string entityType, string? description = null, string? userId = null,
-        CancellationToken ct = default)
+    public async Task<Entity> AddEntityAsync(string name, string entityType, string? description = null,
+        IReadOnlyDictionary<string, string>? properties = null, string? userId = null, CancellationToken ct = default)
     {
         var result = (await _transport.RequestAsync<AddedEntity>("add_entity", new()
         {
@@ -32,6 +36,7 @@ public class LongTermMemory
             ["entity_type"] = entityType,
             ["type"] = entityType,
             ["description"] = description,
+            ["properties"] = properties,
             ["user_id"] = User.Param("AddEntityAsync", userId),
         }, ct))!;
         if (result.Outcome != "merged") return result;
@@ -202,6 +207,80 @@ public class LongTermMemory
             ["user_id"] = User.Param("AddRelationshipAsync", userId),
         }, ct);
         return result!;
+    }
+
+    /// <summary>
+    /// Creates entities in one request, in order: each one is resolved against
+    /// those before it, so a duplicate in the list merges. An entity that NAMS
+    /// does not write has its <see cref="BulkEntityOutcome.Error"/>, and the
+    /// others are written. NAMS takes at most 100 entities per call, and refuses
+    /// a longer or empty list with <see cref="BadRequestException"/>. REST only:
+    /// the bridge transport throws <see cref="NotSupportedException"/> before any
+    /// request.
+    /// </summary>
+    public async Task<BulkEntitiesResult> BulkAddEntitiesAsync(IEnumerable<NewEntity> entities, CancellationToken ct = default)
+    {
+        var items = entities.Select(e => (object?)new Dictionary<string, object?>
+        {
+            ["name"] = e.Name,
+            ["type"] = e.Type,
+            ["description"] = e.Description,
+            ["properties"] = e.Properties,
+            ["user_id"] = User.Param("BulkAddEntitiesAsync", e.UserId),
+        }).ToList();
+        var result = await _transport.RequestAsync<BulkEntitiesResult>("bulk_add_entities", new() { ["entities"] = items }, ct);
+        return result ?? new BulkEntitiesResult();
+    }
+
+    /// <summary>
+    /// Creates relationships in one request. A relationship that NAMS does not
+    /// write has its <see cref="BulkRelationshipOutcome.Error"/>, and the others
+    /// are written. NAMS takes at most 100 relationships per call, and refuses a
+    /// longer or empty list with <see cref="BadRequestException"/>. REST only:
+    /// the bridge transport throws <see cref="NotSupportedException"/> before any
+    /// request.
+    /// </summary>
+    public async Task<BulkRelationshipsResult> BulkAddRelationshipsAsync(IEnumerable<NewRelationship> relationships,
+        CancellationToken ct = default)
+    {
+        var items = relationships.Select(r => (object?)new Dictionary<string, object?>
+        {
+            ["source_id"] = r.SourceId,
+            ["target_id"] = r.TargetId,
+            ["relationship_type"] = r.RelationshipType,
+            ["confidence"] = r.Confidence,
+            ["properties"] = r.Properties,
+            ["user_id"] = User.Param("BulkAddRelationshipsAsync", r.UserId),
+        }).ToList();
+        var result = await _transport.RequestAsync<BulkRelationshipsResult>("bulk_add_relationships",
+            new() { ["relationships"] = items }, ct);
+        return result ?? new BulkRelationshipsResult();
+    }
+
+    /// <summary>
+    /// The neighbourhood of a node of any memory label: its new neighbours, and
+    /// the relationships among them, the node and <paramref name="loadedIds"/>.
+    /// NAMS returns 200 new neighbours at most, and takes 1000
+    /// <paramref name="loadedIds"/> at most. REST only: the bridge transport
+    /// throws <see cref="NotSupportedException"/> before any request.
+    /// </summary>
+    /// <param name="loadedIds">The ids already shown, so that only what is new is read.</param>
+    /// <param name="depth">
+    /// The hops to walk, 1 to 3; null leaves NAMS's 1. Another throws
+    /// <see cref="ValidationException"/>, before any request.
+    /// </param>
+    /// <param name="userId">Only this user's memory.</param>
+    public async Task<ExpandedGraph> ExpandGraphAsync(string nodeId, IEnumerable<string>? loadedIds = null, int? depth = null,
+        string? userId = null, CancellationToken ct = default)
+    {
+        var result = await _transport.RequestAsync<ExpandedGraph>("expand_graph", new()
+        {
+            ["node_id"] = nodeId,
+            ["loaded_ids"] = (loadedIds ?? []).ToList(),
+            ["depth"] = depth,
+            ["user_id"] = User.Param("ExpandGraphAsync", userId),
+        }, ct);
+        return result ?? new ExpandedGraph();
     }
 
     /// <summary>

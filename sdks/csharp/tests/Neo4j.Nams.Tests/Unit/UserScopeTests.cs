@@ -16,7 +16,8 @@ public class UserScopeTests
         "LongTerm.SearchEntitiesAsync", "LongTerm.ListEntitiesAsync", "LongTerm.GetEntityAsync",
         "LongTerm.GetEntityHistoryAsync", "LongTerm.GetEntityGraphAsync", "LongTerm.GetEntityByNameAsync",
         "LongTerm.GetRelatedEntitiesAsync", "LongTerm.AddRelationshipAsync", "Reasoning.GetSimilarTracesAsync", "Reasoning.ListTracesAsync",
-        "Reasoning.SearchStepsAsync", "DeleteUserMemoryAsync",
+        "Reasoning.SearchStepsAsync", "DeleteUserMemoryAsync", "LongTerm.BulkAddEntitiesAsync", "LongTerm.BulkAddRelationshipsAsync",
+        "LongTerm.ExpandGraphAsync",
     };
 
     private static Task Call(MemoryClient c, string method, string userId) => method switch
@@ -36,6 +37,10 @@ public class UserScopeTests
         "Reasoning.ListTracesAsync" => c.Reasoning.ListTracesAsync(userId: userId),
         "Reasoning.SearchStepsAsync" => c.Reasoning.SearchStepsAsync("hotels", userId: userId),
         "DeleteUserMemoryAsync" => c.DeleteUserMemoryAsync(userId),
+        "LongTerm.BulkAddEntitiesAsync" => c.LongTerm.BulkAddEntitiesAsync([new NewEntity { Name = "Alice", Type = "PERSON", UserId = userId }]),
+        "LongTerm.BulkAddRelationshipsAsync" => c.LongTerm.BulkAddRelationshipsAsync(
+            [new NewRelationship { SourceId = Entity, TargetId = Entity, RelationshipType = "KNOWS", UserId = userId }]),
+        "LongTerm.ExpandGraphAsync" => c.LongTerm.ExpandGraphAsync(Entity, userId: userId),
         _ => throw new ArgumentOutOfRangeException(nameof(method)),
     };
 

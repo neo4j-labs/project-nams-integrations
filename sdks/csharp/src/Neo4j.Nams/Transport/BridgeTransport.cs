@@ -17,6 +17,7 @@ public class BridgeTransport : ITransport, IDisposable
     {
         "list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key", "reveal_api_key",
         "refresh_access_token", "delete_user_memory", "get_extraction_status",
+        "expand_graph", "bulk_add_entities", "bulk_add_relationships",
         "get_skill_capabilities", "generate_skill", "get_skill_run", "list_skills", "get_skill", "review_skill",
         "publish_skill", "delete_skill", "list_published_skills", "download_skill", "verify_skill",
         "explain_skill_provenance", "get_skill_drift", "get_skill_governance", "preview_skill_edit",
@@ -39,6 +40,7 @@ public class BridgeTransport : ITransport, IDisposable
     {
         ["list_conversations"] = ["cursor"],
         ["delete_conversation"] = ["purge"],
+        ["add_entity"] = ["properties"],
         ["search_entities"] = ["type"],
         ["get_entity_by_name"] = ["type"],
         ["get_related_entities"] = ["limit"],

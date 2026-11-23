@@ -4,40 +4,61 @@
   "body": {
     "nodes": [
       {
-        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
-        "labels": [
-          "Entity",
-          "PERSON"
-        ],
-        "properties": {
-          "name": "Alice"
-        }
-      },
-      {
         "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
         "labels": [
           "Entity",
           "LOCATION"
         ],
         "properties": {
-          "name": "Zermatt"
+          "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+          "name": "Zermatt",
+          "type": "LOCATION",
+          "aliases": [
+            "Zermatt VS"
+          ],
+          "mention_count": 3
+        }
+      },
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000002",
+        "labels": [
+          "Message"
+        ],
+        "properties": {
+          "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000002",
+          "role": "user",
+          "content": "Alice is planning a trip to Zermatt."
         }
       }
     ],
     "edges": [
       {
-        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000061",
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011|VISITED|3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
         "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
         "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
         "type": "VISITED",
+        "legacyType": "",
+        "confidence": 0.8,
+        "method": "api",
         "predicate": "visited",
-        "confidence": 0.8
+        "sourceMessageCount": 0
+      },
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000002|MENTIONS|3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000002",
+        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "type": "MENTIONS",
+        "legacyType": "",
+        "confidence": 0.95,
+        "method": "llm",
+        "predicate": "",
+        "sourceMessageCount": 1
       }
     ],
     "truncated": {
       "nodeId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
-      "shown": 1,
-      "total": 4
+      "shown": 2,
+      "total": 5
     }
   }
 }

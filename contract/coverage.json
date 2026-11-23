@@ -628,12 +628,12 @@
     "java": "longTerm().addEntity"
   },
   "POST /v1/entities/bulk": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "longTerm.bulkAddEntities",
+    "python": "long_term.bulk_add_entities",
+    "go": "LongTerm.BulkAddEntities",
+    "csharp": "LongTerm.BulkAddEntitiesAsync",
+    "r": "long_term$bulk_add_entities",
+    "java": "longTerm().bulkAddEntities"
   },
   "POST /v1/entities/search": {
     "typescript": "longTerm.searchEntities",
@@ -656,11 +656,11 @@
   },
   "POST /v1/graph/expand": {
     "typescript": "longTerm.expandGraph",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "python": "long_term.expand_graph",
+    "go": "LongTerm.ExpandGraph",
+    "csharp": "LongTerm.ExpandGraphAsync",
+    "r": "long_term$expand_graph",
+    "java": "longTerm().expandGraph"
   },
   "POST /v1/invitations/accept": {
     "excluded": "Invite links: the invitee opens the link in the console, which looks up and accepts its token."
@@ -801,12 +801,12 @@
     "java": "longTerm().addRelationship"
   },
   "POST /v1/relationships/bulk": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "longTerm.bulkAddRelationships",
+    "python": "long_term.bulk_add_relationships",
+    "go": "LongTerm.BulkAddRelationships",
+    "csharp": "LongTerm.BulkAddRelationshipsAsync",
+    "r": "long_term$bulk_add_relationships",
+    "java": "longTerm().bulkAddRelationships"
   },
   "POST /v1/reviews/batch/{batchId}/reopen": {
     "typescript": "pending",

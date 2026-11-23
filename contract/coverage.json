@@ -223,12 +223,12 @@
     "java": "longTerm().getEntityHistory"
   },
   "GET /v1/entities/{id}/related": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "longTerm.getRelatedEntities",
+    "python": "long_term.get_related_entities",
+    "go": "LongTerm.GetRelatedEntities",
+    "csharp": "LongTerm.GetRelatedEntitiesAsync",
+    "r": "long_term$get_related_entities",
+    "java": "longTerm().getRelatedEntities"
   },
   "GET /v1/feedback/config": {
     "excluded": "In-app feedback of the console."

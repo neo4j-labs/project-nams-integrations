@@ -158,6 +158,32 @@ test_that("add_relationship sends all parameters", {
   expect_equal(call$params$properties$since, "2020")
 })
 
+test_that("a confidence above 1, or not a single finite number, is refused before any request", {
+  values <- list(above_one = 1.5, not_a_number = NaN, infinite = Inf, minus_infinite = -Inf, missing = NA_real_,
+                 a_string = "0.8", two_numbers = c(0.5, 0.6))
+  for (name in names(values)) {
+    mock <- MockTransport$new()
+
+    expect_error(
+      LongTermMemory$new(mock)$add_relationship("e1", "e2", "KNOWS", confidence = values[[name]]),
+      "^add_relationship: confidence must be a finite number of at most 1$",
+      class = "nams_validation_error", info = name
+    )
+    expect_equal(mock$call_count(), 0, info = name)
+  }
+})
+
+test_that("a confidence of 1, or of 0 or below, which NAMS stores as 1, is sent", {
+  mock <- MockTransport$new()
+  mock$set_response("add_relationship", list(id = "r1", source_id = "e1", target_id = "e2",
+                                             relationship_type = "KNOWS"))
+  lt <- LongTermMemory$new(mock)
+
+  for (confidence in c(1, 0, -0.5)) lt$add_relationship("e1", "e2", "KNOWS", confidence = confidence)
+
+  expect_equal(vapply(mock$calls, function(call) call$params$confidence, numeric(1)), c(1, 0, -0.5))
+})
+
 test_that("merge_duplicate_entities sends IDs and canonical name", {
   mock <- MockTransport$new()
   mock$set_response("merge_duplicate_entities", list(

@@ -29,6 +29,16 @@ string_properties <- function(method, properties) {
   properties
 }
 
+# NAMS refuses a confidence above 1, and JSON cannot carry NaN or an infinity.
+relationship_confidence <- function(method, confidence) {
+  if (is.null(confidence)) return(NULL)
+  if (!is.numeric(confidence) || length(confidence) != 1L || !is.finite(confidence) || confidence > 1) {
+    stop(nams_condition(sprintf("%s: confidence must be a finite number of at most 1", method),
+                        "nams_validation_error"))
+  }
+  confidence
+}
+
 #' @title Long-Term Memory Client
 #' @description Manages entities, preferences, facts, relationships, and the
 #'   hosted graph operations.
@@ -140,13 +150,17 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       parse_related_entity_list(result)
     },
 
-    # With user_id (REST only), both entities must belong to that user's
-    # memory; without, both to one user's, or both shared.
-    add_relationship = function(source_id, target_id, relationship_type, properties = NULL, user_id = NULL) {
+    # confidence (REST only) is from above 0 to 1; NAMS takes 1 when it is
+    # NULL, or 0 or below, and one above 1, NaN or an infinity is refused
+    # before any request. With user_id (REST only), both entities must belong
+    # to that user's memory; without, both to one user's, or both shared.
+    add_relationship = function(source_id, target_id, relationship_type, properties = NULL, confidence = NULL,
+                                user_id = NULL) {
       result <- private$transport$request("add_relationship", list(
         source_id = as.character(source_id),
         target_id = as.character(target_id),
         relationship_type = relationship_type,
+        confidence = relationship_confidence("add_relationship", confidence),
         properties = properties,
         user_id = user_param("add_relationship", user_id)
       ))

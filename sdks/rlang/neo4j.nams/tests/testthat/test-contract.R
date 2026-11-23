@@ -231,12 +231,12 @@ cases <- list(
         created = 1L, merged = 1L, review_pending = 1L, failed = 1L))
     }),
   "long_term$search_entities" = contract_case(
-    function(c) c$long_term$search_entities("Alice", limit = 5L, user_id = "alice"),
+    function(c) c$long_term$search_entities("Alice", limit = 5L, type = "PERSON", user_id = "alice"),
     maps = function(es) {
       expect_equal(es[[1]][c("id", "name", "type", "confidence", "user_id")],
                    list(id = ENT1, name = "Alice", type = "PERSON", confidence = 0.9, user_id = "alice"))
     },
-    sent = function(body) expect_equal(body, list(query = "Alice", limit = 5L, userId = "alice"))),
+    sent = function(body) expect_equal(body, list(query = "Alice", limit = 5L, type = "PERSON", userId = "alice"))),
   "long_term$get_entity_by_name" = contract_case(
     function(c) c$long_term$get_entity_by_name("Alice", type = "PERSON", user_id = "alice"),
     maps = function(e) {
@@ -308,14 +308,15 @@ cases <- list(
     },
     query = list(limit = "2", userId = "alice")),
   "long_term$add_relationship" = contract_case(
-    function(c) c$long_term$add_relationship(ENT1, ENT2, "VISITED", properties = SENT_METADATA, user_id = "alice"),
+    function(c) c$long_term$add_relationship(ENT1, ENT2, "VISITED", properties = SENT_METADATA, confidence = 0.8,
+                                             user_id = "alice"),
     maps = function(r) {
       expect_equal(r[c("id", "source_id", "target_id", "relationship_type", "predicate", "confidence", "created")],
                    list(id = REL, source_id = ENT1, target_id = ENT2, relationship_type = "VISITED",
                         predicate = "visited", confidence = 0.8, created = TRUE))
     },
     sent = function(body) {
-      expect_equal(body, list(sourceId = ENT1, targetId = ENT2, relationshipType = "VISITED",
+      expect_equal(body, list(sourceId = ENT1, targetId = ENT2, relationshipType = "VISITED", confidence = 0.8,
                               properties = SENT_METADATA, userId = "alice"))
     }),
   "long_term$bulk_add_relationships" = contract_case(

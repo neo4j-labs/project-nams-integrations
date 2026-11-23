@@ -469,6 +469,22 @@ test_that("e2e: search finds freshly created entity (or skips)", {
   expect_true(ok)
 })
 
+test_that("e2e: search with a type keeps the matches of that type (or skips)", {
+  client <- new_e2e_client()
+  e <- new_entity(client, name = paste0("TCKConcept-", random_hex(6)), entity_type = "concept")
+  on.exit(cleanup(e))
+  ok <- wait_until(function() {
+    hits <- client$long_term$search_entities(e$name, limit = 10L, type = "concept")
+    any(vapply(hits, function(h) identical(h$id, e$id), logical(1)))
+  }, timeout = 12)
+  if (!ok) skip("entity not yet indexed for search after 12s")
+
+  people <- client$long_term$search_entities(e$name, limit = 10L, type = "person")
+
+  expect_false(e$id %in% vapply(people, `[[`, "", "id"))
+  expect_true(all(tolower(vapply(people, `[[`, "", "type")) == "person"))
+})
+
 # ===========================================================================
 # 7. Entity feedback + history + provenance + graph + merge
 # ===========================================================================
@@ -511,22 +527,23 @@ test_that("e2e: getEntityGraph returns nodes and edges", {
   expect_true(!is.null(graph$edges))
 })
 
-test_that("e2e: a relationship reads back with its direction and endpoints", {
+test_that("e2e: a relationship reads back with its direction, endpoints and confidence", {
   client <- new_e2e_client()
   alice <- new_entity(client, name = paste0("TCK Alice ", random_hex(6)), entity_type = "person")
   on.exit(cleanup(alice))
   acme <- new_entity(client, name = paste0("TCK Acme ", random_hex(6)), entity_type = "organization")
   on.exit(cleanup(acme), add = TRUE)
   added <- client$long_term$add_relationship(alice$id, acme$id, "WORKS_AT",
-                                            properties = list(since_year = 2024))
+                                            properties = list(since_year = 2024), confidence = 0.75)
   expect_equal(added[c("source_id", "target_id", "created", "confidence")],
-               list(source_id = alice$id, target_id = acme$id, created = TRUE, confidence = 1))
+               list(source_id = alice$id, target_id = acme$id, created = TRUE, confidence = 0.75))
 
   full <- client$long_term$get_entity(alice$id)
   graph <- client$long_term$get_entity_graph()
 
   rels <- Filter(function(r) identical(r$target_id, acme$id), full$relationships)
   expect_equal(vapply(rels, `[[`, "", "direction"), "out")
+  expect_equal(rels[[1]]$confidence, 0.75)
   expect_true(nzchar(rels[[1]]$type))
   expect_true(any(vapply(graph$edges, function(e) {
     identical(e$source, alice$id) && identical(e$target, acme$id)

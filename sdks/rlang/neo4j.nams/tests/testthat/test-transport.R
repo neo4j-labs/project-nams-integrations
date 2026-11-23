@@ -187,6 +187,20 @@ test_that("each skills method stops on the bridge transport before any request",
   }
 })
 
+test_that("each reviews method stops on the bridge transport before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  reviews <- client$reviews
+  calls <- list(
+    list = function() reviews$list(),
+    get_stats = function() reviews$get_stats(),
+    decide = function() reviews$decide("e-2", "e-1", "reject"),
+    reopen = function() reviews$reopen("e-2", "e-1")
+  )
+  for (method in names(calls)) {
+    expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)
+  }
+})
+
 test_that("each workspace method stops on the bridge transport before any request", {
   client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
   workspace <- client$workspace

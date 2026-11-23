@@ -900,6 +900,57 @@ func TestE2EBulkAddEntitiesCreatesEachEntityAndReportsTheOneNAMSRefuses(t *testi
 	assert.NotEmpty(t, result.Results[2].Error)
 }
 
+func TestE2EReviewsDecidesAndReopensAPairThatTheResolverQueuedForReview(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	// A same-name entity of another type is queued for review rather than merged, and
+	// the queue lists a pair only while its two entities share a neighbour.
+	name := "TCK Review " + e2eRandomHex(8)
+	target := e2eNewEntity(t, c, name, "organization", "")
+	neighbour := e2eNewEntity(t, c, "TCK Review Neighbour "+e2eRandomHex(8), "person", "")
+	_, err := c.LongTerm.AddRelationship(ctx, neighbour.ID, target.ID, "WORKS_AT")
+	require.NoError(t, err)
+	added, err := c.LongTerm.BulkAddEntities(ctx, []nams.NewEntity{
+		{Name: name, Type: "location", Description: tckTagDescription(t.Name(), "tck e2e probe entity")},
+	})
+	require.NoError(t, err)
+	require.Len(t, added.Results, 1)
+	sourceID := added.Results[0].ID
+	require.NotEmpty(t, sourceID)
+	e2eCleanup(t, "entity "+sourceID, func(ctx context.Context) error { return c.LongTerm.DeleteEntity(ctx, sourceID) })
+	require.Equal(t, []string{"review_pending", target.ID}, []string{added.Results[0].Resolution, added.Results[0].DuplicateOf})
+	_, err = c.LongTerm.AddRelationship(ctx, neighbour.ID, sourceID, "WORKS_AT")
+	require.NoError(t, err)
+
+	page, err := c.Reviews.List(ctx, nams.WithReviewBand(nams.ReviewBandTypeConflict), nams.WithReviewLimit(200))
+	require.NoError(t, err)
+	i := slices.IndexFunc(page.Pairs, func(p nams.ReviewPair) bool { return p.SourceID == sourceID && p.TargetID == target.ID })
+	require.GreaterOrEqual(t, i, 0, "the pending queue has no pair %s → %s", sourceID, target.ID)
+	assert.Equal(t, []any{name, name, nams.ReviewPairPending}, []any{page.Pairs[i].SourceName, page.Pairs[i].TargetName, page.Pairs[i].Status})
+	stats, err := c.Reviews.GetStats(ctx)
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, stats.Counts.PendingTypeConflict, 1)
+
+	confirmed, err := c.Reviews.Decide(ctx, sourceID, target.ID, nams.ReviewConfirm)
+	require.NoError(t, err)
+	assert.Equal(t, []any{nams.ReviewPairConfirmed, target.ID}, []any{confirmed.Status, confirmed.MergedInto})
+	reopened, err := c.Reviews.Reopen(ctx, sourceID, target.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &nams.ReopenedReview{Status: nams.ReviewPairPending, SourceID: sourceID, TargetID: target.ID, ReversedMerge: true}, reopened)
+
+	rejected, err := c.Reviews.Decide(ctx, sourceID, target.ID, nams.ReviewReject)
+	require.NoError(t, err)
+	assert.Equal(t, nams.ReviewPairRejected, rejected.Status)
+	decided, err := c.Reviews.List(ctx, nams.WithReviewStatus(nams.ReviewsDecided), nams.WithReviewLimit(200))
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(decided.Pairs, func(p nams.ReviewPair) bool {
+		return p.SourceID == sourceID && p.TargetID == target.ID && p.Status == nams.ReviewPairRejected
+	}), "the decided pairs have no rejected pair %s → %s", sourceID, target.ID)
+	reopened, err = c.Reviews.Reopen(ctx, sourceID, target.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []any{nams.ReviewPairPending, false}, []any{reopened.Status, reopened.ReversedMerge})
+}
+
 func TestE2EBulkAddRelationshipsRelatesEntitiesAndReportsAnEdgeToAnUnknownEntity(t *testing.T) {
 	c := e2eClient(t)
 	ctx := context.Background()

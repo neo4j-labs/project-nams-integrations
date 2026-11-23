@@ -86,6 +86,10 @@ var restOnly = map[string]bool{
 	"set_resolution_config":                 true,
 	"get_relations_config":                  true,
 	"set_relations_config":                  true,
+	"list_reviews":                          true,
+	"get_review_stats":                      true,
+	"decide_review":                         true,
+	"reopen_review":                         true,
 }
 
 // restOnlyParams holds the params that only NAMS takes: the TCK bridge

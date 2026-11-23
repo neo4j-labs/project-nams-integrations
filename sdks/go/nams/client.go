@@ -25,6 +25,8 @@ type Client struct {
 	// Ontology manages the ontologies that extraction validates against
 	// (hosted service only).
 	Ontology *OntologyClient
+	// Reviews works the entity-resolution review queue (hosted service only).
+	Reviews *ReviewsClient
 	// Skills reads and manages the skills distilled from the workspace's
 	// memory (hosted service only).
 	Skills *SkillsClient
@@ -61,6 +63,7 @@ func New(opts ...Option) (*Client, error) {
 		Query:     &QueryConsole{transport: t},
 		Auth:      &AuthClient{transport: t},
 		Ontology:  &OntologyClient{transport: t},
+		Reviews:   &ReviewsClient{transport: t},
 		Skills:    &SkillsClient{transport: t},
 		Workspace: &WorkspaceClient{transport: t},
 		transport: t,

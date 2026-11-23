@@ -853,6 +853,18 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 		"Workspace.SetRelationsConfig": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
 			return w.SetRelationsConfig(ctx, nams.RelationsConfig{AllowedTypes: []string{"WORKS_AT"}})
 		}),
+		"Reviews.List": reviewsCall(func(ctx context.Context, r *nams.ReviewsClient) (any, error) {
+			return r.List(ctx)
+		}),
+		"Reviews.GetStats": reviewsCall(func(ctx context.Context, r *nams.ReviewsClient) (any, error) {
+			return r.GetStats(ctx)
+		}),
+		"Reviews.Decide": reviewsCall(func(ctx context.Context, r *nams.ReviewsClient) (any, error) {
+			return r.Decide(ctx, "e-2", "e-1", nams.ReviewReject)
+		}),
+		"Reviews.Reopen": reviewsCall(func(ctx context.Context, r *nams.ReviewsClient) (any, error) {
+			return r.Reopen(ctx, "e-2", "e-1")
+		}),
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
@@ -1114,6 +1126,13 @@ func TestGetActiveReturnsNoDocumentWhenNAMSSendsNone(t *testing.T) {
 func skillsCall(call func(context.Context, *nams.SkillsClient) (any, error)) func(context.Context, *nams.Client) error {
 	return func(ctx context.Context, c *nams.Client) error {
 		_, err := call(ctx, c.Skills)
+		return err
+	}
+}
+
+func reviewsCall(call func(context.Context, *nams.ReviewsClient) (any, error)) func(context.Context, *nams.Client) error {
+	return func(ctx context.Context, c *nams.Client) error {
+		_, err := call(ctx, c.Reviews)
 		return err
 	}
 }

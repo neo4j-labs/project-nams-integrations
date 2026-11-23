@@ -58,7 +58,10 @@ test_that("each REST-only method stops on the bridge transport before any reques
     import_ontology = function() client$ontology$import_document(content = "{}"),
     diff_ontology = function() client$ontology$diff("ont_1", 1L, 2L),
     migrate_ontology = function() client$ontology$migrate("ont_1", "ov_1", "ov_2", list()),
-    get_ontology_migration = function() client$ontology$get_migration("mig_1")
+    get_ontology_migration = function() client$ontology$get_migration("mig_1"),
+    expand_graph = function() client$long_term$expand_graph("n1"),
+    bulk_add_entities = function() client$long_term$bulk_add_entities(list(bulk_entity("Alice", "PERSON"))),
+    bulk_add_relationships = function() client$long_term$bulk_add_relationships(list(bulk_relationship("e1", "e2", "KNOWS")))
   )
   for (method in names(calls)) {
     expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)
@@ -82,7 +85,12 @@ user_scoped_calls <- function(client, user_id) list(
   "reasoning$get_similar_traces" = function() client$reasoning$get_similar_traces("Find a hotel", user_id = user_id),
   "reasoning$list_traces" = function() client$reasoning$list_traces(user_id = user_id),
   "reasoning$search_steps" = function() client$reasoning$search_steps("hotels", user_id = user_id),
-  "delete_user_memory" = function() client$delete_user_memory(user_id)
+  "delete_user_memory" = function() client$delete_user_memory(user_id),
+  "long_term$bulk_add_entities" = function() client$long_term$bulk_add_entities(list(
+    bulk_entity("Alice", "PERSON", user_id = user_id))),
+  "long_term$bulk_add_relationships" = function() client$long_term$bulk_add_relationships(list(
+    bulk_relationship(entity_id, entity_id, "KNOWS", user_id = user_id))),
+  "long_term$expand_graph" = function() client$long_term$expand_graph(entity_id, user_id = user_id)
 )
 
 # Nothing listens on the endpoint, so a request would fail with an httr2 error instead.
@@ -116,6 +124,8 @@ test_that("a paging or filter option that the bridge protocol lacks stops on the
   client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
   calls <- list(
     list("list_conversations", "cursor", function() client$short_term$list_conversations(cursor = "cur-1")),
+    list("add_entity", "properties",
+         function() client$long_term$add_entity("Alice", "PERSON", properties = list(home_town = "Bern"))),
     list("search_entities", "type", function() client$long_term$search_entities("Alice", type = "PERSON")),
     list("get_entity_by_name", "type", function() client$long_term$get_entity_by_name("Alice", type = "PERSON")),
     list("get_entity_graph", "limit", function() client$long_term$get_entity_graph(limit = 10L)),
@@ -127,6 +137,20 @@ test_that("a paging or filter option that the bridge protocol lacks stops on the
     expect_error(call[[3]](),
                  sprintf("^Method '%s' takes no '%s' on BridgeTransport: it is REST-only$", call[[1]], call[[2]]),
                  class = "nams_rest_only_error", info = paste(call[[1]], call[[2]]))
+  }
+})
+
+test_that("a property that is not a string stops with a nams_validation_error before any request", {
+  client <- MemoryClient$new(endpoint = "http://localhost:59999/v1", api_key = "k", max_retries = 0L)
+  properties <- list(home_town = "Bern", visits = 3L)
+  calls <- list(
+    add_entity = function() client$long_term$add_entity("Alice", "PERSON", properties = properties),
+    bulk_add_entities = function() client$long_term$bulk_add_entities(list(
+      bulk_entity("Alice", "PERSON", properties = properties)))
+  )
+  for (method in names(calls)) {
+    expect_error(calls[[method]](), sprintf('^%s: property "visits" must be a string$', method),
+                 class = "nams_validation_error", info = method)
   }
 })
 

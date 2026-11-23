@@ -13,6 +13,8 @@ export(skill_edit_op)
 export(skill_scope)
 export(WorkspaceClient)
 export(database_connection)
+export(bulk_entity)
+export(bulk_relationship)
 
 export(parse_message)
 export(parse_conversation)

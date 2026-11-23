@@ -240,11 +240,16 @@ func WithEntityType(t string) GetEntityByNameOption {
 	return getEntityByNameFunc(func(p *getEntityByNameParams) { p.entityType = t })
 }
 
-// GetRelatedEntities retrieves entities related to the given entity.
-func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string, opts ...GetRelatedEntitiesOption) ([]BaseEntity, error) {
+// GetRelatedEntities returns the entities that relationships between
+// entities reach from entityID, in both directions, up to the depth of
+// WithDepth (1 by default). Over REST NAMS returns them nearest first, each
+// with its Hops, at most the limit of WithRelatedLimit (50 by default, 200 at
+// most), and sets Truncated when it reached more. An unknown entity, or one
+// outside the memory of WithUserID, fails with NAMS's 404.
+func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string, opts ...GetRelatedEntitiesOption) (*RelatedEntityList, error) {
 	p := getRelatedEntitiesParams{depth: 1}
 	for _, o := range opts {
-		o(&p)
+		o.applyGetRelatedEntities(&p)
 	}
 	params := map[string]any{
 		"entity_id": entityID,
@@ -253,32 +258,56 @@ func (l *LongTermMemory) GetRelatedEntities(ctx context.Context, entityID string
 	if p.relationshipType != "" {
 		params["relationship_type"] = p.relationshipType
 	}
-	var result []BaseEntity
-	if err := l.transport.Call(ctx, "get_related_entities", params, &result); err != nil {
+	if p.limit > 0 {
+		params["limit"] = p.limit
+	}
+	if err := p.user.addTo("get_related_entities", params); err != nil {
 		return nil, err
 	}
-	if result == nil {
-		return []BaseEntity{}, nil
+	var raw json.RawMessage
+	if err := l.transport.Call(ctx, "get_related_entities", params, &raw); err != nil {
+		return nil, err
 	}
-	return result, nil
+	list := RelatedEntityList{Entities: []RelatedEntity{}}
+	if err := decodePage(raw, &list.Entities, &list); err != nil {
+		return nil, fmt.Errorf("decoding get_related_entities: %w", err)
+	}
+	return &list, nil
 }
 
-// GetRelatedEntitiesOption sets an optional field of GetRelatedEntities.
-type GetRelatedEntitiesOption func(*getRelatedEntitiesParams)
+// GetRelatedEntitiesOption sets an optional field of GetRelatedEntities:
+// WithRelType, WithDepth, WithRelatedLimit or WithUserID.
+type GetRelatedEntitiesOption interface {
+	applyGetRelatedEntities(*getRelatedEntitiesParams)
+}
 
 type getRelatedEntitiesParams struct {
 	relationshipType string
 	depth            int
+	limit            int
+	user             userScope
 }
 
-// WithRelType filters related entities by relationship type.
+type getRelatedEntitiesFunc func(*getRelatedEntitiesParams)
+
+func (f getRelatedEntitiesFunc) applyGetRelatedEntities(p *getRelatedEntitiesParams) { f(p) }
+
+// WithRelType walks only relationships of this type. NAMS normalizes it as
+// AddRelationship does: "works at" is WORKS_AT.
 func WithRelType(t string) GetRelatedEntitiesOption {
-	return func(p *getRelatedEntitiesParams) { p.relationshipType = t }
+	return getRelatedEntitiesFunc(func(p *getRelatedEntitiesParams) { p.relationshipType = t })
 }
 
-// WithDepth sets the traversal depth.
+// WithDepth sets the hops to walk. The REST transport refuses one outside 1
+// to 3 with a *ValidationError, before any request.
 func WithDepth(d int) GetRelatedEntitiesOption {
-	return func(p *getRelatedEntitiesParams) { p.depth = d }
+	return getRelatedEntitiesFunc(func(p *getRelatedEntitiesParams) { p.depth = d })
+}
+
+// WithRelatedLimit sets the most entities to return, 1 to 200. REST only: the
+// bridge transport fails with a *NotSupportedError before any request.
+func WithRelatedLimit(n int) GetRelatedEntitiesOption {
+	return getRelatedEntitiesFunc(func(p *getRelatedEntitiesParams) { p.limit = n })
 }
 
 // AddRelationship creates a typed relationship between two entities.

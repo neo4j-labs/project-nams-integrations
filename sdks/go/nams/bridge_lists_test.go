@@ -55,6 +55,19 @@ func TestBridgeListsReadTheBareList(t *testing.T) {
 			},
 			want: []string{"t1", "Find a hotel"},
 		},
+		"GetRelatedEntities": {
+			reply: `[{"id":"e2","name":"Acme","type":"ORGANIZATION","created_at":"2026-05-07T00:00:00Z"}]`,
+			call: func(ctx context.Context, c *nams.Client) ([]string, error) {
+				list, err := c.LongTerm.GetRelatedEntities(ctx, "e1")
+				if err != nil {
+					return nil, err
+				}
+				assert.False(t, list.Truncated)
+				assert.Zero(t, list.Entities[0].Hops)
+				return []string{list.Entities[0].ID, list.Entities[0].Name}, nil
+			},
+			want: []string{"e2", "Acme"},
+		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

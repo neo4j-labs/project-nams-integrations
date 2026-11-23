@@ -358,6 +358,23 @@ type EntityList struct {
 	Truncated bool `json:"truncated,omitempty"`
 }
 
+// RelatedEntity is an entity that GetRelatedEntities reached.
+type RelatedEntity struct {
+	BaseEntity
+	// Hops is the length of its shortest path from the start entity, from 1;
+	// 0 on the bridge transport, which does not send it.
+	Hops int `json:"hops,omitempty"`
+}
+
+// RelatedEntityList is the result of GetRelatedEntities, nearest first over
+// REST.
+type RelatedEntityList struct {
+	Entities []RelatedEntity `json:"entities"`
+	// Truncated is set over REST when NAMS reached more entities than the
+	// limit.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
 // EntityFeedbackResult is returned by SetEntityFeedback.
 type EntityFeedbackResult struct {
 	ID      string `json:"id"`

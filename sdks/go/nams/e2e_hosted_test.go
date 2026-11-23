@@ -824,6 +824,32 @@ func TestE2EARelationshipReadsBackWithItsDirectionAndEndpoints(t *testing.T) {
 	}), "no graph edge from %s to %s", alice.ID, acme.ID)
 }
 
+func TestE2EGetRelatedEntitiesFindsAnEntityOneHopAway(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	alice := e2eNewEntity(t, c, "TCK Related "+e2eRandomHex(8), "person", "")
+	acme := e2eNewEntity(t, c, "TCK Employer "+e2eRandomHex(8), "organization", "")
+	require.NotEqual(t, alice.ID, acme.ID)
+	added, err := c.LongTerm.AddRelationship(ctx, alice.ID, acme.ID, "WORKS_AT")
+	require.NoError(t, err)
+
+	tests := map[string][]nams.GetRelatedEntitiesOption{
+		"of any type": {nams.WithDepth(1)},
+		"of its type": {nams.WithDepth(1), nams.WithRelType(added.RelationshipType)},
+	}
+	for name, opts := range tests {
+		t.Run(name, func(t *testing.T) {
+			related, err := c.LongTerm.GetRelatedEntities(ctx, alice.ID, opts...)
+
+			require.NoError(t, err)
+			require.Len(t, related.Entities, 1)
+			got := related.Entities[0]
+			assert.Equal(t, []any{acme.ID, acme.Name, 1}, []any{got.ID, got.Name, got.Hops})
+			assert.False(t, related.Truncated)
+		})
+	}
+}
+
 func TestE2EReadsCutOffAtTheirLimitSaySo(t *testing.T) {
 	c := e2eClient(t)
 	e2eNewEntity(t, c, "", "", "")

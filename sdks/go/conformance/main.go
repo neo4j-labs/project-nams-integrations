@@ -318,7 +318,11 @@ func handleGetRelatedEntities(ctx context.Context, body map[string]any) (any, er
 	if _, ok := body["depth"]; ok {
 		opts = append(opts, nams.WithDepth(i(body, "depth", 1)))
 	}
-	return client.LongTerm.GetRelatedEntities(ctx, s(body, "entity_id"), opts...)
+	list, err := client.LongTerm.GetRelatedEntities(ctx, s(body, "entity_id"), opts...)
+	if err != nil {
+		return nil, err
+	}
+	return list.Entities, nil
 }
 
 func handleStartTrace(ctx context.Context, body map[string]any) (any, error) {

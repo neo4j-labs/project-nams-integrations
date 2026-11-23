@@ -209,7 +209,7 @@ mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice")
 | `AddFact(ctx, subject, predicate, obj)` | Store fact |
 | `SearchEntities(ctx, query, limit, opts...)` | Search entities |
 | `GetEntityByName(ctx, name, opts...)` | Best match for a name, or nil; `WithEntityType` keeps the matches of one type |
-| `GetRelatedEntities(ctx, entityID, opts...)` | Traverse relationships |
+| `GetRelatedEntities(ctx, entityID, opts...)` | The entities that relationships reach, nearest first with their `Hops`, and `Truncated`; `WithRelType`, `WithDepth` (1 to 3), `WithRelatedLimit` (REST only) and `WithUserID` |
 | `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities |
 | `MergeDuplicateEntities(ctx, sourceID, targetID, opts...)` | Merge a duplicate and return the entity that remains; `WithCanonicalName` names it |
 

@@ -209,6 +209,9 @@ rest_migration_job <- list(
   completed_at = "completed_at"
 )
 
+rest_pending_type <- list(id = "id", label = "label", status = "status", count = "count", version_id = "version_id",
+                          first_seen_entity_id = "first_seen_entity_id", first_seen_at = "first_seen_at")
+
 # Reads a version, with the document that NAMS sends as JSON text in
 # schema_json; a schema_json that is not a JSON object leaves it out.
 rest_ontology_version <- function(raw, params) {
@@ -1266,6 +1269,15 @@ rest_routes <- list(
   get_ontology_migration = rest_route("GET", "/ontologies/migrations/{job_id}",
     path_params = list(job_id = "job_id"),
     result = rest_object(rest_migration_job)),
+  list_pending_types = rest_route("GET", "/ontologies/{id}/pending-types",
+    path_params = list(ontology_id = "id"),
+    result = rest_list_of("pending_types", rest_pending_type),
+    unscoped = rest_route("GET", "/ontologies/pending-types",
+      result = rest_list_of("pending_types", rest_pending_type))),
+  map_pending_type = rest_route("POST", "/ontologies/{id}/pending-types/{ptId}/map",
+    path_params = list(ontology_id = "id", pending_type_id = "ptId"),
+    body = list(target = "target"),
+    result = rest_ontology_version),
 
   # Workspace. The routes under /users/me, and creating a workspace, act on the
   # caller rather than a workspace.

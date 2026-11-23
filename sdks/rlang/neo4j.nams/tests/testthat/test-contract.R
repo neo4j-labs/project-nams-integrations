@@ -11,6 +11,7 @@ CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
 STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); TOOL2 <- cid(24); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71); ENT4 <- cid(14); REL2 <- cid(62)
 ONT <- cid(51); VER <- cid(52); JOB <- cid(53); VER0 <- cid(54)
+LODGE <- "pt_5e0c2a91d4b7"
 T1 <- "2026-08-26T09:15:30Z"
 T2 <- "2026-08-26T09:16:00Z"
 CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
@@ -70,9 +71,10 @@ maps_skill_fixture <- function(operation) {
   function(r) expect_equal(r, skill_fixture(operation))
 }
 
-# `query` is the query that the first request must carry, beyond the spec.
-contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NULL) {
-  list(call = call, maps = maps, sent = sent, gap = gap, query = query)
+# `query` is the query that the first request must carry, beyond the spec,
+# and `path` its path, where the spec cannot tell its parameters apart.
+contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NULL, path = NULL) {
+  list(call = call, maps = maps, sent = sent, gap = gap, query = query, path = path)
 }
 
 cases <- list(
@@ -747,6 +749,20 @@ cases <- list(
   "ontology$get_migration" = contract_case(
     function(c) c$ontology$get_migration(JOB),
     maps = function(j) expect_equal(j, fixture_body("GET /v1/ontologies/migrations/{job_id}"))),
+  "ontology$list_pending_types (GET /v1/ontologies/pending-types)" = contract_case(
+    function(c) c$ontology$list_pending_types(),
+    maps = function(items) expect_equal(items, fixture_body("GET /v1/ontologies/pending-types")$pending_types)),
+  "ontology$list_pending_types (GET /v1/ontologies/{id}/pending-types)" = contract_case(
+    function(c) c$ontology$list_pending_types(ontology_id = ONT),
+    maps = function(items) expect_equal(items, fixture_body("GET /v1/ontologies/{id}/pending-types")$pending_types),
+    path = paste0("/v1/ontologies/", ONT, "/pending-types")),
+  "ontology$map_pending_type" = contract_case(
+    function(c) c$ontology$map_pending_type(ONT, LODGE, "Hotel"),
+    maps = function(v) {
+      expect_equal(v, version_read(fixture_body("POST /v1/ontologies/{id}/pending-types/{ptId}/map")))
+    },
+    sent = function(body) expect_equal(body, list(target = "Hotel")),
+    path = paste0("/v1/ontologies/", ONT, "/pending-types/", LODGE, "/map")),
 
   # Workspace
   "workspace$create" = contract_case(
@@ -927,7 +943,8 @@ test_that("each method that coverage.json maps for R has a contract test", {
 test_that("no ontology method is one that coverage.json does not map for R", {
   methods <- setdiff(names(OntologyClient$public_methods), c("initialize", "clone"))
   expect_true("get" %in% methods)
-  expect_equal(setdiff(paste0("ontology$", methods), names(mapped)), character())
+  # A method that sends two operations has a case for each, named after its operation.
+  expect_equal(setdiff(paste0("ontology$", methods), sub(" \\(.*\\)$", "", names(mapped))), character())
 })
 
 stub <- contract_stub()
@@ -949,6 +966,7 @@ check_contract <- function(method, case) {
   }
   if (!is.null(case$sent)) case$sent(jsonlite::fromJSON(first$body, simplifyVector = FALSE))
   if (!is.null(case$query)) expect_equal(first$query, case$query)
+  if (!is.null(case$path)) expect_equal(first$path, case$path)
 
   fixture <- contract_fixture(operation)
   expect_equal(contract_validate_response(operation, fixture$status, fixture$body), character(0))

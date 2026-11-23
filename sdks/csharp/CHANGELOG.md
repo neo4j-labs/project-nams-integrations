@@ -134,6 +134,23 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `Ontology.ListPendingTypesAsync(ontologyId = null)`** lists the
+  types that extraction met and the ontology did not declare, the most often
+  seen first, as `PendingType` values (`Id`, `Label`, `Status`, `Count`,
+  `VersionId`, `FirstSeenEntityId`, `FirstSeenAt`). Without an ontology it
+  reads `GET /v1/ontologies/pending-types`, the types met under the
+  workspace's active version; with one, `GET /v1/ontologies/{id}/pending-types`,
+  those met under any version of that ontology, and a blank one throws
+  `ValidationException` before any request. `Status` is the string that NAMS
+  sends: pending, review, rejected or mapped, and a status that NAMS adds
+  reads as it is.
+- **REST: `Ontology.MapPendingTypeAsync(ontologyId, pendingTypeId, target)`**
+  maps a pending type to an entity type that the ontology declares, with
+  `POST /v1/ontologies/{id}/pending-types/{ptId}/map`: NAMS stores a new
+  revision, with the type's label as an extraction alias of `target`, and
+  returns it as an `OntologyVersion`. The revision is not active until
+  `Ontology.ActivateAsync` binds it. Both methods are REST only: the bridge
+  transport throws `NotSupportedException` before any request.
 - **REST: `LongTerm.BulkAddEntitiesAsync(entities)`** creates up to 100
   entities with `POST /v1/entities/bulk`, in order, each resolved against
   those before it. Each `NewEntity` has `Name`, `Type`, `Description`,

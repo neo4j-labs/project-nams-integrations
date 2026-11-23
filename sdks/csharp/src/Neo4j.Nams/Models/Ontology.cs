@@ -445,3 +445,38 @@ public class MigrationJob
     [JsonPropertyName("completed_at")]
     public string? CompletedAt { get; set; }
 }
+
+/// <summary>
+/// A type that extraction met and the ontology version did not declare, in
+/// the ontology's review queue.
+/// </summary>
+public class PendingType
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    /// <summary>The type as extraction named it.</summary>
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
+
+    /// <summary>
+    /// pending, review, rejected or mapped, as NAMS names it; a status that
+    /// NAMS adds reads as it is.
+    /// </summary>
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "";
+
+    /// <summary>How many times extraction has met the type.</summary>
+    [JsonPropertyName("count")]
+    public int Count { get; set; }
+
+    /// <summary>The ontology version that extraction met the type under.</summary>
+    [JsonPropertyName("version_id")]
+    public string VersionId { get; set; } = "";
+
+    [JsonPropertyName("first_seen_entity_id")]
+    public string FirstSeenEntityId { get; set; } = "";
+
+    [JsonPropertyName("first_seen_at")]
+    public string FirstSeenAt { get; set; } = "";
+}

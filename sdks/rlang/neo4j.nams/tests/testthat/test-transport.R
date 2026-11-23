@@ -143,6 +143,24 @@ test_that("a paging or filter option that the bridge protocol lacks stops on the
   }
 })
 
+test_that("a bridge call whose parameters are all NULL sends an empty JSON object", {
+  app <- webfakes::new_app()
+  app$locals$sent <- character(0)
+  app$get("/__sent", function(req, res) {
+    res$set_type("application/json")$send(as.character(jsonlite::toJSON(req$app$locals$sent)))
+  })
+  app$post("/get_tool_stats", function(req, res) {
+    req$app$locals$sent <- c(req$app$locals$sent, rawToChar(req$.body %||% raw(0)))
+    res$set_status(200L)$set_type("application/json")$send("[]")
+  })
+  stub <- webfakes::new_app_process(app)
+  client <- MemoryClient$new(endpoint = stub$url(), transport_mode = "bridge")
+
+  expect_equal(client$reasoning$get_tool_stats(), list())
+  sent <- httr2::resp_body_json(httr2::req_perform(httr2::request(stub$url("/__sent"))))
+  expect_equal(unlist(sent), "{}")
+})
+
 test_that("a property that is not a string stops with a nams_validation_error before any request", {
   client <- MemoryClient$new(endpoint = "http://localhost:59999/v1", api_key = "k", max_retries = 0L)
   properties <- list(home_town = "Bern", visits = 3L)

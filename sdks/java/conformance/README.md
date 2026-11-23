@@ -2,7 +2,7 @@
 
 The Java conformance server runs the TCK against the Java client. It serves the TCK HTTP bridge protocol and carries each Bridge Method through the client's bridge transport to the TCK reference bridge, `tck.bridge.reference_server`, as the other SDKs do. It translates between the bridge vocabulary and the client's domain and emulates nothing. See [ADR 0028](../docs/adr/0028-speak-the-tck-bridge-protocol-as-a-second-transport.md) and the [conformance glossary](GLOSSARY.md).
 
-## Run Bronze locally
+## Run the TCK locally
 
 You need Java 17, Maven, [uv](https://docs.astral.sh/uv/), a checkout of `neo4j-labs/agent-memory-tck` at the commit in [`.github/tck-ref`](../../../.github/tck-ref), and a Neo4j 5 database with APOC for the reference bridge.
 
@@ -21,10 +21,10 @@ MEMORY_ENDPOINT=http://localhost:3001 TCK_BRIDGE_PORT=3002 \
   mvn -f sdks/java/pom.xml -q -pl conformance -am compile exec:java
 ```
 
-Then run Bronze from the TCK checkout:
+Then run Bronze, Silver and Gold from the TCK checkout:
 
 ```sh
-uv run pytest -m bronze --bridge-url http://localhost:3002 -v
+uv run pytest -m "bronze or silver or gold" --bridge-url http://localhost:3002 -v
 ```
 
 `MEMORY_ENDPOINT` is the URL of the reference bridge and is required. The server always uses the bridge transport, so a URL with a `/v1` segment does not switch it to REST. `MEMORY_API_KEY` is optional; when it is set, the client sends it as a bearer token. `TCK_BRIDGE_PORT` defaults to `3001`. The reference bridge reads `TCK_BRIDGE_PORT` too, so set it only for the Java server when both run on one machine.
@@ -37,7 +37,7 @@ Give the reference bridge a database that only the Java server writes to. The cl
 
 ## Bridge Methods
 
-Every Bridge Method of the TCK protocol goes through the Java client: the short-term, long-term, reasoning, and Gold methods, and the Platinum methods that mirror the hosted API. The client posts each one to the reference bridge, which implements the Bronze, Silver, and Gold methods only, so a Platinum method answers HTTP 500 with the reference bridge's 404.
+Every Bridge Method of the TCK protocol goes through the Java client: the short-term, long-term, reasoning, and Gold methods, and the Platinum methods that mirror the hosted API. The client posts each one to the reference bridge, which implements only the Bronze, Silver, and Gold methods, and not `get_similar_traces`, so a Platinum method answers HTTP 500 with the reference bridge's 404.
 
 ## Client Gaps
 

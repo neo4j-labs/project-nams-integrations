@@ -172,11 +172,14 @@ client options.
 
 ## Conformance and e2e
 
-- **The TCK Tests workflow runs the TCK Bronze suite against each SDK's
-  conformance server**, with the TCK at a pinned commit that the TCK Pin
-  workflow moves in a PR. To run a conformance server, do what its SDK's
-  conformance job does. The workflow deselects, in `TCK_DESELECT`, the
-  scenarios that test what NAMS does not do, and names the ADR for each.
+- **The TCK Tests workflow runs the TCK Bronze, Silver and Gold suites, not
+  Platinum, against each SDK's conformance server**, with the TCK at a pinned
+  commit that the TCK Pin workflow moves in a PR. To run a conformance
+  server, do what its SDK's conformance job does. The workflow deselects, in
+  `TCK_DESELECT`, the scenarios that test what NAMS does not do, naming the
+  ADR for each, and those of an optional method that the reference bridge
+  does not implement. A scenario that the reference bridge passes and an SDK
+  fails is a bug in that SDK, and is never deselected.
 - **E2E tests run against the NAMS dev environment.** They read
   `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, skip when either is missing, and
   never fall back to production. The E2E workflow runs an SDK's tests on a PR

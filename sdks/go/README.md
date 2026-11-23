@@ -1,7 +1,7 @@
 # Go Client — nams
 
 [![neo4j-labs](https://img.shields.io/badge/Neo4j_Labs-Experimental-orange?logo=neo4j)](https://neo4j.com/labs/)
-[![TCK Bronze](https://img.shields.io/badge/agent--memory--tck-Bronze-F97316?logo=neo4j)](https://github.com/neo4j-labs/agent-memory-tck)
+[![TCK Gold](https://img.shields.io/badge/agent--memory--tck-Gold-D4AF37?logo=neo4j)](https://github.com/neo4j-labs/agent-memory-tck)
 
 Go client for [neo4j-agent-memory](https://github.com/neo4j-labs/agent-memory) — a shared memory layer for AI agents backed by Neo4j.
 
@@ -355,7 +355,7 @@ the result out of your logs too.
 MEMORY_ENDPOINT=http://localhost:3001 go run ./conformance
 
 # Run Python TCK against it
-pytest -m bronze --bridge-url http://localhost:3001
+pytest -m "bronze or silver or gold" --bridge-url http://localhost:3001
 ```
 
 ## License

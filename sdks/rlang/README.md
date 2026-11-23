@@ -241,7 +241,7 @@ cd sdks/rlang/conformance
 MEMORY_ENDPOINT=http://localhost:3001 Rscript server.R
 
 # In another terminal, run TCK tests against the R conformance server:
-uv run pytest -m bronze --bridge-url http://localhost:3001 -v
+uv run pytest -m "bronze or silver or gold" --bridge-url http://localhost:3001 -v
 ```
 
 ## Package Structure

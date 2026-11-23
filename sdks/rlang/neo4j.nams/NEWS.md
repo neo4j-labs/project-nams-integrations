@@ -2,6 +2,10 @@
 
 ## Breaking changes
 
+* `long_term$get_related_entities()` returns `list(entities, truncated)`,
+  not a list of entities, and each entity has its `hops`. On the bridge
+  transport `truncated` and `hops` are `NULL`, and a `limit` stops with a
+  `nams_rest_only_error` before any request.
 * The Skills methods return each field that the pinned spec now declares for
   their response, under its snake_case name (`run_id`, `skill_version_id`,
   `grounding_score`), in the order that NAMS sent it, where they returned
@@ -85,6 +89,14 @@
 
 ## New features
 
+* REST: `long_term$get_related_entities(entity_id, ...)` walks the
+  relationships between entities from one entity, in both directions, with
+  `GET /v1/entities/{id}/related`. It takes `relationship_type`, `depth` (1
+  to 3; another stops with a `nams_validation_error` before any request),
+  `limit` and `user_id`, and returns the entities nearest first, each with
+  its `hops`, and `truncated` when NAMS reached more. An unknown entity, or
+  one outside the user's memory, stops with NAMS's 404 as a
+  `nams_transport_error`.
 * `ontology$get_version(ontology_id, revision)` reads one revision of an
   ontology, with its document, from
   `GET /v1/ontologies/{id}/versions/{revision}`. REST only.

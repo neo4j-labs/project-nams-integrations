@@ -7,7 +7,7 @@
 # through expect_gap(), so the PR that fixes the mismatch must remove the marker.
 
 cid <- function(n) sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n)
-CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
+CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12); ENT3 <- cid(13)
 STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); TOOL2 <- cid(24); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71)
 ONT <- cid(51); VER <- cid(52); JOB <- cid(53); VER0 <- cid(54)
@@ -218,6 +218,21 @@ cases <- list(
       expect_true(list$truncated)
     },
     query = list(type = "PERSON", limit = "1", userId = "alice")),
+  "long_term$get_related_entities" = contract_case(
+    function(c) c$long_term$get_related_entities(ENT1, relationship_type = "knows", depth = 3L, limit = 2L,
+                                                 user_id = "alice"),
+    maps = function(related) {
+      read <- c("id", "name", "type", "description", "confidence", "source_stage", "user_id", "created_at",
+                "updated_at", "hops")
+      expect_equal(lapply(related$entities, function(e) e[read]), list(
+        list(id = ENT2, name = "Zermatt", type = "LOCATION", description = "A village below the Matterhorn",
+             confidence = 0.8, source_stage = "extraction", user_id = "alice", created_at = T1, updated_at = T2,
+             hops = 1L),
+        list(id = ENT3, name = "Gornergrat", type = "LOCATION", description = "", confidence = NULL,
+             source_stage = NULL, user_id = "alice", created_at = T2, updated_at = NULL, hops = 2L)))
+      expect_true(related$truncated)
+    },
+    query = list(depth = "3", relationshipType = "knows", limit = "2", userId = "alice")),
   "long_term$get_entity" = contract_case(
     function(c) c$long_term$get_entity(ENT1, user_id = "alice"),
     maps = function(e) {
@@ -940,7 +955,7 @@ test_that("merge_duplicate_entities merges and returns the entity that remains",
 })
 
 test_that("merge_duplicate_entities names the entity that remains with a PUT", {
-  target <- cid(13)
+  target <- ENT3
   entity <- rest_client()$long_term$merge_duplicate_entities(ENT2, target, canonical_name = "Alice Smith")
   requests <- contract_captured(stub)
   expect_equal(vapply(requests, function(r) contract_operation_of(r$method, r$path), character(1)),
@@ -994,6 +1009,21 @@ test_that("invite_member refuses other than one of an email or a user id before 
     expect_error(call(rest_client()), "user_id", class = "nams_validation_error")
     expect_length(contract_captured(stub), 0)
   }
+})
+
+test_that("get_related_entities refuses a depth that NAMS does not walk before any request", {
+  for (depth in c(0L, 4L)) {
+    expect_error(rest_client()$long_term$get_related_entities(ENT1, depth = depth),
+                 "'depth' from 1 to 3", class = "nams_validation_error")
+    expect_length(contract_captured(stub), 0)
+  }
+})
+
+test_that("get_related_entities sends depth 1 when none is given", {
+  rest_client()$long_term$get_related_entities(ENT1)
+  requests <- contract_captured(stub)
+  expect_equal(requests[[1]]$query, list(depth = "1"))
+  expect_equal(contract_validate_request(requests[[1]]), character(0))
 })
 
 test_that("switch_database refuses external without its connection before any request", {

@@ -125,6 +125,25 @@ test_that("get_related_entities passes all parameters", {
   expect_equal(call$params$depth, 2L)
 })
 
+test_that("get_related_entities reads the bare list of the bridge with no hops and no truncated", {
+  mock <- MockTransport$new()
+  mock$set_response("get_related_entities", list(list(id = "e2", name = "Acme", type = "ORGANIZATION")))
+
+  related <- LongTermMemory$new(mock)$get_related_entities("e1")
+
+  expect_equal(related$entities[[1]][c("id", "name", "hops")], list(id = "e2", name = "Acme", hops = NULL))
+  expect_null(related$truncated)
+})
+
+test_that("get_related_entities on REST fails with NAMS's 404 for an entity outside the user's memory", {
+  stub <- reply_stub(list(status = 404L, body = '{"error":"entity not found"}'))
+
+  err <- tryCatch(stub_client(stub)$long_term$get_related_entities("e1", user_id = "alice"), error = function(e) e)
+
+  expect_s3_class(err, "nams_transport_error")
+  expect_equal(list(err$status, err$code), list(404L, "entity not found"))
+})
+
 test_that("add_relationship sends all parameters", {
   mock <- MockTransport$new()
   mock$set_response("add_relationship", list(

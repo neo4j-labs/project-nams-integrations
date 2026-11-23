@@ -333,6 +333,19 @@ rest_entity <- list(
   relationships = rest_nest("relationships", rest_relationship_ref)
 )
 
+rest_related_entity <- list(
+  id = "id",
+  name = "name",
+  type = "type",
+  description = "description",
+  confidence = "confidence",
+  source_stage = "sourceStage",
+  user_id = "userId",
+  created_at = "createdAt",
+  updated_at = "updatedAt",
+  hops = "hops"
+)
+
 rest_user_memory_counts <- list(
   conversations = "conversations",
   messages = "messages",
@@ -817,6 +830,11 @@ rest_one_invitee <- function(params) {
   if (given == 1L) NULL else "exactly one of 'email' and 'user_id'"
 }
 
+# NAMS walks a depth from 1 to 3.
+rest_served_depth <- function(params) {
+  if (!is.null(params$depth) && (params$depth < 1L || params$depth > 3L)) "'depth' from 1 to 3" else NULL
+}
+
 # NAMS switches to an external database only with its connection.
 rest_external_connection <- function(params) {
   if (identical(params$mode, "external") && is.null(params$connection)) "'connection' for an external database" else NULL
@@ -902,7 +920,11 @@ rest_routes <- list(
   add_preference = list(kind = "unsupported"),
   add_fact = list(kind = "unsupported"),
   search_preferences = list(kind = "unsupported"),
-  get_related_entities = list(kind = "unsupported"),
+  get_related_entities = rest_route("GET", "/entities/{id}/related",
+    path_params = list(entity_id = "id"),
+    query = list(depth = "depth", relationship_type = "relationshipType", limit = "limit", user_id = "userId"),
+    result = rest_object(list(entities = rest_nest("entities", rest_related_entity), truncated = "truncated")),
+    invalid = rest_served_depth),
 
   # Reasoning
   start_trace = rest_route("POST", "/reasoning/traces",

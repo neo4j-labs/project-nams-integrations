@@ -76,6 +76,7 @@ user_scoped_calls <- function(client, user_id) list(
   "long_term$get_entity_history" = function() client$long_term$get_entity_history(entity_id, user_id = user_id),
   "long_term$get_entity_graph" = function() client$long_term$get_entity_graph(user_id = user_id),
   "long_term$get_entity_by_name" = function() client$long_term$get_entity_by_name("Alice", user_id = user_id),
+  "long_term$get_related_entities" = function() client$long_term$get_related_entities(entity_id, user_id = user_id),
   "long_term$add_relationship" = function() client$long_term$add_relationship(entity_id, entity_id, "KNOWS",
                                                                               user_id = user_id),
   "reasoning$get_similar_traces" = function() client$reasoning$get_similar_traces("Find a hotel", user_id = user_id),
@@ -118,6 +119,7 @@ test_that("a paging or filter option that the bridge protocol lacks stops on the
     list("search_entities", "type", function() client$long_term$search_entities("Alice", type = "PERSON")),
     list("get_entity_by_name", "type", function() client$long_term$get_entity_by_name("Alice", type = "PERSON")),
     list("get_entity_graph", "limit", function() client$long_term$get_entity_graph(limit = 10L)),
+    list("get_related_entities", "limit", function() client$long_term$get_related_entities("e1", limit = 10L)),
     list("list_traces", "offset", function() client$reasoning$list_traces(offset = 0L)),
     list("cypher_query", "offset", function() client$query$cypher("RETURN 1", offset = 1000L))
   )

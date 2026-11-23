@@ -88,14 +88,22 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       parse_entity(result)
     },
 
-    get_related_entities = function(entity_id, relationship_type = NULL, depth = 1L) {
+    # The entities that relationships between entities reach from entity_id,
+    # in both directions, up to depth hops. NAMS returns them nearest first,
+    # each with its hops, at most limit of them (50 by default, 200 at most),
+    # and truncated is TRUE when it reached more. The REST transport refuses a
+    # depth outside 1 to 3. With user_id (REST only), only that user's memory:
+    # an entity outside it fails with NAMS's 404. limit is REST only.
+    get_related_entities = function(entity_id, relationship_type = NULL, depth = 1L, limit = NULL,
+                                    user_id = NULL) {
       result <- private$transport$request("get_related_entities", list(
         entity_id = as.character(entity_id),
         relationship_type = relationship_type,
-        depth = as.integer(depth)
+        depth = as.integer(depth),
+        limit = if (!is.null(limit)) as.integer(limit) else NULL,
+        user_id = user_param("get_related_entities", user_id)
       ))
-      if (is.null(result)) return(list())
-      lapply(result, parse_entity)
+      parse_related_entity_list(result)
     },
 
     # With user_id (REST only), both entities must belong to that user's

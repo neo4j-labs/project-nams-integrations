@@ -11,6 +11,16 @@ appear in minor versions with a callout in this file.
 
 ### Breaking
 
+- **`longTerm.expandGraph` returns typed nodes and edges, and the
+  truncation.** A node is an `ExpandedNode` (`id`, `labels`, and its
+  `properties` as NAMS stores them); an edge is an `ExpandedEdge` with
+  `sourceId` and `targetId`, where it held NAMS's fields under snake_case
+  keys (`source_id`). `ExpandedGraph` adds `truncated`, `total` and `shown`:
+  NAMS returns 200 new neighbours at most. The Strands `entity_graph` tool
+  now reads each edge's endpoints, which it read as empty and so dropped
+  every edge, and reports a neighbourhood that NAMS cut off. _Code:_
+  `long-term/index.ts`, `integrations/strands/store-tools.ts`.
+
 - **`longTerm.getRelatedEntities` returns a `RelatedEntityList`**, not an
   `Entity[]`: `{ entities, truncated? }`, each entity a `RelatedEntity` with
   its `hops`. On the bridge transport `truncated` and `hops` are absent, and
@@ -166,6 +176,33 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **REST: `longTerm.bulkAddEntities(entities)`** creates up to 100 entities
+  with `POST /v1/entities/bulk`, in order, each resolved against those before
+  it. Each `NewEntity` takes `name`, `type`, `description`, `properties` and
+  its own `userId`. The `BulkEntitiesResult` counts the entities created,
+  merged, queued for review and failed, and has one `BulkEntityOutcome` per
+  entity sent, by `index`: its `id` and `resolution` (with `mergedInto` or
+  `duplicateOf`), or the `error` that NAMS reports for an entity it did not
+  write. NAMS writes the others and answers 200, so a failed entity is not an
+  error. A longer or empty list fails with NAMS's 400, `BadRequestError`.
+- **REST: `longTerm.bulkAddRelationships(relationships)`** creates up to 100
+  relationships with `POST /v1/relationships/bulk`. Each `NewRelationship`
+  takes `sourceId`, `targetId`, `relationshipType`, `confidence`,
+  `properties` and its own `userId`. The `BulkRelationshipsResult` counts the
+  relationships created, reasserted and failed, and has one
+  `BulkRelationshipOutcome` per relationship sent, with its `id` or its
+  `error`.
+- **`longTerm.addEntity` takes `properties`**, the entity's typed property
+  values, sent to NAMS with their keys as written. A value that is not a
+  string fails with `ValidationError`, before any request, in `addEntity` and
+  `bulkAddEntities`. On the bridge transport `properties` fails with
+  `NotSupportedError`, before any request.
+- **`longTerm.expandGraph` takes `depth`**, 1 to 3; NAMS walks 1 hop when it
+  is left out, and another value fails with `ValidationError` before any
+  request.
+- The bulk methods are REST only: the bridge transport fails with
+  `NotSupportedError` before any request. A blank `userId` on any item fails
+  with `ValidationError`.
 - **REST: `longTerm.getRelatedEntities(entityId, options)`** walks the
   relationships between entities from one entity, in both directions, with
   `GET /v1/entities/{id}/related`. It takes `relationshipType`, `depth` (1 to

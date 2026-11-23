@@ -291,6 +291,23 @@ const EXPANDED_EDGE: FieldMap = {
   source_message_count: "sourceMessageCount",
 };
 
+const NEW_ENTITY: FieldMap = {
+  name: "name",
+  type: "type",
+  description: "description",
+  properties: "properties",
+  user_id: "userId",
+};
+
+const NEW_RELATIONSHIP: FieldMap = {
+  source_id: "sourceId",
+  target_id: "targetId",
+  relationship_type: "relationshipType",
+  confidence: "confidence",
+  properties: "properties",
+  user_id: "userId",
+};
+
 const STEP: FieldMap = {
   id: "id",
   conversation_id: "conversationId",
@@ -825,9 +842,34 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   add_entity: {
     method: "POST",
     path: "/entities",
-    body: { name: "name", type: "type", description: "description", user_id: "userId" },
+    body: NEW_ENTITY,
     // A create that NAMS merges answers with the resolution and no name.
     result: { ...ENTITY, resolution: "resolution", merged_into: "merged_into" },
+  },
+  bulk_add_entities: {
+    method: "POST",
+    path: "/entities/bulk",
+    body: { entities: ["entities", NEW_ENTITY] },
+    result: {
+      created: "created",
+      merged: "merged",
+      review_pending: "review_pending",
+      failed: "failed",
+      results: [
+        "results",
+        {
+          index: "index",
+          name: "name",
+          type: "type",
+          id: "id",
+          resolution: "resolution",
+          merged_into: "merged_into",
+          duplicate_of: "duplicate_of",
+          user_id: "userId",
+          error: "error",
+        },
+      ],
+    },
   },
   search_entities: {
     method: "POST",
@@ -853,6 +895,17 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
       user_id: "userId",
     },
     result: RELATIONSHIP,
+  },
+  bulk_add_relationships: {
+    method: "POST",
+    path: "/relationships/bulk",
+    body: { relationships: ["relationships", NEW_RELATIONSHIP] },
+    result: {
+      created: "created",
+      reasserted: "reasserted",
+      failed: "failed",
+      results: ["results", { index: "index", ...RELATIONSHIP, error: "error" }],
+    },
   },
   add_preference: "unsupported",
   add_fact: "unsupported",
@@ -1102,10 +1155,12 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   expand_graph: {
     method: "POST",
     path: "/graph/expand",
-    body: { node_id: "nodeId", loaded_ids: "loadedIds", user_id: "userId" },
+    body: { node_id: "nodeId", loaded_ids: "loadedIds", depth: "depth", user_id: "userId" },
+    ranges: { depth: [1, 3] },
     result: {
       nodes: ["nodes", { id: "id", labels: "labels", properties: "properties" }],
       edges: ["edges", EXPANDED_EDGE],
+      truncated: ["truncated", { shown: "shown", total: "total" }],
     },
   },
   explain_step: {

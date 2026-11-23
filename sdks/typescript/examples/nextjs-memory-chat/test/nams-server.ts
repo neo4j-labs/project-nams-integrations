@@ -297,15 +297,15 @@ export function createNamsServer(state: NamsState) {
       const loaded = new Set(body.loadedIds ?? []);
       // The real service returns only the delta; the fake honours that so the
       // test can prove loadedIds actually reached it.
+      const nodes = hop.nodes.filter((node) => !loaded.has(node.id));
       return HttpResponse.json({
-        nodes: hop.nodes
-          .filter((node) => !loaded.has(node.id))
-          .map((node) => ({
-            id: node.id,
-            labels: ["Entity"],
-            properties: { name: node.name, type: node.type },
-          })),
-        edges: hop.edges,
+        nodes: nodes.map((node) => ({
+          id: node.id,
+          labels: ["Entity"],
+          properties: { name: node.name, type: node.type },
+        })),
+        edges: hop.edges.map((edge) => ({ id: edge.id, sourceId: edge.source, targetId: edge.target, type: edge.type })),
+        truncated: { nodeId: String(body.nodeId), shown: nodes.length, total: nodes.length },
       });
     }),
 

@@ -64,7 +64,7 @@ export function makeClient(overrides: Record<string, unknown> = {}) {
       },
       async expandGraph(nodeId: string) {
         calls.expandGraph.push(nodeId);
-        return { nodes: [], edges: [] };
+        return { nodes: [], edges: [], truncated: false, total: 0, shown: 0 };
       },
       ...(overrides.longTerm as object | undefined),
     },
@@ -799,7 +799,10 @@ describe("Neo4jMemoryStore.getTools", () => {
             calls.expandGraph.push(nodeId);
             return {
               nodes: [{ id: "n2", labels: ["Entity"], properties: { name: "Ada" } }],
-              edges: [{ id: "r1", source: "e1", target: "n2", type: "KNOWS" }],
+              edges: [{ id: "r1", sourceId: "e1", targetId: "n2", type: "KNOWS" }],
+              truncated: false,
+              total: 1,
+              shown: 1,
             };
           },
         },
@@ -851,10 +854,13 @@ describe("Neo4jMemoryStore.getTools", () => {
                 properties: { name: `e${i}` },
               })),
               edges: [
-                { source: "centre", target: "n0", type: "KEPT_IN_RANGE" },
-                { source: "centre", target: "n55", type: "DANGLING" },
-                { source: "n60", target: "n61", type: "BOTH_MISSING" },
+                { id: "r1", sourceId: "centre", targetId: "n0", type: "KEPT_IN_RANGE" },
+                { id: "r2", sourceId: "centre", targetId: "n55", type: "DANGLING" },
+                { id: "r3", sourceId: "n60", targetId: "n61", type: "BOTH_MISSING" },
               ],
+              truncated: false,
+              total: 60,
+              shown: 60,
             };
           },
         },
@@ -892,7 +898,10 @@ describe("Neo4jMemoryStore.getTools", () => {
           async expandGraph() {
             return {
               nodes: wide(80),
-              edges: Array.from({ length: 80 }, (_, i) => ({ source: "e1", target: `n${i}`, type: "R" })),
+              edges: Array.from({ length: 80 }, (_, i) => ({ id: `r${i}`, sourceId: "e1", targetId: `n${i}`, type: "R" })),
+              truncated: false,
+              total: 80,
+              shown: 80,
             };
           },
         },
@@ -910,6 +919,27 @@ describe("Neo4jMemoryStore.getTools", () => {
     // Without this the model cannot tell a small neighbourhood from a cut-off
     // one. Absent when nothing was dropped — see the one-hop test above.
     expect(json.truncated).toBe(true);
+  });
+
+  it("reports a neighbourhood that the hosted service cut off", async () => {
+    const { store } = makeStore({
+      clientOverrides: {
+        longTerm: {
+          async expandGraph() {
+            return {
+              nodes: [{ id: "n2", labels: ["Entity"], properties: { name: "Ada" } }],
+              edges: [{ id: "r1", sourceId: "e1", targetId: "n2", type: "KNOWS" }],
+              truncated: true,
+              total: 340,
+              shown: 1,
+            };
+          },
+        },
+      },
+    });
+
+    const result = await runTool(store.getTools()[0] as never);
+    expect(result.content[0]!.json).toMatchObject({ truncated: true, edges: [{ from: "e1", to: "n2" }] });
   });
 
   it("initializes the store before touching the client", async () => {

@@ -10,6 +10,8 @@ import type { Transport } from "../transport/index.js";
 import { userParam } from "../user-id.js";
 import type {
   AddRelationshipOptions,
+  BulkEntitiesResult,
+  BulkRelationshipsResult,
   Entity,
   EntityFeedbackResult,
   EntityResolution,
@@ -18,6 +20,7 @@ import type {
   EntityGraphNode,
   EntityList,
   ExpandedGraph,
+  ExpandedNode,
   ExpandGraphOptions,
   EntityHistory,
   EntityMention,
@@ -30,6 +33,8 @@ import type {
   GetEntityOptions,
   GetRelatedEntitiesOptions,
   ListEntitiesOptions,
+  NewEntity,
+  NewRelationship,
   Preference,
   RelatedEntity,
   RelatedEntityList,
@@ -157,6 +162,47 @@ interface WireRelatedEntity extends WireEntity {
 
 /** REST answers with the entities and whether NAMS reached more; the bridge with the entities alone. */
 type WireRelatedEntityList = WireRelatedEntity[] | { entities?: WireRelatedEntity[]; truncated?: boolean };
+
+interface WireBulkEntities {
+  created?: number;
+  merged?: number;
+  review_pending?: number;
+  failed?: number;
+  results?: Array<{
+    index: number;
+    name: string;
+    type: string;
+    id?: string;
+    resolution?: string;
+    merged_into?: string;
+    duplicate_of?: string;
+    user_id?: string;
+    error?: string;
+  }>;
+}
+
+interface WireBulkRelationships {
+  created?: number;
+  reasserted?: number;
+  failed?: number;
+  results?: Array<Partial<WireRelationship> & { index: number; source_id: string; target_id: string; error?: string }>;
+}
+
+interface WireExpandedGraph {
+  nodes?: ExpandedNode[];
+  edges?: Array<{
+    id: string;
+    source_id: string;
+    target_id: string;
+    type: string;
+    legacy_type?: string;
+    confidence?: number;
+    method?: string;
+    predicate?: string;
+    source_message_count?: number;
+  }>;
+  truncated?: { shown?: number; total?: number };
+}
 
 // NAMS projects unset node properties as JSON null (e.g. `confidence` on a
 // manually-created entity) — normalize those to undefined so Entity's
@@ -340,6 +386,17 @@ function mergedEntityDetail(detail: unknown, mergedId: string): WireEntity | und
   return detail as unknown as WireEntity;
 }
 
+/** NAMS stores entity properties as strings: any other value is refused before any request. */
+function stringProperties(
+  method: string,
+  properties: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  for (const [key, value] of Object.entries(properties ?? {})) {
+    if (typeof value !== "string") throw new ValidationError(`${method}: property "${key}" must be a string`);
+  }
+  return properties;
+}
+
 export class LongTermMemory {
   constructor(private readonly transport: Transport) {}
 
@@ -350,6 +407,12 @@ export class LongTermMemory {
     entityType: string,
     options?: {
       description?: string;
+      /**
+       * Typed property values, with their keys as written; the active
+       * ontology's required properties must be present. String values only:
+       * any other value is refused with `ValidationError`. REST only.
+       */
+      properties?: Record<string, string>;
       /**
        * The user whose memory the entity belongs to. It is deduplicated only
        * against that user's entities. Left out, the entity is shared and
@@ -363,6 +426,7 @@ export class LongTermMemory {
       entity_type: entityType,
       type: entityType,
       description: options?.description,
+      properties: stringProperties("addEntity", options?.properties),
       user_id: userParam("addEntity", options?.userId),
     });
     // A merged answer carries no name or type.
@@ -570,6 +634,79 @@ export class LongTermMemory {
   }
 
   /**
+   * Create entities in one request, in order: each one is resolved against
+   * those before it, so a duplicate in the list merges. An entity that NAMS
+   * does not write is reported in its outcome, with `error`, and the others are
+   * written. NAMS takes at most 100 entities per call, and refuses a longer or
+   * empty list with `BadRequestError`. REST only: the bridge transport refuses
+   * it with `NotSupportedError`.
+   */
+  async bulkAddEntities(entities: NewEntity[]): Promise<BulkEntitiesResult> {
+    const wire = await this.transport.request<WireBulkEntities>("bulk_add_entities", {
+      entities: entities.map((e) => ({
+        name: e.name,
+        type: e.type,
+        description: e.description,
+        properties: stringProperties("bulkAddEntities", e.properties),
+        user_id: userParam("bulkAddEntities", e.userId),
+      })),
+    });
+    return {
+      created: wire.created ?? 0,
+      merged: wire.merged ?? 0,
+      reviewPending: wire.review_pending ?? 0,
+      failed: wire.failed ?? 0,
+      results: (wire.results ?? []).map((r) => ({
+        index: r.index,
+        name: r.name,
+        type: r.type,
+        id: r.id,
+        resolution: r.resolution,
+        mergedInto: r.merged_into,
+        duplicateOf: r.duplicate_of,
+        userId: r.user_id,
+        error: r.error,
+      })),
+    };
+  }
+
+  /**
+   * Create relationships in one request. A relationship that NAMS does not
+   * write is reported in its outcome, with `error`, and the others are
+   * written. NAMS takes at most 100 relationships per call, and refuses a
+   * longer or empty list with `BadRequestError`. REST only: the bridge
+   * transport refuses it with `NotSupportedError`.
+   */
+  async bulkAddRelationships(relationships: NewRelationship[]): Promise<BulkRelationshipsResult> {
+    const wire = await this.transport.request<WireBulkRelationships>("bulk_add_relationships", {
+      relationships: relationships.map((r) => ({
+        source_id: r.sourceId,
+        target_id: r.targetId,
+        relationship_type: r.relationshipType,
+        confidence: r.confidence,
+        properties: r.properties,
+        user_id: userParam("bulkAddRelationships", r.userId),
+      })),
+    });
+    return {
+      created: wire.created ?? 0,
+      reasserted: wire.reasserted ?? 0,
+      failed: wire.failed ?? 0,
+      results: (wire.results ?? []).map((r) => ({
+        index: r.index,
+        sourceId: r.source_id,
+        targetId: r.target_id,
+        id: r.id,
+        relationshipType: r.relationship_type,
+        predicate: r.predicate ?? undefined,
+        confidence: r.confidence ?? undefined,
+        created: r.created ?? false,
+        error: r.error,
+      })),
+    };
+  }
+
+  /**
    * Merge `sourceId` into `targetId`, and return the entity that remains.
    *
    * On the REST transport this is two requests when `canonicalName` is given:
@@ -699,20 +836,38 @@ export class LongTermMemory {
   }
 
   /**
-   * Expand one entity's 1-hop neighborhood for graph visualization. Returns the
-   * canonical-resolved neighbors of `nodeId`, excluding any ids in `loadedIds`
-   * (pass the ids already on screen to fetch only the delta). REST only: the
-   * bridge transport refuses it with `NotSupportedError`.
+   * The neighbourhood of a node of any memory label, up to `depth` hops, for
+   * graph views: its new neighbours and the relationships among them, the node
+   * and `loadedIds`. Pass the ids already on screen as `loadedIds` to fetch
+   * only what is new. NAMS returns 200 new neighbours at most, and takes 1000
+   * `loadedIds` at most. REST only: the bridge transport refuses it with
+   * `NotSupportedError`.
    */
   async expandGraph(nodeId: string, loadedIds: string[] = [], options?: ExpandGraphOptions): Promise<ExpandedGraph> {
-    const raw = await this.transport.request<{ nodes?: unknown[]; edges?: unknown[] }>("expand_graph", {
+    const wire = await this.transport.request<WireExpandedGraph>("expand_graph", {
       node_id: nodeId,
       loaded_ids: loadedIds,
+      depth: options?.depth,
       user_id: userParam("expandGraph", options?.userId),
     });
+    const total = wire.truncated?.total ?? 0;
+    const shown = wire.truncated?.shown ?? 0;
     return {
-      nodes: (raw.nodes ?? []) as ExpandedGraph["nodes"],
-      edges: (raw.edges ?? []) as ExpandedGraph["edges"],
+      nodes: (wire.nodes ?? []).map((n) => ({ id: n.id, labels: n.labels ?? [], properties: n.properties ?? {} })),
+      edges: (wire.edges ?? []).map((e) => ({
+        id: e.id,
+        sourceId: e.source_id,
+        targetId: e.target_id,
+        type: e.type,
+        legacyType: e.legacy_type,
+        confidence: e.confidence,
+        method: e.method,
+        predicate: e.predicate,
+        sourceMessageCount: e.source_message_count,
+      })),
+      truncated: total > shown,
+      total,
+      shown,
     };
   }
 }

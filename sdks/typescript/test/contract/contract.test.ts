@@ -15,9 +15,9 @@ import { MemoryClient, TransportError, ValidationError } from "../../src/index.j
 import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harness.js";
 
 const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
-const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), ENT3 = id(13), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
+const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), ENT3 = id(13), ENT4 = id(14), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
-const REL = id(61), WS = id(71), WS2 = id(72), INV = id(91), INV2 = id(92);
+const REL = id(61), REL2 = id(62), WS = id(71), WS2 = id(72), INV = id(91), INV2 = id(92);
 const ALICE = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
 const RUN = `run-${id(81)}`, SKILL = `sk-${RUN}`, SKILL_VERSION = `sv-${RUN}`;
 const T1 = "2026-08-26T09:15:30Z";
@@ -29,6 +29,7 @@ const NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
 const SENT_METADATA = { trip_id: "t-1" };
 const RETURNED_METADATA = { sourceApp: "docs" };
 const SENT_METRICS = { latency_ms: 820.5, tokens: 1200 };
+const SENT_PROPERTIES = { home_town: "Bern" };
 
 /** Relation types are user data: their keys go to NAMS and come back as written. */
 const RELATION_DESCRIPTIONS = { WORKS_AT: "Employment, current or past", "located-in": "Kept as written" };
@@ -236,8 +237,16 @@ const cases: Record<string, Case> = {
 
   // Long-term memory
   "longTerm.addEntity": {
-    call: (c) => c.longTerm.addEntity("Alice", "PERSON", { description: "A traveller", userId: "alice" }),
-    sent: (body) => expect(body).toEqual({ name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" }),
+    call: (c) =>
+      c.longTerm.addEntity("Alice", "PERSON", { description: "A traveller", properties: SENT_PROPERTIES, userId: "alice" }),
+    sent: (body) =>
+      expect(body).toEqual({
+        name: "Alice",
+        type: "PERSON",
+        description: "A traveller",
+        properties: SENT_PROPERTIES,
+        userId: "alice",
+      }),
     maps: (e) => {
       expect(e).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", description: "A traveller", userId: "alice" });
       expect(e.resolution).toBeUndefined();
@@ -340,13 +349,138 @@ const cases: Record<string, Case> = {
         created: true,
       }),
   },
+  "longTerm.bulkAddEntities": {
+    call: (c) =>
+      c.longTerm.bulkAddEntities([
+        { name: "Alice", type: "PERSON", description: "A traveller", properties: SENT_PROPERTIES, userId: "alice" },
+        { name: "Alice Smith", type: "PERSON", userId: "alice" },
+        { name: "Zermat", type: "LOCATION" },
+        { name: "Matterhorn", type: "Peak" },
+      ]),
+    sent: (body) =>
+      expect(body).toEqual({
+        entities: [
+          { name: "Alice", type: "PERSON", description: "A traveller", properties: SENT_PROPERTIES, userId: "alice" },
+          { name: "Alice Smith", type: "PERSON", userId: "alice" },
+          { name: "Zermat", type: "LOCATION" },
+          { name: "Matterhorn", type: "Peak" },
+        ],
+      }),
+    maps: (r) =>
+      expect(r).toEqual({
+        created: 1,
+        merged: 1,
+        reviewPending: 1,
+        failed: 1,
+        results: [
+          { index: 0, name: "Alice", type: "PERSON", id: ENT1, resolution: "created", userId: "alice" },
+          { index: 1, name: "Alice Smith", type: "PERSON", id: ENT1, resolution: "merged", mergedInto: ENT1, userId: "alice" },
+          { index: 2, name: "Zermat", type: "LOCATION", id: ENT3, resolution: "review_pending", duplicateOf: ENT2 },
+          {
+            index: 3,
+            name: "Matterhorn",
+            type: "Peak",
+            error: 'Type "Peak" is not declared in the active ontology (revision 2)',
+          },
+        ],
+      }),
+  },
+  "longTerm.bulkAddRelationships": {
+    call: (c) =>
+      c.longTerm.bulkAddRelationships([
+        { sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED", confidence: 0.8, properties: SENT_METADATA, userId: "alice" },
+        { sourceId: ENT1, targetId: ENT3, relationshipType: "admires" },
+        { sourceId: ENT2, targetId: ENT4, relationshipType: "NEAR" },
+      ]),
+    sent: (body) =>
+      expect(body).toEqual({
+        relationships: [
+          { sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED", confidence: 0.8, properties: SENT_METADATA, userId: "alice" },
+          { sourceId: ENT1, targetId: ENT3, relationshipType: "admires" },
+          { sourceId: ENT2, targetId: ENT4, relationshipType: "NEAR" },
+        ],
+      }),
+    maps: (r) =>
+      expect(r).toEqual({
+        created: 1,
+        reasserted: 1,
+        failed: 1,
+        results: [
+          {
+            index: 0,
+            id: REL,
+            sourceId: ENT1,
+            targetId: ENT2,
+            relationshipType: "VISITED",
+            predicate: "visited",
+            confidence: 0.8,
+            created: true,
+          },
+          {
+            index: 1,
+            id: REL2,
+            sourceId: ENT1,
+            targetId: ENT3,
+            relationshipType: "RELATED_TO",
+            predicate: "admires",
+            confidence: 0.9,
+            created: false,
+          },
+          {
+            index: 2,
+            sourceId: ENT2,
+            targetId: ENT4,
+            created: false,
+            error: "source or target entity not found in this workspace",
+          },
+        ],
+      }),
+  },
   "longTerm.expandGraph": {
-    call: (c) => c.longTerm.expandGraph(ENT1, [ENT2], { userId: "alice" }),
-    sent: (body) => expect(body).toEqual({ nodeId: ENT1, loadedIds: [ENT2], userId: "alice" }),
-    maps: (g) => {
-      expect(g.nodes[0]).toMatchObject({ id: ENT1, labels: ["Entity", "PERSON"], properties: { name: "Alice" } });
-      expect(g.edges).toHaveLength(1);
-    },
+    call: (c) => c.longTerm.expandGraph(ENT1, [ENT3], { depth: 2, userId: "alice" }),
+    sent: (body) => expect(body).toEqual({ nodeId: ENT1, loadedIds: [ENT3], depth: 2, userId: "alice" }),
+    maps: (g) =>
+      expect(g).toEqual({
+        nodes: [
+          {
+            id: ENT2,
+            labels: ["Entity", "LOCATION"],
+            properties: { id: ENT2, name: "Zermatt", type: "LOCATION", aliases: ["Zermatt VS"], mention_count: 3 },
+          },
+          {
+            id: MSG1,
+            labels: ["Message"],
+            properties: { id: MSG1, role: "user", content: "Alice is planning a trip to Zermatt." },
+          },
+        ],
+        edges: [
+          {
+            id: `${ENT1}|VISITED|${ENT2}`,
+            sourceId: ENT1,
+            targetId: ENT2,
+            type: "VISITED",
+            legacyType: "",
+            confidence: 0.8,
+            method: "api",
+            predicate: "visited",
+            sourceMessageCount: 0,
+          },
+          {
+            id: `${MSG1}|MENTIONS|${ENT1}`,
+            sourceId: MSG1,
+            targetId: ENT1,
+            type: "MENTIONS",
+            legacyType: "",
+            confidence: 0.95,
+            method: "llm",
+            predicate: "",
+            sourceMessageCount: 1,
+          },
+        ],
+        truncated: true,
+        total: 5,
+        shown: 2,
+      }),
   },
 
   // Reasoning memory
@@ -1382,6 +1516,25 @@ describe("Reads that NAMS cuts off", () => {
     expect(stub.requests).toHaveLength(1);
     expect(stub.requests[0]!.query).toEqual({});
     expect(page.conversations).toHaveLength(1);
+  });
+});
+
+describe("expandGraph, whose depth NAMS serves from 1 to 3", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it.each([0, 4, 1.5])("refuses depth %s before any request", async (depth) => {
+    stub.reset();
+    const call = client().longTerm.expandGraph(ENT1, [], { depth });
+    await expect(call).rejects.toBeInstanceOf(ValidationError);
+    await expect(call).rejects.toThrow("'depth' from 1 to 3");
+    expect(stub.requests).toEqual([]);
+  });
+
+  it("sends no depth when none is given, so NAMS expands one hop", async () => {
+    stub.reset();
+    await client().longTerm.expandGraph(ENT1);
+    expect(stub.requests[0]!.body).toEqual({ nodeId: ENT1, loadedIds: [] });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
   });
 });
 

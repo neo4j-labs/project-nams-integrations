@@ -230,10 +230,127 @@ export interface RelatedEntityList {
   truncated?: boolean;
 }
 
-/** A 1-hop graph fragment from `longTerm.expandGraph` — viz-oriented shape. */
+/** The neighbourhood of a node, from `longTerm.expandGraph`. */
 export interface ExpandedGraph {
-  nodes: Array<{ id: string; labels?: string[]; properties?: Record<string, unknown> }>;
-  edges: Array<Record<string, unknown>>;
+  /** The new neighbours, nearest first and then most recently updated: neither the node nor `loadedIds`. */
+  nodes: ExpandedNode[];
+  /** Every relationship among the node, `loadedIds` and the new neighbours. */
+  edges: ExpandedEdge[];
+  /** The hosted service found more new neighbours than it returned: `total` is above `shown`. */
+  truncated: boolean;
+  /** The new neighbours that the hosted service found. */
+  total: number;
+  /** The new neighbours that it returned, 200 at most. */
+  shown: number;
+}
+
+/** A node of any memory label: an Entity, a Message, a Conversation, a ReasoningTrace and so on. */
+export interface ExpandedNode {
+  id: string;
+  labels: string[];
+  /** The node's properties as NAMS stores them, with their keys as written. */
+  properties: Record<string, unknown>;
+}
+
+export interface ExpandedEdge {
+  /** Stable across calls: the same edge has the same id in every expansion. */
+  id: string;
+  sourceId: string;
+  targetId: string;
+  type: string;
+  legacyType?: string;
+  confidence?: number;
+  method?: string;
+  /** The type as the caller wrote it, when NAMS stored the relationship under its fallback type. */
+  predicate?: string;
+  /** The messages that the relationship was extracted from. */
+  sourceMessageCount?: number;
+}
+
+/** An entity of `longTerm.bulkAddEntities`. */
+export interface NewEntity {
+  name: string;
+  type: string;
+  description?: string;
+  /**
+   * Typed property values, with their keys as written. String values only:
+   * any other value is refused with `ValidationError`.
+   */
+  properties?: Record<string, string>;
+  /**
+   * The user whose memory the entity belongs to; it is deduplicated only
+   * against that user's entities. Left out, the entity is shared. Blank is refused.
+   */
+  userId?: string;
+}
+
+/** What NAMS did with the entities of one `longTerm.bulkAddEntities` call. */
+export interface BulkEntitiesResult {
+  created: number;
+  merged: number;
+  reviewPending: number;
+  failed: number;
+  /** One outcome per entity sent, in the order sent. */
+  results: BulkEntityOutcome[];
+}
+
+export interface BulkEntityOutcome {
+  /** The entity's position in the list sent. */
+  index: number;
+  name: string;
+  type: string;
+  /** The entity's id; for `merged`, the id of the entity it was merged into. Absent when it failed. */
+  id?: string;
+  /** `created`, `merged` or `review_pending`. Absent when it failed. */
+  resolution?: string;
+  mergedInto?: string;
+  /** For `review_pending`: the entity that NAMS queued it for review against. */
+  duplicateOf?: string;
+  userId?: string;
+  /** Why NAMS did not write it. */
+  error?: string;
+}
+
+/** A relationship of `longTerm.bulkAddRelationships`. */
+export interface NewRelationship {
+  sourceId: string;
+  targetId: string;
+  relationshipType: string;
+  /** From above 0 to 1; NAMS takes 1 when it is left out. */
+  confidence?: number;
+  properties?: Record<string, unknown>;
+  /**
+   * The user whose memory both entities must belong to. Left out, they must
+   * still belong to the same user, or both be shared. Blank is refused.
+   */
+  userId?: string;
+}
+
+/** What NAMS did with the relationships of one `longTerm.bulkAddRelationships` call. */
+export interface BulkRelationshipsResult {
+  created: number;
+  /** Relationships that already existed, and that NAMS asserted again. */
+  reasserted: number;
+  failed: number;
+  /** One outcome per relationship sent, in the order sent. */
+  results: BulkRelationshipOutcome[];
+}
+
+export interface BulkRelationshipOutcome {
+  /** The relationship's position in the list sent. */
+  index: number;
+  sourceId: string;
+  targetId: string;
+  /** Absent when it failed. */
+  id?: string;
+  relationshipType?: string;
+  /** The type as the caller wrote it, when NAMS stored the relationship under its fallback type. */
+  predicate?: string;
+  confidence?: number;
+  /** False when NAMS asserted a relationship that already existed, or did not write it. */
+  created: boolean;
+  /** Why NAMS did not write it. */
+  error?: string;
 }
 
 /** What `deleteUserMemory` deleted, counted over every call it sent. */
@@ -710,6 +827,11 @@ export interface GetEntityHistoryOptions {
 
 /** Options of `longTerm.expandGraph`. */
 export interface ExpandGraphOptions {
+  /**
+   * Hops to walk, 1 to 3; the hosted service walks 1 when it is left out.
+   * Another value is refused with `ValidationError`.
+   */
+  depth?: number;
   /**
    * Only this user's memory: a node outside it expands to nothing.
    * REST only; blank is refused.

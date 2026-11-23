@@ -1,7 +1,7 @@
 /**
- * The TCK bridge protocol has no cursor, offset, entity type filter, graph
- * limit or related-entities limit for these methods: the bridge transport
- * refuses each before any request rather than drop it.
+ * The TCK bridge protocol has no cursor, offset, entity type filter, entity
+ * properties, graph limit or related-entities limit for these methods: the
+ * bridge transport refuses each before any request rather than drop it.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -20,6 +20,11 @@ describe("paging and filter options on the bridge transport", () => {
 
   it.each([
     ["list_conversations", "cursor", (c: MemoryClient) => c.shortTerm.listConversations({ cursor: "cur-1" })],
+    [
+      "add_entity",
+      "properties",
+      (c: MemoryClient) => c.longTerm.addEntity("Alice", "PERSON", { properties: { home_town: "Bern" } }),
+    ],
     ["search_entities", "type", (c: MemoryClient) => c.longTerm.searchEntities("Alice", { type: "PERSON" })],
     ["get_entity_by_name", "type", (c: MemoryClient) => c.longTerm.getEntityByName("Alice", { type: "PERSON" })],
     ["get_entity_graph", "limit", (c: MemoryClient) => c.longTerm.getEntityGraph({ limit: 10 })],

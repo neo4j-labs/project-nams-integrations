@@ -21,6 +21,11 @@ const scopedCalls: [string, Call][] = [
   ["longTerm.getRelatedEntities", (c, userId) => c.longTerm.getRelatedEntities(ENT, { userId })],
   ["longTerm.addRelationship", (c, userId) => c.longTerm.addRelationship(ENT, ENT, "KNOWS", { userId })],
   ["longTerm.expandGraph", (c, userId) => c.longTerm.expandGraph(ENT, [], { userId })],
+  ["longTerm.bulkAddEntities", (c, userId) => c.longTerm.bulkAddEntities([{ name: "Alice", type: "PERSON", userId }])],
+  [
+    "longTerm.bulkAddRelationships",
+    (c, userId) => c.longTerm.bulkAddRelationships([{ sourceId: ENT, targetId: ENT, relationshipType: "KNOWS", userId }]),
+  ],
   ["reasoning.getSimilarTraces", (c, userId) => c.reasoning.getSimilarTraces("Find a hotel", { userId })],
   ["reasoning.listTraces", (c, userId) => c.reasoning.listTraces({ userId })],
   ["reasoning.searchSteps", (c, userId) => c.reasoning.searchSteps("hotels", { userId })],

@@ -198,7 +198,7 @@ pr$handle("POST", "/get_related_entities", function(req, res) {
     s(body, "entity_id"),
     relationship_type = opt_str(body, "relationship_type"),
     depth = i(body, "depth", 1L)
-  )
+  )$entities
 })
 
 pr$handle("POST", "/add_relationship", function(req, res) {

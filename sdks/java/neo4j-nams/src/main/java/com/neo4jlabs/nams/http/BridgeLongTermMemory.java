@@ -20,6 +20,9 @@ import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
 import com.neo4jlabs.nams.entity.Preference;
 import com.neo4jlabs.nams.entity.PreferenceSearch;
+import com.neo4jlabs.nams.entity.RelatedEntity;
+import com.neo4jlabs.nams.entity.RelatedEntityList;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.entity.Relationship;
 import com.neo4jlabs.nams.http.EntityWire.BridgeEntity;
 import java.util.List;
@@ -207,14 +210,25 @@ final class BridgeLongTermMemory implements LongTermMemory {
                         response.id(), response.sourceId(), response.targetId(), response.relationshipType()));
     }
 
+    /** The bridge protocol's get_related_entities takes no limit or user, and answers with the Entities alone. */
     @Override
-    public CompletableFuture<List<Entity>> getRelatedEntities(UUID entityId, String relationshipType, int depth) {
+    public CompletableFuture<RelatedEntityList> getRelatedEntities(RelatedEntityLookup lookup) {
+        if (lookup.userId() != null) {
+            return userNotSupported("getRelatedEntities");
+        }
+        if (lookup.limit() != null) {
+            return bridge.restOnlyPart("getRelatedEntities", "limit");
+        }
         return bridge.call(
                 "getRelatedEntities",
                 "get_related_entities",
-                () -> new RelatedEntities(entityId, relationshipType, depth),
+                () -> new RelatedEntities(lookup.entityId(), lookup.relationshipType(), lookup.depth()),
                 BridgeEntity[].class,
-                EntityWire::entities);
+                entities -> new RelatedEntityList(
+                        EntityWire.entities(entities).stream()
+                                .map(entity -> new RelatedEntity(entity, null))
+                                .toList(),
+                        false));
     }
 
     @Override

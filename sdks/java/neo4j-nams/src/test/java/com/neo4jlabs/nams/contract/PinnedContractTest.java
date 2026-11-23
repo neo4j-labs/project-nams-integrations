@@ -48,6 +48,9 @@ import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.RelatedEntity;
+import com.neo4jlabs.nams.entity.RelatedEntityList;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.entity.Relationship;
 import com.neo4jlabs.nams.ontology.ActiveOntology;
 import com.neo4jlabs.nams.ontology.DomainInfo;
@@ -157,6 +160,7 @@ class PinnedContractTest {
     private static final UUID MSG2 = id(3);
     private static final UUID ENT1 = id(11);
     private static final UUID ENT2 = id(12);
+    private static final UUID ENT3 = id(13);
     private static final UUID STEP = id(21);
     private static final UUID TOOL = id(22);
     private static final UUID TRACE = id(23);
@@ -548,6 +552,39 @@ class PinnedContractTest {
                                                 assertThat(entity.id()).isEqualTo(ENT1));
                             })
                             .query(Map.of("name", "Alice", "type", "PERSON", "userId", "alice"))),
+            Map.entry(
+                    "longTerm().getRelatedEntities",
+                    Case.of(
+                                    c -> c.longTerm()
+                                            .getRelatedEntities(new RelatedEntityLookup(ENT1, "knows", 3, 2, "alice")),
+                                    r -> assertThat(as(r, RelatedEntityList.class))
+                                            .usingRecursiveComparison()
+                                            .isEqualTo(new RelatedEntityList(
+                                                    List.of(
+                                                            new RelatedEntity(
+                                                                    new Entity(
+                                                                            ENT2,
+                                                                            "Zermatt",
+                                                                            "LOCATION",
+                                                                            "A village below the Matterhorn",
+                                                                            T1,
+                                                                            List.of(),
+                                                                            null,
+                                                                            "alice"),
+                                                                    1),
+                                                            new RelatedEntity(
+                                                                    new Entity(
+                                                                            ENT3,
+                                                                            "Gornergrat",
+                                                                            "LOCATION",
+                                                                            "",
+                                                                            T2,
+                                                                            List.of(),
+                                                                            null,
+                                                                            "alice"),
+                                                                    2)),
+                                                    true)))
+                            .query(Map.of("depth", "3", "relationshipType", "knows", "limit", "2", "userId", "alice"))),
             Map.entry(
                     "longTerm().getEntity",
                     Case.of(c -> c.longTerm().getEntity(ENT1, "alice"), r -> {
@@ -1918,7 +1955,7 @@ class PinnedContractTest {
     /** NAMS may resolve the target to its canonical entity: the PUT names that one. */
     @Test
     void mergeDuplicateEntitiesNamesTheEntityThatRemainsWithAPut() throws Exception {
-        var target = id(13);
+        var target = ENT3;
 
         var entity = await(restClient().longTerm().mergeDuplicateEntities(ENT2, target, "Alice Smith"));
 

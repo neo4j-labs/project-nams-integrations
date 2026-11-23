@@ -31,6 +31,7 @@ import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
@@ -420,6 +421,10 @@ class BridgeTransportTest {
                         "getEntityByName",
                         client -> client.longTerm().getEntityByName(new EntityLookup("Acme", null, "alice"))),
                 operation(
+                        "getRelatedEntities",
+                        client -> client.longTerm()
+                                .getRelatedEntities(new RelatedEntityLookup(CONVERSATION, null, 1, null, "alice"))),
+                operation(
                         "addRelationship",
                         client -> client.longTerm()
                                 .addRelationship(CONVERSATION, CONVERSATION, "KNOWS", Map.of(), "alice")),
@@ -485,6 +490,11 @@ class BridgeTransportTest {
                         "getEntityByName",
                         client -> client.longTerm().getEntityByName(new EntityLookup("Acme", "ORGANIZATION", null))),
                 option("limit", "getEntityGraph", client -> client.longTerm().getEntityGraph(10, null)),
+                option(
+                        "limit",
+                        "getRelatedEntities",
+                        client -> client.longTerm()
+                                .getRelatedEntities(new RelatedEntityLookup(CONVERSATION, null, 1, 10, null))),
                 option(
                         "offset",
                         "listTraces",

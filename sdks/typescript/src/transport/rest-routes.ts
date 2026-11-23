@@ -69,6 +69,11 @@ export interface RestRoute {
   followedBy?: (params: Params, result: unknown) => [method: string, params: Params] | undefined;
   /** A 404 answers the call with null: NAMS's not found is the method's no result. */
   notFoundIsNull?: boolean;
+  /**
+   * The integers that NAMS serves for these params, from min to max: a call
+   * with another value is refused before any request.
+   */
+  ranges?: Readonly<Record<string, readonly [min: number, max: number]>>;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -133,6 +138,16 @@ function filled(items: unknown[], params: Params, namsDefault: number): boolean 
 
 function absent(value: unknown): boolean {
   return value === undefined || value === null || value === "";
+}
+
+/** The first of the route's ranged params that `params` set outside its range, with that range. */
+export function outOfRange(route: RestRoute, params: Params): [string, readonly [number, number]] | undefined {
+  for (const [param, range] of Object.entries(route.ranges ?? {})) {
+    const value = params[param];
+    if (value === undefined || value === null) continue;
+    if (!Number.isInteger(value) || (value as number) < range[0] || (value as number) > range[1]) return [param, range];
+  }
+  return undefined;
 }
 
 /** The first of the route's required params that `params` leave absent or empty. */
@@ -230,6 +245,19 @@ const ENTITY: FieldMap = {
   created_at: "createdAt",
   updated_at: "updatedAt",
   relationships: ["relationships", RELATIONSHIP_REF],
+};
+
+const RELATED_ENTITY: FieldMap = {
+  id: "id",
+  name: "name",
+  type: "type",
+  description: "description",
+  confidence: "confidence",
+  source_stage: "sourceStage",
+  user_id: "userId",
+  created_at: "createdAt",
+  updated_at: "updatedAt",
+  hops: "hops",
 };
 
 const RELATIONSHIP: FieldMap = {
@@ -829,7 +857,14 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   add_preference: "unsupported",
   add_fact: "unsupported",
   search_preferences: "unsupported",
-  get_related_entities: "unsupported",
+  get_related_entities: {
+    method: "GET",
+    path: "/entities/{id}/related",
+    pathParams: { entity_id: "id" },
+    query: { depth: "depth", relationship_type: "relationshipType", limit: "limit", user_id: "userId" },
+    ranges: { depth: [1, 3] },
+    result: { entities: ["entities", RELATED_ENTITY], truncated: "truncated" },
+  },
   merge_duplicate_entities: {
     method: "POST",
     path: "/entities/{id}/merge",

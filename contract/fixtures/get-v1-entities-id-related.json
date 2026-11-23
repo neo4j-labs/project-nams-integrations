@@ -1,0 +1,30 @@
+{
+  "operation": "GET /v1/entities/{id}/related",
+  "status": 200,
+  "body": {
+    "entities": [
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "name": "Zermatt",
+        "type": "LOCATION",
+        "description": "A village below the Matterhorn",
+        "confidence": 0.8,
+        "sourceStage": "extraction",
+        "userId": "alice",
+        "createdAt": "2026-08-26T09:15:30Z",
+        "updatedAt": "2026-08-26T09:16:00Z",
+        "hops": 1
+      },
+      {
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000013",
+        "name": "Gornergrat",
+        "type": "LOCATION",
+        "description": "",
+        "userId": "alice",
+        "createdAt": "2026-08-26T09:16:00Z",
+        "hops": 2
+      }
+    ],
+    "truncated": true
+  }
+}

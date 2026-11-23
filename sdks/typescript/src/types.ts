@@ -217,6 +217,19 @@ export interface EntityList {
   truncated?: boolean;
 }
 
+/** An entity that `longTerm.getRelatedEntities` reached. */
+export interface RelatedEntity extends Entity {
+  /** The length of its shortest path from the start entity. Absent on the bridge transport. */
+  hops?: number;
+}
+
+/** The result of `longTerm.getRelatedEntities`, nearest first on the hosted service. */
+export interface RelatedEntityList {
+  entities: RelatedEntity[];
+  /** The hosted service reached more entities than the limit. Absent on the bridge transport. */
+  truncated?: boolean;
+}
+
 /** A 1-hop graph fragment from `longTerm.expandGraph` — viz-oriented shape. */
 export interface ExpandedGraph {
   nodes: Array<{ id: string; labels?: string[]; properties?: Record<string, unknown> }>;
@@ -603,8 +616,17 @@ export interface SearchPreferencesOptions {
 }
 
 export interface GetRelatedEntitiesOptions {
+  /** Only relationships of this type. The hosted service normalizes it as addRelationship does: `works at` is `WORKS_AT`. */
   relationshipType?: string;
+  /** Hops to walk, 1 by default. The REST transport refuses one outside 1-3 with `ValidationError`. */
   depth?: number;
+  /** The most entities to return; the hosted service returns 50 when none is given, and 200 at most. REST only. */
+  limit?: number;
+  /**
+   * Only this user's memory, by exact match: an entity outside it is not
+   * found, and shared entities are left out. REST only; blank is refused.
+   */
+  userId?: string;
 }
 
 export interface StartTraceOptions {

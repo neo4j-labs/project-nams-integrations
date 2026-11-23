@@ -333,6 +333,42 @@ func TestMergeDuplicateEntitiesSendsTheCanonicalNameOnTheBridge(t *testing.T) {
 	assert.JSONEq(t, `{"source_id":"e2","target_id":"e1","canonical_name":"Alice Smith"}`, string(sent[0].body))
 }
 
+func TestGetRelatedEntitiesRefusesADepthThatNAMSDoesNotWalk(t *testing.T) {
+	for _, depth := range []int{0, 4, -1} {
+		t.Run(fmt.Sprint(depth), func(t *testing.T) {
+			c, stub := newRESTClient(t, nil, reply{status: 200, body: `{"entities":[]}`})
+
+			_, err := c.LongTerm.GetRelatedEntities(context.Background(), "e1", nams.WithDepth(depth))
+
+			var invalid *nams.ValidationError
+			require.ErrorAs(t, err, &invalid)
+			require.EqualError(t, err, `method "get_related_entities" needs "depth" from 1 to 3 on the REST transport: NAMS requires it`)
+			assert.Zero(t, stub.count())
+		})
+	}
+}
+
+func TestGetRelatedEntitiesFailsWithTheNotFoundOfNAMS(t *testing.T) {
+	c, _ := newRESTClient(t, nil, reply{status: 404, body: `{"error":"entity not found"}`})
+
+	_, err := c.LongTerm.GetRelatedEntities(context.Background(), "e1", nams.WithUserID("alice"))
+
+	var transport *nams.TransportError
+	require.ErrorAs(t, err, &transport)
+	assert.Equal(t, []any{404, "entity not found"}, []any{transport.StatusCode, transport.Code})
+}
+
+func TestGetRelatedEntitiesSendsTheDepthAsItIsOnTheBridge(t *testing.T) {
+	c, stub := newRESTClient(t, []nams.Option{nams.WithTransportMode(nams.TransportBridge)}, reply{status: 200, body: `[]`})
+
+	_, err := c.LongTerm.GetRelatedEntities(context.Background(), "e1", nams.WithRelType("WORKS_AT"), nams.WithDepth(5))
+
+	require.NoError(t, err)
+	sent := stub.last(t)
+	assert.Equal(t, "/v1/get_related_entities", sent.path)
+	assert.JSONEq(t, `{"entity_id":"e1","relationship_type":"WORKS_AT","depth":5}`, string(sent.body))
+}
+
 func TestAMethodWithNoRESTRouteIsNotSupported(t *testing.T) {
 	c, err := nams.New(nams.WithEndpoint("https://example.com/v1"), nams.WithAPIKey("k"))
 	require.NoError(t, err)
@@ -936,6 +972,13 @@ func TestWhatOnlyNAMSTakesIsNotSupportedOnTheBridge(t *testing.T) {
 				return err
 			},
 			want: noField("get_entity_graph", "limit"),
+		},
+		"GetRelatedEntities with a limit": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.GetRelatedEntities(ctx, "e1", nams.WithRelatedLimit(10))
+				return err
+			},
+			want: noField("get_related_entities", "limit"),
 		},
 		"Cypher from an offset": {
 			call: func(ctx context.Context, c *nams.Client) error {

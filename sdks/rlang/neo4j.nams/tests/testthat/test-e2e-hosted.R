@@ -533,6 +533,23 @@ test_that("e2e: a relationship reads back with its direction and endpoints", {
   }, logical(1))))
 })
 
+test_that("e2e: get_related_entities finds an entity one hop away, with and without its type", {
+  client <- new_e2e_client()
+  alice <- new_entity(client, name = paste0("TCK Related ", random_hex(8)), entity_type = "person")
+  on.exit(cleanup(alice))
+  acme <- new_entity(client, name = paste0("TCK Employer ", random_hex(8)), entity_type = "organization")
+  on.exit(cleanup(acme), add = TRUE)
+  expect_false(identical(alice$id, acme$id))
+  added <- client$long_term$add_relationship(alice$id, acme$id, "WORKS_AT")
+
+  for (relationship_type in list(NULL, added$relationship_type)) {
+    related <- client$long_term$get_related_entities(alice$id, relationship_type = relationship_type, depth = 1L)
+    expect_equal(lapply(related$entities, function(e) e[c("id", "name", "hops")]),
+                 list(list(id = acme$id, name = acme$name, hops = 1L)))
+    expect_false(related$truncated)
+  }
+})
+
 test_that("e2e: get_entity_graph reports a graph cut off at its limit", {
   client <- new_e2e_client()
   e <- new_entity(client); on.exit(cleanup(e))

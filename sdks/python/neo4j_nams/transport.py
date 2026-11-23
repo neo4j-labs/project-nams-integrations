@@ -122,6 +122,7 @@ _REST_ONLY_PARAMS: dict[str, tuple[str, ...]] = {
     "delete_conversation": ("purge",),
     "search_entities": ("type",),
     "get_entity_by_name": ("type",),
+    "get_related_entities": ("limit",),
     "get_entity_graph": ("limit",),
     "start_trace": ("metadata", "triggered_by_message_id"),
     "record_step": ("trace_id", "metadata"),
@@ -251,6 +252,13 @@ class RestTransport(Transport):
         if missing is not None:
             raise ValidationError(
                 f"Method '{method}' needs '{missing}' on the REST transport: NAMS requires it"
+            )
+        unserved = route.out_of_range(params)
+        if unserved is not None:
+            param, (low, high) = unserved
+            raise ValidationError(
+                f"Method '{method}' takes '{param}' from {low} to {high} on the REST "
+                "transport: NAMS serves no other"
             )
         path = route.path
         for param, placeholder in route.path_params.items():

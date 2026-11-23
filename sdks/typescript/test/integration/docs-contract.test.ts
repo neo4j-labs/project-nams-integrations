@@ -49,7 +49,6 @@ describe("documented ordinary REST failure contract", () => {
       () => memory.longTerm.addPreference("category", "preference"),
       () => memory.longTerm.searchPreferences("query"),
       () => memory.longTerm.addFact("subject", "predicate", "object"),
-      () => memory.longTerm.getRelatedEntities("entity"),
       () => memory.shortTerm.deleteMessage("message"),
     ];
     for (const call of calls) await expect(call()).rejects.toBeInstanceOf(NotSupportedError);

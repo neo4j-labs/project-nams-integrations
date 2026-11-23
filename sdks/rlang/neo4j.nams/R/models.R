@@ -64,6 +64,14 @@ parse_entity_list <- function(data) {
 }
 
 #' @export
+parse_related_entity_list <- function(data) {
+  related <- function(item) c(parse_entity(item), list(hops = item$hops))
+  if (is.null(data)) return(list(entities = list(), truncated = NULL))
+  if (!rest_is_object(data)) return(list(entities = lapply(data, related), truncated = NULL))
+  list(entities = lapply(data$entities %||% list(), related), truncated = data$truncated)
+}
+
+#' @export
 parse_session_info <- function(data) {
   if (is.null(data)) return(NULL)
   list(

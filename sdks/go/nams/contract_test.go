@@ -31,7 +31,7 @@ func cid(n int) string { return fmt.Sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%
 
 var (
 	cConv, cMsg1, cMsg2       = cid(1), cid(2), cid(3)
-	cEnt1, cEnt2              = cid(11), cid(12)
+	cEnt1, cEnt2, cEnt3       = cid(11), cid(12), cid(13)
 	cStep, cTool, cTrace      = cid(21), cid(22), cid(23)
 	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
@@ -405,6 +405,31 @@ var contractCases = map[string]contractCase{
 			e := first[BaseEntity](t, list.Entities)
 			require.Equal(t, []string{cEnt1, "Alice", cT1, "extraction"}, []string{e.ID, e.Name, at(e.CreatedAt), e.SourceStage})
 			require.True(t, list.Truncated)
+		},
+	},
+	"LongTerm.GetRelatedEntities": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.GetRelatedEntities(ctx, cEnt1, WithDepth(3), WithRelType("knows"), WithRelatedLimit(2), WithUserID("alice"))
+		},
+		query: map[string]string{"depth": "3", "relationshipType": "knows", "limit": "2", "userId": "alice"},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &RelatedEntityList{
+				Entities: []RelatedEntity{
+					{
+						BaseEntity: BaseEntity{
+							ID: cEnt2, Name: "Zermatt", Type: "LOCATION", Description: "A village below the Matterhorn",
+							CreatedAt: *flexTime(t, cT1), UpdatedAt: flexTime(t, cT2), Confidence: ptrTo(0.8),
+							SourceStage: "extraction", UserID: "alice",
+						},
+						Hops: 1,
+					},
+					{
+						BaseEntity: BaseEntity{ID: cEnt3, Name: "Gornergrat", Type: "LOCATION", CreatedAt: *flexTime(t, cT2), UserID: "alice"},
+						Hops:       2,
+					},
+				},
+				Truncated: true,
+			}, as[*RelatedEntityList](t, r))
 		},
 	},
 	"LongTerm.GetEntity": {
@@ -1816,7 +1841,6 @@ func TestPagedReadsWithoutALimitSendNone(t *testing.T) {
 
 func TestMergeDuplicateEntitiesSendsOneOperationAfterTheOther(t *testing.T) {
 	const merge, update = "POST /v1/entities/{id}/merge", "PUT /v1/entities/{id}"
-	cEnt3 := cid(13)
 	tests := map[string]struct {
 		target     string
 		opts       []MergeDuplicateEntitiesOption

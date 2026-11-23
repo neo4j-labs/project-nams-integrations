@@ -45,6 +45,7 @@ import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
 import com.neo4jlabs.nams.ontology.DomainInfo;
 import com.neo4jlabs.nams.ontology.EntityTypeDef;
@@ -392,6 +393,20 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("get", "/v1/entities/{id}")));
 
         assertThat(await(client.longTerm().getEntity(entityId, null)).relationships())
+                .isNotEmpty();
+    }
+
+    @Test
+    void getRelatedEntities() {
+        var entityId = UUID.randomUUID();
+        stubFor(get(urlPathEqualTo("/v1/entities/" + entityId + "/related"))
+                .withQueryParam("depth", equalTo("2"))
+                .withQueryParam("relationshipType", equalTo("KNOWS"))
+                .willReturn(OpenApiContract.response("get", "/v1/entities/{id}/related")));
+
+        assertThat(await(client.longTerm()
+                                .getRelatedEntities(new RelatedEntityLookup(entityId, "KNOWS", 2, null, null)))
+                        .entities())
                 .isNotEmpty();
     }
 

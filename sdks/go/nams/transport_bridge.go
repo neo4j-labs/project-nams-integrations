@@ -99,6 +99,8 @@ var restOnlyParams = map[string][]string{
 	"list_traces":         {"offset"},
 	"get_similar_traces":  {"min_score", "session_id"},
 	"cypher_query":        {"offset"},
+
+	"get_related_entities": {"limit"},
 }
 
 // takesUser is the only bridge method that the TCK bridge protocol gives a

@@ -9,6 +9,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`LongTerm.GetRelatedEntitiesAsync` returns a `RelatedEntityList`**, not a
+  `List<Entity>`: `Entities` and `Truncated`, each entity a `RelatedEntity`,
+  an `Entity` with its `Hops`. It takes `limit` and `userId` before the
+  `CancellationToken`, so a call that passed the token by position names it
+  now. On the bridge transport `Truncated` and `Hops` are null, and a `limit`
+  throws `NotSupportedException` before any request.
+
 - **The Skills methods return typed results**, with the properties that the
   pinned spec now declares for each response: `SkillCapabilities`,
   `GenerateSkillResult`, `SkillRun`, `SkillDetail`, `ReviewSkillResult`,
@@ -123,6 +130,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.GetRelatedEntitiesAsync(entityId, ...)`** walks the
+  relationships between entities from one entity, in both directions, with
+  `GET /v1/entities/{id}/related`. It takes `relationshipType`, `depth` (1 to
+  3; another throws `ValidationException` before any request), `limit` and
+  `userId`, and returns the entities nearest first, each with its `Hops`,
+  and `Truncated` when NAMS reached more. An unknown entity, or one outside
+  the user's memory, throws NAMS's 404 as a `NotFoundException`.
 - **REST: `Ontology.GetVersionAsync(ontologyId, revision)`** reads one
   revision of an ontology, with its document, from
   `GET /v1/ontologies/{id}/versions/{revision}`. REST only.

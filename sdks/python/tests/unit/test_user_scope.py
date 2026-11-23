@@ -40,6 +40,9 @@ SCOPED_CALLS: dict[str, Callable[[MemoryClient, str], Awaitable[Any]]] = {
     "long_term.get_entity_by_name": lambda c, u: c.long_term.get_entity_by_name(
         "Alice", user_id=u
     ),
+    "long_term.get_related_entities": lambda c, u: c.long_term.get_related_entities(
+        ENT, user_id=u
+    ),
     "long_term.add_relationship": lambda c, u: c.long_term.add_relationship(
         ENT, ENT, "KNOWS", user_id=u
     ),

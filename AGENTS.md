@@ -124,8 +124,10 @@ and the bridge transport otherwise. The terms are those of
 - **A method that the coverage manifest maps to a paged read returns one
   page per call**, with what NAMS returns to reach the next page: its cursor,
   its next offset, or whether more follow. The method never follows it. A
-  read that NAMS caps with no cursor reports `truncated` when it returned as
-  many items as the limit, or as NAMS's default when none is sent.
+  read that NAMS caps with no cursor reports `truncated`: the `truncated`
+  that NAMS sends, where the pinned spec declares one, and otherwise whether
+  it returned as many items as the limit, or as NAMS's default when none is
+  sent.
 - **An operation has one namespace and method name in every SDK**, each in
   that SDK's casing; an operation that an SDK maps already keeps its names.
   A name is one that every SDK can spell: not a keyword in any of the six

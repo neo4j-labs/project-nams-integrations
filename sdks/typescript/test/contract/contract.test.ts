@@ -11,11 +11,11 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MemoryClient, ValidationError } from "../../src/index.js";
+import { MemoryClient, TransportError, ValidationError } from "../../src/index.js";
 import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harness.js";
 
 const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
-const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
+const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), ENT3 = id(13), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
 const REL = id(61), WS = id(71), WS2 = id(72), INV = id(91), INV2 = id(92);
 const ALICE = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
@@ -268,6 +268,30 @@ const cases: Record<string, Case> = {
       expect(e).toMatchObject({ id: ENT1, name: "Alice", userId: "alice" });
       expect(e.relationships[0]).toMatchObject({ id: REL, type: "VISITED", direction: "out", targetId: ENT2, targetName: "Zermatt" });
     },
+  },
+  "longTerm.getRelatedEntities": {
+    call: (c) =>
+      c.longTerm.getRelatedEntities(ENT1, { depth: 3, relationshipType: "knows", limit: 2, userId: "alice" }),
+    query: (q) => expect(q).toEqual({ depth: "3", relationshipType: "knows", limit: "2", userId: "alice" }),
+    maps: (r) =>
+      expect(r).toEqual({
+        entities: [
+          {
+            id: ENT2,
+            name: "Zermatt",
+            type: "LOCATION",
+            description: "A village below the Matterhorn",
+            confidence: 0.8,
+            sourceStage: "extraction",
+            userId: "alice",
+            createdAt: T1,
+            updatedAt: T2,
+            hops: 1,
+          },
+          { id: ENT3, name: "Gornergrat", type: "LOCATION", description: "", userId: "alice", createdAt: T2, hops: 2 },
+        ],
+        truncated: true,
+      }),
   },
   "longTerm.updateEntity": {
     call: (c) => c.longTerm.updateEntity(ENT1, { name: "Alice Smith", description: "A frequent traveller" }),
@@ -1361,6 +1385,35 @@ describe("Reads that NAMS cuts off", () => {
   });
 });
 
+describe("getRelatedEntities, whose depth NAMS serves from 1 to 3", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it.each([0, 4, 1.5])("refuses depth %s before any request", async (depth) => {
+    stub.reset();
+    const call = client().longTerm.getRelatedEntities(ENT1, { depth });
+    await expect(call).rejects.toBeInstanceOf(ValidationError);
+    await expect(call).rejects.toThrow("'depth' from 1 to 3");
+    expect(stub.requests).toEqual([]);
+  });
+
+  it("sends depth 1 when none is given", async () => {
+    stub.reset();
+    await client().longTerm.getRelatedEntities(ENT1);
+    expect(stub.requests[0]!.query).toEqual({ depth: "1" });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+  });
+
+  it("fails with NAMS's 404 for an entity that is unknown or outside the user's memory", async () => {
+    stub.reset();
+    const notFound = { error: "entity not found" };
+    expect(contract.validateResponse("GET /v1/entities/{id}/related", 404, notFound)).toEqual([]);
+    stub.replyOnce(404, notFound);
+    const call = client().longTerm.getRelatedEntities(ENT1, { userId: "alice" });
+    await expect(call).rejects.toMatchObject({ statusCode: 404, code: "entity not found" });
+    await expect(call).rejects.toBeInstanceOf(TransportError);
+  });
+});
+
 describe("searchMessages with a session and a user", () => {
   it("searches through POST /v1/messages/search, which takes both, since the session's route takes no user", async () => {
     stub.reset();
@@ -1375,7 +1428,6 @@ describe("searchMessages with a session and a user", () => {
 
 describe("mergeDuplicateEntities, which sends more than one operation", () => {
   const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
-  const ENT3 = id(13);
 
   it("merges and returns the entity that remains", async () => {
     stub.reset();

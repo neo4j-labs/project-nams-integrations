@@ -249,6 +249,25 @@ class EntityList:
 
 
 @dataclass
+class RelatedEntity(Entity):
+    """An entity that ``long_term.get_related_entities`` reached."""
+
+    # The length of its shortest path from the start entity. None on the
+    # bridge transport.
+    hops: int | None = None
+
+
+@dataclass
+class RelatedEntityList:
+    """The result of ``long_term.get_related_entities``, nearest first on the
+    hosted service."""
+
+    entities: list[RelatedEntity] = field(default_factory=list)
+    # NAMS reached more entities than the limit. None on the bridge transport.
+    truncated: bool | None = None
+
+
+@dataclass
 class EntityFeedbackResult:
     id: str
     updated: bool

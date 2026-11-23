@@ -10,6 +10,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`LongTerm.GetRelatedEntities` returns a `*RelatedEntityList`**, not a
+  `[]BaseEntity`: `Entities` and `Truncated`, each entity a `RelatedEntity`
+  that embeds `BaseEntity` and adds `Hops`. On the bridge transport
+  `Truncated` is false and `Hops` is 0, and `WithRelatedLimit` fails with
+  `*NotSupportedError` before any request. `GetRelatedEntitiesOption` is an
+  interface, and `WithRelType` and `WithDepth` still return it.
+
 - **The Skills methods return typed results**, with the fields that the
   pinned spec now declares for each response: `*SkillCapabilities`,
   `*GenerateSkillResult`, `*SkillRun`, `*SkillDetail`, `*ReviewSkillResult`,
@@ -151,6 +158,14 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.GetRelatedEntities(ctx, entityID, opts...)`** walks the
+  relationships between entities from one entity, in both directions, with
+  `GET /v1/entities/{id}/related`. It takes `WithRelType`, `WithDepth` (1 to
+  3; another fails with `*ValidationError` before any request), the new
+  `WithRelatedLimit` and `WithUserID`, and returns the entities nearest
+  first, each with its `Hops`, and `Truncated` when NAMS reached more. An
+  unknown entity, or one outside the user's memory, fails with NAMS's 404 as
+  a `*TransportError`.
 - **REST: `Ontology.GetVersion(ctx, ontologyID, revision)`** reads one
   revision of an ontology, with its document, from
   `GET /v1/ontologies/{id}/versions/{revision}`. REST only.

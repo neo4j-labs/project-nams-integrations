@@ -162,27 +162,19 @@ public interface LongTermMemory {
             UUID sourceId, UUID targetId, String relationshipType, Map<String, ?> properties, String userId);
 
     /**
-     * Reads the Entities one hop from an Entity, of any relationship type.
-     * Delegates to {@link #getRelatedEntities(UUID, String, int)}.
+     * Reads the Entities that relationships between Entities reach from an Entity, in both directions, up to the
+     * lookup's depth. The hosted service returns them nearest first, each with its hop count, at most the limit of
+     * them, and {@link RelatedEntityList#truncated()} tells that it reached more; an unknown Entity, or one outside the
+     * user's memory, fails the future with the service's 404. On REST a depth outside 1 through 3 throws
+     * {@link IllegalArgumentException} before this method returns a future. On the bridge, a limit or a user ID fails
+     * the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
      *
-     * @param entityId the Entity to start at
-     * @return a future containing an immutable list of related Entities
+     * @param lookup the start Entity, and the optional relationship type, depth, limit, and user ID
+     * @return a future containing the related Entities
+     * @throws IllegalArgumentException on REST, if the depth is outside 1 through 3; thrown before this method returns a
+     *     future
      */
-    default CompletableFuture<List<Entity>> getRelatedEntities(UUID entityId) {
-        return getRelatedEntities(entityId, null, 1);
-    }
-
-    /**
-     * Reads the Entities up to {@code depth} hops from an Entity. The hosted REST API
-     * has no route for this yet, so on REST the future fails with
-     * {@link com.neo4jlabs.nams.exception.NotSupportedException}.
-     *
-     * @param entityId the Entity to start at
-     * @param relationshipType the relationship type to follow, or null for every type
-     * @param depth the number of hops
-     * @return a future containing an immutable list of related Entities
-     */
-    CompletableFuture<List<Entity>> getRelatedEntities(UUID entityId, String relationshipType, int depth);
+    CompletableFuture<RelatedEntityList> getRelatedEntities(RelatedEntityLookup lookup);
 
     /**
      * Merges a duplicate Entity into another and returns the one that remains. NAMS may resolve the target to the

@@ -36,6 +36,7 @@ import {
   ROUTES,
   isRecord,
   missingParam,
+  outOfRange,
   read,
   scoped,
   send,
@@ -341,6 +342,13 @@ export class RestTransport implements Transport {
     const missing = missingParam(route, callParams);
     if (missing) {
       throw new ValidationError(`Method '${method}' needs '${missing}' on the REST transport: NAMS requires it.`);
+    }
+    const unserved = outOfRange(route, callParams);
+    if (unserved) {
+      const [param, [min, max]] = unserved;
+      throw new ValidationError(
+        `Method '${method}' takes '${param}' from ${min} to ${max} on the REST transport: NAMS serves no other.`,
+      );
     }
     const requested = callParams["limit"];
     if (route.pageLimit && requested !== undefined && requested !== null) {

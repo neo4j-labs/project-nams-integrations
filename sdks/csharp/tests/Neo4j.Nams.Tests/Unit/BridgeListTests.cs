@@ -44,6 +44,19 @@ public class BridgeListTests
         Assert.Null(page.HasMore);
     }
 
+    [Fact]
+    public async Task GetRelatedEntitiesAsyncReadsTheBareList()
+    {
+        using var client = new MemoryClient(new ReplyTransport(
+            """[{"id":"e2","name":"Acme","type":"ORGANIZATION","created_at":"2026-05-07T00:00:00Z"}]"""));
+
+        var related = await client.LongTerm.GetRelatedEntitiesAsync("e1");
+
+        var entity = Assert.Single(related.Entities);
+        Assert.Equal(("Acme", (int?)null), (entity.Name, entity.Hops));
+        Assert.Null(related.Truncated);
+    }
+
     private sealed class ReplyTransport(string json) : ITransport
     {
         public Task<T?> RequestAsync<T>(string method, Dictionary<string, object?>? parameters = null,

@@ -23,6 +23,7 @@ import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.ontology.ImportDocument;
 import com.neo4jlabs.nams.ontology.MigrationSpec;
@@ -144,6 +145,10 @@ class OperationFailureTest {
                 operation("mergeEntities", client -> client.longTerm().mergeEntities(ID, ID)),
                 operation("mergeDuplicateEntities", client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
                 operation("getEntityGraph", client -> client.longTerm().getEntityGraph(null)),
+                operation(
+                        "getRelatedEntities",
+                        client ->
+                                client.longTerm().getRelatedEntities(new RelatedEntityLookup(ID, null, 1, null, null))),
                 operation("startTrace", client -> client.reasoning().startTrace(ID, "task")),
                 operation("addStep", client -> client.reasoning().addStep(ID, new NewReasoningStep("t", "a", null))),
                 operation("completeTrace", client -> client.reasoning().completeTrace(ID)),
@@ -177,10 +182,7 @@ class OperationFailureTest {
                                 client -> client.longTerm().addPreference(new NewPreference("c", "p"))),
                         operation("addFact", client -> client.longTerm().addFact("s", "p", "o")),
                         operation(
-                                "searchPreferences", client -> client.longTerm().searchPreferences("q")),
-                        operation(
-                                "getRelatedEntities",
-                                client -> client.longTerm().getRelatedEntities(ID))));
+                                "searchPreferences", client -> client.longTerm().searchPreferences("q"))));
     }
 
     static Stream<Arguments> restOperations() {

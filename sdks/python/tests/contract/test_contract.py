@@ -46,6 +46,8 @@ from neo4j_nams import (
     PublishSkillResult,
     ReasoningStep,
     ReasoningTrace,
+    RelatedEntity,
+    RelatedEntityList,
     RelationsConfig,
     RelationshipDef,
     RelationshipDiff,
@@ -57,6 +59,7 @@ from neo4j_nams import (
     StepMatch,
     ToolCall,
     TracePage,
+    TransportError,
     TypeMapping,
     TypeRename,
     UserMemoryCounts,
@@ -72,12 +75,13 @@ def _id(n: int) -> str:
     return f"3f2b8c1e-5d4a-4e7b-9c6f-0000000000{n:02d}"
 
 
-CONV, MSG1, MSG2, ENT1, ENT2, STEP, TOOL, TRACE, TOOL2 = (
+CONV, MSG1, MSG2, ENT1, ENT2, ENT3, STEP, TOOL, TRACE, TOOL2 = (
     _id(1),
     _id(2),
     _id(3),
     _id(11),
     _id(12),
+    _id(13),
     _id(21),
     _id(22),
     _id(23),
@@ -687,6 +691,49 @@ CASES: dict[str, Case] = {
         call=lambda c: c.long_term.list_entities(type="PERSON", limit=1, user_id="alice"),
         query=lambda q: _equals(q, {"type": "PERSON", "limit": "1", "userId": "alice"}),
         maps=_maps_entity_list,
+    ),
+    "long_term.get_related_entities": Case(
+        call=lambda c: c.long_term.get_related_entities(
+            ENT1, relationship_type="knows", depth=3, limit=2, user_id="alice"
+        ),
+        query=lambda q: _equals(
+            q,
+            {
+                "depth": "3",
+                "relationshipType": "knows",
+                "limit": "2",
+                "userId": "alice",
+            },
+        ),
+        maps=lambda r: _equals(
+            r,
+            RelatedEntityList(
+                entities=[
+                    RelatedEntity(
+                        id=ENT2,
+                        name="Zermatt",
+                        type="LOCATION",
+                        description="A village below the Matterhorn",
+                        created_at=T1,
+                        updated_at=T2,
+                        confidence=0.8,
+                        source_stage="extraction",
+                        user_id="alice",
+                        hops=1,
+                    ),
+                    RelatedEntity(
+                        id=ENT3,
+                        name="Gornergrat",
+                        type="LOCATION",
+                        description="",
+                        created_at=T2,
+                        user_id="alice",
+                        hops=2,
+                    ),
+                ],
+                truncated=True,
+            ),
+        ),
     ),
     "long_term.get_entity": Case(
         call=lambda c: c.long_term.get_entity(ENT1, user_id="alice"),
@@ -1800,6 +1847,39 @@ async def test_search_messages_with_a_session_and_a_user_searches_through_messag
     _has(messages[0], id=MSG1, conversation_id=CONV)
 
 
+@pytest.mark.parametrize("depth", [0, 4, 1.5])
+async def test_get_related_entities_refuses_a_depth_that_nams_does_not_serve(
+    depth: Any,
+) -> None:
+    with pytest.raises(ValidationError, match="'depth' from 1 to 3"):
+        await _called(lambda c: c.long_term.get_related_entities(ENT1, depth=depth))
+
+
+async def test_get_related_entities_sends_depth_1_when_none_is_given() -> None:
+    _, requests = await _called(lambda c: c.long_term.get_related_entities(ENT1))
+    assert requests[0].query == {"depth": "1"}
+    assert Contract.load().validate_request(requests[0]) == []
+
+
+async def test_get_related_entities_fails_with_the_404_of_nams() -> None:
+    # NAMS answers 404 for an unknown entity, or one outside the user's memory.
+    not_found = {"error": "entity not found"}
+    contract = Contract.load()
+    operation = "GET /v1/entities/{id}/related"
+    assert contract.validate_response(operation, 404, not_found) == []
+    client = MemoryClient(
+        endpoint=ENDPOINT, api_key="nams_contract-test", transport_mode="rest"
+    )
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            router.route().respond(404, json=not_found)
+            with pytest.raises(TransportError) as raised:
+                await client.long_term.get_related_entities(ENT1, user_id="alice")
+    finally:
+        await client.close()
+    assert (raised.value.status_code, raised.value.code) == (404, "entity not found")
+
+
 MERGE, PUT_ENTITY = "POST /v1/entities/{id}/merge", "PUT /v1/entities/{id}"
 
 
@@ -1817,7 +1897,7 @@ async def test_merge_duplicate_entities_merges_and_returns_the_entity_that_remai
 
 async def test_merge_duplicate_entities_names_the_entity_that_remains_with_a_put() -> None:
     contract = Contract.load()
-    target = _id(13)
+    target = ENT3
     entity, requests = await _called(
         lambda c: c.long_term.merge_duplicate_entities(
             ENT2, target, canonical_name="Alice Smith"

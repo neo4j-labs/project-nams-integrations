@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Callable
 from typing import Any, TypeVar
@@ -100,6 +101,8 @@ from .types import (
     ReasoningStep,
     ReasoningTrace,
     Reflection,
+    RelatedEntity,
+    RelatedEntityList,
     RelationsConfig,
     Relationship,
     ResolutionConfig,
@@ -291,6 +294,30 @@ def parse_entity_list(d: Any) -> EntityList:
     return EntityList(
         entities=_entities(d.get("entities") or []), truncated=d.get("truncated")
     )
+
+
+def parse_related_entity_list(d: Any) -> RelatedEntityList:
+    # REST answers with the entities and whether NAMS reached more; the bridge
+    # with the entities alone.
+    if isinstance(d, list):
+        return RelatedEntityList(entities=_related_entities(d))
+    d = d or {}
+    return RelatedEntityList(
+        entities=_related_entities(d.get("entities") or []),
+        truncated=d.get("truncated"),
+    )
+
+
+def _related_entities(items: list[Any]) -> list[RelatedEntity]:
+    related = []
+    for item in items:
+        entity = parse_entity(item)
+        if entity:
+            shared = {
+                f.name: getattr(entity, f.name) for f in dataclasses.fields(Entity)
+            }
+            related.append(RelatedEntity(**shared, hops=item.get("hops")))
+    return related
 
 
 def _entities(items: list[Any]) -> list[Entity]:

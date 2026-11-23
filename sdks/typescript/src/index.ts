@@ -46,6 +46,8 @@ export type {
   EntityMention,
   EntityGraph,
   EntityList,
+  RelatedEntity,
+  RelatedEntityList,
   ExpandedGraph,
   EntityGraphNode,
   EntityGraphEdge,

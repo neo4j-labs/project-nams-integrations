@@ -313,6 +313,18 @@ var (
 		"updated_at":    "updatedAt",
 		"relationships": nest{"relationships", relationshipRefFields},
 	}
+	relatedEntityFields = fieldMap{
+		"id":           "id",
+		"name":         "name",
+		"type":         "type",
+		"description":  "description",
+		"confidence":   "confidence",
+		"source_stage": "sourceStage",
+		"user_id":      "userId",
+		"created_at":   "createdAt",
+		"updated_at":   "updatedAt",
+		"hops":         "hops",
+	}
 	userMemoryCountsFields = fieldMap{
 		"conversations":    "conversations",
 		"messages":         "messages",
@@ -745,10 +757,14 @@ var restRoutes = map[string]*restRoute{
 			"user_id":           "userId",
 		},
 		result: object(relationshipFields)},
-	"add_preference":       unsupportedRoute,
-	"add_fact":             unsupportedRoute,
-	"search_preferences":   unsupportedRoute,
-	"get_related_entities": unsupportedRoute,
+	"add_preference":     unsupportedRoute,
+	"add_fact":           unsupportedRoute,
+	"search_preferences": unsupportedRoute,
+	"get_related_entities": {method: http.MethodGet, path: "/entities/{id}/related",
+		pathParams: fieldMap{"entity_id": "id"},
+		query:      fieldMap{"depth": "depth", "relationship_type": "relationshipType", "limit": "limit", "user_id": "userId"},
+		result:     object(fieldMap{"entities": nest{"entities", relatedEntityFields}, "truncated": "truncated"}),
+		invalid:    servedDepth},
 
 	// Reasoning
 	"start_trace": {method: http.MethodPost, path: "/reasoning/traces",
@@ -1215,6 +1231,14 @@ func oneInvitee(params map[string]any) string {
 	}
 	if given != 1 {
 		return `exactly one of "email" and "user_id"`
+	}
+	return ""
+}
+
+// servedDepth requires a depth that NAMS walks.
+func servedDepth(params map[string]any) string {
+	if depth, ok := params["depth"].(int); ok && (depth < 1 || depth > 3) {
+		return `"depth" from 1 to 3`
 	}
 	return ""
 }

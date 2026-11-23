@@ -147,15 +147,43 @@ public class LongTermMemory
         }, ct);
     }
 
-    public async Task<List<Entity>> GetRelatedEntitiesAsync(string entityId, string? relationshipType = null, int depth = 1, CancellationToken ct = default)
+    /// <summary>
+    /// The entities that relationships between entities reach from
+    /// <paramref name="entityId"/>, in both directions, up to
+    /// <paramref name="depth"/> hops. The hosted service returns them nearest
+    /// first, each with its <c>Hops</c>, at most <paramref name="limit"/> of
+    /// them (50 by default, 200 at most), and sets <c>Truncated</c> when it
+    /// reached more. An unknown entity, or one outside the user's memory,
+    /// throws NAMS's 404 as a <see cref="NotFoundException"/>.
+    /// </summary>
+    /// <param name="relationshipType">
+    /// Only relationships of this type; NAMS normalizes it as
+    /// <c>AddRelationshipAsync</c> does (<c>works at</c> is <c>WORKS_AT</c>).
+    /// </param>
+    /// <param name="depth">
+    /// The hops to walk. The REST transport refuses one outside 1 to 3 with
+    /// <see cref="ValidationException"/>, before any request.
+    /// </param>
+    /// <param name="limit">The most entities to return. REST only.</param>
+    /// <param name="userId">Only within this user's memory: shared entities are left out. REST only.</param>
+    public async Task<RelatedEntityList> GetRelatedEntitiesAsync(string entityId, string? relationshipType = null, int depth = 1,
+        int? limit = null, string? userId = null, CancellationToken ct = default)
     {
-        var result = await _transport.RequestAsync<List<Entity>>("get_related_entities", new()
+        var result = await _transport.RequestAsync<JsonElement>("get_related_entities", new()
         {
             ["entity_id"] = entityId,
             ["relationship_type"] = relationshipType,
-            ["depth"] = depth
+            ["depth"] = depth,
+            ["limit"] = limit,
+            ["user_id"] = User.Param("GetRelatedEntitiesAsync", userId),
         }, ct);
-        return result ?? new List<Entity>();
+        // REST answers with the entities and whether NAMS reached more; the bridge with the entities alone.
+        return result.ValueKind switch
+        {
+            JsonValueKind.Array => new RelatedEntityList { Entities = result.Deserialize<List<RelatedEntity>>()! },
+            JsonValueKind.Object => result.Deserialize<RelatedEntityList>()!,
+            _ => new RelatedEntityList(),
+        };
     }
 
     /// <param name="userId">

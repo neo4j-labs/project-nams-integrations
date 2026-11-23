@@ -654,6 +654,24 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task GetRelatedEntities_FindsAnEntityOneHopAway_WithAndWithoutItsType()
+    {
+        var alice = await NewEntityAsync(name: $"TCK Related {RandomHex(8)}", entityType: "person");
+        var acme = await NewEntityAsync(name: $"TCK Employer {RandomHex(8)}", entityType: "organization");
+        Assert.NotEqual(alice.Id, acme.Id);
+        var added = await Client.LongTerm.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT");
+
+        foreach (var relationshipType in new string?[] { null, added.RelationshipType })
+        {
+            var related = await Client.LongTerm.GetRelatedEntitiesAsync(alice.Id, relationshipType, depth: 1);
+
+            var entity = Assert.Single(related.Entities);
+            Assert.Equal((acme.Id, acme.Name, (int?)1), (entity.Id, entity.Name, entity.Hops));
+            Assert.False(related.Truncated);
+        }
+    }
+
+    [SkippableFact]
     public async Task GetEntityGraph_ReportsAGraphCutOffAtItsLimit()
     {
         await NewEntityAsync();

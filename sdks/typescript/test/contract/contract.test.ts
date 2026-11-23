@@ -16,7 +16,7 @@ import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harne
 
 const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
 const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), ENT3 = id(13), ENT4 = id(14), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
-const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54);
+const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54), VER3 = id(55);
 const REL = id(61), REL2 = id(62), WS = id(71), WS2 = id(72), INV = id(91), INV2 = id(92);
 const ALICE = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
 const RUN = `run-${id(81)}`, SKILL = `sk-${RUN}`, SKILL_VERSION = `sv-${RUN}`;
@@ -91,6 +91,12 @@ const VERSION = {
   document: TRAVEL,
 };
 
+/** The pending types of the pending-type fixtures, the most often seen first. */
+const LODGE = { id: "pt_5e0c2a91d4b7", versionId: VER, label: "Lodge", status: "rejected", count: 3, firstSeenEntityId: ENT1, firstSeenAt: "2026-08-26T09:15:30.482Z" };
+const HOSTEL = { id: "pt_1c9e4f7a2b6d", versionId: VER0, label: "Hostel", status: "mapped", count: 2, firstSeenEntityId: ENT3, firstSeenAt: "2026-08-25T17:02:11.904Z" };
+const CONCIERGE = { id: "pt_8b3f6d1e0a2c", versionId: VER, label: "Concierge", status: "rejected", count: 1, firstSeenEntityId: ENT2, firstSeenAt: "2026-08-26T09:16:00.107Z" };
+const PORTER = { id: "pt_e47a0d3c9b1f", versionId: VER0, label: "Porter", status: "pending", count: 1, firstSeenEntityId: ENT4, firstSeenAt: "2026-08-25T17:05:42.319Z" };
+
 const MIGRATION_SPEC = {
   fromVersionId: VER0,
   toVersionId: VER,
@@ -108,6 +114,8 @@ interface Case {
   sent?: (body: any) => void;
   /** Asserts on the query of the first request, beyond the spec. */
   query?: (query: Record<string, string>) => void;
+  /** The path of the first request, where the spec cannot tell its parameters apart. */
+  path?: string;
   gap?: string;
 }
 
@@ -1042,6 +1050,30 @@ const cases: Record<string, Case> = {
         updatedAt: "2026-08-26T09:16:00Z",
       }),
   },
+  "ontology.listPendingTypes (GET /v1/ontologies/pending-types)": {
+    call: (c) => c.ontology.listPendingTypes(),
+    maps: (list) => expect(list).toEqual([LODGE, CONCIERGE]),
+  },
+  "ontology.listPendingTypes (GET /v1/ontologies/{id}/pending-types)": {
+    call: (c) => c.ontology.listPendingTypes({ ontologyId: ONT }),
+    path: `/v1/ontologies/${ONT}/pending-types`,
+    maps: (list) => expect(list).toEqual([LODGE, HOSTEL, CONCIERGE, PORTER]),
+  },
+  "ontology.mapPendingType": {
+    call: (c) => c.ontology.mapPendingType(ONT, LODGE.id, "Hotel"),
+    path: `/v1/ontologies/${ONT}/pending-types/${LODGE.id}/map`,
+    sent: (body) => expect(body).toEqual({ target: "Hotel" }),
+    maps: (v) =>
+      expect(v).toEqual({
+        ...VERSION,
+        id: VER3,
+        revision: 3,
+        message: 'Mapped "Lodge" -> Hotel',
+        schemaHash: "sha256:7a9c",
+        createdAt: T2,
+        document: { ...TRAVEL, extractionAliases: { ...TRAVEL.extractionAliases, Lodge: "Hotel" } },
+      }),
+  },
   "ontology.getMigration": {
     call: (c) => c.ontology.getMigration(JOB),
     maps: (j) =>
@@ -1449,6 +1481,7 @@ async function check(method: string, c: Case): Promise<void> {
   }
   c.sent?.(first.body);
   c.query?.(first.query);
+  if (c.path) expect(first.path).toBe(c.path);
 
   const reply = fixture(operation!);
   expect(contract.validateResponse(operation!, reply.status, reply.body)).toEqual([]);
@@ -1464,7 +1497,9 @@ describe("REST contract", () => {
     const { ontology } = new MemoryClient({ endpoint: "http://nams.test/v1", transport: "rest" });
     const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(ontology)).filter((name) => name !== "constructor");
     expect(methods).toContain("get");
-    expect(methods.map((name) => `ontology.${name}`).filter((method) => !mapped.has(method))).toEqual([]);
+    // A method that maps two operations has a case for each, named after its operation.
+    const mappedMethods = new Set([...mapped.keys()].map((test) => test.replace(/ \(.*\)$/, "")));
+    expect(methods.map((name) => `ontology.${name}`).filter((method) => !mappedMethods.has(method))).toEqual([]);
   });
 
   for (const [method, c] of Object.entries(cases)) {

@@ -59,6 +59,9 @@ test_that("each REST-only method stops on the bridge transport before any reques
     diff_ontology = function() client$ontology$diff("ont_1", 1L, 2L),
     migrate_ontology = function() client$ontology$migrate("ont_1", "ov_1", "ov_2", list()),
     get_ontology_migration = function() client$ontology$get_migration("mig_1"),
+    list_pending_types = function() client$ontology$list_pending_types(),
+    list_ontology_pending_types = function() client$ontology$list_pending_types(ontology_id = "ont_1"),
+    map_pending_type = function() client$ontology$map_pending_type("ont_1", "pt_1", "Case"),
     expand_graph = function() client$long_term$expand_graph("n1"),
     bulk_add_entities = function() client$long_term$bulk_add_entities(list(bulk_entity("Alice", "PERSON"))),
     bulk_add_relationships = function() client$long_term$bulk_add_relationships(list(bulk_relationship("e1", "e2", "KNOWS")))

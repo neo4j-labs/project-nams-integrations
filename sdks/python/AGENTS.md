@@ -5,7 +5,7 @@ The rules for every SDK are in [`sdks/AGENTS.md`](../AGENTS.md).
 PyPI `neo4j-nams`, imported as `neo4j_nams`. The client is async, on `httpx`.
 
 CI: `python-tests` in Client Tests, `python-conformance` in TCK Tests, and
-`python` in E2E.
+`python` and `python-ontology` in E2E.
 
 ## Public API
 
@@ -36,5 +36,7 @@ CI: `python-tests` in Client Tests, `python-conformance` in TCK Tests, and
   test, with `unit`, `integration`, `contract` or `e2e`; an unmarked test runs
   in no CI job.
 - **CI runs no linter.** Check only the files that you change with Ruff.
+- **The ontology pending-type e2e test runs only in `python-ontology`**,
+  which resets the workspace's ontology; the other e2e jobs skip it.
 
 The changelog is the SDK's, under `[Unreleased]`.

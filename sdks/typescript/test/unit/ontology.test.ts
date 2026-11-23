@@ -56,11 +56,29 @@ describe("OntologyClient", () => {
     ["diff", (c: MemoryClient) => c.ontology.diff("ont_1", 1, 2)],
     ["migrate", (c: MemoryClient) => c.ontology.migrate("ont_1", { fromVersionId: "ov_1", toVersionId: "ov_2", typeMappings: [] })],
     ["getMigration", (c: MemoryClient) => c.ontology.getMigration("mig_1")],
+    ["listPendingTypes", (c: MemoryClient) => c.ontology.listPendingTypes()],
+    ["listPendingTypes of one ontology", (c: MemoryClient) => c.ontology.listPendingTypes({ ontologyId: "ont_1" })],
+    ["mapPendingType", (c: MemoryClient) => c.ontology.mapPendingType("ont_1", "pt_1", "Case")],
   ])("%s is not supported on the bridge transport, and sends nothing", async (_, call) => {
     const fetch = vi.spyOn(globalThis, "fetch");
     try {
       const client = new MemoryClient({ endpoint: "http://localhost:3001", transport: "bridge" });
       await expect(call(client)).rejects.toBeInstanceOf(NotSupportedError);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it.each([
+    ["REST", "", { endpoint: "https://memory.test/v1", apiKey: "nams_test" }],
+    ["REST", "  ", { endpoint: "https://memory.test/v1", apiKey: "nams_test" }],
+    ["bridge", "", { endpoint: "http://localhost:3001", transport: "bridge" as const }],
+  ])("listPendingTypes refuses a blank ontologyId on the %s transport, and sends nothing", async (_, ontologyId, options) => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    try {
+      const client = new MemoryClient(options);
+      await expect(client.ontology.listPendingTypes({ ontologyId })).rejects.toBeInstanceOf(ValidationError);
       expect(fetch).not.toHaveBeenCalled();
     } finally {
       fetch.mockRestore();

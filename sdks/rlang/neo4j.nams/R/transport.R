@@ -8,7 +8,7 @@ bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rota
   "preview_skill_edit", "commit_skill_edit", "extract_skill_subprocedure",
   "list_ontologies", "get_ontology", "get_ontology_version", "get_active_ontology", "clone_ontology",
   "create_ontology", "update_ontology", "activate_ontology", "delete_ontology", "import_ontology",
-  "diff_ontology", "migrate_ontology", "get_ontology_migration",
+  "diff_ontology", "migrate_ontology", "get_ontology_migration", "list_pending_types", "map_pending_type",
   "search_steps", "link_trace_to_message",
   "create_workspace", "list_workspaces", "get_workspace", "rename_workspace", "delete_workspace",
   "provision_workspace", "reprovision_workspace", "list_workspace_archives", "list_workspace_members",

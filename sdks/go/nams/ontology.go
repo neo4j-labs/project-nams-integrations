@@ -1,6 +1,9 @@
 package nams
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // OntologyClient manages the ontologies that extraction validates against.
 // Hosted only: on the bridge transport each method returns a
@@ -251,6 +254,46 @@ type MigrationJob struct {
 	CompletedAt  *FlexTime `json:"completed_at,omitempty"`
 }
 
+// PendingType is a type that extraction met and the ontology version did not
+// declare, in the ontology's review queue.
+type PendingType struct {
+	ID string `json:"id"`
+	// Label is the type as extraction named it.
+	Label string `json:"label"`
+	// Status is pending, review, rejected or mapped, as NAMS names it; a
+	// status that NAMS adds reads as it is.
+	Status string `json:"status"`
+	// Count is how many times extraction has met the type.
+	Count int `json:"count"`
+	// VersionID is the ontology version that extraction met the type under.
+	VersionID         string   `json:"version_id"`
+	FirstSeenEntityID string   `json:"first_seen_entity_id"`
+	FirstSeenAt       FlexTime `json:"first_seen_at"`
+}
+
+// ListPendingTypesOption sets an optional field of ListPendingTypes.
+type ListPendingTypesOption interface{ applyListPendingTypes(*listPendingTypesParams) }
+
+type listPendingTypesParams struct {
+	ontologyID    string
+	ontologyIDSet bool
+}
+
+type listPendingTypesFunc func(*listPendingTypesParams)
+
+func (f listPendingTypesFunc) applyListPendingTypes(p *listPendingTypesParams) { f(p) }
+
+// WithPendingTypesOntologyID lists the pending types of every version of one
+// ontology, not only those of the workspace's active version. A blank id,
+// empty or whitespace only, fails the call with *ValidationError, before any
+// request.
+func WithPendingTypesOntologyID(id string) ListPendingTypesOption {
+	return listPendingTypesFunc(func(p *listPendingTypesParams) {
+		p.ontologyID = id
+		p.ontologyIDSet = true
+	})
+}
+
 // List lists the system templates and the workspace's own ontologies.
 func (o *OntologyClient) List(ctx context.Context) ([]OntologySummary, error) {
 	result := []OntologySummary{}
@@ -361,6 +404,45 @@ func (o *OntologyClient) Migrate(ctx context.Context, ontologyID string, spec Mi
 // GetMigration returns a migration job.
 func (o *OntologyClient) GetMigration(ctx context.Context, jobID string) (*MigrationJob, error) {
 	return o.job(ctx, "get_ontology_migration", map[string]any{"job_id": jobID})
+}
+
+// ListPendingTypes returns the pending types that extraction met under the
+// workspace's active version, or with WithPendingTypesOntologyID under any
+// version of that ontology, the most often seen first.
+func (o *OntologyClient) ListPendingTypes(ctx context.Context, opts ...ListPendingTypesOption) ([]PendingType, error) {
+	var p listPendingTypesParams
+	for _, opt := range opts {
+		opt.applyListPendingTypes(&p)
+	}
+	params := map[string]any{}
+	if p.ontologyIDSet {
+		// The transport reads an empty id as none, which would list the active
+		// version's types instead.
+		if strings.TrimSpace(p.ontologyID) == "" {
+			return nil, &ValidationError{MemoryError{Message: `method "list_pending_types": the ontology ID must not be blank`}}
+		}
+		params["ontology_id"] = p.ontologyID
+	}
+	result := []PendingType{}
+	if err := o.transport.Call(ctx, "list_pending_types", params, &result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// MapPendingType maps a pending type to target, an entity type that the
+// ontology declares: NAMS stores a new revision with the type's label as an
+// extraction alias of target, and marks the type mapped. The revision is not
+// active until Activate binds it. A pending type that was not met under a
+// version of this ontology fails with NAMS's 404, a system template with
+// ErrForbidden, and a target that the ontology does not declare with
+// ErrUnprocessableEntity.
+func (o *OntologyClient) MapPendingType(ctx context.Context, ontologyID, pendingTypeID, target string) (*OntologyVersion, error) {
+	return o.version(ctx, "map_pending_type", map[string]any{
+		"ontology_id":     ontologyID,
+		"pending_type_id": pendingTypeID,
+		"target":          target,
+	})
 }
 
 func revisionParams(in OntologyInput) map[string]any {

@@ -232,6 +232,9 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `ontology()` | `diff(ontologyId, fromRevision, toRevision)` | not supported | `GET /ontologies/{id}/diff?from=&to=` |
 | `ontology()` | `migrate(ontologyId, spec)` | not supported | `POST /ontologies/{id}/migrate` |
 | `ontology()` | `getMigration(jobId)` | not supported | `GET /ontologies/migrations/{job_id}` |
+| `ontology()` | `listPendingTypes()` | not supported | `GET /ontologies/pending-types` |
+| `ontology()` | `listPendingTypes(ontologyId)` | not supported | `GET /ontologies/{id}/pending-types` |
+| `ontology()` | `mapPendingType(ontologyId, pendingTypeId, target)` | not supported | `POST /ontologies/{id}/pending-types/{ptId}/map` |
 | `skills()` | `getCapabilities()` | not supported | `GET /skills/capabilities` |
 | `skills()` | `generate(scope)` or `generate(request)` | not supported | `POST /skills/generate` |
 | `skills()` | `getRun(runId)` | not supported | `GET /skills/runs/{id}` |
@@ -284,6 +287,8 @@ The parts that only the hosted service takes are REST only, and the bridge fails
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
 
 `ontology()` reads and writes the Ontologies that extraction validates against, with the fields that the pinned spec declares, so `update(id, new NewOntologyRevision(version.document()))` keeps them all. A version's schema is its `document()`, which the service sends as JSON text, or, from `getVersion`, parsed beside the version. See [ADR 0048](docs/adr/0048-manage-ontologies-over-rest.md) and [ADR 0054](docs/adr/0054-type-skills-results-and-catch-up-ontology-and-workspace-answers.md).
+
+A type that extraction meets and the active version does not declare is a `PendingType`. `listPendingTypes()` lists those of the active version and `listPendingTypes(ontologyId)` those of every version of one Ontology, the most often seen first, and a blank Ontology ID throws `IllegalArgumentException`; a status is the string that the service sends. `mapPendingType` makes one an extraction alias of a declared entity type, in a new revision that `activate` binds. See [ADR 0058](docs/adr/0058-list-and-map-pending-types-over-rest.md).
 
 Each `skills()` method returns a record with the fields that the pinned spec declares for its answer, named as NAMS names them, and `download` the package's zip bytes. A value that NAMS sends as null is null, and a list that it leaves out is empty. An edit is a list of `SkillEditOp`. See [ADR 0049](docs/adr/0049-manage-skills-on-rest-only-as-nams-returns-them.md) and [ADR 0054](docs/adr/0054-type-skills-results-and-catch-up-ontology-and-workspace-answers.md).
 

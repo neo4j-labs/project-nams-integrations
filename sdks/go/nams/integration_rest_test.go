@@ -723,6 +723,18 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			_, err := c.Ontology.GetMigration(ctx, "mig_1")
 			return err
 		},
+		"Ontology.ListPendingTypes": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.ListPendingTypes(ctx)
+			return err
+		},
+		"Ontology.ListPendingTypes of one ontology": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.ListPendingTypes(ctx, nams.WithPendingTypesOntologyID("ont_1"))
+			return err
+		},
+		"Ontology.MapPendingType": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.Ontology.MapPendingType(ctx, "ont_1", "pt_1", "Case")
+			return err
+		},
 		"GetExtractionStatus": func(ctx context.Context, c *nams.Client) error {
 			_, err := c.ShortTerm.GetExtractionStatus(ctx, "c1")
 			return err

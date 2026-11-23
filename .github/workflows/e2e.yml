@@ -100,6 +100,16 @@ jobs:
       rlang-key-id: ${{ steps.mint.outputs.rlang-key-id }}
       java-key: ${{ steps.mint.outputs.java-key }}
       java-key-id: ${{ steps.mint.outputs.java-key-id }}
+      python-ontology-key: ${{ steps.mint.outputs.python-ontology-key }}
+      python-ontology-key-id: ${{ steps.mint.outputs.python-ontology-key-id }}
+      go-ontology-key: ${{ steps.mint.outputs.go-ontology-key }}
+      go-ontology-key-id: ${{ steps.mint.outputs.go-ontology-key-id }}
+      csharp-ontology-key: ${{ steps.mint.outputs.csharp-ontology-key }}
+      csharp-ontology-key-id: ${{ steps.mint.outputs.csharp-ontology-key-id }}
+      rlang-ontology-key: ${{ steps.mint.outputs.rlang-ontology-key }}
+      rlang-ontology-key-id: ${{ steps.mint.outputs.rlang-ontology-key-id }}
+      java-ontology-key: ${{ steps.mint.outputs.java-ontology-key }}
+      java-ontology-key-id: ${{ steps.mint.outputs.java-ontology-key-id }}
     steps:
       - name: Check the e2e configuration
         id: config
@@ -137,11 +147,11 @@ jobs:
           E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
           E2E_JOBS: >-
             ${{ needs.changes.outputs.typescript == 'true' && 'typescript vercel-ai-provider typescript-ontology' || '' }}
-            ${{ needs.changes.outputs.python == 'true' && 'python' || '' }}
-            ${{ needs.changes.outputs.go == 'true' && 'go' || '' }}
-            ${{ needs.changes.outputs.csharp == 'true' && 'csharp' || '' }}
-            ${{ needs.changes.outputs.rlang == 'true' && 'rlang' || '' }}
-            ${{ needs.changes.outputs.java == 'true' && 'java' || '' }}
+            ${{ needs.changes.outputs.python == 'true' && 'python python-ontology' || '' }}
+            ${{ needs.changes.outputs.go == 'true' && 'go go-ontology' || '' }}
+            ${{ needs.changes.outputs.csharp == 'true' && 'csharp csharp-ontology' || '' }}
+            ${{ needs.changes.outputs.rlang == 'true' && 'rlang rlang-ontology' || '' }}
+            ${{ needs.changes.outputs.java == 'true' && 'java java-ontology' || '' }}
         run: node .github/scripts/e2e-workspace.js mint
 
   typescript:
@@ -243,8 +253,9 @@ jobs:
       - name: E2E
         run: npm run test:e2e -- --reporter=verbose
 
-  # A workspace of its own: its strict-mode ontology would fail the entity
-  # writes of the other suites.
+  # A workspace of its own, as each <sdk>-ontology job has: its test activates
+  # an ontology, which would validate the entity writes of the other suites,
+  # and fail them in strict mode.
   typescript-ontology:
     name: TypeScript ontology lifecycle
     needs: mint
@@ -336,6 +347,56 @@ jobs:
       - name: E2E
         run: uv run pytest -m e2e -v -rs
 
+  python-ontology:
+    name: Python ontology pending types
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.python-ontology-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: e2e-python-ontology
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        working-directory: sdks/python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.python-ontology-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
+      # A run cancelled during the test leaves its ontology, maybe active.
+      - name: Put back the ontology of a new workspace
+        run: node ../../.github/scripts/e2e-workspace.js reset-ontology
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
+
+      - name: Install Python and the dev dependencies
+        run: |
+          uv python install 3.12
+          uv sync --extra dev
+
+      - name: Log the NAMS dev version
+        run: node ../../.github/scripts/nams-version.js
+
+      - name: Ontology e2e
+        env:
+          RUN_ISOLATED_ONTOLOGY_TESTS: '1'
+        run: uv run pytest -m e2e -v -rs tests/e2e/test_ontology_pending_types.py
+
   go:
     name: Go
     needs: mint
@@ -377,6 +438,54 @@ jobs:
 
       - name: E2E
         run: go test -count=1 -tags=e2e -v -run TestE2E ./nams/
+
+  go-ontology:
+    name: Go ontology pending types
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.go-ontology-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: e2e-go-ontology
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        working-directory: sdks/go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.go-ontology-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
+      # A run cancelled during the test leaves its ontology, maybe active.
+      - name: Put back the ontology of a new workspace
+        run: node ../../.github/scripts/e2e-workspace.js reset-ontology
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.22'
+          cache-dependency-path: sdks/go/go.sum
+
+      - name: Log the NAMS dev version
+        run: node ../../.github/scripts/nams-version.js
+
+      - name: Ontology e2e
+        env:
+          RUN_ISOLATED_ONTOLOGY_TESTS: '1'
+        run: go test -count=1 -tags=e2e -v -run '^TestE2EOntologyPendingType' ./nams/
 
   csharp:
     name: C#
@@ -422,6 +531,58 @@ jobs:
         run: |
           dotnet test sdks/csharp/tests/Neo4j.Nams.Tests/ \
             --no-build --filter "Category=E2E" --logger "console;verbosity=normal"
+
+  csharp-ontology:
+    name: C# ontology pending types
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.csharp-ontology-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: e2e-csharp-ontology
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.csharp-ontology-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node .github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node .github/scripts/e2e-workspace.js wipe
+
+      # A run cancelled during the test leaves its ontology, maybe active.
+      - name: Put back the ontology of a new workspace
+        run: node .github/scripts/e2e-workspace.js reset-ontology
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '8.0'
+
+      - name: Build
+        run: |
+          dotnet restore sdks/csharp/Neo4j.Nams.sln
+          dotnet build sdks/csharp/Neo4j.Nams.sln --no-restore
+
+      - name: Log the NAMS dev version
+        run: node .github/scripts/nams-version.js
+
+      - name: Ontology e2e
+        env:
+          RUN_ISOLATED_ONTOLOGY_TESTS: '1'
+        run: |
+          dotnet test sdks/csharp/tests/Neo4j.Nams.Tests/ --no-build \
+            --filter "Category=E2E&FullyQualifiedName~OntologyPendingTypeTests" \
+            --logger "console;verbosity=normal"
 
   rlang:
     name: R
@@ -484,6 +645,73 @@ jobs:
               stop_on_failure = TRUE, filter = 'e2e-hosted')
           "
 
+  rlang-ontology:
+    name: R ontology pending types
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.rlang-ontology-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: e2e-rlang-ontology
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.rlang-ontology-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node .github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node .github/scripts/e2e-workspace.js wipe
+
+      # A run cancelled during the test leaves its ontology, maybe active.
+      - name: Put back the ontology of a new workspace
+        run: node .github/scripts/e2e-workspace.js reset-ontology
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: '4.4.0'
+          # RSPM has produced empty libraries on Ubuntu Noble.
+          use-public-rspm: false
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libsodium-dev
+
+      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          working-directory: sdks/rlang/neo4j.nams
+          extra-packages: |
+            any::testthat
+            any::httr2
+            any::R6
+            any::jsonlite
+
+      - name: Log the NAMS dev version
+        run: node .github/scripts/nams-version.js
+
+      - name: Ontology e2e
+        working-directory: sdks/rlang/neo4j.nams
+        env:
+          RUN_ISOLATED_ONTOLOGY_TESTS: '1'
+        run: |
+          Rscript -e "
+            library(R6); library(httr2); library(jsonlite); library(testthat)
+            for (f in list.files('R', full.names = TRUE)) source(f)
+            testthat::test_dir('tests/testthat', reporter = 'summary',
+              stop_on_failure = TRUE, filter = 'e2e-ontology')
+          "
+
   java:
     name: Java
     needs: mint
@@ -528,8 +756,60 @@ jobs:
       - name: E2E
         run: mvn -B -ntp -pl neo4j-nams test-compile failsafe:integration-test failsafe:verify
 
+  java-ontology:
+    name: Java ontology pending types
+    needs: mint
+    if: ${{ !cancelled() && needs.mint.outputs.java-ontology-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: e2e-java-ontology
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        working-directory: sdks/java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unlock this job's workspace key
+        env:
+          E2E_KEY: ${{ needs.mint.outputs.java-ontology-key }}
+          E2E_KEY_PASSPHRASE: ${{ secrets.E2E_KEY_PASSPHRASE }}
+        run: node ../../.github/scripts/e2e-workspace.js unlock
+
+      - name: Delete the memory that earlier runs left
+        run: node ../../.github/scripts/e2e-workspace.js wipe
+
+      # A run cancelled during the test leaves its ontology, maybe active.
+      - name: Put back the ontology of a new workspace
+        run: node ../../.github/scripts/e2e-workspace.js reset-ontology
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: sdks/java/**/pom.xml
+
+      - name: Log the NAMS dev version
+        run: node ../../.github/scripts/nams-version.js
+
+      - name: Ontology e2e
+        env:
+          RUN_ISOLATED_ONTOLOGY_TESTS: '1'
+        run: >-
+          mvn -B -ntp -pl neo4j-nams test-compile failsafe:integration-test failsafe:verify
+          -Dit.test='HostedServiceIT#listsAPendingTypeAndMapsItToADeclaredType'
+
   revoke:
-    needs: [mint, typescript, vercel-ai-provider, typescript-ontology, python, go, csharp, rlang, java]
+    needs: [mint, typescript, vercel-ai-provider, typescript-ontology, python, python-ontology, go, go-ontology, csharp, csharp-ontology, rlang, rlang-ontology, java, java-ontology]
     if: ${{ always() && needs.mint.outputs.ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -551,4 +831,9 @@ jobs:
             ${{ needs.mint.outputs.csharp-key-id }}
             ${{ needs.mint.outputs.rlang-key-id }}
             ${{ needs.mint.outputs.java-key-id }}
+            ${{ needs.mint.outputs.python-ontology-key-id }}
+            ${{ needs.mint.outputs.go-ontology-key-id }}
+            ${{ needs.mint.outputs.csharp-ontology-key-id }}
+            ${{ needs.mint.outputs.rlang-ontology-key-id }}
+            ${{ needs.mint.outputs.java-ontology-key-id }}
         run: node .github/scripts/e2e-workspace.js revoke

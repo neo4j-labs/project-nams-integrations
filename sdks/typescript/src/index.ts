@@ -159,6 +159,8 @@ export type {
   MigrationSpec,
   TypeMapping,
   MigrationJob,
+  PendingType,
+  ListPendingTypesOptions,
 } from "./ontology/index.js";
 export { SkillsClient } from "./skills/index.js";
 export type {

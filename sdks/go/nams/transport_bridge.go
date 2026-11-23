@@ -57,6 +57,8 @@ var restOnly = map[string]bool{
 	"diff_ontology":          true,
 	"migrate_ontology":       true,
 	"get_ontology_migration": true,
+	"list_pending_types":     true,
+	"map_pending_type":       true,
 
 	"search_steps":          true,
 	"link_trace_to_message": true,

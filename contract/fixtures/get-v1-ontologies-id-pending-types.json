@@ -1,0 +1,44 @@
+{
+  "operation": "GET /v1/ontologies/{id}/pending-types",
+  "status": 200,
+  "body": {
+    "pending_types": [
+      {
+        "id": "pt_5e0c2a91d4b7",
+        "version_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000052",
+        "label": "Lodge",
+        "status": "rejected",
+        "count": 3,
+        "first_seen_entity_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "first_seen_at": "2026-08-26T09:15:30.482Z"
+      },
+      {
+        "id": "pt_1c9e4f7a2b6d",
+        "version_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000054",
+        "label": "Hostel",
+        "status": "mapped",
+        "count": 2,
+        "first_seen_entity_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000013",
+        "first_seen_at": "2026-08-25T17:02:11.904Z"
+      },
+      {
+        "id": "pt_8b3f6d1e0a2c",
+        "version_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000052",
+        "label": "Concierge",
+        "status": "rejected",
+        "count": 1,
+        "first_seen_entity_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "first_seen_at": "2026-08-26T09:16:00.107Z"
+      },
+      {
+        "id": "pt_e47a0d3c9b1f",
+        "version_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000054",
+        "label": "Porter",
+        "status": "pending",
+        "count": 1,
+        "first_seen_entity_id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000014",
+        "first_seen_at": "2026-08-25T17:05:42.319Z"
+      }
+    ]
+  }
+}

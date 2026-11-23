@@ -180,6 +180,10 @@ client options.
   `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, skip when either is missing, and
   never fall back to production. The E2E workflow runs an SDK's tests on a PR
   that changes the SDK or the contract, on a push to `main`, and each night.
+- **A test that activates an ontology runs only in its SDK's `<sdk>-ontology`
+  e2e job**, which puts back the ontology of a new workspace first and sets
+  `RUN_ISOLATED_ONTOLOGY_TESTS` to 1. Another e2e test shares its workspace
+  and writes entities, so it never activates one.
 - **Each e2e test job has its own workspace, and a workspace key that the mint
   job creates for the run and the revoke job revokes.** A test job never holds
   the admin key: only mint and revoke get it, and they run nothing but the

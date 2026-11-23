@@ -65,6 +65,10 @@ import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TraceSearch;
+import com.neo4jlabs.nams.review.DecideReview;
+import com.neo4jlabs.nams.review.ListReviews;
+import com.neo4jlabs.nams.review.ReviewAction;
+import com.neo4jlabs.nams.review.ReviewListStatus;
 import com.neo4jlabs.nams.skill.GenerateSkill;
 import com.neo4jlabs.nams.skill.SkillEditOp;
 import com.neo4jlabs.nams.skill.SkillProcedureFormat;
@@ -572,6 +576,47 @@ class MemoryClientContractTest {
                                         new GraphExpansion(UUID.randomUUID().toString(), null, 2, null)))
                         .nodes())
                 .isNotEmpty();
+    }
+
+    @Test
+    void listReviews() {
+        stubFor(get(urlPathEqualTo("/v1/reviews"))
+                .withQueryParam("status", equalTo("decided"))
+                .willReturn(OpenApiContract.response("get", "/v1/reviews")));
+
+        assertThat(await(client.reviews().list(new ListReviews(ReviewListStatus.DECIDED, null, null, null)))
+                        .pairs())
+                .isNotEmpty();
+    }
+
+    @Test
+    void getReviewStats() {
+        stubFor(get(urlEqualTo("/v1/reviews/stats")).willReturn(OpenApiContract.response("get", "/v1/reviews/stats")));
+
+        assertThat(await(client.reviews().getStats()).topTypeConflicts()).isNotEmpty();
+    }
+
+    @Test
+    void decideReview() {
+        stubFor(post(urlPathMatching("/v1/reviews/[0-9a-f]{16}/decision"))
+                .withRequestBody(matchingJsonPath("$.action", equalTo("skip")))
+                .willReturn(OpenApiContract.response("post", "/v1/reviews/{pairId}/decision")));
+
+        assertThat(await(client.reviews()
+                                .decide(new DecideReview(
+                                        UUID.randomUUID(), UUID.randomUUID(), ReviewAction.SKIP, null, null, "unsure")))
+                        .getMergedInto())
+                .isPresent();
+    }
+
+    @Test
+    void reopenReview() {
+        stubFor(post(urlPathMatching("/v1/reviews/[0-9a-f]{16}/reopen"))
+                .willReturn(OpenApiContract.response("post", "/v1/reviews/{pairId}/reopen")));
+
+        assertThat(await(client.reviews().reopen(UUID.randomUUID(), UUID.randomUUID()))
+                        .reversedMerge())
+                .isTrue();
     }
 
     @Test

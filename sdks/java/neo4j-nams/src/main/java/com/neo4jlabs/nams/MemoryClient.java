@@ -16,6 +16,7 @@ import com.neo4jlabs.nams.ontology.OntologyClient;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.AgentStep;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
+import com.neo4jlabs.nams.review.ReviewsClient;
 import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import com.neo4jlabs.nams.workspace.WorkspaceClient;
@@ -28,8 +29,8 @@ import java.util.concurrent.CompletableFuture;
  * {@link #shortTerm()} for Conversations and Messages, {@link #longTerm()} for
  * Entities, relationships, preferences, and facts, {@link #reasoning()} for traces,
  * Agent Steps, and Tool Calls, {@link #query()} for the Cypher console,
- * {@link #auth()} for API keys, {@link #skills()} for Skills, and {@link #workspace()} for workspace
- * administration. The client itself
+ * {@link #auth()} for API keys, {@link #reviews()} for the entity-resolution review queue, {@link #skills()} for
+ * Skills, and {@link #workspace()} for workspace administration. The client itself
  * connects, closes, clears all data, and deletes a user's memory.
  *
  * <p>Implementations return domain values and live handles. Every returned
@@ -169,6 +170,9 @@ public interface MemoryClient {
 
     /** The Ontologies that extraction validates against; hosted-only. */
     OntologyClient ontology();
+
+    /** The entity-resolution review queue; hosted-only. */
+    ReviewsClient reviews();
 
     /** The Skills distilled from the workspace's memory. */
     SkillsClient skills();

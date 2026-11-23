@@ -119,4 +119,37 @@ public interface OntologyClient {
      * @return a future containing the job
      */
     CompletableFuture<MigrationJob> getMigration(String jobId);
+
+    /**
+     * Lists the types that extraction met and the workspace's active version did not declare, the most often seen
+     * first.
+     *
+     * @return a future containing an immutable list of the pending types, empty when there are none
+     */
+    CompletableFuture<List<PendingType>> listPendingTypes();
+
+    /**
+     * Lists the types that extraction met and a version of one Ontology did not declare, across all its versions, the
+     * most often seen first.
+     *
+     * @param ontologyId the Ontology
+     * @return a future containing an immutable list of the pending types, empty when there are none
+     * @throws IllegalArgumentException if {@code ontologyId} is blank
+     */
+    CompletableFuture<List<PendingType>> listPendingTypes(String ontologyId);
+
+    /**
+     * Maps a pending type to an entity type that the Ontology declares: the service stores a new revision with the
+     * type's label as an extraction alias of the target, and marks the type mapped. The revision is not active until
+     * {@link #activate(String)} binds it. The future fails with the service's 404 for a pending type that was not met
+     * under a version of this Ontology, with {@link com.neo4jlabs.nams.exception.ForbiddenException} for a system
+     * template, and with {@link com.neo4jlabs.nams.exception.UnprocessableEntityException} for a target that the
+     * Ontology does not declare.
+     *
+     * @param ontologyId the Ontology that holds the version the type was met under
+     * @param pendingTypeId the pending type
+     * @param target the declared entity type to map it to
+     * @return a future containing the new revision
+     */
+    CompletableFuture<OntologyVersion> mapPendingType(String ontologyId, String pendingTypeId, String target);
 }

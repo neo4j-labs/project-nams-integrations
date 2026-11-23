@@ -22,6 +22,7 @@ import com.neo4jlabs.nams.ontology.OntologyImportResult;
 import com.neo4jlabs.nams.ontology.OntologyRecord;
 import com.neo4jlabs.nams.ontology.OntologySummary;
 import com.neo4jlabs.nams.ontology.OntologyVersion;
+import com.neo4jlabs.nams.ontology.PendingType;
 import com.neo4jlabs.nams.ontology.PropertyDef;
 import com.neo4jlabs.nams.ontology.RelationshipDef;
 import com.neo4jlabs.nams.ontology.RelationshipDiff;
@@ -205,6 +206,44 @@ final class RestOntologyClient implements OntologyClient {
                 WireJob::job);
     }
 
+    @Override
+    public CompletableFuture<List<PendingType>> listPendingTypes() {
+        return rest.get(
+                "listPendingTypes",
+                "/ontologies/pending-types",
+                Map.of(),
+                PendingTypesResponse.class,
+                PendingTypesResponse::read);
+    }
+
+    @Override
+    public CompletableFuture<List<PendingType>> listPendingTypes(String ontologyId) {
+        requireNotBlankOntologyId(ontologyId);
+        return rest.get(
+                "listPendingTypes",
+                "/ontologies/{ontologyId}/pending-types",
+                Map.of("ontologyId", ontologyId),
+                PendingTypesResponse.class,
+                PendingTypesResponse::read);
+    }
+
+    @Override
+    public CompletableFuture<OntologyVersion> mapPendingType(String ontologyId, String pendingTypeId, String target) {
+        return rest.post(
+                "mapPendingType",
+                "/ontologies/{ontologyId}/pending-types/{pendingTypeId}/map",
+                Map.of("ontologyId", ontologyId, "pendingTypeId", pendingTypeId),
+                new MapPendingTypeRequest(target),
+                WireVersion.class,
+                this::version);
+    }
+
+    static void requireNotBlankOntologyId(String ontologyId) {
+        if (ontologyId != null && ontologyId.isBlank()) {
+            throw new IllegalArgumentException("ontologyId must not be blank");
+        }
+    }
+
     private OntologyVersion version(WireVersion version) {
         return version(version, schema(version.schemaJson()));
     }
@@ -250,6 +289,32 @@ final class RestOntologyClient implements OntologyClient {
         static RevisionRequest of(NewOntologyRevision revision) {
             return new RevisionRequest(
                     WireDocument.of(revision.schema()), revision.validationMode(), revision.message());
+        }
+    }
+
+    private record MapPendingTypeRequest(String target) {}
+
+    private record PendingTypesResponse(
+            @JsonProperty("pending_types") List<WirePendingType> pendingTypes) {
+        List<PendingType> read() {
+            return nullToEmpty(pendingTypes).stream()
+                    .map(pending ->
+                            Objects.requireNonNull(pending, "pending type").pendingType())
+                    .toList();
+        }
+    }
+
+    private record WirePendingType(
+            String id,
+            String label,
+            String status,
+            Long count,
+            @JsonProperty("version_id") String versionId,
+            @JsonProperty("first_seen_entity_id") String firstSeenEntityId,
+            @JsonProperty("first_seen_at") String firstSeenAt) {
+        PendingType pendingType() {
+            return new PendingType(
+                    id, label, status, count == null ? 0 : count, versionId, firstSeenEntityId, firstSeenAt);
         }
     }
 

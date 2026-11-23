@@ -2,6 +2,8 @@ package com.neo4jlabs.nams.http.integrations;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -1046,6 +1048,44 @@ class MemoryClientContractTest {
                 .willReturn(OpenApiContract.response("get", "/v1/ontologies/migrations/{job_id}")));
 
         assertThat(await(client.ontology().getMigration("mig-1")).id()).isNotNull();
+    }
+
+    @Test
+    void listPendingTypes() {
+        stubFor(get(urlEqualTo("/v1/ontologies/pending-types"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/pending-types")));
+
+        assertThat(await(client.ontology().listPendingTypes())).isNotEmpty();
+    }
+
+    @Test
+    void listOntologyPendingTypes() {
+        stubFor(get(urlEqualTo("/v1/ontologies/ont-1/pending-types"))
+                .willReturn(OpenApiContract.response("get", "/v1/ontologies/{id}/pending-types")));
+
+        assertThat(await(client.ontology().listPendingTypes("ont-1"))).isNotEmpty();
+    }
+
+    @Test
+    void listPendingTypesRefusesABlankOntologyIdBeforeAnyRequest() {
+        for (var blank : List.of("", "  ", "\t\n")) {
+            assertThatThrownBy(() -> client.ontology().listPendingTypes(blank))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("ontologyId must not be blank");
+        }
+        verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void mapPendingType() {
+        stubFor(post(urlEqualTo("/v1/ontologies/ont-1/pending-types/pt-1/map"))
+                .willReturn(OpenApiContract.response("post", "/v1/ontologies/{id}/pending-types/{ptId}/map")));
+
+        assertThat(await(client.ontology().mapPendingType("ont-1", "pt-1", "Hotel"))
+                        .id())
+                .isNotNull();
+        verify(postRequestedFor(urlEqualTo("/v1/ontologies/ont-1/pending-types/pt-1/map"))
+                .withRequestBody(matchingJsonPath("$.target", equalTo("Hotel"))));
     }
 
     @Test

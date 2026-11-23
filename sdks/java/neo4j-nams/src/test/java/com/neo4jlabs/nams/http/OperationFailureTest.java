@@ -277,6 +277,12 @@ class OperationFailureTest {
                         operation(
                                 "getOntologyMigration",
                                 client -> client.ontology().getMigration("mig-1")),
+                        operation(
+                                "listPendingTypes", client -> client.ontology().listPendingTypes()),
+                        operation(
+                                "listPendingTypes", client -> client.ontology().listPendingTypes("ont-1")),
+                        operation(
+                                "mapPendingType", client -> client.ontology().mapPendingType("ont-1", "pt-1", "Case")),
                         operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("q", null))),
                         operation(
                                 "linkTraceToMessage",

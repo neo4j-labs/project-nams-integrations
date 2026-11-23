@@ -767,6 +767,42 @@ const REST_PAGE_LIMIT = 200;
  * Bridge method → REST route. `noop` methods send nothing; `unsupported`
  * methods have no REST equivalent.
  */
+const REVIEW_PAIR: FieldMap = {
+  pairId: "pairId",
+  sourceId: "sourceId",
+  sourceName: "sourceName",
+  sourceType: "sourceType",
+  targetId: "targetId",
+  targetName: "targetName",
+  targetType: "targetType",
+  confidence: "confidence",
+  method: "method",
+  evidence: "evidence",
+  createdAt: "createdAt",
+  status: "status",
+  reviewedAt: "reviewedAt",
+  reviewedBy: "reviewedBy",
+  mergedInto: "mergedInto",
+  relatedPairs: "relatedPairs",
+  mergeRelCount: "mergeRelCount",
+};
+
+const REVIEW_STATS: FieldMap = {
+  counts: [
+    "counts",
+    {
+      pending: "pending",
+      confirmed: "confirmed",
+      rejected: "rejected",
+      skipped: "skipped",
+      pendingTypeConflict: "pendingTypeConflict",
+      pendingSimilarity: "pendingSimilarity",
+    },
+  ],
+  topTypeConflicts: ["topTypeConflicts", { sourceType: "sourceType", targetType: "targetType", count: "count" }],
+  confidenceDistribution: ["confidenceDistribution", { threshold: "threshold", atOrAbove: "atOrAbove" }],
+};
+
 export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   // Lifecycle ----------------------------------------------------------------
   setup: "noop",
@@ -1473,4 +1509,42 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   set_resolution_config: { method: "PUT", path: "/workspace/resolution", body: RESOLUTION_CONFIG, result: RESOLUTION_CONFIG },
   get_relations_config: { method: "GET", path: "/workspace/relations", result: RELATIONS_CONFIG },
   set_relations_config: { method: "PUT", path: "/workspace/relations", body: RELATIONS_CONFIG_INPUT, result: RELATIONS_CONFIG },
+  list_reviews: {
+    method: "GET",
+    path: "/reviews",
+    query: { status: "status", band: "band", limit: "limit", offset: "offset" },
+    result: (raw, p) => {
+      const pairs = listOf("pairs", REVIEW_PAIR)(raw);
+      return { pairs, truncated: filled(pairs, p, 50) };
+    },
+  },
+  get_review_stats: { method: "GET", path: "/reviews/stats", result: REVIEW_STATS },
+  decide_review: {
+    method: "POST",
+    path: "/reviews/{pairId}/decision",
+    pathParams: { pair_id: "pairId" },
+    body: {
+      source_id: "sourceId",
+      target_id: "targetId",
+      action: "action",
+      merge_into: "mergeInto",
+      resolved_type: "resolvedType",
+      skip_reason: "skipReason",
+    },
+    result: {
+      status: "status",
+      sourceId: "sourceId",
+      targetId: "targetId",
+      mergedInto: "mergedInto",
+      resolvedType: "resolvedType",
+      reviewedBy: "reviewedBy",
+    },
+  },
+  reopen_review: {
+    method: "POST",
+    path: "/reviews/{pairId}/reopen",
+    pathParams: { pair_id: "pairId" },
+    body: { source_id: "sourceId", target_id: "targetId" },
+    result: { status: "status", sourceId: "sourceId", targetId: "targetId", reversedMerge: "reversedMerge" },
+  },
 };

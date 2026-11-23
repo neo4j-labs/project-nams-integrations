@@ -160,6 +160,23 @@ export type {
   TypeMapping,
   MigrationJob,
 } from "./ontology/index.js";
+export { ReviewsClient } from "./reviews/index.js";
+export type {
+  ReviewAction,
+  ReviewListStatus,
+  ReviewBand,
+  ReviewPairStatus,
+  ReviewPair,
+  ListReviewsOptions,
+  ReviewPage,
+  ReviewCounts,
+  ReviewTypeConflict,
+  ReviewConfidenceBucket,
+  ReviewStats,
+  DecideReviewOptions,
+  ReviewDecision,
+  ReopenedReview,
+} from "./reviews/index.js";
 export { SkillsClient } from "./skills/index.js";
 export type {
   SkillScope,

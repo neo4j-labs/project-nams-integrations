@@ -48,6 +48,8 @@ public class ContractTests
     private static readonly string Ws2 = Id(72), Inv = Id(91), Inv2 = Id(92), Ent4 = Id(14), Rel2 = Id(62);
     private const string Alice = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", Ivy = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
     private static readonly string Run = $"run-{Id(81)}", Skill = $"sk-run-{Id(81)}", SkillVersion = $"sv-run-{Id(81)}";
+    /// <summary>The pairId that NAMS computes for the pair Ent4 → Ent1.</summary>
+    private const string Pair = "f7c863dea2d47dfe";
     private const string T1 = "2026-08-26T09:15:30Z";
     private const string T2 = "2026-08-26T09:16:00Z";
     private const string Cursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
@@ -83,7 +85,8 @@ public class ContractTests
         Action<object?>? Maps = null,
         Action<JsonNode?>? Sent = null,
         string? Gap = null,
-        Dictionary<string, string>? Query = null);
+        Dictionary<string, string>? Query = null,
+        string? Path = null);
 
     private static void AssertJson(string expected, JsonNode? actual) =>
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), actual), actual?.ToJsonString());
@@ -1324,6 +1327,52 @@ public class ContractTests
                     ["WORKS_AT"] = "Employment, current or past", ["located-in"] = "Kept as written",
                 },
             }, body))),
+        ["Reviews.ListAsync"] = new(
+            async c => await c.Reviews.ListAsync(ReviewListStatus.Pending, ReviewBand.Similarity, limit: 2, offset: 4),
+            r =>
+            {
+                var page = (ReviewPage)r!;
+                Assert.Equal(2, page.Pairs.Count);
+                Assert.Equivalent(new ReviewPair
+                {
+                    PairId = Pair, SourceId = Ent4, SourceName = "Alice Smith", SourceType = "PERSON",
+                    TargetId = Ent1, TargetName = "Alice", TargetType = "PERSON",
+                    Confidence = 0.86, Method = "fuzzy", Evidence = "Same first name, same trip",
+                    CreatedAt = T1, Status = "pending", RelatedPairs = 1, MergeRelCount = 2,
+                }, page.Pairs[0], strict: true);
+                Assert.True(page.Truncated);
+            },
+            Query: new() { ["status"] = "pending", ["band"] = "similarity", ["limit"] = "2", ["offset"] = "4" }),
+        ["Reviews.GetStatsAsync"] = new(
+            async c => await c.Reviews.GetStatsAsync(),
+            r =>
+            {
+                var stats = (ReviewStats)r!;
+                Assert.Equivalent(new ReviewCounts
+                {
+                    Pending = 2, Confirmed = 3, Rejected = 1, Skipped = 1, PendingTypeConflict = 1, PendingSimilarity = 1,
+                }, stats.Counts, strict: true);
+                var conflict = Assert.Single(stats.TopTypeConflicts);
+                Assert.Equal(("PERSON", "ORGANIZATION", 1), (conflict.SourceType, conflict.TargetType, conflict.Count));
+                Assert.Equal(7, stats.ConfidenceDistribution.Count);
+                Assert.Equal((0.99, 1), (stats.ConfidenceDistribution[0].Threshold, stats.ConfidenceDistribution[0].AtOrAbove));
+            }),
+        ["Reviews.DecideAsync"] = new(
+            async c => await c.Reviews.DecideAsync(Ent4, Ent1, ReviewAction.Confirm, resolvedType: "PERSON"),
+            r => Assert.Equivalent(new ReviewDecision
+            {
+                Status = "confirmed", SourceId = Ent4, TargetId = Ent1, MergedInto = Ent1, ResolvedType = "PERSON", ReviewedBy = Alice,
+            }, r, strict: true),
+            body => AssertJson($$"""{"sourceId":"{{Ent4}}","targetId":"{{Ent1}}","action":"confirm","resolvedType":"PERSON"}""", body),
+            Path: $"/v1/reviews/{Pair}/decision"),
+        ["Reviews.ReopenAsync"] = new(
+            async c => await c.Reviews.ReopenAsync(Ent4, Ent1),
+            r => Assert.Equivalent(new ReopenedReview
+            {
+                Status = "pending", SourceId = Ent4, TargetId = Ent1, ReversedMerge = true,
+            }, r, strict: true),
+            body => AssertJson($$"""{"sourceId":"{{Ent4}}","targetId":"{{Ent1}}"}""", body),
+            Path: $"/v1/reviews/{Pair}/reopen"),
     };
 
     /// <summary>Asserts that the result is the fixture's body as it is.</summary>
@@ -1393,6 +1442,7 @@ public class ContractTests
             Assert.Equal(new List<string>(), spec.ValidateRequest(request));
         c.Sent?.Invoke(requests[0].Body == null ? null : JsonNode.Parse(requests[0].Body!));
         if (c.Query != null) Assert.Equal(c.Query, requests[0].QueryValues);
+        if (c.Path != null) Assert.Equal(c.Path, requests[0].Path);
 
         var fixture = Fixture.For(operation!);
         Assert.Equal(new List<string>(), spec.ValidateResponse(operation!, fixture.Status, fixture.Body));
@@ -1409,6 +1459,7 @@ public class ContractTests
         new object?[] { "GetConversationAsync below NAMS's default of 50", null, false },
         new object?[] { "GetEntityGraphAsync at its limit", 2, true },
         new object?[] { "GetEntityGraphAsync below NAMS's default of 250", null, false },
+        new object?[] { "Reviews.ListAsync below NAMS's default of 50", null, false },
     };
 
     [Theory]
@@ -1426,13 +1477,43 @@ public class ContractTests
 
         object result = read.StartsWith("GetConversationAsync")
             ? await client.ShortTerm.GetConversationAsync(Conv, limit)
-            : await client.LongTerm.GetEntityGraphAsync(limit);
+            : read.StartsWith("Reviews.ListAsync")
+                ? await client.Reviews.ListAsync(limit: limit)
+                : await client.LongTerm.GetEntityGraphAsync(limit);
 
         var request = Assert.Single(stub.Requests);
         Assert.Equal(new List<string>(), spec.ValidateRequest(request));
         var expectedQuery = limit == null ? new Dictionary<string, string>() : new() { ["limit"] = limit.ToString()! };
         Assert.Equal(expectedQuery, request.QueryValues);
         Assert.Equal(truncated, Property(result, "Truncated"));
+    }
+
+    [Theory]
+    [InlineData(ReviewAction.MergeInto, "mergeInto")]
+    [InlineData(ReviewAction.Skip, "skipReason")]
+    public async Task ReviewsDecideAsyncSendsEachActionWithItsOwnField(ReviewAction action, string field)
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+        var value = action == ReviewAction.MergeInto ? Ent3 : "Could be either";
+
+        await (action == ReviewAction.MergeInto
+            ? client.Reviews.DecideAsync(Ent4, Ent1, action, mergeInto: value)
+            : client.Reviews.DecideAsync(Ent4, Ent1, action, skipReason: value));
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        Assert.Equal($"/v1/reviews/{Pair}/decision", request.Path);
+        AssertJson(new JsonObject
+        {
+            ["sourceId"] = Ent4, ["targetId"] = Ent1, ["action"] = action == ReviewAction.MergeInto ? "merge_into" : "skip", [field] = value,
+        }.ToJsonString(), JsonNode.Parse(request.Body!));
     }
 
     /// <summary>

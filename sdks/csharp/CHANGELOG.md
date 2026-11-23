@@ -134,6 +134,18 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `MemoryClient.Reviews`, the entity-resolution review queue.**
+  `Reviews.ListAsync(status, band, limit, offset)` returns one `ReviewPage`
+  of `GET /v1/reviews`: its `ReviewPair`s, and `Truncated` when NAMS
+  returned as many as the limit (50 when none is given).
+  `Reviews.GetStatsAsync()` returns the queue's `ReviewStats`.
+  `Reviews.DecideAsync(sourceId, targetId, action, mergeInto, resolvedType,
+  skipReason)` confirms, rejects, redirects (`ReviewAction.MergeInto`) or
+  skips one pair and returns a `ReviewDecision`;
+  `Reviews.ReopenAsync(sourceId, targetId)` puts it back in the queue,
+  reversing a merge, and returns a `ReopenedReview`. Both compute the pair's
+  pairId as NAMS does. The bridge transport throws `NotSupportedException`
+  for each before any request.
 - **REST: `LongTerm.BulkAddEntitiesAsync(entities)`** creates up to 100
   entities with `POST /v1/entities/bulk`, in order, each resolved against
   those before it. Each `NewEntity` has `Name`, `Type`, `Description`,

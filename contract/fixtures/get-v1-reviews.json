@@ -1,0 +1,43 @@
+{
+  "operation": "GET /v1/reviews",
+  "status": 200,
+  "body": {
+    "band": "similarity",
+    "limit": 2,
+    "offset": 4,
+    "pairs": [
+      {
+        "pairId": "f7c863dea2d47dfe",
+        "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000014",
+        "sourceName": "Alice Smith",
+        "sourceType": "PERSON",
+        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "targetName": "Alice",
+        "targetType": "PERSON",
+        "confidence": 0.86,
+        "method": "fuzzy",
+        "evidence": "Same first name, same trip",
+        "createdAt": "2026-08-26T09:15:30Z",
+        "status": "pending",
+        "relatedPairs": 1,
+        "mergeRelCount": 2
+      },
+      {
+        "pairId": "77eb4d04de23185a",
+        "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000013",
+        "sourceName": "Zermatt VS",
+        "sourceType": "LOCATION",
+        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "targetName": "Zermatt",
+        "targetType": "LOCATION",
+        "confidence": 0.81,
+        "method": "vector",
+        "createdAt": "2026-08-26T09:16:00Z",
+        "status": "pending",
+        "relatedPairs": 0,
+        "mergeRelCount": 1
+      }
+    ],
+    "status": "pending"
+  }
+}

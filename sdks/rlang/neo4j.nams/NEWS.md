@@ -91,6 +91,17 @@
 
 ## New features
 
+* `mem$reviews`, the entity-resolution review queue, on REST only.
+  `reviews$list(status, band, limit, offset)` returns one page of
+  `GET /v1/reviews`: `pairs`, and `truncated` when NAMS returned as many as
+  the limit (50 when none is given). `reviews$get_stats()` returns the
+  queue's counts, top type conflicts and confidence distribution.
+  `reviews$decide(source_id, target_id, action, merge_into, resolved_type,
+  skip_reason)` confirms, rejects, redirects (`"merge_into"`) or skips one
+  pair; `reviews$reopen(source_id, target_id)` puts it back in the queue,
+  reversing a merge. Both compute the pair's pairId as NAMS does, with the
+  new `openssl` import. The bridge transport stops each with a
+  `nams_rest_only_error` before any request.
 * REST: `ontology$list_pending_types(ontology_id = NULL)` lists the types
   that extraction met and the ontology did not declare, the most often seen
   first, each with `id`, `label`, `status`, `count`, `version_id`,

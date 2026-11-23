@@ -8,6 +8,16 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from .types import (
+    ReopenedReview,
+    ReviewConfidenceBucket,
+    ReviewCounts,
+    ReviewDecision,
+    ReviewPage,
+    ReviewPair,
+    ReviewStats,
+    ReviewTypeConflict,
+)
+from .types import (
     DeleteSkillResult,
     ExtractSubprocedureResult,
     GenerateSkillResult,
@@ -1068,3 +1078,12 @@ parse_skill_governance = _of(
     drifted=_of(SkillDriftedRef),
 )
 parse_skill_edit_preview = _of(SkillEditPreview, steps=_of(SkillEditStep))
+parse_review_page = _of(ReviewPage, pairs=_of(ReviewPair))
+parse_review_stats = _of(
+    ReviewStats,
+    counts=_of(ReviewCounts),
+    top_type_conflicts=_of(ReviewTypeConflict),
+    confidence_distribution=_of(ReviewConfidenceBucket),
+)
+parse_review_decision = _of(ReviewDecision)
+parse_reopened_review = _of(ReopenedReview)

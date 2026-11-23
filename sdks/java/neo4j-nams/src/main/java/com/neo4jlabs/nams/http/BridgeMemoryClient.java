@@ -9,6 +9,7 @@ import com.neo4jlabs.nams.exception.NotSupportedException;
 import com.neo4jlabs.nams.ontology.OntologyClient;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
+import com.neo4jlabs.nams.review.ReviewsClient;
 import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
 import com.neo4jlabs.nams.workspace.WorkspaceClient;
@@ -34,6 +35,7 @@ public final class BridgeMemoryClient implements MemoryClient {
     private final QueryConsole query;
     private final AuthClient auth;
     private final OntologyClient ontology;
+    private final ReviewsClient reviews;
     private final SkillsClient skills;
     private final WorkspaceClient workspace;
 
@@ -46,6 +48,7 @@ public final class BridgeMemoryClient implements MemoryClient {
         this.query = new BridgeQueryConsole(bridge);
         this.auth = new BridgeAuthClient(bridge);
         this.ontology = new BridgeOntologyClient(bridge);
+        this.reviews = new BridgeReviewsClient(bridge);
         this.skills = new BridgeSkillsClient(bridge);
         this.workspace = new BridgeWorkspaceClient(bridge);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
@@ -89,6 +92,11 @@ public final class BridgeMemoryClient implements MemoryClient {
     @Override
     public OntologyClient ontology() {
         return ontology;
+    }
+
+    @Override
+    public ReviewsClient reviews() {
+        return reviews;
     }
 
     @Override

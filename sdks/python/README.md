@@ -127,6 +127,16 @@ a blank `ontology_id` raises `ValidationError` before any request.
 extraction alias of a declared entity type in a new revision, which is not
 active until `activate` binds it.
 
+### Entity resolution review
+
+`client.reviews` works the queue of entity pairs that NAMS's resolver found
+alike but did not merge, on REST only: `list` reads one page of pending,
+decided or skipped pairs, `get_stats` counts them, `decide` confirms,
+rejects, redirects or skips one pair, and `reopen` undoes a decision,
+reversing its merge. `decide` and `reopen` take the pair's `source_id` and
+`target_id`, as `list` returns them, or as `bulk_add_entities` reports an
+entity that NAMS queued for review (its `id` and `duplicate_of`).
+
 ## Errors and retries
 
 A failed REST call raises a `TransportError` subclass, or an

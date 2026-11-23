@@ -1,0 +1,10 @@
+{
+  "operation": "POST /v1/reviews/{pairId}/reopen",
+  "status": 200,
+  "body": {
+    "status": "pending",
+    "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000014",
+    "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+    "reversedMerge": true
+  }
+}

@@ -718,6 +718,48 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task Reviews_DecidesAndReopensAPairThatTheResolverQueuedForReview()
+    {
+        // A same-name entity of another type is queued for review rather than merged, and the
+        // queue lists a pair only while its two entities share a neighbour.
+        var name = $"TCK Review {RandomHex(8)}";
+        var target = await NewEntityAsync(name: name, entityType: "organization");
+        var neighbour = await NewEntityAsync(name: $"TCK Review Neighbour {RandomHex(8)}", entityType: "person");
+        await Client.LongTerm.AddRelationshipAsync(neighbour.Id, target.Id, "WORKS_AT");
+        var added = await Client.LongTerm.BulkAddEntitiesAsync(
+        [
+            new NewEntity
+            {
+                Name = name, Type = "location",
+                Description = TckProvenance.TagDescription(nameof(Reviews_DecidesAndReopensAPairThatTheResolverQueuedForReview), "tck e2e probe entity"),
+            },
+        ]);
+        var sourceId = Assert.Single(added.Results).Id;
+        Assert.NotNull(sourceId);
+        _createdEntityIds.Add(sourceId);
+        Assert.Equal(("review_pending", target.Id), (added.Results[0].Resolution, added.Results[0].DuplicateOf));
+        await Client.LongTerm.AddRelationshipAsync(neighbour.Id, sourceId, "WORKS_AT");
+
+        var page = await Client.Reviews.ListAsync(band: ReviewBand.TypeConflict, limit: 200);
+        var pair = Assert.Single(page.Pairs, p => p.SourceId == sourceId && p.TargetId == target.Id);
+        Assert.Equal((name, name, "pending"), (pair.SourceName, pair.TargetName, pair.Status));
+        var stats = await Client.Reviews.GetStatsAsync();
+        Assert.True(stats.Counts.PendingTypeConflict >= 1);
+
+        var confirmed = await Client.Reviews.DecideAsync(sourceId, target.Id, ReviewAction.Confirm);
+        Assert.Equal(("confirmed", target.Id), (confirmed.Status, confirmed.MergedInto));
+        var reopened = await Client.Reviews.ReopenAsync(sourceId, target.Id);
+        Assert.Equal(("pending", sourceId, target.Id, true), (reopened.Status, reopened.SourceId, reopened.TargetId, reopened.ReversedMerge));
+
+        var rejected = await Client.Reviews.DecideAsync(sourceId, target.Id, ReviewAction.Reject);
+        Assert.Equal("rejected", rejected.Status);
+        var decided = await Client.Reviews.ListAsync(ReviewListStatus.Decided, limit: 200);
+        Assert.Contains(decided.Pairs, p => p.SourceId == sourceId && p.TargetId == target.Id && p.Status == "rejected");
+        reopened = await Client.Reviews.ReopenAsync(sourceId, target.Id);
+        Assert.Equal(("pending", false), (reopened.Status, reopened.ReversedMerge));
+    }
+
+    [SkippableFact]
     public async Task BulkAddRelationships_RelatesEntities_AndReportsAnEdgeToAnUnknownEntity()
     {
         var alice = await NewEntityAsync(name: $"TCK Bulk Rel {RandomHex(8)}", entityType: "person");

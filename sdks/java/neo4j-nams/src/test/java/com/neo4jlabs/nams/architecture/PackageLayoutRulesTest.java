@@ -33,6 +33,8 @@ class PackageLayoutRulesTest {
                 .definedBy(ROOT + ".query..")
                 .layer("Reasoning")
                 .definedBy(ROOT + ".reasoning..")
+                .layer("Review")
+                .definedBy(ROOT + ".review..")
                 .layer("Skill")
                 .definedBy(ROOT + ".skill..")
                 .layer("User")
@@ -52,6 +54,8 @@ class PackageLayoutRulesTest {
                 .whereLayer("Ontology")
                 .mayOnlyAccessLayers("Root", "Exception")
                 .whereLayer("Query")
+                .mayOnlyAccessLayers("Root", "Exception")
+                .whereLayer("Review")
                 .mayOnlyAccessLayers("Root", "Exception")
                 .whereLayer("Skill")
                 .mayOnlyAccessLayers("Root", "Exception")
@@ -74,6 +78,7 @@ class PackageLayoutRulesTest {
                         "Ontology",
                         "Query",
                         "Reasoning",
+                        "Review",
                         "Skill",
                         "User",
                         "Workspace",

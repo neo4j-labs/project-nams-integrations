@@ -509,6 +509,27 @@ rest_entity_list <- function(raw, params) {
   list(entities = entities, truncated = rest_filled(entities, params, 50L))
 }
 
+rest_review_pair <- list(
+  pair_id = "pairId", source_id = "sourceId", source_name = "sourceName", source_type = "sourceType",
+  target_id = "targetId", target_name = "targetName", target_type = "targetType", confidence = "confidence",
+  method = "method", evidence = "evidence", created_at = "createdAt", status = "status",
+  reviewed_at = "reviewedAt", reviewed_by = "reviewedBy", merged_into = "mergedInto",
+  related_pairs = "relatedPairs", merge_rel_count = "mergeRelCount")
+
+rest_review_stats <- list(
+  counts = rest_nest("counts", list(pending = "pending", confirmed = "confirmed", rejected = "rejected",
+                                    skipped = "skipped", pending_type_conflict = "pendingTypeConflict",
+                                    pending_similarity = "pendingSimilarity")),
+  top_type_conflicts = rest_nest("topTypeConflicts",
+                                 list(source_type = "sourceType", target_type = "targetType", count = "count")),
+  confidence_distribution = rest_nest("confidenceDistribution",
+                                      list(threshold = "threshold", at_or_above = "atOrAbove")))
+
+rest_review_page <- function(raw, params) {
+  pairs <- rest_list_of("pairs", rest_review_pair)(raw, params)
+  list(pairs = pairs, truncated = rest_filled(pairs, params, 50L))
+}
+
 # The first of NAMS's matches, which come best first, or NULL when there is
 # none.
 rest_best_match <- function(raw, params) {
@@ -1337,5 +1358,21 @@ rest_routes <- list(
   get_relations_config = rest_route("GET", "/workspace/relations",
     result = rest_object(rest_relations_config)),
   set_relations_config = rest_route("PUT", "/workspace/relations",
-    body = rest_relations_config_input, result = rest_object(rest_relations_config))
+    body = rest_relations_config_input, result = rest_object(rest_relations_config)),
+  list_reviews = rest_route("GET", "/reviews",
+    query = list(status = "status", band = "band", limit = "limit", offset = "offset"),
+    result = rest_review_page),
+  get_review_stats = rest_route("GET", "/reviews/stats", result = rest_object(rest_review_stats)),
+  decide_review = rest_route("POST", "/reviews/{pairId}/decision",
+    path_params = list(pair_id = "pairId"),
+    body = list(source_id = "sourceId", target_id = "targetId", action = "action", merge_into = "mergeInto",
+                resolved_type = "resolvedType", skip_reason = "skipReason"),
+    result = rest_object(list(status = "status", source_id = "sourceId", target_id = "targetId",
+                              merged_into = "mergedInto", resolved_type = "resolvedType",
+                              reviewed_by = "reviewedBy"))),
+  reopen_review = rest_route("POST", "/reviews/{pairId}/reopen",
+    path_params = list(pair_id = "pairId"),
+    body = list(source_id = "sourceId", target_id = "targetId"),
+    result = rest_object(list(status = "status", source_id = "sourceId", target_id = "targetId",
+                              reversed_merge = "reversedMerge")))
 )

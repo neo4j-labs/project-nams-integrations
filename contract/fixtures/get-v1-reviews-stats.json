@@ -1,0 +1,51 @@
+{
+  "operation": "GET /v1/reviews/stats",
+  "status": 200,
+  "body": {
+    "counts": {
+      "pending": 2,
+      "confirmed": 3,
+      "rejected": 1,
+      "skipped": 1,
+      "pendingTypeConflict": 1,
+      "pendingSimilarity": 1
+    },
+    "topTypeConflicts": [
+      {
+        "targetType": "ORGANIZATION",
+        "sourceType": "PERSON",
+        "count": 1
+      }
+    ],
+    "confidenceDistribution": [
+      {
+        "threshold": 0.99,
+        "atOrAbove": 1
+      },
+      {
+        "threshold": 0.95,
+        "atOrAbove": 1
+      },
+      {
+        "threshold": 0.9,
+        "atOrAbove": 1
+      },
+      {
+        "threshold": 0.85,
+        "atOrAbove": 2
+      },
+      {
+        "threshold": 0.8,
+        "atOrAbove": 2
+      },
+      {
+        "threshold": 0.7,
+        "atOrAbove": 2
+      },
+      {
+        "threshold": 0.5,
+        "atOrAbove": 2
+      }
+    ]
+  }
+}

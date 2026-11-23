@@ -593,6 +593,47 @@ test_that("e2e: bulk_add_entities creates each entity, and reports the one that 
   expect_true(nzchar(result$results[[3]]$error))
 })
 
+test_that("e2e: reviews decides and reopens a pair that the resolver queued for review", {
+  client <- new_e2e_client()
+  # A same-name entity of another type is queued for review rather than merged, and the
+  # queue lists a pair only while its two entities share a neighbour.
+  name <- paste0("TCK Review ", random_hex(8))
+  target <- new_entity(client, name = name, entity_type = "organization")
+  on.exit(cleanup(target))
+  neighbour <- new_entity(client, name = paste0("TCK Review Neighbour ", random_hex(8)), entity_type = "person")
+  on.exit(cleanup(neighbour), add = TRUE)
+  client$long_term$add_relationship(neighbour$id, target$id, "WORKS_AT")
+  added <- client$long_term$bulk_add_entities(list(
+    bulk_entity(name, "location",
+                description = tck_tag_description(tck_infer_current_test_name(), "tck e2e probe entity"))))
+  source_id <- added$results[[1]]$id
+  expect_false(is.null(source_id))
+  on.exit(tryCatch(client$long_term$delete_entity(source_id), error = function(e) NULL), add = TRUE)
+  expect_equal(added$results[[1]][c("resolution", "duplicate_of")],
+               list(resolution = "review_pending", duplicate_of = target$id))
+  client$long_term$add_relationship(neighbour$id, source_id, "WORKS_AT")
+
+  page <- client$reviews$list(band = "type_conflict", limit = 200L)
+  pair <- Filter(function(p) identical(p$source_id, source_id) && identical(p$target_id, target$id), page$pairs)
+  expect_length(pair, 1)
+  expect_equal(pair[[1]][c("source_name", "target_name", "status")],
+               list(source_name = name, target_name = name, status = "pending"))
+  expect_gte(client$reviews$get_stats()$counts$pending_type_conflict, 1L)
+
+  confirmed <- client$reviews$decide(source_id, target$id, "confirm")
+  expect_equal(confirmed[c("status", "merged_into")], list(status = "confirmed", merged_into = target$id))
+  expect_mapequal(client$reviews$reopen(source_id, target$id),
+                  list(status = "pending", source_id = source_id, target_id = target$id, reversed_merge = TRUE))
+
+  expect_equal(client$reviews$decide(source_id, target$id, "reject")$status, "rejected")
+  decided <- client$reviews$list(status = "decided", limit = 200L)
+  expect_true(any(vapply(decided$pairs, function(p) {
+    identical(p$source_id, source_id) && identical(p$target_id, target$id) && identical(p$status, "rejected")
+  }, logical(1))))
+  reopened <- client$reviews$reopen(source_id, target$id)
+  expect_equal(reopened[c("status", "reversed_merge")], list(status = "pending", reversed_merge = FALSE))
+})
+
 test_that("e2e: bulk_add_relationships relates entities, and reports an edge to an unknown entity", {
   client <- new_e2e_client()
   alice <- new_entity(client, name = paste0("TCK Bulk Rel ", random_hex(8)), entity_type = "person")

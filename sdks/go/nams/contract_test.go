@@ -58,6 +58,8 @@ var (
 	externalDatabase     = DatabaseConnectionInput{
 		URI: "neo4j+s://db.example.com", Username: "nams", Password: "external-password", Database: "memory",
 	}
+	// cPair is the pairId that NAMS computes for the pair cEnt4 → cEnt1.
+	cPair = "f7c863dea2d47dfe"
 )
 
 // travel is the ontology of the ontology fixtures.
@@ -1664,6 +1666,61 @@ var contractCases = map[string]contractCase{
 			}, r)
 		},
 	},
+	"Reviews.List": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reviews.List(ctx, WithReviewStatus(ReviewsPending), WithReviewBand(ReviewBandSimilarity), WithReviewLimit(2), WithReviewOffset(4))
+		},
+		query: map[string]string{"status": "pending", "band": "similarity", "limit": "2", "offset": "4"},
+		maps: func(t testing.TB, r any) {
+			page := as[*ReviewPage](t, r)
+			require.Len(t, page.Pairs, 2)
+			require.Equal(t, ReviewPair{
+				PairID: cPair, SourceID: cEnt4, SourceName: "Alice Smith", SourceType: "PERSON",
+				TargetID: cEnt1, TargetName: "Alice", TargetType: "PERSON",
+				Confidence: 0.86, Method: "fuzzy", Evidence: "Same first name, same trip",
+				CreatedAt: *flexTime(t, cT1), Status: ReviewPairPending, RelatedPairs: 1, MergeRelCount: 2,
+			}, page.Pairs[0])
+			require.True(t, page.Truncated)
+		},
+	},
+	"Reviews.GetStats": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Reviews.GetStats(ctx) },
+		maps: func(t testing.TB, r any) {
+			stats := as[*ReviewStats](t, r)
+			require.Equal(t, ReviewCounts{
+				Pending: 2, Confirmed: 3, Rejected: 1, Skipped: 1, PendingTypeConflict: 1, PendingSimilarity: 1,
+			}, stats.Counts)
+			require.Equal(t, []ReviewTypeConflict{{SourceType: "PERSON", TargetType: "ORGANIZATION", Count: 1}}, stats.TopTypeConflicts)
+			require.Len(t, stats.ConfidenceDistribution, 7)
+			require.Equal(t, ReviewConfidenceBucket{Threshold: 0.99, AtOrAbove: 1}, stats.ConfidenceDistribution[0])
+		},
+	},
+	"Reviews.Decide": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Reviews.Decide(ctx, cEnt4, cEnt1, ReviewConfirm, WithResolvedType("PERSON"))
+		},
+		path: "/v1/reviews/" + cPair + "/decision",
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"sourceId": cEnt4, "targetId": cEnt1, "action": "confirm", "resolvedType": "PERSON"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &ReviewDecision{
+				Status: ReviewPairConfirmed, SourceID: cEnt4, TargetID: cEnt1, MergedInto: cEnt1, ResolvedType: "PERSON", ReviewedBy: cAlice,
+			}, as[*ReviewDecision](t, r))
+		},
+	},
+	"Reviews.Reopen": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Reviews.Reopen(ctx, cEnt4, cEnt1) },
+		path: "/v1/reviews/" + cPair + "/reopen",
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"sourceId": cEnt4, "targetId": cEnt1}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &ReopenedReview{
+				Status: ReviewPairPending, SourceID: cEnt4, TargetID: cEnt1, ReversedMerge: true,
+			}, as[*ReopenedReview](t, r))
+		},
+	},
 	"Workspace.SetRelationsConfig": {
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Workspace.SetRelationsConfig(ctx, RelationsConfig{
@@ -1939,6 +1996,12 @@ func TestTruncatedReads(t *testing.T) {
 			},
 			wantQuery: map[string]string{},
 		},
+		"Reviews.List below NAMS's default of 50": {
+			call: func(ctx context.Context, client *Client) (any, error) {
+				return client.Reviews.List(ctx)
+			},
+			wantQuery: map[string]string{},
+		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -1954,6 +2017,38 @@ func TestTruncatedReads(t *testing.T) {
 			require.Empty(t, c.validateRequest(requests[0]))
 			assert.Equal(t, tt.wantQuery, requests[0].Query)
 			assert.Equal(t, tt.wantTruncated, field(t, result, "Truncated"))
+		})
+	}
+}
+
+func TestReviewsDecideSendsEachActionWithItsOwnField(t *testing.T) {
+	c := loadContract(t)
+	tests := map[string]struct {
+		action ReviewAction
+		opt    DecideReviewOption
+		want   map[string]any
+	}{
+		"merge_into": {action: ReviewMergeInto, opt: WithMergeInto(cEnt3), want: map[string]any{"mergeInto": cEnt3}},
+		"skip":       {action: ReviewSkip, opt: WithSkipReason("Could be either"), want: map[string]any{"skipReason": "Could be either"}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			_, err = client.Reviews.Decide(context.Background(), cEnt4, cEnt1, tt.action, tt.opt)
+
+			require.NoError(t, err)
+			requests := stub.captured()
+			require.Len(t, requests, 1)
+			assert.Equal(t, "/v1/reviews/"+cPair+"/decision", requests[0].Path)
+			want := map[string]any{"sourceId": cEnt4, "targetId": cEnt1, "action": string(tt.action)}
+			for k, v := range tt.want {
+				want[k] = v
+			}
+			assert.Equal(t, want, requests[0].Body)
+			assert.Empty(t, c.validateRequest(requests[0]))
 		})
 	}
 }

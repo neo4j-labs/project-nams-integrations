@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import hashlib
 import math
 import os
 import re
@@ -68,7 +69,14 @@ from .types import (
     RelatedEntityList,
     RelationsConfig,
     Relationship,
+    ReopenedReview,
     ResolutionConfig,
+    ReviewAction,
+    ReviewBand,
+    ReviewDecision,
+    ReviewListStatus,
+    ReviewPage,
+    ReviewStats,
     SessionInfo,
     SkillProcedureFormat,
     SkillReviewDecision,
@@ -1635,6 +1643,99 @@ class _Workspace:
         return [P.parse_workspace(x) for x in d or []]
 
 
+def _pair_id(source_id: str, target_id: str) -> str:
+    """The pairId that NAMS names the pair ``source_id`` → ``target_id`` by."""
+    return hashlib.sha256(f"{source_id}\u2192{target_id}".encode()).digest()[:8].hex()
+
+
+class _Reviews:
+    """The entity-resolution review queue: the pairs of entities that NAMS's
+    resolver found alike but not alike enough to merge on its own. REST only:
+    the bridge transport raises :class:`NotSupportedError`.
+
+    The queue spans every user's memory in the workspace. It lists a pending
+    pair only while its two entities share a neighbouring entity.
+    """
+
+    def __init__(self, transport: Transport):
+        self._t = transport
+
+    async def list(
+        self,
+        *,
+        status: ReviewListStatus | None = None,
+        band: ReviewBand | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> ReviewPage:
+        """One page of the review queue: the pending pairs (NAMS's default
+        ``status``), or those decided or skipped. ``band`` keeps one band of
+        the pending queue. NAMS returns at most ``limit`` pairs (50 by
+        default, 200 at most); ``truncated`` tells that another page may
+        follow. Needs ``entities:read``."""
+        d = await self._t.request(
+            "list_reviews", {"status": status, "band": band, "limit": limit, "offset": offset}
+        )
+        return P.parse_review_page(d or {})
+
+    async def get_stats(self) -> ReviewStats:
+        """The queue's counts, its most frequent type conflicts and its
+        confidence distribution. Needs ``entities:read``."""
+        return P.parse_review_stats(await self._t.request("get_review_stats", {}) or {})
+
+    async def decide(
+        self,
+        source_id: str,
+        target_id: str,
+        action: ReviewAction,
+        *,
+        merge_into: str | None = None,
+        resolved_type: str | None = None,
+        skip_reason: str | None = None,
+    ) -> ReviewDecision:
+        """Decide the pending pair ``source_id`` → ``target_id``, as
+        :class:`ReviewPair` names it.
+
+        ``merge_into`` goes with ``merge_into``, the entity to merge the source
+        into; ``resolved_type`` with ``confirm``, or ``merge_into`` onto the
+        target, the type that the merged entity gets; ``skip_reason`` with
+        ``skip``. A confirm or ``merge_into`` merges the source away, and moves
+        the source's other pending pairs onto the entity it was merged into.
+        NAMS answers HTTP 409 for a pair that is not pending, and 422
+        (``cross_user_merge``) for a merge of two users' entities. Needs
+        ``entities:write``.
+        """
+        d = await self._t.request(
+            "decide_review",
+            {
+                "pair_id": _pair_id(source_id, target_id),
+                "source_id": source_id,
+                "target_id": target_id,
+                "action": action,
+                "merge_into": merge_into,
+                "resolved_type": resolved_type,
+                "skip_reason": skip_reason,
+            },
+        )
+        return P.parse_review_decision(d or {})
+
+    async def reopen(self, source_id: str, target_id: str) -> ReopenedReview:
+        """Put the pair ``source_id`` → ``target_id`` back in the queue,
+        reversing its merge and any type it set; a pending pair stays as it
+        is. NAMS answers HTTP 404 for a pair it does not have, and 409 when
+        the source has since been merged into another entity or the target's
+        type has changed. Needs ``entities:write``."""
+        d = await self._t.request(
+            "reopen_review",
+            {
+                "pair_id": _pair_id(source_id, target_id),
+                "source_id": source_id,
+                "target_id": target_id,
+            },
+        )
+        return P.parse_reopened_review(d or {})
+
+
 class MemoryClient:
     """Async client for the Neo4j Agent Memory Service."""
 
@@ -1689,6 +1790,7 @@ class MemoryClient:
         self.query = _Query(self._transport)
         self.auth = _Auth(self._transport)
         self.skills = _Skills(self._transport)
+        self.reviews = _Reviews(self._transport)
         self.ontology = _Ontology(self._transport)
         self.workspace = _Workspace(self._transport)
 

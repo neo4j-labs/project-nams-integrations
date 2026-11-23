@@ -106,6 +106,19 @@ import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TracePage;
 import com.neo4jlabs.nams.reasoning.TraceSearch;
+import com.neo4jlabs.nams.review.DecideReview;
+import com.neo4jlabs.nams.review.ListReviews;
+import com.neo4jlabs.nams.review.ReopenedReview;
+import com.neo4jlabs.nams.review.ReviewAction;
+import com.neo4jlabs.nams.review.ReviewBand;
+import com.neo4jlabs.nams.review.ReviewConfidenceBucket;
+import com.neo4jlabs.nams.review.ReviewCounts;
+import com.neo4jlabs.nams.review.ReviewDecision;
+import com.neo4jlabs.nams.review.ReviewListStatus;
+import com.neo4jlabs.nams.review.ReviewPage;
+import com.neo4jlabs.nams.review.ReviewPair;
+import com.neo4jlabs.nams.review.ReviewStats;
+import com.neo4jlabs.nams.review.ReviewTypeConflict;
 import com.neo4jlabs.nams.skill.GenerateSkill;
 import com.neo4jlabs.nams.skill.GenerateSkillResult;
 import com.neo4jlabs.nams.skill.SkillEditOp;
@@ -151,6 +164,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -195,6 +209,9 @@ class PinnedContractTest {
     private static final String INV = id(91).toString();
     private static final String INV2 = id(92).toString();
     private static final String ALICE = "auth0|65f1c2d4e5f6a7b8c9d0e1f1";
+    /** The pairId that NAMS computes for the pair ENT4 → ENT1. */
+    private static final String PAIR = "f7c863dea2d47dfe";
+
     private static final String IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
     private static final Instant T1 = Instant.parse("2026-08-26T09:15:30Z");
     private static final Instant T2 = Instant.parse("2026-08-26T09:16:00Z");
@@ -1997,7 +2014,75 @@ class PinnedContractTest {
                                             "allowed_types",
                                             List.of("WORKS_AT"),
                                             "custom_descriptions",
-                                            RELATION_DESCRIPTIONS)))));
+                                            RELATION_DESCRIPTIONS)))),
+            Map.entry(
+                    "reviews().list",
+                    Case.of(
+                                    c -> c.reviews()
+                                            .list(new ListReviews(
+                                                    ReviewListStatus.PENDING, ReviewBand.SIMILARITY, 2, 4)),
+                                    r -> {
+                                        ReviewPage page = as(r, ReviewPage.class);
+                                        assertThat(page.pairs()).hasSize(2);
+                                        assertThat(page.pairs().get(0))
+                                                .isEqualTo(new ReviewPair(
+                                                        PAIR,
+                                                        ENT4,
+                                                        "Alice Smith",
+                                                        "PERSON",
+                                                        ENT1,
+                                                        "Alice",
+                                                        "PERSON",
+                                                        0.86,
+                                                        "fuzzy",
+                                                        "Same first name, same trip",
+                                                        T1,
+                                                        "pending",
+                                                        null,
+                                                        null,
+                                                        null,
+                                                        1,
+                                                        2));
+                                        assertThat(page.truncated()).isTrue();
+                                    })
+                            .query(Map.of("status", "pending", "band", "similarity", "limit", "2", "offset", "4"))),
+            Map.entry("reviews().getStats", Case.of(c -> c.reviews().getStats(), r -> {
+                ReviewStats stats = as(r, ReviewStats.class);
+                assertThat(stats.counts()).isEqualTo(new ReviewCounts(2, 3, 1, 1, 1, 1));
+                assertThat(stats.topTypeConflicts())
+                        .containsExactly(new ReviewTypeConflict("PERSON", "ORGANIZATION", 1));
+                assertThat(stats.confidenceDistribution()).hasSize(7);
+                assertThat(stats.confidenceDistribution().get(0)).isEqualTo(new ReviewConfidenceBucket(0.99, 1));
+            })),
+            Map.entry(
+                    "reviews().decide",
+                    Case.of(
+                                    c -> c.reviews()
+                                            .decide(new DecideReview(
+                                                    ENT4, ENT1, ReviewAction.CONFIRM, null, "PERSON", null)),
+                                    r -> assertThat(as(r, ReviewDecision.class))
+                                            .isEqualTo(
+                                                    new ReviewDecision("confirmed", ENT4, ENT1, ENT1, "PERSON", ALICE)))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of(
+                                            "sourceId",
+                                            ENT4.toString(),
+                                            "targetId",
+                                            ENT1.toString(),
+                                            "action",
+                                            "confirm",
+                                            "resolvedType",
+                                            "PERSON")))
+                            .path("/v1/reviews/" + PAIR + "/decision")),
+            Map.entry(
+                    "reviews().reopen",
+                    Case.of(
+                                    c -> c.reviews().reopen(ENT4, ENT1),
+                                    r -> assertThat(as(r, ReopenedReview.class))
+                                            .isEqualTo(new ReopenedReview("pending", ENT4, ENT1, true)))
+                            .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
+                                    .isEqualTo(Map.of("sourceId", ENT4.toString(), "targetId", ENT1.toString())))
+                            .path("/v1/reviews/" + PAIR + "/reopen")));
 
     /** Asserts that the result is the fixture's body as it is. */
     private static ThrowingConsumer<Object> readsSkillFixture(String operation) {
@@ -2158,6 +2243,51 @@ class PinnedContractTest {
 
     private static List<com.github.tomakehurst.wiremock.verification.LoggedRequest> requests() {
         return WireMock.getAllServeEvents().stream().map(e -> e.getRequest()).toList();
+    }
+
+    @Test
+    void reviewsListWithoutALimitIsNotTruncatedBelowTheDefaultOf50() throws Exception {
+        var page = await(restClient().reviews().list());
+
+        assertThat(requests())
+                .singleElement()
+                .satisfies(r -> assertThat(r.getQueryParams()).isEmpty());
+        assertThat(page.pairs()).hasSize(2);
+        assertThat(page.truncated()).isFalse();
+    }
+
+    @ParameterizedTest
+    @MethodSource("reviewActionFields")
+    void reviewsDecideSendsEachActionWithItsOwnField(DecideReview decision, String field, String value)
+            throws Exception {
+        await(restClient().reviews().decide(decision));
+
+        assertThat(requests()).hasSize(1);
+        var request = requests().get(0);
+        assertThat(OpenApiContract.violations(request)).isEmpty();
+        assertThat(request.getUrl()).isEqualTo("/v1/reviews/" + PAIR + "/decision");
+        assertThat((Object) JSON.convertValue(JSON.readTree(request.getBodyAsString()), Map.class))
+                .isEqualTo(Map.of(
+                        "sourceId",
+                        ENT4.toString(),
+                        "targetId",
+                        ENT1.toString(),
+                        "action",
+                        decision.action().wireValue(),
+                        field,
+                        value));
+    }
+
+    static Stream<Arguments> reviewActionFields() {
+        return Stream.of(
+                Arguments.of(
+                        new DecideReview(ENT4, ENT1, ReviewAction.MERGE_INTO, ENT3, null, null),
+                        "mergeInto",
+                        ENT3.toString()),
+                Arguments.of(
+                        new DecideReview(ENT4, ENT1, ReviewAction.SKIP, null, null, "Could be either"),
+                        "skipReason",
+                        "Could be either"));
     }
 
     @Test

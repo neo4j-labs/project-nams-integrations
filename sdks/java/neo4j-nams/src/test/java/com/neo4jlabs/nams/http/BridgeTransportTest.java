@@ -47,6 +47,7 @@ import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.StepSearch;
 import com.neo4jlabs.nams.reasoning.ToolCall;
 import com.neo4jlabs.nams.reasoning.ToolCallStatus;
+import com.neo4jlabs.nams.review.ReviewAction;
 import com.neo4jlabs.nams.skill.GenerateSkill;
 import com.neo4jlabs.nams.skill.SkillEditOp;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
@@ -262,6 +263,12 @@ class BridgeTransportTest {
                         "expandGraph",
                         client -> client.longTerm()
                                 .expandGraph(new GraphExpansion(CONVERSATION.toString(), null, null, null))),
+                operation("listReviews", client -> client.reviews().list()),
+                operation("getReviewStats", client -> client.reviews().getStats()),
+                operation(
+                        "decideReview",
+                        client -> client.reviews().decide(CONVERSATION, CONVERSATION, ReviewAction.REJECT)),
+                operation("reopenReview", client -> client.reviews().reopen(CONVERSATION, CONVERSATION)),
                 operation("getSkillCapabilities", client -> client.skills().getCapabilities()),
                 operation("generateSkill", client -> client.skills().generate(SkillScope.workspace())),
                 operation("getSkillRun", client -> client.skills().getRun("run-1")),

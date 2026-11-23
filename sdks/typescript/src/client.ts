@@ -24,6 +24,7 @@ import { OntologyClient } from "./ontology/index.js";
 import { QueryConsole } from "./query/index.js";
 import { ReasoningMemory } from "./reasoning/index.js";
 import { ShortTermMemory } from "./short-term/index.js";
+import { ReviewsClient } from "./reviews/index.js";
 import { SkillsClient } from "./skills/index.js";
 import { WorkspaceClient } from "./workspace/index.js";
 import { BridgeTransport } from "./transport/bridge.js";
@@ -53,6 +54,9 @@ export class MemoryClient {
   /** Ontology lifecycle — typed domain schemas (hosted service only). */
   readonly ontology: OntologyClient;
 
+  /** The entity-resolution review queue (hosted service only). */
+  readonly reviews: ReviewsClient;
+
   /** Skills distilled from the workspace's memory (hosted service only). */
   readonly skills: SkillsClient;
 
@@ -76,6 +80,7 @@ export class MemoryClient {
     this.query = new QueryConsole(this.transport);
     this.auth = new AuthClient(this.transport);
     this.ontology = new OntologyClient(this.transport);
+    this.reviews = new ReviewsClient(this.transport);
     this.skills = new SkillsClient(this.transport);
     this.workspace = new WorkspaceClient(this.transport);
   }

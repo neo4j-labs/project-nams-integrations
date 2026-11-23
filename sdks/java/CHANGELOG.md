@@ -140,6 +140,15 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `reviews()`, the entity-resolution review queue.** `list(ListReviews)` returns one `ReviewPage` of
+  `GET /v1/reviews`, with its `ReviewPair`s and `truncated` when the service returned as many as the limit (50 when
+  none is given). `getStats()` returns the queue's `ReviewStats`. `decide(DecideReview)` confirms, rejects, redirects
+  (`ReviewAction.MERGE_INTO`) or skips one pair and returns a `ReviewDecision`; `reopen(sourceId, targetId)` puts it
+  back in the queue, reversing a merge, and returns a `ReopenedReview`. Both compute the pair's `pairId` as the
+  service does. On the bridge each fails with `NotSupportedException` before any request. The types are in the new
+  `com.neo4jlabs.nams.review` package. `MemoryClient` gains the abstract `reviews()` method, which another
+  implementation must add. See [ADR 0057](docs/adr/0057-work-the-entity-resolution-review-queue-over-rest.md).
+
 - **REST: `ontology().listPendingTypes()` and
   `listPendingTypes(ontologyId)`** list the types that extraction met and the
   Ontology did not declare, the most often seen first, as `PendingType`

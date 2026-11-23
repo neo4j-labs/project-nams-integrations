@@ -46,7 +46,7 @@ MemoryClient
 ├── ShortTerm   — AddMessage, GetConversation, SearchMessages, ListSessions, DeleteMessage, ClearSession
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
 ├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces, SearchSteps, LinkTraceToMessage
-├── Ontology    — List, Get, GetVersion, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration
+├── Ontology    — List, Get, GetVersion, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration, ListPendingTypes, MapPendingType
 ├── Reviews     — List, GetStats, Decide, Reopen
 ├── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance, PreviewEdit, CommitEdit, ExtractSubprocedure
 └── Workspace   — Create, List, Get, Rename, Delete, Provision, Reprovision, ListArchives, ListMembers, InviteMember, RemoveMember, ListInvitations, RevokeInvitation, ListMyInvitations, AcceptInvitation, DeclineInvitation, Leave, GetDatabase, SwitchDatabase, TestDatabaseConnection, RevealDatabaseCredentials, GetResolutionConfig, SetResolutionConfig, GetRelationsConfig, SetRelationsConfig
@@ -54,6 +54,12 @@ MemoryClient
 
 `Ontology` manages the ontologies that extraction validates against, on REST
 only: on the bridge transport each method throws `NotSupportedException`.
+`ListPendingTypesAsync()` lists the types that extraction met and the active
+version did not declare, and `ListPendingTypesAsync(ontologyId)` those of every
+version of one ontology; a blank `ontologyId` throws `ValidationException`
+before any request. `MapPendingTypeAsync(ontologyId, pendingTypeId,
+target)` makes one an extraction alias of a declared type, in a new revision
+that `ActivateAsync` binds.
 
 `Reviews` works the entity-resolution review queue, the pairs of entities
 that NAMS's resolver found alike but did not merge, on REST only: on the

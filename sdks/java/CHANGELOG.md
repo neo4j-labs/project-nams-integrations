@@ -9,6 +9,9 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`OntologyClient` has new abstract methods**, `listPendingTypes()`,
+  `listPendingTypes(ontologyId)` and `mapPendingType`. See
+  [ADR 0058](docs/adr/0058-list-and-map-pending-types-over-rest.md).
 - **`LongTermMemory` has new abstract methods**, `bulkAddEntities`,
   `bulkAddRelationships` and `expandGraph`, and **`NewEntity` gains
   `properties`**, which changes its canonical constructor;
@@ -146,6 +149,22 @@ follows [Semantic Versioning](https://semver.org).
   `com.neo4jlabs.nams.review` package. `MemoryClient` gains the abstract `reviews()` method, which another
   implementation must add. See [ADR 0057](docs/adr/0057-work-the-entity-resolution-review-queue-over-rest.md).
 
+- **REST: `ontology().listPendingTypes()` and
+  `listPendingTypes(ontologyId)`** list the types that extraction met and the
+  Ontology did not declare, the most often seen first, as `PendingType`
+  records: those met under the workspace's active version, with
+  `GET /v1/ontologies/pending-types`, or under any version of one Ontology,
+  with `GET /v1/ontologies/{id}/pending-types`; a blank Ontology ID throws
+  `IllegalArgumentException`. A status is the string that the service sends: pending, review, rejected or mapped, and one that the
+  service adds reads as it is.
+- **REST: `ontology().mapPendingType(ontologyId, pendingTypeId, target)`**
+  maps a pending type to an entity type that the Ontology declares, with
+  `POST /v1/ontologies/{id}/pending-types/{ptId}/map`: the service stores a
+  new revision, with the type's label as an extraction alias of the target,
+  and the future completes with it as an `OntologyVersion`. The revision is
+  not active until `activate` binds it. The three operations are REST only:
+  on the bridge transport their future fails with `NotSupportedException`
+  before any request.
 - **REST: `longTerm().bulkAddEntities(entities)`** creates up to 100 Entities
   with `POST /v1/entities/bulk`, in order, each resolved against those before
   it, and each `NewEntity` with its own user ID. The `BulkEntitiesResult`

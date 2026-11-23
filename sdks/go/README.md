@@ -297,6 +297,8 @@ REST only: on the bridge transport each method returns a `*NotSupportedError`.
 | `Diff(ctx, ontologyID, fromRevision, toRevision)` | How two revisions differ |
 | `Migrate(ctx, ontologyID, MigrationSpec)` | Queue a migration that re-labels entities |
 | `GetMigration(ctx, jobID)` | A migration job's progress |
+| `ListPendingTypes(ctx, ...ListPendingTypesOption)` | The types that extraction met and the active version did not declare; `WithPendingTypesOntologyID` lists those of every version of one ontology, and refuses a blank id |
+| `MapPendingType(ctx, ontologyID, pendingTypeID, target)` | Make a pending type an extraction alias of a declared type, in a new revision that `Activate` binds |
 
 ### Workspace
 

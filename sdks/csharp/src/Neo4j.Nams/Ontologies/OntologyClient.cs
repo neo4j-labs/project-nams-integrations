@@ -153,6 +153,42 @@ public class OntologyClient
     public Task<MigrationJob> GetMigrationAsync(string jobId, CancellationToken ct = default) =>
         JobAsync("get_ontology_migration", new() { ["job_id"] = jobId }, ct);
 
+    /// <summary>
+    /// The pending types that extraction met under the workspace's active
+    /// version, or under any version of <paramref name="ontologyId"/>, the
+    /// most often seen first.
+    /// </summary>
+    /// <param name="ontologyId">The ontology whose every version to list across; null lists the active version.</param>
+    /// <exception cref="ValidationException"><paramref name="ontologyId"/> is blank, before any request.</exception>
+    public async Task<List<PendingType>> ListPendingTypesAsync(string? ontologyId = null, CancellationToken ct = default)
+    {
+        // The transport reads an empty id as none, which would list the active version's types instead.
+        if (ontologyId is not null && string.IsNullOrWhiteSpace(ontologyId))
+            throw new ValidationException("ListPendingTypesAsync: ontologyId must not be blank");
+        var result = await _transport.RequestAsync<List<PendingType>>("list_pending_types",
+            new() { ["ontology_id"] = ontologyId }, ct);
+        return result ?? new List<PendingType>();
+    }
+
+    /// <summary>
+    /// Maps a pending type to <paramref name="target"/>, an entity type that the
+    /// ontology declares: NAMS stores a new revision with the type's label as an
+    /// extraction alias of the target, and marks the type mapped. The revision
+    /// is not active until <see cref="ActivateAsync"/> binds it. A pending type
+    /// that was not met under a version of this ontology throws NAMS's 404 as
+    /// <see cref="NotFoundException"/>, a system template
+    /// <see cref="ForbiddenException"/>, and a target that the ontology does not
+    /// declare <see cref="UnprocessableEntityException"/>.
+    /// </summary>
+    public Task<OntologyVersion> MapPendingTypeAsync(string ontologyId, string pendingTypeId, string target,
+        CancellationToken ct = default) =>
+        VersionAsync("map_pending_type", new()
+        {
+            ["ontology_id"] = ontologyId,
+            ["pending_type_id"] = pendingTypeId,
+            ["target"] = target,
+        }, ct);
+
     private async Task<OntologyVersion> VersionAsync(string method, Dictionary<string, object?> parameters,
         CancellationToken ct)
     {

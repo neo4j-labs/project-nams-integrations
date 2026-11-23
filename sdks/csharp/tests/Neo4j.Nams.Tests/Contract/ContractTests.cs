@@ -45,6 +45,7 @@ public class ContractTests
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Ent3 = Id(13), Step = Id(21),
         Tool = Id(22), Trace = Id(23), Tool2 = Id(24), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71),
         Ont = Id(51), Ver = Id(52), Job = Id(53), Ver0 = Id(54);
+    private const string Lodge = "pt_5e0c2a91d4b7";
     private static readonly string Ws2 = Id(72), Inv = Id(91), Inv2 = Id(92), Ent4 = Id(14), Rel2 = Id(62);
     private const string Alice = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", Ivy = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
     private static readonly string Run = $"run-{Id(81)}", Skill = $"sk-run-{Id(81)}", SkillVersion = $"sv-run-{Id(81)}";
@@ -86,6 +87,7 @@ public class ContractTests
         Action<JsonNode?>? Sent = null,
         string? Gap = null,
         Dictionary<string, string>? Query = null,
+        // The path of the first request, where the spec cannot tell its parameters apart.
         string? Path = null);
 
     private static void AssertJson(string expected, JsonNode? actual) =>
@@ -1005,6 +1007,18 @@ public class ContractTests
         ["Ontology.GetMigrationAsync"] = new(
             async c => await c.Ontology.GetMigrationAsync(Job),
             r => AssertReads(FixtureJson("GET /v1/ontologies/migrations/{job_id}"), r)),
+        ["Ontology.ListPendingTypesAsync (GET /v1/ontologies/pending-types)"] = new(
+            async c => await c.Ontology.ListPendingTypesAsync(),
+            r => AssertReads(FixtureJson("GET /v1/ontologies/pending-types")["pending_types"]!, r)),
+        ["Ontology.ListPendingTypesAsync (GET /v1/ontologies/{id}/pending-types)"] = new(
+            async c => await c.Ontology.ListPendingTypesAsync(Ont),
+            r => AssertReads(FixtureJson("GET /v1/ontologies/{id}/pending-types")["pending_types"]!, r),
+            Path: $"/v1/ontologies/{Ont}/pending-types"),
+        ["Ontology.MapPendingTypeAsync"] = new(
+            async c => await c.Ontology.MapPendingTypeAsync(Ont, Lodge, "Hotel"),
+            r => AssertReads(VersionRead(FixtureJson("POST /v1/ontologies/{id}/pending-types/{ptId}/map")), r),
+            body => AssertSends(new JsonObject { ["target"] = "Hotel" }, body),
+            Path: $"/v1/ontologies/{Ont}/pending-types/{Lodge}/map"),
 
         // Skills: each NAMS field under its snake_case name, and a null is null.
         ["Skills.GetCapabilitiesAsync"] = new(
@@ -1410,7 +1424,9 @@ public class ContractTests
             .Select(m => $"Ontology.{m.Name}")
             .ToList();
         Assert.Contains("Ontology.GetAsync", methods);
-        Assert.Empty(methods.Where(m => !Mapped.ContainsKey(m)));
+        // A method that sends two operations has a case for each, named after its operation.
+        var mapped = Mapped.Keys.Select(k => k.Split(" (")[0]).ToHashSet();
+        Assert.Empty(methods.Where(m => !mapped.Contains(m)));
     }
 
     [Theory]

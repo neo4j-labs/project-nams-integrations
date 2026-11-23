@@ -102,6 +102,23 @@
   reversing a merge. Both compute the pair's pairId as NAMS does, with the
   new `openssl` import. The bridge transport stops each with a
   `nams_rest_only_error` before any request.
+* REST: `ontology$list_pending_types(ontology_id = NULL)` lists the types
+  that extraction met and the ontology did not declare, the most often seen
+  first, each with `id`, `label`, `status`, `count`, `version_id`,
+  `first_seen_entity_id` and `first_seen_at`. Without `ontology_id` it reads
+  `GET /v1/ontologies/pending-types`, the types met under the workspace's
+  active version; with it, `GET /v1/ontologies/{id}/pending-types`, those
+  met under any version of that ontology, and a blank one stops with a
+  `nams_validation_error` before any request. `status` is the string that
+  NAMS sends: pending, review, rejected or mapped, and a status that NAMS
+  adds reads as it is.
+* REST: `ontology$map_pending_type(ontology_id, pending_type_id, target)`
+  maps a pending type to an entity type that the ontology declares, with
+  `POST /v1/ontologies/{id}/pending-types/{ptId}/map`: NAMS stores a new
+  revision, with the type's label as an extraction alias of `target`, and
+  returns it as a version. The revision is not active until
+  `ontology$activate()` binds it. Both methods are REST only: the bridge
+  transport stops with a `nams_rest_only_error` before any request.
 * REST: `long_term$bulk_add_entities(entities)` creates up to 100 entities
   with `POST /v1/entities/bulk`, in order, each resolved against those
   before it. Each entity is a `bulk_entity(name, type, description,

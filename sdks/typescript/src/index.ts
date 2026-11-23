@@ -159,6 +159,8 @@ export type {
   MigrationSpec,
   TypeMapping,
   MigrationJob,
+  PendingType,
+  ListPendingTypesOptions,
 } from "./ontology/index.js";
 export { ReviewsClient } from "./reviews/index.js";
 export type {

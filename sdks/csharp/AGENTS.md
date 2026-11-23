@@ -6,7 +6,7 @@ NuGet `Neo4j.Nams`, namespace `Neo4j.Nams`, for .NET 8. The client is
 `MemoryClient`, configured with `MemoryClientOptions`.
 
 CI: `csharp-tests` in Client Tests, `csharp-conformance` in TCK Tests, and
-`csharp` in E2E.
+`csharp` and `csharp-ontology` in E2E.
 
 ## Public API
 
@@ -32,5 +32,7 @@ CI: `csharp-tests` in Client Tests, `csharp-conformance` in TCK Tests, and
 - **Each test class has a `Category` trait**: `Unit`, `Integration`,
   `Contract` or `E2E`. `csharp-tests` runs every category but `E2E`, and the
   E2E job only `E2E`, so an e2e test without its trait runs in the wrong job.
+- **The ontology pending-type e2e test runs only in `csharp-ontology`**,
+  which resets the workspace's ontology; the other e2e jobs skip it.
 
 The changelog is the SDK's, under `[Unreleased]`.

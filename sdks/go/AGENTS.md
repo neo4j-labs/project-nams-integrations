@@ -10,7 +10,8 @@ Module `github.com/neo4j-labs/project-nams-integrations/sdks/go`, package
 directive is the Go version that CI uses: keep new code and dependencies within
 it.
 
-CI: `go-tests` in Client Tests, `go-conformance` in TCK Tests, and `go` in E2E.
+CI: `go-tests` in Client Tests, `go-conformance` in TCK Tests, and `go` and
+`go-ontology` in E2E.
 
 ## Public API
 
@@ -30,5 +31,7 @@ CI: `go-tests` in Client Tests, `go-conformance` in TCK Tests, and `go` in E2E.
 - **A test behind a build tag runs only in a job that sets the tag.** The E2E
   job sets `e2e`, and runs only the tests named `TestE2E…`.
 - **Only tests import the OpenAPI validator.**
+- **The ontology pending-type e2e test runs only in `go-ontology`**, which
+  resets the workspace's ontology; the other e2e jobs skip it.
 
 The changelog is the SDK's, under `[Unreleased]`.

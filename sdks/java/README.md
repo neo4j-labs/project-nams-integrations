@@ -232,6 +232,9 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `ontology()` | `diff(ontologyId, fromRevision, toRevision)` | not supported | `GET /ontologies/{id}/diff?from=&to=` |
 | `ontology()` | `migrate(ontologyId, spec)` | not supported | `POST /ontologies/{id}/migrate` |
 | `ontology()` | `getMigration(jobId)` | not supported | `GET /ontologies/migrations/{job_id}` |
+| `ontology()` | `listPendingTypes()` | not supported | `GET /ontologies/pending-types` |
+| `ontology()` | `listPendingTypes(ontologyId)` | not supported | `GET /ontologies/{id}/pending-types` |
+| `ontology()` | `mapPendingType(ontologyId, pendingTypeId, target)` | not supported | `POST /ontologies/{id}/pending-types/{ptId}/map` |
 | `reviews()` | `list()` or `list(request)` | not supported | `GET /reviews`, with `status`, `band`, `limit` and `offset` when given |
 | `reviews()` | `getStats()` | not supported | `GET /reviews/stats` |
 | `reviews()` | `decide(sourceId, targetId, action)` or `decide(request)` | not supported | `POST /reviews/{pairId}/decision` |
@@ -288,6 +291,8 @@ The parts that only the hosted service takes are REST only, and the bridge fails
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
 
 `ontology()` reads and writes the Ontologies that extraction validates against, with the fields that the pinned spec declares, so `update(id, new NewOntologyRevision(version.document()))` keeps them all. A version's schema is its `document()`, which the service sends as JSON text, or, from `getVersion`, parsed beside the version. See [ADR 0048](docs/adr/0048-manage-ontologies-over-rest.md) and [ADR 0054](docs/adr/0054-type-skills-results-and-catch-up-ontology-and-workspace-answers.md).
+
+A type that extraction meets and the active version does not declare is a `PendingType`. `listPendingTypes()` lists those of the active version and `listPendingTypes(ontologyId)` those of every version of one Ontology, the most often seen first, and a blank Ontology ID throws `IllegalArgumentException`; a status is the string that the service sends. `mapPendingType` makes one an extraction alias of a declared entity type, in a new revision that `activate` binds. See [ADR 0058](docs/adr/0058-list-and-map-pending-types-over-rest.md).
 
 `reviews()` works the entity-resolution review queue: the pairs of Entities that the service's resolver found alike but did not merge, across every user's memory in the workspace. `list` returns one `ReviewPage`, and `truncated()` tells that the service returned as many pairs as the limit, 50 when none is given. `decide` and `reopen` take the pair's source and target, as a `ReviewPair` names them or as `bulkAddEntities` reports an Entity that the service queued for review (its identity and `duplicateOf`), and compute the pair's `pairId` as the service does. A confirm or a redirect merges the source away; `reopen` reverses the merge. See [ADR 0057](docs/adr/0057-work-the-entity-resolution-review-queue-over-rest.md).
 

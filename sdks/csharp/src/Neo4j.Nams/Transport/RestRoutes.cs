@@ -969,6 +969,17 @@ internal static class RestRoutes
         ["completed_at"] = "completed_at",
     };
 
+    private static readonly FieldMap PendingType = new()
+    {
+        ["id"] = "id",
+        ["label"] = "label",
+        ["status"] = "status",
+        ["count"] = "count",
+        ["version_id"] = "version_id",
+        ["first_seen_entity_id"] = "first_seen_entity_id",
+        ["first_seen_at"] = "first_seen_at",
+    };
+
     /// <summary>Reads a version, with the document that NAMS sends as JSON text in <c>schema_json</c>.</summary>
     private static object? OntologyVersionResult(object? raw, IReadOnlyDictionary<string, object?> _)
     {
@@ -1556,6 +1567,14 @@ internal static class RestRoutes
         ["get_ontology_migration"] = new("GET", "/ontologies/migrations/{job_id}",
             PathParams: new() { ["job_id"] = "job_id" },
             Result: ReadObject(MigrationJob)),
+        ["list_pending_types"] = new("GET", "/ontologies/{id}/pending-types",
+            PathParams: new() { ["ontology_id"] = "id" },
+            Result: ListOf("pending_types", PendingType),
+            Unscoped: new("GET", "/ontologies/pending-types", Result: ListOf("pending_types", PendingType))),
+        ["map_pending_type"] = new("POST", "/ontologies/{id}/pending-types/{ptId}/map",
+            PathParams: new() { ["ontology_id"] = "id", ["pending_type_id"] = "ptId" },
+            Body: new() { ["target"] = "target" },
+            Result: OntologyVersionResult),
 
         // Skills
         ["get_skill_capabilities"] = new("GET", "/skills/capabilities", Result: ReadObject(SkillCapabilities)),

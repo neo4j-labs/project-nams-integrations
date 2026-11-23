@@ -317,6 +317,9 @@ class BridgeTransportTest {
                         "migrateOntology",
                         client -> client.ontology().migrate("ont-1", new MigrationSpec("ov-1", "ov-2", List.of()))),
                 operation("getOntologyMigration", client -> client.ontology().getMigration("mig-1")),
+                operation("listPendingTypes", client -> client.ontology().listPendingTypes()),
+                operation("listPendingTypes", client -> client.ontology().listPendingTypes("ont-1")),
+                operation("mapPendingType", client -> client.ontology().mapPendingType("ont-1", "pt-1", "Case")),
                 operation("searchSteps", client -> client.reasoning().searchSteps(new StepSearch("hotels", null))),
                 operation(
                         "linkTraceToMessage",
@@ -402,6 +405,9 @@ class BridgeTransportTest {
         assertThatThrownBy(() -> client.workspace().setRelationsConfig(null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("config");
+        assertThatThrownBy(() -> client.ontology().listPendingTypes(" "))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("ontologyId must not be blank");
         assertThat(getAllServeEvents()).isEmpty();
     }
 

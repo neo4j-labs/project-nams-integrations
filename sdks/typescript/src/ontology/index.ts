@@ -19,6 +19,9 @@
  *   GET    /ontologies/{id}/diff?from&to         → diff
  *   POST   /ontologies/{id}/migrate { spec }     → job
  *   GET    /ontologies/migrations/{job_id}       → job
+ *   GET    /ontologies/pending-types             → { pending_types[] }
+ *   GET    /ontologies/{id}/pending-types        → { pending_types[] }
+ *   POST   /ontologies/{id}/pending-types/{ptId}/map { target } → version
  */
 
 import { ValidationError } from "../errors.js";
@@ -262,6 +265,29 @@ export interface MigrationJob {
   createdBy?: string;
 }
 
+/**
+ * A type that extraction met and the ontology version did not declare, in the
+ * ontology's review queue.
+ */
+export interface PendingType {
+  id: string;
+  /** The type as extraction named it. */
+  label: string;
+  /** pending, review, rejected or mapped, as NAMS names it; a status that NAMS adds reads as it is. */
+  status: string;
+  /** How many times extraction has met the type. */
+  count: number;
+  /** The ontology version that extraction met the type under. */
+  versionId: string;
+  firstSeenEntityId: string;
+  firstSeenAt: string;
+}
+
+export interface ListPendingTypesOptions {
+  /** List across every version of this ontology, not only the workspace's active version. Blank is refused. */
+  ontologyId?: string;
+}
+
 // ---- snake_case wire shapes -------------------------------------------------
 
 interface WireProperty {
@@ -342,6 +368,15 @@ interface WireTypeMapping {
   to: string;
   match_by?: string;
   to_pole?: string;
+}
+interface WirePendingType {
+  id: string;
+  version_id: string;
+  label: string;
+  status: string;
+  count: number;
+  first_seen_entity_id: string;
+  first_seen_at: string;
 }
 interface WireMigrationSpec {
   from_version_id?: string;
@@ -616,6 +651,18 @@ interface WireMigrationJob {
   created_by?: string;
 }
 
+function toPendingType(raw: WirePendingType): PendingType {
+  return {
+    id: raw.id,
+    label: raw.label,
+    status: raw.status,
+    count: raw.count,
+    versionId: raw.version_id,
+    firstSeenEntityId: raw.first_seen_entity_id,
+    firstSeenAt: raw.first_seen_at,
+  };
+}
+
 function toTypeMapping(m: WireTypeMapping): TypeMapping {
   return { from: m.from, to: m.to, matchBy: m.match_by, toPole: m.to_pole };
 }
@@ -826,5 +873,40 @@ export class OntologyClient {
       jobId,
     });
     return toMigrationJob(raw);
+  }
+
+  /**
+   * The pending types that extraction met under the workspace's active
+   * version, or with `ontologyId` under any version of that ontology, the
+   * most often seen first. A blank `ontologyId` throws `ValidationError`
+   * before any request.
+   */
+  async listPendingTypes(options: ListPendingTypesOptions = {}): Promise<PendingType[]> {
+    // The transport reads an empty id as none, which would list the active version's types instead.
+    if (options.ontologyId !== undefined && options.ontologyId.trim() === "") {
+      throw new ValidationError("listPendingTypes: ontologyId must not be blank");
+    }
+    const raw = await this.transport.request<{ pending_types?: WirePendingType[] | null }>("list_pending_types", {
+      ontologyId: options.ontologyId,
+    });
+    return (raw.pending_types ?? []).map(toPendingType);
+  }
+
+  /**
+   * Map a pending type to `target`, an entity type that the ontology declares:
+   * NAMS stores a new revision with the type's label as an extraction alias of
+   * `target`, and marks the type mapped. The revision is not active until
+   * {@link activate} binds it. A pending type that was not met under a
+   * version of this ontology fails with NAMS's 404, a system template with
+   * `ForbiddenError`, and a target that the ontology does not declare with
+   * `UnprocessableEntityError`.
+   */
+  async mapPendingType(ontologyId: string, pendingTypeId: string, target: string): Promise<OntologyVersion> {
+    const raw = await this.transport.request<WireVersion>("map_pending_type", {
+      ontologyId,
+      pendingTypeId,
+      target,
+    });
+    return toVersion(raw);
   }
 }

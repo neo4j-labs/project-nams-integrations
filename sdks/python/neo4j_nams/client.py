@@ -24,6 +24,7 @@ from .types import (
     OntologyImportResult,
     OntologySummary,
     OntologyVersion,
+    PendingType,
     TypeMapping,
     AgentStep,
     AgentStepExplanation,
@@ -1369,6 +1370,43 @@ class _Ontology:
     async def get_migration(self, job_id: str) -> MigrationJob:
         d = await self._t.request("get_ontology_migration", {"job_id": job_id})
         return P.parse_migration_job(d or {})
+
+    async def list_pending_types(
+        self, *, ontology_id: str | None = None
+    ) -> list[PendingType]:
+        """The pending types that extraction met under the workspace's active
+        version, or with ``ontology_id`` under any version of that ontology,
+        the most often seen first. A blank ``ontology_id`` raises
+        ``ValidationError`` before any request."""
+        # The transport reads an empty id as none, which would list the
+        # active version's types instead.
+        if ontology_id is not None and not ontology_id.strip():
+            raise ValidationError("list_pending_types: ontology_id must not be blank")
+        d = await self._t.request("list_pending_types", {"ontology_id": ontology_id})
+        return [P.parse_pending_type(x) for x in d or []]
+
+    async def map_pending_type(
+        self, ontology_id: str, pending_type_id: str, target: str
+    ) -> OntologyVersion:
+        """Map a pending type to ``target``, an entity type that the ontology
+        declares: NAMS stores a new revision with the type's label as an
+        extraction alias of ``target``, and marks the type mapped. The revision
+        is not active until :meth:`activate` binds it.
+
+        A pending type that was not met under a version of this ontology fails
+        with NAMS's 404, a system template with :class:`ForbiddenError`, and a
+        target that the ontology does not declare with
+        :class:`UnprocessableEntityError`.
+        """
+        d = await self._t.request(
+            "map_pending_type",
+            {
+                "ontology_id": ontology_id,
+                "pending_type_id": pending_type_id,
+                "target": target,
+            },
+        )
+        return P.parse_ontology_version(d or {})
 
 
 def _connection_params(connection: DatabaseConnectionInput | None) -> dict[str, Any] | None:

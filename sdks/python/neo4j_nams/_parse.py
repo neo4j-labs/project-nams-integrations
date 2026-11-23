@@ -69,6 +69,7 @@ from .types import (
     OntologyRecord,
     OntologySummary,
     OntologyVersion,
+    PendingType,
     PropertyDef,
     RelationshipDef,
     RelationshipDiff,
@@ -869,6 +870,18 @@ def parse_migration_job(d: dict[str, Any]) -> MigrationJob:
         started_at=d.get("started_at"),
         completed_at=d.get("completed_at"),
         created_by=d.get("created_by"),
+    )
+
+
+def parse_pending_type(d: dict[str, Any]) -> PendingType:
+    return PendingType(
+        id=d["id"],
+        label=d.get("label", ""),
+        status=d.get("status", ""),
+        count=d.get("count", 0),
+        version_id=d.get("version_id", ""),
+        first_seen_entity_id=d.get("first_seen_entity_id", ""),
+        first_seen_at=d.get("first_seen_at", ""),
     )
 
 

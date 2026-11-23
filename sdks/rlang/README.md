@@ -99,7 +99,8 @@ body: keep the result out of your logs too.
 REST only: on the bridge transport each method stops with a
 `nams_rest_only_error`. Its methods are `list()`, `get()`, `get_version()`, `get_active()`,
 `clone_template()`, `create()`, `update()`, `activate()`, `delete()`,
-`import_document()`, `diff()`, `migrate()` and `get_migration()`.
+`import_document()`, `diff()`, `migrate()`, `get_migration()`,
+`list_pending_types()` and `map_pending_type()`.
 A schema is a list named as NAMS names its fields:
 
 ```r
@@ -108,6 +109,14 @@ v1 <- mem$ontology$clone_template("conservation")
 v2 <- mem$ontology$update(v1$ontology_id, v1$document, validation_mode = "strict")
 mem$ontology$diff(v1$ontology_id, 1L, 2L)$entity_types$added
 ```
+
+A type that extraction meets and the active version does not declare is a
+pending type: `list_pending_types()` lists those of the active version, and
+`list_pending_types(ontology_id = ...)` those of every version of one
+ontology; a blank `ontology_id` stops with a `nams_validation_error` before any
+request. `map_pending_type(ontology_id, pending_type_id, target)` makes the
+type an extraction alias of a declared entity type in a new revision, which is
+not active until `activate()` binds it.
 
 ### Entity resolution review
 
@@ -246,7 +255,7 @@ neo4j.nams/
 │   ├── short_term.R      # ShortTermMemory (6 methods)
 │   ├── long_term.R       # LongTermMemory (9 methods)
 │   ├── reasoning.R       # ReasoningMemory (8 methods)
-│   ├── ontology.R        # OntologyClient (12 methods)
+│   ├── ontology.R        # OntologyClient (15 methods)
 │   ├── reviews.R         # ReviewsClient (4 methods)
 │   ├── skills.R          # SkillsClient (17 methods), skill_scope() and skill_edit_op()
 │   └── workspace.R       # WorkspaceClient (25 methods) and database_connection()

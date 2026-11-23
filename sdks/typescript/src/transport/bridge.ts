@@ -74,6 +74,8 @@ const REST_ONLY = new Set([
   "diff_ontology",
   "migrate_ontology",
   "get_ontology_migration",
+  "list_pending_types",
+  "map_pending_type",
   "create_workspace",
   "list_workspaces",
   "get_workspace",

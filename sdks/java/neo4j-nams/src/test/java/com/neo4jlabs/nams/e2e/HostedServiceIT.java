@@ -45,6 +45,7 @@ import com.neo4jlabs.nams.ontology.NewOntologyRevision;
 import com.neo4jlabs.nams.ontology.OntologyDocument;
 import com.neo4jlabs.nams.ontology.OntologySummary;
 import com.neo4jlabs.nams.ontology.OntologyVersion;
+import com.neo4jlabs.nams.ontology.PendingType;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
@@ -80,6 +81,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 /**
  * Focused end-to-end tests against the live hosted Neo4j Agent Memory Service.
@@ -1095,6 +1097,73 @@ class HostedServiceIT {
                         .extracting(EntityTypeDef::label)
                         .contains("Hotel", "City"));
         assertThat(await(client.ontology().list())).hasSize(count);
+    }
+
+    /**
+     * Activates an Ontology of its own, which would change what the other workflows write, so it runs only where
+     * {@code RUN_ISOLATED_ONTOLOGY_TESTS} is 1: in the {@code java-ontology} job, whose workspace no other test
+     * shares.
+     */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "RUN_ISOLATED_ONTOLOGY_TESTS", matches = "1")
+    @Timeout(value = 90, unit = SECONDS)
+    void listsAPendingTypeAndMapsItToADeclaredType() {
+        var client = client();
+        var before = await(client.ontology().getActive());
+        assertThat(before.versionId()).as("the active version to bind back").isNotBlank();
+        var name = "e2e-pending-" + UUID.randomUUID().toString().substring(0, 8);
+        var first = await(client.ontology()
+                .create(new NewOntologyRevision(
+                        new OntologyDocument(
+                                new DomainInfo(name, name),
+                                List.of(new EntityTypeDef("Hotel", "LOCATION")),
+                                List.of(),
+                                Map.of()),
+                        "permissive",
+                        "e2e: pending types")));
+        try {
+            await(client.ontology().activate(first.id()));
+            try {
+                // A permissive Ontology takes an Entity of a type it does not declare, and queues the type.
+                var entity =
+                        await(client.longTerm().addEntity(new NewEntity("Alpine Lodge " + name, "Lodge", null, null)));
+                try {
+                    var lodges = await(client.ontology().listPendingTypes()).stream()
+                            .filter(pending -> pending.label().equals("Lodge"))
+                            .toList();
+                    assertThat(lodges).hasSize(1);
+                    var lodge = lodges.get(0);
+                    assertThat(List.of(lodge.status(), lodge.count(), lodge.versionId(), lodge.firstSeenEntityId()))
+                            .containsExactly(
+                                    "pending", 1L, first.id(), entity.id().toString());
+                    assertThat(await(client.ontology().listPendingTypes(first.ontologyId())))
+                            .containsExactly(lodge);
+
+                    var mapped = await(client.ontology().mapPendingType(first.ontologyId(), lodge.id(), "Hotel"));
+                    assertThat(List.of(mapped.ontologyId(), mapped.revision(), mapped.validationMode()))
+                            .containsExactly(first.ontologyId(), 2, "permissive");
+                    assertThat(mapped.getDocument())
+                            .hasValueSatisfying(document ->
+                                    assertThat(document.extractionAliases()).isEqualTo(Map.of("Lodge", "Hotel")));
+                    assertThat(await(client.ontology().listPendingTypes(first.ontologyId())))
+                            .containsExactly(new PendingType(
+                                    lodge.id(),
+                                    lodge.label(),
+                                    "mapped",
+                                    lodge.count(),
+                                    lodge.versionId(),
+                                    lodge.firstSeenEntityId(),
+                                    lodge.firstSeenAt()));
+                    assertThat(await(client.ontology().getActive()).versionId()).isEqualTo(first.id());
+                } finally {
+                    await(client.longTerm().deleteEntity(entity.id()));
+                }
+            } finally {
+                await(client.ontology().activate(before.versionId()));
+            }
+        } finally {
+            await(client.ontology().delete(first.ontologyId()));
+        }
     }
 
     @Test

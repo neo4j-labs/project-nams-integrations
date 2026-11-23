@@ -258,12 +258,12 @@
     "java": "ontology().getMigration"
   },
   "GET /v1/ontologies/pending-types": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "ontology.listPendingTypes",
+    "python": "ontology.list_pending_types",
+    "go": "Ontology.ListPendingTypes",
+    "csharp": "Ontology.ListPendingTypesAsync",
+    "r": "ontology$list_pending_types",
+    "java": "ontology().listPendingTypes"
   },
   "GET /v1/ontologies/{id}": {
     "typescript": "ontology.get",
@@ -282,12 +282,12 @@
     "java": "ontology().diff"
   },
   "GET /v1/ontologies/{id}/pending-types": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "ontology.listPendingTypes",
+    "python": "ontology.list_pending_types",
+    "go": "Ontology.ListPendingTypes",
+    "csharp": "Ontology.ListPendingTypesAsync",
+    "r": "ontology$list_pending_types",
+    "java": "ontology().listPendingTypes"
   },
   "GET /v1/ontologies/{id}/versions/{revision}": {
     "typescript": "ontology.getVersion",
@@ -719,12 +719,12 @@
     "java": "ontology().migrate"
   },
   "POST /v1/ontologies/{id}/pending-types/{ptId}/map": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "ontology.mapPendingType",
+    "python": "ontology.map_pending_type",
+    "go": "Ontology.MapPendingType",
+    "csharp": "Ontology.MapPendingTypeAsync",
+    "r": "ontology$map_pending_type",
+    "java": "ontology().mapPendingType"
   },
   "POST /v1/query": {
     "typescript": "query.cypher",

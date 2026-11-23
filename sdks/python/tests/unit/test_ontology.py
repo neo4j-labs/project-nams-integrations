@@ -31,6 +31,11 @@ REST_ONLY_METHODS: dict[str, Callable[[MemoryClient], Awaitable[Any]]] = {
     "diff": lambda c: c.ontology.diff("ont_1", 1, 2),
     "migrate": lambda c: c.ontology.migrate("ont_1", "ov_1", "ov_2", []),
     "get_migration": lambda c: c.ontology.get_migration("mig_1"),
+    "list_pending_types": lambda c: c.ontology.list_pending_types(),
+    "list_pending_types of one ontology": lambda c: c.ontology.list_pending_types(
+        ontology_id="ont_1"
+    ),
+    "map_pending_type": lambda c: c.ontology.map_pending_type("ont_1", "pt_1", "Case"),
 }
 
 
@@ -44,6 +49,31 @@ async def test_an_ontology_method_is_not_supported_on_the_bridge_and_sends_nothi
             route = router.route()
             with pytest.raises(NotSupportedError):
                 await REST_ONLY_METHODS[method](client)
+            assert not route.called
+    finally:
+        await client.close()
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "mode", "ontology_id"),
+    [
+        ("http://nams.test/v1", "rest", ""),
+        ("http://nams.test/v1", "rest", "  "),
+        ("http://bridge.test", "bridge", ""),
+    ],
+)
+async def test_list_pending_types_refuses_a_blank_ontology_id_and_sends_nothing(
+    endpoint: str, mode: str, ontology_id: str
+) -> None:
+    client = MemoryClient(endpoint=endpoint, transport_mode=mode)
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            route = router.route()
+            with pytest.raises(
+                ValidationError,
+                match="^list_pending_types: ontology_id must not be blank$",
+            ):
+                await client.ontology.list_pending_types(ontology_id=ontology_id)
             assert not route.called
     finally:
         await client.close()

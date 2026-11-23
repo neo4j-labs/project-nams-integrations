@@ -17,6 +17,12 @@ you change that template or SDK.
   commit.** A commit that a hook blocks is fixed as the hook says and made
   again; never bypass a hook with `--no-verify`.
 
+## Documentation
+
+- **The root README is for the users of the repository.** A maintainer
+  process, such as CI, a release, the NAMS sync, the e2e tests or the Claude
+  workflow, goes in [`docs/maintaining.md`](docs/maintaining.md).
+
 ## Terraform templates
 
 - **Every directory under `terraform/` is a root module for one cloud**, and

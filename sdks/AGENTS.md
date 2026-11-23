@@ -82,6 +82,10 @@ and the bridge transport otherwise. The terms are those of
   that NAMS sends, where the pinned spec declares one, and otherwise whether
   it returned as many items as the limit, or as NAMS's default when none is
   sent.
+- **A review pair is named by its source and target entities.** The
+  methods that decide or reopen a pair take the two, and compute the pairId
+  that NAMS puts in the path, as NAMS does: the first 8 bytes of the SHA-256
+  of `<sourceId>→<targetId>`, in UTF-8, as lowercase hex.
 - **An operation has one namespace and method name in every SDK**, each in
   that SDK's casing; an operation that an SDK maps already keeps its names.
   A name is one that every SDK can spell: not a keyword in any of the six

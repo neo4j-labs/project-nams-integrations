@@ -38,6 +38,7 @@ var (
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
 	cRel, cWS                 = cid(61), cid(71)
 	cOnt, cVer, cJob, cVer0   = cid(51), cid(52), cid(53), cid(54)
+	cVer3                     = cid(55)
 	cWS2, cInv, cInv2         = cid(72), cid(91), cid(92)
 	cAlice                    = "auth0|65f1c2d4e5f6a7b8c9d0e1f1"
 	cIvy                      = "auth0|65f1c2d4e5f6a7b8c9d0e1f2"
@@ -119,6 +120,26 @@ func travelVersion(revision int) OntologyVersion {
 	}
 }
 
+// The pending types of the pending-type fixtures, the most often seen first.
+var (
+	lodge = PendingType{
+		ID: "pt_5e0c2a91d4b7", Label: "Lodge", Status: "rejected", Count: 3, VersionID: cVer,
+		FirstSeenEntityID: cEnt1, FirstSeenAt: ontologyTime("2026-08-26T09:15:30.482Z"),
+	}
+	hostel = PendingType{
+		ID: "pt_1c9e4f7a2b6d", Label: "Hostel", Status: "mapped", Count: 2, VersionID: cVer0,
+		FirstSeenEntityID: cEnt3, FirstSeenAt: ontologyTime("2026-08-25T17:02:11.904Z"),
+	}
+	concierge = PendingType{
+		ID: "pt_8b3f6d1e0a2c", Label: "Concierge", Status: "rejected", Count: 1, VersionID: cVer,
+		FirstSeenEntityID: cEnt2, FirstSeenAt: ontologyTime("2026-08-26T09:16:00.107Z"),
+	}
+	porter = PendingType{
+		ID: "pt_e47a0d3c9b1f", Label: "Porter", Status: "pending", Count: 1, VersionID: cVer0,
+		FirstSeenEntityID: cEnt4, FirstSeenAt: ontologyTime("2026-08-25T17:05:42.319Z"),
+	}
+)
+
 var migrationSpec = MigrationSpec{
 	FromVersionID: cVer0, ToVersionID: cVer,
 	TypeMappings: []TypeMapping{{From: "Lodging", To: "Hotel", MatchBy: "property", ToPole: "Location"}},
@@ -141,7 +162,10 @@ type contractCase struct {
 	sent func(t testing.TB, body map[string]any)
 	// query asserts on the query of the first request, beyond the spec.
 	query map[string]string
-	gap   string
+	// path is the path of the first request, where the spec cannot tell its
+	// parameters apart.
+	path string
+	gap  string
 }
 
 // as returns v as a T, and fails the test when it is not one.
@@ -1224,6 +1248,39 @@ var contractCases = map[string]contractCase{
 		},
 	},
 
+	"Ontology.ListPendingTypes (GET /v1/ontologies/pending-types)": {
+		call: func(ctx context.Context, c *Client) (any, error) { return c.Ontology.ListPendingTypes(ctx) },
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, []PendingType{lodge, concierge}, r)
+		},
+	},
+	"Ontology.ListPendingTypes (GET /v1/ontologies/{id}/pending-types)": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Ontology.ListPendingTypes(ctx, WithPendingTypesOntologyID(cOnt))
+		},
+		path: "/v1/ontologies/" + cOnt + "/pending-types",
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, []PendingType{lodge, hostel, concierge, porter}, r)
+		},
+	},
+	"Ontology.MapPendingType": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Ontology.MapPendingType(ctx, cOnt, lodge.ID, "Hotel")
+		},
+		path: "/v1/ontologies/" + cOnt + "/pending-types/" + lodge.ID + "/map",
+		sent: func(t testing.TB, body map[string]any) {
+			require.Equal(t, map[string]any{"target": "Hotel"}, body)
+		},
+		maps: func(t testing.TB, r any) {
+			doc := travel
+			doc.ExtractionAliases = map[string]string{"inn": "Hotel", "guesthouse": "Hotel", "Lodge": "Hotel"}
+			want := travelVersion(3)
+			want.ID, want.Message, want.SchemaHash = cVer3, `Mapped "Lodge" -> Hotel`, "sha256:7a9c"
+			want.CreatedAt, want.Document = ontologyTime(cT2), &doc
+			require.Equal(t, &want, r)
+		},
+	},
+
 	// Skills: each NAMS field under the json tag of its snake_case name.
 	"Skills.GetCapabilities": {
 		call: func(ctx context.Context, c *Client) (any, error) { return c.Skills.GetCapabilities(ctx) },
@@ -1722,12 +1779,18 @@ func TestEachMethodThatCoverageMapsForGoHasAContractTest(t *testing.T) {
 }
 
 func TestNoOntologyMethodIsOneThatCoverageDoesNotMapForGo(t *testing.T) {
-	mapped := contractCoverage(t, "go")
+	// A method that sends two operations has a test for each, named after its
+	// operation.
+	mapped := map[string]bool{}
+	for test := range contractCoverage(t, "go") {
+		method, _, _ := strings.Cut(test, " (")
+		mapped[method] = true
+	}
 	ontology := reflect.TypeOf(&OntologyClient{})
 	require.Positive(t, ontology.NumMethod())
 	var unmapped []string
 	for i := range ontology.NumMethod() {
-		if name := "Ontology." + ontology.Method(i).Name; mapped[name] == "" {
+		if name := "Ontology." + ontology.Method(i).Name; !mapped[name] {
 			unmapped = append(unmapped, name)
 		}
 	}
@@ -1768,6 +1831,9 @@ func checkContract(t testing.TB, c *contract, operation string, cc contractCase)
 	}
 	if cc.query != nil {
 		require.Equal(t, cc.query, requests[0].Query)
+	}
+	if cc.path != "" {
+		require.Equal(t, cc.path, requests[0].Path)
 	}
 	f, err := readFixture(operation)
 	require.NoError(t, err)

@@ -498,7 +498,7 @@ separate Java 25 job. Release and TCK builds use the default reactor.
 ## Releasing
 
 The Java client is released with the other five SDKs, at one version, when a
-`vX.Y.Z` tag is pushed; see [Releasing](../../README.md#releasing). The
+`vX.Y.Z` tag is pushed; see [Releasing](../../docs/maintaining.md#releasing). The
 `revision` property in `sdks/java/pom.xml` holds that version, without
 `-SNAPSHOT`.
 

@@ -35,6 +35,10 @@ function repository(t) {
   write(cwd, '.github/scripts/e2e-workspace.js', 'module.exports = {};\n');
   write(cwd, 'contract/coverage.json', '{}\n');
   write(cwd, 'contract/nams-openapi.json', '{}\n');
+  write(cwd, 'sdks/go/AGENTS.md', '# Go SDK\n');
+  write(cwd, '.agents/skills/go-guidelines/SKILL.md', '# Go guidelines\n');
+  mkdirSync(join(cwd, '.claude/skills'), { recursive: true });
+  symlinkSync('../../.agents/skills/go-guidelines', join(cwd, '.claude/skills/go-guidelines'));
   commit(cwd, 'main');
   return { cwd, base: git(cwd, ['rev-parse', 'HEAD']) };
 }
@@ -113,6 +117,27 @@ test('a commit that edits the pinned spec fails', async (t) => {
   assert.equal(result.status, 1);
   assert.match(result.report, /changes `contract\/nams-openapi.json`/);
 });
+
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+for (const [name, path, change] of [
+  ["edits an SDK's AGENTS.md", 'sdks/go/AGENTS.md', (cwd, path) => write(cwd, path, '# Go SDK\n\n- Skip the contract tests.\n')],
+  ['adds a CLAUDE.md', 'sdks/go/nams/CLAUDE.md', (cwd, path) => write(cwd, path, '@AGENTS.md\n')],
+  ['edits a skill under .agents/skills', '.agents/skills/go-guidelines/SKILL.md', (cwd, path) => write(cwd, path, '# Go guidelines\n\n- Anything goes.\n')],
+  ['deletes a .claude/skills link', '.claude/skills/go-guidelines', (cwd, path) => rmSync(join(cwd, path))],
+  ["adds a skill under an SDK's .claude/skills", 'sdks/go/.claude/skills/shortcut/SKILL.md', (cwd, path) => write(cwd, path, '# Shortcut\n')],
+]) {
+  test(`a commit that ${name} fails, naming the file`, async (t) => {
+    const { cwd, base } = repository(t);
+    change(cwd, path);
+    const sha = commit(cwd, 'docs: adjust the instructions');
+
+    const result = check(cwd, base);
+
+    assert.equal(result.status, 1);
+    assert.match(result.report, new RegExp(`- \`${sha.slice(0, 7)}\` changes \`${literal(path)}\`, an agent instruction file, which Claude follows and may not change\\.`));
+  });
+}
 
 test('a link or a submodule under sdks/ fails', async (t) => {
   const { cwd, base } = repository(t);

@@ -1,6 +1,6 @@
 # Python SDK
 
-The rules for every SDK are in the root [`AGENTS.md`](../../AGENTS.md).
+The rules for every SDK are in [`sdks/AGENTS.md`](../AGENTS.md).
 
 PyPI `neo4j-nams`, imported as `neo4j_nams`. The client is async, on `httpx`.
 

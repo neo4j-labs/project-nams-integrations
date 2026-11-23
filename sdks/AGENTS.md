@@ -70,6 +70,13 @@ and the bridge transport otherwise. The terms are those of
 - **Entity properties are a map of strings**, as NAMS stores them. Where a
   caller can pass another value, the SDK's validation error refuses it before
   any request.
+- **A relationship's confidence is at most 1**, as NAMS takes it. Adding a
+  relationship with a confidence above 1, which NAMS refuses, or with a NaN
+  or an infinity, which JSON cannot carry, fails with the SDK's validation
+  error before any request, on both transports. NAMS stores 1 for none, and
+  for one of 0 or below, which the SDK sends as it is. A bulk add sends each
+  item's confidence as it is, and NAMS reports a refused one in that item's
+  outcome.
 - **A bulk write that NAMS answers with an outcome per item returns them**:
   its counts, and one outcome per item sent, by index, with NAMS's error for
   an item that it did not write. Such an item fails nothing, since NAMS has

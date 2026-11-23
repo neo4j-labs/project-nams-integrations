@@ -885,6 +885,60 @@ class TestPerUserMemory:
         assert (await client.long_term.list_entities(user_id=alice)).entities == []
 
 
+class TestReviewQueue:
+    async def test_decides_and_reopens_a_pair_that_the_resolver_queued_for_review(
+        self, client: MemoryClient, entity_factory, _test_name: str
+    ):
+        # A same-name entity of another type is queued for review rather than merged, and
+        # the queue lists a pair only while its two entities share a neighbour.
+        name = f"TCK Review {uuid.uuid4().hex[:8]}"
+        target = await entity_factory(name=name, entity_type="organization")
+        neighbour = await entity_factory(
+            name=f"TCK Review Neighbour {uuid.uuid4().hex[:8]}", entity_type="person"
+        )
+        await client.long_term.add_relationship(neighbour.id, target.id, "WORKS_AT")
+        added = await client.long_term.bulk_add_entities(
+            [
+                NewEntity(
+                    name, "location", description=tag_description(_test_name, "tck e2e probe entity")
+                )
+            ]
+        )
+        source_id = added.results[0].id
+        assert source_id
+        try:
+            assert (added.results[0].resolution, added.results[0].duplicate_of) == (
+                "review_pending",
+                target.id,
+            )
+            await client.long_term.add_relationship(neighbour.id, source_id, "WORKS_AT")
+
+            page = await client.reviews.list(band="type_conflict", limit=200)
+            pair = next(
+                p for p in page.pairs if (p.source_id, p.target_id) == (source_id, target.id)
+            )
+            assert (pair.source_name, pair.target_name, pair.status) == (name, name, "pending")
+            stats = await client.reviews.get_stats()
+            assert stats.counts.pending_type_conflict >= 1
+
+            confirmed = await client.reviews.decide(source_id, target.id, "confirm")
+            assert (confirmed.status, confirmed.merged_into) == ("confirmed", target.id)
+            reopened = await client.reviews.reopen(source_id, target.id)
+            assert (reopened.status, reopened.reversed_merge) == ("pending", True)
+
+            rejected = await client.reviews.decide(source_id, target.id, "reject")
+            assert rejected.status == "rejected"
+            decided = await client.reviews.list(status="decided", limit=200)
+            assert any(
+                (p.source_id, p.target_id, p.status) == (source_id, target.id, "rejected")
+                for p in decided.pairs
+            )
+            reopened = await client.reviews.reopen(source_id, target.id)
+            assert (reopened.status, reopened.reversed_merge) == ("pending", False)
+        finally:
+            await client.long_term.delete_entity(source_id)
+
+
 class TestEntityMerge:
     async def test_merge_duplicate_entities_names_the_entity_that_remains(
         self, client: MemoryClient, entity_factory

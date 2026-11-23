@@ -872,6 +872,54 @@ def _entity_list(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
     return {"entities": entities, "truncated": _filled(entities, params, 50)}
 
 
+REVIEW_PAIR: FieldMap = {
+    "pair_id": "pairId",
+    "source_id": "sourceId",
+    "source_name": "sourceName",
+    "source_type": "sourceType",
+    "target_id": "targetId",
+    "target_name": "targetName",
+    "target_type": "targetType",
+    "confidence": "confidence",
+    "method": "method",
+    "evidence": "evidence",
+    "created_at": "createdAt",
+    "status": "status",
+    "reviewed_at": "reviewedAt",
+    "reviewed_by": "reviewedBy",
+    "merged_into": "mergedInto",
+    "related_pairs": "relatedPairs",
+    "merge_rel_count": "mergeRelCount",
+}
+
+REVIEW_STATS: FieldMap = {
+    "counts": (
+        "counts",
+        {
+            "pending": "pending",
+            "confirmed": "confirmed",
+            "rejected": "rejected",
+            "skipped": "skipped",
+            "pending_type_conflict": "pendingTypeConflict",
+            "pending_similarity": "pendingSimilarity",
+        },
+    ),
+    "top_type_conflicts": (
+        "topTypeConflicts",
+        {"source_type": "sourceType", "target_type": "targetType", "count": "count"},
+    ),
+    "confidence_distribution": (
+        "confidenceDistribution",
+        {"threshold": "threshold", "at_or_above": "atOrAbove"},
+    ),
+}
+
+
+def _review_page(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
+    pairs = list_of("pairs", REVIEW_PAIR)(raw, params)
+    return {"pairs": pairs, "truncated": _filled(pairs, params, 50)}
+
+
 def _best_match(raw: Any, params: Mapping[str, Any]) -> dict[str, Any] | None:
     """The first of NAMS's matches, which come best first, or None when there is none."""
     matches = list_of("entities", ENTITY)(raw, params)
@@ -1870,5 +1918,45 @@ ROUTES: dict[str, Route] = {
     "get_relations_config": Route("GET", "/workspace/relations", result=RELATIONS_CONFIG),
     "set_relations_config": Route(
         "PUT", "/workspace/relations", body=RELATIONS_CONFIG_INPUT, result=RELATIONS_CONFIG
+    ),
+    "list_reviews": Route(
+        "GET",
+        "/reviews",
+        query={"status": "status", "band": "band", "limit": "limit", "offset": "offset"},
+        result=_review_page,
+    ),
+    "get_review_stats": Route("GET", "/reviews/stats", result=REVIEW_STATS),
+    "decide_review": Route(
+        "POST",
+        "/reviews/{pairId}/decision",
+        path_params={"pair_id": "pairId"},
+        body={
+            "source_id": "sourceId",
+            "target_id": "targetId",
+            "action": "action",
+            "merge_into": "mergeInto",
+            "resolved_type": "resolvedType",
+            "skip_reason": "skipReason",
+        },
+        result={
+            "status": "status",
+            "source_id": "sourceId",
+            "target_id": "targetId",
+            "merged_into": "mergedInto",
+            "resolved_type": "resolvedType",
+            "reviewed_by": "reviewedBy",
+        },
+    ),
+    "reopen_review": Route(
+        "POST",
+        "/reviews/{pairId}/reopen",
+        path_params={"pair_id": "pairId"},
+        body={"source_id": "sourceId", "target_id": "targetId"},
+        result={
+            "status": "status",
+            "source_id": "sourceId",
+            "target_id": "targetId",
+            "reversed_merge": "reversedMerge",
+        },
     ),
 }

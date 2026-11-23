@@ -1454,3 +1454,126 @@ class RelationsConfig:
     ontology_types: list[str] | None = None
     # Read-only: allowed_types and ontology_types together.
     effective_allowed_types: list[str] | None = None
+
+
+# confirm merges the source into the target; merge_into merges it into
+# merge_into instead; reject records that the two differ; skip takes the pair
+# out of the queue without a decision.
+ReviewAction = Literal["confirm", "reject", "merge_into", "skip"]
+# pending: the queue; decided: confirmed, redirected and rejected pairs;
+# skipped: the pairs that a reviewer skipped.
+ReviewListStatus = Literal["pending", "decided", "skipped"]
+# type_conflict: the two entities have different types; similarity: the same type.
+ReviewBand = Literal["type_conflict", "similarity"]
+# confirmed: the source was merged into the target; redirected: it was merged
+# into merged_into, another entity.
+ReviewPairStatus = Literal["pending", "confirmed", "redirected", "rejected", "skipped"]
+
+
+@dataclass
+class ReviewPair:
+    """Two entities that the resolver proposed as one: the source, merged into
+    the target on a confirm."""
+
+    # The first 8 bytes of sha256 of "<source_id>→<target_id>", in hex.
+    pair_id: str = ""
+    source_id: str = ""
+    source_name: str = ""
+    source_type: str = ""
+    target_id: str = ""
+    target_name: str = ""
+    target_type: str = ""
+    # The resolver's match score, between 0 and 1.
+    confidence: float = 0.0
+    method: str = ""
+    # Why the resolver matched them; for a skipped pair, the reason given with the skip.
+    evidence: str | None = None
+    created_at: str = ""
+    status: ReviewPairStatus | None = None
+    reviewed_at: str | None = None
+    reviewed_by: str | None = None
+    # The entity that the source was merged into, on a confirmed or redirected pair.
+    merged_into: str | None = None
+    # How many other pending pairs include the source or the target; 0 for a decided or skipped pair.
+    related_pairs: int = 0
+    # How many relationships of the source a confirm moves onto the target; 0 for a decided or skipped pair.
+    merge_rel_count: int = 0
+
+
+@dataclass
+class ReviewPage:
+    """One page of ``reviews.list``."""
+
+    pairs: list[ReviewPair] = field(default_factory=list)
+    # NAMS returned as many pairs as the limit (50 when none is given), so
+    # another page may follow. A decision takes a pair out of the pending
+    # queue, which moves the pairs after it forward.
+    truncated: bool = False
+
+
+@dataclass
+class ReviewCounts:
+    # Pairs in the pending queue.
+    pending: int = 0
+    # Confirmed and redirected pairs.
+    confirmed: int = 0
+    rejected: int = 0
+    skipped: int = 0
+    # Pending pairs whose two entities have different types.
+    pending_type_conflict: int = 0
+    # Pending pairs whose two entities have the same type.
+    pending_similarity: int = 0
+
+
+@dataclass
+class ReviewTypeConflict:
+    source_type: str = ""
+    target_type: str = ""
+    # Pending pairs with this source type and target type.
+    count: int = 0
+
+
+@dataclass
+class ReviewConfidenceBucket:
+    threshold: float = 0.0
+    # Pending pairs whose confidence is at least threshold.
+    at_or_above: int = 0
+
+
+@dataclass
+class ReviewStats:
+    """The result of ``reviews.get_stats``."""
+
+    counts: ReviewCounts = field(default_factory=ReviewCounts)
+    # The five most frequent conflicting type pairs of the pending queue, most frequent first.
+    top_type_conflicts: list[ReviewTypeConflict] = field(default_factory=list)
+    # How many pending pairs have at least each confidence, for the thresholds
+    # 0.99, 0.95, 0.9, 0.85, 0.8, 0.7 and 0.5; empty when no pair is pending.
+    confidence_distribution: list[ReviewConfidenceBucket] = field(default_factory=list)
+
+
+@dataclass
+class ReviewDecision:
+    """The result of ``reviews.decide``."""
+
+    # confirmed, redirected, rejected or skipped.
+    status: str = ""
+    source_id: str = ""
+    target_id: str = ""
+    # The entity that the source was merged into; only when confirmed or redirected.
+    merged_into: str | None = None
+    # The resolved_type sent, empty when none was; only when confirmed or redirected.
+    resolved_type: str | None = None
+    reviewed_by: str | None = None
+
+
+@dataclass
+class ReopenedReview:
+    """The result of ``reviews.reopen``."""
+
+    # pending: the pair is pending again, or already was.
+    status: str = ""
+    source_id: str = ""
+    target_id: str = ""
+    # The pair was confirmed or redirected, and NAMS reversed its merge.
+    reversed_merge: bool = False

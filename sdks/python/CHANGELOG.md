@@ -93,6 +93,18 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `client.reviews`, the entity-resolution review queue.**
+  `reviews.list(status=, band=, limit=, offset=)` returns one `ReviewPage`
+  of `GET /v1/reviews`: its `ReviewPair`s, and `truncated` when NAMS
+  returned as many as the limit (50 when none is given).
+  `reviews.get_stats()` returns the queue's `ReviewStats`.
+  `reviews.decide(source_id, target_id, action, merge_into=,
+  resolved_type=, skip_reason=)` confirms, rejects, redirects
+  (`merge_into`) or skips one pair and returns a `ReviewDecision`;
+  `reviews.reopen(source_id, target_id)` puts it back in the queue,
+  reversing a merge, and returns a `ReopenedReview`. Both compute the
+  pair's `pairId` as NAMS does. The bridge transport raises
+  `NotSupportedError` for each before any request.
 - **REST: `long_term.bulk_add_entities(entities)`** creates up to 100
   entities with `POST /v1/entities/bulk`, in order, each resolved against
   those before it. Each `NewEntity` takes `name`, `type`, `description`,

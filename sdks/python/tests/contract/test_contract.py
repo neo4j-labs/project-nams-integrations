@@ -60,8 +60,14 @@ from neo4j_nams import (
     RelationsConfig,
     RelationshipDef,
     RelationshipDiff,
+    ReopenedReview,
     ResolutionConfig,
+    ReviewConfidenceBucket,
+    ReviewCounts,
+    ReviewDecision,
+    ReviewPair,
     ReviewSkillResult,
+    ReviewTypeConflict,
     SkillEditOp,
     SkillRunStarted,
     SkillScope,
@@ -103,6 +109,8 @@ WS2, INV, INV2 = _id(72), _id(91), _id(92)
 ALICE, IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", "auth0|65f1c2d4e5f6a7b8c9d0e1f2"
 RUN = f"run-{_id(81)}"
 SKILL, SKILL_VERSION = f"sk-{RUN}", f"sv-{RUN}"
+# The pairId that NAMS computes for the pair ENT4 → ENT1.
+PAIR = "f7c863dea2d47dfe"
 T1 = "2026-08-26T09:15:30Z"
 T2 = "2026-08-26T09:16:00Z"
 CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
@@ -206,6 +214,8 @@ class Case:
     sent: Callable[[Any], None] | None = None
     # Asserts on the query of the first request, beyond the spec.
     query: Callable[[dict[str, str]], None] | None = None
+    # Asserts on the path of the first request, beyond the spec.
+    path: Callable[[str], None] | None = None
     gap: str | None = None
 
 
@@ -1902,6 +1912,86 @@ CASES: dict[str, Case] = {
             r, allowed_types=["WORKS_AT"], effective_allowed_types=["WORKS_AT", "STAYS_AT"]
         ),
     ),
+    "reviews.list": Case(
+        call=lambda c: c.reviews.list(status="pending", band="similarity", limit=2, offset=4),
+        query=lambda q: _equals(
+            q, {"status": "pending", "band": "similarity", "limit": "2", "offset": "4"}
+        ),
+        maps=lambda page: (
+            _equals(len(page.pairs), 2),
+            _equals(
+                page.pairs[0],
+                ReviewPair(
+                    pair_id=PAIR,
+                    source_id=ENT4,
+                    source_name="Alice Smith",
+                    source_type="PERSON",
+                    target_id=ENT1,
+                    target_name="Alice",
+                    target_type="PERSON",
+                    confidence=0.86,
+                    method="fuzzy",
+                    evidence="Same first name, same trip",
+                    created_at=T1,
+                    status="pending",
+                    related_pairs=1,
+                    merge_rel_count=2,
+                ),
+            ),
+            _equals(page.truncated, True),
+        ),
+    ),
+    "reviews.get_stats": Case(
+        call=lambda c: c.reviews.get_stats(),
+        maps=lambda s: (
+            _equals(
+                s.counts,
+                ReviewCounts(
+                    pending=2,
+                    confirmed=3,
+                    rejected=1,
+                    skipped=1,
+                    pending_type_conflict=1,
+                    pending_similarity=1,
+                ),
+            ),
+            _equals(
+                s.top_type_conflicts,
+                [ReviewTypeConflict(source_type="PERSON", target_type="ORGANIZATION", count=1)],
+            ),
+            _equals(len(s.confidence_distribution), 7),
+            _equals(
+                s.confidence_distribution[0], ReviewConfidenceBucket(threshold=0.99, at_or_above=1)
+            ),
+        ),
+    ),
+    "reviews.decide": Case(
+        call=lambda c: c.reviews.decide(ENT4, ENT1, "confirm", resolved_type="PERSON"),
+        path=lambda p: _equals(p, f"/v1/reviews/{PAIR}/decision"),
+        sent=lambda body: _equals(
+            body,
+            {"sourceId": ENT4, "targetId": ENT1, "action": "confirm", "resolvedType": "PERSON"},
+        ),
+        maps=lambda d: _equals(
+            d,
+            ReviewDecision(
+                status="confirmed",
+                source_id=ENT4,
+                target_id=ENT1,
+                merged_into=ENT1,
+                resolved_type="PERSON",
+                reviewed_by=ALICE,
+            ),
+        ),
+    ),
+    "reviews.reopen": Case(
+        call=lambda c: c.reviews.reopen(ENT4, ENT1),
+        path=lambda p: _equals(p, f"/v1/reviews/{PAIR}/reopen"),
+        sent=lambda body: _equals(body, {"sourceId": ENT4, "targetId": ENT1}),
+        maps=lambda r: _equals(
+            r, ReopenedReview(status="pending", source_id=ENT4, target_id=ENT1, reversed_merge=True)
+        ),
+    ),
 }
 
 
@@ -2007,6 +2097,8 @@ async def test_contract(method: str, contract: Contract) -> None:
         case.sent(first.body)
     if case.query:
         case.query(first.query)
+    if case.path:
+        case.path(first.path)
 
     reply = fixture(operation)
     assert contract.validate_response(operation, reply["status"], reply["body"]) == []
@@ -2032,6 +2124,29 @@ async def test_get_conversation_without_a_limit_is_not_truncated_below_the_defau
     conv, requests = await _called(lambda c: c.short_term.get_conversation(CONV))
     assert requests[0].query == {}
     assert conv.truncated is False
+
+
+async def test_reviews_list_without_a_limit_is_not_truncated_below_the_default() -> None:
+    page, requests = await _called(lambda c: c.reviews.list())
+    assert requests[0].query == {}
+    assert len(page.pairs) == 2
+    assert page.truncated is False
+
+
+@pytest.mark.parametrize(
+    ("action", "options", "sent"),
+    [
+        ("merge_into", {"merge_into": ENT3}, {"mergeInto": ENT3}),
+        ("skip", {"skip_reason": "Could be either"}, {"skipReason": "Could be either"}),
+    ],
+)
+async def test_reviews_decide_sends_each_action_with_its_own_field(
+    action: str, options: dict[str, str], sent: dict[str, str]
+) -> None:
+    _, requests = await _called(lambda c: c.reviews.decide(ENT4, ENT1, action, **options))
+    assert requests[0].path == f"/v1/reviews/{PAIR}/decision"
+    assert requests[0].body == {"sourceId": ENT4, "targetId": ENT1, "action": action, **sent}
+    assert Contract.load().validate_request(requests[0]) == []
 
 
 async def test_get_entity_graph_without_a_limit_is_not_truncated_below_the_default() -> None:

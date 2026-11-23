@@ -14,11 +14,14 @@ client and the conformance server within Java 17.
 ## CI
 
 `java-tests` and `java-examples` in Client Tests, `java-conformance` in TCK
-Tests, and `java` in E2E.
+Tests, and `java` and `java-ontology` in E2E.
 
 - **`java-tests` does not build the Javadoc; `java-conformance` does, with
   doclint.** A Javadoc error fails only that job.
 - **A test class whose name ends in `IT` runs only in the E2E job.**
+- **The pending-type workflow of `HostedServiceIT` runs only in
+  `java-ontology`**, which resets the workspace's ontology; the other e2e jobs
+  skip it.
 
 ## Errors
 

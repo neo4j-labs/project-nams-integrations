@@ -5,7 +5,7 @@ The rules for every SDK are in [`sdks/AGENTS.md`](../AGENTS.md).
 R package `neo4j.nams`. Classes are R6, and HTTP is httr2.
 
 CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
-`rlang` in E2E.
+`rlang` and `rlang-ontology` in E2E.
 
 ## Public API
 
@@ -41,8 +41,9 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
 
 - **`rlang-tests` runs a test file only when its name is in the job's
   filter.** Add each new test file there, or it never runs in CI.
-- **The E2E job runs only the `e2e-hosted` tests**, and `rlang-conformance`
-  the integration test, which needs a bridge server.
+- **The E2E job runs only the `e2e-hosted` tests**, `rlang-ontology` only the
+  `e2e-ontology` test, which resets the workspace's ontology, and
+  `rlang-conformance` the integration test, which needs a bridge server.
 - **The tests source the package code without installing it**, so they do
   not catch a missing export.
 

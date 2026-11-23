@@ -357,36 +357,26 @@
     "java": "reasoning().getTraceWithSteps"
   },
   "GET /v1/reviews": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reviews.list",
+    "python": "reviews.list",
+    "go": "Reviews.List",
+    "csharp": "Reviews.ListAsync",
+    "r": "reviews$list",
+    "java": "reviews().list"
   },
   "GET /v1/reviews/clusters": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Review clusters: the console groups the pending queue into connected components for its cluster dialog; reviews.list lists the pairs."
   },
   "GET /v1/reviews/stats": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reviews.getStats",
+    "python": "reviews.get_stats",
+    "go": "Reviews.GetStats",
+    "csharp": "Reviews.GetStatsAsync",
+    "r": "reviews$get_stats",
+    "java": "reviews().getStats"
   },
   "GET /v1/reviews/stats/pending": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Pending review badge: the console polls the pending count for its sidebar; reviews.getStats reports the same count."
   },
   "GET /v1/skills": {
     "typescript": "skills.list",
@@ -809,44 +799,29 @@
     "java": "longTerm().bulkAddRelationships"
   },
   "POST /v1/reviews/batch/{batchId}/reopen": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Batch reopen: the console undoes one bulk confirm or cluster resolve; reviews.reopen reopens one pair."
   },
   "POST /v1/reviews/bulk": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Bulk review confirm: the console confirms every high-confidence pending pair after a dry-run preview; reviews.decide decides one pair."
   },
   "POST /v1/reviews/clusters/resolve": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "excluded": "Cluster resolve: the console settles one cluster of its cluster dialog at once; reviews.decide decides one pair."
   },
   "POST /v1/reviews/{pairId}/decision": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reviews.decide",
+    "python": "reviews.decide",
+    "go": "Reviews.Decide",
+    "csharp": "Reviews.DecideAsync",
+    "r": "reviews$decide",
+    "java": "reviews().decide"
   },
   "POST /v1/reviews/{pairId}/reopen": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "reviews.reopen",
+    "python": "reviews.reopen",
+    "go": "Reviews.Reopen",
+    "csharp": "Reviews.ReopenAsync",
+    "r": "reviews$reopen",
+    "java": "reviews().reopen"
   },
   "POST /v1/skills/generate": {
     "typescript": "skills.generate",

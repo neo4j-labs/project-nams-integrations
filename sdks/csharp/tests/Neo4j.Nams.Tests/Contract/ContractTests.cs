@@ -369,13 +369,13 @@ public class ContractTests
                 """,
                 body)),
         ["LongTerm.SearchEntitiesAsync"] = new(
-            async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5, userId: "alice"),
+            async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5, type: "PERSON", userId: "alice"),
             r =>
             {
                 var e = ((List<Entity>)r!)[0];
                 Assert.Equal((Ent1, "Alice", "PERSON", 0.9, "alice"), (e.Id, e.Name, e.Type, e.Confidence, e.UserId));
             },
-            body => Assert.Equal("""{"query":"Alice","limit":5,"userId":"alice"}""", body!.ToJsonString())),
+            body => Assert.Equal("""{"query":"Alice","limit":5,"type":"PERSON","userId":"alice"}""", body!.ToJsonString())),
         ["LongTerm.GetEntityByNameAsync"] = new(
             async c => await c.LongTerm.GetEntityByNameAsync("Alice", type: "PERSON", userId: "alice"),
             r =>
@@ -468,7 +468,8 @@ public class ContractTests
             },
             Query: new() { ["userId"] = "alice" }),
         ["LongTerm.AddRelationshipAsync"] = new(
-            async c => await c.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", new() { ["trip_id"] = "t-1" }, userId: "alice"),
+            async c => await c.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", new() { ["trip_id"] = "t-1" },
+                confidence: 0.8, userId: "alice"),
             r =>
             {
                 var rel = (Relationship)r!;
@@ -479,8 +480,9 @@ public class ContractTests
             {
                 Assert.Equal(SentStrings, Strings(body!["properties"]));
                 Assert.Equal(
-                    new[] { "properties", "relationshipType", "sourceId", "targetId", "userId" },
+                    new[] { "confidence", "properties", "relationshipType", "sourceId", "targetId", "userId" },
                     body.AsObject().Select(kv => kv.Key).Order());
+                Assert.Equal(0.8, body["confidence"]!.GetValue<double>());
                 Assert.Equal("alice", body["userId"]!.GetValue<string>());
             }),
         ["LongTerm.BulkAddRelationshipsAsync"] = new(

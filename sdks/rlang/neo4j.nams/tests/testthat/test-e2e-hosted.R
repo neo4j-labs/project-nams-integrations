@@ -622,8 +622,8 @@ test_that("e2e: reviews decides and reopens a pair that the resolver queued for 
 
   confirmed <- client$reviews$decide(source_id, target$id, "confirm")
   expect_equal(confirmed[c("status", "merged_into")], list(status = "confirmed", merged_into = target$id))
-  expect_equal(client$reviews$reopen(source_id, target$id),
-               list(status = "pending", source_id = source_id, target_id = target$id, reversed_merge = TRUE))
+  expect_mapequal(client$reviews$reopen(source_id, target$id),
+                  list(status = "pending", source_id = source_id, target_id = target$id, reversed_merge = TRUE))
 
   expect_equal(client$reviews$decide(source_id, target$id, "reject")$status, "rejected")
   decided <- client$reviews$list(status = "decided", limit = 200L)

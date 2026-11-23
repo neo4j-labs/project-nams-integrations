@@ -113,10 +113,19 @@ batches, and the client sends `DELETE /v1/memory` again until NAMS answers
 ### Ontologies
 
 `client.ontology` manages the ontologies that extraction validates against,
-on REST only: `list`, `get`, `get_active`, `clone_template`, `create`,
-`update`, `activate`, `delete`, `import_document`, `diff`, `migrate` and
-`get_migration`. A migration runs as a job: poll `get_migration` until its
-`status` is `completed` or `failed`.
+on REST only: `list`, `get`, `get_version`, `get_active`, `clone_template`,
+`create`, `update`, `activate`, `delete`, `import_document`, `diff`,
+`migrate`, `get_migration`, `list_pending_types` and `map_pending_type`. A
+migration runs as a job: poll `get_migration` until its `status` is
+`completed` or `failed`.
+
+A type that extraction meets and the active version does not declare is a
+pending type: `list_pending_types()` lists those of the active version, and
+`list_pending_types(ontology_id=...)` those of every version of one ontology;
+a blank `ontology_id` raises `ValidationError` before any request.
+`map_pending_type(ontology_id, pending_type_id, target)` makes the type an
+extraction alias of a declared entity type in a new revision, which is not
+active until `activate` binds it.
 
 ## Errors and retries
 

@@ -510,6 +510,15 @@ var (
 		"dry_run":         "dry_run",
 		"dedup_by_name":   "dedup_by_name",
 	}
+	pendingTypeFields = fieldMap{
+		"id":                   "id",
+		"label":                "label",
+		"status":               "status",
+		"count":                "count",
+		"version_id":           "version_id",
+		"first_seen_entity_id": "first_seen_entity_id",
+		"first_seen_at":        "first_seen_at",
+	}
 	migrationJobFields = fieldMap{
 		"id":            "id",
 		"ontology_id":   "ontology_id",
@@ -1109,6 +1118,15 @@ var restRoutes = map[string]*restRoute{
 	"get_ontology_migration": {method: http.MethodGet, path: "/ontologies/migrations/{job_id}",
 		pathParams: fieldMap{"job_id": "job_id"},
 		result:     object(migrationJobFields)},
+	"list_pending_types": {method: http.MethodGet, path: "/ontologies/{id}/pending-types",
+		pathParams: fieldMap{"ontology_id": "id"},
+		result:     listOf("pending_types", pendingTypeFields),
+		unscoped: &restRoute{method: http.MethodGet, path: "/ontologies/pending-types",
+			result: listOf("pending_types", pendingTypeFields)}},
+	"map_pending_type": {method: http.MethodPost, path: "/ontologies/{id}/pending-types/{ptId}/map",
+		pathParams: fieldMap{"ontology_id": "id", "pending_type_id": "ptId"},
+		body:       fieldMap{"target": "target"},
+		result:     ontologyVersion},
 
 	// Skills: the pinned spec declares no response fields, so a route keeps
 	// the NAMS body as it is.

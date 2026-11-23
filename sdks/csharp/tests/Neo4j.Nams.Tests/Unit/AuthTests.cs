@@ -13,7 +13,8 @@ public class AuthTests
         "Ontology.ListAsync", "Ontology.GetAsync", "Ontology.GetVersionAsync", "Ontology.GetActiveAsync",
         "Ontology.CloneTemplateAsync", "Ontology.CreateAsync", "Ontology.UpdateAsync", "Ontology.ActivateAsync",
         "Ontology.DeleteAsync", "Ontology.ImportDocumentAsync", "Ontology.DiffAsync", "Ontology.MigrateAsync",
-        "Ontology.GetMigrationAsync",
+        "Ontology.GetMigrationAsync", "Ontology.ListPendingTypesAsync", "Ontology.ListPendingTypesAsync of one ontology",
+        "Ontology.MapPendingTypeAsync",
     };
 
     private static Task Call(MemoryClient client, string method) => method switch
@@ -37,6 +38,9 @@ public class AuthTests
         "Ontology.DiffAsync" => client.Ontology.DiffAsync("ont_1", 1, 2),
         "Ontology.MigrateAsync" => client.Ontology.MigrateAsync("ont_1", "ov_1", "ov_2", new List<TypeMapping>()),
         "Ontology.GetMigrationAsync" => client.Ontology.GetMigrationAsync("mig_1"),
+        "Ontology.ListPendingTypesAsync" => client.Ontology.ListPendingTypesAsync(),
+        "Ontology.ListPendingTypesAsync of one ontology" => client.Ontology.ListPendingTypesAsync("ont_1"),
+        "Ontology.MapPendingTypeAsync" => client.Ontology.MapPendingTypeAsync("ont_1", "pt_1", "Case"),
         _ => throw new ArgumentOutOfRangeException(nameof(method)),
     };
 

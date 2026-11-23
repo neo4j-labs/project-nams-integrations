@@ -108,6 +108,37 @@ OntologyClient <- R6::R6Class("OntologyClient",
 
     get_migration = function(job_id) {
       private$transport$request("get_ontology_migration", list(job_id = job_id))
+    },
+
+    # The pending types that extraction met under the workspace's active
+    # version, or with `ontology_id` under any version of that ontology, the
+    # most often seen first. A pending type's `status` is pending, review,
+    # rejected or mapped, as NAMS names it; a status that NAMS adds reads as
+    # it is. A blank `ontology_id` stops with a `nams_validation_error` before
+    # any request.
+    list_pending_types = function(ontology_id = NULL) {
+      # The transport reads an empty id as none, which would list the active
+      # version's types instead.
+      if (is.character(ontology_id) && length(ontology_id) == 1L && !nzchar(trimws(ontology_id))) {
+        stop(nams_condition("list_pending_types: ontology_id must not be blank", "nams_validation_error"))
+      }
+      result <- private$transport$request("list_pending_types", list(ontology_id = ontology_id))
+      if (is.null(result)) list() else result
+    },
+
+    # Maps a pending type to `target`, an entity type that the ontology
+    # declares: NAMS stores a new revision with the type's label as an
+    # extraction alias of `target`, and marks the type mapped. The revision is
+    # not active until activate() binds it. A pending type that was not met
+    # under a version of this ontology stops with NAMS's 404, a system
+    # template with a `nams_forbidden_error`, and a target that the ontology
+    # does not declare with a `nams_unprocessable_entity_error`.
+    map_pending_type = function(ontology_id, pending_type_id, target) {
+      private$transport$request("map_pending_type", list(
+        ontology_id = ontology_id,
+        pending_type_id = pending_type_id,
+        target = target
+      ))
     }
   ),
 

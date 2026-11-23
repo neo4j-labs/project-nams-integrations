@@ -80,6 +80,7 @@ import com.neo4jlabs.nams.ontology.OntologyImportResult;
 import com.neo4jlabs.nams.ontology.OntologyRecord;
 import com.neo4jlabs.nams.ontology.OntologySummary;
 import com.neo4jlabs.nams.ontology.OntologyVersion;
+import com.neo4jlabs.nams.ontology.PendingType;
 import com.neo4jlabs.nams.ontology.PropertyDef;
 import com.neo4jlabs.nams.ontology.RelationshipDef;
 import com.neo4jlabs.nams.ontology.RelationshipDiff;
@@ -186,6 +187,7 @@ class PinnedContractTest {
     private static final String VER = id(52).toString();
     private static final String JOB = id(53).toString();
     private static final String VER0 = id(54).toString();
+    private static final String VER3 = id(55).toString();
     private static final String RUN = "run-" + id(81);
     private static final String SKILL = "sk-" + RUN;
     private static final String SKILL_VERSION = "sv-" + RUN;
@@ -250,6 +252,19 @@ class PinnedContractTest {
         return new OntologyVersion(
                 VER, ONT, revision, "strict", TRAVEL, "sha256:1f2e", "alice", T1.toString(), "Add Guest");
     }
+
+    /** The pending types of the pending-type fixtures, the most often seen first. */
+    private static final PendingType LODGE = new PendingType(
+            "pt_5e0c2a91d4b7", "Lodge", "rejected", 3, VER, ENT1.toString(), "2026-08-26T09:15:30.482Z");
+
+    private static final PendingType HOSTEL = new PendingType(
+            "pt_1c9e4f7a2b6d", "Hostel", "mapped", 2, VER0, ENT3.toString(), "2026-08-25T17:02:11.904Z");
+
+    private static final PendingType CONCIERGE = new PendingType(
+            "pt_8b3f6d1e0a2c", "Concierge", "rejected", 1, VER, ENT2.toString(), "2026-08-26T09:16:00.107Z");
+
+    private static final PendingType PORTER = new PendingType(
+            "pt_e47a0d3c9b1f", "Porter", "pending", 1, VER0, ENT4.toString(), "2026-08-25T17:05:42.319Z");
 
     private static final MigrationSpec MIGRATION_SPEC = new MigrationSpec(
             VER0, VER, List.of(new TypeMapping("Lodging", "Hotel", "property", "Location")), true, 500, true);
@@ -318,18 +333,24 @@ class PinnedContractTest {
             Function<MemoryClient, CompletableFuture<?>> call,
             Consumer<Object> maps,
             Consumer<JsonNode> sent,
-            Map<String, String> query) {
+            Map<String, String> query,
+            String path) {
         static Case of(Function<MemoryClient, CompletableFuture<?>> call, ThrowingConsumer<Object> maps) {
-            return new Case(call, maps, null, null);
+            return new Case(call, maps, null, null, null);
         }
 
         Case sent(Consumer<JsonNode> check) {
-            return new Case(call, maps, check, query);
+            return new Case(call, maps, check, query, path);
         }
 
         /** The query that the first request must carry, beyond the spec. */
         Case query(Map<String, String> expected) {
-            return new Case(call, maps, sent, expected);
+            return new Case(call, maps, sent, expected, path);
+        }
+
+        /** The path of the first request, where the spec cannot tell its parameters apart. */
+        Case path(String expected) {
+            return new Case(call, maps, sent, query, expected);
         }
     }
 
@@ -1351,6 +1372,46 @@ class PinnedContractTest {
                                             2,
                                             true)))),
             Map.entry(
+                    "ontology().listPendingTypes (GET /v1/ontologies/pending-types)",
+                    Case.of(
+                            c -> c.ontology().listPendingTypes(),
+                            r -> assertThat(listOf(r, PendingType.class)).containsExactly(LODGE, CONCIERGE))),
+            Map.entry(
+                    "ontology().listPendingTypes (GET /v1/ontologies/{id}/pending-types)",
+                    Case.of(
+                                    c -> c.ontology().listPendingTypes(ONT),
+                                    r -> assertThat(listOf(r, PendingType.class))
+                                            .containsExactly(LODGE, HOSTEL, CONCIERGE, PORTER))
+                            .path("/v1/ontologies/" + ONT + "/pending-types")),
+            Map.entry(
+                    "ontology().mapPendingType",
+                    Case.of(
+                                    c -> c.ontology().mapPendingType(ONT, LODGE.id(), "Hotel"),
+                                    r -> assertThat(as(r, OntologyVersion.class))
+                                            .isEqualTo(new OntologyVersion(
+                                                    VER3,
+                                                    ONT,
+                                                    3,
+                                                    "strict",
+                                                    new OntologyDocument(
+                                                            TRAVEL.domain(),
+                                                            TRAVEL.entityTypes(),
+                                                            TRAVEL.relationships(),
+                                                            Map.of(
+                                                                    "inn",
+                                                                    "Hotel",
+                                                                    "guesthouse",
+                                                                    "Hotel",
+                                                                    "Lodge",
+                                                                    "Hotel")),
+                                                    "sha256:7a9c",
+                                                    "alice",
+                                                    T2.toString(),
+                                                    "Mapped \"Lodge\" -> Hotel")))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(JSON.createObjectNode().put("target", "Hotel")))
+                            .path("/v1/ontologies/" + ONT + "/pending-types/" + LODGE.id() + "/map")),
+            Map.entry(
                     "ontology().getVersion",
                     Case.of(
                             c -> c.ontology().getVersion(ONT, 2),
@@ -2033,8 +2094,12 @@ class PinnedContractTest {
                 .map(method -> "ontology()." + method.getName())
                 .toList();
 
+        // A method that sends two operations has a case for each, named after its operation.
+        var mapped = MAPPED.keySet().stream()
+                .map(method -> method.replaceFirst(" \\(.*\\)$", ""))
+                .toList();
         assertThat(methods).contains("ontology().get");
-        assertThat(methods).filteredOn(method -> !MAPPED.containsKey(method)).isEmpty();
+        assertThat(methods).filteredOn(method -> !mapped.contains(method)).isEmpty();
     }
 
     @ParameterizedTest
@@ -2073,6 +2138,9 @@ class PinnedContractTest {
             var query = new java.util.HashMap<String, String>();
             first.getQueryParams().forEach((name, values) -> query.put(name, values.firstValue()));
             assertThat(query).isEqualTo(c.query());
+        }
+        if (c.path() != null) {
+            assertThat(first.getUrl()).isEqualTo(c.path());
         }
 
         var fixture = OpenApiContract.fixture(operation);

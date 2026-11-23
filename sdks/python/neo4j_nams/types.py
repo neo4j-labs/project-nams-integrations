@@ -825,6 +825,25 @@ class MigrationJob:
     created_by: str | None = None
 
 
+@dataclass
+class PendingType:
+    """A type that extraction met and the ontology version did not declare, in
+    the ontology's review queue."""
+
+    id: str
+    # The type as extraction named it.
+    label: str
+    # pending | review | rejected | mapped, as NAMS names it; a status that NAMS
+    # adds reads as it is.
+    status: str
+    # How many times extraction has met the type.
+    count: int
+    # The ontology version that extraction met the type under.
+    version_id: str
+    first_seen_entity_id: str
+    first_seen_at: str
+
+
 # What a skill distillation reads from the workspace's memory.
 SkillScopeType = Literal[
     "workspace", "conversations", "traces", "entity", "ontology_class", "time"

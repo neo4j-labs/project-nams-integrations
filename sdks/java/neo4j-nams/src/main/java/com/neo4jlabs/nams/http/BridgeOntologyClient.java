@@ -12,6 +12,7 @@ import com.neo4jlabs.nams.ontology.OntologyDiff;
 import com.neo4jlabs.nams.ontology.OntologyImportResult;
 import com.neo4jlabs.nams.ontology.OntologySummary;
 import com.neo4jlabs.nams.ontology.OntologyVersion;
+import com.neo4jlabs.nams.ontology.PendingType;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -89,5 +90,21 @@ final class BridgeOntologyClient implements OntologyClient {
     @Override
     public CompletableFuture<MigrationJob> getMigration(String jobId) {
         return bridge.notSupported("getOntologyMigration");
+    }
+
+    @Override
+    public CompletableFuture<List<PendingType>> listPendingTypes() {
+        return bridge.notSupported("listPendingTypes");
+    }
+
+    @Override
+    public CompletableFuture<List<PendingType>> listPendingTypes(String ontologyId) {
+        RestOntologyClient.requireNotBlankOntologyId(ontologyId);
+        return bridge.notSupported("listPendingTypes");
+    }
+
+    @Override
+    public CompletableFuture<OntologyVersion> mapPendingType(String ontologyId, String pendingTypeId, String target) {
+        return bridge.notSupported("mapPendingType");
     }
 }

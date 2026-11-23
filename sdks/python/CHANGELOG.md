@@ -9,6 +9,11 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`long_term.get_related_entities` returns a `RelatedEntityList`**, not a
+  `list[Entity]`: `entities` and `truncated`, each entity a `RelatedEntity`
+  with its `hops`. On the bridge transport `truncated` and `hops` are `None`,
+  and a `limit` raises `NotSupportedError` before any request.
+
 - **The Skills methods return typed dataclasses**, with the fields that the
   pinned spec now declares for each response, in snake_case:
   `SkillCapabilities`, `GenerateSkillResult`, `SkillRun`, `SkillDetail`,
@@ -88,6 +93,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `long_term.get_related_entities(entity_id, ...)`** walks the
+  relationships between entities from one entity, in both directions, with
+  `GET /v1/entities/{id}/related`. It takes `relationship_type`, `depth` (1 to
+  3; another raises `ValidationError` before any request), `limit` and
+  `user_id`, and returns the entities nearest first, each with its `hops`,
+  and `truncated` when NAMS reached more. An unknown entity, or one outside
+  the user's memory, raises NAMS's 404 as a `TransportError`.
 - **REST: `ontology.get_version(ontology_id, revision)`** reads one revision
   of an ontology, with its document, from
   `GET /v1/ontologies/{id}/versions/{revision}`. REST only.

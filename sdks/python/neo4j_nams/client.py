@@ -58,6 +58,7 @@ from .types import (
     ReasoningStep,
     ReasoningTrace,
     Reflection,
+    RelatedEntityList,
     RelationsConfig,
     Relationship,
     ResolutionConfig,
@@ -413,17 +414,34 @@ class _LongTerm:
         return P.parse_entity(d) if d else None
 
     async def get_related_entities(
-        self, entity_id: str, *, relationship_type: str | None = None, depth: int = 1
-    ) -> list[Entity]:
+        self,
+        entity_id: str,
+        *,
+        relationship_type: str | None = None,
+        depth: int = 1,
+        limit: int | None = None,
+        user_id: str | None = None,
+    ) -> RelatedEntityList:
+        """The entities that relationships between entities reach from
+        ``entity_id``, in both directions, up to ``depth`` hops. The hosted
+        service returns them nearest first, each with its ``hops``, at most
+        ``limit`` of them (50 by default, 200 at most), and sets ``truncated``
+        when it reached more. The REST transport refuses a ``depth`` outside 1
+        to 3 with ``ValidationError``. NAMS normalizes ``relationship_type`` as
+        ``add_relationship`` does. With ``user_id`` (REST only), only that
+        user's memory: an entity outside it fails with NAMS's 404. ``limit``
+        is REST only."""
         d = await self._t.request(
             "get_related_entities",
             {
                 "entity_id": entity_id,
                 "relationship_type": relationship_type,
                 "depth": depth,
+                "limit": limit,
+                "user_id": _user("get_related_entities", user_id),
             },
         )
-        return [e for e in (P.parse_entity(x) for x in d or []) if e]
+        return P.parse_related_entity_list(d)
 
     async def add_relationship(
         self,

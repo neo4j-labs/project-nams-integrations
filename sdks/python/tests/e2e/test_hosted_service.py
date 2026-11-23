@@ -645,6 +645,27 @@ class TestEntityGraph:
         assert rels[0].type
         assert any(e.source == alice.id and e.target == acme.id for e in graph.edges)
 
+    async def test_get_related_entities_finds_an_entity_one_hop_away(
+        self, client: MemoryClient, entity_factory
+    ):
+        """At depth 1, with and without the relationship's type."""
+        alice = await entity_factory(
+            name=f"TCK Related {uuid.uuid4().hex[:8]}", entity_type="person"
+        )
+        acme = await entity_factory(
+            name=f"TCK Employer {uuid.uuid4().hex[:8]}", entity_type="organization"
+        )
+        assert acme.id != alice.id
+        added = await client.long_term.add_relationship(alice.id, acme.id, "WORKS_AT")
+
+        for relationship_type in (None, added.relationship_type):
+            related = await client.long_term.get_related_entities(
+                alice.id, depth=1, relationship_type=relationship_type
+            )
+            found = [(e.id, e.name, e.hops) for e in related.entities]
+            assert found == [(acme.id, acme.name, 1)]
+            assert related.truncated is False
+
     async def test_get_graph_reports_a_graph_cut_off_at_its_limit(
         self, client: MemoryClient, entity_factory
     ):

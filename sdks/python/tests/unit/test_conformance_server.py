@@ -431,6 +431,21 @@ async def test_list_entities_returns_the_bare_list_of_the_bridge_protocol(client
 
 
 @respx.mock
+async def test_get_related_entities_returns_the_bare_list_of_the_bridge_protocol(
+    client,
+):
+    respx.post(f"{UPSTREAM}/get_related_entities").mock(
+        return_value=httpx.Response(200, json=[ENTITY])
+    )
+
+    body = _body({"entity_id": ID + "03"})
+    reply = await handle(client, "get_related_entities", body)
+
+    assert reply.status == 200
+    assert [e["id"] for e in json.loads(reply.body)] == [ENTITY["id"]]
+
+
+@respx.mock
 async def test_list_traces_returns_the_bare_list_of_the_bridge_protocol(client):
     respx.post(f"{UPSTREAM}/list_traces").mock(
         return_value=httpx.Response(200, json=[TRACE])

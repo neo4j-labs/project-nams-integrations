@@ -138,10 +138,27 @@ class Route:
     # The params that NAMS requires and the SDK method takes as optional: a
     # call without one, or with it empty, is refused before any request.
     required: tuple[str, ...] = ()
+    # The integers that NAMS serves for these params, from min to max: a call
+    # with another value is refused before any request.
+    ranges: Mapping[str, tuple[int, int]] = field(default_factory=dict)
 
     def missing_param(self, params: Mapping[str, Any]) -> str | None:
         """The first required param that ``params`` leave absent or empty."""
         return next((p for p in self.required if params.get(p) in (None, "")), None)
+
+    def out_of_range(
+        self, params: Mapping[str, Any]
+    ) -> tuple[str, tuple[int, int]] | None:
+        """The first ranged param that ``params`` set outside its range, with
+        that range."""
+        for param, (low, high) in self.ranges.items():
+            value = params.get(param)
+            if value is None:
+                continue
+            integer = isinstance(value, int) and not isinstance(value, bool)
+            if not integer or not low <= value <= high:
+                return param, (low, high)
+        return None
 
     def scoped(self, params: Mapping[str, Any]) -> Route:
         """The route that serves ``params``: the unscoped one when they fill
@@ -226,6 +243,19 @@ RELATIONSHIP_REF: FieldMap = {
     "direction": "direction",
     "target_id": "targetId",
     "target_name": "targetName",
+}
+
+RELATED_ENTITY: FieldMap = {
+    "id": "id",
+    "name": "name",
+    "type": "type",
+    "description": "description",
+    "confidence": "confidence",
+    "source_stage": "sourceStage",
+    "user_id": "userId",
+    "created_at": "createdAt",
+    "updated_at": "updatedAt",
+    "hops": "hops",
 }
 
 ENTITY: FieldMap = {
@@ -1113,7 +1143,19 @@ ROUTES: dict[str, Route] = {
     "add_preference": UNSUPPORTED,
     "add_fact": UNSUPPORTED,
     "search_preferences": UNSUPPORTED,
-    "get_related_entities": UNSUPPORTED,
+    "get_related_entities": Route(
+        "GET",
+        "/entities/{id}/related",
+        path_params={"entity_id": "id"},
+        query={
+            "depth": "depth",
+            "relationship_type": "relationshipType",
+            "limit": "limit",
+            "user_id": "userId",
+        },
+        ranges={"depth": (1, 3)},
+        result={"entities": ("entities", RELATED_ENTITY), "truncated": "truncated"},
+    ),
     "merge_duplicate_entities": Route(
         "POST",
         "/entities/{id}/merge",

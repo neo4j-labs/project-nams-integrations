@@ -107,9 +107,7 @@ _LONG_TERM: dict[str, Method] = {
         a["query"], **_opt(a, "category", "limit")
     ),
     "get_entity_by_name": lambda c, a: c.long_term.get_entity_by_name(a["name"]),
-    "get_related_entities": lambda c, a: c.long_term.get_related_entities(
-        a["entity_id"], **_opt(a, "relationship_type", "depth")
-    ),
+    "get_related_entities": lambda c, a: _related(c, a),
 }
 
 _REASONING: dict[str, Method] = {
@@ -149,6 +147,14 @@ async def _traces(c: MemoryClient, a: Args) -> Any:
 
 async def _conversations(c: MemoryClient, a: Args) -> Any:
     return (await c.short_term.list_conversations(**_opt(a, "limit"))).conversations
+
+
+async def _related(c: MemoryClient, a: Args) -> Any:
+    return (
+        await c.long_term.get_related_entities(
+            a["entity_id"], **_opt(a, "relationship_type", "depth")
+        )
+    ).entities
 
 
 async def _entities(c: MemoryClient, a: Args) -> Any:

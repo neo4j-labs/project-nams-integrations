@@ -1012,6 +1012,17 @@ MIGRATION_JOB: FieldMap = {
 }
 
 
+PENDING_TYPE: FieldMap = {
+    "id": "id",
+    "label": "label",
+    "status": "status",
+    "count": "count",
+    "version_id": "version_id",
+    "first_seen_entity_id": "first_seen_entity_id",
+    "first_seen_at": "first_seen_at",
+}
+
+
 def _ontology_version(raw: Any, _: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """A version, with the document that NAMS sends as JSON text in ``schema_json``."""
     version = read(raw, ONTOLOGY_VERSION)
@@ -1758,6 +1769,24 @@ ROUTES: dict[str, Route] = {
         "/ontologies/migrations/{job_id}",
         path_params={"job_id": "job_id"},
         result=MIGRATION_JOB,
+    ),
+    "list_pending_types": Route(
+        "GET",
+        "/ontologies/{id}/pending-types",
+        path_params={"ontology_id": "id"},
+        result=list_of("pending_types", PENDING_TYPE),
+        unscoped=Route(
+            "GET",
+            "/ontologies/pending-types",
+            result=list_of("pending_types", PENDING_TYPE),
+        ),
+    ),
+    "map_pending_type": Route(
+        "POST",
+        "/ontologies/{id}/pending-types/{ptId}/map",
+        path_params={"ontology_id": "id", "pending_type_id": "ptId"},
+        body={"target": "target"},
+        result=_ontology_version,
     ),
     # Workspace. The routes under /users/me, and creating a workspace, act on
     # the caller rather than a workspace.

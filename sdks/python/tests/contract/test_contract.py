@@ -51,6 +51,7 @@ from neo4j_nams import (
     OntologyRecord,
     OntologySummary,
     OntologyVersion,
+    PendingType,
     PropertyDef,
     PublishSkillResult,
     ReasoningStep,
@@ -98,7 +99,7 @@ CONV, MSG1, MSG2, ENT1, ENT2, ENT3, STEP, TOOL, TRACE, TOOL2 = (
 )
 ENT4, REL2 = _id(14), _id(62)
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
-ONT, VER, JOB, VER0 = _id(51), _id(52), _id(53), _id(54)
+ONT, VER, JOB, VER0, VER3 = _id(51), _id(52), _id(53), _id(54), _id(55)
 WS2, INV, INV2 = _id(72), _id(91), _id(92)
 ALICE, IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", "auth0|65f1c2d4e5f6a7b8c9d0e1f2"
 RUN = f"run-{_id(81)}"
@@ -187,6 +188,44 @@ VERSION = OntologyVersion(
     message="Add Guest",
 )
 
+# The pending types of the pending-type fixtures, the most often seen first.
+LODGE = PendingType(
+    id="pt_5e0c2a91d4b7",
+    label="Lodge",
+    status="rejected",
+    count=3,
+    version_id=VER,
+    first_seen_entity_id=_id(11),
+    first_seen_at="2026-08-26T09:15:30.482Z",
+)
+HOSTEL = PendingType(
+    id="pt_1c9e4f7a2b6d",
+    label="Hostel",
+    status="mapped",
+    count=2,
+    version_id=VER0,
+    first_seen_entity_id=_id(13),
+    first_seen_at="2026-08-25T17:02:11.904Z",
+)
+CONCIERGE = PendingType(
+    id="pt_8b3f6d1e0a2c",
+    label="Concierge",
+    status="rejected",
+    count=1,
+    version_id=VER,
+    first_seen_entity_id=_id(12),
+    first_seen_at="2026-08-26T09:16:00.107Z",
+)
+PORTER = PendingType(
+    id="pt_e47a0d3c9b1f",
+    label="Porter",
+    status="pending",
+    count=1,
+    version_id=VER0,
+    first_seen_entity_id=_id(14),
+    first_seen_at="2026-08-25T17:05:42.319Z",
+)
+
 MIGRATION_SPEC = MigrationSpec(
     from_version_id=VER0,
     to_version_id=VER,
@@ -206,6 +245,8 @@ class Case:
     sent: Callable[[Any], None] | None = None
     # Asserts on the query of the first request, beyond the spec.
     query: Callable[[dict[str, str]], None] | None = None
+    # The path of the first request, where the spec cannot tell its parameters apart.
+    path: str | None = None
     gap: str | None = None
 
 
@@ -1709,6 +1750,35 @@ CASES: dict[str, Case] = {
             ),
         ),
     ),
+    "ontology.list_pending_types (GET /v1/ontologies/pending-types)": Case(
+        call=lambda c: c.ontology.list_pending_types(),
+        maps=lambda items: _equals(items, [LODGE, CONCIERGE]),
+    ),
+    "ontology.list_pending_types (GET /v1/ontologies/{id}/pending-types)": Case(
+        call=lambda c: c.ontology.list_pending_types(ontology_id=ONT),
+        path=f"/v1/ontologies/{ONT}/pending-types",
+        maps=lambda items: _equals(items, [LODGE, HOSTEL, CONCIERGE, PORTER]),
+    ),
+    "ontology.map_pending_type": Case(
+        call=lambda c: c.ontology.map_pending_type(ONT, LODGE.id, "Hotel"),
+        path=f"/v1/ontologies/{ONT}/pending-types/{LODGE.id}/map",
+        sent=lambda body: _equals(body, {"target": "Hotel"}),
+        maps=lambda v: _equals(
+            v,
+            dataclasses.replace(
+                VERSION,
+                id=VER3,
+                revision=3,
+                message='Mapped "Lodge" -> Hotel',
+                schema_hash="sha256:7a9c",
+                created_at="2026-08-26T09:16:00Z",
+                document=dataclasses.replace(
+                    TRAVEL,
+                    extraction_aliases={**TRAVEL.extraction_aliases, "Lodge": "Hotel"},
+                ),
+            ),
+        ),
+    ),
     # Workspace
     "workspace.create": Case(
         call=lambda c: c.workspace.create("travel-agents"),
@@ -1978,7 +2048,9 @@ async def test_no_ontology_method_is_one_that_coverage_does_not_map_for_python()
     finally:
         await client.close()
     assert "get" in methods
-    assert [m for m in methods if f"ontology.{m}" not in MAPPED] == []
+    # A method that sends two operations has an entry for each, named after its operation.
+    mapped = {name.split(" (")[0] for name in MAPPED}
+    assert [m for m in methods if f"ontology.{m}" not in mapped] == []
 
 
 @pytest.mark.parametrize("method", _params())
@@ -2007,6 +2079,8 @@ async def test_contract(method: str, contract: Contract) -> None:
         case.sent(first.body)
     if case.query:
         case.query(first.query)
+    if case.path:
+        assert first.path == case.path
 
     reply = fixture(operation)
     assert contract.validate_response(operation, reply["status"], reply["body"]) == []

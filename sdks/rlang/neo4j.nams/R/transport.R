@@ -102,11 +102,10 @@ BridgeTransport <- R6::R6Class("BridgeTransport",
           Authorization = paste("Bearer", private$api_key))
       }
 
-      req <- if (length(params) > 0) {
-        httr2::req_body_json(req, params, auto_unbox = TRUE)
-      } else {
-        httr2::req_body_json(req, list(), auto_unbox = TRUE)
-      }
+      # jsonlite writes an unnamed empty list as [], and the bridge reads a body
+      # as an object.
+      if (length(params) == 0) params <- structure(list(), names = character(0))
+      req <- httr2::req_body_json(req, params, auto_unbox = TRUE)
 
       resp <- req |>
         httr2::req_error(is_error = function(resp) FALSE) |>

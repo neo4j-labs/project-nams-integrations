@@ -391,6 +391,9 @@
 
 ## Bug fixes
 
+* A bridge call whose arguments are all `NULL`, such as
+  `reasoning$get_tool_stats()` without a tool name, sends the JSON object
+  `{}`. It sent `[]`, which the TCK reference bridge answers with a 500.
 * `short_term$search_messages()` with a `threshold` works against NAMS on the
   REST transport. NAMS takes no threshold and answers a search that sends one
   with 400 `unknown field: threshold`. The REST transport no longer sends it,

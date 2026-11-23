@@ -9,18 +9,29 @@ Client SDKs for the NAMS REST API. Each SDK also has a bridge transport, which
 the [agent-memory-tck](https://github.com/neo4j-labs/agent-memory-tck)
 conformance suite uses.
 
-| SDK | Path | Moved from |
-|---|---|---|
-| TypeScript, with the Vercel AI SDK provider in `packages/vercel-ai-provider` | [`sdks/typescript`](sdks/typescript) | `neo4j-labs/agent-memory`: `typescript/` |
-| Python | [`sdks/python`](sdks/python) | `neo4j-labs/agent-memory-tck`: `clients/python/` |
-| Go | [`sdks/go`](sdks/go) | `neo4j-labs/agent-memory-tck`: `clients/go/` |
-| C# | [`sdks/csharp`](sdks/csharp) | `neo4j-labs/agent-memory-tck`: `clients/csharp/` |
-| R | [`sdks/rlang`](sdks/rlang) | `neo4j-labs/agent-memory-tck`: `clients/rlang/` |
-| Java | [`sdks/java`](sdks/java) | `neo4j-labs/agent-memory-tck`: `clients/java/` |
+| SDK | Package | Path | Moved from |
+|---|---|---|---|
+| TypeScript, with the Vercel AI SDK provider in `packages/vercel-ai-provider` | npm `@neo4j-labs/nams`, `@neo4j-labs/nams-ai-provider` | [`sdks/typescript`](sdks/typescript) | `neo4j-labs/agent-memory`: `typescript/` |
+| Python | PyPI `neo4j-nams` | [`sdks/python`](sdks/python) | `neo4j-labs/agent-memory-tck`: `clients/python/` |
+| Go | Go module `github.com/neo4j-labs/project-nams-integrations/sdks/go` | [`sdks/go`](sdks/go) | `neo4j-labs/agent-memory-tck`: `clients/go/` |
+| C# | NuGet `Neo4j.Nams` | [`sdks/csharp`](sdks/csharp) | `neo4j-labs/agent-memory-tck`: `clients/csharp/` |
+| R | CRAN `neo4j.nams` | [`sdks/rlang`](sdks/rlang) | `neo4j-labs/agent-memory-tck`: `clients/rlang/` |
+| Java | Maven `com.neo4jlabs:neo4j-nams` | [`sdks/java`](sdks/java) | `neo4j-labs/agent-memory-tck`: `clients/java/` |
 
 Each SDK kept its git history. The tags `typescript-v0.6.0`,
 `nams-ai-provider-v0.4.0` and `java-v0.1.1` are the last releases made from
 the old repositories.
+
+The six SDKs are released together, at one version. No package has been
+published from this repository yet. Install an SDK with:
+
+- TypeScript: `npm install @neo4j-labs/nams`
+- The Vercel AI SDK provider: `npm install @neo4j-labs/nams-ai-provider @neo4j-labs/nams ai@^7 zod@^4`
+- Python: `pip install neo4j-nams`
+- Go: `go get github.com/neo4j-labs/project-nams-integrations/sdks/go/nams`
+- C#: `dotnet add package Neo4j.Nams`
+- R: `install.packages("neo4j.nams")`
+- Java: `<dependency><groupId>com.neo4jlabs</groupId><artifactId>neo4j-nams</artifactId><version>${nams-version}</version></dependency>`
 
 ## Terraform templates
 

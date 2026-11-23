@@ -121,6 +121,14 @@ and the bridge transport otherwise. The terms are those of
   or, where a caller can pass one, a boolean or a string) fails with the SDK's
   validation error before any request, on both transports, since JSON cannot
   carry it or NAMS refuses it.
+- **Entity properties are a map of strings**, as NAMS stores them. Where a
+  caller can pass another value, the SDK's validation error refuses it before
+  any request.
+- **A bulk write that NAMS answers with an outcome per item returns them**:
+  its counts, and one outcome per item sent, by index, with NAMS's error for
+  an item that it did not write. Such an item fails nothing, since NAMS has
+  written the others. Each item carries its own user, as NAMS takes it. The
+  SDK sends a list of any length, and leaves NAMS's maximum per call to NAMS.
 - **A method that the coverage manifest maps to a paged read returns one
   page per call**, with what NAMS returns to reach the next page: its cursor,
   its next offset, or whether more follow. The method never follows it. A

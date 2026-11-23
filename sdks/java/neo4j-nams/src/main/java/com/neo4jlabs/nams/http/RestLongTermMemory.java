@@ -24,6 +24,9 @@ import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
 import com.neo4jlabs.nams.entity.Preference;
 import com.neo4jlabs.nams.entity.PreferenceSearch;
+import com.neo4jlabs.nams.entity.RelatedEntity;
+import com.neo4jlabs.nams.entity.RelatedEntityList;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.entity.Relationship;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.http.EntityWire.RestEntity;
@@ -42,6 +45,8 @@ final class RestLongTermMemory implements LongTermMemory {
     private static final int DEFAULT_ENTITY_LIMIT = 50;
     /** The service's graph nodes when no limit is sent. */
     private static final int DEFAULT_GRAPH_LIMIT = 250;
+    /** The most hops the service walks from an Entity. */
+    private static final int MAX_RELATED_DEPTH = 3;
 
     private final RestCalls rest;
 
@@ -287,8 +292,29 @@ final class RestLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<List<Entity>> getRelatedEntities(UUID entityId, String relationshipType, int depth) {
-        return rest.notSupported("getRelatedEntities");
+    public CompletableFuture<RelatedEntityList> getRelatedEntities(RelatedEntityLookup lookup) {
+        if (lookup.depth() < 1 || lookup.depth() > MAX_RELATED_DEPTH) {
+            throw new IllegalArgumentException(
+                    "getRelatedEntities needs a depth from 1 to 3 on the REST transport: NAMS requires it");
+        }
+        var path = new StringBuilder("/entities/{entityId}/related?depth={depth}");
+        var variables = new HashMap<String, Object>();
+        variables.put("entityId", lookup.entityId());
+        variables.put("depth", lookup.depth());
+        if (lookup.relationshipType() != null) {
+            path.append("&relationshipType={relationshipType}");
+            variables.put("relationshipType", lookup.relationshipType());
+        }
+        if (lookup.limit() != null) {
+            path.append("&limit={limit}");
+            variables.put("limit", lookup.limit());
+        }
+        return rest.get(
+                "getRelatedEntities",
+                UserScope.path(path.toString(), lookup.userId()),
+                UserScope.variables(variables, lookup.userId()),
+                RelatedEntitiesResponse.class,
+                RelatedEntitiesResponse::read);
     }
 
     /**
@@ -330,6 +356,34 @@ final class RestLongTermMemory implements LongTermMemory {
     private record SearchEntitiesRequest(String query, int limit, String type, String userId) {}
 
     private record EntitiesResponse(List<RestEntity> entities) {}
+
+    private record RestRelatedEntity(
+            UUID id, String name, String type, String description, String createdAt, String userId, Integer hops) {
+        RelatedEntity related() {
+            return new RelatedEntity(
+                    new Entity(
+                            id,
+                            name,
+                            type,
+                            description,
+                            instant(createdAt),
+                            null,
+                            null,
+                            userId == null || userId.isEmpty() ? null : userId),
+                    hops);
+        }
+    }
+
+    private record RelatedEntitiesResponse(List<RestRelatedEntity> entities, boolean truncated) {
+        RelatedEntityList read() {
+            return new RelatedEntityList(
+                    nullToEmpty(entities).stream()
+                            .map(entity ->
+                                    Objects.requireNonNull(entity, "entity").related())
+                            .toList(),
+                    truncated);
+        }
+    }
 
     private record AddEntityRequest(String name, String type, String description, String userId) {}
 

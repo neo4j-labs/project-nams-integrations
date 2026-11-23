@@ -11,6 +11,7 @@ import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
 import com.neo4jlabs.nams.entity.PreferenceSearch;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.reasoning.ListTraces;
 import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
@@ -82,8 +83,10 @@ final class BridgeMethods {
                         new EntityLookup(json.required(body, "name"), null, null)))
                 .map(json::entity).orElse(null));
         methods.put("get_related_entities", body -> json.array(await(longTerm.getRelatedEntities(
-                json.uuid(body, "entity_id"), json.optional(body, "relationship_type").orElse(null),
-                json.limit(body, "depth", 1))), json::entity));
+                new RelatedEntityLookup(json.uuid(body, "entity_id"),
+                        json.optional(body, "relationship_type").orElse(null), json.limit(body, "depth", 1), null,
+                        null)))
+                .entities(), related -> json.entity(related.entity())));
 
         methods.put("start_trace", body -> json.trace(await(reasoning.startTrace(
                 sessions.bind(json.required(body, "session_id")), json.required(body, "task"))), sessions));

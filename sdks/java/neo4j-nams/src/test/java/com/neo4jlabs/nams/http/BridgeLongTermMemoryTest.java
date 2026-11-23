@@ -32,10 +32,12 @@ import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
 import com.neo4jlabs.nams.entity.Preference;
 import com.neo4jlabs.nams.entity.PreferenceSearch;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.entity.Relationship;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
@@ -259,9 +261,19 @@ class BridgeLongTermMemoryTest {
     void getRelatedEntitiesPostsTheEntityTypeAndDepth(WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/get_related_entities")).willReturn(okJson("[" + ACME + "]")));
 
-        assertThat(await(bridge(server).longTerm().getRelatedEntities(OTHER, "EMPLOYS", 2)))
+        var related = await(
+                bridge(server).longTerm().getRelatedEntities(new RelatedEntityLookup(OTHER, "EMPLOYS", 2, null, null)));
+
+        assertThat(related.entities())
+                .singleElement()
+                .satisfies(entity -> assertThat(List.of(entity.entity().id(), entity.getHops()))
+                        .containsExactly(ENTITY, Optional.empty()));
+        assertThat(related.truncated()).isFalse();
+        assertThat(await(bridge(server)
+                                .longTerm()
+                                .getRelatedEntities(new RelatedEntityLookup(OTHER, null, 1, null, null)))
+                        .entities())
                 .hasSize(1);
-        assertThat(await(bridge(server).longTerm().getRelatedEntities(OTHER))).hasSize(1);
         verify(postRequestedFor(urlEqualTo("/get_related_entities"))
                 .withRequestBody(equalToJson("""
                 {"entity_id":"%s","relationship_type":"EMPLOYS","depth":2}

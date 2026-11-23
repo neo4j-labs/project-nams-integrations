@@ -45,8 +45,7 @@ class RestNotSupportedTest {
                 operation(
                         "addPreference", client -> client.longTerm().addPreference(new NewPreference("food", "pizza"))),
                 operation("addFact", client -> client.longTerm().addFact("Alice", "KNOWS", "Bob")),
-                operation("searchPreferences", client -> client.longTerm().searchPreferences("pizza")),
-                operation("getRelatedEntities", client -> client.longTerm().getRelatedEntities(ID)));
+                operation("searchPreferences", client -> client.longTerm().searchPreferences("pizza")));
     }
 
     private static Arguments operation(String name, Function<MemoryClient, CompletableFuture<?>> call) {

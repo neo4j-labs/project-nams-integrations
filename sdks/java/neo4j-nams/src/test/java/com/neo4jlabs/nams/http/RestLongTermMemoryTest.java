@@ -36,13 +36,17 @@ import com.neo4jlabs.nams.entity.EntityResolution;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.entity.Relationship;
 import com.neo4jlabs.nams.exception.ExternalDatabaseException;
+import com.neo4jlabs.nams.exception.MemoryServiceException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** Long-term memory over REST: the route, query, and body of each operation, and its response mapping. */
@@ -256,6 +260,36 @@ class RestLongTermMemoryTest {
                 {"name":"Acme Corp"}
                 """)));
         assertThat(getAllServeEvents()).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 4})
+    void getRelatedEntitiesRefusesADepthThatNamsDoesNotWalkBeforeAnyRequest(int depth, WireMockRuntimeInfo server) {
+        var longTerm = rest(server).longTerm();
+        var lookup = new RelatedEntityLookup(ENTITY, null, depth, null, null);
+
+        assertThat(catchThrowable(() -> longTerm.getRelatedEntities(lookup)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("getRelatedEntities needs a depth from 1 to 3 on the REST transport: NAMS requires it");
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+
+    @Test
+    void getRelatedEntitiesFailsWithTheServicesNotFound(WireMockRuntimeInfo server) {
+        stubFor(get(urlEqualTo("/v1/entities/" + ENTITY + "/related?depth=1&userId=alice"))
+                .willReturn(aResponse()
+                        .withStatus(404)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":\"entity not found\"}")));
+
+        var future =
+                rest(server).longTerm().getRelatedEntities(new RelatedEntityLookup(ENTITY, null, 1, null, "alice"));
+
+        assertThat(catchThrowable(() -> await(future)))
+                .isInstanceOfSatisfying(MemoryServiceException.class, failure -> {
+                    assertThat(failure.statusCode()).isEqualTo(404);
+                    assertThat(failure.code()).contains("entity not found");
+                });
     }
 
     @Test

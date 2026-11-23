@@ -183,7 +183,7 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `longTerm()` | `searchEntities(search)` | `search_entities` | `POST /entities/search` |
 | `longTerm()` | `searchPreferences(search)` | `search_preferences` | not supported |
 | `longTerm()` | `getEntityByName(lookup)` | `get_entity_by_name` | `GET /entities/by-name`, with `&type=` and `&userId=` when given |
-| `longTerm()` | `getRelatedEntities(entityId[, type, depth])` | `get_related_entities` | not supported |
+| `longTerm()` | `getRelatedEntities(lookup)` | `get_related_entities` | `GET /entities/{id}/related?depth=`, with `&relationshipType=`, `&limit=` and `&userId=` when given; a depth outside 1 through 3 is refused |
 | `longTerm()` | `addRelationship(sourceId, targetId, type, properties, userId)` | `add_relationship` | `POST /relationships` |
 | `longTerm()` | `mergeDuplicateEntities(sourceId, targetId[, canonicalName])` | `merge_duplicate_entities` | `POST /entities/{sourceId}/merge`, then, with a canonical name, `PUT /entities/{id}` on the Entity that remains |
 | `longTerm()` | `listEntities(request)` | `list_entities` | `GET /entities` |
@@ -273,6 +273,8 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `workspace()` | `setRelationsConfig(config)` | not supported | `PUT /workspace/relations` |
 
 The parts that only the hosted service takes are REST only, and the bridge fails with `NotSupportedException` before any request when one is given: a `NewReasoningTrace`'s metadata and triggering message, a `NewAgentStep`'s Reasoning Trace and metadata, a `NewToolCall`'s triggering message and touched Entities, a `TraceCompletion`'s error kind, metrics and related Entities, and a `TraceSearch`'s minimum score and Session. See [ADR 0051](docs/adr/0051-carry-the-reasoning-parts-that-only-nams-takes-and-search-steps-over-rest.md). So are the type of an `EntitySearch` and of an `EntityLookup`, and the paging options above. See [ADR 0053](docs/adr/0053-refuse-on-the-bridge-the-paging-and-filter-options-that-only-nams-takes.md).
+
+`getRelatedEntities` returns a `RelatedEntityList`: each `RelatedEntity` holds the `Entity` and its hop count, nearest first, and `truncated()` tells that the service reached more Entities than the limit. On the bridge the hop count is empty, `truncated()` is false, and a limit fails with `NotSupportedException` before any request. It replaces `getRelatedEntities(UUID)` and `getRelatedEntities(UUID, String, int)`, which returned a `List<Entity>`; see [ADR 0055](docs/adr/0055-read-related-entities-over-rest-with-their-hop-counts.md).
 
 REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/v1`. The `Conversation` handle offers `addMessage`, `addMessages`, `messages` (newest first), `context`, `recordStep`, `trace`, and `delete`, and the `AgentStep` handle offers `recordToolCall` and `explanation`; each calls the method above with the handle's identity.
 

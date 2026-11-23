@@ -9,6 +9,16 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`longTerm().getRelatedEntities` returns a `RelatedEntityList`**, of
+  `RelatedEntity` records (the `Entity` and its hop count) and `truncated`,
+  where it returned a `List<Entity>`. `getRelatedEntities(UUID)` and
+  `getRelatedEntities(UUID, String, int)` are replaced by
+  `getRelatedEntities(RelatedEntityLookup)`, whose only constructor takes the
+  limit and the user ID too: write
+  `getRelatedEntities(new RelatedEntityLookup(id, type, depth, null, null))`.
+  On the bridge the hop count is empty, `truncated` is false, and a limit
+  fails with `NotSupportedException` without a request. See
+  [ADR 0055](docs/adr/0055-read-related-entities-over-rest-with-their-hop-counts.md).
 - **The `skills()` operations return records**, with the fields that the
   pinned spec now declares for each answer, where they returned a
   `Map<String, Object>`: `SkillCapabilities`, `GenerateSkillResult`,
@@ -122,6 +132,15 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `longTerm().getRelatedEntities`** walks the relationships between
+  Entities from one Entity, in both directions, with
+  `GET /v1/entities/{id}/related`. `RelatedEntityLookup` takes the
+  relationship type, the depth (1 through 3 on REST; another throws
+  `IllegalArgumentException` before the method returns a future), a limit
+  and a user ID. The Entities come nearest first, each with its hop count,
+  and `truncated` tells that the service reached more. An unknown Entity, or
+  one outside the user's memory, fails the future with the service's 404 as a
+  `MemoryServiceException`.
 - **REST: `skills().previewEdit`, `commitEdit` and `extractSubprocedure`**
   check an edit of a Skill's procedure without changing it, queue a run that
   applies it as a new version for review, and queue a run that lifts steps

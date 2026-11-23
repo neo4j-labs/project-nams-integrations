@@ -31,6 +31,7 @@ import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
@@ -59,6 +60,7 @@ import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -405,6 +407,33 @@ class HostedServiceIT {
             assertThat(graph.truncated()).isTrue();
             assertThat(await(client.reasoning().getEntityProvenance(acme.id())).entityId())
                     .isEqualTo(acme.id());
+        } finally {
+            await(longTerm.deleteEntity(alice.id()));
+            await(longTerm.deleteEntity(acme.id()));
+        }
+    }
+
+    @Test
+    void findsAnEntityOneHopAwayWithAndWithoutItsRelationshipType() {
+        var longTerm = client().longTerm();
+        var alice = await(longTerm.addEntity(new NewEntity("TCK Related " + UUID.randomUUID(), "person", null, null)));
+        var acme = await(
+                longTerm.addEntity(new NewEntity("TCK Employer " + UUID.randomUUID(), "organization", null, null)));
+        try {
+            assertThat(acme.id()).isNotEqualTo(alice.id());
+            var added = await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT", Map.of(), null));
+
+            for (String relationshipType : Arrays.asList(null, added.relationshipType())) {
+                var related = await(longTerm.getRelatedEntities(
+                        new RelatedEntityLookup(alice.id(), relationshipType, 1, null, null)));
+
+                assertThat(related.entities())
+                        .singleElement()
+                        .satisfies(entity -> assertThat(List.of(
+                                        entity.entity().id(), entity.entity().name(), entity.hops()))
+                                .containsExactly(acme.id(), acme.name(), 1));
+                assertThat(related.truncated()).isFalse();
+            }
         } finally {
             await(longTerm.deleteEntity(alice.id()));
             await(longTerm.deleteEntity(acme.id()));

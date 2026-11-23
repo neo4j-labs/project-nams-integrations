@@ -1243,6 +1243,7 @@ ROUTES: dict[str, Route] = {
             "source_id": "sourceId",
             "target_id": "targetId",
             "relationship_type": "relationshipType",
+            "confidence": "confidence",
             "properties": "properties",
             "user_id": "userId",
         },

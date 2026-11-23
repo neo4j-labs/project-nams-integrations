@@ -440,10 +440,10 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.SearchEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.SearchEntities(ctx, "Alice", 5, WithUserID("alice"))
+			return c.LongTerm.SearchEntities(ctx, "Alice", 5, WithEntityType("PERSON"), WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"query": "Alice", "limit": float64(5), "userId": "alice"}, body)
+			require.Equal(t, map[string]any{"query": "Alice", "type": "PERSON", "limit": float64(5), "userId": "alice"}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			e := first[BaseEntity](t, r)
@@ -570,12 +570,13 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.AddRelationship": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED", WithProperties(sentMetadataBody), WithUserID("alice"))
+			return c.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED",
+				WithConfidence(0.8), WithProperties(sentMetadataBody), WithUserID("alice"))
 		},
 		sent: func(t testing.TB, body map[string]any) {
 			require.Equal(t, map[string]any{
 				"sourceId": cEnt1, "targetId": cEnt2, "relationshipType": "VISITED",
-				"properties": sentMetadataBody, "userId": "alice",
+				"confidence": 0.8, "properties": sentMetadataBody, "userId": "alice",
 			}, body)
 		},
 		maps: func(t testing.TB, r any) {

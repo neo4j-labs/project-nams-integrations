@@ -159,6 +159,19 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.SearchEntities` takes `WithEntityType`**, and sends the
+  type, which NAMS compares without regard to case. It sent no type before.
+  `WithEntityType` returns an `EntityTypeOption`, which `GetEntityByName`
+  and `SearchEntities` take. The bridge transport fails with
+  `*NotSupportedError` for a type before any request: the TCK bridge
+  protocol's `search_entities` has no field for it.
+- **REST: `LongTerm.AddRelationship` takes `WithConfidence`**, the
+  relationship's confidence, which NAMS stores and returns. NAMS takes 1
+  without it, or with 0 or below. One above 1, which NAMS refuses with its
+  400, and NaN or an infinity, which JSON cannot carry, fail with
+  `*ValidationError` before any request. The bridge transport fails with
+  `*NotSupportedError` for a confidence before any request: the TCK bridge
+  protocol's `add_relationship` has no field for it.
 - **REST: `Client.Reviews`, the entity-resolution review queue.**
   `Reviews.List(ctx, opts...)` returns one `*ReviewPage` of
   `GET /v1/reviews`, with `WithReviewStatus`, `WithReviewBand`,

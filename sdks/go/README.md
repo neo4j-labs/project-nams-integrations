@@ -208,10 +208,10 @@ mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice")
 | `BulkAddEntities(ctx, entities)` | Create up to 100 entities in one request, with one outcome per entity, a failed one included (REST only) |
 | `AddPreference(ctx, category, preference, opts...)` | Store preference |
 | `AddFact(ctx, subject, predicate, obj)` | Store fact |
-| `SearchEntities(ctx, query, limit, opts...)` | Search entities |
+| `SearchEntities(ctx, query, limit, opts...)` | Search entities; `WithEntityType` keeps the matches of one type (REST only) |
 | `GetEntityByName(ctx, name, opts...)` | Best match for a name, or nil; `WithEntityType` keeps the matches of one type |
 | `GetRelatedEntities(ctx, entityID, opts...)` | The entities that relationships reach, nearest first with their `Hops`, and `Truncated`; `WithRelType`, `WithDepth` (1 to 3), `WithRelatedLimit` (REST only) and `WithUserID` |
-| `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities |
+| `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities; `WithConfidence` sets its confidence (REST only) |
 | `BulkAddRelationships(ctx, relationships)` | Create up to 100 relationships in one request, with one outcome per relationship, a failed one included (REST only) |
 | `ExpandGraph(ctx, nodeID, loadedIDs, opts...)` | A node's new neighbours of any memory label and the relationships among them, with `Truncated`, `Total` and `Shown`; `WithDepth` (1 to 3) and `WithUserID` (REST only) |
 | `MergeDuplicateEntities(ctx, sourceID, targetID, opts...)` | Merge a duplicate and return the entity that remains; `WithCanonicalName` names it |

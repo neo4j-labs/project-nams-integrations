@@ -1043,6 +1043,20 @@ func TestWhatOnlyNAMSTakesIsNotSupportedOnTheBridge(t *testing.T) {
 			},
 			want: noField("get_entity_by_name", "type"),
 		},
+		"SearchEntities of one type": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.SearchEntities(ctx, "Alice", 5, nams.WithEntityType("PERSON"))
+				return err
+			},
+			want: noField("search_entities", "type"),
+		},
+		"AddRelationship with a confidence": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.AddRelationship(ctx, "e1", "e2", "KNOWS", nams.WithConfidence(0.8))
+				return err
+			},
+			want: noField("add_relationship", "confidence"),
+		},
 		"GetEntityGraph with a limit": {
 			call: func(ctx context.Context, c *nams.Client) error {
 				_, err := c.LongTerm.GetEntityGraph(ctx, nams.WithGraphLimit(10))
@@ -1096,6 +1110,42 @@ func TestCompleteTraceRefusesAMetricThatJSONCannotCarry(t *testing.T) {
 			require.ErrorAs(t, err, &invalid)
 			require.EqualError(t, err, `CompleteTrace: metric "tokens" must be a finite number`)
 			assert.Zero(t, stub.count())
+		})
+	}
+}
+
+func TestAddRelationshipConfidence(t *testing.T) {
+	const relationship = `{"id":"r1","sourceId":"e1","targetId":"e2","relationshipType":"KNOWS"}`
+	refused := "AddRelationship: confidence must be a finite number of at most 1"
+	cases := map[string]struct {
+		confidence float64
+		// sent is the confidence in the body; "" is a call refused before any request.
+		sent string
+	}{
+		"above 1, which NAMS refuses": {confidence: 1.5},
+		"NaN":                         {confidence: math.NaN()},
+		"positive infinity":           {confidence: math.Inf(1)},
+		"negative infinity":           {confidence: math.Inf(-1)},
+		"1":                           {confidence: 1, sent: "1"},
+		"0, which NAMS stores as 1":   {confidence: 0, sent: "0"},
+		"below 0":                     {confidence: -0.5, sent: "-0.5"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, stub := newRESTClient(t, nil, reply{status: 201, body: relationship})
+
+			_, err := c.LongTerm.AddRelationship(context.Background(), "e1", "e2", "KNOWS", nams.WithConfidence(tc.confidence))
+
+			if tc.sent == "" {
+				var invalid *nams.ValidationError
+				require.ErrorAs(t, err, &invalid)
+				require.EqualError(t, err, refused)
+				assert.Zero(t, stub.count())
+				return
+			}
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"sourceId":"e1","targetId":"e2","relationshipType":"KNOWS","confidence":`+tc.sent+`}`,
+				string(stub.last(t).body))
 		})
 	}
 }

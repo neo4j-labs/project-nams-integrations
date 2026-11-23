@@ -630,6 +630,19 @@ describeOrSkip("hosted service e2e", () => {
       expect(graph.edges).toContainEqual(expect.objectContaining({ source: alice.id, target: acme.id }));
     });
 
+    it("getRelatedEntities finds an entity one hop away, with and without its relationship type", async () => {
+      const alice = await newEntity({ name: `TCK Related ${randomHex(8)}`, entityType: "person" });
+      const acme = await newEntity({ name: `TCK Employer ${randomHex(8)}`, entityType: "organization" });
+      expect(acme.id).not.toBe(alice.id);
+      const added = await client.longTerm.addRelationship(alice.id, acme.id, "WORKS_AT");
+
+      for (const relationshipType of [undefined, added.relationshipType]) {
+        const related = await client.longTerm.getRelatedEntities(alice.id, { depth: 1, relationshipType });
+        expect(related.entities).toEqual([expect.objectContaining({ id: acme.id, name: acme.name, hops: 1 })]);
+        expect(related.truncated).toBe(false);
+      }
+    });
+
     it("getEntityGraph reports a graph cut off at its limit", async () => {
       await newEntity();
       const graph = await client.longTerm.getEntityGraph({ limit: 1 });

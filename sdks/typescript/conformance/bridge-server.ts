@@ -119,10 +119,12 @@ function createHandlers(client: MemoryClient): Record<string, Handler> {
       client.longTerm.getEntityByName(body["name"] as string),
 
     get_related_entities: async (body) =>
-      client.longTerm.getRelatedEntities(body["entity_id"] as string, {
-        relationshipType: body["relationship_type"] as string | undefined,
-        depth: (body["depth"] as number) ?? 1,
-      }),
+      (
+        await client.longTerm.getRelatedEntities(body["entity_id"] as string, {
+          relationshipType: body["relationship_type"] as string | undefined,
+          depth: (body["depth"] as number) ?? 1,
+        })
+      ).entities,
 
     // ---- Reasoning Memory (Silver) --------------------------------------
     start_trace: async (body) =>

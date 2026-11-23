@@ -31,6 +31,8 @@ import type {
   GetRelatedEntitiesOptions,
   ListEntitiesOptions,
   Preference,
+  RelatedEntity,
+  RelatedEntityList,
   Relationship,
   SearchEntitiesOptions,
   SearchPreferencesOptions,
@@ -149,6 +151,13 @@ interface WireGraph {
 /** REST answers with the list and whether it is full; the bridge with the entities alone. */
 type WireEntityList = WireEntity[] | { entities?: WireEntity[]; truncated?: boolean };
 
+interface WireRelatedEntity extends WireEntity {
+  hops?: number | null;
+}
+
+/** REST answers with the entities and whether NAMS reached more; the bridge with the entities alone. */
+type WireRelatedEntityList = WireRelatedEntity[] | { entities?: WireRelatedEntity[]; truncated?: boolean };
+
 // NAMS projects unset node properties as JSON null (e.g. `confidence` on a
 // manually-created entity) — normalize those to undefined so Entity's
 // optional fields stay `T | undefined` at runtime, matching their types.
@@ -169,6 +178,10 @@ function toEntity(w: WireEntity): Entity {
     userId: w.user_id || undefined,
     metadata: w.metadata ?? undefined,
   };
+}
+
+function toRelatedEntity(w: WireRelatedEntity): RelatedEntity {
+  return { ...toEntity(w), hops: w.hops ?? undefined };
 }
 
 function relRefType(w: Record<string, unknown>): string | undefined {
@@ -518,16 +531,26 @@ export class LongTermMemory {
     return wire ? toEntity(wire) : null;
   }
 
+  /**
+   * The entities that relationships between entities reach from `entityId`,
+   * in both directions, up to `depth` hops. The hosted service returns them
+   * nearest first, each with its `hops`, at most `limit` of them, and sets
+   * `truncated` when it reached more. An unknown entity, or one outside the
+   * memory of `userId`, fails with the service's 404.
+   */
   async getRelatedEntities(
     entityId: string,
     options?: GetRelatedEntitiesOptions,
-  ): Promise<Entity[]> {
-    const wire = await this.transport.request<WireEntity[]>("get_related_entities", {
+  ): Promise<RelatedEntityList> {
+    const wire = await this.transport.request<WireRelatedEntityList>("get_related_entities", {
       entity_id: entityId,
       relationship_type: options?.relationshipType,
       depth: options?.depth ?? 1,
+      limit: options?.limit,
+      user_id: userParam("getRelatedEntities", options?.userId),
     });
-    return wire.map(toEntity);
+    if (Array.isArray(wire)) return { entities: wire.map(toRelatedEntity) };
+    return { entities: (wire.entities ?? []).map(toRelatedEntity), truncated: wire.truncated };
   }
 
   async addRelationship(

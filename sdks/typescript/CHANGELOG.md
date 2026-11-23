@@ -11,6 +11,12 @@ appear in minor versions with a callout in this file.
 
 ### Breaking
 
+- **`longTerm.getRelatedEntities` returns a `RelatedEntityList`**, not an
+  `Entity[]`: `{ entities, truncated? }`, each entity a `RelatedEntity` with
+  its `hops`. On the bridge transport `truncated` and `hops` are absent, and
+  a `limit` fails with `NotSupportedError` before any request. _Code:_
+  `long-term/index.ts`, `transport/rest-routes.ts`, `transport/bridge.ts`.
+
 - **The Skills methods return typed results**, with the fields that the
   pinned spec now declares for each response and NAMS's names for them:
   `SkillCapabilities`, `GenerateSkillResult`, `SkillRun`, `SkillDetail`,
@@ -160,6 +166,13 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **REST: `longTerm.getRelatedEntities(entityId, options)`** walks the
+  relationships between entities from one entity, in both directions, with
+  `GET /v1/entities/{id}/related`. It takes `relationshipType`, `depth` (1 to
+  3; another is refused with `ValidationError` before any request), `limit`
+  and `userId`, and returns the entities nearest first, each with its
+  `hops`, and `truncated` when NAMS reached more. An unknown entity, or one
+  outside the user's memory, fails with NAMS's 404.
 - **REST: `ontology.getVersion(id, revision)`** reads one revision of an
   ontology, with its document, from
   `GET /v1/ontologies/{id}/versions/{revision}`. REST only.

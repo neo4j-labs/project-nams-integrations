@@ -241,15 +241,12 @@ export async function handleExpandGraph(deps: MemoryDeps, request: Request): Pro
         type: String(props["type"] ?? node.labels?.[0] ?? "ENTITY"),
       };
     }),
-    edges: expanded.edges.map((edge, index) => {
-      const e = edge as Record<string, unknown>;
-      return {
-        id: String(e["id"] ?? `${body.nodeId}-expand-${index}`),
-        source: String(e["source"] ?? e["from"] ?? e["startNodeId"] ?? ""),
-        target: String(e["target"] ?? e["to"] ?? e["endNodeId"] ?? ""),
-        type: String(e["type"] ?? "RELATED_TO"),
-      };
-    }),
+    edges: expanded.edges.map((edge) => ({
+      id: edge.id,
+      source: edge.sourceId,
+      target: edge.targetId,
+      type: edge.type,
+    })),
   };
   return json(payload);
 }

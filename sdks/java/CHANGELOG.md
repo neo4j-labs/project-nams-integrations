@@ -9,6 +9,11 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`LongTermMemory` has new abstract methods**, `bulkAddEntities`,
+  `bulkAddRelationships` and `expandGraph`, and **`NewEntity` gains
+  `properties`**, which changes its canonical constructor;
+  `NewEntity(name, type, description, userId)` stays. See
+  [ADR 0056](docs/adr/0056-add-entities-and-relationships-in-bulk-and-expand-the-graph-over-rest.md).
 - **`longTerm().getRelatedEntities` returns a `RelatedEntityList`**, of
   `RelatedEntity` records (the `Entity` and its hop count) and `truncated`,
   where it returned a `List<Entity>`. `getRelatedEntities(UUID)` and
@@ -132,6 +137,38 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `longTerm().bulkAddEntities(entities)`** creates up to 100 Entities
+  with `POST /v1/entities/bulk`, in order, each resolved against those before
+  it, and each `NewEntity` with its own user ID. The `BulkEntitiesResult`
+  holds the counts of Entities created, merged, queued for review and failed,
+  and one `BulkEntityOutcome` per Entity sent, by index: its identity and
+  resolution (with the Entity it was merged into, or queued against), or the
+  error that the service reports for an Entity it did not write. The service
+  writes the others and answers 200, so the future completes normally. A
+  longer or empty list fails with the service's 400,
+  `BadRequestException`.
+- **REST: `longTerm().bulkAddRelationships(relationships)`** creates up to
+  100 relationships with `POST /v1/relationships/bulk`. A `NewRelationship`
+  has the two Entities, the type, an optional confidence, the properties and
+  its own user ID. The `BulkRelationshipsResult` holds the counts of
+  relationships created, reasserted and failed, and one
+  `BulkRelationshipOutcome` per relationship sent, with its identity or its
+  error.
+- **REST: `longTerm().expandGraph(expansion)`** reads the neighbourhood of a
+  node of any memory label with `POST /v1/graph/expand`. A `GraphExpansion`
+  has the node, the loaded nodes, an optional depth (1 through 3; another
+  throws `IllegalArgumentException` before a future is returned) and an
+  optional user ID. The `ExpandedGraph` holds the new neighbours as
+  `ExpandedNode` records (identity, labels, and the properties as the service
+  stores them), the relationships among them, the node and the loaded nodes
+  as `ExpandedEdge` records, and `truncated`, `total` and `shown`, since the
+  service returns 200 new neighbours at most.
+- **`addEntity` sends a `NewEntity`'s properties**, with their keys as
+  written. On the bridge, properties fail the future with
+  `NotSupportedException` without a request.
+- The three methods are REST only: on the bridge the future fails with
+  `NotSupportedException` without a request. A blank user ID on a
+  `NewRelationship` or a `GraphExpansion` throws `IllegalArgumentException`.
 - **REST: `longTerm().getRelatedEntities`** walks the relationships between
   Entities from one Entity, in both directions, with
   `GET /v1/entities/{id}/related`. `RelatedEntityLookup` takes the

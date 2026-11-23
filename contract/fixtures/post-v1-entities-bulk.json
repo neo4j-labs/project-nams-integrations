@@ -1,0 +1,43 @@
+{
+  "operation": "POST /v1/entities/bulk",
+  "status": 200,
+  "body": {
+    "results": [
+      {
+        "index": 0,
+        "name": "Alice",
+        "type": "PERSON",
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "resolution": "created",
+        "userId": "alice"
+      },
+      {
+        "index": 1,
+        "name": "Alice Smith",
+        "type": "PERSON",
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "resolution": "merged",
+        "merged_into": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "userId": "alice"
+      },
+      {
+        "index": 2,
+        "name": "Zermat",
+        "type": "LOCATION",
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000013",
+        "resolution": "review_pending",
+        "duplicate_of": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012"
+      },
+      {
+        "index": 3,
+        "name": "Matterhorn",
+        "type": "Peak",
+        "error": "Type \"Peak\" is not declared in the active ontology (revision 2)"
+      }
+    ],
+    "created": 1,
+    "merged": 1,
+    "review_pending": 1,
+    "failed": 1
+  }
+}

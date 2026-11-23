@@ -40,6 +40,8 @@ const REST_ONLY = new Set([
   "delete_user_memory",
   "get_extraction_status",
   "expand_graph",
+  "bulk_add_entities",
+  "bulk_add_relationships",
   "search_steps",
   "link_trace_to_message",
   "get_skill_capabilities",
@@ -106,6 +108,7 @@ const TAKES_USER = "create_conversation";
 const REST_ONLY_PARAMS: Readonly<Record<string, readonly string[]>> = {
   list_conversations: ["cursor"],
   delete_conversation: ["purge"],
+  add_entity: ["properties"],
   search_entities: ["type"],
   get_entity_by_name: ["type"],
   get_related_entities: ["limit"],

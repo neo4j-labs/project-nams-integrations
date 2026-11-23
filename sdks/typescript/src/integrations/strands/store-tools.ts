@@ -140,17 +140,14 @@ async function entityGraphPayload(
   const reachable = new Set([String(centre.id), ...nodes.map((node) => node.id)]);
   const edges = expansion.edges
     .slice(0, MAX_ELEMENTS)
-    .map((edge) => ({
-      from: String(edge.source ?? ""),
-      relationship: String(edge.type ?? ""),
-      to: String(edge.target ?? ""),
-    }))
+    .map((edge) => ({ from: edge.sourceId, relationship: edge.type, to: edge.targetId }))
     .filter((edge) => reachable.has(edge.from) && reachable.has(edge.to));
 
-  // Flagged whenever anything was dropped — by the cap or by the filter above.
-  // The model cannot otherwise tell a small neighbourhood from a trimmed one.
+  // Flagged whenever anything was dropped — by the service, by the cap or by
+  // the filter above. The model cannot otherwise tell a small neighbourhood
+  // from a trimmed one.
   const truncated =
-    expansion.nodes.length > nodes.length || expansion.edges.length > edges.length;
+    expansion.truncated || expansion.nodes.length > nodes.length || expansion.edges.length > edges.length;
 
   return {
     center: centre.canonicalName ?? centre.name,

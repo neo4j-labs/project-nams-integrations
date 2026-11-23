@@ -51,6 +51,10 @@ var scopedCalls = map[string]func(ctx context.Context, c *nams.Client, userID st
 		_, err := c.LongTerm.GetRelatedEntities(ctx, "e1", nams.WithUserID(userID))
 		return err
 	},
+	"LongTerm.ExpandGraph": func(ctx context.Context, c *nams.Client, userID string) error {
+		_, err := c.LongTerm.ExpandGraph(ctx, scopedEntity, nil, nams.WithUserID(userID))
+		return err
+	},
 	"LongTerm.GetEntityByName": func(ctx context.Context, c *nams.Client, userID string) error {
 		_, err := c.LongTerm.GetEntityByName(ctx, "Alice", nams.WithUserID(userID))
 		return err
@@ -107,6 +111,39 @@ func TestABlankUserIsRefusedBeforeAnyRequest(t *testing.T) {
 					assert.Zero(t, stub.count())
 				})
 			}
+		}
+	}
+}
+
+// A bulk item with no user is shared, so only a user of whitespace is blank.
+func TestABulkItemWithAWhitespaceUserIsRefusedBeforeAnyRequest(t *testing.T) {
+	calls := map[string]func(ctx context.Context, c *nams.Client) error{
+		"LongTerm.BulkAddEntities": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.LongTerm.BulkAddEntities(ctx, []nams.NewEntity{
+				{Name: "Alice", Type: "PERSON"},
+				{Name: "Bob", Type: "PERSON", UserID: " \t"},
+			})
+			return err
+		},
+		"LongTerm.BulkAddRelationships": func(ctx context.Context, c *nams.Client) error {
+			_, err := c.LongTerm.BulkAddRelationships(ctx, []nams.NewRelationship{
+				{SourceID: scopedEntity, TargetID: scopedEntity, RelationshipType: "KNOWS", UserID: " \t"},
+			})
+			return err
+		},
+	}
+	transports := map[string]nams.TransportMode{"REST": nams.TransportREST, "bridge": nams.TransportBridge}
+	for transport, mode := range transports {
+		for name, call := range calls {
+			t.Run(transport+"/"+name, func(t *testing.T) {
+				c, stub := newRESTClient(t, []nams.Option{nams.WithTransportMode(mode)}, reply{status: 200, body: "{}"})
+
+				err := call(context.Background(), c)
+
+				var invalid *nams.ValidationError
+				require.ErrorAs(t, err, &invalid)
+				assert.Zero(t, stub.count())
+			})
 		}
 	}
 }

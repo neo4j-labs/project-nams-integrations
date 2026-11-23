@@ -45,7 +45,7 @@ public class ContractTests
     private static readonly string Conv = Id(1), Msg1 = Id(2), Msg2 = Id(3), Ent1 = Id(11), Ent2 = Id(12), Ent3 = Id(13), Step = Id(21),
         Tool = Id(22), Trace = Id(23), Tool2 = Id(24), Obs = Id(31), Refl = Id(32), Refl0 = Id(33), Key = Id(41), Rel = Id(61), Ws = Id(71),
         Ont = Id(51), Ver = Id(52), Job = Id(53), Ver0 = Id(54);
-    private static readonly string Ws2 = Id(72), Inv = Id(91), Inv2 = Id(92);
+    private static readonly string Ws2 = Id(72), Inv = Id(91), Inv2 = Id(92), Ent4 = Id(14), Rel2 = Id(62);
     private const string Alice = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", Ivy = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
     private static readonly string Run = $"run-{Id(81)}", Skill = $"sk-run-{Id(81)}", SkillVersion = $"sv-run-{Id(81)}";
     private const string T1 = "2026-08-26T09:15:30Z";
@@ -84,6 +84,9 @@ public class ContractTests
         Action<JsonNode?>? Sent = null,
         string? Gap = null,
         Dictionary<string, string>? Query = null);
+
+    private static void AssertJson(string expected, JsonNode? actual) =>
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), actual), actual?.ToJsonString());
 
     private static Dictionary<string, string?>? Strings(Dictionary<string, object?>? map) =>
         map?.ToDictionary(kv => kv.Key, kv => kv.Value?.ToString());
@@ -310,14 +313,56 @@ public class ContractTests
 
         // Long-term memory
         ["LongTerm.AddEntityAsync"] = new(
-            async c => await c.LongTerm.AddEntityAsync("Alice", "PERSON", "A traveller", userId: "alice"),
+            async c => await c.LongTerm.AddEntityAsync("Alice", "PERSON", "A traveller",
+                new Dictionary<string, string> { ["home_town"] = "Bern" }, userId: "alice"),
             r =>
             {
                 var e = (Entity)r!;
                 Assert.Equal((Ent1, "Alice", "PERSON", "A traveller", "alice"), (e.Id, e.Name, e.Type, e.Description, e.UserId));
                 Assert.Null(e.Resolution);
             },
-            body => Assert.Equal("""{"name":"Alice","type":"PERSON","description":"A traveller","userId":"alice"}""", body!.ToJsonString())),
+            body => AssertJson(
+                """{"name":"Alice","type":"PERSON","description":"A traveller","properties":{"home_town":"Bern"},"userId":"alice"}""",
+                body)),
+        ["LongTerm.BulkAddEntitiesAsync"] = new(
+            async c => await c.LongTerm.BulkAddEntitiesAsync(
+            [
+                new NewEntity
+                {
+                    Name = "Alice", Type = "PERSON", Description = "A traveller",
+                    Properties = new Dictionary<string, string> { ["home_town"] = "Bern" }, UserId = "alice",
+                },
+                new NewEntity { Name = "Alice Smith", Type = "PERSON", UserId = "alice" },
+                new NewEntity { Name = "Zermat", Type = "LOCATION" },
+                new NewEntity { Name = "Matterhorn", Type = "Peak" },
+            ]),
+            r => Assert.Equivalent(new BulkEntitiesResult
+            {
+                Created = 1, Merged = 1, ReviewPending = 1, Failed = 1,
+                Results =
+                [
+                    new BulkEntityOutcome { Index = 0, Name = "Alice", Type = "PERSON", Id = Ent1, Resolution = "created", UserId = "alice" },
+                    new BulkEntityOutcome
+                    {
+                        Index = 1, Name = "Alice Smith", Type = "PERSON", Id = Ent1, Resolution = "merged", MergedInto = Ent1, UserId = "alice",
+                    },
+                    new BulkEntityOutcome { Index = 2, Name = "Zermat", Type = "LOCATION", Id = Ent3, Resolution = "review_pending", DuplicateOf = Ent2 },
+                    new BulkEntityOutcome
+                    {
+                        Index = 3, Name = "Matterhorn", Type = "Peak", Error = "Type \"Peak\" is not declared in the active ontology (revision 2)",
+                    },
+                ],
+            }, r, strict: true),
+            body => AssertJson(
+                """
+                {"entities":[
+                  {"name":"Alice","type":"PERSON","description":"A traveller","properties":{"home_town":"Bern"},"userId":"alice"},
+                  {"name":"Alice Smith","type":"PERSON","userId":"alice"},
+                  {"name":"Zermat","type":"LOCATION"},
+                  {"name":"Matterhorn","type":"Peak"}
+                ]}
+                """,
+                body)),
         ["LongTerm.SearchEntitiesAsync"] = new(
             async c => await c.LongTerm.SearchEntitiesAsync("Alice", 5, userId: "alice"),
             r =>
@@ -433,6 +478,75 @@ public class ContractTests
                     body.AsObject().Select(kv => kv.Key).Order());
                 Assert.Equal("alice", body["userId"]!.GetValue<string>());
             }),
+        ["LongTerm.BulkAddRelationshipsAsync"] = new(
+            async c => await c.LongTerm.BulkAddRelationshipsAsync(
+            [
+                new NewRelationship
+                {
+                    SourceId = Ent1, TargetId = Ent2, RelationshipType = "VISITED", Confidence = 0.8,
+                    Properties = new Dictionary<string, object?> { ["trip_id"] = "t-1" }, UserId = "alice",
+                },
+                new NewRelationship { SourceId = Ent1, TargetId = Ent3, RelationshipType = "admires" },
+                new NewRelationship { SourceId = Ent2, TargetId = Ent4, RelationshipType = "NEAR" },
+            ]),
+            r => Assert.Equivalent(new BulkRelationshipsResult
+            {
+                Created = 1, Reasserted = 1, Failed = 1,
+                Results =
+                [
+                    new BulkRelationshipOutcome
+                    {
+                        Index = 0, Id = Rel, SourceId = Ent1, TargetId = Ent2, RelationshipType = "VISITED",
+                        Predicate = "visited", Confidence = 0.8, Created = true,
+                    },
+                    new BulkRelationshipOutcome
+                    {
+                        Index = 1, Id = Rel2, SourceId = Ent1, TargetId = Ent3, RelationshipType = "RELATED_TO",
+                        Predicate = "admires", Confidence = 0.9,
+                    },
+                    new BulkRelationshipOutcome
+                    {
+                        Index = 2, SourceId = Ent2, TargetId = Ent4, Error = "source or target entity not found in this workspace",
+                    },
+                ],
+            }, r, strict: true),
+            body => AssertJson(
+                $$"""
+                {"relationships":[
+                  {"sourceId":"{{Ent1}}","targetId":"{{Ent2}}","relationshipType":"VISITED","confidence":0.8,"properties":{"trip_id":"t-1"},"userId":"alice"},
+                  {"sourceId":"{{Ent1}}","targetId":"{{Ent3}}","relationshipType":"admires"},
+                  {"sourceId":"{{Ent2}}","targetId":"{{Ent4}}","relationshipType":"NEAR"}
+                ]}
+                """,
+                body)),
+        ["LongTerm.ExpandGraphAsync"] = new(
+            async c => await c.LongTerm.ExpandGraphAsync(Ent1, [Ent3], depth: 2, userId: "alice"),
+            r =>
+            {
+                var g = (ExpandedGraph)r!;
+                Assert.Equal((true, 5, 2), (g.Truncated, g.Total, g.Shown));
+                Assert.Equal([(Ent2, "Entity,LOCATION"), (Msg1, "Message")], g.Nodes.Select(n => (n.Id, string.Join(",", n.Labels))));
+                AssertJson(
+                    $$"""{"id":"{{Ent2}}","name":"Zermatt","type":"LOCATION","aliases":["Zermatt VS"],"mention_count":3}""",
+                    JsonSerializer.SerializeToNode(g.Nodes[0].Properties));
+                AssertJson(
+                    $$"""{"id":"{{Msg1}}","role":"user","content":"Alice is planning a trip to Zermatt."}""",
+                    JsonSerializer.SerializeToNode(g.Nodes[1].Properties));
+                Assert.Equivalent(new List<ExpandedEdge>
+                {
+                    new()
+                    {
+                        Id = $"{Ent1}|VISITED|{Ent2}", SourceId = Ent1, TargetId = Ent2, Type = "VISITED", LegacyType = "",
+                        Confidence = 0.8, Method = "api", Predicate = "visited", SourceMessageCount = 0,
+                    },
+                    new()
+                    {
+                        Id = $"{Msg1}|MENTIONS|{Ent1}", SourceId = Msg1, TargetId = Ent1, Type = "MENTIONS", LegacyType = "",
+                        Confidence = 0.95, Method = "llm", Predicate = "", SourceMessageCount = 1,
+                    },
+                }, g.Edges, strict: true);
+            },
+            body => AssertJson($$"""{"nodeId":"{{Ent1}}","loadedIds":["{{Ent3}}"],"depth":2,"userId":"alice"}""", body)),
 
         // Reasoning memory
         ["Reasoning.StartTraceAsync"] = new(
@@ -1417,6 +1531,44 @@ public class ContractTests
 
         Assert.Equal("Method 'get_related_entities' needs 'depth' from 1 to 3 on the REST transport: NAMS requires it.", error.Message);
         Assert.Empty(stub.Requests);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public async Task ExpandGraphAsyncRefusesADepthThatNamsDoesNotWalkBeforeAnyRequest(int depth)
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => client.LongTerm.ExpandGraphAsync(Ent1, depth: depth));
+
+        Assert.Equal("Method 'expand_graph' needs 'depth' from 1 to 3 on the REST transport: NAMS requires it.", error.Message);
+        Assert.Empty(stub.Requests);
+    }
+
+    [Fact]
+    public async Task ExpandGraphAsyncSendsNoDepthWhenNoneIsGiven()
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        await client.LongTerm.ExpandGraphAsync(Ent1);
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        AssertJson($$"""{"nodeId":"{{Ent1}}","loadedIds":[]}""", JsonNode.Parse(request.Body!));
     }
 
     [Fact]

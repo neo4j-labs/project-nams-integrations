@@ -599,6 +599,38 @@ internal static class RestRoutes
         ["type"] = "type",
     };
 
+    private static readonly FieldMap NewEntity = new()
+    {
+        ["name"] = "name",
+        ["type"] = "type",
+        ["description"] = "description",
+        ["properties"] = "properties",
+        ["user_id"] = "userId",
+    };
+
+    private static readonly FieldMap NewRelationship = new()
+    {
+        ["source_id"] = "sourceId",
+        ["target_id"] = "targetId",
+        ["relationship_type"] = "relationshipType",
+        ["confidence"] = "confidence",
+        ["properties"] = "properties",
+        ["user_id"] = "userId",
+    };
+
+    private static readonly FieldMap ExpandedEdge = new()
+    {
+        ["id"] = "id",
+        ["source_id"] = "sourceId",
+        ["target_id"] = "targetId",
+        ["type"] = "type",
+        ["legacy_type"] = "legacyType",
+        ["confidence"] = "confidence",
+        ["method"] = "method",
+        ["predicate"] = "predicate",
+        ["source_message_count"] = "sourceMessageCount",
+    };
+
     private static readonly FieldMap Step = new()
     {
         ["id"] = "id",
@@ -755,6 +787,22 @@ internal static class RestRoutes
     /// <summary>The first of NAMS's matches, which come best first, or null when there is none.</summary>
     private static object? BestMatch(object? raw, IReadOnlyDictionary<string, object?> p) =>
         ((List<object?>)ListOf("entities", Entity)(raw, p)!).FirstOrDefault();
+
+    /// <summary>Reads a node's neighbourhood, and whether NAMS returned fewer new neighbours than it found.</summary>
+    private static object? ExpandedGraph(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        var counts = (Dictionary<string, object?>)ObjectOf("truncated", new() { ["shown"] = "shown", ["total"] = "total" })(raw, p)!;
+        var shown = counts.GetValueOrDefault("shown") is long s ? s : 0;
+        var total = counts.GetValueOrDefault("total") is long t ? t : 0;
+        return new Dictionary<string, object?>
+        {
+            ["nodes"] = ListOf("nodes", new() { ["id"] = "id", ["labels"] = "labels", ["properties"] = "properties" })(raw, p),
+            ["edges"] = ListOf("edges", ExpandedEdge)(raw, p),
+            ["truncated"] = total > shown,
+            ["total"] = total,
+            ["shown"] = shown,
+        };
+    }
 
     private static object? EntityGraph(object? raw, IReadOnlyDictionary<string, object?> p)
     {
@@ -1106,9 +1154,30 @@ internal static class RestRoutes
 
         // Long-term
         ["add_entity"] = new("POST", "/entities",
-            Body: new() { ["name"] = "name", ["type"] = "type", ["description"] = "description", ["user_id"] = "userId" },
+            Body: NewEntity,
             // A merged answer is id, resolution, merged_into and confidence.
             Result: ReadObject(new(Entity, new() { ["outcome"] = "resolution", ["merged_into"] = "merged_into" }))),
+        ["bulk_add_entities"] = new("POST", "/entities/bulk",
+            Body: new() { ["entities"] = new Nest("entities", NewEntity) },
+            Result: ReadObject(new()
+            {
+                ["created"] = "created",
+                ["merged"] = "merged",
+                ["review_pending"] = "review_pending",
+                ["failed"] = "failed",
+                ["results"] = new Nest("results", new()
+                {
+                    ["index"] = "index",
+                    ["name"] = "name",
+                    ["type"] = "type",
+                    ["id"] = "id",
+                    ["resolution"] = "resolution",
+                    ["merged_into"] = "merged_into",
+                    ["duplicate_of"] = "duplicate_of",
+                    ["user_id"] = "userId",
+                    ["error"] = "error",
+                }),
+            })),
         ["search_entities"] = new("POST", "/entities/search",
             Body: new() { ["query"] = "query", ["limit"] = "limit", ["type"] = "type", ["user_id"] = "userId" },
             Result: ListOf("entities", Entity)),
@@ -1125,6 +1194,19 @@ internal static class RestRoutes
                 ["user_id"] = "userId",
             },
             Result: ReadObject(Relationship)),
+        ["bulk_add_relationships"] = new("POST", "/relationships/bulk",
+            Body: new() { ["relationships"] = new Nest("relationships", NewRelationship) },
+            Result: ReadObject(new()
+            {
+                ["created"] = "created",
+                ["reasserted"] = "reasserted",
+                ["failed"] = "failed",
+                ["results"] = new Nest("results", new(Relationship, new() { ["index"] = "index", ["error"] = "error" })),
+            })),
+        ["expand_graph"] = new("POST", "/graph/expand",
+            Body: new() { ["node_id"] = "nodeId", ["loaded_ids"] = "loadedIds", ["depth"] = "depth", ["user_id"] = "userId" },
+            Result: ExpandedGraph,
+            Invalid: ServedDepth),
         ["add_preference"] = Unsupported,
         ["add_fact"] = Unsupported,
         ["search_preferences"] = Unsupported,

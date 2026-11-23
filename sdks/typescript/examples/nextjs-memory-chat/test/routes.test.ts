@@ -333,6 +333,7 @@ describe("/api/memory/graph", () => {
     );
     const payload = (await response.json()) as {
       nodes: Array<{ id: string; name: string; type: string }>;
+      edges: Array<{ id: string; source: string; target: string; type: string }>;
     };
 
     // `loadedIds` reached the service, so e2 (already on screen) is not resent.
@@ -341,6 +342,7 @@ describe("/api/memory/graph", () => {
     expect(payload.nodes.map((n) => n.id)).toEqual(["e3"]);
     // Expansion nodes arrive as labels+properties and are flattened for the view.
     expect(payload.nodes[0]).toEqual({ id: "e3", name: "Kanazawa", type: "LOCATION" });
+    expect(payload.edges).toEqual([{ id: "r2", source: "e1", target: "e3", type: "REACHABLE_FROM" }]);
   });
 
   it("requires a node id to expand", async () => {

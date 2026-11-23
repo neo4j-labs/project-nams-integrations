@@ -29,8 +29,10 @@ import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
@@ -247,6 +249,19 @@ class BridgeTransportTest {
                         "deleteConversation",
                         client -> client.shortTerm().deleteConversation(CONVERSATION, ConversationPurge.EXTRACTED)),
                 operation("getExtractionStatus", client -> client.shortTerm().getExtractionStatus(CONVERSATION)),
+                operation(
+                        "bulkAddEntities",
+                        client -> client.longTerm()
+                                .bulkAddEntities(List.of(new NewEntity("Acme", "ORGANIZATION", null, null)))),
+                operation(
+                        "bulkAddRelationships",
+                        client -> client.longTerm()
+                                .bulkAddRelationships(List.of(
+                                        new NewRelationship(CONVERSATION, CONVERSATION, "KNOWS", null, null, null)))),
+                operation(
+                        "expandGraph",
+                        client -> client.longTerm()
+                                .expandGraph(new GraphExpansion(CONVERSATION.toString(), null, null, null))),
                 operation("getSkillCapabilities", client -> client.skills().getCapabilities()),
                 operation("generateSkill", client -> client.skills().generate(SkillScope.workspace())),
                 operation("getSkillRun", client -> client.skills().getRun("run-1")),
@@ -481,6 +496,11 @@ class BridgeTransportTest {
                         "cursor",
                         "listConversations",
                         client -> client.shortTerm().listConversations(new ListConversations(10, null, "cur-1"))),
+                option(
+                        "properties",
+                        "addEntity",
+                        client -> client.longTerm()
+                                .addEntity(new NewEntity("Acme", "ORGANIZATION", null, Map.of("city", "Bern"), null))),
                 option(
                         "type",
                         "searchEntities",

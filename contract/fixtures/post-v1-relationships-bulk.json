@@ -1,0 +1,36 @@
+{
+  "operation": "POST /v1/relationships/bulk",
+  "status": 200,
+  "body": {
+    "results": [
+      {
+        "index": 0,
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000061",
+        "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "relationshipType": "VISITED",
+        "predicate": "visited",
+        "confidence": 0.8,
+        "created": true
+      },
+      {
+        "index": 1,
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000062",
+        "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000013",
+        "relationshipType": "RELATED_TO",
+        "predicate": "admires",
+        "confidence": 0.9
+      },
+      {
+        "index": 2,
+        "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
+        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000014",
+        "error": "source or target entity not found in this workspace"
+      }
+    ],
+    "created": 1,
+    "reasserted": 1,
+    "failed": 1
+  }
+}

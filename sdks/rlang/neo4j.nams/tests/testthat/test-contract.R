@@ -9,7 +9,7 @@
 cid <- function(n) sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n)
 CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12); ENT3 <- cid(13)
 STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); TOOL2 <- cid(24); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
-KEY <- cid(41); REL <- cid(61); WS <- cid(71)
+KEY <- cid(41); REL <- cid(61); WS <- cid(71); ENT4 <- cid(14); REL2 <- cid(62)
 ONT <- cid(51); VER <- cid(52); JOB <- cid(53); VER0 <- cid(54)
 T1 <- "2026-08-26T09:15:30Z"
 T2 <- "2026-08-26T09:16:00Z"
@@ -20,6 +20,7 @@ NEXT_CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
 SENT_METADATA <- list(trip_id = "t-1")
 RETURNED_METADATA <- list(sourceApp = "docs")
 SENT_METRICS <- list(latency_ms = 820.5, tokens = 1200)
+SENT_PROPERTIES <- list(home_town = "Bern")
 
 # The ontology fixtures name their fields in snake_case, as the SDK does, so
 # a result reads as the fixture's body.
@@ -187,14 +188,42 @@ cases <- list(
 
   # Long-term memory
   "long_term$add_entity" = contract_case(
-    function(c) c$long_term$add_entity("Alice", "PERSON", description = "A traveller", user_id = "alice"),
+    function(c) c$long_term$add_entity("Alice", "PERSON", description = "A traveller", properties = SENT_PROPERTIES,
+                                       user_id = "alice"),
     maps = function(e) {
       expect_equal(e[c("id", "name", "type", "description", "user_id")],
                    list(id = ENT1, name = "Alice", type = "PERSON", description = "A traveller", user_id = "alice"))
       expect_null(e$resolution)
     },
     sent = function(body) {
-      expect_equal(body, list(name = "Alice", type = "PERSON", description = "A traveller", userId = "alice"))
+      expect_equal(body, list(name = "Alice", type = "PERSON", description = "A traveller",
+                              properties = SENT_PROPERTIES, userId = "alice"))
+    }),
+  "long_term$bulk_add_entities" = contract_case(
+    function(c) c$long_term$bulk_add_entities(list(
+      bulk_entity("Alice", "PERSON", description = "A traveller", properties = SENT_PROPERTIES, user_id = "alice"),
+      bulk_entity("Alice Smith", "PERSON", user_id = "alice"),
+      bulk_entity("Zermat", "LOCATION"),
+      bulk_entity("Matterhorn", "Peak"))),
+    sent = function(body) {
+      expect_equal(body, list(entities = list(
+        list(name = "Alice", type = "PERSON", description = "A traveller", properties = SENT_PROPERTIES,
+             userId = "alice"),
+        list(name = "Alice Smith", type = "PERSON", userId = "alice"),
+        list(name = "Zermat", type = "LOCATION"),
+        list(name = "Matterhorn", type = "Peak"))))
+    },
+    maps = function(r) {
+      expect_equal(r, list(
+        results = list(
+          list(index = 0L, name = "Alice", type = "PERSON", id = ENT1, resolution = "created", user_id = "alice"),
+          list(index = 1L, name = "Alice Smith", type = "PERSON", id = ENT1, resolution = "merged",
+               merged_into = ENT1, user_id = "alice"),
+          list(index = 2L, name = "Zermat", type = "LOCATION", id = ENT3, resolution = "review_pending",
+               duplicate_of = ENT2),
+          list(index = 3L, name = "Matterhorn", type = "Peak",
+               error = 'Type "Peak" is not declared in the active ontology (revision 2)')),
+        created = 1L, merged = 1L, review_pending = 1L, failed = 1L))
     }),
   "long_term$search_entities" = contract_case(
     function(c) c$long_term$search_entities("Alice", limit = 5L, user_id = "alice"),
@@ -283,6 +312,49 @@ cases <- list(
     sent = function(body) {
       expect_equal(body, list(sourceId = ENT1, targetId = ENT2, relationshipType = "VISITED",
                               properties = SENT_METADATA, userId = "alice"))
+    }),
+  "long_term$bulk_add_relationships" = contract_case(
+    function(c) c$long_term$bulk_add_relationships(list(
+      bulk_relationship(ENT1, ENT2, "VISITED", confidence = 0.8, properties = SENT_METADATA, user_id = "alice"),
+      bulk_relationship(ENT1, ENT3, "admires"),
+      bulk_relationship(ENT2, ENT4, "NEAR"))),
+    sent = function(body) {
+      expect_equal(body, list(relationships = list(
+        list(sourceId = ENT1, targetId = ENT2, relationshipType = "VISITED", confidence = 0.8,
+             properties = SENT_METADATA, userId = "alice"),
+        list(sourceId = ENT1, targetId = ENT3, relationshipType = "admires"),
+        list(sourceId = ENT2, targetId = ENT4, relationshipType = "NEAR"))))
+    },
+    maps = function(r) {
+      expect_equal(r, list(
+        results = list(
+          list(index = 0L, id = REL, source_id = ENT1, target_id = ENT2, relationship_type = "VISITED",
+               predicate = "visited", confidence = 0.8, created = TRUE),
+          list(index = 1L, id = REL2, source_id = ENT1, target_id = ENT3, relationship_type = "RELATED_TO",
+               predicate = "admires", confidence = 0.9, created = FALSE),
+          list(index = 2L, source_id = ENT2, target_id = ENT4,
+               error = "source or target entity not found in this workspace", created = FALSE)),
+        created = 1L, reasserted = 1L, failed = 1L))
+    }),
+  "long_term$expand_graph" = contract_case(
+    function(c) c$long_term$expand_graph(ENT1, loaded_ids = ENT3, depth = 2L, user_id = "alice"),
+    sent = function(body) {
+      expect_equal(body, list(nodeId = ENT1, loadedIds = list(ENT3), depth = 2L, userId = "alice"))
+    },
+    maps = function(g) {
+      expect_equal(g, list(
+        nodes = list(
+          list(id = ENT2, labels = list("Entity", "LOCATION"),
+               properties = list(id = ENT2, name = "Zermatt", type = "LOCATION", aliases = list("Zermatt VS"),
+                                 mention_count = 3L)),
+          list(id = MSG1, labels = list("Message"),
+               properties = list(id = MSG1, role = "user", content = "Alice is planning a trip to Zermatt."))),
+        edges = list(
+          list(id = paste0(ENT1, "|VISITED|", ENT2), source_id = ENT1, target_id = ENT2, type = "VISITED",
+               legacy_type = "", confidence = 0.8, method = "api", predicate = "visited", source_message_count = 0L),
+          list(id = paste0(MSG1, "|MENTIONS|", ENT1), source_id = MSG1, target_id = ENT1, type = "MENTIONS",
+               legacy_type = "", confidence = 0.95, method = "llm", predicate = "", source_message_count = 1L)),
+        truncated = TRUE, total = 5L, shown = 2L))
     }),
 
   # Reasoning memory
@@ -1017,6 +1089,21 @@ test_that("get_related_entities refuses a depth that NAMS does not walk before a
                  "'depth' from 1 to 3", class = "nams_validation_error")
     expect_length(contract_captured(stub), 0)
   }
+})
+
+test_that("expand_graph refuses a depth that NAMS does not walk before any request", {
+  for (depth in c(0L, 4L)) {
+    expect_error(rest_client()$long_term$expand_graph(ENT1, depth = depth),
+                 "'depth' from 1 to 3", class = "nams_validation_error")
+    expect_length(contract_captured(stub), 0)
+  }
+})
+
+test_that("expand_graph sends no depth when none is given", {
+  rest_client()$long_term$expand_graph(ENT1)
+  requests <- contract_captured(stub)
+  expect_equal(jsonlite::fromJSON(requests[[1]]$body, simplifyVector = FALSE), list(nodeId = ENT1, loadedIds = list()))
+  expect_equal(contract_validate_request(requests[[1]]), character(0))
 })
 
 test_that("get_related_entities sends depth 1 when none is given", {

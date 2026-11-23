@@ -2,6 +2,8 @@
 
 ## Breaking changes
 
+* `long_term$add_entity()` takes `properties` after `description`, so a call
+  that passed `user_id` by position names it now.
 * `long_term$get_related_entities()` returns `list(entities, truncated)`,
   not a list of entities, and each entity has its `hops`. On the bridge
   transport `truncated` and `hops` are `NULL`, and a `limit` stops with a
@@ -89,6 +91,37 @@
 
 ## New features
 
+* REST: `long_term$bulk_add_entities(entities)` creates up to 100 entities
+  with `POST /v1/entities/bulk`, in order, each resolved against those
+  before it. Each entity is a `bulk_entity(name, type, description,
+  properties, user_id)`. The result has one item per entity sent, in
+  `results`, by `index`: its `id` and `resolution` (with `merged_into` or
+  `duplicate_of`), or the `error` that NAMS reports for an entity it did not
+  write, with the counts `created`, `merged`, `review_pending` and `failed`.
+  NAMS writes the others and answers 200, so a failed entity stops nothing.
+  A longer or empty list stops with NAMS's 400, a `nams_bad_request_error`.
+* REST: `long_term$bulk_add_relationships(relationships)` creates up to 100
+  relationships with `POST /v1/relationships/bulk`. Each is a
+  `bulk_relationship(source_id, target_id, relationship_type, confidence,
+  properties, user_id)`. The result has one item per relationship sent, with
+  its `id` or its `error`, and `created` `FALSE` for one that NAMS did not
+  create, with the counts `created`, `reasserted` and `failed`.
+* REST: `long_term$expand_graph(node_id, loaded_ids, depth, user_id)` reads
+  the neighbourhood of a node of any memory label with
+  `POST /v1/graph/expand`: the new neighbours in `nodes` (`id`, `labels`, and
+  its `properties` as NAMS stores them), the relationships among them, the
+  node and `loaded_ids` in `edges` (`source_id`, `target_id`, `type` and the
+  rest), and `truncated`, `total` and `shown`, since NAMS returns 200 new
+  neighbours at most. `depth` is 1 to 3, NAMS's default 1; another stops
+  with a `nams_validation_error` before any request.
+* `long_term$add_entity()` takes `properties`, the entity's typed property
+  values, sent with their keys as written. A value that is not a string
+  stops with a `nams_validation_error`, before any request, in `add_entity()`
+  and `bulk_add_entities()`. On the bridge transport `properties` stops with
+  a `nams_rest_only_error`, before any request.
+* The bulk methods and `expand_graph()` are REST only: the bridge transport
+  stops with a `nams_rest_only_error` before any request. A blank `user_id`,
+  on any item of a bulk call, stops with a `nams_validation_error`.
 * REST: `long_term$get_related_entities(entity_id, ...)` walks the
   relationships between entities from one entity, in both directions, with
   `GET /v1/entities/{id}/related`. It takes `relationship_type`, `depth` (1

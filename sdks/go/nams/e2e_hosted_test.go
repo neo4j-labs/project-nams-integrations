@@ -850,6 +850,85 @@ func TestE2EGetRelatedEntitiesFindsAnEntityOneHopAway(t *testing.T) {
 	}
 }
 
+func TestE2EExpandGraphReturnsANeighbourWithThePropertiesItWasCreatedWith(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	alice := e2eNewEntity(t, c, "TCK Expand "+e2eRandomHex(8), "person", "")
+	acme, err := c.LongTerm.AddEntity(ctx, "TCK Neighbour "+e2eRandomHex(8), "organization",
+		nams.WithDescription(tckTagDescription(t.Name(), "tck e2e probe entity")),
+		nams.WithEntityProperties(map[string]string{"home_town": "Bern"}))
+	require.NoError(t, err)
+	e2eCleanup(t, "entity "+acme.ID, func(ctx context.Context) error { return c.LongTerm.DeleteEntity(ctx, acme.ID) })
+	require.NotEqual(t, alice.ID, acme.ID)
+	_, err = c.LongTerm.AddRelationship(ctx, alice.ID, acme.ID, "WORKS_AT")
+	require.NoError(t, err)
+
+	graph, err := c.LongTerm.ExpandGraph(ctx, alice.ID, nil, nams.WithDepth(1))
+
+	require.NoError(t, err)
+	require.Len(t, graph.Nodes, 1)
+	assert.Equal(t, acme.ID, graph.Nodes[0].ID)
+	assert.Equal(t, "Bern", graph.Nodes[0].Properties["home_town"])
+	assert.True(t, slices.ContainsFunc(graph.Edges, func(e nams.ExpandedEdge) bool {
+		return e.SourceID == alice.ID && e.TargetID == acme.ID
+	}), "no edge from %s to %s", alice.ID, acme.ID)
+	assert.Equal(t, []any{false, 1, 1}, []any{graph.Truncated, graph.Total, graph.Shown})
+}
+
+func TestE2EBulkAddEntitiesCreatesEachEntityAndReportsTheOneNAMSRefuses(t *testing.T) {
+	c := e2eClient(t)
+	description := tckTagDescription(t.Name(), "tck e2e probe entity")
+
+	result, err := c.LongTerm.BulkAddEntities(context.Background(), []nams.NewEntity{
+		{Name: "TCK Bulk " + e2eRandomHex(8), Type: "person", Description: description},
+		{Name: "TCK Bulk Org " + e2eRandomHex(8), Type: "organization", Description: description, Properties: map[string]string{"home_town": "Bern"}},
+		{Name: " ", Type: "concept"},
+	})
+
+	require.NoError(t, err)
+	for _, outcome := range result.Results {
+		if outcome.ID != "" {
+			e2eCleanup(t, "entity "+outcome.ID, func(ctx context.Context) error { return c.LongTerm.DeleteEntity(ctx, outcome.ID) })
+		}
+	}
+	assert.Equal(t, []int{2, 0, 0, 1}, []int{result.Created, result.Merged, result.ReviewPending, result.Failed})
+	require.Len(t, result.Results, 3)
+	assert.Equal(t, []string{"created", "created"}, []string{result.Results[0].Resolution, result.Results[1].Resolution})
+	assert.NotEqual(t, result.Results[0].ID, result.Results[1].ID)
+	assert.Equal(t, 2, result.Results[2].Index)
+	assert.Empty(t, result.Results[2].ID)
+	assert.NotEmpty(t, result.Results[2].Error)
+}
+
+func TestE2EBulkAddRelationshipsRelatesEntitiesAndReportsAnEdgeToAnUnknownEntity(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	alice := e2eNewEntity(t, c, "TCK Bulk Rel "+e2eRandomHex(8), "person", "")
+	acme := e2eNewEntity(t, c, "TCK Bulk Employer "+e2eRandomHex(8), "organization", "")
+	require.NotEqual(t, alice.ID, acme.ID)
+	confidence := 0.7
+	unknown := strings.Join([]string{e2eRandomHex(8), e2eRandomHex(4), "4" + e2eRandomHex(3), "8" + e2eRandomHex(3), e2eRandomHex(12)}, "-")
+
+	result, err := c.LongTerm.BulkAddRelationships(ctx, []nams.NewRelationship{
+		{SourceID: alice.ID, TargetID: acme.ID, RelationshipType: "WORKS_AT", Confidence: &confidence},
+		{SourceID: alice.ID, TargetID: unknown, RelationshipType: "WORKS_AT"},
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 0, 1}, []int{result.Created, result.Reasserted, result.Failed})
+	require.Len(t, result.Results, 2)
+	made, refused := result.Results[0], result.Results[1]
+	assert.Equal(t, []any{0, alice.ID, acme.ID, true}, []any{made.Index, made.SourceID, made.TargetID, made.Created})
+	assert.NotEmpty(t, made.ID)
+	assert.Equal(t, []any{1, false}, []any{refused.Index, refused.Created})
+	assert.NotEmpty(t, refused.Error)
+	full, err := c.LongTerm.GetEntity(ctx, alice.ID)
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(full.Relationships, func(r nams.EntityRelationshipRef) bool {
+		return r.ID == made.ID && r.TargetID == acme.ID
+	}), "no relationship %s to %s", made.ID, acme.ID)
+}
+
 func TestE2EReadsCutOffAtTheirLimitSaySo(t *testing.T) {
 	c := e2eClient(t)
 	e2eNewEntity(t, c, "", "", "")

@@ -649,6 +649,64 @@ describeOrSkip("hosted service e2e", () => {
       expect(graph.nodes).toHaveLength(1);
       expect(graph.truncated).toBe(true);
     });
+
+    it("expandGraph returns a neighbour with the properties it was created with", async () => {
+      const alice = await newEntity({ name: `TCK Expand ${randomHex(8)}`, entityType: "person" });
+      const acme = await client.longTerm.addEntity(`TCK Neighbour ${randomHex(8)}`, "organization", {
+        description: tagDescription(currentTestName, "tck e2e probe entity"),
+        properties: { home_town: "Bern" },
+      });
+      cleanupEntities.push(acme.id);
+      expect(acme.id).not.toBe(alice.id);
+      await client.longTerm.addRelationship(alice.id, acme.id, "WORKS_AT");
+
+      const graph = await client.longTerm.expandGraph(alice.id, [], { depth: 1 });
+
+      expect(graph.nodes).toEqual([
+        expect.objectContaining({ id: acme.id, properties: expect.objectContaining({ home_town: "Bern" }) }),
+      ]);
+      expect(graph.edges).toContainEqual(expect.objectContaining({ sourceId: alice.id, targetId: acme.id }));
+      expect(graph).toMatchObject({ truncated: false, total: 1, shown: 1 });
+    });
+  });
+
+  describe("Bulk writes", () => {
+    it("bulkAddEntities creates each entity, and reports the one that NAMS refuses", async () => {
+      const description = tagDescription(currentTestName, "tck e2e probe entity");
+      const result = await client.longTerm.bulkAddEntities([
+        { name: `TCK Bulk ${randomHex(8)}`, type: "person", description },
+        { name: `TCK Bulk Org ${randomHex(8)}`, type: "organization", description, properties: { home_town: "Bern" } },
+        { name: " ", type: "concept" },
+      ]);
+      cleanupEntities.push(...result.results.flatMap((r) => (r.id ? [r.id] : [])));
+
+      expect(result).toMatchObject({ created: 2, merged: 0, reviewPending: 0, failed: 1 });
+      expect(result.results.map((r) => r.index)).toEqual([0, 1, 2]);
+      expect(result.results[0]).toMatchObject({ resolution: "created" });
+      expect(result.results[1]).toMatchObject({ resolution: "created" });
+      expect(result.results[0]!.id).not.toBe(result.results[1]!.id);
+      expect(result.results[2]!.id).toBeUndefined();
+      expect(result.results[2]!.error).toBeTruthy();
+    });
+
+    it("bulkAddRelationships relates entities, and reports an edge to an unknown entity", async () => {
+      const alice = await newEntity({ name: `TCK Bulk Rel ${randomHex(8)}`, entityType: "person" });
+      const acme = await newEntity({ name: `TCK Bulk Employer ${randomHex(8)}`, entityType: "organization" });
+      expect(acme.id).not.toBe(alice.id);
+
+      const result = await client.longTerm.bulkAddRelationships([
+        { sourceId: alice.id, targetId: acme.id, relationshipType: "WORKS_AT", confidence: 0.7 },
+        { sourceId: alice.id, targetId: crypto.randomUUID(), relationshipType: "WORKS_AT" },
+      ]);
+
+      expect(result).toMatchObject({ created: 1, reasserted: 0, failed: 1 });
+      expect(result.results[0]).toMatchObject({ index: 0, sourceId: alice.id, targetId: acme.id, created: true });
+      expect(result.results[0]!.id).toBeTruthy();
+      expect(result.results[1]).toMatchObject({ index: 1, created: false });
+      expect(result.results[1]!.error).toBeTruthy();
+      const full = await client.longTerm.getEntity(alice.id);
+      expect(full.relationships).toContainEqual(expect.objectContaining({ id: result.results[0]!.id, targetId: acme.id }));
+    });
   });
 
   describe("Entity merge", () => {

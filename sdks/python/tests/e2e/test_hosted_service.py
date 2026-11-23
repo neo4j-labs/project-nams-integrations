@@ -27,6 +27,8 @@ from neo4j_nams import (
     BulkMessageInput,
     ExtractionState,
     MemoryClient,
+    NewEntity,
+    NewRelationship,
     SkillEditOp,
     SkillScope,
 )
@@ -673,6 +675,98 @@ class TestEntityGraph:
         graph = await client.long_term.get_entity_graph(limit=1)
         assert len(graph.nodes) == 1
         assert graph.truncated is True
+
+    async def test_expand_graph_returns_a_neighbour_with_the_properties_it_was_created_with(
+        self, client: MemoryClient, entity_factory, _test_name: str
+    ):
+        alice = await entity_factory(
+            name=f"TCK Expand {uuid.uuid4().hex[:8]}", entity_type="person"
+        )
+        acme = await client.long_term.add_entity(
+            f"TCK Neighbour {uuid.uuid4().hex[:8]}",
+            "organization",
+            description=tag_description(_test_name, "tck e2e probe entity"),
+            properties={"home_town": "Bern"},
+        )
+        try:
+            assert acme.id != alice.id
+            await client.long_term.add_relationship(alice.id, acme.id, "WORKS_AT")
+
+            graph = await client.long_term.expand_graph(alice.id, depth=1)
+
+            assert [n.id for n in graph.nodes] == [acme.id]
+            assert graph.nodes[0].properties.get("home_town") == "Bern"
+            assert any(
+                e.source_id == alice.id and e.target_id == acme.id for e in graph.edges
+            )
+            assert (graph.truncated, graph.total, graph.shown) == (False, 1, 1)
+        finally:
+            await client.long_term.delete_entity(acme.id)
+
+
+class TestBulkWrites:
+    async def test_bulk_add_entities_creates_each_entity_and_reports_the_one_nams_refuses(
+        self, client: MemoryClient, _test_name: str
+    ):
+        description = tag_description(_test_name, "tck e2e probe entity")
+        result = await client.long_term.bulk_add_entities(
+            [
+                NewEntity(f"TCK Bulk {uuid.uuid4().hex[:8]}", "person", description=description),
+                NewEntity(
+                    f"TCK Bulk Org {uuid.uuid4().hex[:8]}",
+                    "organization",
+                    description=description,
+                    properties={"home_town": "Bern"},
+                ),
+                NewEntity(" ", "concept"),
+            ]
+        )
+        try:
+            counts = (result.created, result.merged, result.review_pending, result.failed)
+            assert counts == (2, 0, 0, 1)
+            assert [r.index for r in result.results] == [0, 1, 2]
+            assert [r.resolution for r in result.results[:2]] == ["created", "created"]
+            assert result.results[0].id != result.results[1].id
+            assert result.results[2].id is None
+            assert result.results[2].error
+        finally:
+            for outcome in result.results:
+                if outcome.id:
+                    await client.long_term.delete_entity(outcome.id)
+
+    async def test_bulk_add_relationships_relates_entities_and_reports_an_edge_to_an_unknown_entity(
+        self, client: MemoryClient, entity_factory
+    ):
+        alice = await entity_factory(
+            name=f"TCK Bulk Rel {uuid.uuid4().hex[:8]}", entity_type="person"
+        )
+        acme = await entity_factory(
+            name=f"TCK Bulk Employer {uuid.uuid4().hex[:8]}", entity_type="organization"
+        )
+        assert acme.id != alice.id
+
+        result = await client.long_term.bulk_add_relationships(
+            [
+                NewRelationship(alice.id, acme.id, "WORKS_AT", confidence=0.7),
+                NewRelationship(alice.id, str(uuid.uuid4()), "WORKS_AT"),
+            ]
+        )
+
+        assert (result.created, result.reasserted, result.failed) == (1, 0, 1)
+        made, refused = result.results
+        assert (made.index, made.source_id, made.target_id, made.created) == (
+            0,
+            alice.id,
+            acme.id,
+            True,
+        )
+        assert made.id
+        assert (refused.index, refused.created) == (1, False)
+        assert refused.error
+        full = await client.long_term.get_entity(alice.id)
+        assert any(
+            r.id == made.id and r.target_id == acme.id for r in full.relationships or []
+        )
 
 
 @pytest.fixture

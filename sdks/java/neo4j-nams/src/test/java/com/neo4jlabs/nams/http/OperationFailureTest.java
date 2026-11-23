@@ -20,9 +20,11 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.ontology.ImportDocument;
@@ -191,6 +193,19 @@ class OperationFailureTest {
                 Stream.of(
                         operation("connect", MemoryClient::connect),
                         operation("deleteUserMemory", client -> client.deleteUserMemory("alice")),
+                        operation(
+                                "bulkAddEntities",
+                                client -> client.longTerm()
+                                        .bulkAddEntities(List.of(new NewEntity("n", "t", null, null)))),
+                        operation(
+                                "bulkAddRelationships",
+                                client -> client.longTerm()
+                                        .bulkAddRelationships(
+                                                List.of(new NewRelationship(ID, ID, "KNOWS", null, null, null)))),
+                        operation(
+                                "expandGraph",
+                                client -> client.longTerm()
+                                        .expandGraph(new GraphExpansion(ID.toString(), null, null, null))),
                         operation("listApiKeys", client -> client.auth().listApiKeys()),
                         operation(
                                 "createApiKey",

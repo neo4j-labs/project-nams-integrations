@@ -383,6 +383,35 @@ rest_graph_edge <- list(
   source_message_count = "sourceMessageCount"
 )
 
+rest_expanded_edge <- list(
+  id = "id",
+  source_id = "sourceId",
+  target_id = "targetId",
+  type = "type",
+  legacy_type = "legacyType",
+  confidence = "confidence",
+  method = "method",
+  predicate = "predicate",
+  source_message_count = "sourceMessageCount"
+)
+
+rest_new_entity <- list(name = "name", type = "type", description = "description", properties = "properties",
+                        user_id = "userId")
+
+rest_new_relationship <- list(source_id = "sourceId", target_id = "targetId", relationship_type = "relationshipType",
+                              confidence = "confidence", properties = "properties", user_id = "userId")
+
+# Reads a node's neighbourhood, and whether NAMS returned fewer new neighbours
+# than it found.
+rest_expanded_graph <- function(raw, params) {
+  counts <- rest_object_of("truncated", list(shown = "shown", total = "total"))(raw, params)
+  total <- counts$total %||% 0L
+  shown <- counts$shown %||% 0L
+  list(nodes = rest_list_of("nodes", list(id = "id", labels = "labels", properties = "properties"))(raw, params),
+       edges = rest_list_of("edges", rest_expanded_edge)(raw, params),
+       truncated = total > shown, total = total, shown = shown)
+}
+
 rest_step <- list(
   id = "id",
   conversation_id = "conversationId",
@@ -904,9 +933,16 @@ rest_routes <- list(
 
   # Long-term
   add_entity = rest_route("POST", "/entities",
-    body = list(name = "name", type = "type", description = "description", user_id = "userId"),
+    body = rest_new_entity,
     # A merged answer is id, resolution, merged_into and confidence.
     result = rest_object(c(rest_entity, list(resolution = "resolution", merged_into = "merged_into")))),
+  bulk_add_entities = rest_route("POST", "/entities/bulk",
+    body = list(entities = rest_nest("entities", rest_new_entity)),
+    result = rest_object(list(
+      created = "created", merged = "merged", review_pending = "review_pending", failed = "failed",
+      results = rest_nest("results", list(index = "index", name = "name", type = "type", id = "id",
+                                          resolution = "resolution", merged_into = "merged_into",
+                                          duplicate_of = "duplicate_of", user_id = "userId", error = "error"))))),
   search_entities = rest_route("POST", "/entities/search",
     body = list(query = "query", limit = "limit", type = "type", user_id = "userId"),
     result = rest_list_of("entities", rest_entity)),
@@ -917,6 +953,15 @@ rest_routes <- list(
     body = list(source_id = "sourceId", target_id = "targetId",
                 relationship_type = "relationshipType", properties = "properties", user_id = "userId"),
     result = rest_object(rest_relationship)),
+  bulk_add_relationships = rest_route("POST", "/relationships/bulk",
+    body = list(relationships = rest_nest("relationships", rest_new_relationship)),
+    result = rest_object(list(
+      created = "created", reasserted = "reasserted", failed = "failed",
+      results = rest_nest("results", c(list(index = "index"), rest_relationship, list(error = "error")))))),
+  expand_graph = rest_route("POST", "/graph/expand",
+    body = list(node_id = "nodeId", loaded_ids = "loadedIds", depth = "depth", user_id = "userId"),
+    result = rest_expanded_graph,
+    invalid = rest_served_depth),
   add_preference = list(kind = "unsupported"),
   add_fact = list(kind = "unsupported"),
   search_preferences = list(kind = "unsupported"),

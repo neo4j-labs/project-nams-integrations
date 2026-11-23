@@ -301,6 +301,35 @@ RELATIONSHIP: FieldMap = {
     "created": "created",
 }
 
+NEW_ENTITY: FieldMap = {
+    "name": "name",
+    "type": "type",
+    "description": "description",
+    "properties": "properties",
+    "user_id": "userId",
+}
+
+NEW_RELATIONSHIP: FieldMap = {
+    "source_id": "sourceId",
+    "target_id": "targetId",
+    "relationship_type": "relationshipType",
+    "confidence": "confidence",
+    "properties": "properties",
+    "user_id": "userId",
+}
+
+EXPANDED_EDGE: FieldMap = {
+    "id": "id",
+    "source_id": "sourceId",
+    "target_id": "targetId",
+    "type": "type",
+    "legacy_type": "legacyType",
+    "confidence": "confidence",
+    "method": "method",
+    "predicate": "predicate",
+    "source_message_count": "sourceMessageCount",
+}
+
 GRAPH_EDGE: FieldMap = {
     "id": "id",
     "source": "sourceId",
@@ -1107,14 +1136,34 @@ ROUTES: dict[str, Route] = {
     "add_entity": Route(
         "POST",
         "/entities",
-        body={
-            "name": "name",
-            "type": "type",
-            "description": "description",
-            "user_id": "userId",
-        },
+        body=NEW_ENTITY,
         # A merged answer is id, resolution, merged_into and confidence.
         result={**ENTITY, "resolution": "resolution", "merged_into": "merged_into"},
+    ),
+    "bulk_add_entities": Route(
+        "POST",
+        "/entities/bulk",
+        body={"entities": ("entities", NEW_ENTITY)},
+        result={
+            "created": "created",
+            "merged": "merged",
+            "review_pending": "review_pending",
+            "failed": "failed",
+            "results": (
+                "results",
+                {
+                    "index": "index",
+                    "name": "name",
+                    "type": "type",
+                    "id": "id",
+                    "resolution": "resolution",
+                    "merged_into": "merged_into",
+                    "duplicate_of": "duplicate_of",
+                    "user_id": "userId",
+                    "error": "error",
+                },
+            ),
+        },
     ),
     "search_entities": Route(
         "POST",
@@ -1139,6 +1188,33 @@ ROUTES: dict[str, Route] = {
             "user_id": "userId",
         },
         result=RELATIONSHIP,
+    ),
+    "bulk_add_relationships": Route(
+        "POST",
+        "/relationships/bulk",
+        body={"relationships": ("relationships", NEW_RELATIONSHIP)},
+        result={
+            "created": "created",
+            "reasserted": "reasserted",
+            "failed": "failed",
+            "results": ("results", {"index": "index", **RELATIONSHIP, "error": "error"}),
+        },
+    ),
+    "expand_graph": Route(
+        "POST",
+        "/graph/expand",
+        body={
+            "node_id": "nodeId",
+            "loaded_ids": "loadedIds",
+            "depth": "depth",
+            "user_id": "userId",
+        },
+        ranges={"depth": (1, 3)},
+        result={
+            "nodes": ("nodes", {"id": "id", "labels": "labels", "properties": "properties"}),
+            "edges": ("edges", EXPANDED_EDGE),
+            "truncated": ("truncated", {"shown": "shown", "total": "total"}),
+        },
     ),
     "add_preference": UNSUPPORTED,
     "add_fact": UNSUPPORTED,

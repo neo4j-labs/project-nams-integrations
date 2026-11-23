@@ -43,8 +43,10 @@ import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
 import com.neo4jlabs.nams.ontology.DomainInfo;
@@ -377,6 +379,19 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void bulkAddEntities() {
+        stubFor(post(urlEqualTo("/v1/entities/bulk"))
+                .withRequestBody(matchingJsonPath("$.entities[0].properties.city", equalTo("Bern")))
+                .willReturn(OpenApiContract.response("post", "/v1/entities/bulk")));
+
+        assertThat(await(client.longTerm()
+                                .bulkAddEntities(List.of(new NewEntity(
+                                        "Acme", "organization", "A company", Map.of("city", "Bern"), null))))
+                        .results())
+                .isNotEmpty();
+    }
+
+    @Test
     void getEntityByName() {
         stubFor(get(urlPathEqualTo("/v1/entities/by-name"))
                 .withQueryParam("name", equalTo("Acme"))
@@ -528,6 +543,35 @@ class MemoryClientContractTest {
                                         UUID.randomUUID(), UUID.randomUUID(), "EMPLOYS", Map.of("since", 2020), null))
                         .id())
                 .isNotNull();
+    }
+
+    @Test
+    void bulkAddRelationships() {
+        stubFor(post(urlEqualTo("/v1/relationships/bulk"))
+                .withRequestBody(matchingJsonPath("$.relationships[0].properties.since", equalTo("2020")))
+                .willReturn(OpenApiContract.response("post", "/v1/relationships/bulk")));
+
+        assertThat(await(client.longTerm()
+                                .bulkAddRelationships(List.of(new NewRelationship(
+                                        UUID.randomUUID(),
+                                        UUID.randomUUID(),
+                                        "EMPLOYS",
+                                        null,
+                                        Map.of("since", 2020),
+                                        null))))
+                        .results())
+                .isNotEmpty();
+    }
+
+    @Test
+    void expandGraph() {
+        stubFor(post(urlEqualTo("/v1/graph/expand")).willReturn(OpenApiContract.response("post", "/v1/graph/expand")));
+
+        assertThat(await(client.longTerm()
+                                .expandGraph(
+                                        new GraphExpansion(UUID.randomUUID().toString(), null, 2, null)))
+                        .nodes())
+                .isNotEmpty();
     }
 
     @Test

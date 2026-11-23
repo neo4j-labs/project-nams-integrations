@@ -672,6 +672,76 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task ExpandGraph_ReturnsANeighbourWithThePropertiesItWasCreatedWith()
+    {
+        var alice = await NewEntityAsync(name: $"TCK Expand {RandomHex(8)}", entityType: "person");
+        var acme = await Client.LongTerm.AddEntityAsync($"TCK Neighbour {RandomHex(8)}", "organization",
+            TckProvenance.TagDescription(nameof(ExpandGraph_ReturnsANeighbourWithThePropertiesItWasCreatedWith), "tck e2e probe entity"),
+            new Dictionary<string, string> { ["home_town"] = "Bern" });
+        _createdEntityIds.Add(acme.Id);
+        Assert.NotEqual(alice.Id, acme.Id);
+        await Client.LongTerm.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT");
+
+        var graph = await Client.LongTerm.ExpandGraphAsync(alice.Id, depth: 1);
+
+        var node = Assert.Single(graph.Nodes);
+        Assert.Equal(acme.Id, node.Id);
+        Assert.Equal("Bern", node.Properties["home_town"].GetString());
+        Assert.Contains(graph.Edges, e => e.SourceId == alice.Id && e.TargetId == acme.Id);
+        Assert.Equal((false, 1, 1), (graph.Truncated, graph.Total, graph.Shown));
+    }
+
+    [SkippableFact]
+    public async Task BulkAddEntities_CreatesEachEntity_AndReportsTheOneNamsRefuses()
+    {
+        var description = TckProvenance.TagDescription(nameof(BulkAddEntities_CreatesEachEntity_AndReportsTheOneNamsRefuses),
+            "tck e2e probe entity");
+
+        var result = await Client.LongTerm.BulkAddEntitiesAsync(
+        [
+            new NewEntity { Name = $"TCK Bulk {RandomHex(8)}", Type = "person", Description = description },
+            new NewEntity
+            {
+                Name = $"TCK Bulk Org {RandomHex(8)}", Type = "organization", Description = description,
+                Properties = new Dictionary<string, string> { ["home_town"] = "Bern" },
+            },
+            new NewEntity { Name = " ", Type = "concept" },
+        ]);
+
+        _createdEntityIds.AddRange(result.Results.Where(r => r.Id != null).Select(r => r.Id!));
+        Assert.Equal((2, 0, 0, 1), (result.Created, result.Merged, result.ReviewPending, result.Failed));
+        Assert.Equal([0, 1, 2], result.Results.Select(r => r.Index));
+        Assert.Equal(["created", "created"], result.Results.Take(2).Select(r => r.Resolution));
+        Assert.NotEqual(result.Results[0].Id, result.Results[1].Id);
+        Assert.Null(result.Results[2].Id);
+        Assert.False(string.IsNullOrEmpty(result.Results[2].Error));
+    }
+
+    [SkippableFact]
+    public async Task BulkAddRelationships_RelatesEntities_AndReportsAnEdgeToAnUnknownEntity()
+    {
+        var alice = await NewEntityAsync(name: $"TCK Bulk Rel {RandomHex(8)}", entityType: "person");
+        var acme = await NewEntityAsync(name: $"TCK Bulk Employer {RandomHex(8)}", entityType: "organization");
+        Assert.NotEqual(alice.Id, acme.Id);
+
+        var result = await Client.LongTerm.BulkAddRelationshipsAsync(
+        [
+            new NewRelationship { SourceId = alice.Id, TargetId = acme.Id, RelationshipType = "WORKS_AT", Confidence = 0.7 },
+            new NewRelationship { SourceId = alice.Id, TargetId = Guid.NewGuid().ToString(), RelationshipType = "WORKS_AT" },
+        ]);
+
+        Assert.Equal((1, 0, 1), (result.Created, result.Reasserted, result.Failed));
+        var made = result.Results[0];
+        var refused = result.Results[1];
+        Assert.Equal((0, alice.Id, acme.Id, true), (made.Index, made.SourceId, made.TargetId, made.Created));
+        Assert.False(string.IsNullOrEmpty(made.Id));
+        Assert.Equal((1, false), (refused.Index, refused.Created));
+        Assert.False(string.IsNullOrEmpty(refused.Error));
+        var full = await Client.LongTerm.GetEntityAsync(alice.Id);
+        Assert.Contains(full.Relationships ?? new(), r => r.Id == made.Id && r.TargetId == acme.Id);
+    }
+
+    [SkippableFact]
     public async Task GetEntityGraph_ReportsAGraphCutOffAtItsLimit()
     {
         await NewEntityAsync();

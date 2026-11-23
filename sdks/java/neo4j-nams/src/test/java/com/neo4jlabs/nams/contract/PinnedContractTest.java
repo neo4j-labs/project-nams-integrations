@@ -37,6 +37,10 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.Observation;
 import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.conversation.Reflection;
+import com.neo4jlabs.nams.entity.BulkEntitiesResult;
+import com.neo4jlabs.nams.entity.BulkEntityOutcome;
+import com.neo4jlabs.nams.entity.BulkRelationshipOutcome;
+import com.neo4jlabs.nams.entity.BulkRelationshipsResult;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityFeedbackResult;
 import com.neo4jlabs.nams.entity.EntityGraph;
@@ -46,8 +50,13 @@ import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.ExpandedEdge;
+import com.neo4jlabs.nams.entity.ExpandedGraph;
+import com.neo4jlabs.nams.entity.ExpandedNode;
+import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.RelatedEntity;
 import com.neo4jlabs.nams.entity.RelatedEntityList;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
@@ -168,7 +177,9 @@ class PinnedContractTest {
     private static final UUID OBS = id(31);
     private static final UUID REFL = id(32);
     private static final UUID REFL0 = id(33);
+    private static final UUID ENT4 = id(14);
     private static final UUID REL = id(61);
+    private static final UUID REL2 = id(62);
     private static final String KEY = id(41).toString();
     private static final String WS = id(71).toString();
     private static final String ONT = id(51).toString();
@@ -194,6 +205,8 @@ class PinnedContractTest {
     private static final Map<String, String> RETURNED_METADATA = Map.of("sourceApp", "docs");
 
     private static final Map<String, Double> SENT_METRICS = Map.of("latency_ms", 820.5, "tokens", 1200.0);
+
+    private static final Map<String, String> SENT_PROPERTIES = Map.of("home_town", "Bern");
 
     /** The travel ontology of the ontology fixtures. */
     private static final OntologyDocument TRAVEL = new OntologyDocument(
@@ -240,6 +253,14 @@ class PinnedContractTest {
 
     private static final MigrationSpec MIGRATION_SPEC = new MigrationSpec(
             VER0, VER, List.of(new TypeMapping("Lodging", "Hotel", "property", "Location")), true, 500, true);
+
+    private static JsonNode json(String text) {
+        try {
+            return JSON.readTree(text);
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
 
     private static JsonNode fixtureJson(String operation) {
         try {
@@ -504,19 +525,78 @@ class PinnedContractTest {
                     "longTerm().addEntity",
                     Case.of(
                                     c -> c.longTerm()
-                                            .addEntity(new NewEntity("Alice", "PERSON", "A traveller", "alice")),
+                                            .addEntity(new NewEntity(
+                                                    "Alice", "PERSON", "A traveller", SENT_PROPERTIES, "alice")),
                                     r -> {
                                         Entity e = as(r, Entity.class);
                                         assertThat(List.of(e.id(), e.name(), e.type(), e.description(), e.userId()))
                                                 .containsExactly(ENT1, "Alice", "PERSON", "A traveller", "alice");
                                         assertThat(e.getResolution()).isEmpty();
                                     })
-                            .sent(body -> assertThat(body)
-                                    .isEqualTo(JSON.createObjectNode()
-                                            .put("name", "Alice")
-                                            .put("type", "PERSON")
-                                            .put("description", "A traveller")
-                                            .put("userId", "alice")))),
+                            .sent(body -> assertThat(body).isEqualTo(json("""
+                                            {"name":"Alice","type":"PERSON","description":"A traveller",
+                                             "properties":{"home_town":"Bern"},"userId":"alice"}
+                                            """)))),
+            Map.entry(
+                    "longTerm().bulkAddEntities",
+                    Case.of(
+                                    c -> c.longTerm()
+                                            .bulkAddEntities(List.of(
+                                                    new NewEntity(
+                                                            "Alice", "PERSON", "A traveller", SENT_PROPERTIES, "alice"),
+                                                    new NewEntity("Alice Smith", "PERSON", null, "alice"),
+                                                    new NewEntity("Zermat", "LOCATION", null, null),
+                                                    new NewEntity("Matterhorn", "Peak", null, null))),
+                                    r -> assertThat(as(r, BulkEntitiesResult.class))
+                                            .isEqualTo(new BulkEntitiesResult(
+                                                    1,
+                                                    1,
+                                                    1,
+                                                    1,
+                                                    List.of(
+                                                            new BulkEntityOutcome(
+                                                                    0, "Alice", "PERSON", ENT1, "created", null, null,
+                                                                    "alice", null),
+                                                            new BulkEntityOutcome(
+                                                                    1,
+                                                                    "Alice Smith",
+                                                                    "PERSON",
+                                                                    ENT1,
+                                                                    "merged",
+                                                                    ENT1,
+                                                                    null,
+                                                                    "alice",
+                                                                    null),
+                                                            new BulkEntityOutcome(
+                                                                    2,
+                                                                    "Zermat",
+                                                                    "LOCATION",
+                                                                    ENT3,
+                                                                    "review_pending",
+                                                                    null,
+                                                                    ENT2,
+                                                                    null,
+                                                                    null),
+                                                            new BulkEntityOutcome(
+                                                                    3,
+                                                                    "Matterhorn",
+                                                                    "Peak",
+                                                                    null,
+                                                                    null,
+                                                                    null,
+                                                                    null,
+                                                                    null,
+                                                                    "Type \"Peak\" is not declared in the active"
+                                                                            + " ontology (revision 2)")))))
+                            .sent(body -> assertThat(body).isEqualTo(json("""
+                                    {"entities":[
+                                      {"name":"Alice","type":"PERSON","description":"A traveller",
+                                       "properties":{"home_town":"Bern"},"userId":"alice"},
+                                      {"name":"Alice Smith","type":"PERSON","userId":"alice"},
+                                      {"name":"Zermat","type":"LOCATION"},
+                                      {"name":"Matterhorn","type":"Peak"}
+                                    ]}
+                                    """)))),
             Map.entry(
                     "longTerm().searchEntities",
                     Case.of(c -> c.longTerm().searchEntities(new EntitySearch("Alice", null, 5, "alice")), r -> {
@@ -662,6 +742,122 @@ class PinnedContractTest {
                                         .isEqualTo(SENT_METADATA);
                                 assertThat(body.get("userId").asText()).isEqualTo("alice");
                             })),
+            Map.entry(
+                    "longTerm().bulkAddRelationships",
+                    Case.of(
+                                    c -> c.longTerm()
+                                            .bulkAddRelationships(List.of(
+                                                    new NewRelationship(
+                                                            ENT1, ENT2, "VISITED", 0.8, SENT_METADATA, "alice"),
+                                                    new NewRelationship(ENT1, ENT3, "admires", null, null, null),
+                                                    new NewRelationship(ENT2, ENT4, "NEAR", null, null, null))),
+                                    r -> assertThat(as(r, BulkRelationshipsResult.class))
+                                            .isEqualTo(new BulkRelationshipsResult(
+                                                    1,
+                                                    1,
+                                                    1,
+                                                    List.of(
+                                                            new BulkRelationshipOutcome(
+                                                                    0,
+                                                                    REL.toString(),
+                                                                    ENT1,
+                                                                    ENT2,
+                                                                    "VISITED",
+                                                                    "visited",
+                                                                    0.8,
+                                                                    true,
+                                                                    null),
+                                                            new BulkRelationshipOutcome(
+                                                                    1,
+                                                                    REL2.toString(),
+                                                                    ENT1,
+                                                                    ENT3,
+                                                                    "RELATED_TO",
+                                                                    "admires",
+                                                                    0.9,
+                                                                    false,
+                                                                    null),
+                                                            new BulkRelationshipOutcome(
+                                                                    2,
+                                                                    null,
+                                                                    ENT2,
+                                                                    ENT4,
+                                                                    null,
+                                                                    null,
+                                                                    null,
+                                                                    false,
+                                                                    "source or target entity not found in this"
+                                                                            + " workspace")))))
+                            .sent(body -> assertThat(body)
+                                    .isEqualTo(json("""
+                                    {"relationships":[
+                                      {"sourceId":"%s","targetId":"%s","relationshipType":"VISITED","confidence":0.8,
+                                       "properties":{"trip_id":"t-1"},"userId":"alice"},
+                                      {"sourceId":"%s","targetId":"%s","relationshipType":"admires"},
+                                      {"sourceId":"%s","targetId":"%s","relationshipType":"NEAR"}
+                                    ]}
+                                    """.formatted(ENT1, ENT2, ENT1, ENT3, ENT2, ENT4))))),
+            Map.entry(
+                    "longTerm().expandGraph",
+                    Case.of(
+                                    c -> c.longTerm()
+                                            .expandGraph(new GraphExpansion(
+                                                    ENT1.toString(), List.of(ENT3.toString()), 2, "alice")),
+                                    r -> assertThat(as(r, ExpandedGraph.class))
+                                            .isEqualTo(new ExpandedGraph(
+                                                    List.of(
+                                                            new ExpandedNode(
+                                                                    ENT2.toString(),
+                                                                    List.of("Entity", "LOCATION"),
+                                                                    Map.of(
+                                                                            "id",
+                                                                            ENT2.toString(),
+                                                                            "name",
+                                                                            "Zermatt",
+                                                                            "type",
+                                                                            "LOCATION",
+                                                                            "aliases",
+                                                                            List.of("Zermatt VS"),
+                                                                            "mention_count",
+                                                                            3)),
+                                                            new ExpandedNode(
+                                                                    MSG1.toString(),
+                                                                    List.of("Message"),
+                                                                    Map.of(
+                                                                            "id",
+                                                                            MSG1.toString(),
+                                                                            "role",
+                                                                            "user",
+                                                                            "content",
+                                                                            "Alice is planning a trip to"
+                                                                                    + " Zermatt."))),
+                                                    List.of(
+                                                            new ExpandedEdge(
+                                                                    ENT1 + "|VISITED|" + ENT2,
+                                                                    ENT1.toString(),
+                                                                    ENT2.toString(),
+                                                                    "VISITED",
+                                                                    "",
+                                                                    0.8,
+                                                                    "api",
+                                                                    "visited",
+                                                                    0),
+                                                            new ExpandedEdge(
+                                                                    MSG1 + "|MENTIONS|" + ENT1,
+                                                                    MSG1.toString(),
+                                                                    ENT1.toString(),
+                                                                    "MENTIONS",
+                                                                    "",
+                                                                    0.95,
+                                                                    "llm",
+                                                                    "",
+                                                                    1)),
+                                                    true,
+                                                    5,
+                                                    2)))
+                            .sent(body -> assertThat(body).isEqualTo(json("""
+                                    {"nodeId":"%s","loadedIds":["%s"],"depth":2,"userId":"alice"}
+                                    """.formatted(ENT1, ENT3))))),
 
             // Reasoning memory
             Map.entry(

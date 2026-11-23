@@ -93,6 +93,39 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `long_term.bulk_add_entities(entities)`** creates up to 100
+  entities with `POST /v1/entities/bulk`, in order, each resolved against
+  those before it. Each `NewEntity` takes `name`, `type`, `description`,
+  `properties` and its own `user_id`. The `BulkEntitiesResult` counts the
+  entities created, merged, queued for review and failed, and has one
+  `BulkEntityOutcome` per entity sent, by `index`: its `id` and `resolution`
+  (with `merged_into` or `duplicate_of`), or the `error` that NAMS reports
+  for an entity it did not write. NAMS writes the others and answers 200, so
+  a failed entity raises nothing. A longer or empty list raises NAMS's 400,
+  `BadRequestError`.
+- **REST: `long_term.bulk_add_relationships(relationships)`** creates up to
+  100 relationships with `POST /v1/relationships/bulk`. Each
+  `NewRelationship` takes `source_id`, `target_id`, `relationship_type`,
+  `confidence`, `properties` and its own `user_id`. The
+  `BulkRelationshipsResult` counts the relationships created, reasserted and
+  failed, and has one `BulkRelationshipOutcome` per relationship sent, with
+  its `id` or its `error`.
+- **REST: `long_term.expand_graph(node_id, *, loaded_ids, depth, user_id)`**
+  reads the neighbourhood of a node of any memory label with
+  `POST /v1/graph/expand`: the new neighbours, as `ExpandedNode` (`id`,
+  `labels`, and its `properties` as NAMS stores them), the relationships
+  among them, the node and `loaded_ids`, as `ExpandedEdge`, and `truncated`,
+  `total` and `shown`, since NAMS returns 200 new neighbours at most. `depth`
+  is 1 to 3, NAMS's default 1; another raises `ValidationError` before any
+  request.
+- **`long_term.add_entity` takes `properties`**, the entity's typed property
+  values, sent to NAMS with their keys as written. A value that is not a
+  string raises `ValidationError`, before any request, in `add_entity` and
+  `bulk_add_entities`. On the bridge transport `properties` raises
+  `NotSupportedError`, before any request.
+- The bulk methods and `expand_graph` are REST only: the bridge transport
+  raises `NotSupportedError` before any request. A blank `user_id`, on any
+  item of a bulk call, raises `ValidationError`.
 - **REST: `long_term.get_related_entities(entity_id, ...)`** walks the
   relationships between entities from one entity, in both directions, with
   `GET /v1/entities/{id}/related`. It takes `relationship_type`, `depth` (1 to

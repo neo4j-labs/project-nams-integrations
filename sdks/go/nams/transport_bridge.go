@@ -14,14 +14,17 @@ import (
 // restOnly holds the methods of the hosted REST API that the TCK bridge
 // protocol has no method for.
 var restOnly = map[string]bool{
-	"list_api_keys":         true,
-	"create_api_key":        true,
-	"revoke_api_key":        true,
-	"rotate_api_key":        true,
-	"reveal_api_key":        true,
-	"refresh_access_token":  true,
-	"get_extraction_status": true,
-	"delete_user_memory":    true,
+	"list_api_keys":          true,
+	"create_api_key":         true,
+	"revoke_api_key":         true,
+	"rotate_api_key":         true,
+	"reveal_api_key":         true,
+	"refresh_access_token":   true,
+	"get_extraction_status":  true,
+	"expand_graph":           true,
+	"bulk_add_entities":      true,
+	"bulk_add_relationships": true,
+	"delete_user_memory":     true,
 
 	"get_skill_capabilities":     true,
 	"generate_skill":             true,
@@ -90,6 +93,7 @@ var restOnly = map[string]bool{
 var restOnlyParams = map[string][]string{
 	"list_conversations":  {"cursor"},
 	"delete_conversation": {"purge"},
+	"add_entity":          {"properties"},
 	"get_entity_by_name":  {"type"},
 	"get_entity_graph":    {"limit"},
 	"start_trace":         {"metadata", "triggered_by_message_id"},

@@ -550,6 +550,76 @@ test_that("e2e: get_related_entities finds an entity one hop away, with and with
   }
 })
 
+test_that("e2e: expand_graph returns a neighbour with the properties it was created with", {
+  client <- new_e2e_client()
+  alice <- new_entity(client, name = paste0("TCK Expand ", random_hex(8)), entity_type = "person")
+  on.exit(cleanup(alice))
+  acme <- client$long_term$add_entity(paste0("TCK Neighbour ", random_hex(8)), "organization",
+    description = tck_tag_description(tck_infer_current_test_name(), "tck e2e probe entity"),
+    properties = list(home_town = "Bern"))
+  on.exit(tryCatch(client$long_term$delete_entity(acme$id), error = function(e) NULL), add = TRUE)
+  expect_false(identical(alice$id, acme$id))
+  client$long_term$add_relationship(alice$id, acme$id, "WORKS_AT")
+
+  graph <- client$long_term$expand_graph(alice$id, depth = 1L)
+
+  expect_equal(vapply(graph$nodes, `[[`, "", "id"), acme$id)
+  expect_equal(graph$nodes[[1]]$properties$home_town, "Bern")
+  expect_true(any(vapply(graph$edges, function(e) {
+    identical(e$source_id, alice$id) && identical(e$target_id, acme$id)
+  }, logical(1))))
+  expect_equal(graph[c("truncated", "total", "shown")], list(truncated = FALSE, total = 1L, shown = 1L))
+})
+
+test_that("e2e: bulk_add_entities creates each entity, and reports the one that NAMS refuses", {
+  client <- new_e2e_client()
+  description <- tck_tag_description(tck_infer_current_test_name(), "tck e2e probe entity")
+
+  result <- client$long_term$bulk_add_entities(list(
+    bulk_entity(paste0("TCK Bulk ", random_hex(8)), "person", description = description),
+    bulk_entity(paste0("TCK Bulk Org ", random_hex(8)), "organization", description = description,
+                properties = list(home_town = "Bern")),
+    bulk_entity(" ", "concept")))
+  on.exit(for (outcome in result$results) {
+    if (!is.null(outcome$id)) tryCatch(client$long_term$delete_entity(outcome$id), error = function(e) NULL)
+  })
+
+  expect_equal(result[c("created", "merged", "review_pending", "failed")],
+               list(created = 2L, merged = 0L, review_pending = 0L, failed = 1L))
+  expect_equal(vapply(result$results, `[[`, 0L, "index"), 0:2)
+  expect_equal(vapply(result$results[1:2], `[[`, "", "resolution"), c("created", "created"))
+  expect_false(identical(result$results[[1]]$id, result$results[[2]]$id))
+  expect_null(result$results[[3]]$id)
+  expect_true(nzchar(result$results[[3]]$error))
+})
+
+test_that("e2e: bulk_add_relationships relates entities, and reports an edge to an unknown entity", {
+  client <- new_e2e_client()
+  alice <- new_entity(client, name = paste0("TCK Bulk Rel ", random_hex(8)), entity_type = "person")
+  on.exit(cleanup(alice))
+  acme <- new_entity(client, name = paste0("TCK Bulk Employer ", random_hex(8)), entity_type = "organization")
+  on.exit(cleanup(acme), add = TRUE)
+  expect_false(identical(alice$id, acme$id))
+  unknown <- paste(random_hex(8), random_hex(4), random_hex(4), random_hex(4), random_hex(12), sep = "-")
+
+  result <- client$long_term$bulk_add_relationships(list(
+    bulk_relationship(alice$id, acme$id, "WORKS_AT", confidence = 0.7),
+    bulk_relationship(alice$id, unknown, "WORKS_AT")))
+
+  expect_equal(result[c("created", "reasserted", "failed")], list(created = 1L, reasserted = 0L, failed = 1L))
+  made <- result$results[[1]]
+  refused <- result$results[[2]]
+  expect_equal(made[c("index", "source_id", "target_id", "created")],
+               list(index = 0L, source_id = alice$id, target_id = acme$id, created = TRUE))
+  expect_true(nzchar(made$id))
+  expect_equal(refused[c("index", "created")], list(index = 1L, created = FALSE))
+  expect_true(nzchar(refused$error))
+  full <- client$long_term$get_entity(alice$id)
+  expect_true(any(vapply(full$relationships, function(r) {
+    identical(r$id, made$id) && identical(r$target_id, acme$id)
+  }, logical(1))))
+})
+
 test_that("e2e: get_entity_graph reports a graph cut off at its limit", {
   client <- new_e2e_client()
   e <- new_entity(client); on.exit(cleanup(e))

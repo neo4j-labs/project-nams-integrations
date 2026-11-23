@@ -23,14 +23,17 @@ import com.neo4jlabs.nams.conversation.SessionInfo;
 import com.neo4jlabs.nams.e2e.assertions.ConversationAssert;
 import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
+import com.neo4jlabs.nams.entity.BulkEntityOutcome;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityRelationship;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
+import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
@@ -434,6 +437,92 @@ class HostedServiceIT {
                                 .containsExactly(acme.id(), acme.name(), 1));
                 assertThat(related.truncated()).isFalse();
             }
+        } finally {
+            await(longTerm.deleteEntity(alice.id()));
+            await(longTerm.deleteEntity(acme.id()));
+        }
+    }
+
+    @Test
+    void expandsAnEntityToANeighbourWithThePropertiesItWasCreatedWith() {
+        var longTerm = client().longTerm();
+        var alice = await(longTerm.addEntity(new NewEntity("TCK Expand " + UUID.randomUUID(), "person", null, null)));
+        var acme = await(longTerm.addEntity(new NewEntity(
+                "TCK Neighbour " + UUID.randomUUID(), "organization", null, Map.of("home_town", "Bern"), null)));
+        try {
+            assertThat(acme.id()).isNotEqualTo(alice.id());
+            await(longTerm.addRelationship(alice.id(), acme.id(), "WORKS_AT", Map.of(), null));
+
+            var graph = await(longTerm.expandGraph(new GraphExpansion(alice.id().toString(), null, 1, null)));
+
+            assertThat(graph.nodes()).singleElement().satisfies(node -> {
+                assertThat(node.id()).isEqualTo(acme.id().toString());
+                assertThat(node.properties()).containsEntry("home_town", "Bern");
+            });
+            assertThat(graph.edges())
+                    .anySatisfy(edge -> assertThat(List.of(edge.sourceId(), edge.targetId()))
+                            .containsExactly(alice.id().toString(), acme.id().toString()));
+            assertThat(List.of(graph.truncated(), graph.total(), graph.shown())).containsExactly(false, 1, 1);
+        } finally {
+            await(longTerm.deleteEntity(alice.id()));
+            await(longTerm.deleteEntity(acme.id()));
+        }
+    }
+
+    @Test
+    void bulkAddsEntitiesAndReportsTheOneTheServiceRefuses() {
+        var longTerm = client().longTerm();
+
+        var result = await(longTerm.bulkAddEntities(List.of(
+                new NewEntity("TCK Bulk " + UUID.randomUUID(), "person", null, null),
+                new NewEntity(
+                        "TCK Bulk Org " + UUID.randomUUID(), "organization", null, Map.of("home_town", "Bern"), null),
+                new NewEntity(" ", "concept", null, null))));
+        try {
+            assertThat(List.of(result.created(), result.merged(), result.reviewPending(), result.failed()))
+                    .containsExactly(2, 0, 0, 1);
+            assertThat(result.results()).extracting(BulkEntityOutcome::index).containsExactly(0, 1, 2);
+            assertThat(result.results().subList(0, 2))
+                    .extracting(BulkEntityOutcome::resolution)
+                    .containsExactly("created", "created");
+            assertThat(result.results().get(0).id())
+                    .isNotEqualTo(result.results().get(1).id());
+            assertThat(result.results().get(2).getId()).isEmpty();
+            assertThat(result.results().get(2).getError()).isPresent();
+        } finally {
+            for (var outcome : result.results()) {
+                if (outcome.id() != null) {
+                    await(longTerm.deleteEntity(outcome.id()));
+                }
+            }
+        }
+    }
+
+    @Test
+    void bulkAddsRelationshipsAndReportsAnEdgeToAnUnknownEntity() {
+        var longTerm = client().longTerm();
+        var alice = await(longTerm.addEntity(new NewEntity("TCK Bulk Rel " + UUID.randomUUID(), "person", null, null)));
+        var acme = await(longTerm.addEntity(
+                new NewEntity("TCK Bulk Employer " + UUID.randomUUID(), "organization", null, null)));
+        try {
+            assertThat(acme.id()).isNotEqualTo(alice.id());
+
+            var result = await(longTerm.bulkAddRelationships(List.of(
+                    new NewRelationship(alice.id(), acme.id(), "WORKS_AT", 0.7, null, null),
+                    new NewRelationship(alice.id(), UUID.randomUUID(), "WORKS_AT", null, null, null))));
+
+            assertThat(List.of(result.created(), result.reasserted(), result.failed()))
+                    .containsExactly(1, 0, 1);
+            var made = result.results().get(0);
+            var refused = result.results().get(1);
+            assertThat(List.of(made.index(), made.sourceId(), made.targetId(), made.created()))
+                    .containsExactly(0, alice.id(), acme.id(), true);
+            assertThat(made.getId()).isPresent();
+            assertThat(List.of(refused.index(), refused.created())).containsExactly(1, false);
+            assertThat(refused.getError()).isPresent();
+            assertThat(await(longTerm.getEntity(alice.id(), null)).relationships())
+                    .anySatisfy(relationship -> assertThat(List.of(relationship.id(), relationship.targetId()))
+                            .containsExactly(made.id(), acme.id()));
         } finally {
             await(longTerm.deleteEntity(alice.id()));
             await(longTerm.deleteEntity(acme.id()));

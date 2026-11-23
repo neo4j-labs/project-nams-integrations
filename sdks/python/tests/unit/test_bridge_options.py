@@ -1,6 +1,6 @@
-"""The TCK bridge protocol has no cursor, offset, entity type filter, graph
-limit or related-entities limit for these methods: the bridge refuses each
-before any request rather than drop it."""
+"""The TCK bridge protocol has no cursor, offset, entity type filter, entity
+properties, graph limit or related-entities limit for these methods: the bridge
+refuses each before any request rather than drop it."""
 
 from __future__ import annotations
 
@@ -26,6 +26,13 @@ pytestmark = pytest.mark.unit
             "list_conversations",
             "cursor",
             lambda c: c.short_term.list_conversations(cursor="cur-1"),
+        ),
+        (
+            "add_entity",
+            "properties",
+            lambda c: c.long_term.add_entity(
+                "Alice", "PERSON", properties={"home_town": "Bern"}
+            ),
         ),
         (
             "search_entities",

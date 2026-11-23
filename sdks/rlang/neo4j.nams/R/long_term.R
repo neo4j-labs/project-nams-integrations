@@ -1,3 +1,34 @@
+#' @title bulk_entity — an entity of a bulk add
+#' @description An entity that `bulk_add_entities` takes. `properties` are
+#'   its typed property values, strings only; a `NULL` `user_id` shares it.
+#' @export
+bulk_entity <- function(name, type, description = NULL, properties = NULL, user_id = NULL) {
+  entity <- list(name = name, type = type, description = description, properties = properties, user_id = user_id)
+  entity[!vapply(entity, is.null, logical(1))]
+}
+
+#' @title bulk_relationship — a relationship of a bulk add
+#' @description A relationship that `bulk_add_relationships` takes. A `NULL`
+#'   `confidence` leaves NAMS's 1.
+#' @export
+bulk_relationship <- function(source_id, target_id, relationship_type, confidence = NULL, properties = NULL,
+                             user_id = NULL) {
+  relationship <- list(source_id = source_id, target_id = target_id, relationship_type = relationship_type,
+                       confidence = confidence, properties = properties, user_id = user_id)
+  relationship[!vapply(relationship, is.null, logical(1))]
+}
+
+# NAMS stores entity properties as strings.
+string_properties <- function(method, properties) {
+  for (key in names(properties)) {
+    value <- properties[[key]]
+    if (!is.character(value) || length(value) != 1L || is.na(value)) {
+      stop(nams_condition(sprintf('%s: property "%s" must be a string', method, key), "nams_validation_error"))
+    }
+  }
+  properties
+}
+
 #' @title Long-Term Memory Client
 #' @description Manages entities, preferences, facts, relationships, and the
 #'   hosted graph operations.
@@ -12,14 +43,17 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
     # read with get_entity, with `resolution` (outcome, merged_into,
     # confidence); when that entity is gone, the name and type sent, under its
     # id.
+    # properties (REST only) are the entity's typed property values, strings
+    # only, sent with their keys as written.
     # With user_id (REST only), the entity belongs to that user's memory and
     # resolves only against it; without, it is shared.
-    add_entity = function(name, entity_type, description = NULL, user_id = NULL) {
+    add_entity = function(name, entity_type, description = NULL, properties = NULL, user_id = NULL) {
       result <- private$transport$request("add_entity", list(
         name = name,
         entity_type = entity_type,
         type = entity_type,
         description = description,
+        properties = string_properties("add_entity", properties),
         user_id = user_param("add_entity", user_id)
       ))
       if (!identical(result$resolution, "merged")) return(parse_entity(result))
@@ -117,6 +151,60 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
         user_id = user_param("add_relationship", user_id)
       ))
       parse_relationship(result)
+    },
+
+    # Creates the bulk_entity() items in one request, in order: each one is
+    # resolved against those before it, so a duplicate in the list merges. An
+    # entity that NAMS does not write has its error in its result, and the
+    # others are written. NAMS takes at most 100 entities per call, and refuses
+    # a longer or empty list with its 400. REST only.
+    bulk_add_entities = function(entities) {
+      items <- lapply(entities, function(e) list(
+        name = e$name,
+        type = e$type,
+        description = e$description,
+        properties = string_properties("bulk_add_entities", e$properties),
+        user_id = user_param("bulk_add_entities", e$user_id)
+      ))
+      private$transport$request("bulk_add_entities", list(entities = items))
+    },
+
+    # Creates the bulk_relationship() items in one request. A relationship that
+    # NAMS does not write has its error in its result, and the others are
+    # written. NAMS takes at most 100 relationships per call, and refuses a
+    # longer or empty list with its 400. REST only.
+    bulk_add_relationships = function(relationships) {
+      items <- lapply(relationships, function(r) list(
+        source_id = as.character(r$source_id),
+        target_id = as.character(r$target_id),
+        relationship_type = r$relationship_type,
+        confidence = r$confidence,
+        properties = r$properties,
+        user_id = user_param("bulk_add_relationships", r$user_id)
+      ))
+      result <- private$transport$request("bulk_add_relationships", list(relationships = items))
+      # NAMS leaves created out for a relationship that it did not create.
+      result$results <- lapply(result$results, function(item) {
+        if (is.null(item$created)) item$created <- FALSE
+        item
+      })
+      result
+    },
+
+    # The neighbourhood of a node of any memory label, up to depth hops (1 to
+    # 3; NAMS walks 1 when it is NULL): its new neighbours, and the
+    # relationships among them, the node and loaded_ids, with truncated, total
+    # and shown. NAMS returns 200 new neighbours at most, and takes 1000
+    # loaded_ids at most. With user_id, only that user's memory. REST only.
+    expand_graph = function(node_id, loaded_ids = NULL, depth = NULL, user_id = NULL) {
+      # Built first, so that a blank user is refused before the bridge refuses the method.
+      params <- list(
+        node_id = as.character(node_id),
+        loaded_ids = as.list(as.character(loaded_ids)),
+        depth = if (!is.null(depth)) as.integer(depth) else NULL,
+        user_id = user_param("expand_graph", user_id)
+      )
+      private$transport$request("expand_graph", params)
     },
 
     # Merges source_id into target_id, and returns the entity that remains.

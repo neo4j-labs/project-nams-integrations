@@ -53,6 +53,9 @@ _REST_ONLY = frozenset(
         "refresh_access_token",
         "delete_user_memory",
         "get_extraction_status",
+        "expand_graph",
+        "bulk_add_entities",
+        "bulk_add_relationships",
         "search_steps",
         "link_trace_to_message",
         "get_skill_capabilities",
@@ -120,6 +123,7 @@ _TAKES_USER = "create_conversation"
 _REST_ONLY_PARAMS: dict[str, tuple[str, ...]] = {
     "list_conversations": ("cursor",),
     "delete_conversation": ("purge",),
+    "add_entity": ("properties",),
     "search_entities": ("type",),
     "get_entity_by_name": ("type",),
     "get_related_entities": ("limit",),

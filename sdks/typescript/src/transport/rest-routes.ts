@@ -1292,6 +1292,18 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     path: "/ontologies/migrations/{job_id}",
     pathParams: { jobId: "job_id" },
   },
+  list_pending_types: {
+    method: "GET",
+    path: "/ontologies/{id}/pending-types",
+    pathParams: { ontologyId: "id" },
+    unscoped: { method: "GET", path: "/ontologies/pending-types" },
+  },
+  map_pending_type: {
+    method: "POST",
+    path: "/ontologies/{id}/pending-types/{ptId}/map",
+    pathParams: { ontologyId: "id", pendingTypeId: "ptId" },
+    body: { target: "target" },
+  },
 
   // Skills
   get_skill_capabilities: { method: "GET", path: "/skills/capabilities", result: skillResult(SKILL_CAPABILITIES) },

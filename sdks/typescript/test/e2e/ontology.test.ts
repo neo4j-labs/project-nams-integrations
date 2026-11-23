@@ -147,4 +147,33 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
     expect(v.document?.domain).toMatchObject({ id: name, name });
     expect((await client!.ontology.list()).map((o) => o.name)).toContain(name);
   });
+
+  it("listPendingTypes → mapPendingType maps a type that extraction met to a declared one", async () => {
+    const name = `e2e-pending-${Date.now().toString(36)}`;
+    const v = await client!.ontology.create({
+      schema: { domain: { id: name, name }, entityTypes: [{ label: "Hotel", poleType: "LOCATION", properties: [] }], relationships: [] },
+      validationMode: "permissive",
+      message: "e2e: pending types",
+    });
+    ownedIds.add(v.ontologyId);
+    ownedVersions.set(v.id, v.validationMode);
+    await client!.ontology.activate(v.id);
+
+    // A permissive ontology takes an entity of a type it does not declare, and queues the type.
+    const entity = await client!.longTerm.addEntity(`Alpine Lodge ${name}`, "Lodge");
+    try {
+      const lodge = (await client!.ontology.listPendingTypes()).find((p) => p.label === "Lodge");
+      expect(lodge).toMatchObject({ status: "pending", count: 1, versionId: v.id, firstSeenEntityId: entity.id });
+      expect(await client!.ontology.listPendingTypes({ ontologyId: v.ontologyId })).toEqual([lodge]);
+
+      const mapped = await client!.ontology.mapPendingType(v.ontologyId, lodge!.id, "Hotel");
+      ownedVersions.set(mapped.id, mapped.validationMode);
+      expect(mapped).toMatchObject({ ontologyId: v.ontologyId, revision: 2, validationMode: "permissive" });
+      expect(mapped.document?.extractionAliases).toEqual({ Lodge: "Hotel" });
+      expect(await client!.ontology.listPendingTypes({ ontologyId: v.ontologyId })).toEqual([{ ...lodge, status: "mapped" }]);
+      expect((await client!.ontology.getActive()).versionId).toBe(v.id);
+    } finally {
+      await client!.longTerm.deleteEntity(entity.id);
+    }
+  }, 90_000);
 });

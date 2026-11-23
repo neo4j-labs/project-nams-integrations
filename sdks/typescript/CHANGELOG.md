@@ -176,6 +176,23 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **REST: `ontology.listPendingTypes(options?)`** lists the types that
+  extraction met and the ontology did not declare, the most often seen first,
+  as `PendingType` values (`id`, `label`, `status`, `count`, `versionId`,
+  `firstSeenEntityId`, `firstSeenAt`). Without options it reads
+  `GET /v1/ontologies/pending-types`, the types met under the workspace's
+  active version; with `ontologyId` it reads
+  `GET /v1/ontologies/{id}/pending-types`, those met under any version of that
+  ontology, and a blank one throws `ValidationError` before any request.
+  `status` is the string that NAMS sends: pending, review, rejected or mapped,
+  and a status that NAMS adds reads as it is.
+- **REST: `ontology.mapPendingType(ontologyId, pendingTypeId, target)`** maps
+  a pending type to an entity type that the ontology declares, with
+  `POST /v1/ontologies/{id}/pending-types/{ptId}/map`: NAMS stores a new
+  revision, with the type's label as an extraction alias of `target`, and
+  returns it as an `OntologyVersion`. The revision is not active until
+  `ontology.activate` binds it. Both methods are REST only: the bridge
+  transport fails with `NotSupportedError` before any request.
 - **REST: `longTerm.bulkAddEntities(entities)`** creates up to 100 entities
   with `POST /v1/entities/bulk`, in order, each resolved against those before
   it. Each `NewEntity` takes `name`, `type`, `description`, `properties` and

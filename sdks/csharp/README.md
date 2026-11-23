@@ -47,6 +47,7 @@ MemoryClient
 ├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
 ├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces, SearchSteps, LinkTraceToMessage
 ├── Ontology    — List, Get, GetVersion, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration, ListPendingTypes, MapPendingType
+├── Reviews     — List, GetStats, Decide, Reopen
 ├── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance, PreviewEdit, CommitEdit, ExtractSubprocedure
 └── Workspace   — Create, List, Get, Rename, Delete, Provision, Reprovision, ListArchives, ListMembers, InviteMember, RemoveMember, ListInvitations, RevokeInvitation, ListMyInvitations, AcceptInvitation, DeclineInvitation, Leave, GetDatabase, SwitchDatabase, TestDatabaseConnection, RevealDatabaseCredentials, GetResolutionConfig, SetResolutionConfig, GetRelationsConfig, SetRelationsConfig
 ```
@@ -59,6 +60,13 @@ version of one ontology; a blank `ontologyId` throws `ValidationException`
 before any request. `MapPendingTypeAsync(ontologyId, pendingTypeId,
 target)` makes one an extraction alias of a declared type, in a new revision
 that `ActivateAsync` binds.
+
+`Reviews` works the entity-resolution review queue, the pairs of entities
+that NAMS's resolver found alike but did not merge, on REST only: on the
+bridge transport each method throws `NotSupportedException`. `DecideAsync`
+and `ReopenAsync` take the pair's source and target, as `ListAsync` returns
+them, or as `BulkAddEntitiesAsync` reports an entity that NAMS queued for
+review (its `Id` and `DuplicateOf`), and compute its pairId as NAMS does.
 
 `Skills` is REST only: on the bridge transport each method throws
 `NotSupportedException`. Each result has the properties that the pinned spec
@@ -237,6 +245,7 @@ sdks/csharp/
 │   ├── LongTerm/                    # Long-term memory operations
 │   ├── Reasoning/                   # Reasoning memory operations
 │   ├── Ontologies/                  # Ontology operations
+│   ├── Reviews/                     # Entity-resolution review queue
 │   ├── Skills/                      # Skills distilled from memory
 │   ├── Workspaces/                  # Workspace administration
 │   ├── Models/                      # Data models (Message, Entity, etc.)

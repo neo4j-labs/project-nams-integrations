@@ -36,6 +36,7 @@ import com.neo4jlabs.nams.reasoning.NewAgentStep;
 import com.neo4jlabs.nams.reasoning.NewReasoningStep;
 import com.neo4jlabs.nams.reasoning.NewToolCall;
 import com.neo4jlabs.nams.reasoning.StepSearch;
+import com.neo4jlabs.nams.review.ReviewAction;
 import com.neo4jlabs.nams.skill.SkillEditOp;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
@@ -206,6 +207,10 @@ class OperationFailureTest {
                                 "expandGraph",
                                 client -> client.longTerm()
                                         .expandGraph(new GraphExpansion(ID.toString(), null, null, null))),
+                        operation("listReviews", client -> client.reviews().list()),
+                        operation("getReviewStats", client -> client.reviews().getStats()),
+                        operation("decideReview", client -> client.reviews().decide(ID, ID, ReviewAction.REJECT)),
+                        operation("reopenReview", client -> client.reviews().reopen(ID, ID)),
                         operation("listApiKeys", client -> client.auth().listApiKeys()),
                         operation(
                                 "createApiKey",

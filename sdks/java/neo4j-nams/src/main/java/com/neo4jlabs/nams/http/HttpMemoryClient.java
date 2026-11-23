@@ -9,6 +9,7 @@ import com.neo4jlabs.nams.entity.LongTermMemory;
 import com.neo4jlabs.nams.ontology.OntologyClient;
 import com.neo4jlabs.nams.query.QueryConsole;
 import com.neo4jlabs.nams.reasoning.ReasoningMemory;
+import com.neo4jlabs.nams.review.ReviewsClient;
 import com.neo4jlabs.nams.skill.SkillsClient;
 import com.neo4jlabs.nams.user.UserMemoryCounts;
 import com.neo4jlabs.nams.user.UserMemoryDeletion;
@@ -31,6 +32,7 @@ public final class HttpMemoryClient implements MemoryClient {
     private final QueryConsole query;
     private final AuthClient auth;
     private final OntologyClient ontology;
+    private final ReviewsClient reviews;
     private final SkillsClient skills;
     private final WorkspaceClient workspace;
 
@@ -65,6 +67,7 @@ public final class HttpMemoryClient implements MemoryClient {
         this.query = new RestQueryConsole(rest);
         this.auth = new RestAuthClient(rest);
         this.ontology = new RestOntologyClient(rest, jsonCodec);
+        this.reviews = new RestReviewsClient(rest);
         this.skills = new RestSkillsClient(rest);
         this.workspace = new RestWorkspaceClient(rest);
         logging.initialized(endpoint, transport.name(), jsonCodec.name());
@@ -113,6 +116,11 @@ public final class HttpMemoryClient implements MemoryClient {
     @Override
     public OntologyClient ontology() {
         return ontology;
+    }
+
+    @Override
+    public ReviewsClient reviews() {
+        return reviews;
     }
 
     @Override

@@ -20,6 +20,8 @@ const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), V
 const REL = id(61), REL2 = id(62), WS = id(71), WS2 = id(72), INV = id(91), INV2 = id(92);
 const ALICE = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
 const RUN = `run-${id(81)}`, SKILL = `sk-${RUN}`, SKILL_VERSION = `sv-${RUN}`;
+/** The pairId that NAMS computes for the pair ENT4 → ENT1. */
+const PAIR = "f7c863dea2d47dfe";
 const T1 = "2026-08-26T09:15:30Z";
 const T2 = "2026-08-26T09:16:00Z";
 const CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
@@ -1436,6 +1438,52 @@ const cases: Record<string, Case> = {
     sent: (body) => expect(body).toEqual({ allowed_types: ["WORKS_AT"], custom_descriptions: RELATION_DESCRIPTIONS }),
     maps: (r) => expect(r).toMatchObject({ allowedTypes: ["WORKS_AT"], effectiveAllowedTypes: ["WORKS_AT", "STAYS_AT"] }),
   },
+  "reviews.list": {
+    call: (c) => c.reviews.list({ status: "pending", band: "similarity", limit: 2, offset: 4 }),
+    query: (q) => expect(q).toEqual({ status: "pending", band: "similarity", limit: "2", offset: "4" }),
+    maps: (page) => {
+      expect(page.pairs).toHaveLength(2);
+      expect(page.pairs[0]).toEqual({
+        pairId: PAIR,
+        sourceId: ENT4,
+        sourceName: "Alice Smith",
+        sourceType: "PERSON",
+        targetId: ENT1,
+        targetName: "Alice",
+        targetType: "PERSON",
+        confidence: 0.86,
+        method: "fuzzy",
+        evidence: "Same first name, same trip",
+        createdAt: T1,
+        status: "pending",
+        relatedPairs: 1,
+        mergeRelCount: 2,
+      });
+      expect(page.truncated).toBe(true);
+    },
+  },
+  "reviews.getStats": {
+    call: (c) => c.reviews.getStats(),
+    maps: (s) => {
+      expect(s.counts).toEqual({ pending: 2, confirmed: 3, rejected: 1, skipped: 1, pendingTypeConflict: 1, pendingSimilarity: 1 });
+      expect(s.topTypeConflicts).toEqual([{ sourceType: "PERSON", targetType: "ORGANIZATION", count: 1 }]);
+      expect(s.confidenceDistribution).toHaveLength(7);
+      expect(s.confidenceDistribution[0]).toEqual({ threshold: 0.99, atOrAbove: 1 });
+    },
+  },
+  "reviews.decide": {
+    call: (c) => c.reviews.decide(ENT4, ENT1, "confirm", { resolvedType: "PERSON" }),
+    path: `/v1/reviews/${PAIR}/decision`,
+    sent: (body) => expect(body).toEqual({ sourceId: ENT4, targetId: ENT1, action: "confirm", resolvedType: "PERSON" }),
+    maps: (d) =>
+      expect(d).toEqual({ status: "confirmed", sourceId: ENT4, targetId: ENT1, mergedInto: ENT1, resolvedType: "PERSON", reviewedBy: ALICE }),
+  },
+  "reviews.reopen": {
+    call: (c) => c.reviews.reopen(ENT4, ENT1),
+    path: `/v1/reviews/${PAIR}/reopen`,
+    sent: (body) => expect(body).toEqual({ sourceId: ENT4, targetId: ENT1 }),
+    maps: (r) => expect(r).toEqual({ status: "pending", sourceId: ENT4, targetId: ENT1, reversedMerge: true }),
+  },
 };
 
 /** The fixture's body without its nulls, which the Skills methods leave out. */
@@ -1511,6 +1559,21 @@ describe("REST contract", () => {
   }
 });
 
+describe("reviews.decide, with the field of each action", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it.each([
+    ["merge_into", { mergeInto: ENT3 }],
+    ["skip", { skipReason: "Could be either" }],
+  ] as const)("sends %s with its own field", async (action, options) => {
+    stub.reset();
+    await client().reviews.decide(ENT4, ENT1, action, options);
+    expect(stub.requests[0]!.path).toBe(`/v1/reviews/${PAIR}/decision`);
+    expect(stub.requests[0]!.body).toEqual({ sourceId: ENT4, targetId: ENT1, action, ...options });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+  });
+});
+
 describe("Reads that NAMS cuts off", () => {
   const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
 
@@ -1535,6 +1598,14 @@ describe("Reads that NAMS cuts off", () => {
     const graph = await client().longTerm.getEntityGraph();
     expect(stub.requests[0]!.query).toEqual({});
     expect(graph.truncated).toBe(false);
+  });
+
+  it("reviews.list without a limit leaves NAMS's default of 50, which two pairs do not reach", async () => {
+    stub.reset();
+    const page = await client().reviews.list();
+    expect(stub.requests[0]!.query).toEqual({});
+    expect(page.pairs).toHaveLength(2);
+    expect(page.truncated).toBe(false);
   });
 
   it("listTraces without a limit sends none, so NAMS's default page size applies", async () => {

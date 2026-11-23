@@ -43,7 +43,7 @@ Verified supported application frameworks are:
 
 ## Public API
 
-The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, `client.auth()`, `client.ontology()`, `client.skills()`, and `client.workspace()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
+The client groups its operations as the other SDKs in this repository do: `client.shortTerm()`, `client.longTerm()`, `client.reasoning()`, `client.query()`, `client.auth()`, `client.ontology()`, `client.reviews()`, `client.skills()`, and `client.workspace()`, plus `connect()`, `close()`, `clearAllData()`, and `deleteUserMemory(String)` on the client. The [method list](#methods) shows what each one does on each transport.
 
 List one user's Conversations with `client.shortTerm().listConversations(new ListConversations(25, "alice"))`. It returns one page; pass its `nextCursor()` as the third component of the next `ListConversations` to read the next one. `getConversation`, `listEntities` and `getEntityGraph` have no cursor in NAMS, and report `truncated()` when they returned as many items as their limit. `query().cypher(cypher, params, offset)` reads the rows from an offset, and its result carries `hasMore()` and `nextOffset()`. `reasoning().listTraces(new ListTraces(sessionId, limit, offset, userId))` returns one page of traces, 20 when no limit is given; while its `hasMore()` is true, read the next page from the offset plus the traces read. The bridge protocol has no cursor, offset or graph limit: on the bridge a cursor, a `ListTraces` offset, a Cypher offset above 0 and the limit of `getEntityGraph(int, String)` fail the future with `NotSupportedException` without a request. See [ADR 0053](docs/adr/0053-refuse-on-the-bridge-the-paging-and-filter-options-that-only-nams-takes.md).
 
@@ -235,6 +235,10 @@ The TypeScript, Python, Go, C#, and R clients have the same methods in the same 
 | `ontology()` | `listPendingTypes()` | not supported | `GET /ontologies/pending-types` |
 | `ontology()` | `listPendingTypes(ontologyId)` | not supported | `GET /ontologies/{id}/pending-types` |
 | `ontology()` | `mapPendingType(ontologyId, pendingTypeId, target)` | not supported | `POST /ontologies/{id}/pending-types/{ptId}/map` |
+| `reviews()` | `list()` or `list(request)` | not supported | `GET /reviews`, with `status`, `band`, `limit` and `offset` when given |
+| `reviews()` | `getStats()` | not supported | `GET /reviews/stats` |
+| `reviews()` | `decide(sourceId, targetId, action)` or `decide(request)` | not supported | `POST /reviews/{pairId}/decision` |
+| `reviews()` | `reopen(sourceId, targetId)` | not supported | `POST /reviews/{pairId}/reopen` |
 | `skills()` | `getCapabilities()` | not supported | `GET /skills/capabilities` |
 | `skills()` | `generate(scope)` or `generate(request)` | not supported | `POST /skills/generate` |
 | `skills()` | `getRun(runId)` | not supported | `GET /skills/runs/{id}` |
@@ -289,6 +293,8 @@ REST routes are relative to the base URL, such as `https://memory.neo4jlabs.com/
 `ontology()` reads and writes the Ontologies that extraction validates against, with the fields that the pinned spec declares, so `update(id, new NewOntologyRevision(version.document()))` keeps them all. A version's schema is its `document()`, which the service sends as JSON text, or, from `getVersion`, parsed beside the version. See [ADR 0048](docs/adr/0048-manage-ontologies-over-rest.md) and [ADR 0054](docs/adr/0054-type-skills-results-and-catch-up-ontology-and-workspace-answers.md).
 
 A type that extraction meets and the active version does not declare is a `PendingType`. `listPendingTypes()` lists those of the active version and `listPendingTypes(ontologyId)` those of every version of one Ontology, the most often seen first, and a blank Ontology ID throws `IllegalArgumentException`; a status is the string that the service sends. `mapPendingType` makes one an extraction alias of a declared entity type, in a new revision that `activate` binds. See [ADR 0058](docs/adr/0058-list-and-map-pending-types-over-rest.md).
+
+`reviews()` works the entity-resolution review queue: the pairs of Entities that the service's resolver found alike but did not merge, across every user's memory in the workspace. `list` returns one `ReviewPage`, and `truncated()` tells that the service returned as many pairs as the limit, 50 when none is given. `decide` and `reopen` take the pair's source and target, as a `ReviewPair` names them or as `bulkAddEntities` reports an Entity that the service queued for review (its identity and `duplicateOf`), and compute the pair's `pairId` as the service does. A confirm or a redirect merges the source away; `reopen` reverses the merge. See [ADR 0057](docs/adr/0057-work-the-entity-resolution-review-queue-over-rest.md).
 
 Each `skills()` method returns a record with the fields that the pinned spec declares for its answer, named as NAMS names them, and `download` the package's zip bytes. A value that NAMS sends as null is null, and a list that it leaves out is empty. An edit is a list of `SkillEditOp`. See [ADR 0049](docs/adr/0049-manage-skills-on-rest-only-as-nams-returns-them.md) and [ADR 0054](docs/adr/0054-type-skills-results-and-catch-up-ontology-and-workspace-answers.md).
 

@@ -159,6 +159,19 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `Client.Reviews`, the entity-resolution review queue.**
+  `Reviews.List(ctx, opts...)` returns one `*ReviewPage` of
+  `GET /v1/reviews`, with `WithReviewStatus`, `WithReviewBand`,
+  `WithReviewLimit` and `WithReviewOffset`: its `ReviewPair`s, and
+  `Truncated` when NAMS returned as many as the limit (50 when none is
+  given). `Reviews.GetStats(ctx)` returns the queue's `*ReviewStats`.
+  `Reviews.Decide(ctx, sourceID, targetID, action, opts...)` confirms,
+  rejects, redirects (`ReviewMergeInto`) or skips one pair, with
+  `WithMergeInto`, `WithResolvedType` and `WithSkipReason`, and returns a
+  `*ReviewDecision`; `Reviews.Reopen(ctx, sourceID, targetID)` puts it back
+  in the queue, reversing a merge, and returns a `*ReopenedReview`. Both
+  compute the pair's pairId as NAMS does. The bridge transport returns a
+  `*NotSupportedError` for each before any request.
 - **REST: `Ontology.ListPendingTypes(ctx, opts...)`** lists the types that
   extraction met and the ontology did not declare, the most often seen
   first, as `PendingType` values (`ID`, `Label`, `Status`, `Count`,

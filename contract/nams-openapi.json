@@ -245,6 +245,109 @@
         },
         "type": "object"
       },
+      "handlers.BulkReviewPreviewPair": {
+        "properties": {
+          "confidence": {
+            "example": 0.97,
+            "type": "number"
+          },
+          "pairId": {
+            "description": "The first 8 bytes of sha256(\"\u003csourceId\u003e→\u003ctargetId\u003e\"), in hex",
+            "example": "052043f1c544bb48",
+            "type": "string"
+          },
+          "relatedPairs": {
+            "description": "How many other pending pairs include the source or the target",
+            "type": "integer"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "typeConflict": {
+            "description": "The two entities have different types",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.BulkReviewResponse": {
+        "properties": {
+          "batchId": {
+            "description": "Run only: POST /v1/reviews/batch/{batchId}/reopen reopens every pair of the run",
+            "example": "3f2b8c1e-5d4a-4e7b-9c6f-000000000107",
+            "type": "string"
+          },
+          "confirmed": {
+            "description": "Run only: how many pairs the run confirmed",
+            "example": 1,
+            "type": "integer"
+          },
+          "dryRun": {
+            "description": "Dry run only, always true",
+            "type": "boolean"
+          },
+          "excludedCrossUser": {
+            "description": "Candidates left out because their entities belong to different users, or one is shared; these are never merged",
+            "example": 0,
+            "type": "integer"
+          },
+          "excludedEntangled": {
+            "description": "Candidates left out because another pending pair includes their source or target and includeEntangled was not set",
+            "example": 0,
+            "type": "integer"
+          },
+          "excludedTypeConflicts": {
+            "description": "Candidates left out because their two entities have different types and includeTypeConflicts was not set",
+            "example": 3,
+            "type": "integer"
+          },
+          "minConfidence": {
+            "description": "The threshold applied: the request's, or 0.95 when it was missing or outside (0, 1]",
+            "example": 0.95,
+            "type": "number"
+          },
+          "pairs": {
+            "description": "Dry run only: the pairs a run would confirm",
+            "items": {
+              "$ref": "#/components/schemas/handlers.BulkReviewPreviewPair"
+            },
+            "type": "array"
+          },
+          "reviewedBy": {
+            "description": "Run only",
+            "type": "string"
+          },
+          "status": {
+            "description": "preview: a dry run, which wrote nothing; ok: a run",
+            "enum": [
+              "preview",
+              "ok"
+            ],
+            "type": "string"
+          },
+          "wouldConfirm": {
+            "description": "Dry run only: how many pairs a run would confirm",
+            "example": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "handlers.ChangelogManifest": {
         "properties": {
           "released": {
@@ -622,6 +725,10 @@
               "$ref": "#/components/schemas/handlers.Entity"
             },
             "type": "array"
+          },
+          "next_cursor": {
+            "description": "Cursor for the next page, set whenever the page is full; empty when there are no more entities.",
+            "type": "string"
           }
         },
         "type": "object"
@@ -629,6 +736,8 @@
       "handlers.Entity": {
         "properties": {
           "confidence": {
+            "description": "Between 0 and 1; null for an entity added through POST /v1/entities or POST /v1/entities/bulk.",
+            "nullable": true,
             "type": "number"
           },
           "createdAt": {
@@ -647,6 +756,8 @@
             "type": "number"
           },
           "sourceStage": {
+            "description": "The extraction stage that found the entity; null for an entity added through POST /v1/entities or POST /v1/entities/bulk.",
+            "nullable": true,
             "type": "string"
           },
           "type": {
@@ -656,7 +767,8 @@
             "type": "string"
           },
           "userId": {
-            "description": "The user whose memory holds the entity; absent for a shared entity.",
+            "description": "The user whose memory holds the entity; null for a shared entity.",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -705,9 +817,21 @@
         },
         "type": "object"
       },
+      "handlers.EntityCountResponse": {
+        "properties": {
+          "count": {
+            "description": "Canonical entities: an entity merged into another is not counted",
+            "example": 42,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "handlers.EntityDetailsResponse": {
         "properties": {
           "confidence": {
+            "description": "Between 0 and 1; null for an entity added through POST /v1/entities or POST /v1/entities/bulk.",
+            "nullable": true,
             "type": "number"
           },
           "createdAt": {
@@ -729,6 +853,8 @@
             "type": "array"
           },
           "sourceStage": {
+            "description": "The extraction stage that found the entity; null for an entity added through POST /v1/entities or POST /v1/entities/bulk.",
+            "nullable": true,
             "type": "string"
           },
           "type": {
@@ -738,6 +864,40 @@
             "type": "string"
           },
           "userId": {
+            "description": "The user whose memory holds the entity; null for a shared entity.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.EntityGraphNode": {
+        "properties": {
+          "confidence": {
+            "description": "Between 0 and 1; null for an entity added through POST /v1/entities or POST /v1/entities/bulk.",
+            "nullable": true,
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceStage": {
+            "description": "The extraction stage that found the entity; null for an entity added through POST /v1/entities or POST /v1/entities/bulk.",
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "userId": {
+            "description": "The user whose memory holds the entity; null for a shared entity.",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -753,10 +913,34 @@
           },
           "nodes": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/handlers.EntityGraphNode"
             },
             "type": "array"
+          },
+          "truncated": {
+            "description": "True when the node count reaches limit: more entities can match, or exactly limit do.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.EntityMention": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "role": {
+            "example": "user",
+            "type": "string"
           }
         },
         "type": "object"
@@ -767,9 +951,9 @@
             "type": "string"
           },
           "mentions": {
+            "description": "The newest 50, newest first",
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/handlers.EntityMention"
             },
             "type": "array"
           }
@@ -1737,6 +1921,390 @@
         },
         "type": "object"
       },
+      "handlers.ReviewBatchReopenResponse": {
+        "properties": {
+          "batchId": {
+            "type": "string"
+          },
+          "reopened": {
+            "description": "Pairs set back to pending, their merges reversed",
+            "example": 1,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Pairs left as they are: the source has since been merged into another entity, or could not be read",
+            "example": 0,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "reopened"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewCluster": {
+        "properties": {
+          "clusterId": {
+            "description": "The id of one of its entities",
+            "type": "string"
+          },
+          "entities": {
+            "description": "Highest bestConfidence first, then most relationships",
+            "items": {
+              "$ref": "#/components/schemas/handlers.ReviewClusterEntity"
+            },
+            "type": "array"
+          },
+          "pairCount": {
+            "description": "Pending pairs among the entities",
+            "example": 2,
+            "type": "integer"
+          },
+          "typeConflict": {
+            "description": "The entities have more than one type",
+            "type": "boolean"
+          },
+          "types": {
+            "description": "The entities' types, sorted",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewClusterEntity": {
+        "properties": {
+          "bestConfidence": {
+            "description": "The highest confidence of its pending pairs in the cluster",
+            "example": 1,
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mentionCount": {
+            "description": "How many times extraction found the entity; 0 when it was never extracted",
+            "example": 3,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "relCount": {
+            "description": "Its relationships, other than SAME_AS and MERGED_REL",
+            "example": 2,
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewClusterResolveResponse": {
+        "properties": {
+          "batchId": {
+            "description": "POST /v1/reviews/batch/{batchId}/reopen reopens the pairs this call confirmed",
+            "example": "3f2b8c1e-5d4a-4e7b-9c6f-000000000108",
+            "type": "string"
+          },
+          "merged": {
+            "description": "How many of mergeIds were merged into the survivor",
+            "example": 2,
+            "type": "integer"
+          },
+          "reviewedBy": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "resolved"
+            ],
+            "type": "string"
+          },
+          "survivorId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewClustersResponse": {
+        "properties": {
+          "clusters": {
+            "description": "Most entities first",
+            "items": {
+              "$ref": "#/components/schemas/handlers.ReviewCluster"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewConfidenceBucket": {
+        "properties": {
+          "atOrAbove": {
+            "example": 4,
+            "type": "integer"
+          },
+          "threshold": {
+            "example": 0.95,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewCounts": {
+        "properties": {
+          "confirmed": {
+            "description": "Confirmed and redirected pairs",
+            "example": 3,
+            "type": "integer"
+          },
+          "pending": {
+            "description": "Pairs in the pending queue",
+            "example": 7,
+            "type": "integer"
+          },
+          "pendingSimilarity": {
+            "description": "Pending pairs whose two entities have the same type",
+            "example": 4,
+            "type": "integer"
+          },
+          "pendingTypeConflict": {
+            "description": "Pending pairs whose two entities have different types",
+            "example": 3,
+            "type": "integer"
+          },
+          "rejected": {
+            "example": 1,
+            "type": "integer"
+          },
+          "skipped": {
+            "example": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewDecisionResponse": {
+        "properties": {
+          "mergedInto": {
+            "description": "The entity the source was merged into; only for confirmed and redirected",
+            "type": "string"
+          },
+          "resolvedType": {
+            "description": "The request's resolvedType; only for confirmed and redirected, and empty when the request named none",
+            "type": "string"
+          },
+          "reviewedBy": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "status": {
+            "description": "confirmed: the source was merged into targetId; redirected: it was merged into mergeInto, another entity; rejected; skipped: the pair left the queue without a decision",
+            "enum": [
+              "confirmed",
+              "redirected",
+              "rejected",
+              "skipped"
+            ],
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewErrorResponse": {
+        "properties": {
+          "error": {
+            "example": "pair not found or already decided",
+            "type": "string"
+          },
+          "message": {
+            "description": "Sent with a tenant-database failure",
+            "type": "string"
+          },
+          "status": {
+            "description": "Sent with workspace_not_provisioned",
+            "enum": [
+              "provisioning",
+              "pending",
+              "deprovisioned",
+              "error"
+            ],
+            "type": "string"
+          },
+          "statusMessage": {
+            "description": "Sent with workspace_not_provisioned when status is error",
+            "type": "string"
+          },
+          "workspaceId": {
+            "description": "Sent with a tenant-database failure",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewListResponse": {
+        "properties": {
+          "band": {
+            "description": "The band the pending queue was filtered to; empty when it was not filtered, and always for status decided or skipped",
+            "enum": [
+              "",
+              "type_conflict",
+              "similarity"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "example": 50,
+            "type": "integer"
+          },
+          "offset": {
+            "example": 0,
+            "type": "integer"
+          },
+          "pairs": {
+            "description": "Pending pairs come highest confidence first, or grouped by conflicting type pair for band type_conflict; decided and skipped pairs come newest decision first",
+            "items": {
+              "$ref": "#/components/schemas/handlers.ReviewPair"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "decided",
+              "skipped"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewPair": {
+        "properties": {
+          "confidence": {
+            "description": "The resolver's match score, between 0 and 1",
+            "example": 0.88,
+            "type": "number"
+          },
+          "createdAt": {
+            "description": "When the resolver proposed the pair",
+            "example": "2026-03-04T09:00:00Z",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "Why the resolver matched them; for a skipped pair, the reason given with the skip. Absent when there is none",
+            "type": "string"
+          },
+          "mergeRelCount": {
+            "description": "How many relationships of the source a confirm moves onto the target: all of them except SAME_AS, MERGED_REL and those to the target; 0 for a decided or skipped pair",
+            "type": "integer"
+          },
+          "mergedInto": {
+            "description": "The entity the source was merged into; only on a confirmed or redirected pair",
+            "type": "string"
+          },
+          "method": {
+            "description": "How the resolver matched the two entities",
+            "example": "fuzzy",
+            "type": "string"
+          },
+          "pairId": {
+            "description": "The first 8 bytes of sha256(\"\u003csourceId\u003e→\u003ctargetId\u003e\"), in hex",
+            "example": "70e746e6bf2be4e6",
+            "type": "string"
+          },
+          "relatedPairs": {
+            "description": "How many other pending pairs include the source or the target; 0 for a decided or skipped pair",
+            "type": "integer"
+          },
+          "reviewedAt": {
+            "description": "When the pair was decided or skipped; absent from a pending pair",
+            "example": "2026-03-12T09:00:00Z",
+            "type": "string"
+          },
+          "reviewedBy": {
+            "description": "Who decided or skipped the pair; absent from a pending pair",
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": "string"
+          },
+          "status": {
+            "description": "confirmed: the source was merged into the target; redirected: it was merged into mergedInto, another entity",
+            "enum": [
+              "pending",
+              "confirmed",
+              "redirected",
+              "rejected",
+              "skipped"
+            ],
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewPendingCountResponse": {
+        "properties": {
+          "pending": {
+            "description": "Pairs in the pending queue; 0 for a workspace whose database is not provisioned",
+            "example": 7,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewReopenResponse": {
+        "properties": {
+          "reversedMerge": {
+            "description": "True when the pair was confirmed or redirected and its merge was reversed",
+            "type": "boolean"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "status": {
+            "description": "The pair is pending again, or already was",
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "handlers.ReviewSkillResponse": {
         "properties": {
           "reviewStatus": {
@@ -1748,6 +2316,46 @@
             "type": "string"
           },
           "skillId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewStatsResponse": {
+        "properties": {
+          "confidenceDistribution": {
+            "description": "How many pending pairs have at least each confidence, for the thresholds 0.99, 0.95, 0.9, 0.85, 0.8, 0.7 and 0.5; empty when no pair is pending",
+            "items": {
+              "$ref": "#/components/schemas/handlers.ReviewConfidenceBucket"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/handlers.ReviewCounts"
+          },
+          "topTypeConflicts": {
+            "description": "The five most frequent conflicting type pairs of the pending queue, most frequent first; empty when they cannot be read",
+            "items": {
+              "$ref": "#/components/schemas/handlers.ReviewTypeConflict"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "handlers.ReviewTypeConflict": {
+        "properties": {
+          "count": {
+            "description": "Pending pairs with this source type and target type",
+            "example": 2,
+            "type": "integer"
+          },
+          "sourceType": {
+            "example": "Location",
+            "type": "string"
+          },
+          "targetType": {
+            "example": "Object",
             "type": "string"
           }
         },
@@ -4231,22 +4839,27 @@
       "handlers.bulkReviewRequest": {
         "properties": {
           "action": {
-            "description": "Action is currently only \"confirm\" - auto-applies merges to every\npending pair whose confidence is at least MinConfidence. PRD §6\n\"bulk-confirm all ≥ 0.95 confidence\" workflow.",
+            "description": "Only confirm is supported",
+            "enum": [
+              "confirm"
+            ],
             "type": "string"
           },
           "dryRun": {
-            "description": "DryRun previews the operation: returns the pairs that WOULD be\nconfirmed (and the excluded count) without writing anything. The UI\nshows this before letting the reviewer pull the trigger.",
+            "description": "Preview the run: the answer lists the pairs a run would confirm, and nothing is written",
             "type": "boolean"
           },
           "includeEntangled": {
-            "description": "IncludeEntangled opts pairs that touch OTHER pending pairs into the bulk\nconfirm. Default false, for the same reason type conflicts are excluded:\nmerging an entangled pair rewrites the question every incident pair was\nasking (they get re-pointed onto the merge target), so a one-click bulk\nrun would silently reshape decisions the reviewer never looked at. The\nsingle-pair dialog surfaces this as \"in N other pairs\"; bulk has no such\nmoment, so it opts out by default.",
+            "description": "Also confirm pairs whose source or target is in another pending pair. Default false: confirming such a pair moves the other pairs onto the merged entity, so they then ask a different question",
             "type": "boolean"
           },
           "includeTypeConflicts": {
-            "description": "IncludeTypeConflicts opts type-mismatch pairs into the bulk confirm.\nDefault false: the resolver stamps same-name/different-type collisions\nat confidence 1.0 (name-certainty, not merge-certainty), so a naive\n\"\u003e= 0.95\" would silently hard-merge every cross-type collision in the\nqueue. Those pairs need individual review unless explicitly included.",
+            "description": "Also confirm pairs whose two entities have different types. Default false: the resolver gives a same-name, different-type pair confidence 1.0, which says the names match, not that the entities are the same",
             "type": "boolean"
           },
           "minConfidence": {
+            "description": "Confirm the pending pairs at or above this confidence; missing, 0 or less, or above 1 reads as 0.95",
+            "example": 0.95,
             "type": "number"
           }
         },
@@ -4884,10 +5497,11 @@
       "handlers.reopenReviewRequest": {
         "properties": {
           "sourceId": {
-            "description": "SourceID + TargetID identify the SAME_AS edge (pairId is a one-way hash).",
+            "description": "The pair's source entity; with targetId, it must hash to pairId",
             "type": "string"
           },
           "targetId": {
+            "description": "The pair's target entity",
             "type": "string"
           }
         },
@@ -4900,18 +5514,18 @@
       "handlers.resolveClusterRequest": {
         "properties": {
           "mergeIds": {
-            "description": "MergeIds are the members to merge into the survivor. Members of the\ncluster left OUT of this list are treated as \"not the same thing\": their\npending pairs against the merged set are rejected, so one pass settles\nthe whole component instead of leaving a remainder behind.",
+            "description": "The entities to merge into the survivor. Each pending pair between one of them and the survivor is confirmed; their other pending pairs move onto the survivor and stay pending",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "resolvedType": {
-            "description": "ResolvedType optionally adjudicates the survivor's type (a cluster can\nspan types exactly like a pairwise conflict can).",
+            "description": "The type the survivor gets; reopening the batch restores the previous type",
             "type": "string"
           },
           "survivorId": {
-            "description": "SurvivorID is the record every other member folds into.",
+            "description": "The entity the members are merged into",
             "type": "string"
           }
         },
@@ -4935,26 +5549,33 @@
       "handlers.reviewDecisionRequest": {
         "properties": {
           "action": {
-            "description": "Action must be one of confirm | reject | merge_into.",
+            "description": "confirm merges the source into the target; merge_into merges it into mergeInto instead; reject records that the two differ; skip takes the pair out of the queue without a decision",
+            "enum": [
+              "confirm",
+              "reject",
+              "merge_into",
+              "skip"
+            ],
             "type": "string"
           },
           "mergeInto": {
-            "description": "MergeIntoTarget overrides the merge target when Action == merge_into.\nDefaults to TargetID. Useful when the reviewer prefers a third entity\nover the resolver's pick.",
+            "description": "With merge_into: the entity to merge the source into; empty means targetId",
             "type": "string"
           },
           "resolvedType": {
-            "description": "ResolvedType, when set on a confirm/merge_into, is the type the merged\nentity should carry — type adjudication for cross-type collisions. The\nmerge otherwise silently keeps the target's type, but for \"Dr. Patel:\nProvider vs Person\" the reviewer may know the SOURCE's type is right.\nThe prior type is stamped on the SAME_AS edge (priorTargetType) so\nReopenReview can restore it.",
+            "description": "With confirm, or merge_into onto targetId: the type the merged entity gets, sourceType or targetType. Reopen restores the previous type",
             "type": "string"
           },
           "skipReason": {
-            "description": "SkipReason optionally records WHY a pair was parked, so the skipped list\nis triage-able later rather than an undifferentiated pile.",
+            "description": "With skip: why the pair was skipped; GET /v1/reviews?status=skipped sends it as evidence",
             "type": "string"
           },
           "sourceId": {
-            "description": "SourceID + TargetID are required because pairId is a one-way hash -\nwe need the underlying IDs to MATCH the SAME_AS edge.",
+            "description": "The pair's source entity; with targetId, it must hash to pairId",
             "type": "string"
           },
           "targetId": {
+            "description": "The pair's target entity",
             "type": "string"
           }
         },
@@ -7660,10 +8281,10 @@
     },
     "/v1/entities": {
       "get": {
-        "description": "List entities in the knowledge graph, most recently updated first. Filter by type or by user using the optional query parameters. userId scopes data for a trusted backend and is not an access-control boundary.",
+        "description": "List entities in the knowledge graph, most recently updated first unless sort and order say otherwise. Filter by type, by user and by creation time with the optional query parameters. userId scopes data for a trusted backend and is not an access-control boundary.\n\nOnly entities that have a value for the sort field are listed: sort=confidence leaves out an entity added through POST /v1/entities or POST /v1/entities/bulk, which has no confidence. Page with cursor: next_cursor is set whenever the page is full, and passing it back as cursor returns the entities after that page. An empty next_cursor means there are no more; when the last page is exactly full, the request for the next one returns an empty list. Keep the same sort, order and filters while paging.",
         "parameters": [
           {
-            "description": "Filter by type: person, organization, location, concept, tool, custom",
+            "description": "Only entities of this type (case-insensitive exact match), for example person or organization",
             "in": "query",
             "name": "type",
             "schema": {
@@ -7674,6 +8295,58 @@
             "description": "Only this user's entities (exact match); omit for every user's and the shared ones",
             "in": "query",
             "name": "userId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field to order by",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "updatedAt",
+              "enum": [
+                "name",
+                "type",
+                "confidence",
+                "updatedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Order direction (case-insensitive)",
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entities created at or after this time: an ISO-8601 date or date-time as Cypher datetime() reads it, such as 2026-03-01 or 2026-03-01T09:00:00Z. A value it cannot read fails with 500 cypher_error",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entities created at or before this time, in the format of from",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque cursor from a previous response's next_cursor",
+            "in": "query",
+            "name": "cursor",
             "schema": {
               "type": "string"
             }
@@ -7696,7 +8369,7 @@
                 }
               }
             },
-            "description": "Returns entities array"
+            "description": "Returns entities array and next_cursor"
           },
           "400": {
             "content": {
@@ -7706,7 +8379,7 @@
                 }
               }
             },
-            "description": "invalid_limit"
+            "description": "invalid_limit (with max), or invalid sort, invalid order or invalid cursor (error only)"
           },
           "404": {
             "content": {
@@ -8084,7 +8757,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.EntityCountResponse"
                 }
               }
             },
@@ -8164,8 +8837,32 @@
     },
     "/v1/entities/graph": {
       "get": {
-        "description": "Get the entity graph as nodes and edges for visualization, used by the Memory Browser in the dashboard. Only canonical entities are nodes: merged-away entities are excluded, and each edge's endpoints resolve to their canonical entity, so a relationship absorbed by a merge re-attaches to the visible entity. Every edge carries a stable, deterministic id. Merge plumbing (MERGED_REL, SAME_AS) is excluded. With userId, only that user's entities and the relationships among them.",
+        "description": "Get the entity graph as nodes and edges for visualization, used by the Memory Browser in the dashboard. Only canonical entities are nodes: merged-away entities are excluded, and each edge's endpoints resolve to their canonical entity, so a relationship absorbed by a merge re-attaches to the visible entity. Every edge carries a stable, deterministic id. Merge plumbing (MERGED_REL, SAME_AS) is excluded. With userId, only that user's entities and the relationships among them. The nodes are the most recently updated entities that match, and the edges are the relationships among them; truncated is true when the node count reaches limit, so narrow by type or time to see the rest.",
         "parameters": [
+          {
+            "description": "Only entities of this type (case-insensitive exact match). __other__ selects the entities whose type the workspace's active ontology does not declare; with no active ontology, it selects every type",
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entities created at or after this time: an ISO-8601 date or date-time as Cypher datetime() reads it, such as 2026-03-01 or 2026-03-01T09:00:00Z. A value it cannot read fails with 500 cypher_error",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entities created at or before this time, in the format of from",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "description": "Max nodes to return (1-1000, default 250)",
             "in": "query",
@@ -8192,7 +8889,7 @@
                 }
               }
             },
-            "description": "Returns nodes and edges arrays"
+            "description": "Returns nodes, edges and truncated"
           },
           "400": {
             "content": {
@@ -8470,7 +9167,7 @@
                 }
               }
             },
-            "description": "Not found, or not this user's"
+            "description": "entity not found: no such entity, or not this user's"
           },
           "409": {
             "content": {
@@ -8677,6 +9374,16 @@
               }
             },
             "description": "Invalid request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "entity not found"
           },
           "409": {
             "content": {
@@ -9009,7 +9716,7 @@
                 }
               }
             },
-            "description": "Not found, or not this user's"
+            "description": "entity not found: no such entity, or not this user's"
           },
           "409": {
             "content": {
@@ -12366,7 +13073,7 @@
             }
           },
           {
-            "description": "Pagination offset (default 0)",
+            "description": "Pairs to skip (default 0); a negative value, or one that is not an integer, reads as 0",
             "in": "query",
             "name": "offset",
             "schema": {
@@ -12374,18 +13081,28 @@
             }
           },
           {
-            "description": "Filter the pending queue to one band: type_conflict | similarity (default: all; ignored for status=decided)",
+            "description": "Only this band of the pending queue: type_conflict (the two entities have different types) or similarity (the same type). Default: both; ignored for status decided and skipped",
             "in": "query",
             "name": "band",
             "schema": {
+              "enum": [
+                "type_conflict",
+                "similarity"
+              ],
               "type": "string"
             }
           },
           {
-            "description": "pending (default) | decided (confirmed/redirected/rejected, with reviewedAt/reviewedBy)",
+            "description": "pending: the queue; decided: confirmed, redirected and rejected pairs, with reviewedAt and reviewedBy; skipped: pairs a reviewer skipped",
             "in": "query",
             "name": "status",
             "schema": {
+              "default": "pending",
+              "enum": [
+                "pending",
+                "decided",
+                "skipped"
+              ],
               "type": "string"
             }
           }
@@ -12395,8 +13112,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ReviewListResponse"
                 }
               }
             },
@@ -12410,19 +13126,9 @@
                 }
               }
             },
-            "description": "invalid_limit"
+            "description": "invalid_limit (with max), or with the error alone: workspace_id required, status must be pending | decided | skipped, or band must be type_conflict | similarity"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
-                }
-              }
-            },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
-          },
-          "424": {
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12430,17 +13136,47 @@
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "workspace not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
+                }
+              }
+            },
+            "description": "Workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the list query itself fails, error is list reviews alone, at the status of the fault (409, 424, 500 or 503)"
+          },
+          "424": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
+                }
+              }
+            },
+            "description": "The workspace's external database failed the request (external_database_error, or list reviews when the list query fails) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal, or list reviews when the list query fails)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
+            "description": "Workspace database unreachable (db_unreachable, or list reviews when the list query fails); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -12448,7 +13184,7 @@
             "BearerAuth": []
           }
         ],
-        "summary": "List entity-resolution review pairs (pending queue or decided history)",
+        "summary": "List entity-resolution review pairs (pending queue, decided or skipped)",
         "tags": [
           "Reviews"
         ]
@@ -12456,9 +13192,10 @@
     },
     "/v1/reviews/batch/{batchId}/reopen": {
       "post": {
+        "description": "Every confirmed or redirected pair that carries batchId (from POST /v1/reviews/bulk or POST /v1/reviews/clusters/resolve) is set back to pending and its merge reversed, as POST /v1/reviews/{pairId}/reopen does. A pair whose source has since been merged into another entity is left as it is and counted in skipped.",
         "parameters": [
           {
-            "description": "Batch id returned by POST /v1/reviews/bulk",
+            "description": "Batch id returned by POST /v1/reviews/bulk or POST /v1/reviews/clusters/resolve",
             "in": "path",
             "name": "batchId",
             "required": true,
@@ -12472,24 +13209,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ReviewBatchReopenResponse"
                 }
               }
             },
             "description": "OK"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
-                }
-              }
-            },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
-          },
-          "424": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12497,17 +13223,57 @@
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "workspace_id required, or batchId required for an empty path segment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "batch not found or already reopened: no confirmed or redirected pair carries batchId; or workspace not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
+                }
+              }
+            },
+            "description": "Workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the batch query fails, error is reopen batch failed alone, at the status of the fault (409, 424, 500 or 503)"
+          },
+          "424": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
+                }
+              }
+            },
+            "description": "The workspace's external database failed the request (external_database_error, or reopen batch failed when the batch query fails) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal, or reopen batch failed when the batch query fails)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
+            "description": "Workspace database unreachable (db_unreachable, or reopen batch failed when the batch query fails) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -12523,7 +13289,7 @@
     },
     "/v1/reviews/bulk": {
       "post": {
-        "description": "Only pairs in the pending queue are candidates: pairs whose two entities share at least one neighbouring entity.\nPairs whose entities belong to different users (or a user's and a shared one) are never merged: they are skipped and counted in excludedCrossUser, in the dry-run preview and in the result. While the workspace's existing memory is still being assigned to users, the call (dry run included) answers 503 user_partition_not_ready with Retry-After.",
+        "description": "Only pairs in the pending queue are candidates: pairs whose two entities share at least one neighbouring entity. The candidates are the first 500 pending pairs at or above minConfidence.\nPairs whose entities belong to different users (or a user's and a shared one) are never merged: they are skipped and counted in excludedCrossUser, in the dry-run preview and in the result. While the workspace's existing memory is still being assigned to users, the call (dry run included) answers 503 user_partition_not_ready with Retry-After.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12541,42 +13307,71 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.BulkReviewResponse"
                 }
               }
             },
             "description": "OK"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace_id required, action required, or only action=confirm is supported"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace not found"
+          },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
+            "description": "Workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the candidate query fails, error is bulk failed alone, at the status of the fault (409, 424, 500 or 503)"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error, or bulk failed when the candidate query fails) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal, or bulk failed when the candidate query fails)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "user_partition_not_ready: the workspace's existing memory is still being assigned to users; retry after Retry-After seconds; or the workspace database is unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
+            "description": "user_partition_not_ready: the workspace's existing memory is still being assigned to users; retry after Retry-After seconds. Also: the workspace database is unreachable (db_unreachable, or bulk failed when the candidate query fails) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -12592,13 +13387,14 @@
     },
     "/v1/reviews/clusters": {
       "get": {
-        "description": "The pending queue holds only pairs whose two entities share at least one neighbouring entity; a pending pair nothing in the graph connects is left out until something does.",
+        "description": "The pending queue holds only pairs whose two entities share at least one neighbouring entity; a pending pair nothing in the graph connects is left out until something does. The clusters are built from the first 500 pairs of the queue.",
         "parameters": [
           {
-            "description": "Only return clusters with at least this many entities (default 3)",
+            "description": "Only clusters of at least this many entities; a value below 2, or one that is not an integer, reads as 2",
             "in": "query",
             "name": "minSize",
             "schema": {
+              "default": 3,
               "type": "integer"
             }
           }
@@ -12608,12 +13404,31 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ReviewClustersResponse"
                 }
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace_id required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace not found"
           },
           "409": {
             "content": {
@@ -12623,7 +13438,7 @@
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
+            "description": "Workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
@@ -12634,6 +13449,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -12677,12 +13502,31 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ReviewClusterResolveResponse"
                 }
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace_id required, survivorId and mergeIds are required, or survivorId cannot also appear in mergeIds"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace not found"
           },
           "409": {
             "content": {
@@ -12692,7 +13536,7 @@
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
+            "description": "Workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "422": {
             "content": {
@@ -12714,6 +13558,16 @@
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -12722,7 +13576,7 @@
                 }
               }
             },
-            "description": "user_partition_not_ready: the workspace's existing memory is still being assigned to users; retry after Retry-After seconds; or the workspace database is unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
+            "description": "user_partition_not_ready: the workspace's existing memory is still being assigned to users; retry after Retry-After seconds. Also: the workspace database is unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -12744,12 +13598,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ReviewStatsResponse"
                 }
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace_id required"
           },
           "404": {
             "content": {
@@ -12759,7 +13622,7 @@
                 }
               }
             },
-            "description": "Workspace not found"
+            "description": "workspace not found"
           },
           "409": {
             "content": {
@@ -12769,7 +13632,7 @@
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
+            "description": "Workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
@@ -12821,12 +13684,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ReviewPendingCountResponse"
                 }
               }
             },
-            "description": "{pending: n}; an unprovisioned workspace has no reviews and returns {pending: 0} rather than 503"
+            "description": "An unprovisioned workspace has no reviews and returns {pending: 0} rather than 503"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace_id required"
           },
           "404": {
             "content": {
@@ -12836,7 +13708,7 @@
                 }
               }
             },
-            "description": "Workspace not found"
+            "description": "workspace not found"
           },
           "409": {
             "content": {
@@ -12846,7 +13718,7 @@
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable) - reprovision or update the external connection - or being archived after a period without activity (database_busy; retry after Retry-After). Unlike the other tenant-scoped reads, a deprovisioned workspace does NOT 409 here: the badge answers 200 {pending: 0} for every unprovisioned state (see below)"
+            "description": "Workspace database removed (database_unavailable) or not connected (database_not_connected) - reprovision or update the external connection - or being archived after a period without activity (database_busy; retry after Retry-After). Unlike the other tenant-scoped reads, a deprovisioned workspace does NOT 409 here: the badge answers 200 {pending: 0} for every unprovisioned state (see below)"
           },
           "424": {
             "content": {
@@ -12892,7 +13764,7 @@
     },
     "/v1/reviews/{pairId}/decision": {
       "post": {
-        "description": "A confirm, or a redirect onto mergeInto, never merges two users' entities (or a user's and a shared one): it is refused with 422 cross_user_merge. Such a pair can only predate the per-user partition migration, and can still be rejected. While that migration is still running, a confirm or redirect answers 503 user_partition_not_ready with Retry-After.",
+        "description": "A confirm, or a redirect onto mergeInto, never merges two users' entities (or a user's and a shared one): it is refused with 422 cross_user_merge. Such a pair can only predate the per-user partition migration, and can still be rejected. While that migration is still running, a confirm or redirect answers 503 user_partition_not_ready with Retry-After. A skip takes the pair out of the queue without a decision; POST /v1/reviews/{pairId}/reopen undoes every outcome.",
         "parameters": [
           {
             "description": "Pair ID (hash of sourceId→targetId)",
@@ -12921,22 +13793,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ReviewDecisionResponse"
                 }
               }
             },
             "description": "OK"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace_id required; sourceId, targetId, action are required; pairId does not match sourceId/targetId; action must be confirm | reject | merge_into | skip. For confirm and merge_into: cannot merge entity with itself; merge_into target entity not found; merge_into target entity is already merged; resolvedType is only supported when merging into targetId; with resolvedType, source entity not found, target entity not found, or resolvedType must match sourceType or targetType"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace not found"
+          },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
+            "description": "pair not found or already decided: no SAME_AS pair from sourceId to targetId, or it is no longer pending (reopen it first). Also: workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}). When one of the handler's own statements fails, error is validate resolved type, validate merge target, confirm failed, reject failed or skip failed alone, at the status of the fault (409, 424, 500 or 503)"
           },
           "422": {
             "content": {
@@ -12952,21 +13843,31 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error, or the handler's own code, see 409) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal, or the handler's own code, see 409)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "user_partition_not_ready: the workspace's existing memory is still being assigned to users; retry after Retry-After seconds; or the workspace database is unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
+            "description": "user_partition_not_ready: the workspace's existing memory is still being assigned to users; retry after Retry-After seconds. Also: the workspace database is unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After), or the handler's own code (see 409); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -12974,7 +13875,7 @@
             "BearerAuth": []
           }
         ],
-        "summary": "Confirm, reject, or redirect a SAME_AS pending pair",
+        "summary": "Confirm, reject, redirect or skip a pending SAME_AS pair",
         "tags": [
           "Reviews"
         ]
@@ -12982,6 +13883,7 @@
     },
     "/v1/reviews/{pairId}/reopen": {
       "post": {
+        "description": "A confirmed, redirected, rejected or skipped pair is set back to pending; for a confirmed or redirected pair the merge, and a type set with resolvedType, are reversed. Reopening a pending pair changes nothing and answers 200.",
         "parameters": [
           {
             "description": "Pair ID (hash of sourceId→targetId)",
@@ -13010,12 +13912,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/handlers.ReviewReopenResponse"
                 }
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "workspace_id required; sourceId, targetId are required; or pairId does not match sourceId/targetId"
           },
           "404": {
             "content": {
@@ -13025,37 +13936,47 @@
                 }
               }
             },
-            "description": "Pair not found"
+            "description": "pair not found: no SAME_AS pair from sourceId to targetId; or workspace not found"
           },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "Source entity has since been merged elsewhere; or the workspace database was removed (database_unavailable), is being archived after a period without activity (database_busy; retry after Retry-After), or was deprovisioned - reprovision or update the external connection"
+            "description": "source entity has since been merged into a different entity; target entity type changed since decision: the decision set the merged entity's type, and it has changed since. Also: workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}). When one of the handler's own statements fails, error is reopen failed alone, at the status of the fault (409, 424, 500 or 503)"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error, or reopen failed when one of the handler's own statements fails) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal, or reopen failed when one of the handler's own statements fails)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
+                  "$ref": "#/components/schemas/handlers.ReviewErrorResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
+            "description": "Workspace database unreachable (db_unreachable, or reopen failed when one of the handler's own statements fails) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [

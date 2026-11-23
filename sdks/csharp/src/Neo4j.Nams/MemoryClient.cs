@@ -5,6 +5,7 @@ using Neo4j.Nams.LongTerm;
 using Neo4j.Nams.Models;
 using Neo4j.Nams.Query;
 using Neo4j.Nams.Reasoning;
+using Neo4j.Nams.Reviews;
 using Neo4j.Nams.ShortTerm;
 using Neo4j.Nams.Skills;
 using Neo4j.Nams.Transport;
@@ -31,6 +32,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
     public QueryConsole Query { get; }
     public AuthClient Auth { get; }
     public OntologyClient Ontology { get; }
+    public ReviewsClient Reviews { get; }
     public SkillsClient Skills { get; }
     public WorkspaceClient Workspace { get; }
 
@@ -44,6 +46,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Query = new QueryConsole(_transport);
         Auth = new AuthClient(_transport);
         Ontology = new OntologyClient(_transport);
+        Reviews = new ReviewsClient(_transport);
         Skills = new SkillsClient(_transport);
         Workspace = new WorkspaceClient(_transport);
     }
@@ -58,6 +61,7 @@ public class MemoryClient : IAsyncDisposable, IDisposable
         Query = new QueryConsole(_transport);
         Auth = new AuthClient(_transport);
         Ontology = new OntologyClient(_transport);
+        Reviews = new ReviewsClient(_transport);
         Skills = new SkillsClient(_transport);
         Workspace = new WorkspaceClient(_transport);
     }

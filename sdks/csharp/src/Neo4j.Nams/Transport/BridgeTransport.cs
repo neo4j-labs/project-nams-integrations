@@ -33,6 +33,7 @@ public class BridgeTransport : ITransport, IDisposable
         "leave_workspace", "get_workspace_database", "switch_workspace_database",
         "test_workspace_database_connection", "reveal_workspace_database_credentials", "get_resolution_config",
         "set_resolution_config", "get_relations_config", "set_relations_config",
+        "list_reviews", "get_review_stats", "decide_review", "reopen_review",
     };
 
     /// <summary>Params that only NAMS takes: the TCK bridge protocol has no field for them in these methods.</summary>

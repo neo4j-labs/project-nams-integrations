@@ -281,4 +281,28 @@ internal static class EnumExtensions
         SkillEditOpKind.Remove => "remove",
         _ => throw new ArgumentOutOfRangeException(nameof(op))
     };
+
+    public static string ToWireString(this ReviewAction action) => action switch
+    {
+        ReviewAction.Confirm => "confirm",
+        ReviewAction.Reject => "reject",
+        ReviewAction.MergeInto => "merge_into",
+        ReviewAction.Skip => "skip",
+        _ => throw new ArgumentOutOfRangeException(nameof(action))
+    };
+
+    public static string ToWireString(this ReviewListStatus status) => status switch
+    {
+        ReviewListStatus.Pending => "pending",
+        ReviewListStatus.Decided => "decided",
+        ReviewListStatus.Skipped => "skipped",
+        _ => throw new ArgumentOutOfRangeException(nameof(status))
+    };
+
+    public static string ToWireString(this ReviewBand band) => band switch
+    {
+        ReviewBand.TypeConflict => "type_conflict",
+        ReviewBand.Similarity => "similarity",
+        _ => throw new ArgumentOutOfRangeException(nameof(band))
+    };
 }

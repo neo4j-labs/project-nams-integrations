@@ -709,6 +709,46 @@ describeOrSkip("hosted service e2e", () => {
     });
   });
 
+  describe("Review queue", () => {
+    it("decides and reopens a pair that the resolver queued for review", async () => {
+      // A same-name entity of another type is queued for review rather than merged, and the
+      // queue lists a pair only while its two entities share a neighbour.
+      const name = `TCK Review ${randomHex(8)}`;
+      const target = await newEntity({ name, entityType: "organization" });
+      const neighbour = await newEntity({ name: `TCK Review Neighbour ${randomHex(8)}`, entityType: "person" });
+      await client.longTerm.addRelationship(neighbour.id, target.id, "WORKS_AT");
+      const added = await client.longTerm.bulkAddEntities([
+        { name, type: "location", description: tagDescription(currentTestName, "tck e2e probe entity") },
+      ]);
+      const sourceId = added.results[0]!.id!;
+      cleanupEntities.push(sourceId);
+      expect(added.results[0]).toMatchObject({ resolution: "review_pending", duplicateOf: target.id });
+      await client.longTerm.addRelationship(neighbour.id, sourceId, "WORKS_AT");
+
+      const page = await client.reviews.list({ band: "type_conflict", limit: 200 });
+      expect(page.pairs).toContainEqual(
+        expect.objectContaining({ sourceId, targetId: target.id, sourceName: name, targetName: name, status: "pending" }),
+      );
+      const stats = await client.reviews.getStats();
+      expect(stats.counts.pendingTypeConflict).toBeGreaterThanOrEqual(1);
+
+      const confirmed = await client.reviews.decide(sourceId, target.id, "confirm");
+      expect(confirmed).toMatchObject({ status: "confirmed", sourceId, targetId: target.id, mergedInto: target.id });
+      expect(await client.reviews.reopen(sourceId, target.id)).toEqual({
+        status: "pending",
+        sourceId,
+        targetId: target.id,
+        reversedMerge: true,
+      });
+
+      const rejected = await client.reviews.decide(sourceId, target.id, "reject");
+      expect(rejected).toMatchObject({ status: "rejected", sourceId, targetId: target.id });
+      const decided = await client.reviews.list({ status: "decided", limit: 200 });
+      expect(decided.pairs).toContainEqual(expect.objectContaining({ sourceId, targetId: target.id, status: "rejected" }));
+      expect(await client.reviews.reopen(sourceId, target.id)).toMatchObject({ status: "pending", reversedMerge: false });
+    });
+  });
+
   describe("Entity merge", () => {
     it("mergeDuplicateEntities names the entity that remains", async () => {
       const source = await newEntity({ name: `DupA-${randomHex(6)}` });

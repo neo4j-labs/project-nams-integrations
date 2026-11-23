@@ -784,6 +784,54 @@ internal static class RestRoutes
         return new Dictionary<string, object?> { ["entities"] = entities, ["truncated"] = Filled(entities, p, 50) };
     }
 
+    private static readonly FieldMap ReviewPair = new()
+    {
+        ["pair_id"] = "pairId",
+        ["source_id"] = "sourceId",
+        ["source_name"] = "sourceName",
+        ["source_type"] = "sourceType",
+        ["target_id"] = "targetId",
+        ["target_name"] = "targetName",
+        ["target_type"] = "targetType",
+        ["confidence"] = "confidence",
+        ["method"] = "method",
+        ["evidence"] = "evidence",
+        ["created_at"] = "createdAt",
+        ["status"] = "status",
+        ["reviewed_at"] = "reviewedAt",
+        ["reviewed_by"] = "reviewedBy",
+        ["merged_into"] = "mergedInto",
+        ["related_pairs"] = "relatedPairs",
+        ["merge_rel_count"] = "mergeRelCount",
+    };
+
+    private static readonly FieldMap ReviewStats = new()
+    {
+        ["counts"] = new Nest("counts", new()
+        {
+            ["pending"] = "pending",
+            ["confirmed"] = "confirmed",
+            ["rejected"] = "rejected",
+            ["skipped"] = "skipped",
+            ["pending_type_conflict"] = "pendingTypeConflict",
+            ["pending_similarity"] = "pendingSimilarity",
+        }),
+        ["top_type_conflicts"] = new Nest("topTypeConflicts", new()
+        {
+            ["source_type"] = "sourceType", ["target_type"] = "targetType", ["count"] = "count",
+        }),
+        ["confidence_distribution"] = new Nest("confidenceDistribution", new()
+        {
+            ["threshold"] = "threshold", ["at_or_above"] = "atOrAbove",
+        }),
+    };
+
+    private static object? ReviewPageOf(object? raw, IReadOnlyDictionary<string, object?> p)
+    {
+        var pairs = (List<object?>)ListOf("pairs", ReviewPair)(raw, p)!;
+        return new Dictionary<string, object?> { ["pairs"] = pairs, ["truncated"] = Filled(pairs, p, 50) };
+    }
+
     /// <summary>The first of NAMS's matches, which come best first, or null when there is none.</summary>
     private static object? BestMatch(object? raw, IReadOnlyDictionary<string, object?> p) =>
         ((List<object?>)ListOf("entities", Entity)(raw, p)!).FirstOrDefault();
@@ -1646,5 +1694,36 @@ internal static class RestRoutes
         ["get_relations_config"] = new("GET", "/workspace/relations", Result: ReadObject(RelationsConfig)),
         ["set_relations_config"] = new("PUT", "/workspace/relations",
             Body: RelationsConfigInput, Result: ReadObject(RelationsConfig)),
+        ["list_reviews"] = new("GET", "/reviews",
+            Query: new() { ["status"] = "status", ["band"] = "band", ["limit"] = "limit", ["offset"] = "offset" },
+            Result: ReviewPageOf),
+        ["get_review_stats"] = new("GET", "/reviews/stats", Result: ReadObject(ReviewStats)),
+        ["decide_review"] = new("POST", "/reviews/{pairId}/decision",
+            PathParams: new() { ["pair_id"] = "pairId" },
+            Body: new()
+            {
+                ["source_id"] = "sourceId",
+                ["target_id"] = "targetId",
+                ["action"] = "action",
+                ["merge_into"] = "mergeInto",
+                ["resolved_type"] = "resolvedType",
+                ["skip_reason"] = "skipReason",
+            },
+            Result: ReadObject(new()
+            {
+                ["status"] = "status",
+                ["source_id"] = "sourceId",
+                ["target_id"] = "targetId",
+                ["merged_into"] = "mergedInto",
+                ["resolved_type"] = "resolvedType",
+                ["reviewed_by"] = "reviewedBy",
+            })),
+        ["reopen_review"] = new("POST", "/reviews/{pairId}/reopen",
+            PathParams: new() { ["pair_id"] = "pairId" },
+            Body: new() { ["source_id"] = "sourceId", ["target_id"] = "targetId" },
+            Result: ReadObject(new()
+            {
+                ["status"] = "status", ["source_id"] = "sourceId", ["target_id"] = "targetId", ["reversed_merge"] = "reversedMerge",
+            })),
     };
 }

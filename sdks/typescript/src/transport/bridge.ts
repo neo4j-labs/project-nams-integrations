@@ -101,6 +101,10 @@ const REST_ONLY = new Set([
   "set_resolution_config",
   "get_relations_config",
   "set_relations_config",
+  "list_reviews",
+  "get_review_stats",
+  "decide_review",
+  "reopen_review",
 ]);
 
 /** The only bridge method that the TCK bridge protocol gives a user. */

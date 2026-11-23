@@ -261,6 +261,23 @@ declares for its response.
 `ExplainProvenance`, `GetDrift`, `PreviewEdit` and `CommitEdit` read; without
 it, NAMS reads the published version, else the latest.
 
+### Reviews
+
+The entity-resolution review queue: the pairs of entities that NAMS's
+resolver found alike but did not merge. REST only: on the bridge transport
+each method returns a `*NotSupportedError`.
+
+| Method | Description |
+|--------|-------------|
+| `List(ctx, opts...)` | One page of pending, decided or skipped pairs; `Truncated` when NAMS returned as many as the limit |
+| `GetStats(ctx)` | The queue's counts, top type conflicts and confidence distribution |
+| `Decide(ctx, sourceID, targetID, action, opts...)` | Confirm, reject, redirect (`ReviewMergeInto`) or skip one pair |
+| `Reopen(ctx, sourceID, targetID)` | Put a pair back in the queue, reversing its merge |
+
+`Decide` and `Reopen` take the pair's source and target, as `List` returns
+them, or as `BulkAddEntities` reports an entity that NAMS queued for review
+(its `ID` and `DuplicateOf`), and compute its pairId as NAMS does.
+
 ### Ontology
 
 REST only: on the bridge transport each method returns a `*NotSupportedError`.

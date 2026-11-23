@@ -59,6 +59,11 @@ import com.neo4jlabs.nams.reasoning.ToolCallStatus;
 import com.neo4jlabs.nams.reasoning.ToolStats;
 import com.neo4jlabs.nams.reasoning.TraceCompletion;
 import com.neo4jlabs.nams.reasoning.TraceSearch;
+import com.neo4jlabs.nams.review.ListReviews;
+import com.neo4jlabs.nams.review.ReopenedReview;
+import com.neo4jlabs.nams.review.ReviewAction;
+import com.neo4jlabs.nams.review.ReviewBand;
+import com.neo4jlabs.nams.review.ReviewListStatus;
 import com.neo4jlabs.nams.skill.SkillEditOp;
 import com.neo4jlabs.nams.skill.SkillReviewDecision;
 import com.neo4jlabs.nams.skill.SkillScope;
@@ -497,6 +502,62 @@ class HostedServiceIT {
                     await(longTerm.deleteEntity(outcome.id()));
                 }
             }
+        }
+    }
+
+    @Test
+    void decidesAndReopensAPairThatTheResolverQueuedForReview() {
+        var longTerm = client().longTerm();
+        var reviews = client().reviews();
+        // A same-name Entity of another type is queued for review rather than merged, and the queue lists a pair
+        // only while its two Entities share a neighbour.
+        var name = "TCK Review " + UUID.randomUUID();
+        var target = await(longTerm.addEntity(new NewEntity(name, "organization", null, null)));
+        var neighbour = await(
+                longTerm.addEntity(new NewEntity("TCK Review Neighbour " + UUID.randomUUID(), "person", null, null)));
+        UUID sourceId = null;
+        try {
+            await(longTerm.addRelationship(neighbour.id(), target.id(), "WORKS_AT", Map.of(), null));
+            var added = await(longTerm.bulkAddEntities(List.of(new NewEntity(name, "location", null, null))));
+            sourceId = added.results().get(0).id();
+            assertThat(sourceId).isNotNull();
+            assertThat(List.of(
+                            added.results().get(0).resolution(),
+                            added.results().get(0).getDuplicateOf()))
+                    .containsExactly("review_pending", Optional.of(target.id()));
+            await(longTerm.addRelationship(neighbour.id(), sourceId, "WORKS_AT", Map.of(), null));
+            final var source = sourceId;
+
+            var page = await(reviews.list(new ListReviews(null, ReviewBand.TYPE_CONFLICT, 200, null)));
+            assertThat(page.pairs())
+                    .filteredOn(pair ->
+                            pair.sourceId().equals(source) && pair.targetId().equals(target.id()))
+                    .singleElement()
+                    .satisfies(pair -> assertThat(List.of(pair.sourceName(), pair.targetName(), pair.status()))
+                            .containsExactly(name, name, "pending"));
+            assertThat(await(reviews.getStats()).counts().pendingTypeConflict()).isPositive();
+
+            var confirmed = await(reviews.decide(source, target.id(), ReviewAction.CONFIRM));
+            assertThat(List.of(confirmed.status(), confirmed.getMergedInto()))
+                    .containsExactly("confirmed", Optional.of(target.id()));
+            assertThat(await(reviews.reopen(source, target.id())))
+                    .isEqualTo(new ReopenedReview("pending", source, target.id(), true));
+
+            assertThat(await(reviews.decide(source, target.id(), ReviewAction.REJECT))
+                            .status())
+                    .isEqualTo("rejected");
+            assertThat(await(reviews.list(new ListReviews(ReviewListStatus.DECIDED, null, 200, null)))
+                            .pairs())
+                    .anySatisfy(pair -> assertThat(List.of(pair.sourceId(), pair.targetId(), pair.status()))
+                            .containsExactly(source, target.id(), "rejected"));
+            var reopened = await(reviews.reopen(source, target.id()));
+            assertThat(List.of(reopened.status(), reopened.reversedMerge())).containsExactly("pending", false);
+        } finally {
+            if (sourceId != null) {
+                await(longTerm.deleteEntity(sourceId));
+            }
+            await(longTerm.deleteEntity(neighbour.id()));
+            await(longTerm.deleteEntity(target.id()));
         }
     }
 

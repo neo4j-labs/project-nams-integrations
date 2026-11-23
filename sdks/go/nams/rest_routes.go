@@ -691,6 +691,46 @@ func entityList(raw any, p map[string]any) any {
 	return map[string]any{"entities": entities, "truncated": filled(entities, p, 50)}
 }
 
+var (
+	reviewPairFields = fieldMap{
+		"pair_id":         "pairId",
+		"source_id":       "sourceId",
+		"source_name":     "sourceName",
+		"source_type":     "sourceType",
+		"target_id":       "targetId",
+		"target_name":     "targetName",
+		"target_type":     "targetType",
+		"confidence":      "confidence",
+		"method":          "method",
+		"evidence":        "evidence",
+		"created_at":      "createdAt",
+		"status":          "status",
+		"reviewed_at":     "reviewedAt",
+		"reviewed_by":     "reviewedBy",
+		"merged_into":     "mergedInto",
+		"related_pairs":   "relatedPairs",
+		"merge_rel_count": "mergeRelCount",
+	}
+	reviewStatsFields = fieldMap{
+		"counts": nest{"counts", fieldMap{
+			"pending":               "pending",
+			"confirmed":             "confirmed",
+			"rejected":              "rejected",
+			"skipped":               "skipped",
+			"pending_type_conflict": "pendingTypeConflict",
+			"pending_similarity":    "pendingSimilarity",
+		}},
+		"top_type_conflicts":      nest{"topTypeConflicts", fieldMap{"source_type": "sourceType", "target_type": "targetType", "count": "count"}},
+		"confidence_distribution": nest{"confidenceDistribution", fieldMap{"threshold": "threshold", "at_or_above": "atOrAbove"}},
+	}
+)
+
+func reviewPage(raw any, p map[string]any) any {
+	// listOf always returns a list.
+	pairs, _ := listOf("pairs", reviewPairFields)(raw, p).([]any)
+	return map[string]any{"pairs": pairs, "truncated": filled(pairs, p, 50)}
+}
+
 // bestMatch reads the first of NAMS's matches, which come best first, or nil
 // when there is none.
 func bestMatch(raw any, p map[string]any) any {
@@ -1241,6 +1281,34 @@ var restRoutes = map[string]*restRoute{
 	"get_relations_config": {method: http.MethodGet, path: "/workspace/relations", result: object(relationsConfigFields)},
 	"set_relations_config": {method: http.MethodPut, path: "/workspace/relations",
 		body: relationsConfigInputFields, result: object(relationsConfigFields)},
+	"list_reviews": {method: http.MethodGet, path: "/reviews",
+		query:  fieldMap{"status": "status", "band": "band", "limit": "limit", "offset": "offset"},
+		result: reviewPage},
+	"get_review_stats": {method: http.MethodGet, path: "/reviews/stats", result: object(reviewStatsFields)},
+	"decide_review": {method: http.MethodPost, path: "/reviews/{pairId}/decision",
+		pathParams: fieldMap{"pair_id": "pairId"},
+		body: fieldMap{
+			"source_id":     "sourceId",
+			"target_id":     "targetId",
+			"action":        "action",
+			"merge_into":    "mergeInto",
+			"resolved_type": "resolvedType",
+			"skip_reason":   "skipReason",
+		},
+		result: object(fieldMap{
+			"status":        "status",
+			"source_id":     "sourceId",
+			"target_id":     "targetId",
+			"merged_into":   "mergedInto",
+			"resolved_type": "resolvedType",
+			"reviewed_by":   "reviewedBy",
+		})},
+	"reopen_review": {method: http.MethodPost, path: "/reviews/{pairId}/reopen",
+		pathParams: fieldMap{"pair_id": "pairId"},
+		body:       fieldMap{"source_id": "sourceId", "target_id": "targetId"},
+		result: object(fieldMap{
+			"status": "status", "source_id": "sourceId", "target_id": "targetId", "reversed_merge": "reversedMerge",
+		})},
 }
 
 var (

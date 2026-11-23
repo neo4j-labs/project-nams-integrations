@@ -176,6 +176,18 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **REST: the `reviews` namespace, the entity-resolution review queue.**
+  `reviews.list({ status, band, limit, offset })` returns one `ReviewPage`
+  of `GET /v1/reviews`: its `ReviewPair`s, and `truncated` when NAMS
+  returned as many as the limit (50 when none is given). `reviews.getStats()`
+  returns the queue's `ReviewStats`. `reviews.decide(sourceId, targetId,
+  action, { mergeInto, resolvedType, skipReason })` confirms, rejects,
+  redirects (`merge_into`) or skips one pair and returns a `ReviewDecision`;
+  `reviews.reopen(sourceId, targetId)` puts it back in the queue, reversing
+  a merge, and returns a `ReopenedReview`. Both compute the pair's `pairId`
+  as NAMS does. The bridge transport refuses each with `NotSupportedError`
+  before any request. _Code:_ `reviews/index.ts`, `transport/rest-routes.ts`,
+  `transport/bridge.ts`.
 - **REST: `ontology.listPendingTypes(options?)`** lists the types that
   extraction met and the ontology did not declare, the most often seen first,
   as `PendingType` values (`id`, `label`, `status`, `count`, `versionId`,

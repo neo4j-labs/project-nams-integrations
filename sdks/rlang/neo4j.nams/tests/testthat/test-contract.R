@@ -11,6 +11,8 @@ CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12)
 STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); TOOL2 <- cid(24); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71); ENT4 <- cid(14); REL2 <- cid(62)
 ONT <- cid(51); VER <- cid(52); JOB <- cid(53); VER0 <- cid(54)
+# The pairId that NAMS computes for the pair ENT4 → ENT1.
+PAIR <- "f7c863dea2d47dfe"
 LODGE <- "pt_5e0c2a91d4b7"
 T1 <- "2026-08-26T09:15:30Z"
 T2 <- "2026-08-26T09:16:00Z"
@@ -71,6 +73,7 @@ maps_skill_fixture <- function(operation) {
   function(r) expect_equal(r, skill_fixture(operation))
 }
 
+# `query` is the query that the first request must carry, beyond the spec.
 # `query` is the query that the first request must carry, beyond the spec,
 # and `path` its path, where the spec cannot tell its parameters apart.
 contract_case <- function(call, maps = NULL, sent = NULL, gap = NULL, query = NULL, path = NULL) {
@@ -931,6 +934,45 @@ cases <- list(
     sent = function(body) {
       expect_equal(body[order(names(body))],
                    list(allowed_types = list("WORKS_AT"), custom_descriptions = RELATION_DESCRIPTIONS))
+    }),
+  "reviews$list" = contract_case(
+    function(c) c$reviews$list(status = "pending", band = "similarity", limit = 2L, offset = 4L),
+    maps = function(page) {
+      expect_length(page$pairs, 2)
+      expect_equal(page$pairs[[1]], list(
+        pair_id = PAIR, source_id = ENT4, source_name = "Alice Smith", source_type = "PERSON",
+        target_id = ENT1, target_name = "Alice", target_type = "PERSON", confidence = 0.86, method = "fuzzy",
+        evidence = "Same first name, same trip", created_at = T1, status = "pending", related_pairs = 1L,
+        merge_rel_count = 2L))
+      expect_true(page$truncated)
+    },
+    query = list(status = "pending", band = "similarity", limit = "2", offset = "4")),
+  "reviews$get_stats" = contract_case(
+    function(c) c$reviews$get_stats(),
+    maps = function(stats) {
+      expect_equal(stats$counts, list(pending = 2L, confirmed = 3L, rejected = 1L, skipped = 1L,
+                                      pending_type_conflict = 1L, pending_similarity = 1L))
+      expect_equal(stats$top_type_conflicts,
+                   list(list(target_type = "ORGANIZATION", source_type = "PERSON", count = 1L)))
+      expect_length(stats$confidence_distribution, 7)
+      expect_equal(stats$confidence_distribution[[1]], list(threshold = 0.99, at_or_above = 1L))
+    }),
+  "reviews$decide" = contract_case(
+    function(c) c$reviews$decide(ENT4, ENT1, "confirm", resolved_type = "PERSON"),
+    sent = function(body) {
+      expect_equal(body, list(sourceId = ENT4, targetId = ENT1, action = "confirm", resolvedType = "PERSON"))
+    },
+    path = paste0("/v1/reviews/", PAIR, "/decision"),
+    maps = function(r) {
+      expect_equal(r, list(status = "confirmed", source_id = ENT4, target_id = ENT1, merged_into = ENT1,
+                           resolved_type = "PERSON", reviewed_by = ALICE))
+    }),
+  "reviews$reopen" = contract_case(
+    function(c) c$reviews$reopen(ENT4, ENT1),
+    sent = function(body) expect_equal(body, list(sourceId = ENT4, targetId = ENT1)),
+    path = paste0("/v1/reviews/", PAIR, "/reopen"),
+    maps = function(r) {
+      expect_equal(r, list(status = "pending", source_id = ENT4, target_id = ENT1, reversed_merge = TRUE))
     })
 )
 
@@ -1002,6 +1044,26 @@ test_that("get_entity_graph without a limit is not truncated below NAMS's defaul
   graph <- rest_client()$long_term$get_entity_graph()
   expect_equal(contract_captured(stub)[[1]]$query, list())
   expect_false(graph$truncated)
+})
+
+test_that("reviews$list without a limit is not truncated below NAMS's default of 50", {
+  page <- rest_client()$reviews$list()
+  expect_equal(contract_captured(stub)[[1]]$query, list())
+  expect_length(page$pairs, 2)
+  expect_false(page$truncated)
+})
+
+test_that("reviews$decide sends each action with its own field", {
+  for (case in list(list("merge_into", list(merge_into = ENT3), list(mergeInto = ENT3)),
+                    list("skip", list(skip_reason = "Could be either"), list(skipReason = "Could be either")))) {
+    client <- rest_client()
+    do.call(client$reviews$decide, c(list(ENT4, ENT1, case[[1]]), case[[2]]))
+    req <- contract_captured(stub)[[1]]
+    expect_equal(req$path, paste0("/v1/reviews/", PAIR, "/decision"))
+    expect_equal(jsonlite::fromJSON(req$body, simplifyVector = FALSE),
+                 c(list(sourceId = ENT4, targetId = ENT1, action = case[[1]]), case[[3]]))
+    expect_equal(contract_validate_request(req), character(0))
+  }
 })
 
 test_that("list_traces without a limit sends none", {

@@ -118,6 +118,18 @@ request. `map_pending_type(ontology_id, pending_type_id, target)` makes the
 type an extraction alias of a declared entity type in a new revision, which is
 not active until `activate()` binds it.
 
+### Entity resolution review
+
+`mem$reviews` works the queue of entity pairs that NAMS's resolver found
+alike but did not merge, on REST only: on the bridge transport each method
+stops with a `nams_rest_only_error`. `list()` reads one page of pending,
+decided or skipped pairs, `get_stats()` counts them, `decide()` confirms,
+rejects, redirects (`"merge_into"`) or skips one pair, and `reopen()` undoes
+a decision, reversing its merge. `decide()` and `reopen()` take the pair's
+`source_id` and `target_id`, as `list()` returns them, or as
+`long_term$bulk_add_entities()` reports an entity that NAMS queued for review
+(its `id` and `duplicate_of`).
+
 ### Deleting all memory
 
 `mem$clear_all_data()` deletes the memory of the whole workspace, for every
@@ -244,6 +256,7 @@ neo4j.nams/
 │   ├── long_term.R       # LongTermMemory (9 methods)
 │   ├── reasoning.R       # ReasoningMemory (8 methods)
 │   ├── ontology.R        # OntologyClient (15 methods)
+│   ├── reviews.R         # ReviewsClient (4 methods)
 │   ├── skills.R          # SkillsClient (17 methods), skill_scope() and skill_edit_op()
 │   └── workspace.R       # WorkspaceClient (25 methods) and database_connection()
 ├── tests/testthat/       # Unit tests
@@ -256,3 +269,4 @@ neo4j.nams/
 - **httr2** (>= 1.0.0) — HTTP client
 - **R6** (>= 2.5.0) — Reference classes
 - **jsonlite** (>= 1.8.0) — JSON serialization
+- **openssl** — the SHA-256 of a review pair's id

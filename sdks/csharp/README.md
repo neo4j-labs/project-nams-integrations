@@ -211,7 +211,7 @@ MEMORY_ENDPOINT=http://localhost:7474 dotnet run --project conformance/Neo4j.Nam
 
 # Terminal 2: Run the TCK against it
 cd ../..
-uv run pytest -m bronze --bridge-url http://localhost:3001 -v
+uv run pytest -m "bronze or silver or gold" --bridge-url http://localhost:3001 -v
 ```
 
 ## Project Structure

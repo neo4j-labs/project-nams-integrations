@@ -177,7 +177,7 @@ published package.
 MEMORY_ENDPOINT=http://localhost:3001 TCK_BRIDGE_PORT=3002 uv run python -m conformance.server
 
 # Terminal 2, from an agent-memory-tck checkout: run the TCK against it
-uv run pytest -m bronze --bridge-url http://localhost:3002 -v
+uv run pytest -m "bronze or silver or gold" --bridge-url http://localhost:3002 -v
 ```
 
 | Variable | Meaning |
@@ -189,8 +189,8 @@ uv run pytest -m bronze --bridge-url http://localhost:3002 -v
 The server replies 404 to an unknown method, 400 to a body that is not a JSON
 object or lacks a required parameter, 501 when the client's transport does not
 support the method, and 500 when the client raises any other error. The
-`python-conformance` job in `.github/workflows/tck-tests.yml` runs TCK Bronze
-through the server against the TCK reference bridge.
+`python-conformance` job in `.github/workflows/tck-tests.yml` runs TCK Bronze,
+Silver and Gold through the server against the TCK reference bridge.
 
 Distinct from the `neo4j-agent-memory` PyPI package (which is the reference
 *adapter* used by the TCK). Use this client for production apps; use the

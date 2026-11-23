@@ -38,7 +38,7 @@
   Mastra, and AWS Strands Agents.
 - Built-in request logging, request-id correlation, and edge-friendly
   `fetch`-only transports.
-- TCK Bronze conformance verified by the
+- TCK Bronze, Silver and Gold conformance verified by the
   [agent-memory-tck](https://github.com/neo4j-labs/agent-memory-tck)
   cross-language test suite.
 

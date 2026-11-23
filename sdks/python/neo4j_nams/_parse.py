@@ -67,6 +67,10 @@ from .types import (
     AgentStep,
     AgentStepExplanation,
     ApiKey,
+    BulkEntitiesResult,
+    BulkEntityOutcome,
+    BulkRelationshipOutcome,
+    BulkRelationshipsResult,
     Conversation,
     ConversationContext,
     ConversationPage,
@@ -89,6 +93,9 @@ from .types import (
     EntityMergeResult,
     EntityProvenance,
     EntityRelationshipRef,
+    ExpandedEdge,
+    ExpandedGraph,
+    ExpandedNode,
     ExtractionStatus,
     Fact,
     MemberInvite,
@@ -392,6 +399,83 @@ def parse_relationship(d: dict[str, Any]) -> Relationship:
         predicate=d.get("predicate") or None,
         confidence=d.get("confidence"),
         created=d.get("created"),
+    )
+
+
+def parse_bulk_entities(d: dict[str, Any]) -> BulkEntitiesResult:
+    return BulkEntitiesResult(
+        created=d.get("created", 0),
+        merged=d.get("merged", 0),
+        review_pending=d.get("review_pending", 0),
+        failed=d.get("failed", 0),
+        results=[
+            BulkEntityOutcome(
+                index=r.get("index", 0),
+                name=r.get("name", ""),
+                type=r.get("type", ""),
+                id=r.get("id"),
+                resolution=r.get("resolution"),
+                merged_into=r.get("merged_into"),
+                duplicate_of=r.get("duplicate_of"),
+                user_id=r.get("user_id"),
+                error=r.get("error"),
+            )
+            for r in _items(d, "results")
+        ],
+    )
+
+
+def parse_bulk_relationships(d: dict[str, Any]) -> BulkRelationshipsResult:
+    return BulkRelationshipsResult(
+        created=d.get("created", 0),
+        reasserted=d.get("reasserted", 0),
+        failed=d.get("failed", 0),
+        results=[
+            BulkRelationshipOutcome(
+                index=r.get("index", 0),
+                source_id=r.get("source_id", ""),
+                target_id=r.get("target_id", ""),
+                id=r.get("id"),
+                relationship_type=r.get("relationship_type"),
+                predicate=r.get("predicate"),
+                confidence=r.get("confidence"),
+                created=r.get("created", False),
+                error=r.get("error"),
+            )
+            for r in _items(d, "results")
+        ],
+    )
+
+
+def parse_expanded_graph(d: dict[str, Any]) -> ExpandedGraph:
+    truncated = d.get("truncated") or {}
+    total, shown = truncated.get("total", 0), truncated.get("shown", 0)
+    return ExpandedGraph(
+        nodes=[
+            ExpandedNode(
+                id=n.get("id", ""),
+                labels=n.get("labels") or [],
+                properties=n.get("properties") or {},
+            )
+            for n in _items(d, "nodes")
+        ],
+        edges=[
+            ExpandedEdge(
+                id=e.get("id", ""),
+                source_id=e.get("source_id", ""),
+                target_id=e.get("target_id", ""),
+                type=e.get("type", ""),
+                legacy_type=e.get("legacy_type"),
+                confidence=e.get("confidence"),
+                method=e.get("method"),
+                predicate=e.get("predicate"),
+                source_message_count=e.get("source_message_count"),
+            )
+            for e in _items(d, "edges")
+        ],
+        truncated=total > shown,
+        total=total,
+        shown=shown,
     )
 
 

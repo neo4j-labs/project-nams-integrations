@@ -20,12 +20,19 @@ import respx
 from neo4j_nams import (
     ActiveOntology,
     AgentStep,
+    BulkEntitiesResult,
+    BulkEntityOutcome,
+    BulkRelationshipOutcome,
+    BulkRelationshipsResult,
     DatabaseConnectionInput,
     DeleteSkillResult,
     DomainInfo,
     EntityTypeChange,
     EntityTypeDef,
     EntityTypeDiff,
+    ExpandedEdge,
+    ExpandedGraph,
+    ExpandedNode,
     ExtractionStatus,
     ExtractSubprocedureResult,
     GenerateSkillResult,
@@ -35,6 +42,8 @@ from neo4j_nams import (
     MigrationJob,
     MigrationSpec,
     ModeChange,
+    NewEntity,
+    NewRelationship,
     Ontology,
     OntologyDiff,
     OntologyDocument,
@@ -87,6 +96,7 @@ CONV, MSG1, MSG2, ENT1, ENT2, ENT3, STEP, TOOL, TRACE, TOOL2 = (
     _id(23),
     _id(24),
 )
+ENT4, REL2 = _id(14), _id(62)
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
 ONT, VER, JOB, VER0 = _id(51), _id(52), _id(53), _id(54)
 WS2, INV, INV2 = _id(72), _id(91), _id(92)
@@ -103,6 +113,7 @@ ENDPOINT = "http://nams.stub/v1"
 SENT_METADATA = {"trip_id": "t-1"}
 RETURNED_METADATA = {"sourceApp": "docs"}
 SENT_METRICS = {"latency_ms": 820.5, "tokens": 1200}
+SENT_PROPERTIES = {"home_town": "Bern"}
 # Relation types are user data: their keys go to NAMS and come back as written.
 RELATION_DESCRIPTIONS = {"WORKS_AT": "Employment, current or past", "located-in": "Kept as written"}
 EXTERNAL = DatabaseConnectionInput(
@@ -655,11 +666,21 @@ CASES: dict[str, Case] = {
     # Long-term memory
     "long_term.add_entity": Case(
         call=lambda c: c.long_term.add_entity(
-            "Alice", "PERSON", description="A traveller", user_id="alice"
+            "Alice",
+            "PERSON",
+            description="A traveller",
+            properties=SENT_PROPERTIES,
+            user_id="alice",
         ),
         sent=lambda body: _equals(
             body,
-            {"name": "Alice", "type": "PERSON", "description": "A traveller", "userId": "alice"},
+            {
+                "name": "Alice",
+                "type": "PERSON",
+                "description": "A traveller",
+                "properties": SENT_PROPERTIES,
+                "userId": "alice",
+            },
         ),
         maps=lambda e: _has(
             e,
@@ -669,6 +690,81 @@ CASES: dict[str, Case] = {
             description="A traveller",
             user_id="alice",
             resolution=None,
+        ),
+    ),
+    "long_term.bulk_add_entities": Case(
+        call=lambda c: c.long_term.bulk_add_entities(
+            [
+                NewEntity(
+                    "Alice",
+                    "PERSON",
+                    description="A traveller",
+                    properties=SENT_PROPERTIES,
+                    user_id="alice",
+                ),
+                NewEntity("Alice Smith", "PERSON", user_id="alice"),
+                NewEntity("Zermat", "LOCATION"),
+                NewEntity("Matterhorn", "Peak"),
+            ]
+        ),
+        sent=lambda body: _equals(
+            body,
+            {
+                "entities": [
+                    {
+                        "name": "Alice",
+                        "type": "PERSON",
+                        "description": "A traveller",
+                        "properties": SENT_PROPERTIES,
+                        "userId": "alice",
+                    },
+                    {"name": "Alice Smith", "type": "PERSON", "userId": "alice"},
+                    {"name": "Zermat", "type": "LOCATION"},
+                    {"name": "Matterhorn", "type": "Peak"},
+                ]
+            },
+        ),
+        maps=lambda r: _equals(
+            r,
+            BulkEntitiesResult(
+                created=1,
+                merged=1,
+                review_pending=1,
+                failed=1,
+                results=[
+                    BulkEntityOutcome(
+                        index=0,
+                        name="Alice",
+                        type="PERSON",
+                        id=ENT1,
+                        resolution="created",
+                        user_id="alice",
+                    ),
+                    BulkEntityOutcome(
+                        index=1,
+                        name="Alice Smith",
+                        type="PERSON",
+                        id=ENT1,
+                        resolution="merged",
+                        merged_into=ENT1,
+                        user_id="alice",
+                    ),
+                    BulkEntityOutcome(
+                        index=2,
+                        name="Zermat",
+                        type="LOCATION",
+                        id=ENT3,
+                        resolution="review_pending",
+                        duplicate_of=ENT2,
+                    ),
+                    BulkEntityOutcome(
+                        index=3,
+                        name="Matterhorn",
+                        type="Peak",
+                        error='Type "Peak" is not declared in the active ontology (revision 2)',
+                    ),
+                ],
+            ),
         ),
     ),
     "long_term.search_entities": Case(
@@ -795,6 +891,136 @@ CASES: dict[str, Case] = {
             predicate="visited",
             confidence=0.8,
             created=True,
+        ),
+    ),
+    "long_term.bulk_add_relationships": Case(
+        call=lambda c: c.long_term.bulk_add_relationships(
+            [
+                NewRelationship(
+                    ENT1,
+                    ENT2,
+                    "VISITED",
+                    confidence=0.8,
+                    properties=SENT_METADATA,
+                    user_id="alice",
+                ),
+                NewRelationship(ENT1, ENT3, "admires"),
+                NewRelationship(ENT2, ENT4, "NEAR"),
+            ]
+        ),
+        sent=lambda body: _equals(
+            body,
+            {
+                "relationships": [
+                    {
+                        "sourceId": ENT1,
+                        "targetId": ENT2,
+                        "relationshipType": "VISITED",
+                        "confidence": 0.8,
+                        "properties": SENT_METADATA,
+                        "userId": "alice",
+                    },
+                    {"sourceId": ENT1, "targetId": ENT3, "relationshipType": "admires"},
+                    {"sourceId": ENT2, "targetId": ENT4, "relationshipType": "NEAR"},
+                ]
+            },
+        ),
+        maps=lambda r: _equals(
+            r,
+            BulkRelationshipsResult(
+                created=1,
+                reasserted=1,
+                failed=1,
+                results=[
+                    BulkRelationshipOutcome(
+                        index=0,
+                        source_id=ENT1,
+                        target_id=ENT2,
+                        id=REL,
+                        relationship_type="VISITED",
+                        predicate="visited",
+                        confidence=0.8,
+                        created=True,
+                    ),
+                    BulkRelationshipOutcome(
+                        index=1,
+                        source_id=ENT1,
+                        target_id=ENT3,
+                        id=REL2,
+                        relationship_type="RELATED_TO",
+                        predicate="admires",
+                        confidence=0.9,
+                    ),
+                    BulkRelationshipOutcome(
+                        index=2,
+                        source_id=ENT2,
+                        target_id=ENT4,
+                        error="source or target entity not found in this workspace",
+                    ),
+                ],
+            ),
+        ),
+    ),
+    "long_term.expand_graph": Case(
+        call=lambda c: c.long_term.expand_graph(
+            ENT1, loaded_ids=[ENT3], depth=2, user_id="alice"
+        ),
+        sent=lambda body: _equals(
+            body, {"nodeId": ENT1, "loadedIds": [ENT3], "depth": 2, "userId": "alice"}
+        ),
+        maps=lambda g: _equals(
+            g,
+            ExpandedGraph(
+                nodes=[
+                    ExpandedNode(
+                        id=ENT2,
+                        labels=["Entity", "LOCATION"],
+                        properties={
+                            "id": ENT2,
+                            "name": "Zermatt",
+                            "type": "LOCATION",
+                            "aliases": ["Zermatt VS"],
+                            "mention_count": 3,
+                        },
+                    ),
+                    ExpandedNode(
+                        id=MSG1,
+                        labels=["Message"],
+                        properties={
+                            "id": MSG1,
+                            "role": "user",
+                            "content": "Alice is planning a trip to Zermatt.",
+                        },
+                    ),
+                ],
+                edges=[
+                    ExpandedEdge(
+                        id=f"{ENT1}|VISITED|{ENT2}",
+                        source_id=ENT1,
+                        target_id=ENT2,
+                        type="VISITED",
+                        legacy_type="",
+                        confidence=0.8,
+                        method="api",
+                        predicate="visited",
+                        source_message_count=0,
+                    ),
+                    ExpandedEdge(
+                        id=f"{MSG1}|MENTIONS|{ENT1}",
+                        source_id=MSG1,
+                        target_id=ENT1,
+                        type="MENTIONS",
+                        legacy_type="",
+                        confidence=0.95,
+                        method="llm",
+                        predicate="",
+                        source_message_count=1,
+                    ),
+                ],
+                truncated=True,
+                total=5,
+                shown=2,
+            ),
         ),
     ),
     # Reasoning memory
@@ -1853,6 +2079,18 @@ async def test_get_related_entities_refuses_a_depth_that_nams_does_not_serve(
 ) -> None:
     with pytest.raises(ValidationError, match="'depth' from 1 to 3"):
         await _called(lambda c: c.long_term.get_related_entities(ENT1, depth=depth))
+
+
+@pytest.mark.parametrize("depth", [0, 4, 1.5])
+async def test_expand_graph_refuses_a_depth_that_nams_does_not_serve(depth: Any) -> None:
+    with pytest.raises(ValidationError, match="'depth' from 1 to 3"):
+        await _called(lambda c: c.long_term.expand_graph(ENT1, depth=depth))
+
+
+async def test_expand_graph_sends_no_depth_when_none_is_given() -> None:
+    _, requests = await _called(lambda c: c.long_term.expand_graph(ENT1))
+    assert requests[0].body == {"nodeId": ENT1, "loadedIds": []}
+    assert Contract.load().validate_request(requests[0]) == []
 
 
 async def test_get_related_entities_sends_depth_1_when_none_is_given() -> None:

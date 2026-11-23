@@ -9,6 +9,8 @@ import respx
 
 from neo4j_nams import (
     MemoryClient,
+    NewEntity,
+    NewRelationship,
     NotSupportedError,
     UserMemoryCounts,
     ValidationError,
@@ -46,6 +48,13 @@ SCOPED_CALLS: dict[str, Callable[[MemoryClient, str], Awaitable[Any]]] = {
     "long_term.add_relationship": lambda c, u: c.long_term.add_relationship(
         ENT, ENT, "KNOWS", user_id=u
     ),
+    "long_term.bulk_add_entities": lambda c, u: c.long_term.bulk_add_entities(
+        [NewEntity("Alice", "PERSON", user_id=u)]
+    ),
+    "long_term.bulk_add_relationships": lambda c, u: c.long_term.bulk_add_relationships(
+        [NewRelationship(ENT, ENT, "KNOWS", user_id=u)]
+    ),
+    "long_term.expand_graph": lambda c, u: c.long_term.expand_graph(ENT, user_id=u),
     "reasoning.get_similar_traces": lambda c, u: c.reasoning.get_similar_traces(
         "Find a hotel", user_id=u
     ),

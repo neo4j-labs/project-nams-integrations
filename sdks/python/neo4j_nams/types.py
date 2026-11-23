@@ -268,6 +268,136 @@ class RelatedEntityList:
 
 
 @dataclass
+class NewEntity:
+    """An entity of ``long_term.bulk_add_entities``."""
+
+    name: str
+    type: str
+    description: str | None = None
+    # Typed property values, with their keys as written; string values only.
+    properties: dict[str, str] | None = None
+    # The user whose memory the entity belongs to; None for a shared entity.
+    user_id: str | None = None
+
+
+@dataclass
+class BulkEntityOutcome:
+    """What NAMS did with one entity of a bulk add, at its ``index`` in the list sent."""
+
+    index: int
+    name: str
+    type: str
+    # For ``merged``, the id of the entity it was merged into. None when it failed.
+    id: str | None = None
+    # ``created``, ``merged`` or ``review_pending``; None when it failed.
+    resolution: str | None = None
+    merged_into: str | None = None
+    # For ``review_pending``: the entity that NAMS queued it for review against.
+    duplicate_of: str | None = None
+    user_id: str | None = None
+    # Why NAMS did not write it.
+    error: str | None = None
+
+
+@dataclass
+class BulkEntitiesResult:
+    """The result of ``long_term.bulk_add_entities``: one outcome per entity sent."""
+
+    created: int = 0
+    merged: int = 0
+    review_pending: int = 0
+    failed: int = 0
+    results: list[BulkEntityOutcome] = field(default_factory=list)
+
+
+@dataclass
+class NewRelationship:
+    """A relationship of ``long_term.bulk_add_relationships``."""
+
+    source_id: str
+    target_id: str
+    relationship_type: str
+    # Above 0 up to 1; NAMS takes 1 when it is None.
+    confidence: float | None = None
+    properties: dict[str, Any] | None = None
+    # The user whose memory both entities must belong to.
+    user_id: str | None = None
+
+
+@dataclass
+class BulkRelationshipOutcome:
+    """What NAMS did with one relationship of a bulk add, at its ``index`` in the list sent."""
+
+    index: int
+    source_id: str
+    target_id: str
+    # None when it failed.
+    id: str | None = None
+    relationship_type: str | None = None
+    # The type as the caller wrote it, when NAMS stored the relationship under
+    # its fallback type.
+    predicate: str | None = None
+    confidence: float | None = None
+    # False when NAMS asserted a relationship that already existed, or did not write it.
+    created: bool = False
+    # Why NAMS did not write it.
+    error: str | None = None
+
+
+@dataclass
+class BulkRelationshipsResult:
+    """The result of ``long_term.bulk_add_relationships``: one outcome per relationship sent."""
+
+    created: int = 0
+    # Relationships that already existed, and that NAMS asserted again.
+    reasserted: int = 0
+    failed: int = 0
+    results: list[BulkRelationshipOutcome] = field(default_factory=list)
+
+
+@dataclass
+class ExpandedNode:
+    """A node of any memory label: an Entity, a Message, a ReasoningTrace and so on."""
+
+    id: str
+    labels: list[str] = field(default_factory=list)
+    # The node's properties as NAMS stores them, with their keys as written.
+    properties: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class ExpandedEdge:
+    # Stable across calls: the same edge has the same id in every expansion.
+    id: str
+    source_id: str
+    target_id: str
+    type: str
+    legacy_type: str | None = None
+    confidence: float | None = None
+    method: str | None = None
+    # The type as the caller wrote it, when NAMS stored the relationship under
+    # its fallback type.
+    predicate: str | None = None
+    # The messages that the relationship was extracted from.
+    source_message_count: int | None = None
+
+
+@dataclass
+class ExpandedGraph:
+    """The result of ``long_term.expand_graph``."""
+
+    # The new neighbours, nearest first and then most recently updated.
+    nodes: list[ExpandedNode] = field(default_factory=list)
+    # Every relationship among the node, the loaded ids and the new neighbours.
+    edges: list[ExpandedEdge] = field(default_factory=list)
+    # NAMS found more new neighbours than it returned: total is above shown.
+    truncated: bool = False
+    total: int = 0
+    # The new neighbours that NAMS returned, 200 at most.
+    shown: int = 0
+
+
+@dataclass
 class EntityFeedbackResult:
     id: str
     updated: bool

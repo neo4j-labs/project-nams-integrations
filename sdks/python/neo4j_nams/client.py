@@ -7,6 +7,7 @@ import dataclasses
 import math
 import os
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from . import _parse as P
@@ -27,7 +28,9 @@ from .types import (
     AgentStepExplanation,
     ApiKey,
     ApiKeyCategory,
+    BulkEntitiesResult,
     BulkMessageInput,
+    BulkRelationshipsResult,
     Conversation,
     ConversationContext,
     ConversationPage,
@@ -48,11 +51,14 @@ from .types import (
     EntityMergeResult,
     EntityProvenance,
     EntityResolution,
+    ExpandedGraph,
     ExtractionStatus,
     Fact,
     InviteRole,
     MemberInvite,
     Message,
+    NewEntity,
+    NewRelationship,
     Preference,
     ProvisionResult,
     ReasoningStep,
@@ -112,6 +118,16 @@ def _string_metadata(method: str, metadata: dict[str, str] | None) -> dict[str, 
         if not isinstance(value, str):
             raise ValidationError(f'{method}: metadata "{key}" must be a string')
     return metadata
+
+
+def _string_properties(
+    method: str, properties: dict[str, str] | None
+) -> dict[str, str] | None:
+    # NAMS stores entity properties as strings.
+    for key, value in (properties or {}).items():
+        if not isinstance(value, str):
+            raise ValidationError(f'{method}: property "{key}" must be a string')
+    return properties
 
 
 def _number_metrics(
@@ -307,14 +323,18 @@ class _LongTerm:
         entity_type: str,
         *,
         description: str | None = None,
+        properties: dict[str, str] | None = None,
         user_id: str | None = None,
     ) -> Entity:
         """Create an entity. When NAMS merges the name onto an existing entity,
         return that entity, read with ``get_entity``, with ``resolution`` set;
         when that entity is gone, the name and type sent, under its id.
 
-        With ``user_id`` (REST only), the entity belongs to that user's memory
-        and resolves only against it; without, it is shared."""
+        ``properties`` (REST only) are the entity's typed property values,
+        with their keys as written: strings only, and the active ontology's
+        required properties must be there. With ``user_id`` (REST only), the
+        entity belongs to that user's memory and resolves only against it;
+        without, it is shared."""
         d = await self._t.request(
             "add_entity",
             {
@@ -322,6 +342,7 @@ class _LongTerm:
                 "entity_type": entity_type,
                 "type": entity_type,
                 "description": description,
+                "properties": _string_properties("add_entity", properties),
                 "user_id": _user("add_entity", user_id),
             },
         )
@@ -465,6 +486,79 @@ class _LongTerm:
             },
         )
         return P.parse_relationship(d)
+
+    async def bulk_add_entities(self, entities: Sequence[NewEntity]) -> BulkEntitiesResult:
+        """Create entities in one request, in order: each one is resolved
+        against those before it, so a duplicate in the list merges. An entity
+        that NAMS does not write has an ``error`` in its outcome, and the
+        others are written. NAMS takes at most 100 entities per call, and
+        refuses a longer or empty list with ``BadRequestError``. REST only."""
+        d = await self._t.request(
+            "bulk_add_entities",
+            {
+                "entities": [
+                    {
+                        "name": e.name,
+                        "type": e.type,
+                        "description": e.description,
+                        "properties": _string_properties("bulk_add_entities", e.properties),
+                        "user_id": _user("bulk_add_entities", e.user_id),
+                    }
+                    for e in entities
+                ]
+            },
+        )
+        return P.parse_bulk_entities(d)
+
+    async def bulk_add_relationships(
+        self, relationships: Sequence[NewRelationship]
+    ) -> BulkRelationshipsResult:
+        """Create relationships in one request. A relationship that NAMS does
+        not write has an ``error`` in its outcome, and the others are written.
+        NAMS takes at most 100 relationships per call, and refuses a longer or
+        empty list with ``BadRequestError``. REST only."""
+        d = await self._t.request(
+            "bulk_add_relationships",
+            {
+                "relationships": [
+                    {
+                        "source_id": r.source_id,
+                        "target_id": r.target_id,
+                        "relationship_type": r.relationship_type,
+                        "confidence": r.confidence,
+                        "properties": r.properties,
+                        "user_id": _user("bulk_add_relationships", r.user_id),
+                    }
+                    for r in relationships
+                ]
+            },
+        )
+        return P.parse_bulk_relationships(d)
+
+    async def expand_graph(
+        self,
+        node_id: str,
+        *,
+        loaded_ids: Sequence[str] = (),
+        depth: int | None = None,
+        user_id: str | None = None,
+    ) -> ExpandedGraph:
+        """The neighbourhood of a node of any memory label, up to ``depth``
+        hops (1 to 3, NAMS's default 1): its new neighbours and the
+        relationships among them, the node and ``loaded_ids``. Pass the ids
+        already shown as ``loaded_ids`` to read only what is new. NAMS returns
+        200 new neighbours at most, and takes 1000 ``loaded_ids`` at most.
+        With ``user_id``, only that user's memory. REST only."""
+        d = await self._t.request(
+            "expand_graph",
+            {
+                "node_id": node_id,
+                "loaded_ids": list(loaded_ids),
+                "depth": depth,
+                "user_id": _user("expand_graph", user_id),
+            },
+        )
+        return P.parse_expanded_graph(d)
 
     async def merge_duplicate_entities(
         self, source_id: str, target_id: str, *, canonical_name: str | None = None

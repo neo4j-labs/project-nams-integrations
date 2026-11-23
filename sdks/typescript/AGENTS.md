@@ -1,6 +1,6 @@
 # TypeScript SDK
 
-The rules for every SDK are in the root [`AGENTS.md`](../../AGENTS.md).
+The rules for every SDK are in [`sdks/AGENTS.md`](../AGENTS.md).
 
 npm `@neo4j-labs/nams`, an ES module with subpath exports. The Vercel AI SDK
 provider is its own package, `@neo4j-labs/nams-ai-provider`.

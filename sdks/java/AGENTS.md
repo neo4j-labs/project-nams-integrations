@@ -5,7 +5,7 @@
 - **Implement, review, design, or document:** read [Design and implementation](CODING_STANDARDS.md#design-and-implementation).
 - **Complete changes, verify hosted behavior, or deliver source:** follow [Verification and delivery](CODING_STANDARDS.md#verification-and-delivery).
 
-The rules for every SDK are in the root [`AGENTS.md`](../../AGENTS.md).
+The rules for every SDK are in [`sdks/AGENTS.md`](../AGENTS.md).
 
 Maven `com.neo4jlabs:neo4j-nams`, package `com.neo4jlabs.nams`. The client and
 the conformance server build on Java 17, and the examples on Java 25: keep the

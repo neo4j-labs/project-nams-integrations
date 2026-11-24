@@ -47,6 +47,7 @@ public class ContractTests
         Ont = Id(51), Ver = Id(52), Job = Id(53), Ver0 = Id(54);
     private const string Lodge = "pt_5e0c2a91d4b7";
     private static readonly string Ws2 = Id(72), Inv = Id(91), Inv2 = Id(92), Ent4 = Id(14), Rel2 = Id(62);
+    private static readonly string Ent15 = Id(15), Ent16 = Id(16), Rel3 = Id(63);
     private const string Alice = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", Ivy = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
     private static readonly string Run = $"run-{Id(81)}", Skill = $"sk-run-{Id(81)}", SkillVersion = $"sv-run-{Id(81)}";
     /// <summary>The pairId that NAMS computes for the pair Ent4 → Ent1.</summary>
@@ -55,6 +56,9 @@ public class ContractTests
     private const string T2 = "2026-08-26T09:16:00Z";
     private const string Cursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
     private const string NextCursor = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
+    /// <summary>The cursor of the entity page before the fixture's, and the one that NAMS computes for its last entity.</summary>
+    private const string EntityCursor = "eyJ2IjoiQWRhIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTAifQ";
+    private const string NextEntityCursor = "eyJ2IjoiQm9iIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTUifQ";
 
     /// <summary>User data that the SDK sends, and that NAMS returns, with its keys as written.</summary>
     private static Dictionary<string, string> SentMetadata() => new() { ["trip_id"] = "t-1" };
@@ -385,15 +389,26 @@ public class ContractTests
             },
             Query: new() { ["name"] = "Alice", ["type"] = "PERSON", ["userId"] = "alice" }),
         ["LongTerm.ListEntitiesAsync"] = new(
-            async c => await c.LongTerm.ListEntitiesAsync("PERSON", 1, userId: "alice"),
+            async c => await c.LongTerm.ListEntitiesAsync("PERSON", 2, sort: EntitySort.Name, order: SortOrder.Asc,
+                cursor: EntityCursor, from: new DateTimeOffset(2026, 8, 1, 0, 0, 0, TimeSpan.Zero),
+                to: new DateTimeOffset(2026, 9, 1, 1, 59, 59, 500, TimeSpan.FromHours(2))),
             r =>
             {
-                var list = (EntityList)r!;
-                var e = list.Entities[0];
-                Assert.Equal((Ent1, "Alice", T1, "extraction"), (e.Id, e.Name, e.CreatedAt, e.SourceStage));
-                Assert.True(list.Truncated);
+                var page = (EntityPage)r!;
+                var e = page.Entities[0];
+                Assert.Equal((Ent1, "Alice", T1, "extraction", "alice"), (e.Id, e.Name, e.CreatedAt, e.SourceStage, e.UserId));
+                Assert.Equivalent(new Entity
+                {
+                    Id = Ent15, Name = "Bob", Type = "PERSON", Description = "",
+                    CreatedAt = "2026-08-27T10:00:00Z", UpdatedAt = "2026-08-27T10:00:00Z",
+                }, page.Entities[1], strict: true);
+                Assert.Equal(NextEntityCursor, page.NextCursor);
             },
-            Query: new() { ["type"] = "PERSON", ["limit"] = "1", ["userId"] = "alice" }),
+            Query: new()
+            {
+                ["type"] = "PERSON", ["limit"] = "2", ["sort"] = "name", ["order"] = "asc", ["cursor"] = EntityCursor,
+                ["from"] = "2026-08-01T00:00:00Z", ["to"] = "2026-08-31T23:59:59.5Z",
+            }),
         ["LongTerm.GetRelatedEntitiesAsync"] = new(
             async c => await c.LongTerm.GetRelatedEntitiesAsync(Ent1, relationshipType: "knows", depth: 3, limit: 2, userId: "alice"),
             r => Assert.Equivalent(new RelatedEntityList
@@ -459,13 +474,27 @@ public class ContractTests
                 Assert.Equal((Ent2, Ent1, "merged"), (m.SourceId, m.TargetId, m.Status));
             }),
         ["LongTerm.GetEntityGraphAsync"] = new(
-            async c => await c.LongTerm.GetEntityGraphAsync(userId: "alice"),
-            r =>
+            async c => await c.LongTerm.GetEntityGraphAsync(2, "alice", type: "PERSON",
+                from: new DateTimeOffset(2026, 8, 1, 0, 0, 0, TimeSpan.Zero),
+                to: new DateTimeOffset(2026, 8, 31, 23, 59, 59, TimeSpan.Zero)),
+            r => Assert.Equivalent(new EntityGraph
             {
-                var g = (EntityGraph)r!;
-                Assert.Equal((Ent1, "Alice"), (g.Nodes[0].Id, g.Nodes[0].Name));
-                Assert.Equal((Rel, Ent1, Ent2, "VISITED"), (g.Edges[0].Id, g.Edges[0].Source, g.Edges[0].Target, g.Edges[0].Type));
-            },
+                Nodes =
+                [
+                    new EntityGraphNode { Id = Ent16, Name = "Carol", Type = "PERSON" },
+                    new EntityGraphNode { Id = Ent1, Name = "Alice", Type = "PERSON" },
+                ],
+                Edges = [new EntityGraphEdge { Id = Rel3, Source = Ent1, Target = Ent16, Type = "KNOWS" }],
+                Truncated = true,
+            }, r, strict: true),
+            Query: new()
+            {
+                ["limit"] = "2", ["userId"] = "alice", ["type"] = "PERSON",
+                ["from"] = "2026-08-01T00:00:00Z", ["to"] = "2026-08-31T23:59:59Z",
+            }),
+        ["LongTerm.CountEntitiesAsync"] = new(
+            async c => await c.LongTerm.CountEntitiesAsync(userId: "alice"),
+            r => Assert.Equal(3L, (long)r!),
             Query: new() { ["userId"] = "alice" }),
         ["LongTerm.AddRelationshipAsync"] = new(
             async c => await c.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", new() { ["trip_id"] = "t-1" },
@@ -1475,8 +1504,7 @@ public class ContractTests
     {
         new object?[] { "GetConversationAsync at its limit", 2, true },
         new object?[] { "GetConversationAsync below NAMS's default of 50", null, false },
-        new object?[] { "GetEntityGraphAsync at its limit", 2, true },
-        new object?[] { "GetEntityGraphAsync below NAMS's default of 250", null, false },
+        new object?[] { "GetEntityGraphAsync as NAMS says, below its default of 250", null, true },
         new object?[] { "Reviews.ListAsync below NAMS's default of 50", null, false },
     };
 

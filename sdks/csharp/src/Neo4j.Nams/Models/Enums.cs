@@ -57,6 +57,23 @@ public enum ConversationPurge
     Extracted
 }
 
+/// <summary>The field that <c>ListEntitiesAsync</c> orders by.</summary>
+public enum EntitySort
+{
+    Name,
+    Type,
+    /// <summary>NAMS lists only the entities that have a confidence: those added without extraction have none.</summary>
+    Confidence,
+    UpdatedAt
+}
+
+/// <summary>The direction of the sort of <c>ListEntitiesAsync</c>.</summary>
+public enum SortOrder
+{
+    Asc,
+    Desc
+}
+
 /// <summary>JSON converter that serializes enums as lowercase strings.</summary>
 public class LowercaseEnumConverter<T> : JsonConverter<T> where T : struct, Enum
 {

@@ -17,7 +17,7 @@ public class UserScopeTests
         "LongTerm.GetEntityHistoryAsync", "LongTerm.GetEntityGraphAsync", "LongTerm.GetEntityByNameAsync",
         "LongTerm.GetRelatedEntitiesAsync", "LongTerm.AddRelationshipAsync", "Reasoning.GetSimilarTracesAsync", "Reasoning.ListTracesAsync",
         "Reasoning.SearchStepsAsync", "DeleteUserMemoryAsync", "LongTerm.BulkAddEntitiesAsync", "LongTerm.BulkAddRelationshipsAsync",
-        "LongTerm.ExpandGraphAsync",
+        "LongTerm.ExpandGraphAsync", "LongTerm.CountEntitiesAsync",
     };
 
     private static Task Call(MemoryClient c, string method, string userId) => method switch
@@ -41,6 +41,7 @@ public class UserScopeTests
         "LongTerm.BulkAddRelationshipsAsync" => c.LongTerm.BulkAddRelationshipsAsync(
             [new NewRelationship { SourceId = Entity, TargetId = Entity, RelationshipType = "KNOWS", UserId = userId }]),
         "LongTerm.ExpandGraphAsync" => c.LongTerm.ExpandGraphAsync(Entity, userId: userId),
+        "LongTerm.CountEntitiesAsync" => c.LongTerm.CountEntitiesAsync(userId: userId),
         _ => throw new ArgumentOutOfRangeException(nameof(method)),
     };
 

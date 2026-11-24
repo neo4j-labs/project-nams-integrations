@@ -6,8 +6,8 @@ namespace Neo4j.Nams.Tests.Unit;
 
 /// <summary>
 /// The TCK bridge protocol has no cursor, offset, entity type filter, entity
-/// properties, graph limit, related-entities limit or relationship confidence
-/// for these methods: the bridge refuses each before any request rather than
+/// properties, entity sort or order, creation-time bounds, graph limit,
+/// related-entities limit or relationship confidence for these methods: the bridge refuses each before any request rather than
 /// drop it.
 /// </summary>
 [Trait("Category", "Unit")]
@@ -27,6 +27,14 @@ public class BridgeOptionsTests
         { "SearchEntitiesAsync of one type", "search_entities", "type" },
         { "GetEntityByNameAsync of one type", "get_entity_by_name", "type" },
         { "GetEntityGraphAsync with a limit", "get_entity_graph", "limit" },
+        { "GetEntityGraphAsync of one type", "get_entity_graph", "type" },
+        { "GetEntityGraphAsync from a time", "get_entity_graph", "from" },
+        { "GetEntityGraphAsync to a time", "get_entity_graph", "to" },
+        { "ListEntitiesAsync sorted", "list_entities", "sort" },
+        { "ListEntitiesAsync in an order", "list_entities", "order" },
+        { "ListEntitiesAsync from a cursor", "list_entities", "cursor" },
+        { "ListEntitiesAsync from a time", "list_entities", "from" },
+        { "ListEntitiesAsync to a time", "list_entities", "to" },
         { "AddRelationshipAsync with a confidence", "add_relationship", "confidence" },
         { "GetRelatedEntitiesAsync with a limit", "get_related_entities", "limit" },
         { "ListTracesAsync from an offset", "list_traces", "offset" },
@@ -41,6 +49,14 @@ public class BridgeOptionsTests
         "SearchEntitiesAsync of one type" => client.LongTerm.SearchEntitiesAsync("Alice", type: "PERSON"),
         "GetEntityByNameAsync of one type" => client.LongTerm.GetEntityByNameAsync("Alice", type: "PERSON"),
         "GetEntityGraphAsync with a limit" => client.LongTerm.GetEntityGraphAsync(limit: 10),
+        "GetEntityGraphAsync of one type" => client.LongTerm.GetEntityGraphAsync(type: "PERSON"),
+        "GetEntityGraphAsync from a time" => client.LongTerm.GetEntityGraphAsync(from: DateTimeOffset.UnixEpoch),
+        "GetEntityGraphAsync to a time" => client.LongTerm.GetEntityGraphAsync(to: DateTimeOffset.UnixEpoch),
+        "ListEntitiesAsync sorted" => client.LongTerm.ListEntitiesAsync(sort: EntitySort.Name),
+        "ListEntitiesAsync in an order" => client.LongTerm.ListEntitiesAsync(order: SortOrder.Asc),
+        "ListEntitiesAsync from a cursor" => client.LongTerm.ListEntitiesAsync(cursor: "cur-1"),
+        "ListEntitiesAsync from a time" => client.LongTerm.ListEntitiesAsync(from: DateTimeOffset.UnixEpoch),
+        "ListEntitiesAsync to a time" => client.LongTerm.ListEntitiesAsync(to: DateTimeOffset.UnixEpoch),
         "AddRelationshipAsync with a confidence" => client.LongTerm.AddRelationshipAsync("e1", "e2", "KNOWS", confidence: 0.8),
         "GetRelatedEntitiesAsync with a limit" => client.LongTerm.GetRelatedEntitiesAsync("e1", limit: 10),
         "ListTracesAsync from an offset" => client.Reasoning.ListTracesAsync(offset: 0),
@@ -48,11 +64,12 @@ public class BridgeOptionsTests
         _ => throw new ArgumentOutOfRangeException(nameof(call)),
     };
 
-    public static TheoryData<string> RestOnlyMethods => new() { "expand_graph", "bulk_add_entities", "bulk_add_relationships" };
+    public static TheoryData<string> RestOnlyMethods => new() { "expand_graph", "bulk_add_entities", "bulk_add_relationships", "count_entities" };
 
     private static Task CallRestOnly(MemoryClient client, string method) => method switch
     {
         "expand_graph" => client.LongTerm.ExpandGraphAsync("n1"),
+        "count_entities" => client.LongTerm.CountEntitiesAsync(),
         "bulk_add_entities" => client.LongTerm.BulkAddEntitiesAsync([new NewEntity { Name = "Alice", Type = "PERSON" }]),
         "bulk_add_relationships" => client.LongTerm.BulkAddRelationshipsAsync(
             [new NewRelationship { SourceId = "e1", TargetId = "e2", RelationshipType = "KNOWS" }]),

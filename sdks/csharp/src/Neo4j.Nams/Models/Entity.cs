@@ -494,7 +494,8 @@ public class EntityGraph
 
     /// <summary>
     /// NAMS returned as many nodes as the limit (250 when none is given), so
-    /// the graph may have more. Null on the bridge transport.
+    /// the graph may have more: narrow it by type or time to see the rest. Null
+    /// on the bridge transport.
     /// </summary>
     [JsonPropertyName("truncated")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -524,17 +525,19 @@ public class RelatedEntityList
     public bool? Truncated { get; set; }
 }
 
-/// <summary>The result of <c>ListEntitiesAsync</c>.</summary>
-public class EntityList
+/// <summary>One page of <c>ListEntitiesAsync</c>.</summary>
+public class EntityPage
 {
     [JsonPropertyName("entities")] public List<Entity> Entities { get; set; } = new();
 
     /// <summary>
-    /// NAMS returned as many entities as the limit (50 when none is given), so
-    /// there may be more. NAMS has no cursor for this list. Null on the bridge
-    /// transport.
+    /// Pass as <c>cursor</c> to read the next page; null when there are no more,
+    /// and on the bridge transport. NAMS sets it whenever the page is full, so the
+    /// page after a full last one is empty.
     /// </summary>
-    [JsonPropertyName("truncated")]
+    [JsonPropertyName("next_cursor")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? Truncated { get; set; }
+    public string? NextCursor { get => _nextCursor; set => _nextCursor = string.IsNullOrEmpty(value) ? null : value; }
+
+    private string? _nextCursor;
 }

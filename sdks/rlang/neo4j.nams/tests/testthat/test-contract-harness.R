@@ -31,3 +31,13 @@ test_that("the harness checks a response body against the spec", {
   errors <- contract_validate_response(f$operation, 200, '{"messages":[{"id":1}]}')
   expect_match(paste(errors, collapse = "\n"), "id", fixed = TRUE)
 })
+
+test_that("the harness rejects a number at a bound that the spec marks exclusive, as OpenAPI 3.0 writes it", {
+  relationship <- function(confidence) {
+    list(method = "POST", path = "/v1/relationships", headers = auth,
+         body = sprintf('{"sourceId":"e-1","targetId":"e-2","relationshipType":"KNOWS","confidence":%s}', confidence))
+  }
+  expect_match(paste(contract_validate_request(relationship("0")), collapse = "\n"), "confidence", fixed = TRUE)
+  expect_match(paste(contract_validate_request(relationship("1.5")), collapse = "\n"), "confidence", fixed = TRUE)
+  expect_equal(contract_validate_request(relationship("1")), character(0))
+})

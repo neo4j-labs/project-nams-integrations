@@ -48,6 +48,7 @@ func (o UserOption) applyListEntities(p *listEntitiesParams)           { p.user 
 func (o UserOption) applyGetEntity(p *getEntityParams)                 { p.user = o.scope() }
 func (o UserOption) applyGetEntityHistory(p *getEntityHistoryParams)   { p.user = o.scope() }
 func (o UserOption) applyGetEntityGraph(p *getEntityGraphParams)       { p.user = o.scope() }
+func (o UserOption) applyCountEntities(p *countEntitiesParams)         { p.user = o.scope() }
 func (o UserOption) applySearchMessages(p *searchMessagesParams)       { p.user = o.scope() }
 func (o UserOption) applyListConversations(p *listConversationsParams) { p.user = o.scope() }
 func (o UserOption) applyGetSimilarTraces(p *getSimilarTracesParams)   { p.user = o.scope() }

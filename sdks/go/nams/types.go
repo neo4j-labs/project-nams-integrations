@@ -345,18 +345,39 @@ type EntityGraph struct {
 	Nodes []EntityGraphNode `json:"nodes"`
 	Edges []EntityGraphEdge `json:"edges"`
 	// Truncated is set over REST when NAMS returned as many nodes as the
-	// limit (250 when none is given), so the graph may have more.
+	// limit (250 when none is given), so the graph may have more: narrow it
+	// by type or time to see the rest.
 	Truncated bool `json:"truncated,omitempty"`
 }
 
-// EntityList is the result of ListEntities.
-type EntityList struct {
+// EntityPage is one page of ListEntities.
+type EntityPage struct {
 	Entities []BaseEntity `json:"entities"`
-	// Truncated is set over REST when NAMS returned as many entities as the
-	// limit (50 when none is given), so there may be more. NAMS has no cursor
-	// for this list.
-	Truncated bool `json:"truncated,omitempty"`
+	// NextCursor reads the next page through WithCursor; it is empty when
+	// there are no more, and on the bridge transport. NAMS sets it whenever
+	// the page is full, so the page after a full last one is empty.
+	NextCursor string `json:"next_cursor,omitempty"`
 }
+
+// EntitySort is the field that ListEntities orders by.
+type EntitySort string
+
+// The fields that ListEntities orders by.
+const (
+	EntitySortName       EntitySort = "name"
+	EntitySortType       EntitySort = "type"
+	EntitySortConfidence EntitySort = "confidence"
+	EntitySortUpdatedAt  EntitySort = "updatedAt"
+)
+
+// SortOrder is the direction of the sort of ListEntities.
+type SortOrder string
+
+// The directions of a sort.
+const (
+	SortAsc  SortOrder = "asc"
+	SortDesc SortOrder = "desc"
+)
 
 // RelatedEntity is an entity that GetRelatedEntities reached.
 type RelatedEntity struct {

@@ -685,10 +685,13 @@ func conversationPage(raw any, p map[string]any) any {
 	}
 }
 
-func entityList(raw any, p map[string]any) any {
-	// listOf always returns a list.
-	entities, _ := listOf("entities", entityFields)(raw, p).([]any)
-	return map[string]any{"entities": entities, "truncated": filled(entities, p, 50)}
+func entityPage(raw any, p map[string]any) any {
+	// A reply that is not an object has no cursor.
+	m, _ := raw.(map[string]any)
+	return map[string]any{
+		"entities":    listOf("entities", entityFields)(raw, p),
+		"next_cursor": m["next_cursor"],
+	}
 }
 
 var (
@@ -758,16 +761,6 @@ func expandedGraph(raw any, p map[string]any) any {
 		"truncated": total > shown,
 		"total":     total,
 		"shown":     shown,
-	}
-}
-
-func entityGraph(raw any, p map[string]any) any {
-	// listOf always returns a list.
-	nodes, _ := listOf("nodes", namedEntityFields)(raw, p).([]any)
-	return map[string]any{
-		"nodes":     nodes,
-		"edges":     listOf("edges", graphEdgeFields)(raw, p),
-		"truncated": filled(nodes, p, 250),
 	}
 }
 
@@ -879,6 +872,9 @@ var restRoutes = map[string]*restRoute{
 			"failed":     "failed",
 			"results":    nest{"results", merge(relationshipFields, fieldMap{"index": "index", "error": "error"})},
 		})},
+	"count_entities": {method: http.MethodGet, path: "/entities/count",
+		query:  fieldMap{"user_id": "userId"},
+		result: object(fieldMap{"count": "count"})},
 	"expand_graph": {method: http.MethodPost, path: "/graph/expand",
 		body:    fieldMap{"node_id": "nodeId", "loaded_ids": "loadedIds", "depth": "depth", "user_id": "userId"},
 		result:  expandedGraph,
@@ -1000,8 +996,11 @@ var restRoutes = map[string]*restRoute{
 		pathParams: fieldMap{"conversation_id": "id"},
 		result:     listOf("reflections", reflectionFields)},
 	"list_entities": {method: http.MethodGet, path: "/entities",
-		query:  fieldMap{"type": "type", "limit": "limit", "user_id": "userId"},
-		result: entityList},
+		query: fieldMap{
+			"type": "type", "limit": "limit", "user_id": "userId",
+			"sort": "sort", "order": "order", "cursor": "cursor", "from": "from", "to": "to",
+		},
+		result: entityPage},
 	"get_entity": {method: http.MethodGet, path: "/entities/{id}",
 		pathParams: fieldMap{"entity_id": "id"},
 		query:      fieldMap{"user_id": "userId"},
@@ -1030,8 +1029,12 @@ var restRoutes = map[string]*restRoute{
 		body:       fieldMap{"target_id": "targetId"},
 		result:     object(fieldMap{"source_id": "sourceId", "target_id": "targetId", "status": "status"})},
 	"get_entity_graph": {method: http.MethodGet, path: "/entities/graph",
-		query:  fieldMap{"limit": "limit", "user_id": "userId"},
-		result: entityGraph},
+		query: fieldMap{"limit": "limit", "user_id": "userId", "type": "type", "from": "from", "to": "to"},
+		result: object(fieldMap{
+			"nodes":     nest{"nodes", namedEntityFields},
+			"edges":     nest{"edges", graphEdgeFields},
+			"truncated": "truncated",
+		})},
 	"explain_step": {method: http.MethodGet, path: "/reasoning/explain/{stepId}",
 		pathParams: fieldMap{"step_id": "stepId"},
 		result: object(merge(stepFields, fieldMap{

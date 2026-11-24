@@ -1004,33 +1004,64 @@ func TestE2EBulkAddRelationshipsRelatesEntitiesAndReportsAnEdgeToAnUnknownEntity
 	}), "no relationship %s to %s", made.ID, acme.ID)
 }
 
-func TestE2EReadsCutOffAtTheirLimitSaySo(t *testing.T) {
+func TestE2EGetEntityGraphCutOffAtItsLimitSaysSo(t *testing.T) {
 	c := e2eClient(t)
 	e2eNewEntity(t, c, "", "", "")
-	tests := map[string]func(ctx context.Context) (int, bool, error){
-		"ListEntities": func(ctx context.Context) (int, bool, error) {
-			list, err := c.LongTerm.ListEntities(ctx, "", 1)
-			if err != nil {
-				return 0, false, err
-			}
-			return len(list.Entities), list.Truncated, nil
-		},
-		"GetEntityGraph": func(ctx context.Context) (int, bool, error) {
-			graph, err := c.LongTerm.GetEntityGraph(ctx, nams.WithGraphLimit(1))
-			if err != nil {
-				return 0, false, err
-			}
-			return len(graph.Nodes), graph.Truncated, nil
-		},
-	}
-	for name, read := range tests {
-		t.Run(name, func(t *testing.T) {
-			n, truncated, err := read(context.Background())
 
-			require.NoError(t, err)
-			assert.Equal(t, 1, n)
-			assert.True(t, truncated)
-		})
+	graph, err := c.LongTerm.GetEntityGraph(context.Background(), nams.WithGraphLimit(1))
+
+	require.NoError(t, err)
+	assert.Len(t, graph.Nodes, 1)
+	assert.True(t, graph.Truncated)
+}
+
+func TestE2EListEntitiesPagesByNameWithTheCursorThatNAMSReturns(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	since := time.Now().Add(-10 * time.Minute)
+	e2eNewEntity(t, c, "", "", "")
+	e2eNewEntity(t, c, "", "", "")
+	byName := []nams.ListEntitiesOption{nams.WithEntitySort(nams.EntitySortName), nams.WithSortOrder(nams.SortAsc), nams.WithFrom(since)}
+
+	page1, err := c.LongTerm.ListEntities(ctx, "", 1, byName...)
+	require.NoError(t, err)
+	require.Len(t, page1.Entities, 1)
+	require.NotEmpty(t, page1.NextCursor)
+	page2, err := c.LongTerm.ListEntities(ctx, "", 1, append(byName, nams.WithCursor(page1.NextCursor))...)
+
+	require.NoError(t, err)
+	require.Len(t, page2.Entities, 1)
+	assert.NotEqual(t, page1.Entities[0].ID, page2.Entities[0].ID)
+}
+
+func TestE2EEntityReadsLeaveOutTheEntitiesCreatedAfterTo(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	e2eNewEntity(t, c, "", "", "")
+	before := nams.WithTo(time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))
+
+	page, err := c.LongTerm.ListEntities(ctx, "", 0, before)
+	require.NoError(t, err)
+	assert.Empty(t, page.Entities)
+	assert.Empty(t, page.NextCursor)
+	graph, err := c.LongTerm.GetEntityGraph(ctx, before)
+	require.NoError(t, err)
+	assert.Equal(t, []int{0, 0}, []int{len(graph.Nodes), len(graph.Edges)})
+	assert.False(t, graph.Truncated)
+}
+
+func TestE2EGetEntityGraphKeepsTheEntitiesOfOneTypeCreatedWithinFromAndTo(t *testing.T) {
+	c := e2eClient(t)
+	now := time.Now()
+	person := e2eNewEntity(t, c, "TCK Graph "+e2eRandomHex(8), "person", "")
+
+	graph, err := c.LongTerm.GetEntityGraph(context.Background(), nams.WithEntityType("PERSON"),
+		nams.WithFrom(now.Add(-10*time.Minute)), nams.WithTo(now.Add(10*time.Minute)))
+
+	require.NoError(t, err)
+	assert.Contains(t, ids(graph.Nodes, func(n nams.EntityGraphNode) string { return n.ID }), person.ID)
+	for _, n := range graph.Nodes {
+		assert.True(t, strings.EqualFold(n.Type, "person"), "a node of type %q came back", n.Type)
 	}
 }
 
@@ -1997,6 +2028,11 @@ func TestE2EEntityReadsWithAUserSeeThatUsersEntitiesAndNoOther(t *testing.T) {
 	listed, err := c.LongTerm.ListEntities(ctx, "", 0, nams.WithUserID(alice))
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{person.ID, company.ID}, ids(listed.Entities, entityID))
+	for user, want := range map[string]int{alice: 2, bob: 0} {
+		count, err := c.LongTerm.CountEntities(ctx, nams.WithUserID(user))
+		require.NoError(t, err)
+		assert.Equal(t, want, count, "the entities of %s", user)
+	}
 
 	byName, err := c.LongTerm.GetEntityByName(ctx, person.Name, nams.WithUserID(alice))
 	require.NoError(t, err)

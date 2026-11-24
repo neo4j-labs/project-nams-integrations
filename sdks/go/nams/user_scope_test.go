@@ -47,6 +47,10 @@ var scopedCalls = map[string]func(ctx context.Context, c *nams.Client, userID st
 		_, err := c.LongTerm.GetEntityGraph(ctx, nams.WithUserID(userID))
 		return err
 	},
+	"LongTerm.CountEntities": func(ctx context.Context, c *nams.Client, userID string) error {
+		_, err := c.LongTerm.CountEntities(ctx, nams.WithUserID(userID))
+		return err
+	},
 	"LongTerm.GetRelatedEntities": func(ctx context.Context, c *nams.Client, userID string) error {
 		_, err := c.LongTerm.GetRelatedEntities(ctx, "e1", nams.WithUserID(userID))
 		return err

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"time"
 )
@@ -138,6 +137,9 @@ func (l *LongTermMemory) BulkAddRelationships(ctx context.Context, relationships
 	for _, r := range relationships {
 		item := map[string]any{"source_id": r.SourceID, "target_id": r.TargetID, "relationship_type": r.RelationshipType}
 		if r.Confidence != nil {
+			if err := checkRelationshipConfidence("BulkAddRelationships", *r.Confidence); err != nil {
+				return nil, err
+			}
 			item["confidence"] = *r.Confidence
 		}
 		if r.Properties != nil {
@@ -153,6 +155,16 @@ func (l *LongTermMemory) BulkAddRelationships(ctx context.Context, relationships
 		return nil, err
 	}
 	return &result, nil
+}
+
+// checkRelationshipConfidence refuses a confidence that NAMS refuses, 0 or
+// below or above 1. NaN and an infinity, which JSON cannot carry, fall
+// outside the range too.
+func checkRelationshipConfidence(method string, confidence float64) error {
+	if confidence > 0 && confidence <= 1 {
+		return nil
+	}
+	return &ValidationError{MemoryError{Message: method + ": confidence must be above 0 and at most 1"}}
 }
 
 // itemUser is the user of one item of a bulk write, where an empty one is a
@@ -451,9 +463,8 @@ func (l *LongTermMemory) AddRelationship(ctx context.Context, sourceID, targetID
 		"relationship_type": relType,
 	}
 	if p.confidence != nil {
-		if c := *p.confidence; math.IsNaN(c) || math.IsInf(c, 0) || c > 1 {
-			// NAMS refuses a confidence above 1, and JSON cannot carry NaN or an infinity.
-			return nil, &ValidationError{MemoryError{Message: "AddRelationship: confidence must be a finite number of at most 1"}}
+		if err := checkRelationshipConfidence("AddRelationship", *p.confidence); err != nil {
+			return nil, err
 		}
 		params["confidence"] = *p.confidence
 	}
@@ -487,10 +498,9 @@ type addRelationshipFunc func(*addRelationshipParams)
 func (f addRelationshipFunc) applyAddRelationship(p *addRelationshipParams) { f(p) }
 
 // WithConfidence sets the relationship's confidence, from above 0 to 1.
-// Without it, or with 0 or below, NAMS takes 1. One above 1, NaN or an
-// infinity fails the call with *ValidationError, before any request. REST
-// only: the bridge transport fails with a *NotSupportedError before any
-// request.
+// Without it, NAMS takes 1. One of 0 or below or above 1, NaN or an infinity
+// fails the call with *ValidationError, before any request. REST only: the
+// bridge transport fails with a *NotSupportedError before any request.
 func WithConfidence(c float64) AddRelationshipOption {
 	return addRelationshipFunc(func(p *addRelationshipParams) { p.confidence = &c })
 }

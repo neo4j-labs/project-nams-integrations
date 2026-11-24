@@ -1004,6 +1004,28 @@ func TestE2EBulkAddRelationshipsRelatesEntitiesAndReportsAnEdgeToAnUnknownEntity
 	}), "no relationship %s to %s", made.ID, acme.ID)
 }
 
+func TestE2EAnAddAndABulkAddWithAConfidenceOf0WhichNAMSRefusesWriteNothing(t *testing.T) {
+	c := e2eClient(t)
+	ctx := context.Background()
+	alice := e2eNewEntity(t, c, "TCK Zero "+e2eRandomHex(8), "person", "")
+	acme := e2eNewEntity(t, c, "TCK Zero Employer "+e2eRandomHex(8), "organization", "")
+	require.NotEqual(t, alice.ID, acme.ID)
+	accepted, refused := 0.7, 0.0
+
+	_, addErr := c.LongTerm.AddRelationship(ctx, alice.ID, acme.ID, "WORKS_AT", nams.WithConfidence(refused))
+	_, bulkErr := c.LongTerm.BulkAddRelationships(ctx, []nams.NewRelationship{
+		{SourceID: alice.ID, TargetID: acme.ID, RelationshipType: "WORKS_AT", Confidence: &accepted},
+		{SourceID: acme.ID, TargetID: alice.ID, RelationshipType: "EMPLOYS", Confidence: &refused},
+	})
+
+	var invalid *nams.ValidationError
+	require.ErrorAs(t, addErr, &invalid)
+	require.ErrorAs(t, bulkErr, &invalid)
+	full, err := c.LongTerm.GetEntity(ctx, alice.ID)
+	require.NoError(t, err)
+	assert.Empty(t, full.Relationships)
+}
+
 func TestE2EGetEntityGraphCutOffAtItsLimitSaysSo(t *testing.T) {
 	c := e2eClient(t)
 	e2eNewEntity(t, c, "", "", "")

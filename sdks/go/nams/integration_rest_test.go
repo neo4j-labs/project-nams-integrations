@@ -1177,38 +1177,42 @@ func TestCompleteTraceRefusesAMetricThatJSONCannotCarry(t *testing.T) {
 	}
 }
 
-func TestAddRelationshipConfidence(t *testing.T) {
-	const relationship = `{"id":"r1","sourceId":"e1","targetId":"e2","relationshipType":"KNOWS"}`
-	refused := "AddRelationship: confidence must be a finite number of at most 1"
+func TestRelationshipConfidenceThatJSONCannotCarryIsRefusedBeforeAnyRequest(t *testing.T) {
+	add := func(confidence float64) func(ctx context.Context, c *nams.Client) error {
+		return func(ctx context.Context, c *nams.Client) error {
+			_, err := c.LongTerm.AddRelationship(ctx, "e1", "e2", "KNOWS", nams.WithConfidence(confidence))
+			return err
+		}
+	}
+	bulkAdd := func(confidence float64) func(ctx context.Context, c *nams.Client) error {
+		return func(ctx context.Context, c *nams.Client) error {
+			_, err := c.LongTerm.BulkAddRelationships(ctx, []nams.NewRelationship{
+				{SourceID: "e1", TargetID: "e2", RelationshipType: "KNOWS", Confidence: &confidence},
+			})
+			return err
+		}
+	}
 	cases := map[string]struct {
-		confidence float64
-		// sent is the confidence in the body; "" is a call refused before any request.
-		sent string
+		call   func(ctx context.Context, c *nams.Client) error
+		method string
 	}{
-		"above 1, which NAMS refuses": {confidence: 1.5},
-		"NaN":                         {confidence: math.NaN()},
-		"positive infinity":           {confidence: math.Inf(1)},
-		"negative infinity":           {confidence: math.Inf(-1)},
-		"1":                           {confidence: 1, sent: "1"},
-		"0, which NAMS stores as 1":   {confidence: 0, sent: "0"},
-		"below 0":                     {confidence: -0.5, sent: "-0.5"},
+		"AddRelationship with NaN":                    {call: add(math.NaN()), method: "AddRelationship"},
+		"AddRelationship with positive infinity":      {call: add(math.Inf(1)), method: "AddRelationship"},
+		"AddRelationship with negative infinity":      {call: add(math.Inf(-1)), method: "AddRelationship"},
+		"BulkAddRelationships with NaN":               {call: bulkAdd(math.NaN()), method: "BulkAddRelationships"},
+		"BulkAddRelationships with positive infinity": {call: bulkAdd(math.Inf(1)), method: "BulkAddRelationships"},
+		"BulkAddRelationships with negative infinity": {call: bulkAdd(math.Inf(-1)), method: "BulkAddRelationships"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			c, stub := newRESTClient(t, nil, reply{status: 201, body: relationship})
+			c, stub := newRESTClient(t, nil, reply{status: 201, body: "{}"})
 
-			_, err := c.LongTerm.AddRelationship(context.Background(), "e1", "e2", "KNOWS", nams.WithConfidence(tc.confidence))
+			err := tc.call(context.Background(), c)
 
-			if tc.sent == "" {
-				var invalid *nams.ValidationError
-				require.ErrorAs(t, err, &invalid)
-				require.EqualError(t, err, refused)
-				assert.Zero(t, stub.count())
-				return
-			}
-			require.NoError(t, err)
-			assert.JSONEq(t, `{"sourceId":"e1","targetId":"e2","relationshipType":"KNOWS","confidence":`+tc.sent+`}`,
-				string(stub.last(t).body))
+			var invalid *nams.ValidationError
+			require.ErrorAs(t, err, &invalid)
+			require.EqualError(t, err, tc.method+": confidence must be above 0 and at most 1")
+			assert.Zero(t, stub.count())
 		})
 	}
 }

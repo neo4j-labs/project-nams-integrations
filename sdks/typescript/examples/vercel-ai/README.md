@@ -123,13 +123,18 @@ not. Reflection and observation counts grow as NAMS processes the conversation
 in the background, and entity extraction is asynchronous — the script waits for
 it with `longTerm.waitForExtraction` rather than racing a fixed delay.
 
-## Follow the maintained tutorials
+## Follow the published tutorials
 
-The programs in `src/tutorials/` have their own first-run and continuation
-instructions. Start with [store and read back hosted memory](../../../docs/modules/ROOT/pages/tutorials/hosted-quickstart-typescript.adoc),
-then continue to the [first agent](../../../docs/modules/ROOT/pages/tutorials/first-agent-memory-typescript.adoc),
-[conversation restart](../../../docs/modules/ROOT/pages/tutorials/conversation-memory-typescript.adoc),
-and [entity inspection](../../../docs/modules/ROOT/pages/tutorials/knowledge-graph-typescript.adoc) lessons.
+The programs in `src/tutorials/` are those of four tutorials in the Neo4j Agent
+Memory documentation, which give their first-run and continuation instructions.
+Start with [store and read back hosted memory](https://neo4j.com/labs/agent-memory/tutorials/hosted-quickstart-typescript/),
+then continue to the [first agent](https://neo4j.com/labs/agent-memory/tutorials/first-agent-memory-typescript/),
+[conversation restart](https://neo4j.com/labs/agent-memory/tutorials/conversation-memory-typescript/),
+and [entity inspection](https://neo4j.com/labs/agent-memory/tutorials/knowledge-graph-typescript/) lessons.
+The tutorials run the programs from a checkout of
+[neo4j-labs/agent-memory](https://github.com/neo4j-labs/agent-memory), where the
+SDK is `@neo4j-labs/agent-memory`; here they use `@neo4j-labs/nams` and run
+from this directory.
 
 Use `.env.tutorial.example` for those lessons, creating `.env` only when it is
 missing. It describes `gpt-4o-mini` and the tutorials' explicit conversation

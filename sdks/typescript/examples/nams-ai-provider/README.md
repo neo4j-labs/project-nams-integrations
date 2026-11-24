@@ -9,8 +9,11 @@ Four runnable programs, one per integration mode of
 Vercel AI SDK community provider that adds persistent cross-session memory to
 any language model, backed by the hosted
 [Neo4j Agent Memory Service (NAMS)](https://memory.neo4jlabs.com). Each
-program is also embedded verbatim on a documentation page; see
-`test/docs-pages.test.ts`.
+program has a how-to page in the Neo4j Agent Memory documentation:
+[provider](https://neo4j.com/labs/agent-memory/how-to/typescript/nams-ai-provider-provider-mode/),
+[middleware](https://neo4j.com/labs/agent-memory/how-to/typescript/nams-ai-provider-middleware-mode/),
+[tools](https://neo4j.com/labs/agent-memory/how-to/typescript/nams-ai-provider-tools-mode/) and
+[hooks](https://neo4j.com/labs/agent-memory/how-to/typescript/nams-ai-provider-hooks-mode/) mode.
 
 > ⚠️ **Neo4j Labs Project**
 >
@@ -123,24 +126,17 @@ model; the structure does not.
 npm test
 ```
 
-Two things are checked:
-
-1. **Doc-page fidelity.** `test/docs-pages.test.ts` asserts each program is
-   embedded byte-for-byte on its how-to page
-   (`docs/modules/ROOT/pages/how-to/typescript/nams-ai-provider-<mode>-mode.adoc`).
-   Whenever a program and its page drift apart, this half of the suite fails
-   with a diff; re-embed the program on the page after editing it here.
-2. **Offline behavior.** Each program runs against the offline hosted-service
-   stub shared with `typescript/examples/vercel-ai`
-   ([`../vercel-ai/test/docs-hosted-stub.ts`](../vercel-ai/test/docs-hosted-stub.ts))
-   and the AI SDK's own `MockLanguageModelV4` from `ai/test` — no API key, no
-   network, no Neo4j. The assertions are the ones that fail if memory stops
-   working: the second session/turn's prompt (or its `query_memory` result)
-   carries what the first one stored, and the stub recorded the underlying
-   NAMS calls. Hooks mode checks the effect of each of the eight lifecycle
-   events: the denied tool's blocked result, the retried tool's output, the
-   carried-over context, the redacted prompt and transcript, and the `Stop` and
-   `SessionEnd` log lines.
+`test/modes.test.ts` runs each program against the offline hosted-service
+stub shared with `typescript/examples/vercel-ai`
+([`../vercel-ai/test/docs-hosted-stub.ts`](../vercel-ai/test/docs-hosted-stub.ts))
+and the AI SDK's own `MockLanguageModelV4` from `ai/test` — no API key, no
+network, no Neo4j. The assertions are the ones that fail if memory stops
+working: the second session/turn's prompt (or its `query_memory` result)
+carries what the first one stored, and the stub recorded the underlying NAMS
+calls. Hooks mode checks the effect of each of the eight lifecycle events: the
+denied tool's blocked result, the retried tool's output, the carried-over
+context, the redacted prompt and transcript, and the `Stop` and `SessionEnd`
+log lines.
 
 ## Support
 

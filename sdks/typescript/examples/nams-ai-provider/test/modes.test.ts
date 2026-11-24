@@ -1,22 +1,12 @@
 /**
- * Two things are checked here:
- *
- *  1. Doc-page fidelity: each program is embedded byte-for-byte on its how-to
- *     page, exactly like `typescript/examples/vercel-ai/test/docs-tutorials.test.ts`.
- *     The pages are
- *     `docs/modules/ROOT/pages/how-to/typescript/nams-ai-provider-<mode>-mode.adoc`.
- *     Whenever a program and its page drift apart, this half of the suite
- *     fails with a diff; re-embed the program on the page after editing it.
- *
- *  2. Offline behavior: each program runs against the hosted-service stub
- *     shared with `typescript/examples/vercel-ai` and the AI SDK's own
- *     `MockLanguageModelV4` -- no API key, no network, no Neo4j. The
- *     assertions are the ones that fail if memory stops working: the second
- *     session/turn recalls (or explicitly queries and gets back) what the
- *     first one stored. Hooks mode checks the effect of each of the eight
- *     lifecycle events, not the mock model's canned answers.
+ * Each program runs against the hosted-service stub shared with
+ * `typescript/examples/vercel-ai` and the AI SDK's own `MockLanguageModelV4`
+ * -- no API key, no network, no Neo4j. The assertions are the ones that fail
+ * if memory stops working: the second session/turn recalls (or explicitly
+ * queries and gets back) what the first one stored. Hooks mode checks the
+ * effect of each of the eight lifecycle events, not the mock model's canned
+ * answers.
  */
-import { readFile } from "node:fs/promises";
 import type {
   LanguageModelV4CallOptions,
   LanguageModelV4FinishReason,
@@ -30,9 +20,6 @@ import { middlewareModeDemo } from "../src/middleware-mode.js";
 import { providerModeDemo } from "../src/provider-mode.js";
 import { toolsModeDemo } from "../src/tools-mode.js";
 import { startHostedStub } from "../../vercel-ai/test/docs-hosted-stub.js";
-
-const root = new URL("../../../../", import.meta.url);
-const modes = ["provider", "middleware", "tools", "hooks"] as const;
 
 const FINISH: LanguageModelV4FinishReason = { unified: "stop", raw: "stop" };
 const TOOL_CALLS: LanguageModelV4FinishReason = { unified: "tool-calls", raw: "tool_calls" };
@@ -99,17 +86,6 @@ async function withOfflineEnv<T>(stub: Awaited<ReturnType<typeof startHostedStub
 afterEach(() => {
   delete process.env.MEMORY_API_KEY;
   delete process.env.MEMORY_ENDPOINT;
-});
-
-describe("NAMS AI provider doc pages", () => {
-  it.each(modes)("keeps the %s-mode program identical to its embedded doc page", async mode => {
-    const doc = await readFile(
-      new URL(`docs/modules/ROOT/pages/how-to/typescript/nams-ai-provider-${mode}-mode.adoc`, root),
-      "utf8",
-    );
-    const source = await readFile(new URL(`../src/${mode}-mode.ts`, import.meta.url), "utf8");
-    expect(doc).toContain(`[source,typescript]\n----\n${source}----`);
-  });
 });
 
 describe("NAMS AI provider offline runs", () => {

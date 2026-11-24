@@ -4,9 +4,11 @@
  * There is no Neo4j driver here, no bolt socket, and no `node:` import — an
  * edge isolate cannot open a TCP connection to a database, so the whole memory
  * layer is the hosted Neo4j Agent Memory Service reached over `fetch`. That is
- * the claim `docs/how-to/typescript/edge-runtime.adoc` makes, and this Worker is
- * the test of it: `npm run build` bundles for `workerd`, and `npm test` runs the
- * suite *inside* `workerd`. A stray Node built-in fails both.
+ * the claim the how-to
+ * https://neo4j.com/labs/agent-memory/how-to/typescript/edge-runtime/ makes,
+ * and this Worker is the test of it: `npm run build` bundles for `workerd`,
+ * and `npm test` runs the suite *inside* `workerd`. A stray Node built-in
+ * fails both.
  *
  *   POST /chat    { message, conversationId? }   → streamed text
  *   GET  /memory  ?conversationId=…              → context + reasoning trace

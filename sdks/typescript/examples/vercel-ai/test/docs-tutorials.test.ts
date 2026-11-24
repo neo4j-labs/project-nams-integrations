@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,18 +14,9 @@ import { TutorialRun } from "../../shared/tutorial-state.js";
 import { startHostedStub } from "./docs-hosted-stub.js";
 
 const exec = promisify(execFile);
-const root = new URL("../../../../", import.meta.url);
-const pairs = [["first-agent-memory-typescript", "first-agent"], ["conversation-memory-typescript", "conversation"],
-  ["hosted-quickstart-typescript", "hosted-quickstart"], ["knowledge-graph-typescript", "knowledge-graph"]] as const;
 afterEach(() => vi.restoreAllMocks());
 
 describe("complete authored TypeScript lessons", () => {
-  it.each(pairs)("keeps the %s program identical to its compiled executable", async (page, program) => {
-    const doc = await readFile(new URL(`docs/modules/ROOT/pages/tutorials/${page}.adoc`, root), "utf8");
-    const source = await readFile(new URL(`../src/tutorials/${program}.ts`, import.meta.url), "utf8");
-    expect(doc).toContain(`[source,typescript]\n----\n${source}----`);
-  });
-
   it("runs storage, scoped search, a verified model turn and cleanup without reasoning writes", async () => {
     const stub = await startHostedStub();
     const directory = await mkdtemp(join(tmpdir(), "tutorial-programs-"));

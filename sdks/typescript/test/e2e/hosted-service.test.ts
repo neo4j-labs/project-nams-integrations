@@ -754,6 +754,25 @@ describeOrSkip("hosted service e2e", () => {
       const full = await client.longTerm.getEntity(alice.id);
       expect(full.relationships).toContainEqual(expect.objectContaining({ id: result.results[0]!.id, targetId: acme.id }));
     });
+
+    it("an add and a bulk add with a confidence of 0, which NAMS refuses, write nothing", async () => {
+      const alice = await newEntity({ name: `TCK Zero ${randomHex(8)}`, entityType: "person" });
+      const acme = await newEntity({ name: `TCK Zero Employer ${randomHex(8)}`, entityType: "organization" });
+      expect(acme.id).not.toBe(alice.id);
+
+      await expect(
+        client.longTerm.addRelationship(alice.id, acme.id, "WORKS_AT", { confidence: 0 }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      await expect(
+        client.longTerm.bulkAddRelationships([
+          { sourceId: alice.id, targetId: acme.id, relationshipType: "WORKS_AT", confidence: 0.7 },
+          { sourceId: acme.id, targetId: alice.id, relationshipType: "EMPLOYS", confidence: 0 },
+        ]),
+      ).rejects.toBeInstanceOf(ValidationError);
+
+      const full = await client.longTerm.getEntity(alice.id);
+      expect(full.relationships ?? []).toEqual([]);
+    });
   });
 
   describe("Review queue", () => {

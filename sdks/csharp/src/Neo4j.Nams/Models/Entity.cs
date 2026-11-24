@@ -349,7 +349,11 @@ public class NewRelationship
 
     public string RelationshipType { get; set; } = "";
 
-    /// <summary>Above 0 up to 1; null leaves NAMS's 1.</summary>
+    /// <summary>
+    /// Above 0 up to 1; null leaves NAMS's 1. One of 0 or below or above 1, NaN
+    /// or an infinity throws <see cref="Errors.ValidationException"/> for the
+    /// whole bulk add, before any request.
+    /// </summary>
     public double? Confidence { get; set; }
 
     public Dictionary<string, object?>? Properties { get; set; }

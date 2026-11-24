@@ -194,7 +194,7 @@ public class LongTermMemory
     }
 
     /// <param name="confidence">
-    /// From above 0 to 1; NAMS takes 1 when it is null, or 0 or below. One
+    /// From above 0 to 1; NAMS takes 1 when it is null. One of 0 or below or
     /// above 1, NaN or an infinity throws <see cref="ValidationException"/>,
     /// before any request. REST only: on the bridge it throws
     /// <see cref="NotSupportedException"/>, before any request.
@@ -207,9 +207,7 @@ public class LongTermMemory
         Dictionary<string, object?>? properties = null, double? confidence = null, string? userId = null,
         CancellationToken ct = default)
     {
-        // NAMS refuses a confidence above 1, and JSON cannot carry NaN or an infinity.
-        if (confidence is { } c && !(double.IsFinite(c) && c <= 1))
-            throw new ValidationException("AddRelationshipAsync: confidence must be a finite number of at most 1");
+        RequireAcceptedConfidence("AddRelationshipAsync", confidence);
         var result = await _transport.RequestAsync<Relationship>("add_relationship", new()
         {
             ["source_id"] = sourceId,
@@ -249,9 +247,11 @@ public class LongTermMemory
     /// Creates relationships in one request. A relationship that NAMS does not
     /// write has its <see cref="BulkRelationshipOutcome.Error"/>, and the others
     /// are written. NAMS takes at most 100 relationships per call, and refuses a
-    /// longer or empty list with <see cref="BadRequestException"/>. REST only:
-    /// the bridge transport throws <see cref="NotSupportedException"/> before any
-    /// request.
+    /// longer or empty list with <see cref="BadRequestException"/>. A confidence
+    /// that <see cref="AddRelationshipAsync"/> refuses throws
+    /// <see cref="ValidationException"/> for the whole call, before any request.
+    /// REST only: the bridge transport throws <see cref="NotSupportedException"/>
+    /// before any request.
     /// </summary>
     public async Task<BulkRelationshipsResult> BulkAddRelationshipsAsync(IEnumerable<NewRelationship> relationships,
         CancellationToken ct = default)
@@ -261,13 +261,22 @@ public class LongTermMemory
             ["source_id"] = r.SourceId,
             ["target_id"] = r.TargetId,
             ["relationship_type"] = r.RelationshipType,
-            ["confidence"] = r.Confidence,
+            ["confidence"] = RequireAcceptedConfidence("BulkAddRelationshipsAsync", r.Confidence),
             ["properties"] = r.Properties,
             ["user_id"] = User.Param("BulkAddRelationshipsAsync", r.UserId),
         }).ToList();
         var result = await _transport.RequestAsync<BulkRelationshipsResult>("bulk_add_relationships",
             new() { ["relationships"] = items }, ct);
         return result ?? new BulkRelationshipsResult();
+    }
+
+    // NAMS refuses a confidence of 0 or below or above 1. NaN and an infinity,
+    // which JSON cannot carry, fall outside the range too.
+    private static double? RequireAcceptedConfidence(string method, double? confidence)
+    {
+        if (confidence is { } c && !(c > 0 && c <= 1))
+            throw new ValidationException($"{method}: confidence must be above 0 and at most 1");
+        return confidence;
     }
 
     /// <summary>

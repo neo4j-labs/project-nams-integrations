@@ -1717,6 +1717,74 @@ public class ContractTests
         Assert.Equal("1", Assert.Single(request.QueryValues, q => q.Key == "depth").Value);
     }
 
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-0.5)]
+    [InlineData(1.5)]
+    public async Task AddRelationshipAsyncRefusesAConfidenceOutsideTheRangeOfNamsBeforeAnyRequest(double confidence)
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = RestClient(stub);
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() =>
+            client.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", confidence: confidence));
+
+        Assert.Equal("AddRelationshipAsync: confidence must be above 0 and at most 1", error.Message);
+        Assert.Empty(stub.Requests);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-0.5)]
+    [InlineData(1.5)]
+    public async Task BulkAddRelationshipsAsyncRefusesAnItemWithAConfidenceOutsideTheRangeOfNamsBeforeAnyRequest(double confidence)
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = RestClient(stub);
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => client.LongTerm.BulkAddRelationshipsAsync(new[]
+        {
+            new NewRelationship { SourceId = Ent1, TargetId = Ent2, RelationshipType = "VISITED", Confidence = 0.8 },
+            new NewRelationship { SourceId = Ent1, TargetId = Ent3, RelationshipType = "admires", Confidence = confidence },
+        }));
+
+        Assert.Equal("BulkAddRelationshipsAsync: confidence must be above 0 and at most 1", error.Message);
+        Assert.Empty(stub.Requests);
+    }
+
+    [Fact]
+    public async Task AConfidenceOf1AndOneJustAbove0AreSent()
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = RestClient(stub);
+
+        await client.LongTerm.AddRelationshipAsync(Ent1, Ent2, "VISITED", confidence: 1);
+        await client.LongTerm.BulkAddRelationshipsAsync(new[]
+        {
+            new NewRelationship { SourceId = Ent1, TargetId = Ent2, RelationshipType = "VISITED", Confidence = 1 },
+            new NewRelationship { SourceId = Ent1, TargetId = Ent3, RelationshipType = "admires", Confidence = 0.001 },
+        });
+
+        Assert.Equal(2, stub.Requests.Count);
+        Assert.All(stub.Requests, request => Assert.Equal(new List<string>(), spec.ValidateRequest(request)));
+        AssertJson($$"""{"sourceId":"{{Ent1}}","targetId":"{{Ent2}}","relationshipType":"VISITED","confidence":1}""",
+            JsonNode.Parse(stub.Requests[0].Body!));
+        AssertJson($$"""
+            {"relationships":[
+              {"sourceId":"{{Ent1}}","targetId":"{{Ent2}}","relationshipType":"VISITED","confidence":1},
+              {"sourceId":"{{Ent1}}","targetId":"{{Ent3}}","relationshipType":"admires","confidence":0.001}
+            ]}
+            """, JsonNode.Parse(stub.Requests[1].Body!));
+    }
+
+    private static MemoryClient RestClient(ContractStub stub) => new(new MemoryClientOptions
+    {
+        Endpoint = stub.Url + "/v1",
+        ApiKey = "nams_contract-test",
+        Transport = TransportMode.Rest,
+    });
+
     // NAMS answers 404 for an unknown entity, or one outside the user's memory.
     [Fact]
     public async Task GetRelatedEntitiesAsyncThrowsTheNotFoundOfNams()

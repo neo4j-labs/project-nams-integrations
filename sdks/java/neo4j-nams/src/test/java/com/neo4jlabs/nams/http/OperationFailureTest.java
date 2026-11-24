@@ -20,6 +20,7 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
@@ -148,7 +149,7 @@ class OperationFailureTest {
                 operation("updateEntity", client -> client.longTerm().updateEntity(ID, new EntityUpdate("Acme", null))),
                 operation("mergeEntities", client -> client.longTerm().mergeEntities(ID, ID)),
                 operation("mergeDuplicateEntities", client -> client.longTerm().mergeDuplicateEntities(ID, ID)),
-                operation("getEntityGraph", client -> client.longTerm().getEntityGraph(null)),
+                operation("getEntityGraph", client -> client.longTerm().getEntityGraph(new GetEntityGraph(null))),
                 operation(
                         "getRelatedEntities",
                         client ->
@@ -208,6 +209,7 @@ class OperationFailureTest {
                                 "expandGraph",
                                 client -> client.longTerm()
                                         .expandGraph(new GraphExpansion(ID.toString(), null, null, null))),
+                        operation("countEntities", client -> client.longTerm().countEntities(null)),
                         operation("listReviews", client -> client.reviews().list()),
                         operation("getReviewStats", client -> client.reviews().getStats()),
                         operation("decideReview", client -> client.reviews().decide(ID, ID, ReviewAction.REJECT)),

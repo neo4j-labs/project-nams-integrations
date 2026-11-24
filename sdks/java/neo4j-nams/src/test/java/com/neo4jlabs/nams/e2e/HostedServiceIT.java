@@ -25,16 +25,21 @@ import com.neo4jlabs.nams.e2e.assertions.ConversationContextAssert;
 import com.neo4jlabs.nams.e2e.assertions.MessageAssert;
 import com.neo4jlabs.nams.entity.BulkEntityOutcome;
 import com.neo4jlabs.nams.entity.Entity;
+import com.neo4jlabs.nams.entity.EntityGraph;
 import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityLookup;
+import com.neo4jlabs.nams.entity.EntityPage;
 import com.neo4jlabs.nams.entity.EntityRelationship;
 import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.EntitySort;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
+import com.neo4jlabs.nams.entity.SortOrder;
 import com.neo4jlabs.nams.exception.AuthenticationException;
 import com.neo4jlabs.nams.exception.ForbiddenException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
@@ -388,9 +393,19 @@ class HostedServiceIT {
                     .isPresent();
             assertThat(await(longTerm.listEntities(new ListEntities("organization", 200, null))))
                     .isNotNull();
-            var one = await(longTerm.listEntities(new ListEntities(null, 1, null)));
-            assertThat(one.entities()).hasSize(1);
-            assertThat(one.truncated()).isTrue();
+            var since = Instant.now().minus(Duration.ofMinutes(10));
+            var page1 = await(longTerm.listEntities(
+                    new ListEntities(null, 1, null, EntitySort.NAME, SortOrder.ASC, null, since, null)));
+            assertThat(page1.entities()).hasSize(1);
+            assertThat(page1.nextCursor()).isNotNull();
+            var page2 = await(longTerm.listEntities(
+                    new ListEntities(null, 1, null, EntitySort.NAME, SortOrder.ASC, page1.nextCursor(), since, null)));
+            assertThat(page2.entities()).hasSize(1);
+            assertThat(page2.entities().get(0).id())
+                    .isNotEqualTo(page1.entities().get(0).id());
+            var before = Instant.parse("2000-01-01T00:00:00Z");
+            assertThat(await(longTerm.listEntities(new ListEntities(null, null, null, null, null, null, null, before))))
+                    .isEqualTo(new EntityPage(List.of(), null));
 
             assertThat(await(longTerm.getEntityHistory(acme.id(), null)).entityId())
                     .isEqualTo(acme.id());
@@ -411,11 +426,18 @@ class HostedServiceIT {
                     .filteredOn(r -> acme.id().equals(r.targetId()))
                     .extracting(EntityRelationship::direction)
                     .containsExactly("out");
-            assertThat(await(longTerm.getEntityGraph(null)).edges())
+            assertThat(await(longTerm.getEntityGraph(new GetEntityGraph(null))).edges())
                     .anyMatch(e -> e.source().equals(alice.id()) && e.target().equals(acme.id()));
-            var graph = await(longTerm.getEntityGraph(1, null));
+            var graph = await(longTerm.getEntityGraph(new GetEntityGraph(1, null)));
             assertThat(graph.nodes()).hasSize(1);
             assertThat(graph.truncated()).isTrue();
+            var people = await(longTerm.getEntityGraph(new GetEntityGraph(
+                    null, null, "PERSON", since, Instant.now().plus(Duration.ofMinutes(10)))));
+            assertThat(people.nodes()).extracting(EntityGraphNode::id).contains(alice.id());
+            assertThat(people.nodes())
+                    .allSatisfy(node -> assertThat(node.type()).isEqualToIgnoringCase("person"));
+            assertThat(await(longTerm.getEntityGraph(new GetEntityGraph(null, null, null, null, before))))
+                    .isEqualTo(new EntityGraph(List.of(), List.of(), false));
             assertThat(await(client.reasoning().getEntityProvenance(acme.id())).entityId())
                     .isEqualTo(acme.id());
         } finally {
@@ -1385,9 +1407,11 @@ class HostedServiceIT {
                             failure -> assertThat(failure.statusCode()).isEqualTo(404));
             assertThat(await(longTerm.getEntityHistory(person.id(), alice)).entityId())
                     .isEqualTo(person.id());
-            assertThat(await(longTerm.getEntityGraph(alice)).nodes())
+            assertThat(await(longTerm.getEntityGraph(new GetEntityGraph(alice))).nodes())
                     .extracting(EntityGraphNode::id)
                     .containsExactlyInAnyOrder(person.id(), company.id());
+            assertThat(List.of(await(longTerm.countEntities(alice)), await(longTerm.countEntities(bob))))
+                    .containsExactly(2L, 0L);
         } finally {
             await(client.deleteUserMemory(alice));
         }

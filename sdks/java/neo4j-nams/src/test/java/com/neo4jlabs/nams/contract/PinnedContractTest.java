@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -44,15 +45,19 @@ import com.neo4jlabs.nams.entity.BulkRelationshipsResult;
 import com.neo4jlabs.nams.entity.Entity;
 import com.neo4jlabs.nams.entity.EntityFeedbackResult;
 import com.neo4jlabs.nams.entity.EntityGraph;
+import com.neo4jlabs.nams.entity.EntityGraphEdge;
+import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityHistory;
-import com.neo4jlabs.nams.entity.EntityList;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
+import com.neo4jlabs.nams.entity.EntityPage;
 import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.EntitySort;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ExpandedEdge;
 import com.neo4jlabs.nams.entity.ExpandedGraph;
 import com.neo4jlabs.nams.entity.ExpandedNode;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
@@ -61,6 +66,7 @@ import com.neo4jlabs.nams.entity.RelatedEntity;
 import com.neo4jlabs.nams.entity.RelatedEntityList;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.entity.Relationship;
+import com.neo4jlabs.nams.entity.SortOrder;
 import com.neo4jlabs.nams.ontology.ActiveOntology;
 import com.neo4jlabs.nams.ontology.DomainInfo;
 import com.neo4jlabs.nams.ontology.EntityTypeChange;
@@ -195,6 +201,9 @@ class PinnedContractTest {
     private static final UUID ENT4 = id(14);
     private static final UUID REL = id(61);
     private static final UUID REL2 = id(62);
+    private static final UUID ENT15 = id(15);
+    private static final UUID ENT16 = id(16);
+    private static final UUID REL3 = id(63);
     private static final String KEY = id(41).toString();
     private static final String WS = id(71).toString();
     private static final String ONT = id(51).toString();
@@ -217,6 +226,12 @@ class PinnedContractTest {
     private static final Instant T2 = Instant.parse("2026-08-26T09:16:00Z");
     private static final String CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
     private static final String NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
+    /** The cursor of the entity page before the fixture's. */
+    private static final String ENTITY_CURSOR =
+            "eyJ2IjoiQWRhIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTAifQ";
+    /** The cursor that NAMS computes for the last entity of the fixture's page. */
+    private static final String NEXT_ENTITY_CURSOR =
+            "eyJ2IjoiQm9iIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTUifQ";
 
     /** User data that the client sends, and that NAMS returns, with its keys as written. */
     private static final Map<String, String> SENT_METADATA = Map.of("trip_id", "t-1");
@@ -654,14 +669,65 @@ class PinnedContractTest {
                                             .put("userId", "alice")))),
             Map.entry(
                     "longTerm().listEntities",
-                    Case.of(c -> c.longTerm().listEntities(new ListEntities("PERSON", 1, "alice")), r -> {
-                                EntityList list = as(r, EntityList.class);
-                                var e = list.entities().get(0);
-                                assertThat(List.of(e.id(), e.name(), e.createdAt()))
-                                        .containsExactly(ENT1, "Alice", T1);
-                                assertThat(list.truncated()).isTrue();
-                            })
-                            .query(Map.of("type", "PERSON", "limit", "1", "userId", "alice"))),
+                    Case.of(
+                                    c -> c.longTerm()
+                                            .listEntities(new ListEntities(
+                                                    "PERSON",
+                                                    2,
+                                                    null,
+                                                    EntitySort.NAME,
+                                                    SortOrder.ASC,
+                                                    ENTITY_CURSOR,
+                                                    Instant.parse("2026-08-01T00:00:00Z"),
+                                                    Instant.parse("2026-08-31T23:59:59.500Z"))),
+                                    r -> {
+                                        EntityPage page = as(r, EntityPage.class);
+                                        assertThat(page.nextCursor()).isEqualTo(NEXT_ENTITY_CURSOR);
+                                        assertThat(page.entities())
+                                                .extracting(
+                                                        Entity::id,
+                                                        Entity::name,
+                                                        Entity::type,
+                                                        Entity::description,
+                                                        Entity::createdAt,
+                                                        Entity::userId,
+                                                        Entity::confidence,
+                                                        Entity::sourceStage)
+                                                .containsExactly(
+                                                        tuple(
+                                                                ENT1,
+                                                                "Alice",
+                                                                "PERSON",
+                                                                "A traveller",
+                                                                T1,
+                                                                "alice",
+                                                                0.9,
+                                                                "extraction"),
+                                                        tuple(
+                                                                ENT15,
+                                                                "Bob",
+                                                                "PERSON",
+                                                                "",
+                                                                Instant.parse("2026-08-27T10:00:00Z"),
+                                                                null,
+                                                                null,
+                                                                null));
+                                    })
+                            .query(Map.of(
+                                    "type",
+                                    "PERSON",
+                                    "limit",
+                                    "2",
+                                    "sort",
+                                    "name",
+                                    "order",
+                                    "asc",
+                                    "cursor",
+                                    ENTITY_CURSOR,
+                                    "from",
+                                    "2026-08-01T00:00:00Z",
+                                    "to",
+                                    "2026-08-31T23:59:59.500Z"))),
             Map.entry(
                     "longTerm().getEntityByName",
                     Case.of(c -> c.longTerm().getEntityByName(new EntityLookup("Alice", "PERSON", "alice")), r -> {
@@ -689,7 +755,9 @@ class PinnedContractTest {
                                                                             T1,
                                                                             List.of(),
                                                                             null,
-                                                                            "alice"),
+                                                                            "alice",
+                                                                            0.8,
+                                                                            "extraction"),
                                                                     1),
                                                             new RelatedEntity(
                                                                     new Entity(
@@ -700,7 +768,9 @@ class PinnedContractTest {
                                                                             T2,
                                                                             List.of(),
                                                                             null,
-                                                                            "alice"),
+                                                                            "alice",
+                                                                            null,
+                                                                            null),
                                                                     2)),
                                                     true)))
                             .query(Map.of("depth", "3", "relationshipType", "knows", "limit", "2", "userId", "alice"))),
@@ -760,15 +830,38 @@ class PinnedContractTest {
                                     .isEqualTo(new EntityMergeResult(ENT2, ENT1, "merged")))),
             Map.entry(
                     "longTerm().getEntityGraph",
-                    Case.of(c -> c.longTerm().getEntityGraph(2, "alice"), r -> {
-                                EntityGraph g = as(r, EntityGraph.class);
-                                assertThat(g.nodes().get(0).id()).isEqualTo(ENT1);
-                                var edge = g.edges().get(0);
-                                assertThat(List.of(edge.id(), edge.source(), edge.target(), edge.type()))
-                                        .containsExactly(REL.toString(), ENT1, ENT2, "VISITED");
-                                assertThat(g.truncated()).isTrue();
-                            })
-                            .query(Map.of("limit", "2", "userId", "alice"))),
+                    Case.of(
+                                    c -> c.longTerm()
+                                            .getEntityGraph(new GetEntityGraph(
+                                                    2,
+                                                    "alice",
+                                                    "PERSON",
+                                                    Instant.parse("2026-08-01T00:00:00Z"),
+                                                    Instant.parse("2026-08-31T23:59:59Z"))),
+                                    r -> assertThat(as(r, EntityGraph.class))
+                                            .isEqualTo(new EntityGraph(
+                                                    List.of(
+                                                            new EntityGraphNode(ENT16, "Carol", "PERSON"),
+                                                            new EntityGraphNode(ENT1, "Alice", "PERSON")),
+                                                    List.of(new EntityGraphEdge(REL3.toString(), ENT1, ENT16, "KNOWS")),
+                                                    true)))
+                            .query(Map.of(
+                                    "limit",
+                                    "2",
+                                    "userId",
+                                    "alice",
+                                    "type",
+                                    "PERSON",
+                                    "from",
+                                    "2026-08-01T00:00:00Z",
+                                    "to",
+                                    "2026-08-31T23:59:59Z"))),
+            Map.entry(
+                    "longTerm().countEntities",
+                    Case.of(
+                                    c -> c.longTerm().countEntities("alice"),
+                                    r -> assertThat(as(r, Long.class)).isEqualTo(3L))
+                            .query(Map.of("userId", "alice"))),
             Map.entry(
                     "longTerm().addRelationship",
                     Case.of(
@@ -2408,12 +2501,13 @@ class PinnedContractTest {
     }
 
     @Test
-    void getEntityGraphWithoutALimitIsNotTruncatedBelowTheDefaultOf250() throws Exception {
-        var graph = await(restClient().longTerm().getEntityGraph(null));
+    void getEntityGraphReadsTheTruncatedThatNamsSendsBelowItsDefaultOf250() throws Exception {
+        var graph = await(restClient().longTerm().getEntityGraph(new GetEntityGraph(null)));
 
         assertThat(requests())
                 .singleElement()
                 .satisfies(r -> assertThat(r.getQueryParams()).isEmpty());
-        assertThat(graph.truncated()).isFalse();
+        assertThat(graph.nodes()).hasSize(2);
+        assertThat(graph.truncated()).isTrue();
     }
 }

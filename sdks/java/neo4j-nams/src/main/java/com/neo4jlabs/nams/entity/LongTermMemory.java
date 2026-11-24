@@ -60,14 +60,16 @@ public interface LongTermMemory {
     CompletableFuture<Optional<Entity>> getEntityByName(EntityLookup lookup);
 
     /**
-     * Lists Entities, optionally of one type. The service returns at most the limit
-     * (50 by default, 200 at most) and has no cursor; {@link EntityList#truncated()}
-     * tells that there may be more. On the bridge, a user ID fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
+     * Reads one page of Entities, most recently updated first unless the sort and order say otherwise, leaving out
+     * those merged into another. The service returns at most the limit (50 by default, 200 at most); pass the page's
+     * {@link EntityPage#nextCursor()} as the cursor of the next request, with the same sort, order and filters, to
+     * read the next page. One call is one request. On the bridge, a user ID, a sort, an order, a cursor or a creation
+     * time fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
      *
-     * @param request the optional type, limit, and user ID
-     * @return a future containing the Entities in service order
+     * @param request the optional type, limit, user ID, sort, order, cursor and creation times
+     * @return a future containing the page, its Entities in service order
      */
-    CompletableFuture<EntityList> listEntities(ListEntities request);
+    CompletableFuture<EntityPage> listEntities(ListEntities request);
 
     /**
      * Fetches one Entity with its relationships, within one user's memory: an Entity outside it is not found.
@@ -131,29 +133,28 @@ public interface LongTermMemory {
     CompletableFuture<EntityMergeResult> mergeEntities(UUID sourceId, UUID targetId);
 
     /**
-     * Reads one user's Entities and the relationships among them, with the service's default limit of 250 nodes;
-     * {@link EntityGraph#truncated()} tells that the graph may have more.
-     * On the bridge, a user ID fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
+     * Reads the Entities that match the request and the relationships among them: the most recently updated, up to
+     * the limit, 250 by default. {@link EntityGraph#truncated()} is the service's own report that the graph may have
+     * more. On the bridge, any part of the request fails the future with
+     * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request, so
+     * {@code new GetEntityGraph(null)} is the request that the bridge sends.
      *
-     * @param userId the user whose Entities to read, or null for every user's and the shared ones
+     * @param request the optional limit, user ID, type and creation times
      * @return a future containing the graph
-     * @throws IllegalArgumentException if userId is blank, with message {@code userId must not be blank}; thrown
-     *     before this method returns a future
      */
-    CompletableFuture<EntityGraph> getEntityGraph(String userId);
+    CompletableFuture<EntityGraph> getEntityGraph(GetEntityGraph request);
 
     /**
-     * Reads one user's Entities and the relationships among them, up to {@code limit} nodes. The limit is REST only:
-     * on the bridge it fails the future with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a
-     * request, as a user ID does; {@link #getEntityGraph(String)} is the call without one.
+     * Counts the Entities, leaving out those merged into another, in the workspace or in one user's memory. REST
+     * only: on the bridge the future fails with {@link com.neo4jlabs.nams.exception.NotSupportedException} without a
+     * request.
      *
-     * @param limit the maximum number of nodes, from 1 through 1000
-     * @param userId the user whose Entities to read, or null for every user's and the shared ones
-     * @return a future containing the graph
+     * @param userId the user whose Entities to count, or null for every user's and the shared ones
+     * @return a future containing the number of Entities
      * @throws IllegalArgumentException if userId is blank, with message {@code userId must not be blank}; thrown
      *     before this method returns a future
      */
-    CompletableFuture<EntityGraph> getEntityGraph(int limit, String userId);
+    CompletableFuture<Long> countEntities(String userId);
 
     /**
      * Relates two Entities with a type, an optional confidence, and properties. Both transports send the properties

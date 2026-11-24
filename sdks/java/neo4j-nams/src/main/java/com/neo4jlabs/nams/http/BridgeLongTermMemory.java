@@ -9,14 +9,15 @@ import com.neo4jlabs.nams.entity.EntityGraph;
 import com.neo4jlabs.nams.entity.EntityGraphEdge;
 import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityHistory;
-import com.neo4jlabs.nams.entity.EntityList;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
+import com.neo4jlabs.nams.entity.EntityPage;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.ExpandedGraph;
 import com.neo4jlabs.nams.entity.Fact;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.LongTermMemory;
@@ -109,17 +110,33 @@ final class BridgeLongTermMemory implements LongTermMemory {
                 entity -> Optional.ofNullable(entity).map(BridgeEntity::entity));
     }
 
+    /** The bridge protocol's list_entities takes only a type and a limit. */
     @Override
-    public CompletableFuture<EntityList> listEntities(ListEntities request) {
+    public CompletableFuture<EntityPage> listEntities(ListEntities request) {
         if (request.userId() != null) {
             return userNotSupported("listEntities");
+        }
+        if (request.sort() != null) {
+            return bridge.restOnlyPart("listEntities", "sort");
+        }
+        if (request.order() != null) {
+            return bridge.restOnlyPart("listEntities", "order");
+        }
+        if (request.cursor() != null) {
+            return bridge.restOnlyPart("listEntities", "cursor");
+        }
+        if (request.from() != null) {
+            return bridge.restOnlyPart("listEntities", "from");
+        }
+        if (request.to() != null) {
+            return bridge.restOnlyPart("listEntities", "to");
         }
         return bridge.call(
                 "listEntities",
                 "list_entities",
                 () -> new ListEntitiesRequest(request.type(), request.limit()),
                 BridgeEntity[].class,
-                entities -> new EntityList(EntityWire.entities(entities), false));
+                entities -> new EntityPage(EntityWire.entities(entities), null));
     }
 
     @Override
@@ -195,10 +212,23 @@ final class BridgeLongTermMemory implements LongTermMemory {
                 response -> new EntityMergeResult(response.sourceId(), response.targetId(), response.status()));
     }
 
+    /** The bridge protocol's get_entity_graph takes no parameters. */
     @Override
-    public CompletableFuture<EntityGraph> getEntityGraph(String userId) {
-        if (UserScope.requireNotBlank(userId) != null) {
+    public CompletableFuture<EntityGraph> getEntityGraph(GetEntityGraph request) {
+        if (request.userId() != null) {
             return userNotSupported("getEntityGraph");
+        }
+        if (request.limit() != null) {
+            return bridge.restOnlyPart("getEntityGraph", "limit");
+        }
+        if (request.type() != null) {
+            return bridge.restOnlyPart("getEntityGraph", "type");
+        }
+        if (request.from() != null) {
+            return bridge.restOnlyPart("getEntityGraph", "from");
+        }
+        if (request.to() != null) {
+            return bridge.restOnlyPart("getEntityGraph", "to");
         }
         return bridge.call(
                 "getEntityGraph",
@@ -208,13 +238,10 @@ final class BridgeLongTermMemory implements LongTermMemory {
                 graph -> new EntityGraph(graph.nodes(), graph.edges()));
     }
 
-    /** The bridge protocol's get_entity_graph takes no limit. */
     @Override
-    public CompletableFuture<EntityGraph> getEntityGraph(int limit, String userId) {
-        if (UserScope.requireNotBlank(userId) != null) {
-            return userNotSupported("getEntityGraph");
-        }
-        return bridge.restOnlyPart("getEntityGraph", "limit");
+    public CompletableFuture<Long> countEntities(String userId) {
+        UserScope.requireNotBlank(userId);
+        return bridge.notSupported("countEntities");
     }
 
     @Override

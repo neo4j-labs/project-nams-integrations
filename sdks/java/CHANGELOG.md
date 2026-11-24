@@ -9,6 +9,25 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Breaking
 
+- **`longTerm().getEntityGraph` takes a `GetEntityGraph`**: its limit, user
+  ID, type and creation times. `getEntityGraph(userId)` and
+  `getEntityGraph(limit, userId)` are removed: write
+  `getEntityGraph(new GetEntityGraph(userId))` and
+  `getEntityGraph(new GetEntityGraph(limit, userId))`. `EntityGraph.truncated()`
+  is the `truncated` that the service sends, where the client computed it
+  from the limit. On the bridge any part of the request fails with
+  `NotSupportedException` without a request. See
+  [ADR 0060](docs/adr/0060-page-entities-by-cursor-filter-the-graph-and-count-entities-over-rest.md).
+- **`Entity` gains `confidence` and `sourceStage`**, with `getConfidence()`
+  and `getSourceStage()`, which changes its canonical constructor; the
+  constructors of six and of four components stay. Both are null for an
+  Entity added without extraction, which the service sends as null, and on
+  the bridge.
+- **`ListEntities` gains `sort`, `order`, `cursor`, `from` and `to`**, which
+  changes its canonical constructor; `ListEntities(type, limit, userId)`
+  stays.
+- **`LongTermMemory` has new abstract methods**, `countEntities` and
+  `getEntityGraph(GetEntityGraph)`.
 - **`longTerm().addRelationship` takes a `NewRelationship`**, the record of
   `bulkAddRelationships`, and sends its confidence, which NAMS stores and
   returns. `addRelationship(sourceId, targetId, type, properties, userId)`
@@ -132,8 +151,12 @@ follows [Semantic Versioning](https://semver.org).
 - **`shortTerm().listConversations` returns a `ConversationPage`**, with
   `conversations()` and `nextCursor()`. `ListConversations` takes the cursor
   as its third component; the constructor of the limit and the user stays.
-- **`longTerm().listEntities` returns an `EntityList`**, with `entities()` and
-  `truncated()`.
+- **`longTerm().listEntities` returns an `EntityPage`**, with `entities()` and
+  the `nextCursor()` that the service sends, null when there are no more;
+  pass it as the cursor of the next `ListEntities`. The service sets it
+  whenever the page is full, so the page after a full last one is empty.
+  `EntityList` is removed. See
+  [ADR 0060](docs/adr/0060-page-entities-by-cursor-filter-the-graph-and-count-entities-over-rest.md).
 - **`reasoning().listTraces` returns a `TracePage`**, with `traces()` and
   `hasMore()`, one page per call. `ListTraces` takes an `offset` as its third
   component, and its `limit` is an `Integer` that is not sent when null,
@@ -151,6 +174,20 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `longTerm().countEntities(userId)`** counts the Entities in the
+  workspace, or in one user's memory, from `GET /v1/entities/count`, leaving
+  out those merged into another. A blank user ID throws
+  `IllegalArgumentException`; on the bridge the future fails with
+  `NotSupportedException` without a request.
+- **REST: `ListEntities` sorts, orders, pages and bounds the listing.** Its
+  `sort` is an `EntitySort` (`NAME`, `TYPE`, `CONFIDENCE`, or the service's
+  default `UPDATED_AT`), and the service lists only the Entities that have a
+  value for it; its `order` is a `SortOrder` (`ASC`, or the service's default
+  `DESC`); `from` and `to` are `Instant`s, sent in UTC, that keep the Entities
+  created at or after, and at or before, them. `GetEntityGraph` takes a
+  type, compared without regard to case (`__other__` for the types that the
+  active Ontology does not declare), and the same creation times. On the
+  bridge each fails with `NotSupportedException` without a request.
 - **REST: `reviews()`, the entity-resolution review queue.** `list(ListReviews)` returns one `ReviewPage` of
   `GET /v1/reviews`, with its `ReviewPair`s and `truncated` when the service returned as many as the limit (50 when
   none is given). `getStats()` returns the queue's `ReviewStats`. `decide(DecideReview)` confirms, rejects, redirects

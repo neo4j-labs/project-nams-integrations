@@ -1,7 +1,7 @@
 # Methods of the hosted REST API that the TCK bridge protocol has no method for.
 bridge_rest_only <- c("list_api_keys", "create_api_key", "revoke_api_key", "rotate_api_key",
   "reveal_api_key", "refresh_access_token", "delete_user_memory", "get_extraction_status",
-  "expand_graph", "bulk_add_entities", "bulk_add_relationships",
+  "expand_graph", "bulk_add_entities", "bulk_add_relationships", "count_entities",
   "get_skill_capabilities", "generate_skill", "get_skill_run", "list_skills", "get_skill",
   "review_skill", "publish_skill", "delete_skill", "list_published_skills", "download_skill",
   "verify_skill", "explain_skill_provenance", "get_skill_drift", "get_skill_governance",
@@ -28,7 +28,8 @@ bridge_rest_only_params <- list(
   search_entities = "type",
   get_entity_by_name = "type",
   get_related_entities = "limit",
-  get_entity_graph = "limit",
+  list_entities = c("sort", "order", "cursor", "from", "to"),
+  get_entity_graph = c("limit", "type", "from", "to"),
   add_relationship = "confidence",
   start_trace = c("metadata", "triggered_by_message_id"),
   record_step = c("trace_id", "metadata"),

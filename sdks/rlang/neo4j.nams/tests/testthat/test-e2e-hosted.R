@@ -401,12 +401,30 @@ test_that("e2e: listEntities returns list", {
   expect_true(is.list(ents$entities))
 })
 
-test_that("e2e: list_entities reports a list cut off at its limit", {
+test_that("e2e: list_entities pages by name with the cursor that NAMS returns", {
+  client <- new_e2e_client()
+  since <- Sys.time() - 600
+  e1 <- new_entity(client); on.exit(cleanup(e1))
+  e2 <- new_entity(client); on.exit(cleanup(e2), add = TRUE)
+
+  page1 <- client$long_term$list_entities(sort = "name", order = "asc", from = since, limit = 1L)
+  expect_length(page1$entities, 1)
+  expect_true(nzchar(page1$next_cursor))
+  page2 <- client$long_term$list_entities(sort = "name", order = "asc", from = since, limit = 1L,
+                                          cursor = page1$next_cursor)
+  expect_length(page2$entities, 1)
+  expect_false(identical(page2$entities[[1]]$id, page1$entities[[1]]$id))
+})
+
+test_that("e2e: entity reads leave out the entities created after to", {
   client <- new_e2e_client()
   e <- new_entity(client); on.exit(cleanup(e))
-  ents <- client$long_term$list_entities(limit = 1L)
-  expect_length(ents$entities, 1)
-  expect_true(ents$truncated)
+  before <- as.POSIXct("2000-01-01", tz = "UTC")
+
+  expect_equal(client$long_term$list_entities(to = before), list(entities = list(), next_cursor = NULL))
+  graph <- client$long_term$get_entity_graph(to = before)
+  expect_equal(c(length(graph$nodes), length(graph$edges)), c(0L, 0L))
+  expect_false(graph$truncated)
 })
 
 test_that("e2e: listEntities with type filter", {
@@ -686,6 +704,17 @@ test_that("e2e: get_entity_graph reports a graph cut off at its limit", {
   expect_true(graph$truncated)
 })
 
+test_that("e2e: get_entity_graph keeps the entities of one type created within from and to", {
+  client <- new_e2e_client()
+  now <- Sys.time()
+  person <- new_entity(client, name = paste0("TCK Graph ", random_hex(8)), entity_type = "person")
+  on.exit(cleanup(person))
+
+  graph <- client$long_term$get_entity_graph(type = "PERSON", from = now - 600, to = now + 600)
+  expect_true(person$id %in% vapply(graph$nodes, function(n) n$id, character(1)))
+  for (n in graph$nodes) expect_equal(tolower(n$type), "person")
+})
+
 test_that("e2e: merge_duplicate_entities names the entity that remains", {
   client <- new_e2e_client()
   source <- new_entity(client, name = paste0("DupA-", random_hex(6))); on.exit(cleanup(source))
@@ -947,6 +976,8 @@ test_that("e2e: entity reads with a user see that user's entities and no other",
 
   listed <- client$long_term$list_entities(user_id = m$alice)
   expect_setequal(ids_of(listed$entities), c(m$person$id, m$company$id))
+  expect_identical(c(client$long_term$count_entities(user_id = m$alice),
+                     client$long_term$count_entities(user_id = m$bob)), c(2L, 0L))
 
   expect_equal(client$long_term$get_entity_by_name(m$person$name, user_id = m$alice)$id, m$person$id)
   expect_null(client$long_term$get_entity_by_name(m$person$name, user_id = m$bob))

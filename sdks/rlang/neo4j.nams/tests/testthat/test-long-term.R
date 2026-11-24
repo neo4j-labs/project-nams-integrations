@@ -278,3 +278,19 @@ test_that("add_entity reports no resolution for a created answer", {
   expect_equal(e[c("id", "name")], list(id = "e2", name = "Alice Smith"))
   expect_null(e$resolution)
 })
+
+test_that("a time bound that is not a POSIXct stops with a nams_validation_error before any request", {
+  mock <- MockTransport$new()
+  lt <- LongTermMemory$new(mock)
+  calls <- list(
+    list("list_entities", "from", function() lt$list_entities(from = "2026-08-01")),
+    list("list_entities", "to", function() lt$list_entities(to = as.Date("2026-08-01"))),
+    list("get_entity_graph", "from", function() lt$get_entity_graph(from = as.POSIXct(NA))),
+    list("get_entity_graph", "to", function() lt$get_entity_graph(to = 1754006400))
+  )
+  for (call in calls) {
+    expect_error(call[[3]](), sprintf("^%s: %s must be a POSIXct time$", call[[1]], call[[2]]),
+                 class = "nams_validation_error", info = paste(call[[1]], call[[2]]))
+  }
+  expect_equal(mock$call_count(), 0)
+})

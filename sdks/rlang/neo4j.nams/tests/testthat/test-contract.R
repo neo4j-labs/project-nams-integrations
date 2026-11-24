@@ -10,6 +10,7 @@ cid <- function(n) sprintf("3f2b8c1e-5d4a-4e7b-9c6f-0000000000%02d", n)
 CONV <- cid(1); MSG1 <- cid(2); MSG2 <- cid(3); ENT1 <- cid(11); ENT2 <- cid(12); ENT3 <- cid(13)
 STEP <- cid(21); TOOL <- cid(22); TRACE <- cid(23); TOOL2 <- cid(24); OBS <- cid(31); REFL <- cid(32); REFL0 <- cid(33)
 KEY <- cid(41); REL <- cid(61); WS <- cid(71); ENT4 <- cid(14); REL2 <- cid(62)
+ENT15 <- cid(15); ENT16 <- cid(16); REL3 <- cid(63)
 ONT <- cid(51); VER <- cid(52); JOB <- cid(53); VER0 <- cid(54)
 # The pairId that NAMS computes for the pair ENT4 → ENT1.
 PAIR <- "f7c863dea2d47dfe"
@@ -18,6 +19,10 @@ T1 <- "2026-08-26T09:15:30Z"
 T2 <- "2026-08-26T09:16:00Z"
 CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 NEXT_CURSOR <- "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
+# The cursor of the entity page before the fixture's, and the one that NAMS
+# computes for its last entity.
+ENTITY_CURSOR <- "eyJ2IjoiQWRhIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTAifQ"
+NEXT_ENTITY_CURSOR <- "eyJ2IjoiQm9iIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTUifQ"
 
 # User data that the SDK sends, and that NAMS returns, with its keys as written.
 SENT_METADATA <- list(trip_id = "t-1")
@@ -245,13 +250,24 @@ cases <- list(
     },
     query = list(name = "Alice", type = "PERSON", userId = "alice")),
   "long_term$list_entities" = contract_case(
-    function(c) c$long_term$list_entities(type = "PERSON", limit = 1L, user_id = "alice"),
-    maps = function(list) {
-      expect_equal(list$entities[[1]][c("id", "name", "created_at", "source_stage")],
-                   list(id = ENT1, name = "Alice", created_at = T1, source_stage = "extraction"))
-      expect_true(list$truncated)
+    function(c) c$long_term$list_entities(type = "PERSON", limit = 2L, sort = "name", order = "asc",
+                                          cursor = ENTITY_CURSOR,
+                                          from = as.POSIXct("2026-08-01 00:00:00", tz = "UTC"),
+                                          to = as.POSIXct("2026-09-01 01:59:59.5", tz = "Europe/Berlin")),
+    maps = function(page) {
+      expect_named(page, c("entities", "next_cursor"))
+      expect_equal(page$entities[[1]][c("id", "name", "created_at", "source_stage", "user_id")],
+                   list(id = ENT1, name = "Alice", created_at = T1, source_stage = "extraction", user_id = "alice"))
+      read <- c("id", "name", "type", "description", "confidence", "source_stage", "user_id", "created_at",
+                "updated_at")
+      expect_equal(page$entities[[2]][read],
+                   list(id = ENT15, name = "Bob", type = "PERSON", description = "", confidence = NULL,
+                        source_stage = NULL, user_id = NULL, created_at = "2026-08-27T10:00:00Z",
+                        updated_at = "2026-08-27T10:00:00Z"))
+      expect_identical(page$next_cursor, NEXT_ENTITY_CURSOR)
     },
-    query = list(type = "PERSON", limit = "1", userId = "alice")),
+    query = list(type = "PERSON", limit = "2", sort = "name", order = "asc", cursor = ENTITY_CURSOR,
+                 from = "2026-08-01T00:00:00Z", to = "2026-08-31T23:59:59.5Z")),
   "long_term$get_related_entities" = contract_case(
     function(c) c$long_term$get_related_entities(ENT1, relationship_type = "knows", depth = 3L, limit = 2L,
                                                  user_id = "alice"),
@@ -299,14 +315,23 @@ cases <- list(
     function(c) c$long_term$merge_entities(ENT2, ENT1),
     maps = function(r) expect_equal(r, list(source_id = ENT2, target_id = ENT1, status = "merged"))),
   "long_term$get_entity_graph" = contract_case(
-    function(c) c$long_term$get_entity_graph(limit = 2L, user_id = "alice"),
+    function(c) c$long_term$get_entity_graph(limit = 2L, user_id = "alice", type = "PERSON",
+                                             from = as.POSIXct("2026-08-01 00:00:00", tz = "UTC"),
+                                             to = as.POSIXct("2026-08-31 23:59:59", tz = "UTC")),
     maps = function(g) {
-      expect_equal(g$nodes[[1]][c("id", "name")], list(id = ENT1, name = "Alice"))
-      expect_equal(g$edges[[1]][c("id", "source", "target", "type")],
-                   list(id = REL, source = ENT1, target = ENT2, type = "VISITED"))
+      expect_equal(lapply(g$nodes, function(n) n[c("id", "name", "type")]),
+                   list(list(id = ENT16, name = "Carol", type = "PERSON"),
+                        list(id = ENT1, name = "Alice", type = "PERSON")))
+      expect_equal(lapply(g$edges, function(e) e[c("id", "source", "target", "type")]),
+                   list(list(id = REL3, source = ENT1, target = ENT16, type = "KNOWS")))
       expect_true(g$truncated)
     },
-    query = list(limit = "2", userId = "alice")),
+    query = list(limit = "2", userId = "alice", type = "PERSON", from = "2026-08-01T00:00:00Z",
+                 to = "2026-08-31T23:59:59Z")),
+  "long_term$count_entities" = contract_case(
+    function(c) c$long_term$count_entities(user_id = "alice"),
+    maps = function(count) expect_identical(count, 3L),
+    query = list(userId = "alice")),
   "long_term$add_relationship" = contract_case(
     function(c) c$long_term$add_relationship(ENT1, ENT2, "VISITED", properties = SENT_METADATA, confidence = 0.8,
                                              user_id = "alice"),
@@ -1041,10 +1066,18 @@ test_that("get_conversation without a limit is not truncated below NAMS's defaul
   expect_false(conv$truncated)
 })
 
-test_that("get_entity_graph without a limit is not truncated below NAMS's default of 250", {
+test_that("get_entity_graph reads the truncated that NAMS sends, below its default of 250", {
   graph <- rest_client()$long_term$get_entity_graph()
   expect_equal(contract_captured(stub)[[1]]$query, list())
-  expect_false(graph$truncated)
+  expect_length(graph$nodes, 2)
+  expect_true(graph$truncated)
+})
+
+test_that("list_entities sends a time bound with whole seconds without a fraction", {
+  rest_client()$long_term$list_entities(from = as.POSIXct("2026-08-01 09:00:00.25", tz = "UTC"),
+                                        to = as.POSIXct("2026-08-02", tz = "UTC"))
+  expect_equal(contract_captured(stub)[[1]]$query,
+               list(from = "2026-08-01T09:00:00.25Z", to = "2026-08-02T00:00:00Z"))
 })
 
 test_that("reviews$list without a limit is not truncated below NAMS's default of 50", {

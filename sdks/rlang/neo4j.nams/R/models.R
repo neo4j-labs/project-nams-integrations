@@ -54,13 +54,15 @@ parse_conversation_page <- function(data) {
        next_cursor = if (is.null(cursor) || !nzchar(cursor)) NULL else cursor)
 }
 
-# REST answers with the list and whether it is full; the bridge with the
-# entities alone.
+# REST answers with the page and its cursor; the bridge with the entities
+# alone.
 #' @export
-parse_entity_list <- function(data) {
-  if (is.null(data)) return(list(entities = list(), truncated = NULL))
-  if (!rest_is_object(data)) return(list(entities = lapply(data, parse_entity), truncated = NULL))
-  list(entities = lapply(data$entities %||% list(), parse_entity), truncated = data$truncated)
+parse_entity_page <- function(data) {
+  if (is.null(data)) return(list(entities = list(), next_cursor = NULL))
+  if (!rest_is_object(data)) return(list(entities = lapply(data, parse_entity), next_cursor = NULL))
+  cursor <- data$next_cursor
+  list(entities = lapply(data$entities %||% list(), parse_entity),
+       next_cursor = if (is.null(cursor) || !nzchar(cursor)) NULL else cursor)
 }
 
 #' @export

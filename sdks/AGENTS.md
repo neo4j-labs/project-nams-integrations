@@ -204,10 +204,12 @@ client options.
   `RUN_ISOLATED_ONTOLOGY_TESTS` to 1. Another e2e test shares its workspace
   and writes entities, so it never activates one.
 - **Each e2e test job has its own workspace, and a workspace key that the mint
-  job creates for the run and the revoke job revokes.** A test job never holds
-  the admin key: only mint and revoke get it, and they run nothing but the
-  checkout and the e2e workspace script. Wire a new test job as the others
-  are; the script tests check it.
+  job creates for the run.** The revoke job revokes it at the end of a run from
+  `main`, and the E2E Sweep that of a PR run. A test job never holds the admin
+  key and names neither `e2e-admin` nor `e2e-admin-pr`, the environments that
+  hold it: only mint, revoke and the sweep get it, and they run nothing but a
+  checkout of `main`'s `.github/scripts` and the e2e workspace script. Wire a
+  new test job as the others are; the script tests check it.
 
 ## Release
 

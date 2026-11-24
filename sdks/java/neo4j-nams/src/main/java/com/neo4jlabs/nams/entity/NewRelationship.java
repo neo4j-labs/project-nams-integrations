@@ -15,7 +15,8 @@ import java.util.UUID;
  * @param sourceId the Entity the relationship starts at
  * @param targetId the Entity the relationship ends at
  * @param relationshipType the relationship type
- * @param confidence the confidence, above 0 up to 1, or null for the service's 1
+ * @param confidence the confidence, above 0 up to 1, or null for the service's 1; one outside that range fails the
+ *     methods that take the record before any request
  * @param properties the relationship's properties, sent as they are; null becomes an immutable empty map, omitted on
  *     the wire
  * @param userId the user whose memory both Entities must belong to, or null

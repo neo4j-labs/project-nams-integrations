@@ -158,16 +158,16 @@ public interface LongTermMemory {
 
     /**
      * Relates two Entities with a type, an optional confidence, and properties. Both transports send the properties
-     * as a JSON object; an empty map sends none. The service stores the confidence, and takes 1 without one, or for
-     * one of 0 or below. With a user ID, both Entities belong to that user's memory; without one, both must still
-     * belong to the same user, or both be shared. On the bridge, a confidence or a user ID fails the future with
+     * as a JSON object; an empty map sends none. The service stores the confidence, above 0 and at most 1, and takes 1
+     * without one. With a user ID, both Entities belong to that user's memory; without one, both must still belong to
+     * the same user, or both be shared. On the bridge, a confidence or a user ID fails the future with
      * {@link com.neo4jlabs.nams.exception.NotSupportedException} without a request.
      *
      * @param relationship the two Entities, the type, the optional confidence, the properties, and the optional user
      *     ID
      * @return a future containing the relationship
-     * @throws IllegalArgumentException if the confidence is above 1, which the service refuses, or NaN or infinite,
-     *     which JSON cannot carry, with message {@code confidence must be a finite number of at most 1}; thrown
+     * @throws IllegalArgumentException if the confidence is 0 or below or above 1, which the service refuses, or NaN
+     *     or infinite, which JSON cannot carry, with message {@code confidence must be above 0 and at most 1}; thrown
      *     before this method returns a future, on both transports
      */
     CompletableFuture<Relationship> addRelationship(NewRelationship relationship);
@@ -181,6 +181,9 @@ public interface LongTermMemory {
      *
      * @param relationships the relationships to create, each with its own optional user ID
      * @return a future containing the counts and one outcome per relationship, in the order sent
+     * @throws IllegalArgumentException if a relationship has a confidence that
+     *     {@link #addRelationship(NewRelationship)} refuses, with the same message; thrown before this method returns
+     *     a future, on both transports, and no relationship is sent
      */
     CompletableFuture<BulkRelationshipsResult> bulkAddRelationships(List<NewRelationship> relationships);
 

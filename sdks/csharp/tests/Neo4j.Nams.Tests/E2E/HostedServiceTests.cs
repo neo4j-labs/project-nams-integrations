@@ -821,6 +821,25 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task AddAndBulkAddRelationships_WithAConfidenceOf0_WhichNamsRefuses_WriteNothing()
+    {
+        var alice = await NewEntityAsync(name: $"TCK Zero {RandomHex(8)}", entityType: "person");
+        var acme = await NewEntityAsync(name: $"TCK Zero Employer {RandomHex(8)}", entityType: "organization");
+        Assert.NotEqual(alice.Id, acme.Id);
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            Client.LongTerm.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT", confidence: 0));
+        await Assert.ThrowsAsync<ValidationException>(() => Client.LongTerm.BulkAddRelationshipsAsync(
+        [
+            new NewRelationship { SourceId = alice.Id, TargetId = acme.Id, RelationshipType = "WORKS_AT", Confidence = 0.7 },
+            new NewRelationship { SourceId = acme.Id, TargetId = alice.Id, RelationshipType = "EMPLOYS", Confidence = 0 },
+        ]));
+
+        var full = await Client.LongTerm.GetEntityAsync(alice.Id);
+        Assert.Empty(full.Relationships ?? new());
+    }
+
+    [SkippableFact]
     public async Task GetEntityGraph_ReportsAGraphCutOffAtItsLimit()
     {
         await NewEntityAsync();

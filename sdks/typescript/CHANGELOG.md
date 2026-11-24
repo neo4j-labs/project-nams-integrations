@@ -202,13 +202,13 @@ appear in minor versions with a callout in this file.
   _Code:_ `long-term/index.ts`, `transport/rest-routes.ts`,
   `transport/bridge.ts`.
 - **REST: `longTerm.addRelationship` sends a `confidence`**, an option that
-  NAMS stores on the relationship and returns. NAMS takes 1 when it is left
-  out, or 0 or below. One above 1, which NAMS refuses with its 400, and NaN
-  or an infinity, which JSON cannot carry, throw `ValidationError` before any
-  request. The bridge transport refuses a confidence with
-  `NotSupportedError` before any request: the TCK bridge protocol's
-  `add_relationship` has no field for it. _Code:_ `long-term/index.ts`,
-  `transport/rest-routes.ts`, `transport/bridge.ts`.
+  NAMS stores on the relationship and returns, above 0 and at most 1. NAMS
+  takes 1 when it is left out. One of 0 or below or above 1, which NAMS
+  refuses with its 400, and NaN or an infinity, which JSON cannot carry,
+  throw `ValidationError` before any request. The bridge transport refuses a
+  confidence with `NotSupportedError` before any request: the TCK bridge
+  protocol's `add_relationship` has no field for it. _Code:_
+  `long-term/index.ts`, `transport/rest-routes.ts`, `transport/bridge.ts`.
 - **REST: the `reviews` namespace, the entity-resolution review queue.**
   `reviews.list({ status, band, limit, offset })` returns one `ReviewPage`
   of `GET /v1/reviews`: its `ReviewPair`s, and `truncated` when NAMS
@@ -253,7 +253,8 @@ appear in minor versions with a callout in this file.
   `properties` and its own `userId`. The `BulkRelationshipsResult` counts the
   relationships created, reasserted and failed, and has one
   `BulkRelationshipOutcome` per relationship sent, with its `id` or its
-  `error`.
+  `error`. A confidence that `addRelationship` refuses fails the whole call
+  with `ValidationError`, before any request.
 - **`longTerm.addEntity` takes `properties`**, the entity's typed property
   values, sent to NAMS with their keys as written. A value that is not a
   string fails with `ValidationError`, before any request, in `addEntity` and

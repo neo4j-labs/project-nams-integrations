@@ -1227,6 +1227,42 @@ test_that("get_related_entities sends depth 1 when none is given", {
   expect_equal(contract_validate_request(requests[[1]]), character(0))
 })
 
+test_that("add_relationship refuses a confidence outside the range of NAMS before any request", {
+  for (confidence in c(0, -0.5, 1.5)) {
+    expect_error(rest_client()$long_term$add_relationship(ENT1, ENT2, "VISITED", confidence = confidence),
+                 "^add_relationship: confidence must be above 0 and at most 1$", class = "nams_validation_error",
+                 info = confidence)
+    expect_length(contract_captured(stub), 0)
+  }
+})
+
+test_that("bulk_add_relationships refuses an item with a confidence outside the range of NAMS before any request", {
+  for (confidence in c(0, -0.5, 1.5)) {
+    items <- list(bulk_relationship(ENT1, ENT2, "VISITED", confidence = 0.8),
+                  bulk_relationship(ENT1, ENT3, "admires", confidence = confidence))
+    expect_error(rest_client()$long_term$bulk_add_relationships(items),
+                 "^bulk_add_relationships: confidence must be above 0 and at most 1$",
+                 class = "nams_validation_error", info = confidence)
+    expect_length(contract_captured(stub), 0)
+  }
+})
+
+test_that("a confidence of 1 and one just above 0 are sent", {
+  client <- rest_client()
+  client$long_term$add_relationship(ENT1, ENT2, "VISITED", confidence = 1)
+  client$long_term$bulk_add_relationships(list(bulk_relationship(ENT1, ENT2, "VISITED", confidence = 1),
+                                               bulk_relationship(ENT1, ENT3, "admires", confidence = 0.001)))
+  requests <- contract_captured(stub)
+  expect_length(requests, 2)
+  for (req in requests) expect_equal(contract_validate_request(req), character(0))
+  expect_equal(jsonlite::fromJSON(requests[[1]]$body, simplifyVector = FALSE),
+               list(sourceId = ENT1, targetId = ENT2, relationshipType = "VISITED", confidence = 1L))
+  expect_equal(jsonlite::fromJSON(requests[[2]]$body, simplifyVector = FALSE),
+               list(relationships = list(
+                 list(sourceId = ENT1, targetId = ENT2, relationshipType = "VISITED", confidence = 1L),
+                 list(sourceId = ENT1, targetId = ENT3, relationshipType = "admires", confidence = 0.001))))
+})
+
 test_that("switch_database refuses external without its connection before any request", {
   expect_error(rest_client()$workspace$switch_database("external"), "connection", class = "nams_validation_error")
   expect_length(contract_captured(stub), 0)

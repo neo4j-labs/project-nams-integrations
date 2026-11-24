@@ -267,13 +267,25 @@ class BridgeLongTermMemoryTest {
 
     /** A confidence that the service would refuse is refused before the bridge refuses any confidence. */
     @Test
-    void addRelationshipRefusesAConfidenceAbove1BeforeAnyRequest(WireMockRuntimeInfo server) {
+    void addRelationshipRefusesAConfidenceOf0BeforeAnyRequest(WireMockRuntimeInfo server) {
         var longTerm = bridge(server).longTerm();
-        var relationship = new NewRelationship(ENTITY, OTHER, "EMPLOYS", 1.5, Map.of(), null);
+        var relationship = new NewRelationship(ENTITY, OTHER, "EMPLOYS", 0.0, Map.of(), null);
 
         assertThat(catchThrowable(() -> longTerm.addRelationship(relationship)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("confidence must be a finite number of at most 1");
+                .hasMessage("confidence must be above 0 and at most 1");
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+
+    /** A confidence that the service would refuse is refused before the bridge refuses the call. */
+    @Test
+    void bulkAddRelationshipsRefusesAConfidenceOf0BeforeAnyRequest(WireMockRuntimeInfo server) {
+        var longTerm = bridge(server).longTerm();
+        var relationships = List.of(new NewRelationship(ENTITY, OTHER, "EMPLOYS", 0.0, Map.of(), null));
+
+        assertThat(catchThrowable(() -> longTerm.bulkAddRelationships(relationships)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("confidence must be above 0 and at most 1");
         assertThat(getAllServeEvents()).isEmpty();
     }
 

@@ -443,7 +443,9 @@ type NewRelationship struct {
 	SourceID         string
 	TargetID         string
 	RelationshipType string
-	// Confidence is above 0 up to 1; nil leaves NAMS's 1.
+	// Confidence is above 0 up to 1; nil leaves NAMS's 1. One of 0 or below
+	// or above 1, NaN or an infinity fails the whole call with
+	// *ValidationError, before any request.
 	Confidence *float64
 	Properties map[string]any
 	// UserID is the user whose memory both entities must belong to. One of

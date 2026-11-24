@@ -317,7 +317,10 @@ export interface NewRelationship {
   sourceId: string;
   targetId: string;
   relationshipType: string;
-  /** From above 0 to 1; NAMS takes 1 when it is left out. */
+  /**
+   * From above 0 to 1; NAMS takes 1 when it is left out. One of 0 or below or
+   * above 1, NaN or an infinity fails the whole call with `ValidationError`.
+   */
   confidence?: number;
   properties?: Record<string, unknown>;
   /**
@@ -791,7 +794,7 @@ export interface CompleteTraceOptions {
 
 export interface AddRelationshipOptions {
   /**
-   * From above 0 to 1; NAMS takes 1 when it is left out, or 0 or below. One
+   * From above 0 to 1; NAMS takes 1 when it is left out. One of 0 or below or
    * above 1, NaN or an infinity is refused with `ValidationError`. REST only.
    */
   confidence?: number;

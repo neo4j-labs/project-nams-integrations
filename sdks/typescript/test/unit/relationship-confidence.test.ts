@@ -1,6 +1,6 @@
 /**
- * NAMS answers 400 to a relationship confidence above 1, and stores 1 for one
- * of 0 or below; JSON has no NaN or Infinity.
+ * JSON has no NaN or Infinity. The range that NAMS takes is checked against
+ * the pinned spec in the contract tests.
  */
 
 import { describe, expect, it } from "vitest";
@@ -21,28 +21,28 @@ function recordingClient(): { client: MemoryClient; sent: Record<string, unknown
   return { client: new MemoryClient(transport), sent };
 }
 
-describe("addRelationship confidence", () => {
-  it.each([
-    ["above 1", 1.5],
-    ["NaN", Number.NaN],
-    ["Infinity", Number.POSITIVE_INFINITY],
-    ["-Infinity", Number.NEGATIVE_INFINITY],
-  ])("refuses a confidence %s before any request", async (_, confidence) => {
+const NOT_FINITE = [
+  ["NaN", Number.NaN],
+  ["Infinity", Number.POSITIVE_INFINITY],
+  ["-Infinity", Number.NEGATIVE_INFINITY],
+] as const;
+
+describe("relationship confidence", () => {
+  it.each(NOT_FINITE)("addRelationship refuses a confidence %s before any request", async (_, confidence) => {
     const { client, sent } = recordingClient();
 
     await expect(client.longTerm.addRelationship("e-1", "e-2", "WORKS_AT", { confidence })).rejects.toThrow(
-      new ValidationError("addRelationship: confidence must be a finite number of at most 1"),
+      new ValidationError("addRelationship: confidence must be above 0 and at most 1"),
     );
     expect(sent).toEqual([]);
   });
 
-  it("sends 1, and 0 or below, which NAMS stores as 1", async () => {
+  it.each(NOT_FINITE)("bulkAddRelationships refuses an item with a confidence %s before any request", async (_, confidence) => {
     const { client, sent } = recordingClient();
 
-    for (const confidence of [1, 0, -0.5]) {
-      await client.longTerm.addRelationship("e-1", "e-2", "WORKS_AT", { confidence });
-    }
-
-    expect(sent.map((p) => p.confidence)).toEqual([1, 0, -0.5]);
+    await expect(
+      client.longTerm.bulkAddRelationships([{ sourceId: "e-1", targetId: "e-2", relationshipType: "WORKS_AT", confidence }]),
+    ).rejects.toThrow(new ValidationError("bulkAddRelationships: confidence must be above 0 and at most 1"));
+    expect(sent).toEqual([]);
   });
 });

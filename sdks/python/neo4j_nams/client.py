@@ -170,17 +170,17 @@ def _number_metrics(
 
 
 def _relationship_confidence(method: str, confidence: float | None) -> float | None:
-    # NAMS refuses a confidence above 1, and JSON has no NaN or Infinity; a
-    # bool is an int in Python but true or false in JSON.
+    # NAMS refuses a confidence of 0 or below or above 1, and JSON has no NaN
+    # or Infinity; a bool is an int in Python but true or false in JSON.
     if confidence is None:
         return None
     if (
         isinstance(confidence, bool)
         or not isinstance(confidence, (int, float))
         or not math.isfinite(confidence)
-        or confidence > 1
+        or not 0 < confidence <= 1
     ):
-        raise ValidationError(f"{method}: confidence must be a finite number of at most 1")
+        raise ValidationError(f"{method}: confidence must be above 0 and at most 1")
     return confidence
 
 
@@ -514,7 +514,7 @@ class _LongTerm:
         user_id: str | None = None,
     ) -> Relationship:
         """Relate two entities. ``confidence`` (REST only) is from above 0 to
-        1; NAMS takes 1 when it is None, or 0 or below, and one above 1, NaN
+        1, and NAMS takes 1 when it is None; one of 0 or below or above 1, NaN
         or an infinity raises ``ValidationError`` before any request. With
         ``user_id`` (REST only), both must belong to that user's memory;
         without, both to one user's, or both shared."""
@@ -560,7 +560,9 @@ class _LongTerm:
         """Create relationships in one request. A relationship that NAMS does
         not write has an ``error`` in its outcome, and the others are written.
         NAMS takes at most 100 relationships per call, and refuses a longer or
-        empty list with ``BadRequestError``. REST only."""
+        empty list with ``BadRequestError``. A confidence that
+        ``add_relationship`` refuses raises ``ValidationError`` for the whole
+        call, before any request. REST only."""
         d = await self._t.request(
             "bulk_add_relationships",
             {
@@ -569,7 +571,9 @@ class _LongTerm:
                         "source_id": r.source_id,
                         "target_id": r.target_id,
                         "relationship_type": r.relationship_type,
-                        "confidence": r.confidence,
+                        "confidence": _relationship_confidence(
+                            "bulk_add_relationships", r.confidence
+                        ),
                         "properties": r.properties,
                         "user_id": _user("bulk_add_relationships", r.user_id),
                     }

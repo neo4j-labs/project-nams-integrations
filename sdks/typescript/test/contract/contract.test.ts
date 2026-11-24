@@ -1697,6 +1697,48 @@ describe("expandGraph, whose depth NAMS serves from 1 to 3", () => {
   });
 });
 
+describe("addRelationship and bulkAddRelationships, whose confidence NAMS takes above 0 and at most 1", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it.each([0, -0.5, 1.5])("addRelationship refuses confidence %s before any request", async (confidence) => {
+    stub.reset();
+    const call = client().longTerm.addRelationship(ENT1, ENT2, "VISITED", { confidence });
+    await expect(call).rejects.toBeInstanceOf(ValidationError);
+    await expect(call).rejects.toThrow("confidence must be above 0 and at most 1");
+    expect(stub.requests).toEqual([]);
+  });
+
+  it.each([0, -0.5, 1.5])("bulkAddRelationships refuses an item with confidence %s before any request", async (confidence) => {
+    stub.reset();
+    const call = client().longTerm.bulkAddRelationships([
+      { sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED", confidence: 0.8 },
+      { sourceId: ENT1, targetId: ENT3, relationshipType: "admires", confidence },
+    ]);
+    await expect(call).rejects.toBeInstanceOf(ValidationError);
+    await expect(call).rejects.toThrow("confidence must be above 0 and at most 1");
+    expect(stub.requests).toEqual([]);
+  });
+
+  it("sends a confidence of 1 and one just above 0", async () => {
+    stub.reset();
+    await client().longTerm.addRelationship(ENT1, ENT2, "VISITED", { confidence: 1 });
+    await client().longTerm.bulkAddRelationships([
+      { sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED", confidence: 1 },
+      { sourceId: ENT1, targetId: ENT3, relationshipType: "admires", confidence: 0.001 },
+    ]);
+    expect(stub.requests.map((r) => r.body)).toEqual([
+      { sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED", confidence: 1 },
+      {
+        relationships: [
+          { sourceId: ENT1, targetId: ENT2, relationshipType: "VISITED", confidence: 1 },
+          { sourceId: ENT1, targetId: ENT3, relationshipType: "admires", confidence: 0.001 },
+        ],
+      },
+    ]);
+    expect(stub.requests.flatMap((r) => contract.validateRequest(r))).toEqual([]);
+  });
+});
+
 describe("getRelatedEntities, whose depth NAMS serves from 1 to 3", () => {
   const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
 

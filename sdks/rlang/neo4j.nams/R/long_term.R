@@ -9,7 +9,7 @@ bulk_entity <- function(name, type, description = NULL, properties = NULL, user_
 
 #' @title bulk_relationship — a relationship of a bulk add
 #' @description A relationship that `bulk_add_relationships` takes. A `NULL`
-#'   `confidence` leaves NAMS's 1.
+#'   `confidence` leaves NAMS's 1; another is above 0 and at most 1.
 #' @export
 bulk_relationship <- function(source_id, target_id, relationship_type, confidence = NULL, properties = NULL,
                              user_id = NULL) {
@@ -47,11 +47,13 @@ time_param <- function(method, name, value) {
   paste0(stamp, fraction, "Z")
 }
 
-# NAMS refuses a confidence above 1, and JSON cannot carry NaN or an infinity.
+# NAMS refuses a confidence of 0 or below or above 1, and JSON cannot carry NaN
+# or an infinity.
 relationship_confidence <- function(method, confidence) {
   if (is.null(confidence)) return(NULL)
-  if (!is.numeric(confidence) || length(confidence) != 1L || !is.finite(confidence) || confidence > 1) {
-    stop(nams_condition(sprintf("%s: confidence must be a finite number of at most 1", method),
+  if (!is.numeric(confidence) || length(confidence) != 1L || !is.finite(confidence) ||
+      confidence <= 0 || confidence > 1) {
+    stop(nams_condition(sprintf("%s: confidence must be above 0 and at most 1", method),
                         "nams_validation_error"))
   }
   confidence
@@ -168,9 +170,9 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       parse_related_entity_list(result)
     },
 
-    # confidence (REST only) is from above 0 to 1; NAMS takes 1 when it is
-    # NULL, or 0 or below, and one above 1, NaN or an infinity is refused
-    # before any request. With user_id (REST only), both entities must belong
+    # confidence (REST only) is from above 0 to 1, and NAMS takes 1 when it is
+    # NULL; one of 0 or below or above 1, NaN or an infinity is refused before
+    # any request. With user_id (REST only), both entities must belong
     # to that user's memory; without, both to one user's, or both shared.
     add_relationship = function(source_id, target_id, relationship_type, properties = NULL, confidence = NULL,
                                 user_id = NULL) {
@@ -204,13 +206,14 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
     # Creates the bulk_relationship() items in one request. A relationship that
     # NAMS does not write has its error in its result, and the others are
     # written. NAMS takes at most 100 relationships per call, and refuses a
-    # longer or empty list with its 400. REST only.
+    # longer or empty list with its 400. A confidence that add_relationship
+    # refuses stops the whole call, before any request. REST only.
     bulk_add_relationships = function(relationships) {
       items <- lapply(relationships, function(r) list(
         source_id = as.character(r$source_id),
         target_id = as.character(r$target_id),
         relationship_type = r$relationship_type,
-        confidence = r$confidence,
+        confidence = relationship_confidence("bulk_add_relationships", r$confidence),
         properties = r$properties,
         user_id = user_param("bulk_add_relationships", r$user_id)
       ))

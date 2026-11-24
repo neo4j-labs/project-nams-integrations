@@ -1,5 +1,6 @@
-"""NAMS answers 400 to a relationship confidence above 1, and stores 1 for one
-of 0 or below; JSON has no NaN or Infinity."""
+"""JSON has no NaN or Infinity, and a bool is an int in Python but true or
+false in JSON. The range that NAMS takes is checked against the pinned spec in
+the contract tests."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from neo4j_nams import MemoryClient, ValidationError
+from neo4j_nams import MemoryClient, NewRelationship, ValidationError
 from neo4j_nams.transport import Transport
 
 pytestmark = pytest.mark.unit
@@ -33,10 +34,11 @@ class _Recording(Transport):
         }
 
 
-@pytest.mark.parametrize(
-    "confidence", [1.5, float("nan"), float("inf"), float("-inf")], ids=repr
-)
-async def test_a_confidence_above_1_or_not_finite_is_refused_before_any_request(
+NOT_A_FINITE_NUMBER = [float("nan"), float("inf"), float("-inf"), True]
+
+
+@pytest.mark.parametrize("confidence", NOT_A_FINITE_NUMBER, ids=repr)
+async def test_add_relationship_refuses_a_confidence_that_is_not_a_finite_number(
     confidence,
 ):
     transport = _Recording()
@@ -44,7 +46,7 @@ async def test_a_confidence_above_1_or_not_finite_is_refused_before_any_request(
 
     with pytest.raises(
         ValidationError,
-        match="^add_relationship: confidence must be a finite number of at most 1$",
+        match="^add_relationship: confidence must be above 0 and at most 1$",
     ):
         await client.long_term.add_relationship(
             "e-1", "e-2", "WORKS_AT", confidence=confidence
@@ -52,13 +54,18 @@ async def test_a_confidence_above_1_or_not_finite_is_refused_before_any_request(
     assert transport.sent == []
 
 
-async def test_1_and_0_or_below_which_nams_stores_as_1_are_sent():
+@pytest.mark.parametrize("confidence", NOT_A_FINITE_NUMBER, ids=repr)
+async def test_bulk_add_relationships_refuses_an_item_whose_confidence_is_not_a_finite_number(
+    confidence,
+):
     transport = _Recording()
     client = MemoryClient(transport=transport)
 
-    for confidence in (1, 0, -0.5):
-        await client.long_term.add_relationship(
-            "e-1", "e-2", "WORKS_AT", confidence=confidence
+    with pytest.raises(
+        ValidationError,
+        match="^bulk_add_relationships: confidence must be above 0 and at most 1$",
+    ):
+        await client.long_term.bulk_add_relationships(
+            [NewRelationship("e-1", "e-2", "WORKS_AT", confidence=confidence)]
         )
-
-    assert [p["confidence"] for p in transport.sent] == [1, 0, -0.5]
+    assert transport.sent == []

@@ -16,38 +16,51 @@ contract_dir <- function() {
 
 contract_http_methods <- c("get", "put", "post", "delete", "options", "head", "patch", "trace")
 
-# Makes each object schema that lists properties, and sets no
-# additionalProperties, closed: NAMS decodes request bodies strictly, and the
-# spec cannot say so.
-contract_close_object_schemas <- function(spec) {
-  close <- function(s) {
+# The spec as jsonvalidate's ajv validates it. Each object schema that lists
+# properties, and sets no additionalProperties, is made closed: NAMS decodes
+# request bodies strictly, and the spec cannot say so. An exclusive bound,
+# which OpenAPI 3.0 writes as `exclusiveMinimum: true` beside `minimum`, is
+# written as JSON Schema draft-07 writes it, the bound itself, because ajv
+# reads draft-07.
+contract_for_validator <- function(spec) {
+  convert <- function(s) {
     if (!is.list(s) || is.null(names(s))) return(s)
+    bounds <- c(exclusiveMinimum = "minimum", exclusiveMaximum = "maximum")
+    for (exclusive in names(bounds)) {
+      bound <- bounds[[exclusive]]
+      if (isTRUE(s[[exclusive]])) {
+        s[[exclusive]] <- s[[bound]]
+        s[[bound]] <- NULL
+      } else if (isFALSE(s[[exclusive]])) {
+        s[[exclusive]] <- NULL
+      }
+    }
     if (is.list(s$properties) && length(s$properties) > 0) {
       if (is.null(s$additionalProperties)) s$additionalProperties <- FALSE
-      s$properties <- lapply(s$properties, close)
+      s$properties <- lapply(s$properties, convert)
     }
     if (is.list(s$additionalProperties) && !is.null(names(s$additionalProperties))) {
-      s$additionalProperties <- close(s$additionalProperties)
+      s$additionalProperties <- convert(s$additionalProperties)
     }
-    if (!is.null(s$items)) s$items <- close(s$items)
+    if (!is.null(s$items)) s$items <- convert(s$items)
     for (key in c("allOf", "oneOf", "anyOf")) {
-      if (!is.null(s[[key]])) s[[key]] <- lapply(s[[key]], close)
+      if (!is.null(s[[key]])) s[[key]] <- lapply(s[[key]], convert)
     }
     s
   }
-  spec$components$schemas <- lapply(spec$components$schemas, close)
+  spec$components$schemas <- lapply(spec$components$schemas, convert)
   for (p in names(spec$paths)) {
     for (m in intersect(names(spec$paths[[p]]), contract_http_methods)) {
       op <- spec$paths[[p]][[m]]
       if (!is.null(op$parameters)) {
-        op$parameters <- lapply(op$parameters, function(x) { x$schema <- close(x$schema); x })
+        op$parameters <- lapply(op$parameters, function(x) { x$schema <- convert(x$schema); x })
       }
       for (media in names(op$requestBody$content)) {
-        op$requestBody$content[[media]]$schema <- close(op$requestBody$content[[media]]$schema)
+        op$requestBody$content[[media]]$schema <- convert(op$requestBody$content[[media]]$schema)
       }
       for (code in names(op$responses)) {
         for (media in names(op$responses[[code]]$content)) {
-          op$responses[[code]]$content[[media]]$schema <- close(op$responses[[code]]$content[[media]]$schema)
+          op$responses[[code]]$content[[media]]$schema <- convert(op$responses[[code]]$content[[media]]$schema)
         }
       }
       spec$paths[[p]][[m]] <- op
@@ -63,7 +76,7 @@ contract_json <- function(x) {
 contract_load <- function() {
   if (!is.null(.contract$spec)) return(invisible(.contract))
   text <- paste(readLines(file.path(contract_dir(), "nams-openapi.json"), warn = FALSE), collapse = "\n")
-  spec <- contract_close_object_schemas(jsonlite::fromJSON(text, simplifyVector = FALSE))
+  spec <- contract_for_validator(jsonlite::fromJSON(text, simplifyVector = FALSE))
   templates <- names(spec$paths)
   # A literal segment wins over a parameter: /v1/entities/graph over /v1/entities/{id}.
   templates <- templates[order(lengths(regmatches(templates, gregexpr("\\{", templates))), templates, method = "radix")]

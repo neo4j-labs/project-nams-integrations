@@ -33,12 +33,15 @@ follows [Semantic Versioning](https://semver.org).
   returns. `addRelationship(sourceId, targetId, type, properties, userId)`
   is removed: write `addRelationship(new NewRelationship(sourceId, targetId,
   type, confidence, properties, userId))`, with a null confidence for NAMS's
-  1. A confidence above 1, which NAMS refuses with its 400, and NaN or an
-  infinity, which JSON cannot carry, throw `IllegalArgumentException` before
-  the method returns a future, on both transports. On the bridge a
+  1. A confidence of 0 or below or above 1, which NAMS refuses with its 400,
+  and NaN or an infinity, which JSON cannot carry, throw
+  `IllegalArgumentException` before the method returns a future, on both
+  transports. On the bridge a
   confidence fails with `NotSupportedException` without a request: the TCK
   bridge protocol's `add_relationship` has no field for it. See
-  [ADR 0059](docs/adr/0059-send-a-relationships-confidence-when-it-is-added.md).
+  [ADR 0059](docs/adr/0059-send-a-relationships-confidence-when-it-is-added.md)
+  and
+  [ADR 0061](docs/adr/0061-refuse-a-relationships-confidence-outside-the-services-range.md).
 - **`OntologyClient` has new abstract methods**, `listPendingTypes()`,
   `listPendingTypes(ontologyId)` and `mapPendingType`. See
   [ADR 0058](docs/adr/0058-list-and-map-pending-types-over-rest.md).
@@ -229,7 +232,10 @@ follows [Semantic Versioning](https://semver.org).
   its own user ID. The `BulkRelationshipsResult` holds the counts of
   relationships created, reasserted and failed, and one
   `BulkRelationshipOutcome` per relationship sent, with its identity or its
-  error.
+  error. A confidence that `addRelationship` refuses throws
+  `IllegalArgumentException` for the whole call before the method returns a
+  future, on both transports. See
+  [ADR 0061](docs/adr/0061-refuse-a-relationships-confidence-outside-the-services-range.md).
 - **REST: `longTerm().expandGraph(expansion)`** reads the neighbourhood of a
   node of any memory label with `POST /v1/graph/expand`. A `GraphExpansion`
   has the node, the loaded nodes, an optional depth (1 through 3; another

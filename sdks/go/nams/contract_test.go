@@ -2361,3 +2361,74 @@ func TestWorkspaceSendsWhatACallLeavesOptional(t *testing.T) {
 		})
 	}
 }
+
+func TestRelationshipConfidenceOutsideTheRangeOfNAMSIsRefusedBeforeAnyRequest(t *testing.T) {
+	addWith := func(confidence float64) func(ctx context.Context, c *Client) error {
+		return func(ctx context.Context, c *Client) error {
+			_, err := c.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED", WithConfidence(confidence))
+			return err
+		}
+	}
+	bulkAddWith := func(confidence float64) func(ctx context.Context, c *Client) error {
+		return func(ctx context.Context, c *Client) error {
+			_, err := c.LongTerm.BulkAddRelationships(ctx, []NewRelationship{
+				{SourceID: cEnt1, TargetID: cEnt2, RelationshipType: "VISITED", Confidence: ptrTo(0.8)},
+				{SourceID: cEnt1, TargetID: cEnt3, RelationshipType: "admires", Confidence: ptrTo(confidence)},
+			})
+			return err
+		}
+	}
+	tests := map[string]struct {
+		call   func(ctx context.Context, c *Client) error
+		method string
+	}{
+		"AddRelationship with 0":                    {call: addWith(0), method: "AddRelationship"},
+		"AddRelationship below 0":                   {call: addWith(-0.5), method: "AddRelationship"},
+		"AddRelationship above 1":                   {call: addWith(1.5), method: "AddRelationship"},
+		"BulkAddRelationships with an item of 0":    {call: bulkAddWith(0), method: "BulkAddRelationships"},
+		"BulkAddRelationships with an item below 0": {call: bulkAddWith(-0.5), method: "BulkAddRelationships"},
+		"BulkAddRelationships with an item above 1": {call: bulkAddWith(1.5), method: "BulkAddRelationships"},
+	}
+	c := loadContract(t)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			err = tt.call(context.Background(), client)
+
+			var invalid *ValidationError
+			require.ErrorAs(t, err, &invalid)
+			require.EqualError(t, err, tt.method+": confidence must be above 0 and at most 1")
+			assert.Empty(t, stub.captured())
+		})
+	}
+}
+
+func TestRelationshipConfidenceOf1AndJustAbove0IsSent(t *testing.T) {
+	c := loadContract(t)
+	stub := startContractStub(t, c)
+	client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+	require.NoError(t, err)
+	ctx := context.Background()
+
+	_, err = client.LongTerm.AddRelationship(ctx, cEnt1, cEnt2, "VISITED", WithConfidence(1))
+	require.NoError(t, err)
+	_, err = client.LongTerm.BulkAddRelationships(ctx, []NewRelationship{
+		{SourceID: cEnt1, TargetID: cEnt2, RelationshipType: "VISITED", Confidence: ptrTo(1.0)},
+		{SourceID: cEnt1, TargetID: cEnt3, RelationshipType: "admires", Confidence: ptrTo(0.001)},
+	})
+	require.NoError(t, err)
+
+	requests := stub.captured()
+	require.Len(t, requests, 2)
+	assert.Equal(t, map[string]any{"sourceId": cEnt1, "targetId": cEnt2, "relationshipType": "VISITED", "confidence": float64(1)}, requests[0].Body)
+	assert.Equal(t, map[string]any{"relationships": []any{
+		map[string]any{"sourceId": cEnt1, "targetId": cEnt2, "relationshipType": "VISITED", "confidence": float64(1)},
+		map[string]any{"sourceId": cEnt1, "targetId": cEnt3, "relationshipType": "admires", "confidence": 0.001},
+	}}, requests[1].Body)
+	for _, request := range requests {
+		assert.Empty(t, c.validateRequest(request))
+	}
+}

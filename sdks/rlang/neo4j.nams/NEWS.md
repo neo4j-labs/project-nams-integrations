@@ -4,10 +4,11 @@
 
 * `long_term$add_relationship()` takes a `confidence`, after `properties`
   and before `user_id`, so a call that passed `user_id` by position names it
-  now. NAMS stores the confidence and returns it, and takes 1 when it is
-  `NULL`, or 0 or below. One above 1 or anything but a single number, which
-  NAMS refuses with its 400, and `NaN`, `NA` or an infinity, which JSON
-  cannot carry, stop with a `nams_validation_error` before any request. The
+  now. NAMS stores the confidence and returns it, above 0 and at most 1, and
+  takes 1 when it is `NULL`. One of 0 or below or above 1 or anything but a
+  single number, which NAMS refuses with its 400, and `NaN`, `NA` or an
+  infinity, which JSON cannot carry, stop with a `nams_validation_error`
+  before any request. The
   bridge transport stops a confidence with a `nams_rest_only_error` before
   any request: the TCK bridge protocol's `add_relationship` has no field for
   it.
@@ -163,7 +164,9 @@
   `bulk_relationship(source_id, target_id, relationship_type, confidence,
   properties, user_id)`. The result has one item per relationship sent, with
   its `id` or its `error`, and `created` `FALSE` for one that NAMS did not
-  create, with the counts `created`, `reasserted` and `failed`.
+  create, with the counts `created`, `reasserted` and `failed`. A
+  `confidence` that `add_relationship()` refuses stops the whole call with a
+  `nams_validation_error`, before any request.
 * REST: `long_term$expand_graph(node_id, loaded_ids, depth, user_id)` reads
   the neighbourhood of a node of any memory label with
   `POST /v1/graph/expand`: the new neighbours in `nodes` (`id`, `labels`, and

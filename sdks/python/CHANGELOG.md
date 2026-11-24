@@ -115,10 +115,10 @@ follows [Semantic Versioning](https://semver.org).
 - **`EntityPage`, `EntitySort`, `SortOrder`, `EntityGraphNode` and
   `EntityGraphEdge`** are exported.
 - **REST: `long_term.add_relationship(..., confidence=)`** sends the
-  relationship's confidence, which NAMS stores and returns. NAMS takes 1
-  when it is `None`, or 0 or below. One above 1, which NAMS refuses with its
-  400, and NaN or an infinity, which JSON cannot carry, raise
-  `ValidationError` before any request. The bridge transport raises
+  relationship's confidence, which NAMS stores and returns, above 0 and at
+  most 1. NAMS takes 1 when it is `None`. One of 0 or below or above 1, which
+  NAMS refuses with its 400, and NaN or an infinity, which JSON cannot carry,
+  raise `ValidationError` before any request. The bridge transport raises
   `NotSupportedError` for a confidence before any request: the TCK bridge
   protocol's `add_relationship` has no field for it.
 - **REST: `client.reviews`, the entity-resolution review queue.**
@@ -166,7 +166,8 @@ follows [Semantic Versioning](https://semver.org).
   `confidence`, `properties` and its own `user_id`. The
   `BulkRelationshipsResult` counts the relationships created, reasserted and
   failed, and has one `BulkRelationshipOutcome` per relationship sent, with
-  its `id` or its `error`.
+  its `id` or its `error`. A confidence that `add_relationship` refuses
+  raises `ValidationError` for the whole call, before any request.
 - **REST: `long_term.expand_graph(node_id, *, loaded_ids, depth, user_id)`**
   reads the neighbourhood of a node of any memory label with
   `POST /v1/graph/expand`: the new neighbours, as `ExpandedNode` (`id`,

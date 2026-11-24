@@ -39,6 +39,7 @@ from neo4j_nams.errors import (
     ForbiddenError,
     NotFoundError,
     TransportError,
+    ValidationError,
 )
 from neo4j_nams.integrations.langgraph import MemoryCheckpointSaver
 
@@ -815,6 +816,32 @@ class TestBulkWrites:
         assert any(
             r.id == made.id and r.target_id == acme.id for r in full.relationships or []
         )
+
+    async def test_an_add_and_a_bulk_add_with_a_confidence_of_0_which_nams_refuses_write_nothing(
+        self, client: MemoryClient, entity_factory
+    ):
+        alice = await entity_factory(
+            name=f"TCK Zero {uuid.uuid4().hex[:8]}", entity_type="person"
+        )
+        acme = await entity_factory(
+            name=f"TCK Zero Employer {uuid.uuid4().hex[:8]}", entity_type="organization"
+        )
+        assert acme.id != alice.id
+
+        with pytest.raises(ValidationError):
+            await client.long_term.add_relationship(
+                alice.id, acme.id, "WORKS_AT", confidence=0
+            )
+        with pytest.raises(ValidationError):
+            await client.long_term.bulk_add_relationships(
+                [
+                    NewRelationship(alice.id, acme.id, "WORKS_AT", confidence=0.7),
+                    NewRelationship(acme.id, alice.id, "EMPLOYS", confidence=0),
+                ]
+            )
+
+        full = await client.long_term.get_entity(alice.id)
+        assert not full.relationships
 
 
 @pytest.fixture

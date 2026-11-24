@@ -2506,6 +2506,55 @@ async def _refused(call: Callable[[MemoryClient], Awaitable[Any]], match: str) -
     assert stub.requests == []
 
 
+@pytest.mark.parametrize("confidence", [0, -0.5, 1.5])
+async def test_add_relationship_refuses_a_confidence_outside_the_range_of_nams_before_any_request(
+    confidence: float,
+) -> None:
+    await _refused(
+        lambda c: c.long_term.add_relationship(ENT1, ENT2, "VISITED", confidence=confidence),
+        "confidence must be above 0 and at most 1",
+    )
+
+
+@pytest.mark.parametrize("confidence", [0, -0.5, 1.5])
+async def test_bulk_add_relationships_refuses_an_item_with_a_confidence_outside_the_range_of_nams(
+    confidence: float,
+) -> None:
+    await _refused(
+        lambda c: c.long_term.bulk_add_relationships(
+            [
+                NewRelationship(ENT1, ENT2, "VISITED", confidence=0.8),
+                NewRelationship(ENT1, ENT3, "admires", confidence=confidence),
+            ]
+        ),
+        "confidence must be above 0 and at most 1",
+    )
+
+
+async def test_a_confidence_of_1_and_one_just_above_0_are_sent() -> None:
+    async def add_both(c: MemoryClient) -> None:
+        await c.long_term.add_relationship(ENT1, ENT2, "VISITED", confidence=1)
+        await c.long_term.bulk_add_relationships(
+            [
+                NewRelationship(ENT1, ENT2, "VISITED", confidence=1),
+                NewRelationship(ENT1, ENT3, "admires", confidence=0.001),
+            ]
+        )
+
+    _, requests = await _called(add_both)
+    assert [r.body for r in requests] == [
+        {"sourceId": ENT1, "targetId": ENT2, "relationshipType": "VISITED", "confidence": 1},
+        {
+            "relationships": [
+                {"sourceId": ENT1, "targetId": ENT2, "relationshipType": "VISITED", "confidence": 1},
+                {"sourceId": ENT1, "targetId": ENT3, "relationshipType": "admires", "confidence": 0.001},
+            ]
+        },
+    ]
+    contract = Contract.load()
+    assert [e for r in requests for e in contract.validate_request(r)] == []
+
+
 @pytest.mark.parametrize(
     "invitee",
     [{}, {"email": ""}, {"email": "ivy@example.com", "user_id": IVY}],

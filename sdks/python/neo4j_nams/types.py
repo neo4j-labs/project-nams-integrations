@@ -322,7 +322,8 @@ class NewRelationship:
     source_id: str
     target_id: str
     relationship_type: str
-    # Above 0 up to 1; NAMS takes 1 when it is None.
+    # Above 0 up to 1; NAMS takes 1 when it is None. One of 0 or below or
+    # above 1 fails the whole bulk add before any request.
     confidence: float | None = None
     properties: dict[str, Any] | None = None
     # The user whose memory both entities must belong to.

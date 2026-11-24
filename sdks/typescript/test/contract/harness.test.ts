@@ -38,6 +38,19 @@ describe("contract harness", () => {
     expect(contract.validateRequest(keys).join("\n")).toContain("workspace_id");
   });
 
+  it("rejects a number at a bound that the spec marks exclusive, as OpenAPI 3.0 writes it", () => {
+    const relationship = (confidence: number) => ({
+      method: "POST",
+      path: "/v1/relationships",
+      query: {},
+      headers: { ...AUTH, "content-type": "application/json" },
+      body: { sourceId: "e-1", targetId: "e-2", relationshipType: "KNOWS", confidence },
+    });
+    expect(contract.validateRequest(relationship(0)).join("\n")).toContain("/confidence");
+    expect(contract.validateRequest(relationship(1.5)).join("\n")).toContain("/confidence");
+    expect(contract.validateRequest(relationship(1))).toEqual([]);
+  });
+
   it("rejects a request without the Authorization header that the spec declares", () => {
     const request = { method: "GET", path: "/v1/conversations/c-1/messages", query: {}, headers: {} };
     expect(contract.validateRequest(request).join("\n")).toContain("Authorization");

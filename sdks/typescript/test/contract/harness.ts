@@ -16,33 +16,48 @@ type Json = Record<string, unknown>;
 const HTTP_METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 
 /**
- * An object schema that lists properties and sets no additionalProperties is
- * made closed: NAMS decodes request bodies strictly, and the spec cannot say so.
+ * The spec as openapi-backend validates it. An object schema that lists
+ * properties and sets no additionalProperties is made closed: NAMS decodes
+ * request bodies strictly, and the spec cannot say so. An exclusive bound,
+ * which OpenAPI 3.0 writes as `exclusiveMinimum: true` beside `minimum`, is
+ * written as JSON Schema draft-07 writes it, the bound itself, because
+ * openapi-backend checks the spec and validates with draft-07.
  */
-export function closeObjectSchemas(spec: Json): Json {
+export function forValidator(spec: Json): Json {
   const copy = structuredClone(spec);
-  const close = (schema: unknown): void => {
+  const convert = (schema: unknown): void => {
     if (!schema || typeof schema !== "object") return;
     const s = schema as Json;
+    for (const [exclusive, bound] of [
+      ["exclusiveMinimum", "minimum"],
+      ["exclusiveMaximum", "maximum"],
+    ] as const) {
+      if (s[exclusive] === true) {
+        s[exclusive] = s[bound];
+        delete s[bound];
+      } else if (s[exclusive] === false) {
+        delete s[exclusive];
+      }
+    }
     if (s["properties"] && typeof s["properties"] === "object") {
       if (s["additionalProperties"] === undefined) s["additionalProperties"] = false;
-      Object.values(s["properties"] as Json).forEach(close);
+      Object.values(s["properties"] as Json).forEach(convert);
     }
-    if (s["additionalProperties"] && typeof s["additionalProperties"] === "object") close(s["additionalProperties"]);
-    close(s["items"]);
-    for (const key of ["allOf", "oneOf", "anyOf"]) ((s[key] as unknown[]) ?? []).forEach(close);
+    if (s["additionalProperties"] && typeof s["additionalProperties"] === "object") convert(s["additionalProperties"]);
+    convert(s["items"]);
+    for (const key of ["allOf", "oneOf", "anyOf"]) ((s[key] as unknown[]) ?? []).forEach(convert);
   };
   const components = (copy["components"] as Json | undefined)?.["schemas"] as Json | undefined;
-  Object.values(components ?? {}).forEach(close);
+  Object.values(components ?? {}).forEach(convert);
   for (const item of Object.values(copy["paths"] as Json)) {
     for (const [method, operation] of Object.entries(item as Json)) {
       if (!HTTP_METHODS.includes(method)) continue;
       const op = operation as Json;
-      for (const parameter of (op["parameters"] as Json[]) ?? []) close(parameter["schema"]);
+      for (const parameter of (op["parameters"] as Json[]) ?? []) convert(parameter["schema"]);
       const bodies = [op["requestBody"], ...Object.values((op["responses"] as Json) ?? {})];
       for (const body of bodies) {
         for (const media of Object.values(((body as Json | undefined)?.["content"] as Json) ?? {})) {
-          close((media as Json)["schema"]);
+          convert((media as Json)["schema"]);
         }
       }
     }
@@ -71,15 +86,15 @@ export class Contract {
   ) {}
 
   static async load(spec: Json = JSON.parse(readFileSync(join(CONTRACT_DIR, "nams-openapi.json"), "utf8"))): Promise<Contract> {
-    const closed = closeObjectSchemas(spec);
+    const validated = forValidator(spec);
     // The spec has no operationId; openapi-backend needs one to validate.
-    for (const [path, item] of Object.entries(closed["paths"] as Json)) {
+    for (const [path, item] of Object.entries(validated["paths"] as Json)) {
       for (const [method, operation] of Object.entries(item as Json)) {
         if (HTTP_METHODS.includes(method)) (operation as Json)["operationId"] = `${method.toUpperCase()} ${path}`;
       }
     }
     const api = new OpenAPIBackend({
-      definition: closed as never,
+      definition: validated as never,
       quick: false,
       validate: true,
       ajvOpts: { strict: false, formats: { float64: true, binary: true } },

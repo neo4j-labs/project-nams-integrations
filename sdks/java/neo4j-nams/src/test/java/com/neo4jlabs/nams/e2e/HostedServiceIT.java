@@ -620,6 +620,30 @@ class HostedServiceIT {
     }
 
     @Test
+    void writesNothingForAnAddOrABulkAddWithAConfidenceOf0WhichTheServiceRefuses() {
+        var longTerm = client().longTerm();
+        var alice = await(longTerm.addEntity(new NewEntity("TCK Zero " + UUID.randomUUID(), "person", null, null)));
+        var acme = await(longTerm.addEntity(
+                new NewEntity("TCK Zero Employer " + UUID.randomUUID(), "organization", null, null)));
+        try {
+            assertThat(acme.id()).isNotEqualTo(alice.id());
+            var refused = new NewRelationship(alice.id(), acme.id(), "WORKS_AT", 0.0, null, null);
+            var batch = List.of(
+                    new NewRelationship(alice.id(), acme.id(), "WORKS_AT", 0.7, null, null),
+                    new NewRelationship(acme.id(), alice.id(), "EMPLOYS", 0.0, null, null));
+
+            assertThatThrownBy(() -> longTerm.addRelationship(refused)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> longTerm.bulkAddRelationships(batch)).isInstanceOf(IllegalArgumentException.class);
+
+            assertThat(await(longTerm.getEntity(alice.id(), null)).relationships())
+                    .isEmpty();
+        } finally {
+            await(longTerm.deleteEntity(alice.id()));
+            await(longTerm.deleteEntity(acme.id()));
+        }
+    }
+
+    @Test
     void reportsAnEntityThatTheServiceMerged() {
         var longTerm = client().longTerm();
         var first = await(longTerm.addEntity(new NewEntity("TCK Merge " + UUID.randomUUID(), "concept", null, null)));

@@ -403,39 +403,30 @@ class RestLongTermMemoryTest {
                 """.formatted(ENTITY, OTHER))));
     }
 
-    /** The service refuses a confidence above 1, and JSON cannot carry NaN or an infinity. */
+    /** JSON cannot carry NaN or an infinity; {@code PinnedContractTest} checks the service's range. */
     @ParameterizedTest
-    @ValueSource(doubles = {1.5, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
-    void addRelationshipRefusesAConfidenceAbove1OrNotFiniteBeforeAnyRequest(
+    @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+    void addRelationshipRefusesAConfidenceThatIsNotFiniteBeforeAnyRequest(
             double confidence, WireMockRuntimeInfo server) {
         var longTerm = rest(server).longTerm();
         var relationship = new NewRelationship(ENTITY, OTHER, "EMPLOYS", confidence, Map.of(), null);
 
         assertThat(catchThrowable(() -> longTerm.addRelationship(relationship)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("confidence must be a finite number of at most 1");
+                .hasMessage("confidence must be above 0 and at most 1");
         assertThat(getAllServeEvents()).isEmpty();
     }
 
-    /** The service stores 1 for a confidence of 0 or below. */
     @ParameterizedTest
-    @ValueSource(doubles = {1, 0, -0.5})
-    void addRelationshipSendsAConfidenceOf1Or0OrBelow(double confidence, WireMockRuntimeInfo server) {
-        stubFor(post(urlEqualTo("/v1/relationships"))
-                .willReturn(aResponse()
-                        .withStatus(201)
-                        .withHeader("Content-Type", "application/json")
-                        .withBody("""
-                        {"id":"%s","sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","created":true}
-                        """.formatted(UUID.randomUUID(), ENTITY, OTHER))));
+    @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+    void bulkAddRelationshipsRefusesAnItemWhoseConfidenceIsNotFiniteBeforeAnyRequest(
+            double confidence, WireMockRuntimeInfo server) {
+        var longTerm = rest(server).longTerm();
+        var relationships = List.of(new NewRelationship(ENTITY, OTHER, "EMPLOYS", confidence, Map.of(), null));
 
-        await(rest(server)
-                .longTerm()
-                .addRelationship(new NewRelationship(ENTITY, OTHER, "EMPLOYS", confidence, Map.of(), null)));
-
-        verify(postRequestedFor(urlEqualTo("/v1/relationships"))
-                .withRequestBody(equalToJson("""
-                {"sourceId":"%s","targetId":"%s","relationshipType":"EMPLOYS","confidence":%s}
-                """.formatted(ENTITY, OTHER, confidence))));
+        assertThat(catchThrowable(() -> longTerm.bulkAddRelationships(relationships)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("confidence must be above 0 and at most 1");
+        assertThat(getAllServeEvents()).isEmpty();
     }
 }

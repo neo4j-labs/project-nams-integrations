@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -156,6 +157,8 @@ import com.neo4jlabs.nams.workspace.WorkspaceInvitation;
 import com.neo4jlabs.nams.workspace.WorkspaceMember;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -172,6 +175,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * One contract test per method that {@code contract/coverage.json} maps for Java: the method is called
@@ -2509,5 +2513,68 @@ class PinnedContractTest {
                 .satisfies(r -> assertThat(r.getQueryParams()).isEmpty());
         assertThat(graph.nodes()).hasSize(2);
         assertThat(graph.truncated()).isTrue();
+    }
+
+    /** The service takes a confidence above 0 and at most 1. */
+    @ParameterizedTest
+    @ValueSource(doubles = {0, -0.5, 1.5})
+    void addRelationshipRefusesAConfidenceOutsideTheRangeOfNamsBeforeAnyRequest(double confidence) {
+        var longTerm = restClient().longTerm();
+        var relationship = new NewRelationship(ENT1, ENT2, "VISITED", confidence, Map.of(), null);
+
+        assertThat(catchThrowable(() -> longTerm.addRelationship(relationship)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("confidence must be above 0 and at most 1");
+        assertThat(requests()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {0, -0.5, 1.5})
+    void bulkAddRelationshipsRefusesAnItemWithAConfidenceOutsideTheRangeOfNamsBeforeAnyRequest(double confidence) {
+        var longTerm = restClient().longTerm();
+        var relationships = List.of(
+                new NewRelationship(ENT1, ENT2, "VISITED", 0.8, Map.of(), null),
+                new NewRelationship(ENT1, ENT3, "admires", confidence, Map.of(), null));
+
+        assertThat(catchThrowable(() -> longTerm.bulkAddRelationships(relationships)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("confidence must be above 0 and at most 1");
+        assertThat(requests()).isEmpty();
+    }
+
+    @Test
+    void aConfidenceOf1AndOneJustAbove0AreSent() throws Exception {
+        var longTerm = restClient().longTerm();
+
+        await(longTerm.addRelationship(new NewRelationship(ENT1, ENT2, "VISITED", 1.0, Map.of(), null)));
+        await(longTerm.bulkAddRelationships(List.of(
+                new NewRelationship(ENT1, ENT2, "VISITED", 1.0, Map.of(), null),
+                new NewRelationship(ENT1, ENT3, "admires", 0.001, Map.of(), null))));
+
+        var sent = requests().stream()
+                .sorted(Comparator.comparing(r -> r.getLoggedDate()))
+                .toList();
+        var bodies = new ArrayList<JsonNode>();
+        for (var request : sent) {
+            assertThat(OpenApiContract.violations(request)).isEmpty();
+            bodies.add(JSON.readTree(request.getBodyAsString()));
+        }
+        assertThat(bodies)
+                .containsExactly(
+                        relationship(ENT2, "VISITED", 1.0),
+                        JSON.createObjectNode()
+                                .set(
+                                        "relationships",
+                                        JSON.createArrayNode()
+                                                .add(relationship(ENT2, "VISITED", 1.0))
+                                                .add(relationship(ENT3, "admires", 0.001))));
+    }
+
+    private static ObjectNode relationship(UUID target, String type, double confidence) {
+        return JSON.createObjectNode()
+                .put("sourceId", ENT1.toString())
+                .put("targetId", target.toString())
+                .put("relationshipType", type)
+                .put("confidence", confidence);
     }
 }

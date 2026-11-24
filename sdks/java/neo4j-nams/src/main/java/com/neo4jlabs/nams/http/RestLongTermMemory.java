@@ -337,6 +337,7 @@ final class RestLongTermMemory implements LongTermMemory {
     @Override
     public CompletableFuture<BulkRelationshipsResult> bulkAddRelationships(List<NewRelationship> relationships) {
         Objects.requireNonNull(relationships, "relationships");
+        RelationshipConfidence.requireEachAccepted(relationships);
         return rest.post(
                 "bulkAddRelationships",
                 "/relationships/bulk",

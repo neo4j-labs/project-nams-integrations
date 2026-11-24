@@ -696,6 +696,24 @@ test_that("e2e: bulk_add_relationships relates entities, and reports an edge to 
   }, logical(1))))
 })
 
+test_that("e2e: an add and a bulk add with a confidence of 0, which NAMS refuses, write nothing", {
+  client <- new_e2e_client()
+  alice <- new_entity(client, name = paste0("TCK Zero ", random_hex(8)), entity_type = "person")
+  on.exit(cleanup(alice))
+  acme <- new_entity(client, name = paste0("TCK Zero Employer ", random_hex(8)), entity_type = "organization")
+  on.exit(cleanup(acme), add = TRUE)
+  expect_false(identical(alice$id, acme$id))
+
+  expect_error(client$long_term$add_relationship(alice$id, acme$id, "WORKS_AT", confidence = 0),
+               class = "nams_validation_error")
+  expect_error(client$long_term$bulk_add_relationships(list(
+    bulk_relationship(alice$id, acme$id, "WORKS_AT", confidence = 0.7),
+    bulk_relationship(acme$id, alice$id, "EMPLOYS", confidence = 0))), class = "nams_validation_error")
+
+  full <- client$long_term$get_entity(alice$id)
+  expect_length(full$relationships, 0)
+})
+
 test_that("e2e: get_entity_graph reports a graph cut off at its limit", {
   client <- new_e2e_client()
   e <- new_entity(client); on.exit(cleanup(e))

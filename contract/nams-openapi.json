@@ -1969,7 +1969,7 @@
             "type": "integer"
           },
           "skipped": {
-            "description": "Pairs left as they are: the source has since been merged into another entity, or could not be read",
+            "description": "Pairs left as they are: the entity the decision merged away has since been merged into another entity, or could not be read",
             "example": 0,
             "type": "integer"
           },
@@ -5054,6 +5054,10 @@
       "handlers.createRelationshipRequest": {
         "properties": {
           "confidence": {
+            "description": "Greater than 0 and at most 1; omitted, the relationship gets 1.0.",
+            "exclusiveMinimum": true,
+            "maximum": 1,
+            "minimum": 0,
             "type": "number"
           },
           "properties": {
@@ -7363,41 +7367,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the write fails, error is failed to create conversation alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the write fails, error is failed to create conversation alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -7461,41 +7465,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the delete fails, error is failed to delete conversation alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the delete fails, error is failed to delete conversation alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -7546,41 +7550,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the conversation query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the conversation query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -7623,41 +7627,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When a context query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When a context query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -7700,31 +7704,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the status query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the status query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -7785,41 +7799,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the messages query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the messages query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -7892,41 +7906,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the message write fails, error is failed to add message alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the message write fails, error is failed to add message alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -8001,41 +8015,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the write fails, error is failed to add messages alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the write fails, error is failed to add messages alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -8096,41 +8110,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the observations query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the observations query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -8173,41 +8187,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the reflections query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the reflections query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -8272,41 +8286,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the search fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the search fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -8533,11 +8547,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the entity write fails, error is failed to create entity alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "422": {
             "content": {
@@ -8553,23 +8567,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal error"
-          },
-          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -8577,7 +8581,17 @@
                 }
               }
             },
-            "description": "user_partition_not_ready: userId was given before this workspace's existing memory was assigned to users; retry after Retry-After seconds; or the workspace database is unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the entity write fails, error is failed to create entity alone."
+            "description": "Internal error (cypher_error or internal); error is ontology unavailable alone when the active ontology cannot be read"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
+                }
+              }
+            },
+            "description": "user_partition_not_ready: userId was given before this workspace's existing memory was assigned to users; retry after Retry-After seconds; or the workspace database is unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -8646,6 +8660,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -9044,41 +9068,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the search fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the search fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -9121,41 +9145,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the delete fails, error is failed to delete entity alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the delete fails, error is failed to delete entity alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -9214,41 +9238,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the entity or relationship query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the entity or relationship query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -9321,41 +9345,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the update fails, error is failed to update entity alone, and when reading the entity back fails, internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the update fails, error is failed to update entity alone, and when reading the entity back fails, internal error alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -9430,41 +9454,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the feedback write fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the feedback write fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -9515,41 +9539,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the history query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the history query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -9565,7 +9589,7 @@
     },
     "/v1/entities/{id}/merge": {
       "post": {
-        "description": "Merge the source entity into a target entity. All relationships are transferred to the target. A SAME_AS relationship is created for provenance. The source entity is not deleted but becomes inert. Both entities must belong to the same user's memory (or both be shared); otherwise 422 cross_user_merge. A target that was itself merged away is resolved to the entity it was merged into: targetId and entity are the entity that remains. While the workspace's existing memory is still being assigned to users, merges answer 503 user_partition_not_ready with Retry-After.",
+        "description": "Merge the source entity into a target entity, as a confirmed review pair is merged. The source's relationships are copied onto the target; merge plumbing (SAME_AS pairs and the copies of earlier merges) is not. A SAME_AS relationship from the source to the target is created for provenance. The source entity is not deleted but becomes inert, and its other pending review pairs move onto the target. Both entities must belong to the same user's memory (or both be shared); otherwise 422 cross_user_merge. A target that was itself merged away is resolved to the entity it was merged into: targetId and entity are the entity that remains. While the workspace's existing memory is still being assigned to users, merges answer 503 user_partition_not_ready with Retry-After.\nA write that fails ends the call with that failure (409, 424, 500 or 503). The writes before it stay. The same call again finishes the merge, and writes a second time the SAME_AS relationship and each copy that the failed call wrote.",
         "parameters": [
           {
             "description": "Source entity ID",
@@ -9624,11 +9648,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When resolving the canonical target fails, error is failed to resolve merge target alone; when the merge fails, failed to merge entities alone; when reading the merged entity fails, internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "422": {
             "content": {
@@ -9644,31 +9668,31 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct. When resolving the canonical target fails, error is failed to resolve merge target alone; when the merge fails, failed to merge entities alone; when reading the merged entity fails, internal error alone."
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "user_partition_not_ready: the workspace's existing memory is still being assigned to users; retry after Retry-After seconds; or the workspace database is unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When resolving the canonical target fails, error is failed to resolve merge target alone; when the merge fails, failed to merge entities alone; when reading the merged entity fails, internal error alone."
+            "description": "user_partition_not_ready: the workspace's existing memory is still being assigned to users; retry after Retry-After seconds; or the workspace database is unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -9959,41 +9983,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When an expansion query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct. When an expansion query fails, error is internal error alone."
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When an expansion query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -10475,41 +10499,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the search fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the search fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -10601,6 +10625,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "writes_paused: the workspace's database is being restored; retry after Retry-After"
           }
         },
         "security": [
@@ -10682,6 +10716,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "writes_paused: the workspace's database is being restored; retry after Retry-After"
           }
         },
         "security": [
@@ -10835,6 +10879,16 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "writes_paused: the workspace's database is being restored; retry after Retry-After"
           }
         },
         "security": [
@@ -10864,6 +10918,16 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "writes_paused: the workspace's database is being restored; retry after Retry-After"
           }
         },
         "security": [
@@ -10985,6 +11049,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "writes_paused: the workspace's database is being restored; retry after Retry-After"
           }
         },
         "security": [
@@ -11106,6 +11180,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "writes_paused: the workspace's database is being restored; retry after Retry-After"
           }
         },
         "security": [
@@ -11152,6 +11236,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "writes_paused: the workspace's database is being restored; retry after Retry-After"
           }
         },
         "security": [
@@ -11274,6 +11368,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "writes_paused: the workspace's database is being restored; retry after Retry-After"
           }
         },
         "security": [
@@ -11387,6 +11491,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                }
+              }
+            },
+            "description": "writes_paused: the workspace's database is being restored; retry after Retry-After"
           }
         },
         "security": [
@@ -11614,47 +11728,47 @@
                 }
               }
             },
-            "description": "Step not found"
+            "description": "step not found: no step has stepId"
           },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the tool-calls or entities query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the tool-calls or entities query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -11697,41 +11811,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the provenance query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the provenance query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -11784,41 +11898,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the steps query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the steps query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -11880,41 +11994,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the step write fails, error is failed to record step alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the step write fails, error is failed to record step alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -12056,41 +12170,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the tool-call write fails, error is failed to record tool call alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the tool-call write fails, error is failed to record tool call alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -12209,41 +12323,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection. When the steps or tool-calls query fails, error is internal error alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "Workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the steps or tool-calls query fails, error is internal error alone."
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -12577,7 +12691,7 @@
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -12897,7 +13011,7 @@
     },
     "/v1/relationships": {
       "post": {
-        "description": "Create a typed, directed relationship between two entities. The type is validated against the workspace's relation allowlist, which includes every relationship type the active ontology declares: unknown types are written as the fallback type (RELATED_TO) with the original name preserved in the predicate field — never silently. When the ontology declares the type, its declared source/target entity types are enforced: an endpoint pair the ontology does not cover returns 422 ontology_violation under a strict ontology (the body lists the pairs it does declare) and collapses to the fallback type otherwise; when the endpoints fit, the edge is stored under the ontology's own spelling (depends_on is stored as DEPENDS_ON). Types the ontology does not declare are judged by the workspace's stored allowed_types alone and never rejected on this ground. The extraction pipeline is stricter by design: there a relation that fits no declaration is dropped, while an API call is told its write did not land. confidence defaults to 1.0. properties values must be scalars or arrays of scalars, and the server-owned keys (id, confidence, method, predicate, firstSeenAt, lastSeenAt) are rejected. The write is idempotent per (source, type, target): re-asserting an existing relationship updates lastSeenAt, averages confidence, and re-applies properties. Both entities must belong to the same user's memory (or both be shared), and to userId's when it is given; otherwise 422 cross_user_relationship. userId scopes data for a trusted backend and is not an access-control boundary. Every relationship carries a UUID id, which a re-assert returns unchanged and GET /v1/entities/{id} reports for the relationship from both ends. Requires the entities:write scope.",
+        "description": "Create a typed, directed relationship between two entities. The type is validated against the workspace's relation allowlist, which includes every relationship type the active ontology declares: unknown types are written as the fallback type (RELATED_TO) with the original name preserved in the predicate field — never silently. When the ontology declares the type, its declared source/target entity types are enforced: an endpoint pair the ontology does not cover returns 422 ontology_violation under a strict ontology (the body lists the pairs it does declare) and collapses to the fallback type otherwise; when the endpoints fit, the edge is stored under the ontology's own spelling (depends_on is stored as DEPENDS_ON). Types the ontology does not declare are judged by the workspace's stored allowed_types alone and never rejected on this ground. The extraction pipeline is stricter by design: there a relation that fits no declaration is dropped, while an API call is told its write did not land. confidence must be greater than 0 and at most 1, and is 1.0 when omitted; any other value returns 400 invalid_confidence and writes nothing. properties values must be scalars or arrays of scalars, and the server-owned keys (id, confidence, method, predicate, firstSeenAt, lastSeenAt) are rejected. The write is idempotent per (source, type, target): re-asserting an existing relationship updates lastSeenAt, averages confidence, and re-applies properties. Both entities must belong to the same user's memory (or both be shared), and to userId's when it is given; otherwise 422 cross_user_relationship. userId scopes data for a trusted backend and is not an access-control boundary. Every relationship carries a UUID id, which a re-assert returns unchanged and GET /v1/entities/{id} reports for the relationship from both ends. Requires the entities:write scope.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12906,7 +13020,7 @@
               }
             }
           },
-          "description": "Source and target entity IDs, relationship type, optional confidence (0..1] and edge properties",
+          "description": "Source and target entity IDs, relationship type, optional confidence (greater than 0, at most 1) and edge properties",
           "required": true,
           "x-originalParamName": "body"
         },
@@ -12939,7 +13053,7 @@
                 }
               }
             },
-            "description": "Missing fields, bad confidence, or reserved/malformed properties"
+            "description": "invalid_confidence: confidence is 0 or below, or above 1 (the body also carries a message); otherwise error is a text that names the missing fields or the reserved or malformed property"
           },
           "404": {
             "content": {
@@ -13015,7 +13129,7 @@
     },
     "/v1/relationships/bulk": {
       "post": {
-        "description": "Create multiple typed relationships in one request (the bulk form of POST /v1/relationships), max 100. Each edge is upserted through the same shared core as the single endpoint, so type validation, predicate fallback, to-one cardinality and the same-user rule behave identically; each edge carries its own optional userId. A bad edge (missing fields, cardinality violation, unknown entity, entities of different users) is reported in its result entry and never aborts the batch; an accepted request always returns 200 with a per-edge results array. A successful entry carries the relationship's id, the same one POST /v1/relationships would return.",
+        "description": "Create multiple typed relationships in one request (the bulk form of POST /v1/relationships), max 100. Each edge is upserted through the same shared core as the single endpoint, so type validation, predicate fallback, to-one cardinality and the same-user rule behave identically; each edge carries its own optional userId. A bad edge (missing fields, a confidence that is not greater than 0 and at most 1, cardinality violation, unknown entity, entities of different users) is reported in its result entry and never aborts the batch; for a bad confidence the entry's error is the message that POST /v1/relationships sends with invalid_confidence; an accepted request always returns 200 with a per-edge results array. A successful entry carries the relationship's id, the same one POST /v1/relationships would return.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -13233,7 +13347,7 @@
     },
     "/v1/reviews/batch/{batchId}/reopen": {
       "post": {
-        "description": "Every confirmed or redirected pair that carries batchId (from POST /v1/reviews/bulk or POST /v1/reviews/clusters/resolve) is set back to pending and its merge reversed, as POST /v1/reviews/{pairId}/reopen does. A pair whose source has since been merged into another entity is left as it is and counted in skipped.",
+        "description": "Every confirmed or redirected pair that carries batchId (from POST /v1/reviews/bulk or POST /v1/reviews/clusters/resolve) is set back to pending and its merge reversed, as POST /v1/reviews/{pairId}/reopen does. A pair whose merged-away entity (the pair's source, or its target when the survivor is the pair's source, as in POST /v1/reviews/{pairId}/reopen) has since been merged into another entity is left as it is and counted in skipped. When the batch set the merged entity's type (a cluster resolve with resolvedType), that type is restored first, behind the same guard as a single reopen. When a statement fails, the call answers with the failure; the pairs reopened before it stay reopened, and sending the call again reopens the rest.",
         "parameters": [
           {
             "description": "Batch id returned by POST /v1/reviews/bulk or POST /v1/reviews/clusters/resolve",
@@ -13280,11 +13394,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
+                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
                 }
               }
             },
-            "description": "Workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
+            "description": "target entity type changed since decision: the batch set the merged entity's type, and it has since changed to a type other than the one it had before; the refusal changes nothing. Also: workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned})"
           },
           "424": {
             "content": {
@@ -13924,7 +14038,7 @@
     },
     "/v1/reviews/{pairId}/reopen": {
       "post": {
-        "description": "A confirmed, redirected, rejected or skipped pair is set back to pending; for a confirmed or redirected pair the merge, and a type set with resolvedType, are reversed. Reopening a pending pair changes nothing and answers 200.",
+        "description": "A confirmed, redirected, rejected or skipped pair is set back to pending; for a confirmed or redirected pair the merge, and a type set with resolvedType, are reversed. The merge reversed is that of the entity the decision merged away: the pair's source, or its target when a cluster resolve confirmed a pair stored with the survivor as its source. Reopening a pending pair changes nothing and answers 200.",
         "parameters": [
           {
             "description": "Pair ID (hash of sourceId→targetId)",
@@ -13987,7 +14101,7 @@
                 }
               }
             },
-            "description": "source entity has since been merged into a different entity; target entity type changed since decision: the decision set the merged entity's type, and it has since changed to a type other than the one it had before. Either refusal changes nothing. Also: workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned})"
+            "description": "source entity has since been merged into a different entity: the entity the decision merged away, the pair's source or its target, is now merged into another entity; target entity type changed since decision: the decision set the merged entity's type, and it has since changed to a type other than the one it had before. Either refusal changes nothing. Also: workspace database removed (database_unavailable), not connected (database_not_connected), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned})"
           },
           "424": {
             "content": {
@@ -14064,6 +14178,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -14169,6 +14293,16 @@
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal); error is failed to enqueue distillation alone when the run cannot be queued"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -14236,6 +14370,16 @@
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -14291,6 +14435,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -14370,6 +14524,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -14456,6 +14620,16 @@
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -14522,6 +14696,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -14590,6 +14774,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal); error is failed to enqueue scan alone when the run cannot be queued"
           },
           "501": {
             "content": {
@@ -14668,37 +14862,37 @@
                 }
               }
             },
-            "description": "{code: skill_has_callers, callers: [{id, name}]} or {code: distillation_in_progress, runIds}; also the workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or deprovisioned (workspace_not_provisioned). When the delete fails, error is failed to delete skill alone, at the status of the fault (409, 424, 500 or 503)."
+            "description": "{code: skill_has_callers, callers: [{id, name}]} or {code: distillation_in_progress, runIds}; also the workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or deprovisioned (workspace_not_provisioned)"
           },
           "424": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "The workspace's external database failed the request - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+            "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.ErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
                 }
               }
             },
-            "description": "Internal error"
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                  "$ref": "#/components/schemas/handlers.TenantUnavailableResponse"
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error. When the delete fails, error is failed to delete skill alone."
+            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -14754,6 +14948,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -14831,6 +15035,16 @@
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
+          "500": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal); error is failed to assemble package alone when the zip cannot be built"
+          },
           "503": {
             "content": {
               "application/zip": {
@@ -14855,7 +15069,7 @@
     },
     "/v1/skills/{id}/drift": {
       "get": {
-        "description": "Compare a version's recorded provenance against the live graph and flag claims whose source nodes were deleted or merged, a signal to re-distill. Defaults to the served version: the published one, else the latest. Requires skills:read.",
+        "description": "Compare a version's recorded provenance against the live graph and flag claims whose source nodes were deleted or merged, a signal to re-distill. Defaults to the served version: the published one, else the latest. A read of the live graph that fails ends the call with that failure, never with a report. Requires skills:read.",
         "parameters": [
           {
             "description": "Skill ID",
@@ -14905,6 +15119,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -14985,6 +15209,16 @@
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -14993,7 +15227,7 @@
                 }
               }
             },
-            "description": "Workspace database unreachable (db_unreachable) or being restored (writes_paused; retry after Retry-After); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
+            "description": "Workspace database unreachable (db_unreachable); also returned as {error: workspace_not_provisioned, status, statusMessage} while the workspace is pending/provisioning/error"
           }
         },
         "security": [
@@ -15074,6 +15308,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal); error is failed to enqueue edit alone when the run cannot be queued"
           },
           "501": {
             "content": {
@@ -15161,6 +15405,16 @@
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -15240,6 +15494,16 @@
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal); error is failed to enqueue extraction alone when the run cannot be queued"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -15275,7 +15539,7 @@
     },
     "/v1/skills/{id}/publish": {
       "post": {
-        "description": "Publish the latest version. It must be review-approved (409 otherwise), and every sub-procedure it calls must itself be published (409 otherwise). When an attestation key is configured, publishing signs a detached JWS over the version digest. Requires skills:write.",
+        "description": "Publish the latest version. It must be review-approved (409 otherwise), and every sub-procedure it calls must itself be published (409 otherwise). A check that fails to read ends the call with that failure and publishes nothing. When an attestation key is configured, publishing signs a detached JWS over the version digest. Requires skills:write.",
         "parameters": [
           {
             "description": "Skill ID",
@@ -15307,7 +15571,7 @@
                 }
               }
             },
-            "description": "not approved"
+            "description": "skill must be review-approved before publishing (with reviewStatus); cannot publish: a called sub-procedure is not published (with unpublishedSubprocedures); or cannot publish: another published skill already uses this name (code name_taken, with name and conflictingSkillId). Also: workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
@@ -15318,6 +15582,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -15387,7 +15661,7 @@
                 }
               }
             },
-            "description": "not pending review"
+            "description": "skill is not pending review (code not_pending_review, with reviewStatus and skillId). Also: workspace database removed (database_unavailable), being archived after a period without activity (database_busy; retry after Retry-After), or workspace deprovisioned ({error: workspace_not_provisioned, status: deprovisioned}) - reprovision or update the external connection"
           },
           "424": {
             "content": {
@@ -15398,6 +15672,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {
@@ -15475,6 +15759,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantRouteErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal); error is failed to enqueue repair alone when the run cannot be queued"
           },
           "501": {
             "content": {
@@ -15561,6 +15855,16 @@
               }
             },
             "description": "The workspace's external database failed the request (external_database_error) - only its owner can fix it: check that it is running and that the connection on the Database page is correct"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handlers.TenantQueryErrorResponse"
+                }
+              }
+            },
+            "description": "Internal error (cypher_error or internal)"
           },
           "503": {
             "content": {

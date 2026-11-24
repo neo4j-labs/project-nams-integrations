@@ -89,6 +89,14 @@ and the bridge transport otherwise. The terms are those of
   that NAMS sends, where the pinned spec declares one, and otherwise whether
   it returned as many items as the limit, or as NAMS's default when none is
   sent.
+- **A time that a read takes, such as an entity's creation-time bounds
+  `from` and `to`, is the language's date-time type**: TypeScript `Date`,
+  Python `datetime`, Go `time.Time`, C# `DateTimeOffset`, R `POSIXct` and
+  Java `Instant`. The SDK sends it as RFC 3339 in UTC, which Cypher
+  `datetime()` reads; a Python `datetime` with no time zone goes as written,
+  and NAMS reads it in the database's time zone. Where a caller can pass
+  another value, or a TypeScript `Date` that names no time, the SDK's
+  validation error refuses it before any request.
 - **A review pair is named by its source and target entities.** The
   methods that decide or reopen a pair take the two, and compute the pairId
   that NAMS puts in the path, as NAMS does: the first 8 bytes of the SHA-256

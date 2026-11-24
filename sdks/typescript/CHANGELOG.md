@@ -91,9 +91,12 @@ appear in minor versions with a callout in this file.
   read the next page from `offset` plus the traces read while `hasMore` is
   true. The bridge transport returns the traces alone, with no `hasMore`.
   _Code:_ `reasoning/index.ts`, `types.ts`.
-- **`longTerm.listEntities` returns `{ entities, truncated }`.** NAMS returns
-  at most `limit` entities (50 by default, 200 at most) and has no cursor for
-  them; `truncated` is true when the list is full, so there may be more.
+- **`longTerm.listEntities` returns one `EntityPage`, `{ entities,
+  nextCursor? }`.** NAMS returns at most `limit` entities (50 by default, 200
+  at most); pass `nextCursor` as `cursor` to read the next page. NAMS sets it
+  whenever the page is full, so the page after a full last one is empty. The
+  bridge transport returns the entities alone. _Code:_ `long-term/index.ts`,
+  `transport/rest-routes.ts`, `types.ts`.
 - **REST: `getConversation` without a `limit` returns NAMS's default of 50
   messages.** It asked for 200. `Conversation.truncated` tells when older
   messages may exist. The LangChain chat history and the Strands session
@@ -176,6 +179,28 @@ appear in minor versions with a callout in this file.
 
 ### Added
 
+- **REST: `longTerm.countEntities({ userId? })`** returns the number of
+  entities in the workspace, or in one user's memory, from
+  `GET /v1/entities/count`; an entity merged into another is not counted.
+  The bridge transport refuses it with `NotSupportedError` before any
+  request. _Code:_ `long-term/index.ts`, `transport/rest-routes.ts`,
+  `transport/bridge.ts`.
+- **REST: `longTerm.listEntities` takes `sort`, `order`, `cursor`, `from` and
+  `to`.** `sort` is an `EntitySort` (`name`, `type`, `confidence`, or
+  NAMS's default `updatedAt`), and NAMS lists only the entities that have a
+  value for it; `order` is a `SortOrder` (`asc`, or NAMS's default `desc`).
+  `from` and `to` are `Date`s, sent as RFC 3339 in UTC, and keep the
+  entities created at or after, and at or before, them; an invalid `Date`
+  throws `ValidationError` before any request. The bridge transport refuses
+  each with `NotSupportedError` before any request. _Code:_
+  `long-term/index.ts`, `transport/rest-routes.ts`, `transport/bridge.ts`.
+- **REST: `longTerm.getEntityGraph` takes `type`, `from` and `to`**, read as
+  `listEntities` reads them; `type: "__other__"` keeps the entities whose
+  type the active ontology does not declare. `EntityGraph.truncated` is the
+  `truncated` that NAMS sends, where the SDK computed it from the limit. The
+  bridge transport refuses each with `NotSupportedError` before any request.
+  _Code:_ `long-term/index.ts`, `transport/rest-routes.ts`,
+  `transport/bridge.ts`.
 - **REST: `longTerm.addRelationship` sends a `confidence`**, an option that
   NAMS stores on the relationship and returns. NAMS takes 1 when it is left
   out, or 0 or below. One above 1, which NAMS refuses with its 400, and NaN
@@ -456,8 +481,8 @@ appear in minor versions with a callout in this file.
 - **`query.cypher` pages its rows.** It takes an `offset`, and its result
   carries `offset`, `hasMore` and `nextOffset`: NAMS returns at most 1000 rows
   per call, and none past row 10,000.
-- **`ConversationPage`, `EntityList` and `GetEntityGraphOptions`** are
-  exported.
+- **`ConversationPage`, `EntityPage`, `EntitySort`, `SortOrder`,
+  `GetEntityGraphOptions` and `CountEntitiesOptions`** are exported.
 - **REST: `reasoning.getToolStats(toolName?)`** reads each tool's counters
   from `GET /v1/reasoning/tools/stats`, most-called first, with the tool name
   sent as `toolName`. It threw `NotSupportedError` on REST. The bridge still

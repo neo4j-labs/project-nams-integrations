@@ -17,6 +17,10 @@ import java.util.UUID;
  * @param resolution how the service resolved the name that {@code addEntity} sent, when it merged
  *     the Entity onto an existing one; null otherwise
  * @param userId the user whose memory holds the Entity, or null for a shared Entity and on the bridge
+ * @param confidence the confidence of its extraction, from 0 through 1, or null for an Entity added without
+ *     extraction, when the response has none, and on the bridge
+ * @param sourceStage the extraction stage that found it, or null for an Entity added without extraction, when the
+ *     response has none, and on the bridge
  */
 public record Entity(
         UUID id,
@@ -26,7 +30,9 @@ public record Entity(
         Instant createdAt,
         List<EntityRelationship> relationships,
         EntityResolution resolution,
-        String userId) {
+        String userId,
+        Double confidence,
+        String sourceStage) {
     public Entity {
         relationships = relationships == null ? List.of() : List.copyOf(relationships);
     }
@@ -38,11 +44,11 @@ public record Entity(
             String description,
             Instant createdAt,
             List<EntityRelationship> relationships) {
-        this(id, name, type, description, createdAt, relationships, null, null);
+        this(id, name, type, description, createdAt, relationships, null, null, null, null);
     }
 
     public Entity(UUID id, String name, String type, String description) {
-        this(id, name, type, description, null, null, null, null);
+        this(id, name, type, description, null, null, null, null, null, null);
     }
 
     public Optional<String> getDescription() {
@@ -59,6 +65,14 @@ public record Entity(
 
     public Optional<String> getUserId() {
         return Optional.ofNullable(userId);
+    }
+
+    public Optional<Double> getConfidence() {
+        return Optional.ofNullable(confidence);
+    }
+
+    public Optional<String> getSourceStage() {
+        return Optional.ofNullable(sourceStage);
     }
 
     @Override

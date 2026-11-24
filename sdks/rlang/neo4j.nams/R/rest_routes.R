@@ -504,9 +504,9 @@ rest_conversation_page <- function(raw, params) {
        next_cursor = if (rest_is_object(raw)) raw$next_cursor else NULL)
 }
 
-rest_entity_list <- function(raw, params) {
-  entities <- rest_list_of("entities", rest_entity)(raw, params)
-  list(entities = entities, truncated = rest_filled(entities, params, 50L))
+rest_entity_page <- function(raw, params) {
+  list(entities = rest_list_of("entities", rest_entity)(raw, params),
+       next_cursor = if (rest_is_object(raw)) raw$next_cursor else NULL)
 }
 
 rest_review_pair <- list(
@@ -535,12 +535,6 @@ rest_review_page <- function(raw, params) {
 rest_best_match <- function(raw, params) {
   matches <- rest_list_of("entities", rest_entity)(raw, params)
   if (length(matches) == 0L) NULL else matches[[1L]]
-}
-
-rest_entity_graph <- function(raw, params) {
-  nodes <- rest_list_of("nodes", rest_named_entity)(raw, params)
-  list(nodes = nodes, edges = rest_list_of("edges", rest_graph_edge)(raw, params),
-       truncated = rest_filled(nodes, params, 250L))
 }
 
 # Reads the search results and keeps those scored at or above the threshold
@@ -982,6 +976,9 @@ rest_routes <- list(
     result = rest_object(list(
       created = "created", reasserted = "reasserted", failed = "failed",
       results = rest_nest("results", c(list(index = "index"), rest_relationship, list(error = "error")))))),
+  count_entities = rest_route("GET", "/entities/count",
+    query = list(user_id = "userId"),
+    result = rest_object(list(count = "count"))),
   expand_graph = rest_route("POST", "/graph/expand",
     body = list(node_id = "nodeId", loaded_ids = "loadedIds", depth = "depth", user_id = "userId"),
     result = rest_expanded_graph,
@@ -1098,8 +1095,9 @@ rest_routes <- list(
     path_params = list(conversation_id = "id"),
     result = rest_list_of("reflections", rest_reflection)),
   list_entities = rest_route("GET", "/entities",
-    query = list(type = "type", limit = "limit", user_id = "userId"),
-    result = rest_entity_list),
+    query = list(type = "type", limit = "limit", user_id = "userId", sort = "sort", order = "order",
+                 cursor = "cursor", from = "from", to = "to"),
+    result = rest_entity_page),
   get_entity = rest_route("GET", "/entities/{id}",
     path_params = list(entity_id = "id"),
     query = list(user_id = "userId"),
@@ -1136,8 +1134,10 @@ rest_routes <- list(
     body = list(target_id = "targetId"),
     result = rest_object(list(source_id = "sourceId", target_id = "targetId", status = "status"))),
   get_entity_graph = rest_route("GET", "/entities/graph",
-    query = list(limit = "limit", user_id = "userId"),
-    result = rest_entity_graph),
+    query = list(limit = "limit", user_id = "userId", type = "type", from = "from", to = "to"),
+    result = rest_object(list(nodes = rest_nest("nodes", rest_named_entity),
+                              edges = rest_nest("edges", rest_graph_edge),
+                              truncated = "truncated"))),
   explain_step = rest_route("GET", "/reasoning/explain/{stepId}",
     path_params = list(step_id = "stepId"),
     result = rest_object(c(rest_step, list(

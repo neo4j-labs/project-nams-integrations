@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Neo4j.Nams.Errors;
 using Neo4j.Nams.Models;
+using Neo4j.Nams.ShortTerm;
 using Neo4j.Nams.Transport;
 
 namespace Neo4j.Nams.LongTerm;
@@ -320,9 +322,12 @@ public class LongTermMemory
     // ---- Volume 5 / hosted-native ---------------------------------------
 
     /// <summary>
-    /// Entities, most recently updated first. NAMS returns at most
-    /// <paramref name="limit"/> of them (50 by default, 200 at most) and has no
-    /// cursor; <see cref="EntityList.Truncated"/> tells that there may be more.
+    /// One page of entities, most recently updated first unless <paramref name="sort"/>
+    /// and <paramref name="order"/> say otherwise, leaving out those merged into
+    /// another. NAMS returns at most <paramref name="limit"/> of them (50 by
+    /// default, 200 at most); pass the page's <see cref="EntityPage.NextCursor"/>
+    /// as <paramref name="cursor"/> to read the next one, with the same sort,
+    /// order and filters.
     /// </summary>
     /// <param name="userId">
     /// Only this user's memory, by exact match: shared entities are left out.
@@ -330,23 +335,38 @@ public class LongTermMemory
     /// bridge a user throws <see cref="NotSupportedException"/>, and a blank
     /// one throws <see cref="ValidationException"/>, before any request.
     /// </param>
-    public async Task<EntityList> ListEntitiesAsync(string? type = null, int? limit = null, string? userId = null,
-        CancellationToken ct = default)
+    /// <param name="sort">NAMS's default is <see cref="EntitySort.UpdatedAt"/>. REST only.</param>
+    /// <param name="order">NAMS's default is <see cref="SortOrder.Desc"/>. REST only.</param>
+    /// <param name="cursor">REST only.</param>
+    /// <param name="from">Only the entities created at or after this time, sent in UTC. REST only.</param>
+    /// <param name="to">Only the entities created at or before this time, sent in UTC. REST only.</param>
+    public async Task<EntityPage> ListEntitiesAsync(string? type = null, int? limit = null, string? userId = null,
+        EntitySort? sort = null, SortOrder? order = null, string? cursor = null, DateTimeOffset? from = null,
+        DateTimeOffset? to = null, CancellationToken ct = default)
     {
         var result = await _transport.RequestAsync<JsonElement>("list_entities", new()
         {
             ["type"] = type,
             ["limit"] = limit,
             ["user_id"] = User.Param("ListEntitiesAsync", userId),
+            ["sort"] = sort?.ToWireString(),
+            ["order"] = order?.ToWireString(),
+            ["cursor"] = cursor,
+            ["from"] = TimeParam(from),
+            ["to"] = TimeParam(to),
         }, ct);
-        // REST answers with the list and whether it is full; the bridge with the entities alone.
+        // REST answers with the page and its cursor; the bridge with the entities alone.
         return result.ValueKind switch
         {
-            JsonValueKind.Array => new EntityList { Entities = result.Deserialize<List<Entity>>()! },
-            JsonValueKind.Object => result.Deserialize<EntityList>()!,
-            _ => new EntityList(),
+            JsonValueKind.Array => new EntityPage { Entities = result.Deserialize<List<Entity>>()! },
+            JsonValueKind.Object => result.Deserialize<EntityPage>()!,
+            _ => new EntityPage(),
         };
     }
+
+    /// <summary>A time bound as RFC 3339 in UTC, which NAMS reads with Cypher <c>datetime()</c>.</summary>
+    private static string? TimeParam(DateTimeOffset? value) =>
+        value?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture);
 
     /// <param name="userId">Only within this user's memory: an entity outside it is not found. REST only.</param>
     public async Task<Entity> GetEntityAsync(string entityId, string? userId = null, CancellationToken ct = default)
@@ -413,19 +433,43 @@ public class LongTermMemory
 
     /// <summary>
     /// The entities and their edges. NAMS returns at most <paramref name="limit"/>
-    /// nodes (250 by default, 1000 at most); <see cref="EntityGraph.Truncated"/>
-    /// tells that there may be more.
+    /// nodes (250 by default, 1000 at most), the most recently updated;
+    /// <see cref="EntityGraph.Truncated"/> tells that there may be more.
     /// </summary>
     /// <param name="limit">REST only: on the bridge it throws <see cref="NotSupportedException"/>, before any request.</param>
     /// <param name="userId">Only this user's entities and the relationships among them. REST only.</param>
-    public async Task<EntityGraph> GetEntityGraphAsync(int? limit = null, string? userId = null, CancellationToken ct = default)
+    /// <param name="type">
+    /// Only the entities of this type, which NAMS compares without regard to case; <c>__other__</c>
+    /// keeps those whose type the active ontology does not declare. REST only.
+    /// </param>
+    /// <param name="from">Only the entities created at or after this time, sent in UTC. REST only.</param>
+    /// <param name="to">Only the entities created at or before this time, sent in UTC. REST only.</param>
+    public async Task<EntityGraph> GetEntityGraphAsync(int? limit = null, string? userId = null, string? type = null,
+        DateTimeOffset? from = null, DateTimeOffset? to = null, CancellationToken ct = default)
     {
         var parameters = new Dictionary<string, object?>
         {
             ["limit"] = limit,
             ["user_id"] = User.Param("GetEntityGraphAsync", userId),
+            ["type"] = type,
+            ["from"] = TimeParam(from),
+            ["to"] = TimeParam(to),
         };
         var result = await _transport.RequestAsync<EntityGraph>("get_entity_graph", parameters, ct);
         return result ?? new EntityGraph();
+    }
+
+    /// <summary>
+    /// The number of entities, leaving out those merged into another. REST only:
+    /// on the bridge it throws <see cref="NotSupportedException"/>, before any request.
+    /// </summary>
+    /// <param name="userId">Only this user's entities.</param>
+    public async Task<long> CountEntitiesAsync(string? userId = null, CancellationToken ct = default)
+    {
+        var result = await _transport.RequestAsync<JsonElement>("count_entities", new()
+        {
+            ["user_id"] = User.Param("CountEntitiesAsync", userId),
+        }, ct);
+        return result.GetProperty("count").GetInt64();
     }
 }

@@ -29,6 +29,24 @@ string_properties <- function(method, properties) {
   properties
 }
 
+# A time bound as RFC 3339 in UTC, which NAMS reads with Cypher datetime().
+time_param <- function(method, name, value) {
+  if (is.null(value)) return(NULL)
+  if (!inherits(value, "POSIXct") || length(value) != 1L || is.na(value)) {
+    stop(nams_condition(sprintf("%s: %s must be a POSIXct time", method, name), "nams_validation_error"))
+  }
+  seconds <- as.numeric(value)
+  whole <- floor(seconds)
+  micros <- round((seconds - whole) * 1e6)
+  if (micros == 1e6) {
+    whole <- whole + 1
+    micros <- 0
+  }
+  stamp <- format(as.POSIXct(whole, origin = "1970-01-01", tz = "UTC"), "%Y-%m-%dT%H:%M:%S", tz = "UTC")
+  fraction <- if (micros > 0) sub("0+$", "", sprintf(".%06d", as.integer(micros))) else ""
+  paste0(stamp, fraction, "Z")
+}
+
 # NAMS refuses a confidence above 1, and JSON cannot carry NaN or an infinity.
 relationship_confidence <- function(method, confidence) {
   if (is.null(confidence)) return(NULL)
@@ -239,16 +257,27 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
 
     # ---- Volume 5 / hosted-native ----------------------------------------
 
-    # Entities, most recently updated first. NAMS returns at most limit of them
-    # (50 by default, 200 at most) and has no cursor; truncated tells that there
-    # may be more. With user_id (REST only), only that user's entities.
-    list_entities = function(type = NULL, limit = NULL, user_id = NULL) {
+    # One page of entities, most recently updated first unless sort ("name",
+    # "type", "confidence" or "updatedAt") and order ("asc" or "desc") say
+    # otherwise, leaving out those merged into another. NAMS returns at most
+    # limit of them (50 by default, 200 at most); pass the page's next_cursor
+    # as cursor to read the next one, with the same sort, order and filters.
+    # from and to, POSIXct times, keep the entities created at or after, and at
+    # or before, them. With user_id, only that user's entities. All but type
+    # and limit are REST only.
+    list_entities = function(type = NULL, limit = NULL, user_id = NULL, sort = NULL, order = NULL,
+                             cursor = NULL, from = NULL, to = NULL) {
       result <- private$transport$request("list_entities", list(
         type = type,
         limit = if (!is.null(limit)) as.integer(limit) else NULL,
-        user_id = user_param("list_entities", user_id)
+        user_id = user_param("list_entities", user_id),
+        sort = sort,
+        order = order,
+        cursor = cursor,
+        from = time_param("list_entities", "from", from),
+        to = time_param("list_entities", "to", to)
       ))
-      parse_entity_list(result)
+      parse_entity_page(result)
     },
 
     # With user_id (REST only), an entity outside that user's memory is not
@@ -310,13 +339,27 @@ LongTermMemory <- R6::R6Class("LongTermMemory",
       )
     },
 
-    # NAMS returns at most limit (REST only) nodes (250 by default, 1000 at
-    # most); truncated tells that the graph may have more. With user_id (REST
-    # only), only that user's entities and the relationships among them.
-    get_entity_graph = function(limit = NULL, user_id = NULL) {
+    # The number of entities, leaving out those merged into another; with
+    # user_id, only that user's. REST only.
+    count_entities = function(user_id = NULL) {
+      params <- list(user_id = user_param("count_entities", user_id))
+      result <- private$transport$request("count_entities", params)
+      as.integer(result$count)
+    },
+
+    # NAMS returns at most limit nodes (250 by default, 1000 at most), the most
+    # recently updated; truncated tells that the graph may have more. With
+    # user_id, only that user's entities and the relationships among them;
+    # type keeps the entities of one type ("__other__": those whose type the
+    # active ontology does not declare), and from and to are read as in
+    # list_entities. Every argument is REST only.
+    get_entity_graph = function(limit = NULL, user_id = NULL, type = NULL, from = NULL, to = NULL) {
       params <- list(
         limit = if (is.null(limit)) NULL else as.integer(limit),
-        user_id = user_param("get_entity_graph", user_id)
+        user_id = user_param("get_entity_graph", user_id),
+        type = type,
+        from = time_param("get_entity_graph", "from", from),
+        to = time_param("get_entity_graph", "to", to)
       )
       result <- private$transport$request("get_entity_graph", params)
       list(

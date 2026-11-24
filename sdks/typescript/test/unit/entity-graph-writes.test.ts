@@ -20,6 +20,7 @@ describe("bulk writes and graph expansion on the bridge transport", () => {
 
   it.each([
     ["expand_graph", (c: MemoryClient) => c.longTerm.expandGraph("n1")],
+    ["count_entities", (c: MemoryClient) => c.longTerm.countEntities()],
     ["bulk_add_entities", (c: MemoryClient) => c.longTerm.bulkAddEntities([{ name: "Alice", type: "PERSON" }])],
     [
       "bulk_add_relationships",

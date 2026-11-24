@@ -80,10 +80,11 @@ follows [Semantic Versioning](https://semver.org).
 - **`short_term.list_conversations` returns one page**, a `ConversationPage`
   with `conversations` and `next_cursor`. Pass `next_cursor` as the new
   `cursor` argument to read the next page; it is None on the last one.
-- **`long_term.list_entities` returns an `EntityList`**, with `entities` and
-  `truncated`. NAMS returns at most `limit` entities (50 by default, 200 at
-  most) and has no cursor for them; `truncated` is true when the list is full,
-  so there may be more.
+- **`long_term.list_entities` returns one page**, an `EntityPage` with
+  `entities` and `next_cursor`. NAMS returns at most `limit` entities (50 by
+  default, 200 at most); pass `next_cursor` as `cursor` to read the next page.
+  NAMS sets it whenever the page is full, so the page after a full last one
+  is empty; it is None when there are no more, and on the bridge transport.
 - **`reasoning.list_traces` returns one page**, a `TracePage` with `traces`
   and `has_more`, and takes an `offset` argument. It sends no `limit` unless
   you pass one, where it sent 100: on REST the page holds NAMS's default of
@@ -93,6 +94,26 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `long_term.count_entities(user_id=None)`** returns the number of
+  entities in the workspace, or in one user's memory, from
+  `GET /v1/entities/count`; an entity merged into another is not counted.
+  The bridge transport raises `NotSupportedError` before any request.
+- **REST: `long_term.list_entities` takes `sort`, `order`, `cursor`, `from_`
+  and `to`.** `sort` is an `EntitySort` (`"name"`, `"type"`, `"confidence"`,
+  or NAMS's default `"updatedAt"`), and NAMS lists only the entities that
+  have a value for it; `order` is a `SortOrder` (`"asc"`, or NAMS's default
+  `"desc"`). `from_` and `to` are datetimes that keep the entities created at
+  or after, and at or before, them: an aware one is sent as RFC 3339 in UTC,
+  and a naive one as written, which NAMS reads in the database's time zone.
+  Any other value raises `ValidationError` before any request. The bridge
+  transport raises `NotSupportedError` for each before any request.
+- **REST: `long_term.get_entity_graph` takes `type`, `from_` and `to`**, read
+  as `list_entities` reads them; `type="__other__"` keeps the entities whose
+  type the active ontology does not declare. `EntityGraph.truncated` is the
+  `truncated` that NAMS sends, where the SDK computed it from the limit. The
+  bridge transport raises `NotSupportedError` for each before any request.
+- **`EntityPage`, `EntitySort`, `SortOrder`, `EntityGraphNode` and
+  `EntityGraphEdge`** are exported.
 - **REST: `long_term.add_relationship(..., confidence=)`** sends the
   relationship's confidence, which NAMS stores and returns. NAMS takes 1
   when it is `None`, or 0 or below. One above 1, which NAMS refuses with its

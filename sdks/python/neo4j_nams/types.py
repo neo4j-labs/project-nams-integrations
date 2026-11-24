@@ -13,6 +13,10 @@ ApiKeyCategory = Literal["workspace", "admin"]
 ConversationPurge = Literal["extracted"]
 # Where entity extraction stands for a message: done and skipped are final.
 ExtractionState = Literal["pending", "processing", "done", "error", "skipped"]
+# The field that long_term.list_entities orders by.
+EntitySort = Literal["name", "type", "confidence", "updatedAt"]
+# The direction of the sort of long_term.list_entities.
+SortOrder = Literal["asc", "desc"]
 
 
 @dataclass
@@ -209,7 +213,8 @@ class EntityGraph:
     nodes: list[EntityGraphNode] = field(default_factory=list)
     edges: list[EntityGraphEdge] = field(default_factory=list)
     # NAMS returned as many nodes as the limit (250 when none is given), so the
-    # graph may have more. None on the bridge transport.
+    # graph may have more: narrow it by type or time to see the rest. None on
+    # the bridge transport.
     truncated: bool | None = None
 
 
@@ -238,14 +243,14 @@ class UserMemoryDeletion:
 
 
 @dataclass
-class EntityList:
-    """The result of ``long_term.list_entities``."""
+class EntityPage:
+    """One page of ``long_term.list_entities``."""
 
     entities: list[Entity] = field(default_factory=list)
-    # NAMS returned as many entities as the limit (50 when none is given), so
-    # there may be more. NAMS has no cursor for this list. None on the bridge
-    # transport.
-    truncated: bool | None = None
+    # Pass as ``cursor`` to read the next page; None when there are no more.
+    # NAMS sets it whenever the page is full, so the page after a full last
+    # one is empty. None on the bridge transport.
+    next_cursor: str | None = None
 
 
 @dataclass

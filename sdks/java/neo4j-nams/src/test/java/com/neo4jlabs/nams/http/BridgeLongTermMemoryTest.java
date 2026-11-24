@@ -29,6 +29,7 @@ import com.neo4jlabs.nams.entity.EntityRelationship;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
 import com.neo4jlabs.nams.entity.Fact;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
@@ -223,7 +224,7 @@ class BridgeLongTermMemoryTest {
                  "edges":[{"id":"edge-1","source":"%s","target":"%s","type":"EMPLOYS"}]}
                 """.formatted(ENTITY, ENTITY, OTHER))));
 
-        var graph = await(bridge(server).longTerm().getEntityGraph(null));
+        var graph = await(bridge(server).longTerm().getEntityGraph(new GetEntityGraph(null)));
 
         assertThat(graph)
                 .isEqualTo(new EntityGraph(

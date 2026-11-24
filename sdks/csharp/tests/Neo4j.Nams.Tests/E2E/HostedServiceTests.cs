@@ -504,14 +504,34 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
-    public async Task ListEntities_ReportsAListCutOffAtItsLimit()
+    public async Task ListEntities_PagesByNameWithTheCursorThatNamsReturns()
     {
+        var since = DateTimeOffset.UtcNow.AddMinutes(-10);
+        await NewEntityAsync();
         await NewEntityAsync();
 
-        var ents = await Client.LongTerm.ListEntitiesAsync(limit: 1);
+        var page1 = await Client.LongTerm.ListEntitiesAsync(limit: 1, sort: EntitySort.Name, order: SortOrder.Asc, from: since);
+        var page2 = await Client.LongTerm.ListEntitiesAsync(limit: 1, sort: EntitySort.Name, order: SortOrder.Asc, from: since,
+            cursor: page1.NextCursor);
 
-        Assert.Single(ents.Entities);
-        Assert.True(ents.Truncated);
+        Assert.Single(page1.Entities);
+        Assert.NotNull(page1.NextCursor);
+        Assert.Single(page2.Entities);
+        Assert.NotEqual(page1.Entities[0].Id, page2.Entities[0].Id);
+    }
+
+    [SkippableFact]
+    public async Task EntityReads_LeaveOutTheEntitiesCreatedAfterTo()
+    {
+        await NewEntityAsync();
+        var before = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var page = await Client.LongTerm.ListEntitiesAsync(to: before);
+        var graph = await Client.LongTerm.GetEntityGraphAsync(to: before);
+
+        Assert.Empty(page.Entities);
+        Assert.Null(page.NextCursor);
+        Assert.Equal((0, 0, false), (graph.Nodes.Count, graph.Edges.Count, graph.Truncated));
     }
 
     [SkippableFact]
@@ -812,6 +832,18 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
     }
 
     [SkippableFact]
+    public async Task GetEntityGraph_KeepsTheEntitiesOfOneTypeCreatedWithinFromAndTo()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var person = await NewEntityAsync(name: $"TCK Graph {RandomHex(8)}", entityType: "person");
+
+        var graph = await Client.LongTerm.GetEntityGraphAsync(type: "PERSON", from: now.AddMinutes(-10), to: now.AddMinutes(10));
+
+        Assert.Contains(graph.Nodes, n => n.Id == person.Id);
+        Assert.All(graph.Nodes, n => Assert.Equal("person", n.Type, ignoreCase: true));
+    }
+
+    [SkippableFact]
     public async Task MergeDuplicateEntities_NamesTheEntityThatRemains()
     {
         var source = await NewEntityAsync(name: $"DupA-{RandomHex(6)}");
@@ -1102,6 +1134,7 @@ public class HostedServiceTests : IClassFixture<HostedServiceFixture>, IAsyncLif
 
         var listed = await Client.LongTerm.ListEntitiesAsync(userId: alice);
         Assert.Equal(new[] { person.Id, company.Id }.Order(), listed.Entities.Select(e => e.Id).Order());
+        Assert.Equal((2L, 0L), (await Client.LongTerm.CountEntitiesAsync(alice), await Client.LongTerm.CountEntitiesAsync(bob)));
 
         Assert.Equal(person.Id, (await Client.LongTerm.GetEntityByNameAsync(person.Name, userId: alice))?.Id);
         Assert.Null(await Client.LongTerm.GetEntityByNameAsync(person.Name, userId: bob));

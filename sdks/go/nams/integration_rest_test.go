@@ -916,6 +916,13 @@ func TestWhatOnlyNAMSTakesIsNotSupportedOnTheBridge(t *testing.T) {
 			},
 			want: restOnly("expand_graph"),
 		},
+		"CountEntities": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.CountEntities(ctx)
+				return err
+			},
+			want: restOnly("count_entities"),
+		},
 		"BulkAddEntities": {
 			call: func(ctx context.Context, c *nams.Client) error {
 				_, err := c.LongTerm.BulkAddEntities(ctx, []nams.NewEntity{{Name: "Alice", Type: "PERSON"}})
@@ -1063,6 +1070,62 @@ func TestWhatOnlyNAMSTakesIsNotSupportedOnTheBridge(t *testing.T) {
 				return err
 			},
 			want: noField("get_entity_graph", "limit"),
+		},
+		"GetEntityGraph with a type": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.GetEntityGraph(ctx, nams.WithEntityType("PERSON"))
+				return err
+			},
+			want: noField("get_entity_graph", "type"),
+		},
+		"GetEntityGraph from a time": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.GetEntityGraph(ctx, nams.WithFrom(time.Unix(0, 0)))
+				return err
+			},
+			want: noField("get_entity_graph", "from"),
+		},
+		"GetEntityGraph to a time": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.GetEntityGraph(ctx, nams.WithTo(time.Unix(0, 0)))
+				return err
+			},
+			want: noField("get_entity_graph", "to"),
+		},
+		"ListEntities sorted": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.ListEntities(ctx, "", 0, nams.WithEntitySort(nams.EntitySortName))
+				return err
+			},
+			want: noField("list_entities", "sort"),
+		},
+		"ListEntities in an order": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.ListEntities(ctx, "", 0, nams.WithSortOrder(nams.SortAsc))
+				return err
+			},
+			want: noField("list_entities", "order"),
+		},
+		"ListEntities from a cursor": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.ListEntities(ctx, "", 0, nams.WithCursor("cur-1"))
+				return err
+			},
+			want: noField("list_entities", "cursor"),
+		},
+		"ListEntities from a time": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.ListEntities(ctx, "", 0, nams.WithFrom(time.Unix(0, 0)))
+				return err
+			},
+			want: noField("list_entities", "from"),
+		},
+		"ListEntities to a time": {
+			call: func(ctx context.Context, c *nams.Client) error {
+				_, err := c.LongTerm.ListEntities(ctx, "", 0, nams.WithTo(time.Unix(0, 0)))
+				return err
+			},
+			want: noField("list_entities", "to"),
 		},
 		"GetRelatedEntities with a limit": {
 			call: func(ctx context.Context, c *nams.Client) error {

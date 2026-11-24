@@ -29,11 +29,14 @@ import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.EntitySort;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
+import com.neo4jlabs.nams.entity.SortOrder;
 import com.neo4jlabs.nams.exception.MemoryClientException;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.exception.NotSupportedException;
@@ -250,6 +253,7 @@ class BridgeTransportTest {
                         "deleteConversation",
                         client -> client.shortTerm().deleteConversation(CONVERSATION, ConversationPurge.EXTRACTED)),
                 operation("getExtractionStatus", client -> client.shortTerm().getExtractionStatus(CONVERSATION)),
+                operation("countEntities", client -> client.longTerm().countEntities(null)),
                 operation(
                         "bulkAddEntities",
                         client -> client.longTerm()
@@ -444,7 +448,7 @@ class BridgeTransportTest {
                         client -> client.longTerm().listEntities(new ListEntities(null, null, "alice"))),
                 operation("getEntity", client -> client.longTerm().getEntity(CONVERSATION, "alice")),
                 operation("getEntityHistory", client -> client.longTerm().getEntityHistory(CONVERSATION, "alice")),
-                operation("getEntityGraph", client -> client.longTerm().getEntityGraph("alice")),
+                operation("getEntityGraph", client -> client.longTerm().getEntityGraph(new GetEntityGraph("alice"))),
                 operation(
                         "getEntityByName",
                         client -> client.longTerm().getEntityByName(new EntityLookup("Acme", null, "alice"))),
@@ -475,7 +479,13 @@ class BridgeTransportTest {
         assertThatThrownBy(() -> client.longTerm().getEntityHistory(CONVERSATION, ""))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("userId must not be blank");
-        assertThatThrownBy(() -> client.longTerm().getEntityGraph(10, ""))
+        assertThatThrownBy(() -> new GetEntityGraph(10, ""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> new GetEntityGraph(null, " ", null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("userId must not be blank");
+        assertThatThrownBy(() -> client.longTerm().countEntities(""))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("userId must not be blank");
         assertThatThrownBy(() -> client.longTerm()
@@ -524,7 +534,54 @@ class BridgeTransportTest {
                         "type",
                         "getEntityByName",
                         client -> client.longTerm().getEntityByName(new EntityLookup("Acme", "ORGANIZATION", null))),
-                option("limit", "getEntityGraph", client -> client.longTerm().getEntityGraph(10, null)),
+                option(
+                        "limit",
+                        "getEntityGraph",
+                        client -> client.longTerm().getEntityGraph(new GetEntityGraph(10, null))),
+                option(
+                        "type",
+                        "getEntityGraph",
+                        client ->
+                                client.longTerm().getEntityGraph(new GetEntityGraph(null, null, "PERSON", null, null))),
+                option(
+                        "from",
+                        "getEntityGraph",
+                        client -> client.longTerm()
+                                .getEntityGraph(new GetEntityGraph(null, null, null, Instant.EPOCH, null))),
+                option(
+                        "to",
+                        "getEntityGraph",
+                        client -> client.longTerm()
+                                .getEntityGraph(new GetEntityGraph(null, null, null, null, Instant.EPOCH))),
+                option(
+                        "sort",
+                        "listEntities",
+                        client -> client.longTerm()
+                                .listEntities(
+                                        new ListEntities(null, null, null, EntitySort.NAME, null, null, null, null))),
+                option(
+                        "order",
+                        "listEntities",
+                        client -> client.longTerm()
+                                .listEntities(
+                                        new ListEntities(null, null, null, null, SortOrder.ASC, null, null, null))),
+                option(
+                        "cursor",
+                        "listEntities",
+                        client -> client.longTerm()
+                                .listEntities(new ListEntities(null, null, null, null, null, "cur-1", null, null))),
+                option(
+                        "from",
+                        "listEntities",
+                        client -> client.longTerm()
+                                .listEntities(
+                                        new ListEntities(null, null, null, null, null, null, Instant.EPOCH, null))),
+                option(
+                        "to",
+                        "listEntities",
+                        client -> client.longTerm()
+                                .listEntities(
+                                        new ListEntities(null, null, null, null, null, null, null, Instant.EPOCH))),
                 option(
                         "confidence",
                         "addRelationship",

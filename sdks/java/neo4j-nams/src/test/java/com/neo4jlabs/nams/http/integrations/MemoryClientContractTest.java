@@ -44,12 +44,15 @@ import com.neo4jlabs.nams.conversation.NewMessage;
 import com.neo4jlabs.nams.conversation.PurgeCounts;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
+import com.neo4jlabs.nams.entity.EntitySort;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewRelationship;
 import com.neo4jlabs.nams.entity.RelatedEntityLookup;
+import com.neo4jlabs.nams.entity.SortOrder;
 import com.neo4jlabs.nams.http.JsonCodecUnderTest;
 import com.neo4jlabs.nams.ontology.DomainInfo;
 import com.neo4jlabs.nams.ontology.EntityTypeDef;
@@ -441,6 +444,38 @@ class MemoryClientContractTest {
     }
 
     @Test
+    void listEntitiesFromACursorWithinCreationTimes() {
+        stubFor(get(urlPathEqualTo("/v1/entities"))
+                .withQueryParam("sort", equalTo("confidence"))
+                .withQueryParam("order", equalTo("desc"))
+                .withQueryParam("cursor", equalTo("cur-1"))
+                .withQueryParam("from", equalTo("2026-08-01T00:00:00Z"))
+                .withQueryParam("to", equalTo("2026-08-31T23:59:59Z"))
+                .willReturn(OpenApiContract.response("get", "/v1/entities")));
+
+        assertThat(await(client.longTerm()
+                                .listEntities(new ListEntities(
+                                        null,
+                                        null,
+                                        null,
+                                        EntitySort.CONFIDENCE,
+                                        SortOrder.DESC,
+                                        "cur-1",
+                                        Instant.parse("2026-08-01T00:00:00Z"),
+                                        Instant.parse("2026-08-31T23:59:59Z"))))
+                        .entities())
+                .isNotEmpty();
+    }
+
+    @Test
+    void countEntities() {
+        stubFor(get(urlEqualTo("/v1/entities/count?userId=alice"))
+                .willReturn(OpenApiContract.response("get", "/v1/entities/count")));
+
+        assertThat(await(client.longTerm().countEntities("alice"))).isNotNegative();
+    }
+
+    @Test
     void deleteEntity() {
         var entityId = UUID.randomUUID();
         stubFor(delete(urlEqualTo("/v1/entities/" + entityId))
@@ -516,7 +551,9 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/graph"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/graph")));
 
-        assertThat(await(client.longTerm().getEntityGraph(null)).edges()).isNotEmpty();
+        assertThat(await(client.longTerm().getEntityGraph(new GetEntityGraph(null)))
+                        .edges())
+                .isNotEmpty();
     }
 
     @Test
@@ -524,7 +561,28 @@ class MemoryClientContractTest {
         stubFor(get(urlEqualTo("/v1/entities/graph?limit=1"))
                 .willReturn(OpenApiContract.response("get", "/v1/entities/graph")));
 
-        assertThat(await(client.longTerm().getEntityGraph(1, null)).nodes()).isNotEmpty();
+        assertThat(await(client.longTerm().getEntityGraph(new GetEntityGraph(1, null)))
+                        .nodes())
+                .isNotEmpty();
+    }
+
+    @Test
+    void getEntityGraphOfOneTypeWithinCreationTimes() {
+        stubFor(get(urlPathEqualTo("/v1/entities/graph"))
+                .withQueryParam("type", equalTo("__other__"))
+                .withQueryParam("from", equalTo("2026-08-01T00:00:00Z"))
+                .withQueryParam("to", equalTo("2026-08-31T23:59:59Z"))
+                .willReturn(OpenApiContract.response("get", "/v1/entities/graph")));
+
+        assertThat(await(client.longTerm()
+                                .getEntityGraph(new GetEntityGraph(
+                                        null,
+                                        null,
+                                        "__other__",
+                                        Instant.parse("2026-08-01T00:00:00Z"),
+                                        Instant.parse("2026-08-31T23:59:59Z"))))
+                        .nodes())
+                .isNotEmpty();
     }
 
     @Test

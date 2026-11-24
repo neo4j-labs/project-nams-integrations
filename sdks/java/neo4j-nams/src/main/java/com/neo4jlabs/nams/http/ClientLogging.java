@@ -2,7 +2,7 @@ package com.neo4jlabs.nams.http;
 
 import com.neo4jlabs.nams.conversation.ConversationContext;
 import com.neo4jlabs.nams.conversation.ConversationPage;
-import com.neo4jlabs.nams.entity.EntityList;
+import com.neo4jlabs.nams.entity.EntityPage;
 import com.neo4jlabs.nams.reasoning.AgentStepExplanation;
 import com.neo4jlabs.nams.reasoning.ConversationTrace;
 import java.net.URI;
@@ -140,8 +140,8 @@ final class ClientLogging {
         if (value instanceof RestShortTermMemory.ConversationsResponse page) {
             return " resultCount=" + page.conversations().size();
         }
-        if (value instanceof EntityList list) {
-            return " resultCount=" + list.entities().size();
+        if (value instanceof EntityPage page) {
+            return " resultCount=" + page.entities().size();
         }
         if (value instanceof ConversationContext context) {
             return " reflectionCount=" + context.reflections().size()

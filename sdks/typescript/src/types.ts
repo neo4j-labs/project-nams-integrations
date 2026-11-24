@@ -201,20 +201,21 @@ export interface EntityGraph {
   edges: EntityGraphEdge[];
   /**
    * NAMS returned as many nodes as the limit (250 when none is given), so the
-   * graph may have more. Absent on the bridge transport.
+   * graph may have more: narrow it by type or time to see the rest. Absent on
+   * the bridge transport.
    */
   truncated?: boolean;
 }
 
-/** The result of `longTerm.listEntities`. */
-export interface EntityList {
+/** One page of `longTerm.listEntities`. */
+export interface EntityPage {
   entities: Entity[];
   /**
-   * NAMS returned as many entities as the limit (50 when none is given), so
-   * there may be more. NAMS has no cursor for this list. Absent on the bridge
-   * transport.
+   * Pass as `cursor` to read the next page; absent when there are no more.
+   * NAMS sets it whenever the page is full, so the page after a full last one
+   * is empty. Absent on the bridge transport.
    */
-  truncated?: boolean;
+  nextCursor?: string;
 }
 
 /** An entity that `longTerm.getRelatedEntities` reached. */
@@ -931,6 +932,12 @@ export interface DeleteConversationResult {
   purged?: PurgeCounts;
 }
 
+/** Options of `longTerm.countEntities`. */
+export interface CountEntitiesOptions {
+  /** Only this user's entities, by exact match. REST only; blank is refused. */
+  userId?: string;
+}
+
 /** Options of `longTerm.getEntityGraph`. */
 export interface GetEntityGraphOptions {
   /** Maximum nodes, 1 to 1000 (NAMS's default is 250). REST only. */
@@ -940,6 +947,16 @@ export interface GetEntityGraphOptions {
    * match. REST only; blank is refused.
    */
   userId?: string;
+  /**
+   * Only the entities of this type, which NAMS compares without regard to
+   * case. `__other__` selects those whose type the active ontology does not
+   * declare. REST only.
+   */
+  type?: HostedEntityType | string;
+  /** Only the entities created at or after this time. REST only; an invalid `Date` is refused. */
+  from?: Date;
+  /** Only the entities created at or before this time. REST only; an invalid `Date` is refused. */
+  to?: Date;
 }
 
 export interface BulkMessageInput {
@@ -949,6 +966,12 @@ export interface BulkMessageInput {
   metadata?: Record<string, string>;
 }
 
+/** The field that `longTerm.listEntities` orders by. */
+export type EntitySort = "name" | "type" | "confidence" | "updatedAt";
+
+/** The direction of the `sort` of `longTerm.listEntities`. */
+export type SortOrder = "asc" | "desc";
+
 export interface ListEntitiesOptions {
   type?: HostedEntityType | string;
   limit?: number;
@@ -957,6 +980,20 @@ export interface ListEntitiesOptions {
    * Left out, every user's memory and the shared one. REST only; blank is refused.
    */
   userId?: string;
+  /**
+   * The field to order by; NAMS's default is `updatedAt`. NAMS lists only the
+   * entities that have a value for it: `confidence` leaves out the entities
+   * added without extraction. REST only.
+   */
+  sort?: EntitySort;
+  /** NAMS's default is `desc`. REST only. */
+  order?: SortOrder;
+  /** The `nextCursor` of the previous page, read with the same sort, order and filters. REST only. */
+  cursor?: string;
+  /** Only the entities created at or after this time. REST only; an invalid `Date` is refused. */
+  from?: Date;
+  /** Only the entities created at or before this time. REST only; an invalid `Date` is refused. */
+  to?: Date;
 }
 
 export interface UpdateEntityOptions {

@@ -86,10 +86,12 @@
 * `short_term$list_conversations()` returns one page, a list with
   `conversations` and `next_cursor`. Pass `next_cursor` as the new `cursor`
   argument to read the next page; it is `NULL` on the last one.
-* `long_term$list_entities()` returns a list with `entities` and `truncated`.
-  NAMS returns at most `limit` entities (50 by default, 200 at most) and has
-  no cursor for them; `truncated` is `TRUE` when the list is full, so there
-  may be more.
+* `long_term$list_entities()` returns one page, a list with `entities` and
+  `next_cursor`. NAMS returns at most `limit` entities (50 by default, 200 at
+  most); pass `next_cursor` as the new `cursor` argument to read the next
+  page. NAMS sets it whenever the page is full, so the page after a full last
+  one is empty; it is `NULL` when there are no more, and on the bridge
+  transport. `parse_entity_list()` is now `parse_entity_page()`.
 * `reasoning$list_traces()` returns one page, a list with `traces` and
   `has_more`, and takes a new `offset` argument. Its `limit` defaults to
   `NULL`, which sends no limit, where it sent 100: on REST the page holds
@@ -100,6 +102,25 @@
 
 ## New features
 
+* On the REST transport, `long_term$count_entities(user_id = NULL)` returns
+  the number of entities in the workspace, or in one user's memory, as an
+  integer, from `GET /v1/entities/count`; an entity merged into another is
+  not counted. The bridge transport stops it with a `nams_rest_only_error`
+  before any request.
+* On the REST transport, `long_term$list_entities()` takes `sort` (`"name"`,
+  `"type"`, `"confidence"`, or NAMS's default `"updatedAt"`), `order`
+  (`"asc"`, or NAMS's default `"desc"`), `cursor`, `from` and `to`. NAMS
+  lists only the entities that have a value for the sort field. `from` and
+  `to` are `POSIXct` times, sent as RFC 3339 in UTC, and keep the entities
+  created at or after, and at or before, them; any other value stops with a
+  `nams_validation_error` before any request. The bridge transport stops
+  each with a `nams_rest_only_error` before any request.
+* On the REST transport, `long_term$get_entity_graph()` takes `type`, `from`
+  and `to`, read as `list_entities()` reads them; `type = "__other__"` keeps
+  the entities whose type the active ontology does not declare. Its
+  `truncated` is the one that NAMS sends, where the SDK computed it from the
+  limit. The bridge transport stops each with a `nams_rest_only_error`
+  before any request.
 * `mem$reviews`, the entity-resolution review queue, on REST only.
   `reviews$list(status, band, limit, offset)` returns one page of
   `GET /v1/reviews`: `pairs`, and `truncated` when NAMS returned as many as

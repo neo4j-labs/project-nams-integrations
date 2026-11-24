@@ -7,6 +7,7 @@ import com.neo4jlabs.nams.conversation.MessageSearch;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
 import com.neo4jlabs.nams.entity.NewPreference;
@@ -176,7 +177,7 @@ final class BridgeMethods {
             return json.object().put("source_id", result.sourceId().toString())
                     .put("target_id", result.targetId().toString()).put("status", result.status());
         });
-        methods.put("get_entity_graph", body -> json.graph(await(longTerm.getEntityGraph(null))));
+        methods.put("get_entity_graph", body -> json.graph(await(longTerm.getEntityGraph(new GetEntityGraph(null)))));
 
         methods.put("record_step", body -> json.agentStep(await(reasoning.recordStep(
                 json.uuid(body, "conversation_id"), new NewAgentStep(json.required(body, "reasoning"),

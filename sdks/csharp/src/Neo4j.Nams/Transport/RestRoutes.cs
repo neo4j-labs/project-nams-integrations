@@ -778,11 +778,20 @@ internal static class RestRoutes
             ["next_cursor"] = raw is IReadOnlyDictionary<string, object?> m ? m.GetValueOrDefault("next_cursor") : null,
         };
 
-    private static object? EntityList(object? raw, IReadOnlyDictionary<string, object?> p)
-    {
-        var entities = (List<object?>)ListOf("entities", Entity)(raw, p)!;
-        return new Dictionary<string, object?> { ["entities"] = entities, ["truncated"] = Filled(entities, p, 50) };
-    }
+    private static object? EntityGraph(object? raw, IReadOnlyDictionary<string, object?> p) =>
+        new Dictionary<string, object?>
+        {
+            ["nodes"] = ListOf("nodes", NamedEntity)(raw, p),
+            ["edges"] = ListOf("edges", GraphEdge)(raw, p),
+            ["truncated"] = raw is IReadOnlyDictionary<string, object?> m ? m.GetValueOrDefault("truncated") : null,
+        };
+
+    private static object? EntityPage(object? raw, IReadOnlyDictionary<string, object?> p) =>
+        new Dictionary<string, object?>
+        {
+            ["entities"] = ListOf("entities", Entity)(raw, p),
+            ["next_cursor"] = raw is IReadOnlyDictionary<string, object?> m ? m.GetValueOrDefault("next_cursor") : null,
+        };
 
     private static readonly FieldMap ReviewPair = new()
     {
@@ -849,17 +858,6 @@ internal static class RestRoutes
             ["truncated"] = total > shown,
             ["total"] = total,
             ["shown"] = shown,
-        };
-    }
-
-    private static object? EntityGraph(object? raw, IReadOnlyDictionary<string, object?> p)
-    {
-        var nodes = (List<object?>)ListOf("nodes", NamedEntity)(raw, p)!;
-        return new Dictionary<string, object?>
-        {
-            ["nodes"] = nodes,
-            ["edges"] = ListOf("edges", GraphEdge)(raw, p),
-            ["truncated"] = Filled(nodes, p, 250),
         };
     }
 
@@ -1263,6 +1261,9 @@ internal static class RestRoutes
                 ["failed"] = "failed",
                 ["results"] = new Nest("results", new(Relationship, new() { ["index"] = "index", ["error"] = "error" })),
             })),
+        ["count_entities"] = new("GET", "/entities/count",
+            Query: new() { ["user_id"] = "userId" },
+            Result: ReadObject(new() { ["count"] = "count" })),
         ["expand_graph"] = new("POST", "/graph/expand",
             Body: new() { ["node_id"] = "nodeId", ["loaded_ids"] = "loadedIds", ["depth"] = "depth", ["user_id"] = "userId" },
             Result: ExpandedGraph,
@@ -1398,8 +1399,12 @@ internal static class RestRoutes
             PathParams: new() { ["conversation_id"] = "id" },
             Result: ListOf("reflections", Reflection)),
         ["list_entities"] = new("GET", "/entities",
-            Query: new() { ["type"] = "type", ["limit"] = "limit", ["user_id"] = "userId" },
-            Result: EntityList),
+            Query: new()
+            {
+                ["type"] = "type", ["limit"] = "limit", ["user_id"] = "userId", ["sort"] = "sort", ["order"] = "order",
+                ["cursor"] = "cursor", ["from"] = "from", ["to"] = "to",
+            },
+            Result: EntityPage),
         ["get_entity"] = new("GET", "/entities/{id}",
             PathParams: new() { ["entity_id"] = "id" },
             Query: new() { ["user_id"] = "userId" },
@@ -1428,7 +1433,7 @@ internal static class RestRoutes
             Body: new() { ["target_id"] = "targetId" },
             Result: ReadObject(new() { ["source_id"] = "sourceId", ["target_id"] = "targetId", ["status"] = "status" })),
         ["get_entity_graph"] = new("GET", "/entities/graph",
-            Query: new() { ["limit"] = "limit", ["user_id"] = "userId" },
+            Query: new() { ["limit"] = "limit", ["user_id"] = "userId", ["type"] = "type", ["from"] = "from", ["to"] = "to" },
             Result: EntityGraph),
         ["explain_step"] = new("GET", "/reasoning/explain/{stepId}",
             PathParams: new() { ["step_id"] = "stepId" },

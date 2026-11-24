@@ -19,12 +19,14 @@ import contextlib
 import os
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import get_args
 
 import pytest
 
 from neo4j_nams import (
     BulkMessageInput,
+    EntityPage,
     ExtractionState,
     MemoryClient,
     NewEntity,
@@ -514,13 +516,28 @@ class TestEntityCRUD:
         ents = await client.long_term.list_entities(limit=5)
         assert isinstance(ents.entities, list)
 
-    async def test_list_entities_reports_a_list_cut_off_at_its_limit(
+    async def test_list_entities_pages_by_name_with_the_cursor_that_nams_returns(
+        self, client: MemoryClient, entity_factory
+    ):
+        since = datetime.now(timezone.utc) - timedelta(minutes=10)
+        await entity_factory()
+        await entity_factory()
+
+        page1 = await client.long_term.list_entities(sort="name", order="asc", from_=since, limit=1)
+        assert len(page1.entities) == 1
+        assert page1.next_cursor
+        page2 = await client.long_term.list_entities(
+            sort="name", order="asc", from_=since, limit=1, cursor=page1.next_cursor
+        )
+        assert len(page2.entities) == 1
+        assert page2.entities[0].id != page1.entities[0].id
+
+    async def test_list_entities_leaves_out_the_entities_created_after_to(
         self, client: MemoryClient, entity_factory
     ):
         await entity_factory()
-        ents = await client.long_term.list_entities(limit=1)
-        assert len(ents.entities) == 1
-        assert ents.truncated is True
+        page = await client.long_term.list_entities(to=datetime(2000, 1, 1, tzinfo=timezone.utc))
+        assert page == EntityPage(entities=[], next_cursor=None)
 
     async def test_list_entities_with_type_filter(self, client: MemoryClient):
         ents = (await client.long_term.list_entities(type="person", limit=5)).entities
@@ -688,6 +705,25 @@ class TestEntityGraph:
         assert len(graph.nodes) == 1
         assert graph.truncated is True
 
+    async def test_get_graph_keeps_the_entities_of_one_type_created_within_from_and_to(
+        self, client: MemoryClient, entity_factory
+    ):
+        now = datetime.now(timezone.utc)
+        person = await entity_factory(
+            name=f"TCK Graph {uuid.uuid4().hex[:8]}", entity_type="person"
+        )
+
+        graph = await client.long_term.get_entity_graph(
+            type="PERSON", from_=now - timedelta(minutes=10), to=now + timedelta(minutes=10)
+        )
+        assert person.id in [n.id for n in graph.nodes]
+        assert {n.type.lower() for n in graph.nodes} == {"person"}
+
+        before = await client.long_term.get_entity_graph(
+            to=datetime(2000, 1, 1, tzinfo=timezone.utc)
+        )
+        assert (before.nodes, before.edges, before.truncated) == ([], [], False)
+
     async def test_expand_graph_returns_a_neighbour_with_the_properties_it_was_created_with(
         self, client: MemoryClient, entity_factory, _test_name: str
     ):
@@ -820,6 +856,8 @@ class TestPerUserMemory:
 
         listed = await client.long_term.list_entities(user_id=alice)
         assert sorted(e.id for e in listed.entities) == sorted([person.id, company.id])
+        assert await client.long_term.count_entities(user_id=alice) == 2
+        assert await client.long_term.count_entities(user_id=bob) == 0
 
         by_name = await client.long_term.get_entity_by_name(person.name, user_id=alice)
         assert by_name is not None and by_name.id == person.id

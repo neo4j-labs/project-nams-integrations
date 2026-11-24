@@ -27,7 +27,9 @@ final class EntityWire {
             String description,
             String createdAt,
             List<RestRelationship> relationships,
-            String userId) {
+            String userId,
+            Double confidence,
+            String sourceStage) {
         Entity entity() {
             return new Entity(
                     id,
@@ -42,7 +44,9 @@ final class EntityWire {
                                             .relationship())
                                     .toList(),
                     null,
-                    userId == null || userId.isEmpty() ? null : userId);
+                    userId == null || userId.isEmpty() ? null : userId,
+                    confidence,
+                    sourceStage);
         }
     }
 

@@ -305,4 +305,20 @@ internal static class EnumExtensions
         ReviewBand.Similarity => "similarity",
         _ => throw new ArgumentOutOfRangeException(nameof(band))
     };
+
+    public static string ToWireString(this EntitySort sort) => sort switch
+    {
+        EntitySort.Name => "name",
+        EntitySort.Type => "type",
+        EntitySort.Confidence => "confidence",
+        EntitySort.UpdatedAt => "updatedAt",
+        _ => throw new ArgumentOutOfRangeException(nameof(sort))
+    };
+
+    public static string ToWireString(this SortOrder order) => order switch
+    {
+        SortOrder.Asc => "asc",
+        SortOrder.Desc => "desc",
+        _ => throw new ArgumentOutOfRangeException(nameof(order))
+    };
 }

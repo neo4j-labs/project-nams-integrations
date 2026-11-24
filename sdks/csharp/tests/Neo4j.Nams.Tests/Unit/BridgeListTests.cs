@@ -26,10 +26,10 @@ public class BridgeListTests
         using var client = new MemoryClient(new ReplyTransport(
             """[{"id":"e1","name":"Alice","type":"PERSON","created_at":"2026-05-07T00:00:00Z"}]"""));
 
-        var list = await client.LongTerm.ListEntitiesAsync(limit: 5);
+        var page = await client.LongTerm.ListEntitiesAsync(limit: 5);
 
-        Assert.Equal("Alice", Assert.Single(list.Entities).Name);
-        Assert.Null(list.Truncated);
+        Assert.Equal("Alice", Assert.Single(page.Entities).Name);
+        Assert.Null(page.NextCursor);
     }
 
     [Fact]

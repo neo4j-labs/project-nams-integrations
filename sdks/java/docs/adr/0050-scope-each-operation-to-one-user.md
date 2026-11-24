@@ -4,6 +4,8 @@ status: accepted
 
 # Scope each operation to one user
 
+> Amended by [ADR 0060](0060-page-entities-by-cursor-filter-the-graph-and-count-entities-over-rest.md): `getEntityGraph` takes a `GetEntityGraph`, whose `userId` component carries the user, in place of `getEntityGraph(String)` and `getEntityGraph(int, String)`.
+
 NAMS takes a `userId` on entity create, search, list, get, history and graph, on the lookup by name, on message search, on relationship create, on similar-trace search, on `GET /v1/reasoning/traces`, on `GET /v1/conversations`, and on `DELETE /v1/memory`, where it is required. A read with a user returns only that user's memory, so shared Entities are left out; a read without one returns every user's memory and the shared one. A create with a user puts the Entity in that user's memory, and its name resolves only against that user's Entities; without one, the Entity is shared. The client sent a user only when it created or listed Conversations, so an Entity search returned the Entities of every user. The six SDKs now carry a user on each of these operations, and Java does so in the shapes of [ADR 0029](0029-group-operations-into-the-namespaces-of-the-other-sdks.md): a component of the request record where there is one, and a trailing `String userId` elsewhere.
 
 - `EntitySearch`, `NewEntity`, `ListEntities`, `MessageSearch` and `ListTraces` gain a `userId` component with a `getUserId()` view. `getEntityByName` takes an `EntityLookup` of the name, an optional type and an optional user, since two nullable Strings next to each other are easy to swap.

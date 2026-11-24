@@ -37,6 +37,7 @@ import com.neo4jlabs.nams.entity.EntityRelationship;
 import com.neo4jlabs.nams.entity.EntityResolution;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.ExpandedGraph;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.NewEntity;
@@ -118,6 +119,8 @@ class RestLongTermMemoryTest {
                         null,
                         null,
                         new EntityResolution("merged", ENTITY, null),
+                        null,
+                        null,
                         null));
     }
 
@@ -350,7 +353,7 @@ class RestLongTermMemoryTest {
                  "edges":[{"id":"%s|EMPLOYS|%s","sourceId":"%s","targetId":"%s","type":"EMPLOYS"}],"truncated":false}
                 """.formatted(ENTITY, ENTITY, OTHER, ENTITY, OTHER))));
 
-        var graph = await(rest(server).longTerm().getEntityGraph(null));
+        var graph = await(rest(server).longTerm().getEntityGraph(new GetEntityGraph(null)));
 
         assertThat(graph)
                 .isEqualTo(new EntityGraph(

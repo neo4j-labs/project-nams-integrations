@@ -64,7 +64,8 @@ test_that("each REST-only method stops on the bridge transport before any reques
     map_pending_type = function() client$ontology$map_pending_type("ont_1", "pt_1", "Case"),
     expand_graph = function() client$long_term$expand_graph("n1"),
     bulk_add_entities = function() client$long_term$bulk_add_entities(list(bulk_entity("Alice", "PERSON"))),
-    bulk_add_relationships = function() client$long_term$bulk_add_relationships(list(bulk_relationship("e1", "e2", "KNOWS")))
+    bulk_add_relationships = function() client$long_term$bulk_add_relationships(list(bulk_relationship("e1", "e2", "KNOWS"))),
+    count_entities = function() client$long_term$count_entities()
   )
   for (method in names(calls)) {
     expect_error(calls[[method]](), class = "nams_rest_only_error", info = method)
@@ -93,7 +94,8 @@ user_scoped_calls <- function(client, user_id) list(
     bulk_entity("Alice", "PERSON", user_id = user_id))),
   "long_term$bulk_add_relationships" = function() client$long_term$bulk_add_relationships(list(
     bulk_relationship(entity_id, entity_id, "KNOWS", user_id = user_id))),
-  "long_term$expand_graph" = function() client$long_term$expand_graph(entity_id, user_id = user_id)
+  "long_term$expand_graph" = function() client$long_term$expand_graph(entity_id, user_id = user_id),
+  "long_term$count_entities" = function() client$long_term$count_entities(user_id = user_id)
 )
 
 # Nothing listens on the endpoint, so a request would fail with an httr2 error instead.
@@ -125,6 +127,7 @@ test_that("a purge stops on the bridge transport before any request", {
 
 test_that("a paging or filter option that the bridge protocol lacks stops on the bridge transport before any request", {
   client <- MemoryClient$new(endpoint = "http://localhost:59999", transport_mode = "bridge")
+  epoch <- as.POSIXct(0, tz = "UTC")
   calls <- list(
     list("list_conversations", "cursor", function() client$short_term$list_conversations(cursor = "cur-1")),
     list("add_entity", "properties",
@@ -132,6 +135,14 @@ test_that("a paging or filter option that the bridge protocol lacks stops on the
     list("search_entities", "type", function() client$long_term$search_entities("Alice", type = "PERSON")),
     list("get_entity_by_name", "type", function() client$long_term$get_entity_by_name("Alice", type = "PERSON")),
     list("get_entity_graph", "limit", function() client$long_term$get_entity_graph(limit = 10L)),
+    list("get_entity_graph", "type", function() client$long_term$get_entity_graph(type = "PERSON")),
+    list("get_entity_graph", "from", function() client$long_term$get_entity_graph(from = epoch)),
+    list("get_entity_graph", "to", function() client$long_term$get_entity_graph(to = epoch)),
+    list("list_entities", "sort", function() client$long_term$list_entities(sort = "name")),
+    list("list_entities", "order", function() client$long_term$list_entities(order = "asc")),
+    list("list_entities", "cursor", function() client$long_term$list_entities(cursor = "cur-1")),
+    list("list_entities", "from", function() client$long_term$list_entities(from = epoch)),
+    list("list_entities", "to", function() client$long_term$list_entities(to = epoch)),
     list("add_relationship", "confidence",
          function() client$long_term$add_relationship("e1", "e2", "KNOWS", confidence = 0.8)),
     list("get_related_entities", "limit", function() client$long_term$get_related_entities("e1", limit = 10L)),

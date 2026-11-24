@@ -34,12 +34,12 @@ func TestBridgeListsReadTheBareList(t *testing.T) {
 		"ListEntities": {
 			reply: `[{"id":"e1","name":"Alice","type":"PERSON","created_at":"2026-05-07T00:00:00Z"}]`,
 			call: func(ctx context.Context, c *nams.Client) ([]string, error) {
-				list, err := c.LongTerm.ListEntities(ctx, "", 5)
+				page, err := c.LongTerm.ListEntities(ctx, "", 5)
 				if err != nil {
 					return nil, err
 				}
-				assert.False(t, list.Truncated)
-				return []string{list.Entities[0].ID, list.Entities[0].Name}, nil
+				assert.Empty(t, page.NextCursor)
+				return []string{page.Entities[0].ID, page.Entities[0].Name}, nil
 			},
 			want: []string{"e1", "Alice"},
 		},

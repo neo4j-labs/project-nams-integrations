@@ -66,10 +66,13 @@ follows [Semantic Versioning](https://semver.org).
 - **`ShortTerm.ListConversations` returns one page**, a `*ConversationPage`
   with `Conversations` and `NextCursor`. Pass `NextCursor` to the new
   `WithCursor` option to read the next page; it is empty on the last one.
-- **`LongTerm.ListEntities` returns an `*EntityList`**, with `Entities` and
-  `Truncated`. NAMS returns at most `limit` entities (50 by default, 200 at
-  most) and has no cursor for them; `Truncated` is true when the list is
-  full, so there may be more.
+- **`LongTerm.ListEntities` returns one page**, an `*EntityPage` with
+  `Entities` and `NextCursor`. NAMS returns at most `limit` entities (50 by
+  default, 200 at most); pass `NextCursor` to `WithCursor` to read the next
+  page. NAMS sets it whenever the page is full, so the page after a full last
+  one is empty; it is empty when there are no more, and on the bridge
+  transport. `WithCursor` returns a `CursorOption`, which `ListConversations`
+  and `ListEntities` take.
 - **`Reasoning.ListTraces` returns one page**, a `*TracePage` with `Traces`
   and `HasMore`, and takes the new `WithTracesOffset` option. It sends no
   limit unless `WithTracesLimit` sets one, where it sent 100: on REST the
@@ -159,6 +162,26 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.CountEntities(ctx, opts...)`** returns the number of
+  entities in the workspace, or in one user's memory with `WithUserID`, from
+  `GET /v1/entities/count`; an entity merged into another is not counted.
+  The bridge transport fails with `*NotSupportedError` before any request.
+- **REST: `LongTerm.ListEntities` takes `WithEntitySort`, `WithSortOrder`,
+  `WithCursor`, `WithFrom` and `WithTo`.** `WithEntitySort` takes an
+  `EntitySort` (`EntitySortName`, `EntitySortType`, `EntitySortConfidence`,
+  or NAMS's default `EntitySortUpdatedAt`), and NAMS lists only the entities
+  that have a value for it; `WithSortOrder` takes a `SortOrder` (`SortAsc`, or
+  NAMS's default `SortDesc`). `WithFrom` and `WithTo` take a `time.Time`,
+  sent as RFC 3339 in UTC, and keep the entities created at or after, and at
+  or before, it; they return a `CreatedOption`, which `ListEntities` and
+  `GetEntityGraph` take. The bridge transport fails with
+  `*NotSupportedError` for each before any request.
+- **REST: `LongTerm.GetEntityGraph` takes `WithEntityType`, `WithFrom` and
+  `WithTo`**; `WithEntityType("__other__")` keeps the entities whose type
+  the active ontology does not declare. `EntityGraph.Truncated` is the
+  `truncated` that NAMS sends, where the SDK computed it from the limit. The
+  bridge transport fails with `*NotSupportedError` for each before any
+  request.
 - **REST: `LongTerm.SearchEntities` takes `WithEntityType`**, and sends the
   type, which NAMS compares without regard to case. It sent no type before.
   `WithEntityType` returns an `EntityTypeOption`, which `GetEntityByName`

@@ -213,6 +213,9 @@ mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice")
 | `GetRelatedEntities(ctx, entityID, opts...)` | The entities that relationships reach, nearest first with their `Hops`, and `Truncated`; `WithRelType`, `WithDepth` (1 to 3), `WithRelatedLimit` (REST only) and `WithUserID` |
 | `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities; `WithConfidence` sets its confidence (REST only) |
 | `BulkAddRelationships(ctx, relationships)` | Create up to 100 relationships in one request, with one outcome per relationship, a failed one included (REST only) |
+| `ListEntities(ctx, entityType, limit, opts...)` | One `*EntityPage` of entities, with the `NextCursor` that `WithCursor` reads; `WithEntitySort`, `WithSortOrder`, `WithFrom`, `WithTo` (REST only) and `WithUserID` |
+| `CountEntities(ctx, opts...)` | The number of entities, leaving out those merged into another; `WithUserID` (REST only) |
+| `GetEntityGraph(ctx, opts...)` | The entities and the relationships among them, with the `Truncated` that NAMS sends; `WithGraphLimit`, `WithEntityType`, `WithFrom`, `WithTo` (REST only) and `WithUserID` |
 | `ExpandGraph(ctx, nodeID, loadedIDs, opts...)` | A node's new neighbours of any memory label and the relationships among them, with `Truncated`, `Total` and `Shown`; `WithDepth` (1 to 3) and `WithUserID` (REST only) |
 | `MergeDuplicateEntities(ctx, sourceID, targetID, opts...)` | Merge a duplicate and return the entity that remains; `WithCanonicalName` names it |
 

@@ -14,10 +14,10 @@ import com.neo4jlabs.nams.entity.EntityGraph;
 import com.neo4jlabs.nams.entity.EntityGraphEdge;
 import com.neo4jlabs.nams.entity.EntityGraphNode;
 import com.neo4jlabs.nams.entity.EntityHistory;
-import com.neo4jlabs.nams.entity.EntityList;
 import com.neo4jlabs.nams.entity.EntityLookup;
 import com.neo4jlabs.nams.entity.EntityMention;
 import com.neo4jlabs.nams.entity.EntityMergeResult;
+import com.neo4jlabs.nams.entity.EntityPage;
 import com.neo4jlabs.nams.entity.EntityResolution;
 import com.neo4jlabs.nams.entity.EntitySearch;
 import com.neo4jlabs.nams.entity.EntityUpdate;
@@ -25,6 +25,7 @@ import com.neo4jlabs.nams.entity.ExpandedEdge;
 import com.neo4jlabs.nams.entity.ExpandedGraph;
 import com.neo4jlabs.nams.entity.ExpandedNode;
 import com.neo4jlabs.nams.entity.Fact;
+import com.neo4jlabs.nams.entity.GetEntityGraph;
 import com.neo4jlabs.nams.entity.GraphExpansion;
 import com.neo4jlabs.nams.entity.ListEntities;
 import com.neo4jlabs.nams.entity.LongTermMemory;
@@ -39,6 +40,7 @@ import com.neo4jlabs.nams.entity.RelatedEntityLookup;
 import com.neo4jlabs.nams.entity.Relationship;
 import com.neo4jlabs.nams.exception.MemoryServiceException;
 import com.neo4jlabs.nams.http.EntityWire.RestEntity;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,10 +52,6 @@ import java.util.concurrent.CompletionException;
 
 /** Long-term memory over the hosted REST API. */
 final class RestLongTermMemory implements LongTermMemory {
-    /** The service's list of Entities when no limit is sent. */
-    private static final int DEFAULT_ENTITY_LIMIT = 50;
-    /** The service's graph nodes when no limit is sent. */
-    private static final int DEFAULT_GRAPH_LIMIT = 250;
     /** The most hops the service walks from an Entity or another node. */
     private static final int MAX_DEPTH = 3;
 
@@ -98,7 +96,9 @@ final class RestLongTermMemory implements LongTermMemory {
                                         created.description(),
                                         created.createdAt(),
                                         null,
-                                        created.userId())
+                                        created.userId(),
+                                        null,
+                                        null)
                                 .entity());
                     }
                     var merged = created.mergedInto() != null ? created.mergedInto() : created.id();
@@ -117,7 +117,9 @@ final class RestLongTermMemory implements LongTermMemory {
                                             null,
                                             null,
                                             null,
-                                            entity.userId());
+                                            entity.userId(),
+                                            null,
+                                            null);
                                 }
                                 throw failure instanceof CompletionException completion
                                         ? completion
@@ -158,27 +160,22 @@ final class RestLongTermMemory implements LongTermMemory {
     }
 
     @Override
-    public CompletableFuture<EntityList> listEntities(ListEntities request) {
-        var query = new StringBuilder();
-        var variables = new HashMap<String, Object>();
-        if (request.type() != null) {
-            query.append("&type={type}");
-            variables.put("type", request.type());
-        }
-        if (request.limit() != null) {
-            query.append("&limit={limit}");
-            variables.put("limit", request.limit());
-        }
-        if (request.userId() != null) {
-            query.append("&userId={userId}");
-            variables.put("userId", request.userId());
-        }
-        var path = "/entities" + (query.isEmpty() ? "" : "?" + query.substring(1));
-        int limit = request.limit() == null ? DEFAULT_ENTITY_LIMIT : request.limit();
-        return rest.get("listEntities", path, variables, EntitiesResponse.class, response -> {
-            var entities = EntityWire.entities(response.entities());
-            return new EntityList(entities, entities.size() >= limit);
-        });
+    public CompletableFuture<EntityPage> listEntities(ListEntities request) {
+        var query = new Query();
+        query.add("type", request.type());
+        query.add("limit", request.limit());
+        query.add("userId", request.userId());
+        query.add("sort", request.sort() == null ? null : request.sort().wireValue());
+        query.add("order", request.order() == null ? null : request.order().wireValue());
+        query.add("cursor", request.cursor() == null || request.cursor().isEmpty() ? null : request.cursor());
+        query.add("from", request.from());
+        query.add("to", request.to());
+        return rest.get(
+                "listEntities",
+                query.path("/entities"),
+                query.variables(),
+                EntitiesResponse.class,
+                response -> new EntityPage(EntityWire.entities(response.entities()), response.nextCursor()));
     }
 
     @Override
@@ -255,40 +252,61 @@ final class RestLongTermMemory implements LongTermMemory {
                 response -> new EntityMergeResult(response.sourceId(), response.targetId(), response.status()));
     }
 
+    /** The service names an edge's endpoints {@code sourceId} and {@code targetId}. */
     @Override
-    public CompletableFuture<EntityGraph> getEntityGraph(String userId) {
-        UserScope.requireNotBlank(userId);
-        return readGraph(
-                UserScope.path("/entities/graph", userId), UserScope.variables(Map.of(), userId), DEFAULT_GRAPH_LIMIT);
+    public CompletableFuture<EntityGraph> getEntityGraph(GetEntityGraph request) {
+        var query = new Query();
+        query.add("limit", request.limit());
+        query.add("userId", request.userId());
+        query.add("type", request.type());
+        query.add("from", request.from());
+        query.add("to", request.to());
+        return rest.get(
+                "getEntityGraph", query.path("/entities/graph"), query.variables(), GraphResponse.class, response -> {
+                    var nodes = nullToEmpty(response.nodes()).stream()
+                            .map(node -> new EntityGraphNode(node.id(), node.name(), node.type()))
+                            .toList();
+                    var edges = nullToEmpty(response.edges()).stream()
+                            .map(edge -> new EntityGraphEdge(
+                                    edge.id(),
+                                    edge.sourceId() != null ? edge.sourceId() : edge.source(),
+                                    edge.targetId() != null ? edge.targetId() : edge.target(),
+                                    edge.type()))
+                            .toList();
+                    return new EntityGraph(nodes, edges, Boolean.TRUE.equals(response.truncated()));
+                });
     }
 
     @Override
-    public CompletableFuture<EntityGraph> getEntityGraph(int limit, String userId) {
+    public CompletableFuture<Long> countEntities(String userId) {
         UserScope.requireNotBlank(userId);
-        return readGraph(
-                UserScope.path("/entities/graph?limit={limit}", userId),
-                UserScope.variables(Map.of("limit", limit), userId),
-                limit);
+        return rest.get(
+                "countEntities",
+                UserScope.path("/entities/count", userId),
+                UserScope.variables(Map.of(), userId),
+                CountResponse.class,
+                response -> Objects.requireNonNull(response.count(), "count is required"));
     }
 
-    /**
-     * The service names an edge's endpoints {@code sourceId} and {@code targetId}. A graph
-     * with as many nodes as the limit may have more.
-     */
-    private CompletableFuture<EntityGraph> readGraph(String path, Map<String, Object> variables, int limit) {
-        return rest.get("getEntityGraph", path, variables, GraphResponse.class, response -> {
-            var nodes = nullToEmpty(response.nodes()).stream()
-                    .map(node -> new EntityGraphNode(node.id(), node.name(), node.type()))
-                    .toList();
-            var edges = nullToEmpty(response.edges()).stream()
-                    .map(edge -> new EntityGraphEdge(
-                            edge.id(),
-                            edge.sourceId() != null ? edge.sourceId() : edge.source(),
-                            edge.targetId() != null ? edge.targetId() : edge.target(),
-                            edge.type()))
-                    .toList();
-            return new EntityGraph(nodes, edges, nodes.size() >= limit);
-        });
+    /** Query parameters in the order they are added; a null value is not sent. */
+    private static final class Query {
+        private final StringBuilder query = new StringBuilder();
+        private final Map<String, Object> variables = new HashMap<>();
+
+        void add(String name, Object value) {
+            if (value != null) {
+                query.append('&').append(name).append("={").append(name).append('}');
+                variables.put(name, value instanceof Instant instant ? instant.toString() : value);
+            }
+        }
+
+        String path(String base) {
+            return query.isEmpty() ? base : base + "?" + query.substring(1);
+        }
+
+        Map<String, Object> variables() {
+            return variables;
+        }
     }
 
     @Override
@@ -415,10 +433,22 @@ final class RestLongTermMemory implements LongTermMemory {
 
     private record SearchEntitiesRequest(String query, int limit, String type, String userId) {}
 
-    private record EntitiesResponse(List<RestEntity> entities) {}
+    private record EntitiesResponse(
+            List<RestEntity> entities,
+            @JsonProperty("next_cursor") String nextCursor) {}
+
+    private record CountResponse(Long count) {}
 
     private record RestRelatedEntity(
-            UUID id, String name, String type, String description, String createdAt, String userId, Integer hops) {
+            UUID id,
+            String name,
+            String type,
+            String description,
+            String createdAt,
+            String userId,
+            Double confidence,
+            String sourceStage,
+            Integer hops) {
         RelatedEntity related() {
             return new RelatedEntity(
                     new Entity(
@@ -429,7 +459,9 @@ final class RestLongTermMemory implements LongTermMemory {
                             instant(createdAt),
                             null,
                             null,
-                            userId == null || userId.isEmpty() ? null : userId),
+                            userId == null || userId.isEmpty() ? null : userId,
+                            confidence,
+                            sourceStage),
                     hops);
         }
     }
@@ -613,7 +645,7 @@ final class RestLongTermMemory implements LongTermMemory {
 
     private record EdgeResponse(String id, UUID sourceId, UUID targetId, UUID source, UUID target, String type) {}
 
-    private record GraphResponse(List<NodeResponse> nodes, List<EdgeResponse> edges) {}
+    private record GraphResponse(List<NodeResponse> nodes, List<EdgeResponse> edges, Boolean truncated) {}
 
     private record AddRelationshipRequest(
             UUID sourceId,
@@ -641,7 +673,9 @@ final class RestLongTermMemory implements LongTermMemory {
                 found.createdAt(),
                 found.relationships(),
                 resolution,
-                found.userId());
+                found.userId(),
+                found.confidence(),
+                found.sourceStage());
     }
 
     private record CreatedEntity(

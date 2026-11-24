@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"time"
 )
 
 // LongTermMemory provides entity, preference, fact, and graph operations.
@@ -347,18 +348,21 @@ type getEntityByNameParams struct {
 	user       userScope
 }
 
-// EntityTypeOption keeps the matches of GetEntityByName or SearchEntities
-// that have one type.
+// EntityTypeOption keeps the matches of GetEntityByName or SearchEntities,
+// or the nodes of GetEntityGraph, that have one type.
 type EntityTypeOption struct{ entityType string }
 
-// WithEntityType keeps the matches that have this type, which NAMS compares
-// without regard to case. REST only: the bridge transport fails with a
-// *NotSupportedError before any request.
+// WithEntityType keeps the entities that have this type, which NAMS compares
+// without regard to case; for GetEntityGraph, "__other__" keeps those whose
+// type the active ontology does not declare. REST only: the bridge transport
+// fails with a *NotSupportedError before any request.
 func WithEntityType(t string) EntityTypeOption { return EntityTypeOption{entityType: t} }
 
 func (o EntityTypeOption) applyGetEntityByName(p *getEntityByNameParams) { p.entityType = o.entityType }
 
 func (o EntityTypeOption) applySearchEntities(p *searchEntitiesParams) { p.entityType = o.entityType }
+
+func (o EntityTypeOption) applyGetEntityGraph(p *getEntityGraphParams) { p.entityType = o.entityType }
 
 // GetRelatedEntities returns the entities that relationships between
 // entities reach from entityID, in both directions, up to the depth of
@@ -537,11 +541,12 @@ func (l *LongTermMemory) MergeDuplicateEntities(ctx context.Context, sourceID, t
 // Volume 5 / hosted-native methods
 // ============================================================================
 
-// ListEntities lists entities, most recently updated first, optionally
-// filtered by type. NAMS returns at most limit of them (0 leaves its default
-// of 50; it takes at most 200) and has no cursor; Truncated reports that there
-// may be more.
-func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, limit int, opts ...ListEntitiesOption) (*EntityList, error) {
+// ListEntities reads one page of entities, most recently updated first unless
+// WithEntitySort and WithSortOrder say otherwise, optionally filtered by type,
+// leaving out those merged into another. NAMS returns at most limit of them (0
+// leaves its default of 50; it takes at most 200). Pass the page's NextCursor
+// to WithCursor to read the next page, with the same sort, order and filters.
+func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, limit int, opts ...ListEntitiesOption) (*EntityPage, error) {
 	p := listEntitiesParams{}
 	for _, o := range opts {
 		o.applyListEntities(&p)
@@ -556,21 +561,92 @@ func (l *LongTermMemory) ListEntities(ctx context.Context, entityType string, li
 	if err := p.user.addTo("list_entities", params); err != nil {
 		return nil, err
 	}
+	if p.sort != "" {
+		params["sort"] = string(p.sort)
+	}
+	if p.order != "" {
+		params["order"] = string(p.order)
+	}
+	if p.cursor != "" {
+		params["cursor"] = p.cursor
+	}
+	p.created.addTo(params)
 	var raw json.RawMessage
 	if err := l.transport.Call(ctx, "list_entities", params, &raw); err != nil {
 		return nil, err
 	}
-	list := EntityList{}
-	if err := decodePage(raw, &list.Entities, &list); err != nil {
+	page := EntityPage{}
+	if err := decodePage(raw, &page.Entities, &page); err != nil {
 		return nil, fmt.Errorf("decoding list_entities: %w", err)
 	}
-	return &list, nil
+	return &page, nil
 }
 
-// ListEntitiesOption sets an optional field of ListEntities: WithUserID.
+// ListEntitiesOption sets an optional field of ListEntities: WithEntitySort,
+// WithSortOrder, WithCursor, WithFrom, WithTo, or WithUserID for only that
+// user's entities.
 type ListEntitiesOption interface{ applyListEntities(*listEntitiesParams) }
 
-type listEntitiesParams struct{ user userScope }
+type listEntitiesParams struct {
+	user    userScope
+	sort    EntitySort
+	order   SortOrder
+	cursor  string
+	created createdWithin
+}
+
+type listEntitiesFunc func(*listEntitiesParams)
+
+func (f listEntitiesFunc) applyListEntities(p *listEntitiesParams) { f(p) }
+
+// WithEntitySort orders the entities by sort; NAMS's default is
+// EntitySortUpdatedAt. NAMS lists only the entities that have a value for it:
+// EntitySortConfidence leaves out the entities added without extraction. REST
+// only: the bridge transport fails with a *NotSupportedError before any
+// request.
+func WithEntitySort(sort EntitySort) ListEntitiesOption {
+	return listEntitiesFunc(func(p *listEntitiesParams) { p.sort = sort })
+}
+
+// WithSortOrder sets the direction of the sort; NAMS's default is SortDesc.
+// REST only: the bridge transport fails with a *NotSupportedError before any
+// request.
+func WithSortOrder(order SortOrder) ListEntitiesOption {
+	return listEntitiesFunc(func(p *listEntitiesParams) { p.order = order })
+}
+
+// createdWithin holds the creation-time bounds that WithFrom and WithTo set.
+type createdWithin struct{ from, to *time.Time }
+
+// addTo puts the bounds in params as RFC 3339 in UTC, which NAMS reads with
+// Cypher datetime().
+func (c createdWithin) addTo(params map[string]any) {
+	if c.from != nil {
+		params["from"] = c.from.UTC().Format(time.RFC3339Nano)
+	}
+	if c.to != nil {
+		params["to"] = c.to.UTC().Format(time.RFC3339Nano)
+	}
+}
+
+// CreatedOption bounds the creation time of the entities that ListEntities
+// or GetEntityGraph reads.
+type CreatedOption struct{ bound func(*createdWithin) }
+
+// WithFrom keeps the entities created at or after t. REST only: the bridge
+// transport fails with a *NotSupportedError before any request.
+func WithFrom(t time.Time) CreatedOption {
+	return CreatedOption{bound: func(c *createdWithin) { c.from = &t }}
+}
+
+// WithTo keeps the entities created at or before t. REST only: the bridge
+// transport fails with a *NotSupportedError before any request.
+func WithTo(t time.Time) CreatedOption {
+	return CreatedOption{bound: func(c *createdWithin) { c.to = &t }}
+}
+
+func (o CreatedOption) applyListEntities(p *listEntitiesParams)     { o.bound(&p.created) }
+func (o CreatedOption) applyGetEntityGraph(p *getEntityGraphParams) { o.bound(&p.created) }
 
 // GetEntity fetches one entity (with relationships) by id. With WithUserID,
 // an entity outside that user's memory is not found.
@@ -678,8 +754,9 @@ func (l *LongTermMemory) MergeEntities(ctx context.Context, sourceID, targetID s
 }
 
 // GetEntityGraph returns the graph view of the entities and their edges. NAMS
-// returns at most 250 nodes, or the limit of WithGraphLimit (at most 1000);
-// Truncated reports that the graph may have more.
+// returns at most 250 nodes, the most recently updated, or the limit of
+// WithGraphLimit (at most 1000); Truncated reports that the graph may have
+// more.
 func (l *LongTermMemory) GetEntityGraph(ctx context.Context, opts ...GetEntityGraphOption) (*EntityGraph, error) {
 	p := getEntityGraphParams{}
 	for _, o := range opts {
@@ -692,6 +769,10 @@ func (l *LongTermMemory) GetEntityGraph(ctx context.Context, opts ...GetEntityGr
 	if err := p.user.addTo("get_entity_graph", params); err != nil {
 		return nil, err
 	}
+	if p.entityType != "" {
+		params["type"] = p.entityType
+	}
+	p.created.addTo(params)
 	var result EntityGraph
 	if err := l.transport.Call(ctx, "get_entity_graph", params, &result); err != nil {
 		return nil, err
@@ -699,14 +780,42 @@ func (l *LongTermMemory) GetEntityGraph(ctx context.Context, opts ...GetEntityGr
 	return &result, nil
 }
 
+// CountEntities returns the number of entities, leaving out those merged into
+// another; with WithUserID, only that user's. REST only: the bridge transport
+// fails with a *NotSupportedError before any request.
+func (l *LongTermMemory) CountEntities(ctx context.Context, opts ...CountEntitiesOption) (int, error) {
+	p := countEntitiesParams{}
+	for _, o := range opts {
+		o.applyCountEntities(&p)
+	}
+	params := map[string]any{}
+	if err := p.user.addTo("count_entities", params); err != nil {
+		return 0, err
+	}
+	var result struct {
+		Count int `json:"count"`
+	}
+	if err := l.transport.Call(ctx, "count_entities", params, &result); err != nil {
+		return 0, err
+	}
+	return result.Count, nil
+}
+
+// CountEntitiesOption sets an optional field of CountEntities: WithUserID.
+type CountEntitiesOption interface{ applyCountEntities(*countEntitiesParams) }
+
+type countEntitiesParams struct{ user userScope }
+
 // GetEntityGraphOption sets an optional field of GetEntityGraph:
-// WithGraphLimit, or WithUserID for only that user's entities and the
-// relationships among them.
+// WithGraphLimit, WithEntityType, WithFrom, WithTo, or WithUserID for only
+// that user's entities and the relationships among them.
 type GetEntityGraphOption interface{ applyGetEntityGraph(*getEntityGraphParams) }
 
 type getEntityGraphParams struct {
-	limit int
-	user  userScope
+	limit      int
+	user       userScope
+	entityType string
+	created    createdWithin
 }
 
 type getEntityGraphFunc func(*getEntityGraphParams)

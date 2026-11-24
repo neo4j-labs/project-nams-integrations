@@ -33,6 +33,7 @@ var (
 	cConv, cMsg1, cMsg2       = cid(1), cid(2), cid(3)
 	cEnt1, cEnt2, cEnt3       = cid(11), cid(12), cid(13)
 	cEnt4, cRel2              = cid(14), cid(62)
+	cEnt15, cEnt16, cRel3     = cid(15), cid(16), cid(63)
 	cStep, cTool, cTrace      = cid(21), cid(22), cid(23)
 	cTool2                    = cid(24)
 	cObs, cRefl, cRefl0, cKey = cid(31), cid(32), cid(33), cid(41)
@@ -48,11 +49,15 @@ var (
 	cT2                       = "2026-08-26T09:16:00Z"
 	cCursor                   = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 	cNextCursor               = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
-	sentMetadata              = Metadata{"trip_id": "t-1"}
-	sentMetadataBody          = map[string]any{"trip_id": "t-1"}
-	sentProperties            = map[string]string{"home_town": "Bern"}
-	sentPropertiesBody        = map[string]any{"home_town": "Bern"}
-	returnedMetadata          = Metadata{"sourceApp": "docs"}
+	// cEntityCursor is the cursor of the entity page before the fixture's, and
+	// cNextEntityCursor the one that NAMS computes for its last entity.
+	cEntityCursor      = "eyJ2IjoiQWRhIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTAifQ"
+	cNextEntityCursor  = "eyJ2IjoiQm9iIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTUifQ"
+	sentMetadata       = Metadata{"trip_id": "t-1"}
+	sentMetadataBody   = map[string]any{"trip_id": "t-1"}
+	sentProperties     = map[string]string{"home_town": "Bern"}
+	sentPropertiesBody = map[string]any{"home_town": "Bern"}
+	returnedMetadata   = Metadata{"sourceApp": "docs"}
 	// Relation types are user data: their keys go to NAMS and come back as written.
 	relationDescriptions = map[string]string{"WORKS_AT": "Employment, current or past", "located-in": "Kept as written"}
 	externalDatabase     = DatabaseConnectionInput{
@@ -462,14 +467,26 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.ListEntities": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.ListEntities(ctx, "PERSON", 1, WithUserID("alice"))
+			return c.LongTerm.ListEntities(ctx, "PERSON", 2,
+				WithEntitySort(EntitySortName), WithSortOrder(SortAsc), WithCursor(cEntityCursor),
+				WithFrom(time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)),
+				WithTo(time.Date(2026, 9, 1, 1, 59, 59, 5e8, time.FixedZone("CEST", 2*60*60))))
 		},
-		query: map[string]string{"type": "PERSON", "limit": "1", "userId": "alice"},
+		query: map[string]string{
+			"type": "PERSON", "limit": "2", "sort": "name", "order": "asc", "cursor": cEntityCursor,
+			"from": "2026-08-01T00:00:00Z", "to": "2026-08-31T23:59:59.5Z",
+		},
 		maps: func(t testing.TB, r any) {
-			list := as[*EntityList](t, r)
-			e := first[BaseEntity](t, list.Entities)
-			require.Equal(t, []string{cEnt1, "Alice", cT1, "extraction"}, []string{e.ID, e.Name, at(e.CreatedAt), e.SourceStage})
-			require.True(t, list.Truncated)
+			page := as[*EntityPage](t, r)
+			require.Len(t, page.Entities, 2)
+			e := page.Entities[0]
+			require.Equal(t, []string{cEnt1, "Alice", cT1, "extraction", "alice"},
+				[]string{e.ID, e.Name, at(e.CreatedAt), e.SourceStage, e.UserID})
+			require.Equal(t, BaseEntity{
+				ID: cEnt15, Name: "Bob", Type: "PERSON",
+				CreatedAt: *flexTime(t, "2026-08-27T10:00:00Z"), UpdatedAt: flexTime(t, "2026-08-27T10:00:00Z"),
+			}, page.Entities[1])
+			require.Equal(t, cNextEntityCursor, page.NextCursor)
 		},
 	},
 	"LongTerm.GetRelatedEntities": {
@@ -559,13 +576,27 @@ var contractCases = map[string]contractCase{
 	},
 	"LongTerm.GetEntityGraph": {
 		call: func(ctx context.Context, c *Client) (any, error) {
-			return c.LongTerm.GetEntityGraph(ctx, WithUserID("alice"))
+			return c.LongTerm.GetEntityGraph(ctx, WithGraphLimit(2), WithUserID("alice"), WithEntityType("PERSON"),
+				WithFrom(time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)), WithTo(time.Date(2026, 8, 31, 23, 59, 59, 0, time.UTC)))
+		},
+		query: map[string]string{
+			"limit": "2", "userId": "alice", "type": "PERSON", "from": "2026-08-01T00:00:00Z", "to": "2026-08-31T23:59:59Z",
+		},
+		maps: func(t testing.TB, r any) {
+			require.Equal(t, &EntityGraph{
+				Nodes:     []EntityGraphNode{{ID: cEnt16, Name: "Carol", Type: "PERSON"}, {ID: cEnt1, Name: "Alice", Type: "PERSON"}},
+				Edges:     []EntityGraphEdge{{ID: cRel3, Source: cEnt1, Target: cEnt16, Type: "KNOWS"}},
+				Truncated: true,
+			}, as[*EntityGraph](t, r))
+		},
+	},
+	"LongTerm.CountEntities": {
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.LongTerm.CountEntities(ctx, WithUserID("alice"))
 		},
 		query: map[string]string{"userId": "alice"},
 		maps: func(t testing.TB, r any) {
-			g := as[*EntityGraph](t, r)
-			require.Equal(t, EntityGraphNode{ID: cEnt1, Name: "Alice", Type: "PERSON"}, first[EntityGraphNode](t, g.Nodes))
-			require.Equal(t, EntityGraphEdge{ID: cRel, Source: cEnt1, Target: cEnt2, Type: "VISITED"}, first[EntityGraphEdge](t, g.Edges))
+			require.Equal(t, 3, as[int](t, r))
 		},
 	},
 	"LongTerm.AddRelationship": {
@@ -1984,18 +2015,12 @@ func TestTruncatedReads(t *testing.T) {
 			},
 			wantQuery: map[string]string{},
 		},
-		"GetEntityGraph at its limit": {
-			call: func(ctx context.Context, client *Client) (any, error) {
-				return client.LongTerm.GetEntityGraph(ctx, WithGraphLimit(2))
-			},
-			wantQuery:     map[string]string{"limit": "2"},
-			wantTruncated: true,
-		},
-		"GetEntityGraph below NAMS's default of 250": {
+		"GetEntityGraph as NAMS says, below its default of 250": {
 			call: func(ctx context.Context, client *Client) (any, error) {
 				return client.LongTerm.GetEntityGraph(ctx)
 			},
-			wantQuery: map[string]string{},
+			wantQuery:     map[string]string{},
+			wantTruncated: true,
 		},
 		"Reviews.List below NAMS's default of 50": {
 			call: func(ctx context.Context, client *Client) (any, error) {

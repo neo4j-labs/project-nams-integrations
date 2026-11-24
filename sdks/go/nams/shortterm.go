@@ -267,16 +267,18 @@ type listConversationsParams struct {
 	user   userScope
 }
 
-type listConversationsFunc func(*listConversationsParams)
-
-func (f listConversationsFunc) applyListConversations(p *listConversationsParams) { f(p) }
+// CursorOption reads the page of ListConversations or ListEntities after the
+// one whose NextCursor it holds.
+type CursorOption struct{ cursor string }
 
 // WithCursor reads the page after the one whose NextCursor is cursor. REST
 // only: the bridge transport fails with a *NotSupportedError before any
 // request.
-func WithCursor(cursor string) ListConversationsOption {
-	return listConversationsFunc(func(p *listConversationsParams) { p.cursor = cursor })
-}
+func WithCursor(cursor string) CursorOption { return CursorOption{cursor: cursor} }
+
+func (o CursorOption) applyListConversations(p *listConversationsParams) { p.cursor = o.cursor }
+
+func (o CursorOption) applyListEntities(p *listEntitiesParams) { p.cursor = o.cursor }
 
 // GetConversationMetadata fetches conversation metadata (no messages).
 func (s *ShortTermMemory) GetConversationMetadata(ctx context.Context, conversationID string) (*Conversation, error) {

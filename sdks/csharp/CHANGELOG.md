@@ -88,10 +88,13 @@ follows [Semantic Versioning](https://semver.org).
   as the new `cursor` parameter to read the next page; it is null on the last
   one. `cursor` comes before `ct`, so a call that passes the token by position
   names it now: `ct: token`.
-- **`LongTerm.ListEntitiesAsync` returns an `EntityList`**, with `Entities`
-  and `Truncated`. NAMS returns at most `limit` entities (50 by default, 200 at
-  most) and has no cursor for them; `Truncated` is true when the list is full,
-  so there may be more.
+- **`LongTerm.ListEntitiesAsync` returns one page**, an `EntityPage` with
+  `Entities` and `NextCursor`. NAMS returns at most `limit` entities (50 by
+  default, 200 at most); pass `NextCursor` as `cursor` to read the next page.
+  NAMS sets it whenever the page is full, so the page after a full last one
+  is empty; it is null when there are no more, and on the bridge transport.
+  The new parameters come before `ct`, so a call that passes the token by
+  position names it now: `ct: token`.
 - **`Reasoning.ListTracesAsync` returns one page**, a `TracePage` with
   `Traces` and `HasMore`, and takes a new `offset` parameter before `ct`, so a
   call that passes the token by position names it now: `ct: token`. `limit`
@@ -144,6 +147,23 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **REST: `LongTerm.CountEntitiesAsync(userId)`** returns the number of
+  entities in the workspace, or in one user's memory, as a `long`, from
+  `GET /v1/entities/count`; an entity merged into another is not counted.
+  The bridge transport throws `NotSupportedException` before any request.
+- **REST: `LongTerm.ListEntitiesAsync` takes `sort`, `order`, `cursor`,
+  `from` and `to`.** `sort` is an `EntitySort` (`Name`, `Type`, `Confidence`,
+  or NAMS's default `UpdatedAt`), and NAMS lists only the entities that have
+  a value for it; `order` is a `SortOrder` (`Asc`, or NAMS's default
+  `Desc`). `from` and `to` are `DateTimeOffset`s, sent as RFC 3339 in UTC,
+  and keep the entities created at or after, and at or before, them. The
+  bridge transport throws `NotSupportedException` for each before any
+  request.
+- **REST: `LongTerm.GetEntityGraphAsync` takes `type`, `from` and `to`**,
+  before `ct`; `type: "__other__"` keeps the entities whose type the active
+  ontology does not declare. `EntityGraph.Truncated` is the `truncated` that
+  NAMS sends, where the SDK computed it from the limit. The bridge transport
+  throws `NotSupportedException` for each before any request.
 - **REST: `MemoryClient.Reviews`, the entity-resolution review queue.**
   `Reviews.ListAsync(status, band, limit, offset)` returns one `ReviewPage`
   of `GET /v1/reviews`: its `ReviewPair`s, and `Truncated` when NAMS

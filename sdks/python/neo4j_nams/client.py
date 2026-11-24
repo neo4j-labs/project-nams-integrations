@@ -9,6 +9,7 @@ import math
 import os
 import re
 from collections.abc import Sequence
+from datetime import datetime, timezone
 from typing import Any
 
 from . import _parse as P
@@ -49,7 +50,8 @@ from .types import (
     EntityFeedbackResult,
     EntityGraph,
     EntityHistory,
-    EntityList,
+    EntityPage,
+    EntitySort,
     EntityMergeResult,
     EntityProvenance,
     EntityResolution,
@@ -79,6 +81,7 @@ from .types import (
     ReviewStats,
     SessionInfo,
     SkillProcedureFormat,
+    SortOrder,
     SkillReviewDecision,
     SkillScope,
     DeleteSkillResult,
@@ -120,6 +123,18 @@ def _user(method: str, user_id: str | None) -> str | None:
     if user_id is not None and not user_id.strip():
         raise ValidationError(f"{method}: user_id must not be blank")
     return user_id
+
+
+def _time(method: str, name: str, value: datetime | None) -> str | None:
+    # A naive datetime goes as written: NAMS reads a date-time with no offset in
+    # the database's time zone.
+    if value is None:
+        return None
+    if not isinstance(value, datetime):
+        raise ValidationError(f"{method}: {name} must be a datetime")
+    if value.utcoffset() is None:
+        return value.isoformat()
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _string_metadata(method: str, metadata: dict[str, str] | None) -> dict[str, str] | None:
@@ -612,17 +627,42 @@ class _LongTerm:
     # ---- Volume 5 / hosted-native -----------------------------------------
 
     async def list_entities(
-        self, *, type: str | None = None, limit: int | None = None, user_id: str | None = None
-    ) -> EntityList:
-        """Entities, most recently updated first. NAMS returns at most ``limit``
-        of them (50 by default, 200 at most) and has no cursor; ``truncated``
-        tells that there may be more. With ``user_id`` (REST only), only that
-        user's entities, so shared ones are left out."""
+        self,
+        *,
+        type: str | None = None,
+        limit: int | None = None,
+        user_id: str | None = None,
+        sort: EntitySort | None = None,
+        order: SortOrder | None = None,
+        cursor: str | None = None,
+        from_: datetime | None = None,
+        to: datetime | None = None,
+    ) -> EntityPage:
+        """One page of entities, most recently updated first unless ``sort`` and
+        ``order`` say otherwise, leaving out those merged into another. NAMS
+        returns at most ``limit`` of them (50 by default, 200 at most); pass the
+        page's ``next_cursor`` as ``cursor`` to read the next one, with the same
+        sort, order and filters. NAMS lists only the entities that have a value
+        for ``sort``. ``from_`` and ``to`` keep the entities created at or
+        after, and at or before, them; an aware datetime is sent in UTC, and a
+        naive one as written, which NAMS reads in the database's time zone.
+        With ``user_id``, only that user's entities, so shared ones are left
+        out. All but ``type`` and ``limit`` are REST only: the bridge raises
+        ``NotSupportedError`` for any of them before any request."""
         d = await self._t.request(
             "list_entities",
-            {"type": type, "limit": limit, "user_id": _user("list_entities", user_id)},
+            {
+                "type": type,
+                "limit": limit,
+                "user_id": _user("list_entities", user_id),
+                "sort": sort,
+                "order": order,
+                "cursor": cursor,
+                "from_": _time("list_entities", "from_", from_),
+                "to": _time("list_entities", "to", to),
+            },
         )
-        return P.parse_entity_list(d)
+        return P.parse_entity_page(d)
 
     async def get_entity(self, entity_id: str, *, user_id: str | None = None) -> Entity:
         """One entity with its relationships. With ``user_id`` (REST only), an
@@ -692,17 +732,44 @@ class _LongTerm:
         return P.parse_merge(d)
 
     async def get_entity_graph(
-        self, *, limit: int | None = None, user_id: str | None = None
+        self,
+        *,
+        limit: int | None = None,
+        user_id: str | None = None,
+        type: str | None = None,
+        from_: datetime | None = None,
+        to: datetime | None = None,
     ) -> EntityGraph:
-        """The entities and their edges. NAMS returns at most ``limit`` (REST
-        only) nodes (250 by default, 1000 at most); ``truncated`` tells that
-        there may be more. With ``user_id`` (REST only), only that user's
-        entities and the relationships among them."""
+        """The entities and their edges. NAMS returns at most ``limit`` nodes
+        (250 by default, 1000 at most), the most recently updated, and
+        ``truncated`` tells that there may be more. With ``user_id``, only that
+        user's entities and the relationships among them. ``type`` keeps the
+        entities of one type, compared without regard to case, and
+        ``"__other__"`` those whose type the active ontology does not declare;
+        ``from_`` and ``to`` are read as in ``list_entities``. Every option is
+        REST only: the bridge raises ``NotSupportedError`` for any of them
+        before any request."""
         params: dict[str, Any] = {} if limit is None else {"limit": limit}
         if user_id is not None:
             params["user_id"] = _user("get_entity_graph", user_id)
+        for name, value in (
+            ("type", type),
+            ("from_", _time("get_entity_graph", "from_", from_)),
+            ("to", _time("get_entity_graph", "to", to)),
+        ):
+            if value is not None:
+                params[name] = value
         d = await self._t.request("get_entity_graph", params) or {}
         return P.parse_graph(d)
+
+    async def count_entities(self, *, user_id: str | None = None) -> int:
+        """The number of entities, leaving out those merged into another. With
+        ``user_id``, only that user's. REST only: the bridge raises
+        ``NotSupportedError`` before any request."""
+        d = await self._t.request(
+            "count_entities", {"user_id": _user("count_entities", user_id)}
+        )
+        return int(d["count"])
 
 
 class _Reasoning:

@@ -31,7 +31,7 @@ jobs:
       csharp: ${{ steps.filter.outputs.csharp }}
       rlang: ${{ steps.filter.outputs.rlang }}
     steps:
-      - uses: dorny/paths-filter@v4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         if: github.event_name == 'pull_request'
         id: filter
         with:
@@ -58,9 +58,9 @@ jobs:
     if: github.event_name == 'push' || needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Set up Python
         run: uv python install 3.12
       - name: Install Python client + dev deps
@@ -92,14 +92,15 @@ jobs:
       run:
         working-directory: sdks/java
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
           cache-dependency-path: sdks/java/**/pom.xml
+          problem-matcher: true
       - name: Unit tests
         run: mvn clean test
 
@@ -111,14 +112,15 @@ jobs:
       run:
         working-directory: sdks/java
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
           cache-dependency-path: sdks/java/**/pom.xml
+          problem-matcher: true
       - name: Test examples and dependencies
         # NamsToolCallingManagerTest blocks two supplyAsync tasks on the common
         # pool at once; on a 2-vCPU runner that pool has one thread.
@@ -135,9 +137,9 @@ jobs:
       run:
         working-directory: sdks/go
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.22'
           cache-dependency-path: sdks/go/go.sum
@@ -165,9 +167,9 @@ jobs:
     if: github.event_name == 'push' || needs.changes.outputs.csharp == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0'
       - name: Restore
@@ -185,9 +187,9 @@ jobs:
     if: github.event_name == 'push' || needs.changes.outputs.rlang == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup R
-        uses: r-lib/actions/setup-r@v2
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
           r-version: '4.4.0'
           # Use vanilla CRAN, not RSPM — RSPM defaults set by setup-r have
@@ -202,7 +204,7 @@ jobs:
         # setup-r-dependencies handles caching and reads Imports/Suggests
         # from DESCRIPTION. We add testthat explicitly because it lives in
         # Suggests but is required by the test runner.
-        uses: r-lib/actions/setup-r-dependencies@v2
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
           working-directory: sdks/rlang/neo4j.nams
           extra-packages: |

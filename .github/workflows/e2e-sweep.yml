@@ -1,10 +1,11 @@
 name: E2E Sweep
 
-# Holds the admin key, so it runs no dependency code.
+# Holds the admin key, so it runs no dependency code, and only main's scripts.
 
 on:
   schedule:
-    - cron: '30 18 * * *'
+    # Each hour, because a PR run of E2E leaves its keys to the sweep.
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       dry-run:
@@ -20,6 +21,7 @@ permissions:
 jobs:
   sweep:
     runs-on: ubuntu-latest
+    environment: e2e-admin
     timeout-minutes: 15
     env:
       MEMORY_ENDPOINT: ${{ vars.MEMORY_ENDPOINT }}
@@ -48,6 +50,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.config.outputs.ready == 'true'
         with:
+          ref: main
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Sweep

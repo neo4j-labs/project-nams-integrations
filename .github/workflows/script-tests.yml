@@ -5,21 +5,13 @@ on:
     branches: [main]
     paths:
       - '.github/scripts/**'
-      - '.github/workflows/script-tests.yml'
-      # e2e-workspace.test.js checks the job timeouts and key wiring of e2e.yml.
-      - '.github/workflows/e2e.yml'
-      # go-lint-hook.test.js reads the golangci-lint version that it pins.
-      - '.github/workflows/client-tests.yml'
-      # claude-workflow.test.js checks the pins, caches and wiring of claude.yml.
-      - '.github/workflows/claude.yml'
+      # The script tests read the workflows: admin-key.test.js reads each one.
+      - '.github/workflows/**'
   pull_request:
     branches: [main]
     paths:
       - '.github/scripts/**'
-      - '.github/workflows/script-tests.yml'
-      - '.github/workflows/e2e.yml'
-      - '.github/workflows/client-tests.yml'
-      - '.github/workflows/claude.yml'
+      - '.github/workflows/**'
 
 permissions:
   contents: read

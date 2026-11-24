@@ -108,7 +108,7 @@ function rerunHint(keyLabel, label) {
   const minted = parseLabel(keyLabel);
   const wanted = parseLabel(label);
   if (minted.run !== wanted.run || minted.job !== wanted.job) return '';
-  return ` The revoke job of run attempt ${minted.attempt} has revoked it: re-run all jobs, not only the failed ones.`;
+  return ' A key works only in the run attempt that minted it: re-run all jobs, not only the failed ones.';
 }
 
 function annotate(stdout, level, title, message) {
@@ -303,7 +303,7 @@ function whyTooYoung(createdAt) {
 }
 
 // A queued job can still need a key older than SWEEP_MIN_AGE_MINUTES. GitHub
-// reports a run attempt as completed only after its revoke job.
+// reports a run attempt as completed only after its last job.
 function runAttempts(env) {
   const repository = required(env, 'GITHUB_REPOSITORY');
   const request = connect(required(env, 'GITHUB_API_URL'), required(env, 'GITHUB_TOKEN'), {

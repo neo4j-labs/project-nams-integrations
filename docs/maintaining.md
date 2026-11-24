@@ -156,21 +156,63 @@ The suites read `MEMORY_ENDPOINT` and `MEMORY_API_KEY`, and skip when either
 is missing; no suite falls back to production. In CI, `MEMORY_ENDPOINT` is a
 repository variable, and each e2e job has a fixed dev workspace,
 `sdk-e2e-<job>`. The workspaces stay, because NAMS does not let an API key
-delete a workspace. A `mint` job uses the `MEMORY_ADMIN_API_KEY` secret, an
-account-wide admin key, to ready those workspaces and create a workspace key
-for each job of the run. The key reaches its job encrypted with the
-`E2E_KEY_PASSPHRASE` secret, and the job gets it as `MEMORY_API_KEY`. Each job
-deletes all memory of its workspace before its tests, and runs of the same job
-take turns. A `revoke` job revokes the run's keys at the end, also when a job
-fails. Without either secret, as on a PR from a fork, every e2e job skips. To
-re-run a failed run, re-run all jobs: "Re-run failed jobs" reuses the keys
-that `revoke` revoked at the end of the earlier attempt.
+delete a workspace. A `mint` job uses `MEMORY_ADMIN_API_KEY`, an account-wide
+admin key, to ready those workspaces and create a workspace key for each job
+of the run. The key reaches its job encrypted with the `E2E_KEY_PASSPHRASE`
+secret, and the job gets it as `MEMORY_API_KEY`. Each job deletes all memory
+of its workspace before its tests, and runs of the same job take turns. In a
+run from `main`, a `revoke` job revokes the run's keys at the end, also when a
+job fails. A PR run has no `revoke` job: the E2E Sweep revokes its keys. On a
+PR from a fork, `mint` does not run and every e2e job skips, and without
+either secret every e2e job skips too. To re-run a failed run, re-run all
+jobs, which on a PR asks for an approval again: a key works only in the run
+attempt that minted it.
+
+### The admin key
+
+A job that can read the admin key can send it anywhere, so the key is a
+secret of two environments, not of the repository:
+
+| Environment | Who may deploy | Required reviewer | Jobs |
+|---|---|---|---|
+| `e2e-admin` | `main` only | none | `mint` and `revoke` of a push, schedule or dispatch run, and the E2E Sweep |
+| `e2e-admin-pr` | any ref | `rafaljanicki` (self-review allowed) | `mint` of a PR run |
+
+GitHub checks the environment of a PR job against the PR's merge ref,
+`refs/pull/<n>/merge`, so a PR job cannot use `e2e-admin`. Dispatch E2E and
+the E2E Sweep from `main`: from another branch, `e2e-admin` refuses the job.
+The test jobs name neither environment, because they run the PR's code; they
+hold only their own run's workspace key, and `E2E_KEY_PASSPHRASE` stays a
+repository secret.
+
+The jobs with the admin key check out only the `.github/scripts` of `main`,
+never the PR's, so an approval lets nothing of the PR run with the key but its
+`e2e.yml`. Script Tests fails when a job reads the key without one of the two
+environments, or checks out anything else
+([`admin-key.test.js`](../.github/scripts/admin-key.test.js)).
+
+On a PR, the E2E run waits at `mint`, which shows as a deployment to
+`e2e-admin-pr` waiting for review, and its test jobs wait with it. The PR's
+author sees the E2E checks pending. A required reviewer reads the PR's change
+to `e2e.yml`, if it has one, and approves the run with "Review deployments" on
+the run page, or rejects it, which fails `mint` and skips every e2e job. A new
+push to the PR cancels the waiting run and starts one that waits again.
+
+A PR that changes `e2e-workspace.js` is tested by Script Tests. Its E2E run
+mints with `main`'s copy, and runs its own only for `unlock`, `wipe` and
+`reset-ontology` in the test jobs, so its changes to `mint`, `revoke` and
+`sweep` run live only after it merges.
+
+### E2E Sweep
 
 The [E2E Sweep](../.github/workflows/e2e-sweep.yml) workflow revokes the keys
-that a lost runner or a failed `revoke` left behind. It runs each day. It
-revokes only keys with a CI label that are older than any e2e job can run and
-whose run has completed, because the account also has keys that are not from
-CI. Run it by hand with `dry-run` to see what it would revoke.
+of PR runs, and those that a lost runner or a failed `revoke` left behind. It
+runs each hour. It revokes only keys with a CI label that are older than any
+e2e job can run, 90 minutes, and whose run attempt has completed, because the
+account also has keys that are not from CI. A PR run's keys therefore last
+until the first sweep after they are 90 minutes old and their run has
+completed. Run it by hand from `main` with `dry-run` to see what it would
+revoke.
 
 ## Claude
 

@@ -75,10 +75,14 @@ jobs:
               - 'sdks/java/**'
 
   # The admin key is only in mint and revoke, which run no dependency code:
-  # any step of a job can read the job's secrets.
+  # any step of a job can read the job's secrets. They run main's scripts, so
+  # an approval of a PR run covers only the PR's change to this file.
   mint:
     needs: changes
+    # A PR from a fork gets no secrets.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'pull_request' && 'e2e-admin-pr' || 'e2e-admin' }}
     # Provisioning can take up to 5 minutes per workspace.
     timeout-minutes: 45
     # The keys are encrypted: GitHub drops a job output that holds a masked value.
@@ -137,6 +141,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.config.outputs.ready == 'true'
         with:
+          ref: main
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Mint a workspace key for each e2e job
@@ -810,13 +817,20 @@ jobs:
 
   revoke:
     needs: [mint, typescript, vercel-ai-provider, typescript-ontology, python, python-ontology, go, go-ontology, csharp, csharp-ontology, rlang, rlang-ontology, java, java-ontology]
-    if: ${{ always() && needs.mint.outputs.ready == 'true' }}
+    # A PR run leaves its keys to the E2E Sweep. In e2e-admin-pr, revoke would
+    # wait for a second approval, and always() would keep it waiting after a
+    # newer push cancels the run, holding the PR's concurrency group.
+    if: ${{ always() && needs.mint.outputs.ready == 'true' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
+    environment: e2e-admin
     timeout-minutes: 10
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Revoke this run's workspace keys

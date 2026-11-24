@@ -4,25 +4,37 @@
   "body": {
     "nodes": [
       {
-        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
-        "name": "Alice",
-        "type": "PERSON"
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000016",
+        "name": "Carol",
+        "type": "PERSON",
+        "description": "",
+        "confidence": null,
+        "sourceStage": null,
+        "userId": "alice"
       },
       {
-        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
-        "name": "Zermatt",
-        "type": "LOCATION"
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
+        "name": "Alice",
+        "type": "PERSON",
+        "description": "A traveller",
+        "confidence": 0.9,
+        "sourceStage": "extraction",
+        "userId": "alice"
       }
     ],
     "edges": [
       {
-        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000061",
+        "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000063",
         "sourceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000011",
-        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000012",
-        "type": "VISITED",
-        "predicate": "visited",
-        "confidence": 0.8
+        "targetId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000016",
+        "type": "KNOWS",
+        "legacyType": "",
+        "confidence": 0.75,
+        "method": "",
+        "predicate": "knows",
+        "sourceMessageCount": 0
       }
-    ]
+    ],
+    "truncated": true
   }
 }

@@ -1,0 +1,7 @@
+{
+  "operation": "GET /v1/entities/count",
+  "status": 200,
+  "body": {
+    "count": 3
+  }
+}

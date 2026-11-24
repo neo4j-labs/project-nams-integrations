@@ -191,12 +191,12 @@
     "java": "longTerm().getEntityByName"
   },
   "GET /v1/entities/count": {
-    "typescript": "pending",
-    "python": "pending",
-    "go": "pending",
-    "csharp": "pending",
-    "r": "pending",
-    "java": "pending"
+    "typescript": "longTerm.countEntities",
+    "python": "long_term.count_entities",
+    "go": "LongTerm.CountEntities",
+    "csharp": "LongTerm.CountEntitiesAsync",
+    "r": "long_term$count_entities",
+    "java": "longTerm().countEntities"
   },
   "GET /v1/entities/graph": {
     "typescript": "longTerm.getEntityGraph",

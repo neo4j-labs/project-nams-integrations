@@ -99,7 +99,7 @@ from .types import (
     EntityGraphEdge,
     EntityGraphNode,
     EntityHistory,
-    EntityList,
+    EntityPage,
     EntityMention,
     EntityMergeResult,
     EntityProvenance,
@@ -303,14 +303,15 @@ def parse_entity(d: dict[str, Any] | None) -> Entity | None:
     )
 
 
-def parse_entity_list(d: Any) -> EntityList:
-    # REST answers with the list and whether it is full; the bridge with the
-    # entities alone.
+def parse_entity_page(d: Any) -> EntityPage:
+    # REST answers with the page and its cursor; the bridge with the entities
+    # alone.
     if isinstance(d, list):
-        return EntityList(entities=_entities(d))
+        return EntityPage(entities=_entities(d))
     d = d or {}
-    return EntityList(
-        entities=_entities(d.get("entities") or []), truncated=d.get("truncated")
+    return EntityPage(
+        entities=_entities(d.get("entities") or []),
+        next_cursor=d.get("next_cursor") or None,
     )
 
 

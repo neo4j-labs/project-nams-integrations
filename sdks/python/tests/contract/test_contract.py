@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -27,6 +28,11 @@ from neo4j_nams import (
     DatabaseConnectionInput,
     DeleteSkillResult,
     DomainInfo,
+    Entity,
+    EntityGraph,
+    EntityGraphEdge,
+    EntityGraphNode,
+    EntityPage,
     EntityTypeChange,
     EntityTypeDef,
     EntityTypeDiff,
@@ -103,7 +109,7 @@ CONV, MSG1, MSG2, ENT1, ENT2, ENT3, STEP, TOOL, TRACE, TOOL2 = (
     _id(23),
     _id(24),
 )
-ENT4, REL2 = _id(14), _id(62)
+ENT4, ENT15, ENT16, REL2, REL3 = _id(14), _id(15), _id(16), _id(62), _id(63)
 OBS, REFL, REFL0, KEY, REL, WS = _id(31), _id(32), _id(33), _id(41), _id(61), _id(71)
 ONT, VER, JOB, VER0, VER3 = _id(51), _id(52), _id(53), _id(54), _id(55)
 WS2, INV, INV2 = _id(72), _id(91), _id(92)
@@ -116,6 +122,10 @@ T1 = "2026-08-26T09:15:30Z"
 T2 = "2026-08-26T09:16:00Z"
 CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9"
 NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9"
+# The cursor of the entity page before the fixture's, and the one that NAMS
+# computes for its last entity.
+ENTITY_CURSOR = "eyJ2IjoiQWRhIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTAifQ"
+NEXT_ENTITY_CURSOR = "eyJ2IjoiQm9iIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTUifQ"
 ENDPOINT = "http://nams.stub/v1"
 
 # User data that the SDK sends, and that NAMS returns, with its keys as written.
@@ -294,9 +304,17 @@ def _maps_history(history: Any) -> None:
 
 
 def _maps_graph(graph: Any) -> None:
-    _has(graph.nodes[0], id=ENT1, name="Alice")
-    _has(graph.edges[0], id=REL, source=ENT1, target=ENT2, type="VISITED")
-    assert graph.truncated is True
+    _equals(
+        graph,
+        EntityGraph(
+            nodes=[
+                EntityGraphNode(id=ENT16, name="Carol", type="PERSON"),
+                EntityGraphNode(id=ENT1, name="Alice", type="PERSON"),
+            ],
+            edges=[EntityGraphEdge(id=REL3, source=ENT1, target=ENT16, type="KNOWS")],
+            truncated=True,
+        ),
+    )
 
 
 def _maps_tool_stats(stats: Any) -> None:
@@ -478,11 +496,32 @@ def _maps_conversation_page(page: Any) -> None:
     assert page.next_cursor == NEXT_CURSOR
 
 
-def _maps_entity_list(result: Any) -> None:
+def _maps_entity_page(page: Any) -> None:
     _has(
-        result.entities[0], id=ENT1, name="Alice", created_at=T1, source_stage="extraction"
+        page.entities[0],
+        id=ENT1,
+        name="Alice",
+        created_at=T1,
+        source_stage="extraction",
+        user_id="alice",
     )
-    assert result.truncated is True
+    _equals(
+        page,
+        EntityPage(
+            entities=[
+                page.entities[0],
+                Entity(
+                    id=ENT15,
+                    name="Bob",
+                    type="PERSON",
+                    description="",
+                    created_at="2026-08-27T10:00:00Z",
+                    updated_at="2026-08-27T10:00:00Z",
+                ),
+            ],
+            next_cursor=NEXT_ENTITY_CURSOR,
+        ),
+    )
 
 
 RESOLUTION = {
@@ -837,9 +876,28 @@ CASES: dict[str, Case] = {
         ),
     ),
     "long_term.list_entities": Case(
-        call=lambda c: c.long_term.list_entities(type="PERSON", limit=1, user_id="alice"),
-        query=lambda q: _equals(q, {"type": "PERSON", "limit": "1", "userId": "alice"}),
-        maps=_maps_entity_list,
+        call=lambda c: c.long_term.list_entities(
+            type="PERSON",
+            limit=2,
+            sort="name",
+            order="asc",
+            cursor=ENTITY_CURSOR,
+            from_=datetime(2026, 8, 1, tzinfo=timezone.utc),
+            to=datetime(2026, 9, 1, 1, 59, 59, 500000, tzinfo=timezone(timedelta(hours=2))),
+        ),
+        query=lambda q: _equals(
+            q,
+            {
+                "type": "PERSON",
+                "limit": "2",
+                "sort": "name",
+                "order": "asc",
+                "cursor": ENTITY_CURSOR,
+                "from": "2026-08-01T00:00:00Z",
+                "to": "2026-08-31T23:59:59.500000Z",
+            },
+        ),
+        maps=_maps_entity_page,
     ),
     "long_term.get_related_entities": Case(
         call=lambda c: c.long_term.get_related_entities(
@@ -917,9 +975,29 @@ CASES: dict[str, Case] = {
         maps=lambda r: _has(r, source_id=ENT2, target_id=ENT1, status="merged"),
     ),
     "long_term.get_entity_graph": Case(
-        call=lambda c: c.long_term.get_entity_graph(limit=2, user_id="alice"),
-        query=lambda q: _equals(q, {"limit": "2", "userId": "alice"}),
+        call=lambda c: c.long_term.get_entity_graph(
+            limit=2,
+            user_id="alice",
+            type="PERSON",
+            from_=datetime(2026, 8, 1, tzinfo=timezone.utc),
+            to=datetime(2026, 8, 31, 23, 59, 59, tzinfo=timezone.utc),
+        ),
+        query=lambda q: _equals(
+            q,
+            {
+                "limit": "2",
+                "userId": "alice",
+                "type": "PERSON",
+                "from": "2026-08-01T00:00:00Z",
+                "to": "2026-08-31T23:59:59Z",
+            },
+        ),
         maps=_maps_graph,
+    ),
+    "long_term.count_entities": Case(
+        call=lambda c: c.long_term.count_entities(user_id="alice"),
+        query=lambda q: _equals(q, {"userId": "alice"}),
+        maps=lambda count: _equals(count, 3),
     ),
     "long_term.add_relationship": Case(
         call=lambda c: c.long_term.add_relationship(
@@ -2224,10 +2302,22 @@ async def test_reviews_decide_sends_each_action_with_its_own_field(
     assert Contract.load().validate_request(requests[0]) == []
 
 
-async def test_get_entity_graph_without_a_limit_is_not_truncated_below_the_default() -> None:
+async def test_list_entities_sends_a_naive_datetime_with_no_offset() -> None:
+    _, requests = await _called(
+        lambda c: c.long_term.list_entities(
+            from_=datetime(2026, 8, 1, 9, 0), to=datetime(2026, 8, 2)
+        )
+    )
+    assert requests[0].query == {"from": "2026-08-01T09:00:00", "to": "2026-08-02T00:00:00"}
+    assert Contract.load().validate_request(requests[0]) == []
+
+
+async def test_get_entity_graph_reads_the_truncated_that_nams_sends() -> None:
+    # Two nodes are below NAMS's default limit of 250, and NAMS says truncated.
     graph, requests = await _called(lambda c: c.long_term.get_entity_graph())
     assert requests[0].query == {}
-    assert graph.truncated is False
+    assert len(graph.nodes) == 2
+    assert graph.truncated is True
 
 
 async def test_list_conversations_without_a_limit_reads_one_page() -> None:

@@ -39,6 +39,7 @@ async def _refused(
     ("method", "call"),
     [
         ("expand_graph", lambda c: c.long_term.expand_graph("n1")),
+        ("count_entities", lambda c: c.long_term.count_entities()),
         (
             "bulk_add_entities",
             lambda c: c.long_term.bulk_add_entities([NewEntity("Alice", "PERSON")]),
@@ -51,7 +52,7 @@ async def _refused(
         ),
     ],
 )
-async def test_a_bulk_write_or_an_expansion_is_not_supported_on_the_bridge_and_sends_nothing(
+async def test_a_bulk_write_expansion_or_count_is_not_supported_on_the_bridge(
     method, call
 ):
     error = await _refused("http://bridge.test", call, NotSupportedError)

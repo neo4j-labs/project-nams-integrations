@@ -867,9 +867,11 @@ def _conversation_page(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _entity_list(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
-    entities = list_of("entities", ENTITY)(raw, params)
-    return {"entities": entities, "truncated": _filled(entities, params, 50)}
+def _entity_page(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "entities": list_of("entities", ENTITY)(raw, params),
+        "next_cursor": raw.get("next_cursor") if isinstance(raw, dict) else None,
+    }
 
 
 REVIEW_PAIR: FieldMap = {
@@ -924,15 +926,6 @@ def _best_match(raw: Any, params: Mapping[str, Any]) -> dict[str, Any] | None:
     """The first of NAMS's matches, which come best first, or None when there is none."""
     matches = list_of("entities", ENTITY)(raw, params)
     return matches[0] if matches else None
-
-
-def _entity_graph(raw: Any, params: Mapping[str, Any]) -> dict[str, Any]:
-    nodes = list_of("nodes", {"id": "id", "name": "name", "type": "type"})(raw, params)
-    return {
-        "nodes": nodes,
-        "edges": list_of("edges", GRAPH_EDGE)(raw, params),
-        "truncated": _filled(nodes, params, 250),
-    }
 
 
 def _messages_at_or_above_threshold(raw: Any, params: Mapping[str, Any]) -> list[Any]:
@@ -1473,8 +1466,17 @@ ROUTES: dict[str, Route] = {
     "list_entities": Route(
         "GET",
         "/entities",
-        query={"type": "type", "limit": "limit", "user_id": "userId"},
-        result=_entity_list,
+        query={
+            "type": "type",
+            "limit": "limit",
+            "user_id": "userId",
+            "sort": "sort",
+            "order": "order",
+            "cursor": "cursor",
+            "from_": "from",
+            "to": "to",
+        },
+        result=_entity_page,
     ),
     "get_entity": Route(
         "GET",
@@ -1512,11 +1514,24 @@ ROUTES: dict[str, Route] = {
         body={"target_id": "targetId"},
         result={"source_id": "sourceId", "target_id": "targetId", "status": "status"},
     ),
+    "count_entities": Route(
+        "GET", "/entities/count", query={"user_id": "userId"}, result={"count": "count"}
+    ),
     "get_entity_graph": Route(
         "GET",
         "/entities/graph",
-        query={"limit": "limit", "user_id": "userId"},
-        result=_entity_graph,
+        query={
+            "limit": "limit",
+            "user_id": "userId",
+            "type": "type",
+            "from_": "from",
+            "to": "to",
+        },
+        result={
+            "nodes": ("nodes", {"id": "id", "name": "name", "type": "type"}),
+            "edges": ("edges", GRAPH_EDGE),
+            "truncated": "truncated",
+        },
     ),
     "explain_step": Route(
         "GET",

@@ -1,10 +1,12 @@
 """The TCK bridge protocol has no cursor, offset, entity type filter, entity
-properties, graph limit, related-entities limit or relationship confidence for
-these methods: the bridge refuses each before any request rather than drop it."""
+properties, entity sort or order, creation-time bounds, graph limit,
+related-entities limit or relationship confidence for these methods: the
+bridge refuses each before any request rather than drop it."""
 
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 
 import pytest
 import respx
@@ -17,6 +19,8 @@ from neo4j_nams import (
 )
 
 pytestmark = pytest.mark.unit
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 @pytest.mark.parametrize(
@@ -45,6 +49,14 @@ pytestmark = pytest.mark.unit
             lambda c: c.long_term.get_entity_by_name("Alice", type="PERSON"),
         ),
         ("get_entity_graph", "limit", lambda c: c.long_term.get_entity_graph(limit=10)),
+        ("get_entity_graph", "type", lambda c: c.long_term.get_entity_graph(type="PERSON")),
+        ("get_entity_graph", "from_", lambda c: c.long_term.get_entity_graph(from_=_EPOCH)),
+        ("get_entity_graph", "to", lambda c: c.long_term.get_entity_graph(to=_EPOCH)),
+        ("list_entities", "sort", lambda c: c.long_term.list_entities(sort="name")),
+        ("list_entities", "order", lambda c: c.long_term.list_entities(order="asc")),
+        ("list_entities", "cursor", lambda c: c.long_term.list_entities(cursor="cur-1")),
+        ("list_entities", "from_", lambda c: c.long_term.list_entities(from_=_EPOCH)),
+        ("list_entities", "to", lambda c: c.long_term.list_entities(to=_EPOCH)),
         (
             "add_relationship",
             "confidence",

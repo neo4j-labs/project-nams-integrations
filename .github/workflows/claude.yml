@@ -201,6 +201,7 @@ jobs:
           java-version: |
             25
             17
+          problem-matcher: true
 
       - &setup-r
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0

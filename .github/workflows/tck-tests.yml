@@ -325,6 +325,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+          problem-matcher: true
 
       - name: Build Java client and run tests
         run: mvn -B -f sdks/java/pom.xml verify

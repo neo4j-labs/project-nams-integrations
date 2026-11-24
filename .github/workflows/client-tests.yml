@@ -100,6 +100,7 @@ jobs:
           java-version: '17'
           cache: maven
           cache-dependency-path: sdks/java/**/pom.xml
+          problem-matcher: true
       - name: Unit tests
         run: mvn clean test
 
@@ -119,6 +120,7 @@ jobs:
           java-version: '25'
           cache: maven
           cache-dependency-path: sdks/java/**/pom.xml
+          problem-matcher: true
       - name: Test examples and dependencies
         # NamsToolCallingManagerTest blocks two supplyAsync tasks on the common
         # pool at once; on a 2-vCPU runner that pool has one thread.

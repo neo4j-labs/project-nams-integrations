@@ -756,6 +756,7 @@ jobs:
           java-version: '17'
           cache: maven
           cache-dependency-path: sdks/java/**/pom.xml
+          problem-matcher: true
 
       - name: Log the NAMS dev version
         run: node ../../.github/scripts/nams-version.js
@@ -804,6 +805,7 @@ jobs:
           java-version: '17'
           cache: maven
           cache-dependency-path: sdks/java/**/pom.xml
+          problem-matcher: true
 
       - name: Log the NAMS dev version
         run: node ../../.github/scripts/nams-version.js

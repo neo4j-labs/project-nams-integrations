@@ -335,7 +335,7 @@ test('unlock', { timeout: 10_000 }, async (t) => {
 
   for (const [what, mintEnv, unlockEnv, reason] of [
     ['minted for an earlier run attempt', { GITHUB_RUN_ATTEMPT: '1' }, {},
-      /E2E_KEY holds the key for sdk-e2e-4277-1-python, and this job is sdk-e2e-4277-2-python\. The revoke job of run attempt 1 has revoked it: re-run all jobs, not only the failed ones\./],
+      /E2E_KEY holds the key for sdk-e2e-4277-1-python, and this job is sdk-e2e-4277-2-python\. A key works only in the run attempt that minted it: re-run all jobs, not only the failed ones\./],
     ['minted for another job', {}, { GITHUB_JOB: 'go' },
       /E2E_KEY holds the key for sdk-e2e-4277-2-python, and this job is sdk-e2e-4277-2-go\.$/m],
     ['with another passphrase', {}, { E2E_KEY_PASSPHRASE: 'another passphrase' },

@@ -1,7 +1,7 @@
 /**
  * The TCK bridge protocol has no cursor, offset, entity type filter, entity
- * properties, graph limit, related-entities limit or relationship confidence
- * for these methods: the bridge transport refuses each before any request
+ * properties, entity sort or order, creation-time bounds, graph limit,
+ * related-entities limit or relationship confidence for these methods: the bridge transport refuses each before any request
  * rather than drop it.
  */
 
@@ -29,6 +29,14 @@ describe("paging and filter options on the bridge transport", () => {
     ["search_entities", "type", (c: MemoryClient) => c.longTerm.searchEntities("Alice", { type: "PERSON" })],
     ["get_entity_by_name", "type", (c: MemoryClient) => c.longTerm.getEntityByName("Alice", { type: "PERSON" })],
     ["get_entity_graph", "limit", (c: MemoryClient) => c.longTerm.getEntityGraph({ limit: 10 })],
+    ["get_entity_graph", "type", (c: MemoryClient) => c.longTerm.getEntityGraph({ type: "PERSON" })],
+    ["get_entity_graph", "from", (c: MemoryClient) => c.longTerm.getEntityGraph({ from: new Date(0) })],
+    ["get_entity_graph", "to", (c: MemoryClient) => c.longTerm.getEntityGraph({ to: new Date(0) })],
+    ["list_entities", "sort", (c: MemoryClient) => c.longTerm.listEntities({ sort: "name" })],
+    ["list_entities", "order", (c: MemoryClient) => c.longTerm.listEntities({ order: "asc" })],
+    ["list_entities", "cursor", (c: MemoryClient) => c.longTerm.listEntities({ cursor: "cur-1" })],
+    ["list_entities", "from", (c: MemoryClient) => c.longTerm.listEntities({ from: new Date(0) })],
+    ["list_entities", "to", (c: MemoryClient) => c.longTerm.listEntities({ to: new Date(0) })],
     [
       "add_relationship",
       "confidence",

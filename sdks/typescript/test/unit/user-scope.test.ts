@@ -17,6 +17,7 @@ const scopedCalls: [string, Call][] = [
   ["longTerm.getEntity", (c, userId) => c.longTerm.getEntity(ENT, { userId })],
   ["longTerm.getEntityHistory", (c, userId) => c.longTerm.getEntityHistory(ENT, { userId })],
   ["longTerm.getEntityGraph", (c, userId) => c.longTerm.getEntityGraph({ userId })],
+  ["longTerm.countEntities", (c, userId) => c.longTerm.countEntities({ userId })],
   ["longTerm.getEntityByName", (c, userId) => c.longTerm.getEntityByName("Alice", { userId })],
   ["longTerm.getRelatedEntities", (c, userId) => c.longTerm.getRelatedEntities(ENT, { userId })],
   ["longTerm.addRelationship", (c, userId) => c.longTerm.addRelationship(ENT, ENT, "KNOWS", { userId })],

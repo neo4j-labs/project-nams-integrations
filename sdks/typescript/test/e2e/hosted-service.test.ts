@@ -478,11 +478,38 @@ describeOrSkip("hosted service e2e", () => {
       expect(Array.isArray(ents.entities)).toBe(true);
     });
 
-    it("listEntities reports a list cut off at its limit", async () => {
+    it("listEntities pages by name with the cursor that NAMS returns", async () => {
+      const from = new Date(Date.now() - 10 * 60_000);
       await newEntity();
-      const ents = await client.longTerm.listEntities({ limit: 1 });
-      expect(ents.entities).toHaveLength(1);
-      expect(ents.truncated).toBe(true);
+      await newEntity();
+
+      const page1 = await client.longTerm.listEntities({ sort: "name", order: "asc", from, limit: 1 });
+      expect(page1.entities).toHaveLength(1);
+      expect(page1.nextCursor).toBeTruthy();
+      const page2 = await client.longTerm.listEntities({
+        sort: "name",
+        order: "asc",
+        from,
+        limit: 1,
+        cursor: page1.nextCursor,
+      });
+      expect(page2.entities).toHaveLength(1);
+      expect(page2.entities[0]!.id).not.toBe(page1.entities[0]!.id);
+    });
+
+    it("listEntities leaves out the entities created after to", async () => {
+      await newEntity();
+      const page = await client.longTerm.listEntities({ to: new Date("2000-01-01T00:00:00Z") });
+      expect(page).toEqual({ entities: [] });
+    });
+
+    it("countEntities counts one user's entities", async () => {
+      const user = userId("count");
+      for (const n of [1, 2]) {
+        const e = await client.longTerm.addEntity(`TCK Count ${randomHex(8)}`, "concept", { userId: user });
+        cleanupEntities.push(e.id);
+        expect(await client.longTerm.countEntities({ userId: user })).toBe(n);
+      }
     });
 
     it("listEntities with type filter", async () => {
@@ -656,6 +683,18 @@ describeOrSkip("hosted service e2e", () => {
       const graph = await client.longTerm.getEntityGraph({ limit: 1 });
       expect(graph.nodes).toHaveLength(1);
       expect(graph.truncated).toBe(true);
+    });
+
+    it("getEntityGraph keeps the entities of one type created within from and to", async () => {
+      const from = new Date(Date.now() - 10 * 60_000);
+      const person = await newEntity({ name: `TCK Graph ${randomHex(8)}`, entityType: "person" });
+
+      const graph = await client.longTerm.getEntityGraph({ type: "PERSON", from, to: new Date(Date.now() + 10 * 60_000) });
+      expect(graph.nodes).toContainEqual(expect.objectContaining({ id: person.id }));
+      for (const node of graph.nodes) expect(node.type.toLowerCase()).toBe("person");
+
+      const before = await client.longTerm.getEntityGraph({ to: new Date("2000-01-01T00:00:00Z") });
+      expect(before).toEqual({ nodes: [], edges: [], truncated: false });
     });
 
     it("expandGraph returns a neighbour with the properties it was created with", async () => {

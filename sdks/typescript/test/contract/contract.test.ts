@@ -15,9 +15,9 @@ import { MemoryClient, TransportError, ValidationError } from "../../src/index.j
 import { Contract, Stub, coverage, fixture, type CapturedRequest } from "./harness.js";
 
 const id = (n: number) => `3f2b8c1e-5d4a-4e7b-9c6f-0000000000${String(n).padStart(2, "0")}`;
-const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), ENT3 = id(13), ENT4 = id(14), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
+const CONV = id(1), MSG1 = id(2), MSG2 = id(3), ENT1 = id(11), ENT2 = id(12), ENT3 = id(13), ENT4 = id(14), ENT15 = id(15), ENT16 = id(16), STEP = id(21), TOOL = id(22), TRACE = id(23), TOOL2 = id(24);
 const OBS = id(31), REFL = id(32), REFL0 = id(33), KEY = id(41), ONT = id(51), VER = id(52), JOB = id(53), VER0 = id(54), VER3 = id(55);
-const REL = id(61), REL2 = id(62), WS = id(71), WS2 = id(72), INV = id(91), INV2 = id(92);
+const REL = id(61), REL2 = id(62), REL3 = id(63), WS = id(71), WS2 = id(72), INV = id(91), INV2 = id(92);
 const ALICE = "auth0|65f1c2d4e5f6a7b8c9d0e1f1", IVY = "auth0|65f1c2d4e5f6a7b8c9d0e1f2";
 const RUN = `run-${id(81)}`, SKILL = `sk-${RUN}`, SKILL_VERSION = `sv-${RUN}`;
 /** The pairId that NAMS computes for the pair ENT4 → ENT1. */
@@ -26,6 +26,9 @@ const T1 = "2026-08-26T09:15:30Z";
 const T2 = "2026-08-26T09:16:00Z";
 const CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI3VDEwOjAwOjAwWiJ9";
 const NEXT_CURSOR = "eyJ1cGRhdGVkQXQiOiIyMDI2LTA4LTI2VDA5OjE2OjAwWiJ9";
+/** The cursor of the entity page before the fixture's, and the one that NAMS computes for its last entity. */
+const ENTITY_CURSOR = "eyJ2IjoiQWRhIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTAifQ";
+const NEXT_ENTITY_CURSOR = "eyJ2IjoiQm9iIiwiaWQiOiIzZjJiOGMxZS01ZDRhLTRlN2ItOWM2Zi0wMDAwMDAwMDAwMTUifQ";
 
 /** User data that the SDK sends, and that NAMS returns, with its keys as written. */
 const SENT_METADATA = { trip_id: "t-1" };
@@ -268,11 +271,37 @@ const cases: Record<string, Case> = {
     maps: (list) => expect(list[0]).toMatchObject({ id: ENT1, name: "Alice", type: "PERSON", confidence: 0.9, userId: "alice" }),
   },
   "longTerm.listEntities": {
-    call: (c) => c.longTerm.listEntities({ type: "PERSON", limit: 1, userId: "alice" }),
-    query: (q) => expect(q).toEqual({ type: "PERSON", limit: "1", userId: "alice" }),
-    maps: (list) => {
-      expect(list.entities[0]).toMatchObject({ id: ENT1, name: "Alice", createdAt: T1, sourceStage: "extraction" });
-      expect(list.truncated).toBe(true);
+    call: (c) =>
+      c.longTerm.listEntities({
+        type: "PERSON",
+        limit: 2,
+        sort: "name",
+        order: "asc",
+        cursor: ENTITY_CURSOR,
+        from: new Date("2026-08-01T00:00:00Z"),
+        to: new Date("2026-08-31T23:59:59.5Z"),
+      }),
+    query: (q) =>
+      expect(q).toEqual({
+        type: "PERSON",
+        limit: "2",
+        sort: "name",
+        order: "asc",
+        cursor: ENTITY_CURSOR,
+        from: "2026-08-01T00:00:00.000Z",
+        to: "2026-08-31T23:59:59.500Z",
+      }),
+    maps: (page) => {
+      expect(page.entities[0]).toMatchObject({ id: ENT1, name: "Alice", createdAt: T1, sourceStage: "extraction", userId: "alice" });
+      expect(page.entities[1]).toEqual({
+        id: ENT15,
+        name: "Bob",
+        type: "PERSON",
+        description: "",
+        createdAt: "2026-08-27T10:00:00Z",
+        updatedAt: "2026-08-27T10:00:00Z",
+      });
+      expect(page).toEqual({ entities: page.entities, nextCursor: NEXT_ENTITY_CURSOR });
     },
   },
   "longTerm.getEntityByName": {
@@ -337,12 +366,36 @@ const cases: Record<string, Case> = {
     maps: (r) => expect(r).toEqual({ sourceId: ENT2, targetId: ENT1, status: "merged" }),
   },
   "longTerm.getEntityGraph": {
-    call: (c) => c.longTerm.getEntityGraph({ userId: "alice" }),
+    call: (c) =>
+      c.longTerm.getEntityGraph({
+        limit: 2,
+        userId: "alice",
+        type: "PERSON",
+        from: new Date("2026-08-01T00:00:00Z"),
+        to: new Date("2026-08-31T23:59:59.5Z"),
+      }),
+    query: (q) =>
+      expect(q).toEqual({
+        limit: "2",
+        userId: "alice",
+        type: "PERSON",
+        from: "2026-08-01T00:00:00.000Z",
+        to: "2026-08-31T23:59:59.500Z",
+      }),
+    maps: (g) =>
+      expect(g).toEqual({
+        nodes: [
+          { id: ENT16, name: "Carol", type: "PERSON" },
+          { id: ENT1, name: "Alice", type: "PERSON" },
+        ],
+        edges: [{ id: REL3, source: ENT1, target: ENT16, type: "KNOWS" }],
+        truncated: true,
+      }),
+  },
+  "longTerm.countEntities": {
+    call: (c) => c.longTerm.countEntities({ userId: "alice" }),
     query: (q) => expect(q).toEqual({ userId: "alice" }),
-    maps: (g) => {
-      expect(g.nodes[0]).toMatchObject({ id: ENT1, name: "Alice" });
-      expect(g.edges[0]).toMatchObject({ id: REL, source: ENT1, target: ENT2, type: "VISITED" });
-    },
+    maps: (count) => expect(count).toBe(3),
   },
   "longTerm.addRelationship": {
     call: (c) =>
@@ -1592,20 +1645,12 @@ describe("Reads that NAMS cuts off", () => {
     expect(conv.truncated).toBe(false);
   });
 
-  it("getEntityGraph sends its limit, and is truncated when NAMS returns that many nodes", async () => {
-    stub.reset();
-    const graph = await client().longTerm.getEntityGraph({ limit: 2 });
-    expect(stub.requests[0]!.query).toEqual({ limit: "2" });
-    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
-    expect(graph.nodes).toHaveLength(2);
-    expect(graph.truncated).toBe(true);
-  });
-
-  it("getEntityGraph without a limit leaves NAMS's default of 250, which two nodes do not reach", async () => {
+  it("getEntityGraph reads the truncated that NAMS sends, though two nodes are below its default limit of 250", async () => {
     stub.reset();
     const graph = await client().longTerm.getEntityGraph();
     expect(stub.requests[0]!.query).toEqual({});
-    expect(graph.truncated).toBe(false);
+    expect(graph.nodes).toHaveLength(2);
+    expect(graph.truncated).toBe(true);
   });
 
   it("reviews.list without a limit leaves NAMS's default of 50, which two pairs do not reach", async () => {

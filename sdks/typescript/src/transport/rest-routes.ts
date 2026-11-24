@@ -1134,11 +1134,20 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   list_entities: {
     method: "GET",
     path: "/entities",
-    query: { type: "type", limit: "limit", user_id: "userId" },
-    result: (raw, p) => {
-      const entities = listOf("entities", ENTITY)(raw);
-      return { entities, truncated: filled(entities, p, 50) };
+    query: {
+      type: "type",
+      limit: "limit",
+      user_id: "userId",
+      sort: "sort",
+      order: "order",
+      cursor: "cursor",
+      from: "from",
+      to: "to",
     },
+    result: (raw) => ({
+      entities: listOf("entities", ENTITY)(raw),
+      next_cursor: isRecord(raw) ? raw["next_cursor"] : undefined,
+    }),
   },
   get_entity: {
     method: "GET",
@@ -1183,11 +1192,18 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   get_entity_graph: {
     method: "GET",
     path: "/entities/graph",
-    query: { limit: "limit", user_id: "userId" },
-    result: (raw, p) => {
-      const nodes = listOf("nodes", { id: "id", name: "name", type: "type" })(raw);
-      return { nodes, edges: listOf("edges", GRAPH_EDGE)(raw), truncated: filled(nodes, p, 250) };
+    query: { limit: "limit", user_id: "userId", type: "type", from: "from", to: "to" },
+    result: {
+      nodes: ["nodes", { id: "id", name: "name", type: "type" }],
+      edges: ["edges", GRAPH_EDGE],
+      truncated: "truncated",
     },
+  },
+  count_entities: {
+    method: "GET",
+    path: "/entities/count",
+    query: { user_id: "userId" },
+    result: { count: "count" },
   },
   expand_graph: {
     method: "POST",

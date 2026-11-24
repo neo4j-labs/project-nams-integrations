@@ -12,13 +12,14 @@ import type {
   AddRelationshipOptions,
   BulkEntitiesResult,
   BulkRelationshipsResult,
+  CountEntitiesOptions,
   Entity,
   EntityFeedbackResult,
   EntityResolution,
   EntityGraph,
   EntityGraphEdge,
   EntityGraphNode,
-  EntityList,
+  EntityPage,
   ExpandedGraph,
   ExpandedNode,
   ExpandGraphOptions,
@@ -153,8 +154,8 @@ interface WireGraph {
   truncated?: boolean;
 }
 
-/** REST answers with the list and whether it is full; the bridge with the entities alone. */
-type WireEntityList = WireEntity[] | { entities?: WireEntity[]; truncated?: boolean };
+/** REST answers with the page and its cursor; the bridge with the entities alone. */
+type WireEntityPage = WireEntity[] | { entities?: WireEntity[]; next_cursor?: string };
 
 interface WireRelatedEntity extends WireEntity {
   hops?: number | null;
@@ -224,6 +225,15 @@ function toEntity(w: WireEntity): Entity {
     userId: w.user_id || undefined,
     metadata: w.metadata ?? undefined,
   };
+}
+
+/** A time bound as RFC 3339 in UTC, which NAMS reads with Cypher `datetime()`. */
+function timeParam(method: string, name: string, value: Date | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+    throw new ValidationError(`${method}: ${name} must be a valid Date`);
+  }
+  return value.toISOString();
 }
 
 function toRelatedEntity(w: WireRelatedEntity): RelatedEntity {
@@ -740,18 +750,24 @@ export class LongTermMemory {
   // ---- Volume 5 / hosted-native methods -----------------------------------
 
   /**
-   * List entities, most recently updated first, optionally filtered by entity
-   * type. NAMS returns at most `limit` of them (50 by default, 200 at most)
-   * and has no cursor; `truncated` tells that there may be more.
+   * One page of entities, most recently updated first unless `sort` and
+   * `order` say otherwise, leaving out those merged into another. NAMS returns
+   * at most `limit` of them (50 by default, 200 at most); pass the page's
+   * `nextCursor` as `cursor` to read the next one.
    */
-  async listEntities(options?: ListEntitiesOptions): Promise<EntityList> {
-    const wire = await this.transport.request<WireEntityList>("list_entities", {
+  async listEntities(options?: ListEntitiesOptions): Promise<EntityPage> {
+    const wire = await this.transport.request<WireEntityPage>("list_entities", {
       type: options?.type,
       limit: options?.limit,
       user_id: userParam("listEntities", options?.userId),
+      sort: options?.sort,
+      order: options?.order,
+      cursor: options?.cursor,
+      from: timeParam("listEntities", "from", options?.from),
+      to: timeParam("listEntities", "to", options?.to),
     });
     if (Array.isArray(wire)) return { entities: wire.map(toEntity) };
-    return { entities: (wire.entities ?? []).map(toEntity), truncated: wire.truncated };
+    return { entities: (wire.entities ?? []).map(toEntity), nextCursor: wire.next_cursor || undefined };
   }
 
   /**
@@ -836,12 +852,26 @@ export class LongTermMemory {
     const wire = await this.transport.request<WireGraph>("get_entity_graph", {
       limit: options?.limit,
       user_id: userParam("getEntityGraph", options?.userId),
+      type: options?.type,
+      from: timeParam("getEntityGraph", "from", options?.from),
+      to: timeParam("getEntityGraph", "to", options?.to),
     });
     return {
       nodes: (wire.nodes ?? []).map(toGraphNode),
       edges: (wire.edges ?? []).map(toGraphEdge),
       truncated: wire.truncated,
     };
+  }
+
+  /**
+   * The number of entities, leaving out those merged into another. REST only:
+   * the bridge transport refuses it with `NotSupportedError`.
+   */
+  async countEntities(options?: CountEntitiesOptions): Promise<number> {
+    const wire = await this.transport.request<{ count: number }>("count_entities", {
+      user_id: userParam("countEntities", options?.userId),
+    });
+    return wire.count;
   }
 
   /**

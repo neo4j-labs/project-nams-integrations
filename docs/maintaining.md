@@ -130,7 +130,12 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    It carries the R source package, the Java jars and POM, and `SHA256SUMS`,
    and its notes state the NAMS version that production runs (from
    `/v1/version`) and the NAMS commit of the pinned spec.
-6. Submit `neo4j.nams_X.Y.Z.tar.gz` from the GitHub Release to CRAN.
+6. Submit `neo4j.nams_X.Y.Z.tar.gz` from the GitHub Release to CRAN, at
+   <https://cran.r-project.org/submit.html>. CRAN mails its confirmation link
+   to the maintainer that the R `DESCRIPTION` names (`cre`), who confirms it.
+   `rlang-check` in Client Tests runs `R CMD check --as-cran` on every change
+   to the package, so the tarball has no warning; the NOTEs that remain are
+   CRAN's own, such as "New submission" the first time.
 
 Each publish step skips a version that its registry already has, so a run
 that failed part-way is re-run with "Re-run failed jobs".

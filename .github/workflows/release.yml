@@ -382,12 +382,14 @@ jobs:
     environment:
       name: release
       url: https://pkg.go.dev/${{ env.GO_MODULE }}
-    permissions:
-      contents: write
     env:
       GO_TAG: sdks/go/v${{ needs.check.outputs.version }}
     steps:
+      # The sdks/go/v* tag ruleset lets only admins and deploy keys push, and
+      # GitHub refuses the Actions app as a bypass actor, so GITHUB_TOKEN cannot.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ssh-key: ${{ secrets.GO_TAG_DEPLOY_KEY }}
 
       - name: Push the module tag
         run: |

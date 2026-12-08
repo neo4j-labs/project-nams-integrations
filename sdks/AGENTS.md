@@ -219,6 +219,13 @@ client options.
   the coverage manifest maps an operation that production does not serve.
 - **Every user-visible change has an entry in the changelog of each SDK it
   changes**, under the unreleased heading.
+- **From 1.0.0 every SDK follows semantic versioning.** A breaking change to
+  a public API, or to what an SDK sends or reads on the wire, needs a new
+  major version, and its changelog lists it under the breaking heading. From
+  major version 2, the Go module path ends in the major version,
+  `github.com/neo4j-labs/project-nams-integrations/sdks/go/vN`: in `go.mod`,
+  in every import, and in `GO_MODULE` of the Release workflow, which refuses
+  a tag whose `go.mod` does not fit the version.
 
 ## Definition of done for a new operation
 

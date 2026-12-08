@@ -1,6 +1,6 @@
 {
   "name": "@neo4j-labs/nams",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "description": "Neo4j Labs: TypeScript client for the Neo4j Agent Memory Service (NAMS)",
   "keywords": [
     "neo4j",

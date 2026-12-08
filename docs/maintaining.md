@@ -92,7 +92,7 @@ SDKs.
 ## Releasing
 
 All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
-`main`. The first shared version is 0.7.0.
+`main`. The first shared version is 1.0.0.
 
 1. Open a PR that sets the version in every package, and merge it:
 

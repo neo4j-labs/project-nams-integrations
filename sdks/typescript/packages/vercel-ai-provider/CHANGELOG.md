@@ -5,22 +5,25 @@ Releases before 0.3.0 predate this file; see the
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-08
+
+Provider 1.0.0 follows 0.5.0, at one version with `@neo4j-labs/nams`, the new
+name of `@neo4j-labs/agent-memory`. It adds NAMS memory to the Vercel AI SDK
+and eve.
+
 ### Breaking
 
-- **The core SDK peer dependency is now `@neo4j-labs/nams`.** It is the new
-  name of `@neo4j-labs/agent-memory`, which provider 0.5.0 and earlier
-  depend on. Install `@neo4j-labs/nams` next to the provider.
-- **The peer range on `@neo4j-labs/nams` is `~0.7.0`.** The provider and the
-  SDK are now released together at one version, and the provider accepts the
-  SDK of its own minor version.
+- **The core SDK peer dependency is `@neo4j-labs/nams` `~1.0.0`**, in place
+  of `@neo4j-labs/agent-memory`. Install it next to the provider, which
+  accepts the SDK of its own minor version.
 - **`SessionTurn.metadata` is `Record<string, string>`**, as the SDK's
-  message metadata now is. A tool-call audit turn leaves out `toolName` and
+  message metadata is. A tool-call audit turn leaves out `toolName` and
   `toolCallId` when the part has none.
 
 ### Fixed
 
 - **Cross-session recall and the eve provider read past one page of
-  conversations.** `@neo4j-labs/nams` 0.7.0 lists one page per call, so the
+  conversations.** `@neo4j-labs/nams` lists one page per call, so the
   provider follows the cursor itself, 200 conversations per page.
 
 ## 0.5.0 — 2026-10-27

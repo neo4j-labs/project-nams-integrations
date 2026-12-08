@@ -1,6 +1,6 @@
 [project]
 name = "neo4j-nams"
-version = "0.1.0"
+version = "1.0.0"
 description = "Python client for the Neo4j Agent Memory Service (NAMS). Speaks both the TCK bridge protocol and the hosted REST API at memory.neo4jlabs.com/v1."
 readme = "README.md"
 license = "Apache-2.0"

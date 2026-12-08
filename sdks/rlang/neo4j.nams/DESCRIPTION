@@ -1,6 +1,6 @@
 Package: neo4j.nams
 Title: Client for the 'Neo4j' Agent Memory Service ('NAMS')
-Version: 0.2.0
+Version: 1.0.0
 Authors@R: c(
     person("Rafal", "Janicki", email = "rafal.janicki@neo4j.com", role = "cre"),
     person("Neo4j Labs", email = "labs@neo4j.com", role = c("aut", "cph"))

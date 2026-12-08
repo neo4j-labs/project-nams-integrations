@@ -226,6 +226,7 @@ jobs:
             any::jsonlite
             any::jsonvalidate
             any::webfakes
+            roxygen2@8.1.2
 
       - name: Keep the commit check out of the checkout
         run: cp .github/scripts/claude-commits.js "$RUNNER_TEMP/claude-commits.js"

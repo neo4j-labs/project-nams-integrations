@@ -13,6 +13,7 @@ const E2E_ADMIN_BY_EVENT = "${{ github.event_name == 'pull_request' && 'e2e-admi
 const RELEASE = ['release'];
 const ALLOWED_ENVIRONMENTS = {
   MEMORY_ADMIN_API_KEY: ['e2e-admin', 'e2e-admin-pr', E2E_ADMIN_BY_EVENT],
+  GO_TAG_DEPLOY_KEY: RELEASE,
   GPG_PASSPHRASE: RELEASE,
   GPG_PRIVATE_KEY: RELEASE,
   GPG_PUBLIC_KEY: RELEASE,

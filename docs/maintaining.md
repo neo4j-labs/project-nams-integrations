@@ -141,6 +141,13 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    deploys to `release`, `rafaljanicki` approves each deployment, and a
    repository admin can skip the approval. Script Tests fails when a job reads
    one of them outside `release`.
+
+   Two tag rulesets guard the tags. Only a repository admin can create, move
+   or delete a `v*` tag. Only an admin or a deploy key can push an
+   `sdks/go/v*` tag, and GitHub does not accept GitHub Actions as a bypass
+   actor, so `GITHUB_TOKEN` cannot push one. After the approval, `publish-go`
+   pushes the Go tag over SSH with the deploy key whose private key is
+   `GO_TAG_DEPLOY_KEY`, a secret of `release` alone.
 5. Approve the `release` environment again for the GitHub Release `vX.Y.Z`.
    It carries the R source package, the Java jars and POM, and `SHA256SUMS`,
    and its notes state the NAMS version that production runs (from

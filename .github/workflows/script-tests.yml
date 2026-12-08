@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/scripts/**'
-      # The script tests read the workflows: admin-key.test.js reads each one.
+      # The script tests read the workflows: environment-secrets.test.js reads each one.
       - '.github/workflows/**'
   pull_request:
     branches: [main]

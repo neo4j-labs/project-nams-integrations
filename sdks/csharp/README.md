@@ -1,9 +1,9 @@
 # Neo4j.Nams — C# Client
 
 [![.NET 8](https://img.shields.io/badge/.NET-8.0+-512bd4.svg?logo=dotnet)](https://dotnet.microsoft.com/)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](../../LICENSE)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/neo4j-labs/project-nams-integrations/blob/main/LICENSE)
 
-C# client for [neo4j-agent-memory](https://github.com/neo4j-labs/agent-memory) — short-term, long-term, and reasoning memory for AI agents backed by Neo4j.
+C# client for the [Neo4j Agent Memory Service (NAMS)](https://memory.neo4jlabs.com): short-term, long-term, and reasoning memory for AI agents backed by Neo4j.
 
 ## Installation
 
@@ -19,7 +19,8 @@ using Neo4j.Nams.Models;
 
 await using var client = new MemoryClient(new MemoryClientOptions
 {
-    Endpoint = "https://nams.neo4jsandbox.com"
+    Endpoint = "https://memory.neo4jlabs.com/v1",
+    ApiKey = "nams_..."
 });
 await client.ConnectAsync();
 

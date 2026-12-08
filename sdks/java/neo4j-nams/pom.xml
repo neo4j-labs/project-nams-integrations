@@ -11,7 +11,7 @@
 
     <artifactId>neo4j-nams</artifactId>
     <name>Neo4j Agent Memory Java: Client</name>
-    <description>Java client for the hosted Neo4j Agent Memory Service.</description>
+    <description>Java client for the Neo4j Agent Memory Service (NAMS).</description>
     <url>https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/java</url>
 
     <licenses>
@@ -23,6 +23,8 @@
 
     <developers>
         <developer>
+            <name>Neo4j Labs</name>
+            <email>labs@neo4j.com</email>
             <organization>Neo4j Labs</organization>
             <organizationUrl>https://neo4j.com/labs/agent-memory/</organizationUrl>
         </developer>

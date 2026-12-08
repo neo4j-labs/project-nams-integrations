@@ -1,12 +1,14 @@
 # Contract-test harness: validates captured REST requests, and response
 # bodies, against the pinned spec (contract/nams-openapi.json). The spec is
-# loaded on first use, so the other test files do not need jsonvalidate.
+# loaded on first use, so the other test files do not need jsonvalidate. The
+# contract directory sits above the package, so a test that needs it skips in
+# a check of the built package, CRAN's among them.
 
 contract_dir <- function() {
   dir <- normalizePath(getwd())
   while (!file.exists(file.path(dir, "contract", "nams-openapi.json"))) {
     parent <- dirname(dir)
-    if (identical(parent, dir)) stop("contract/nams-openapi.json is not above the tests", call. = FALSE)
+    if (identical(parent, dir)) testthat::skip("contract/nams-openapi.json is not above the tests")
     dir <- parent
   }
   file.path(dir, "contract")

@@ -2,38 +2,55 @@
   "name": "@neo4j-labs/nams",
   "version": "0.6.0",
   "description": "Neo4j Labs: TypeScript client for the Neo4j Agent Memory Service (NAMS)",
+  "keywords": [
+    "neo4j",
+    "nams",
+    "agent-memory",
+    "memory",
+    "ai",
+    "agents",
+    "llm",
+    "knowledge-graph",
+    "vercel-ai",
+    "langchain",
+    "mastra",
+    "strands"
+  ],
   "type": "module",
   "license": "Apache-2.0",
   "author": "Neo4j Labs",
   "repository": {
     "type": "git",
-    "url": "https://github.com/neo4j-labs/project-nams-integrations",
+    "url": "git+https://github.com/neo4j-labs/project-nams-integrations.git",
     "directory": "sdks/typescript"
+  },
+  "bugs": {
+    "url": "https://github.com/neo4j-labs/project-nams-integrations/issues"
   },
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./middleware/vercel-ai": {
-      "import": "./dist/middleware/vercel-ai.js",
-      "types": "./dist/middleware/vercel-ai.d.ts"
+      "types": "./dist/middleware/vercel-ai.d.ts",
+      "import": "./dist/middleware/vercel-ai.js"
     },
     "./integrations/langchain": {
-      "import": "./dist/integrations/langchain.js",
-      "types": "./dist/integrations/langchain.d.ts"
+      "types": "./dist/integrations/langchain.d.ts",
+      "import": "./dist/integrations/langchain.js"
     },
     "./integrations/mastra": {
-      "import": "./dist/integrations/mastra.js",
-      "types": "./dist/integrations/mastra.d.ts"
+      "types": "./dist/integrations/mastra.d.ts",
+      "import": "./dist/integrations/mastra.js"
     },
     "./integrations/strands": {
-      "import": "./dist/integrations/strands.js",
-      "types": "./dist/integrations/strands.d.ts"
+      "types": "./dist/integrations/strands.d.ts",
+      "import": "./dist/integrations/strands.js"
     },
     "./testing": {
-      "import": "./dist/testing.js",
-      "types": "./dist/testing.d.ts"
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
     }
   },
   "homepage": "https://neo4j.com/labs/agent-memory/sdks/typescript",

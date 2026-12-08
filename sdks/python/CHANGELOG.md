@@ -454,6 +454,10 @@ follows [Semantic Versioning](https://semver.org).
   text when the body has neither, a 401 or 403 included. `connect()` and the
   bridge transport keep their messages.
 
+- **The package's PyPI metadata is complete.** It declares its licence as
+  the SPDX expression `Apache-2.0` and ships the licence text, lists its
+  classifiers and keywords, and links the issue tracker and this changelog.
+
 ### Fixed
 
 - **REST: `search_messages(threshold=...)` works against NAMS.** NAMS takes no

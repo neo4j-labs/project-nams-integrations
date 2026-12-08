@@ -82,6 +82,46 @@ const FILES = [
   ['sdks/java/pom.xml', [exactly(textField('revision', /<revision>([^<]*)<\/revision>/))]],
 ];
 
+const CHANGELOGS = [
+  ...['typescript', 'python', 'go', 'csharp', 'java'].map((sdk) => ({
+    path: `sdks/${sdk}/CHANGELOG.md`,
+    unreleased: '## [Unreleased]',
+    released: (version) => `## [${version}]`,
+    dated: true,
+    keepUnreleased: true,
+  })),
+  {
+    path: 'sdks/typescript/packages/vercel-ai-provider/CHANGELOG.md',
+    unreleased: '## Unreleased',
+    released: (version) => `## ${version}`,
+    dated: true,
+    keepUnreleased: true,
+  },
+  // In R's NEWS convention the development heading comes back with the next change, not at the release.
+  {
+    path: 'sdks/rlang/neo4j.nams/NEWS.md',
+    unreleased: '# neo4j.nams (development version)',
+    released: (version) => `# neo4j.nams ${version}`,
+    dated: false,
+    keepUnreleased: false,
+  },
+];
+
+function hasHeading(lines, released, version) {
+  const heading = released(version);
+  return lines.some((line) => line === heading || line.startsWith(`${heading} `));
+}
+
+function release(text, { unreleased, released, dated, keepUnreleased }, version, date) {
+  const lines = text.split('\n');
+  if (hasHeading(lines, released, version)) throw new Error(`already has a heading for ${version}`);
+  const index = lines.indexOf(unreleased);
+  if (index === -1) throw new Error(`no ${unreleased} heading`);
+  const heading = `${released(version)}${dated ? ` - ${date}` : ''}`;
+  lines.splice(index, 1, ...(keepUnreleased ? [unreleased, '', heading] : [heading]));
+  return lines.join('\n');
+}
+
 function versionErrors(root, version) {
   const errors = [];
   for (const [path, fields] of FILES) {
@@ -89,6 +129,11 @@ function versionErrors(root, version) {
     for (const field of fields) {
       const error = field.error(field.get(text), version);
       if (error) errors.push(`${path}: ${field.name} ${error}`);
+    }
+  }
+  for (const { path, released } of CHANGELOGS) {
+    if (!hasHeading(readFileSync(join(root, path), 'utf8').split('\n'), released, version)) {
+      errors.push(`${path}: no heading for ${version}.`);
     }
   }
   return errors;
@@ -105,14 +150,15 @@ function check(root, tag) {
     process.exitCode = 1;
     return;
   }
-  console.log(`Every package carries ${version}.`);
+  console.log(`Every package carries ${version}, and every changelog has its heading.`);
 }
 
 function set(root, version) {
   if (!/^\d+\.\d+\.\d+$/.test(version || '')) throw new Error(`${version} is not a version X.Y.Z.`);
+  const date = new Date().toISOString().slice(0, 10);
+  const writes = [];
   for (const [path, fields] of FILES) {
-    const file = join(root, path);
-    let text = readFileSync(file, 'utf8');
+    let text = readFileSync(join(root, path), 'utf8');
     for (const field of fields) {
       try {
         text = field.set(text, field.target(version));
@@ -120,9 +166,17 @@ function set(root, version) {
         throw new Error(`${path}: ${error.message}`);
       }
     }
-    writeFileSync(file, text);
+    writes.push([path, text]);
   }
-  console.log(`Set ${version} in ${FILES.length} files.`);
+  for (const log of CHANGELOGS) {
+    try {
+      writes.push([log.path, release(readFileSync(join(root, log.path), 'utf8'), log, version, date)]);
+    } catch (error) {
+      throw new Error(`${log.path}: ${error.message}`);
+    }
+  }
+  for (const [path, text] of writes) writeFileSync(join(root, path), text);
+  console.log(`Set ${version} in ${FILES.length} files and ${CHANGELOGS.length} changelogs.`);
 }
 
 function main() {

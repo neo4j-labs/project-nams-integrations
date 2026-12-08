@@ -8,6 +8,16 @@ const { test } = require('node:test');
 const script = join(__dirname, 'release-version.js');
 const NAMS_PEER = '@neo4j-labs/nams';
 
+const KEEP_A_CHANGELOG = [
+  'sdks/typescript/CHANGELOG.md',
+  'sdks/python/CHANGELOG.md',
+  'sdks/go/CHANGELOG.md',
+  'sdks/csharp/CHANGELOG.md',
+  'sdks/java/CHANGELOG.md',
+];
+const PROVIDER_CHANGELOG = 'sdks/typescript/packages/vercel-ai-provider/CHANGELOG.md';
+const R_NEWS = 'sdks/rlang/neo4j.nams/NEWS.md';
+
 function json(value) {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
@@ -36,6 +46,9 @@ function versionFiles(version, peer = `~${version.replace(/\.\d+$/, '.0')}`) {
     'sdks/csharp/src/Neo4j.Nams/Neo4j.Nams.csproj': `<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <PackageId>Neo4j.Nams</PackageId>\n    <Version>${version}</Version>\n  </PropertyGroup>\n</Project>\n`,
     'sdks/rlang/neo4j.nams/DESCRIPTION': `Package: neo4j.nams\nVersion: ${version}\nLicense: Apache License (>= 2)\n`,
     'sdks/java/pom.xml': `<project>\n  <version>\${revision}</version>\n  <properties>\n    <revision>${version}</revision>\n  </properties>\n</project>\n`,
+    ...Object.fromEntries(KEEP_A_CHANGELOG.map((path) => [path, `# Changelog\n\n## [Unreleased]\n\n## [${version}] - 2026-12-08\n`])),
+    [PROVIDER_CHANGELOG]: `# Changelog\n\n## Unreleased\n\n## ${version} - 2026-12-08\n`,
+    [R_NEWS]: `# neo4j.nams ${version}\n`,
   };
 }
 
@@ -72,6 +85,22 @@ test('check fails and names each file that carries another version', () => {
   assert.doesNotMatch(result.stderr, /pyproject/);
 });
 
+test('check fails and names each changelog that has no heading for the version of the tag', () => {
+  const root = packages('1.0.0', {
+    overrides: {
+      [KEEP_A_CHANGELOG[3]]: '# Changelog\n\n## [Unreleased]\n\n- A change.\n\n## [0.7.0] - 2026-12-01\n',
+      [PROVIDER_CHANGELOG]: '# Changelog\n\n## Unreleased\n\n## 1.0.1 - 2026-12-08\n',
+      [R_NEWS]: '# neo4j.nams (development version)\n\n* A feature.\n',
+    },
+  });
+  const result = run(root, 'check', 'v1.0.0');
+  assert.equal(result.status, 1);
+  for (const path of [KEEP_A_CHANGELOG[3], PROVIDER_CHANGELOG, R_NEWS]) {
+    assert.match(result.stderr, new RegExp(`${path.replace(/\./g, '\\.')}: no heading for 1\\.0\\.0`), path);
+  }
+  assert.equal(result.stderr.match(/no heading/g).length, 3);
+});
+
 test('check rejects a tag that is not vX.Y.Z', () => {
   const root = packages('0.7.0');
   for (const tag of ['0.7.0', 'v0.7', 'v0.7.0-rc.1', 'typescript-v0.7.0']) {
@@ -92,11 +121,12 @@ test('check fails when the provider does not accept @neo4j-labs/nams at the tag 
 });
 
 const REPO = join(__dirname, '..', '..');
-const VERSION_FILES = Object.keys(versionFiles('0.0.0'));
+const CHANGELOGS = [...KEEP_A_CHANGELOG, PROVIDER_CHANGELOG, R_NEWS];
+const VERSION_FILES = Object.keys(versionFiles('0.0.0')).filter((path) => !CHANGELOGS.includes(path));
 
 function copyOfRepoVersionFiles() {
   const root = mkdtempSync(join(tmpdir(), 'release-version-repo-'));
-  for (const path of VERSION_FILES) cpSync(join(REPO, path), join(root, path));
+  for (const path of [...VERSION_FILES, ...CHANGELOGS]) cpSync(join(REPO, path), join(root, path));
   return root;
 }
 
@@ -114,6 +144,84 @@ test('set writes the version to every file of the repository, so that check pass
     const changed = after.filter((line, index) => line !== before[index]);
     assert.ok(changed.length > 0, `${path} is unchanged`);
     for (const line of changed) assert.match(line, /9\.8\.7|~9\.8\.0/, `${path}: ${line}`);
+  }
+
+  const unreleased = {
+    ...Object.fromEntries(KEEP_A_CHANGELOG.map((path) => [path, '## [Unreleased]\n'])),
+    [PROVIDER_CHANGELOG]: '## Unreleased\n',
+    [R_NEWS]: '# neo4j.nams (development version)\n',
+  };
+  for (const path of CHANGELOGS) {
+    const before = readFileSync(join(REPO, path), 'utf8');
+    const after = readFileSync(join(root, path), 'utf8');
+    const released = /^#+ (?:neo4j\.nams )?\[?9\.8\.7\]?.*\n/m.exec(after);
+    assert.ok(released, `${path} has no 9.8.7 heading`);
+    assert.equal(
+      after.slice(released.index + released[0].length),
+      before.slice(before.indexOf(unreleased[path]) + unreleased[path].length),
+      `${path}: the entries move under the 9.8.7 heading`,
+    );
+  }
+});
+
+function unreleasedChangelogs() {
+  return {
+    ...Object.fromEntries(KEEP_A_CHANGELOG.map((path) => [
+      path, '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- A change.\n\n## 0.6.0 — 2026-10-22\n',
+    ])),
+    [PROVIDER_CHANGELOG]: '# Changelog\n\n## Unreleased\n\n### Fixed\n\n- A fix.\n\n## 0.5.0 — 2026-10-27\n',
+    [R_NEWS]: '# neo4j.nams (development version)\n\n## New features\n\n* A feature.\n',
+  };
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+test('set turns each unreleased heading into the version heading, with a new unreleased heading above', () => {
+  const root = packages('0.7.0', { overrides: unreleasedChangelogs() });
+  const before = today();
+  const result = run(root, 'set', '1.0.0');
+  assert.equal(result.status, 0, result.stderr);
+  const date = [before, today()].find((day) => readFileSync(join(root, PROVIDER_CHANGELOG), 'utf8').includes(day));
+
+  for (const path of KEEP_A_CHANGELOG) {
+    assert.equal(
+      readFileSync(join(root, path), 'utf8'),
+      `# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - ${date}\n\n### Added\n\n- A change.\n\n## 0.6.0 — 2026-10-22\n`,
+      path,
+    );
+  }
+  assert.equal(
+    readFileSync(join(root, PROVIDER_CHANGELOG), 'utf8'),
+    `# Changelog\n\n## Unreleased\n\n## 1.0.0 - ${date}\n\n### Fixed\n\n- A fix.\n\n## 0.5.0 — 2026-10-27\n`,
+  );
+  assert.equal(readFileSync(join(root, R_NEWS), 'utf8'), '# neo4j.nams 1.0.0\n\n## New features\n\n* A feature.\n');
+});
+
+test('set fails and names the changelog that has no unreleased heading, and writes nothing', () => {
+  for (const path of [...KEEP_A_CHANGELOG, PROVIDER_CHANGELOG, R_NEWS]) {
+    const changelogs = { ...unreleasedChangelogs(), [path]: '# Changelog\n\n## [0.7.0] - 2026-12-08\n' };
+    const root = packages('0.7.0', { overrides: changelogs });
+    const result = run(root, 'set', '1.0.0');
+    assert.equal(result.status, 1, path);
+    assert.match(result.stderr, new RegExp(`${path.replace(/\./g, '\\.')}: no .*heading`), path);
+    assert.match(readFileSync(join(root, 'sdks/python/neo4j_nams/__init__.py'), 'utf8'), /0\.7\.0/, path);
+    for (const [other, text] of Object.entries(changelogs)) assert.equal(readFileSync(join(root, other), 'utf8'), text, other);
+  }
+});
+
+test('set fails and names the changelog that already has a heading for the version', () => {
+  const released = {
+    [KEEP_A_CHANGELOG[2]]: '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-12-01\n',
+    [PROVIDER_CHANGELOG]: '# Changelog\n\n## Unreleased\n\n## 1.0.0 - 2026-12-01\n',
+    [R_NEWS]: '# neo4j.nams (development version)\n\n# neo4j.nams 1.0.0\n',
+  };
+  for (const [path, text] of Object.entries(released)) {
+    const root = packages('0.7.0', { overrides: { ...unreleasedChangelogs(), [path]: text } });
+    const result = run(root, 'set', '1.0.0');
+    assert.equal(result.status, 1, path);
+    assert.match(result.stderr, new RegExp(`${path.replace(/\./g, '\\.')}: .*1\\.0\\.0`), path);
   }
 });
 

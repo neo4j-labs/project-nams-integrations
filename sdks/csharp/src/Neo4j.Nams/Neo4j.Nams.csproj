@@ -8,9 +8,18 @@
     <PackageId>Neo4j.Nams</PackageId>
     <Version>0.1.0</Version>
     <Authors>Neo4j Labs</Authors>
-    <Description>C# client for neo4j-agent-memory — short-term, long-term, and reasoning memory for AI agents backed by Neo4j.</Description>
+    <Description>C# client for the Neo4j Agent Memory Service (NAMS): short-term, long-term and reasoning memory for AI agents, backed by Neo4j.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <PackageTags>neo4j;agent;memory;ai;llm;graph</PackageTags>
+    <PackageTags>neo4j;nams;agent;memory;ai;llm;graph</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/csharp</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/neo4j-labs/project-nams-integrations</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
 
 </Project>

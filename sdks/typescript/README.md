@@ -128,14 +128,14 @@ counts what every call deleted.
 ## 🧩 Integrations
 
 All four ship as subpath exports. See each integration's
-[example](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples) and how-to guide for a runnable walkthrough.
+[example](https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/examples) and how-to guide for a runnable walkthrough.
 
 | Integration | Import | Example |
 |---|---|---|
-| **Vercel AI SDK** | `@neo4j-labs/nams/middleware/vercel-ai` | [`examples/vercel-ai`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/vercel-ai) |
-| **LangChain JS** | `@neo4j-labs/nams/integrations/langchain` | [`examples/langchain`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/langchain) |
-| **Mastra** | `@neo4j-labs/nams/integrations/mastra` | [`examples/mastra`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/mastra) |
-| **AWS Strands** | `@neo4j-labs/nams/integrations/strands` | [`examples/strands`](https://github.com/neo4j-labs/agent-memory/tree/main/typescript/examples/strands) |
+| **Vercel AI SDK** | `@neo4j-labs/nams/middleware/vercel-ai` | [`examples/vercel-ai`](https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/examples/vercel-ai) |
+| **LangChain JS** | `@neo4j-labs/nams/integrations/langchain` | [`examples/langchain`](https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/examples/langchain) |
+| **Mastra** | `@neo4j-labs/nams/integrations/mastra` | [`examples/mastra`](https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/examples/mastra) |
+| **AWS Strands** | `@neo4j-labs/nams/integrations/strands` | [`examples/strands`](https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/examples/strands) |
 
 Agents that speak MCP connect to the hosted NAMS MCP server at
 `https://memory.neo4jlabs.com/mcp`.
@@ -272,29 +272,31 @@ never retries.
 
 ## 🤝 Contributing
 
-We welcome contributions. See the repo-root
-[CONTRIBUTING.md](https://github.com/neo4j-labs/agent-memory/blob/main/CONTRIBUTING.md)
-for the development setup, test commands, and PR conventions — there is a
-dedicated "TypeScript contributions" section covering Node setup, vitest,
-linting, and the TCK bridge.
+We welcome contributions. See
+[Contributing](https://github.com/neo4j-labs/project-nams-integrations#contributing)
+in the repository's README for the commit hooks, and
+[`docs/maintaining.md`](https://github.com/neo4j-labs/project-nams-integrations/blob/main/docs/maintaining.md)
+for how the repository is maintained.
 
-This package lives alongside the Python SDK
-([`neo4j-agent-memory`](https://pypi.org/project/neo4j-agent-memory/)) in
+This package lives with the NAMS SDKs for Python, Go, C#, R and Java in
+[`neo4j-labs/project-nams-integrations`](https://github.com/neo4j-labs/project-nams-integrations).
+They implement the same memory model against the same backend (NAMS). The
+cross-language behavioral contract is defined and certified by the
+[`agent-memory-tck`](https://github.com/neo4j-labs/agent-memory-tck) spec
+repo. The Python SDK is `neo4j-nams`, distinct from
+[`neo4j-agent-memory`](https://pypi.org/project/neo4j-agent-memory/), the
+Python package of
 [`neo4j-labs/agent-memory`](https://github.com/neo4j-labs/agent-memory).
-The two SDKs implement the same memory model and share the same backend
-(NAMS). The cross-language behavioral contract is defined and certified
-by the [`agent-memory-tck`](https://github.com/neo4j-labs/agent-memory-tck)
-spec repo, which consumes this package from npm.
 
 ## 💬 Support
 
 - [Neo4j Community Forum](https://community.neo4j.com) — questions and
   discussion (primary)
-- [GitHub Issues](https://github.com/neo4j-labs/agent-memory/issues) —
+- [GitHub Issues](https://github.com/neo4j-labs/project-nams-integrations/issues) —
   bug reports and feature requests
 - Security vulnerabilities: see
   [SECURITY.md](https://github.com/neo4j-labs/agent-memory/blob/main/SECURITY.md)
 
 ## 📝 License
 
-Apache-2.0 — see [LICENSE](https://github.com/neo4j-labs/agent-memory/blob/main/typescript/LICENSE).
+Apache-2.0 — see [LICENSE](https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/typescript/LICENSE).

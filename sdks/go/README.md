@@ -3,7 +3,7 @@
 [![neo4j-labs](https://img.shields.io/badge/Neo4j_Labs-Experimental-orange?logo=neo4j)](https://neo4j.com/labs/)
 [![TCK Gold](https://img.shields.io/badge/agent--memory--tck-Gold-D4AF37?logo=neo4j)](https://github.com/neo4j-labs/agent-memory-tck)
 
-Go client for [neo4j-agent-memory](https://github.com/neo4j-labs/agent-memory) — a shared memory layer for AI agents backed by Neo4j.
+Go client for the [Neo4j Agent Memory Service (NAMS)](https://memory.neo4jlabs.com): a shared memory layer for AI agents backed by Neo4j.
 
 > **Neo4j Labs Project** — This is an experimental project under active development. APIs may change without notice.
 
@@ -30,7 +30,7 @@ func main() {
     ctx := context.Background()
 
     client, err := nams.New(
-        nams.WithEndpoint("https://nams.neo4jsandbox.com"),
+        nams.WithEndpoint("https://memory.neo4jlabs.com/v1"),
         nams.WithAPIKey("your-api-key"),
     )
     if err != nil {

@@ -18,8 +18,11 @@
   "homepage": "https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/packages/vercel-ai-provider",
   "repository": {
     "type": "git",
-    "url": "https://github.com/neo4j-labs/project-nams-integrations.git",
+    "url": "git+https://github.com/neo4j-labs/project-nams-integrations.git",
     "directory": "sdks/typescript/packages/vercel-ai-provider"
+  },
+  "bugs": {
+    "url": "https://github.com/neo4j-labs/project-nams-integrations/issues"
   },
   "license": "Apache-2.0",
   "sideEffects": false,

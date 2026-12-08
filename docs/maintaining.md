@@ -105,6 +105,14 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    with its peer range `~X.Y.0` on `@neo4j-labs/nams`, `pyproject.toml` and
    `__init__.py` of the Python SDK, `Neo4j.Nams.csproj`, the R `DESCRIPTION`
    and the Java `revision`. Go has no version file: its tag is its version.
+   It also turns the unreleased heading of each changelog into the version's:
+   `## [X.Y.Z] - YYYY-MM-DD`, with today's date, under a new empty
+   `## [Unreleased]` in the `CHANGELOG.md` of TypeScript, Python, Go, C# and
+   Java, `## X.Y.Z - YYYY-MM-DD` under a new `## Unreleased` in the provider's,
+   and `# neo4j.nams X.Y.Z` in the R `NEWS.md`, whose
+   `# neo4j.nams (development version)` heading the next R change adds back.
+   It refuses a changelog that has no unreleased heading or already has one
+   for X.Y.Z.
 2. Rehearse the release: run the [Release](../.github/workflows/release.yml)
    workflow on `main` from the Actions tab, or:
 
@@ -113,24 +121,25 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    ```
 
    A rehearsal takes the version of `@neo4j-labs/nams` and checks that every
-   package carries it, runs the production gate, and builds every package as
-   the tag will. It then checks what it built as the registries would:
-   `npm publish --dry-run` and the `repository` that npm provenance needs,
-   `twine check` and an install of the wheel, the sources and javadoc jars,
-   checksums and POM that Maven Central requires (`pomchecker`), and the Go
-   module path. It skips every job in the `release` environment and pushes no
-   tag, so it publishes nothing and waits for no approval. Signing, and each
-   registry's login, are first used on the tag. Anyone with write access can
-   start it; it refuses to run on any other branch. Script Tests fails when a
-   job in `release`, or a step that pushes a tag, could run in a rehearsal
+   package carries it and every changelog has its heading. It runs the
+   production gate and builds every package as the tag will. It then checks
+   what it built as the registries would: `npm publish --dry-run` and the
+   `repository` that npm provenance needs, `twine check` and an install of the
+   wheel, the sources and javadoc jars, checksums and POM that Maven Central
+   requires (`pomchecker`), and the Go module path. It skips every job in the
+   `release` environment and pushes no tag, so it publishes nothing and waits
+   for no approval. Signing, and each registry's login, are first used on the
+   tag. Anyone with write access can start it; it refuses to run on any other
+   branch. Script Tests fails when a job in `release`, or a step that pushes a
+   tag, could run in a rehearsal
    ([`release-rehearsal.test.js`](../.github/scripts/release-rehearsal.test.js)).
-2. Tag the merged commit on `main` and push the tag:
+3. Tag the merged commit on `main` and push the tag:
 
    ```sh
    git tag -a vX.Y.Z -m "NAMS SDKs X.Y.Z" && git push origin vX.Y.Z
    ```
 
-3. The [Release](../.github/workflows/release.yml) workflow checks that the tag
+4. The [Release](../.github/workflows/release.yml) workflow checks that the tag
    is on `main` and that every package carries its version
    (`release-version.js check`). It then runs the production gate,
    [`production-gate.js`](../.github/scripts/production-gate.js): it reads
@@ -139,17 +148,38 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    language that production does not serve. Such an SDK method would fail for
    every user until a NAMS release serves it. Meanwhile it builds every
    package without secrets.
-4. Approve the `release` environment. The publish jobs then run together:
+5. Approve the `release` environment. The publish jobs then run together:
    npm (`@neo4j-labs/nams`, then `@neo4j-labs/nams-ai-provider`, with
    provenance), PyPI (`neo4j-nams`), NuGet (`Neo4j.Nams`), Maven Central
    (`com.neo4jlabs:neo4j-nams`, signed by JReleaser), and the Go module tag
    `sdks/go/vX.Y.Z`. npm, PyPI and NuGet use trusted publishing; the
    `NPM_TOKEN` secret is only for the first publish of a name.
-5. Approve the `release` environment again for the GitHub Release `vX.Y.Z`.
+
+   The publishing secrets, `GPG_*`, `MAVEN_CENTRAL_*` and `NPM_TOKEN`, are
+   secrets of the `release` environment, not of the repository, where any job
+   of any workflow, also one that a PR adds, could read them. Only a `v*` tag
+   deploys to `release`, `rafaljanicki` approves each deployment, and a
+   repository admin can skip the approval. Script Tests fails when a job reads
+   one of them outside `release`.
+
+   Two tag rulesets guard the tags. Only a repository admin can create, move
+   or delete a `v*` tag. Only an admin or a deploy key can push an
+   `sdks/go/v*` tag, and GitHub does not accept GitHub Actions as a bypass
+   actor, so `GITHUB_TOKEN` cannot push one. After the approval, `publish-go`
+   pushes the Go tag over SSH with the deploy key whose private key is
+   `GO_TAG_DEPLOY_KEY`, a secret of `release` alone.
+6. Approve the `release` environment again for the GitHub Release `vX.Y.Z`.
    It carries the R source package, the Java jars and POM, and `SHA256SUMS`,
    and its notes state the NAMS version that production runs (from
    `/v1/version`) and the NAMS commit of the pinned spec.
-6. Submit `neo4j.nams_X.Y.Z.tar.gz` from the GitHub Release to CRAN.
+7. Submit `neo4j.nams_X.Y.Z.tar.gz` from the GitHub Release to CRAN, at
+   <https://cran.r-project.org/submit.html>. CRAN mails its confirmation link
+   to the maintainer that the R `DESCRIPTION` names (`cre`), who confirms it.
+   `rlang-check` in Client Tests runs `R CMD check --as-cran` on every change
+   to the package, so the tarball has no warning. Its NOTEs are "New
+   submission" the first time, and, while `NEWS.md` is headed
+   `(development version)`, that it has no news entries: R reads only a
+   heading that names a version.
 
 Each publish step skips a version that its registry already has, so a run
 that failed part-way is re-run with "Re-run failed jobs".
@@ -208,7 +238,7 @@ The jobs with the admin key check out only the `.github/scripts` of `main`,
 never the PR's, so an approval lets nothing of the PR run with the key but its
 `e2e.yml`. Script Tests fails when a job reads the key without one of the two
 environments, or checks out anything else
-([`admin-key.test.js`](../.github/scripts/admin-key.test.js)).
+([`environment-secrets.test.js`](../.github/scripts/environment-secrets.test.js)).
 
 On a PR, the E2E run waits at `mint`, which shows as a deployment to
 `e2e-admin-pr` waiting for review, and its test jobs wait with it. The PR's

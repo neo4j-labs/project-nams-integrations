@@ -1,4 +1,11 @@
 #' @title Parse helpers for wire-format JSON responses
+#' @description Read one response body, from NAMS or a bridge, into the list
+#'   that the client's methods return, with snake_case field names in the
+#'   order that the body sent them.
+#' @param data A response body parsed by `jsonlite::fromJSON()` with
+#'   `simplifyVector = FALSE`.
+#' @return A named list. A page holds its items in a list, beside the
+#'   page's cursor.
 #' @name parse_helpers
 NULL
 
@@ -12,6 +19,7 @@ parse_metadata <- function(metadata) {
   })
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_message <- function(data) {
   if (is.null(data)) return(NULL)
@@ -26,6 +34,7 @@ parse_message <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_conversation <- function(data) {
   if (is.null(data)) return(NULL)
@@ -45,6 +54,7 @@ parse_conversation <- function(data) {
 }
 
 # REST answers with a page; the bridge with the conversations alone.
+#' @rdname parse_helpers
 #' @export
 parse_conversation_page <- function(data) {
   if (is.null(data)) return(list(conversations = list(), next_cursor = NULL))
@@ -56,6 +66,7 @@ parse_conversation_page <- function(data) {
 
 # REST answers with the page and its cursor; the bridge with the entities
 # alone.
+#' @rdname parse_helpers
 #' @export
 parse_entity_page <- function(data) {
   if (is.null(data)) return(list(entities = list(), next_cursor = NULL))
@@ -65,6 +76,7 @@ parse_entity_page <- function(data) {
        next_cursor = if (is.null(cursor) || !nzchar(cursor)) NULL else cursor)
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_related_entity_list <- function(data) {
   related <- function(item) c(parse_entity(item), list(hops = item$hops))
@@ -73,6 +85,7 @@ parse_related_entity_list <- function(data) {
   list(entities = lapply(data$entities %||% list(), related), truncated = data$truncated)
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_session_info <- function(data) {
   if (is.null(data)) return(NULL)
@@ -84,6 +97,7 @@ parse_session_info <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_observation <- function(data) {
   if (is.null(data)) return(NULL)
@@ -98,6 +112,7 @@ parse_observation <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_reflection <- function(data) {
   if (is.null(data)) return(NULL)
@@ -111,6 +126,7 @@ parse_reflection <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_context <- function(data) {
   if (is.null(data)) return(list(reflections = list(), observations = list(), recent_messages = list()))
@@ -121,6 +137,7 @@ parse_context <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_entity <- function(data) {
   if (is.null(data)) return(NULL)
@@ -141,6 +158,7 @@ parse_entity <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_entity_history <- function(data) {
   if (is.null(data)) return(NULL)
@@ -150,6 +168,7 @@ parse_entity_history <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_preference <- function(data) {
   if (is.null(data)) return(NULL)
@@ -162,6 +181,7 @@ parse_preference <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_fact <- function(data) {
   if (is.null(data)) return(NULL)
@@ -174,6 +194,7 @@ parse_fact <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_relationship <- function(data) {
   if (is.null(data)) return(NULL)
@@ -192,6 +213,7 @@ parse_relationship <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_trace <- function(data) {
   if (is.null(data)) return(NULL)
@@ -215,6 +237,7 @@ parse_trace <- function(data) {
 }
 
 # REST answers with a page; the bridge with the traces alone.
+#' @rdname parse_helpers
 #' @export
 parse_trace_page <- function(data) {
   if (is.null(data)) return(list(traces = list(), has_more = NULL))
@@ -222,6 +245,7 @@ parse_trace_page <- function(data) {
   list(traces = lapply(data$traces %||% list(), parse_trace), has_more = data$has_more)
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_step <- function(data) {
   if (is.null(data)) return(NULL)
@@ -240,6 +264,7 @@ parse_step <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_agent_step <- function(data) {
   if (is.null(data)) return(NULL)
@@ -257,6 +282,7 @@ parse_agent_step <- function(data) {
 
 # A step that search_steps found, with its score and its trace's task, outcome
 # and success; NULL for a text match and for a step recorded without a trace.
+#' @rdname parse_helpers
 #' @export
 parse_step_match <- function(data) {
   if (is.null(data)) return(NULL)
@@ -269,6 +295,7 @@ parse_step_match <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_agent_step_explanation <- function(data) {
   if (is.null(data)) return(NULL)
@@ -278,6 +305,7 @@ parse_agent_step_explanation <- function(data) {
   base
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_tool_call <- function(data) {
   if (is.null(data)) return(NULL)
@@ -295,6 +323,7 @@ parse_tool_call <- function(data) {
   )
 }
 
+#' @rdname parse_helpers
 #' @export
 parse_tool_stats <- function(data) {
   if (is.null(data)) return(NULL)

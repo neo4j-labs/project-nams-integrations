@@ -84,7 +84,7 @@ jobs:
       - name: Create a nams-sdk-sync token
         id: app-token
         if: vars.SDK_SYNC_APP_ID != ''
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           # The action signs its JWT with this value as the issuer, which GitHub
           # accepts as the App ID or the client ID. The `app-id` input is deprecated.
@@ -166,7 +166,7 @@ jobs:
           package-manager-cache: false
 
       - &setup-uv
-        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false
 
@@ -175,7 +175,7 @@ jobs:
         run: uv python install 3.12
 
       - &setup-go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: sdks/go/go.mod
           cache: false
@@ -195,12 +195,13 @@ jobs:
 
       # The client builds on Java 17 and the examples on Java 25; the last is JAVA_HOME.
       - &setup-java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: |
             25
             17
+          problem-matcher: true
 
       - &setup-r
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
@@ -226,6 +227,7 @@ jobs:
             any::jsonlite
             any::jsonvalidate
             any::webfakes
+            roxygen2@8.1.2
 
       - name: Keep the commit check out of the checkout
         run: cp .github/scripts/claude-commits.js "$RUNNER_TEMP/claude-commits.js"
@@ -245,7 +247,7 @@ jobs:
         id: claude
         # Within the hour that the credentials last.
         timeout-minutes: 50
-        uses: anthropics/claude-code-action@f431adaf77e0fecf918431e75a2b5b45b85af002 # v1.0.283
+        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         env: &claude-env
           # Every model alias goes to the one profile that the role may call.
           ANTHROPIC_DEFAULT_OPUS_MODEL: ${{ vars.CLAUDE_MODEL }}
@@ -286,7 +288,7 @@ jobs:
       - name: Create a nams-sdk-sync token
         id: app-token
         if: ${{ !cancelled() && steps.claude.outcome != 'skipped' && vars.SDK_SYNC_APP_ID != '' }}
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.SDK_SYNC_APP_ID }}
           private-key: ${{ secrets.SDK_SYNC_APP_PRIVATE_KEY }}
@@ -388,7 +390,7 @@ jobs:
       - name: Create a nams-sdk-sync token
         id: app-token
         if: vars.SDK_SYNC_APP_ID != ''
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.SDK_SYNC_APP_ID }}
           private-key: ${{ secrets.SDK_SYNC_APP_PRIVATE_KEY }}
@@ -399,7 +401,7 @@ jobs:
 
       - name: Work on the PR
         timeout-minutes: 50
-        uses: anthropics/claude-code-action@f431adaf77e0fecf918431e75a2b5b45b85af002 # v1.0.283
+        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         env: *claude-env
         with:
           use_bedrock: 'true'

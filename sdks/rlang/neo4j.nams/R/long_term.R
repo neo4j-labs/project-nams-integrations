@@ -1,6 +1,12 @@
 #' @title bulk_entity — an entity of a bulk add
 #' @description An entity that `bulk_add_entities` takes. `properties` are
 #'   its typed property values, strings only; a `NULL` `user_id` shares it.
+#' @param name The entity's name.
+#' @param type The entity's type, as the active ontology names it.
+#' @param description A description of the entity, or `NULL`.
+#' @param properties A named list of strings, or `NULL`.
+#' @param user_id The user the entity belongs to, or `NULL`.
+#' @return A named list without the `NULL` arguments.
 #' @export
 bulk_entity <- function(name, type, description = NULL, properties = NULL, user_id = NULL) {
   entity <- list(name = name, type = type, description = description, properties = properties, user_id = user_id)
@@ -10,6 +16,13 @@ bulk_entity <- function(name, type, description = NULL, properties = NULL, user_
 #' @title bulk_relationship — a relationship of a bulk add
 #' @description A relationship that `bulk_add_relationships` takes. A `NULL`
 #'   `confidence` leaves NAMS's 1; another is above 0 and at most 1.
+#' @param source_id,target_id The ids of the entities that the relationship
+#'   joins.
+#' @param relationship_type The relationship's type.
+#' @param confidence A number above 0 and at most 1, or `NULL`.
+#' @param properties A named list of strings, or `NULL`.
+#' @param user_id The user the relationship belongs to, or `NULL`.
+#' @return A named list without the `NULL` arguments.
 #' @export
 bulk_relationship <- function(source_id, target_id, relationship_type, confidence = NULL, properties = NULL,
                              user_id = NULL) {

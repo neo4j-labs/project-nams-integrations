@@ -1,6 +1,6 @@
 # R Client — neo4j.nams
 
-R client for neo4j-agent-memory, providing short-term, long-term, and reasoning memory operations via R6 classes and httr2.
+R client for the [Neo4j Agent Memory Service (NAMS)](https://memory.neo4jlabs.com), providing short-term, long-term, and reasoning memory operations via R6 classes and httr2.
 
 ## Installation
 

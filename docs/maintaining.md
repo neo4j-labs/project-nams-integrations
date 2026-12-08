@@ -105,6 +105,25 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    with its peer range `~X.Y.0` on `@neo4j-labs/nams`, `pyproject.toml` and
    `__init__.py` of the Python SDK, `Neo4j.Nams.csproj`, the R `DESCRIPTION`
    and the Java `revision`. Go has no version file: its tag is its version.
+2. Rehearse the release: run the [Release](../.github/workflows/release.yml)
+   workflow on `main` from the Actions tab, or:
+
+   ```sh
+   gh workflow run release.yml --ref main
+   ```
+
+   A rehearsal takes the version of `@neo4j-labs/nams` and checks that every
+   package carries it, runs the production gate, and builds every package as
+   the tag will. It then checks what it built as the registries would:
+   `npm publish --dry-run` and the `repository` that npm provenance needs,
+   `twine check` and an install of the wheel, the sources and javadoc jars,
+   checksums and POM that Maven Central requires (`pomchecker`), and the Go
+   module path. It skips every job in the `release` environment and pushes no
+   tag, so it publishes nothing and waits for no approval. Signing, and each
+   registry's login, are first used on the tag. Anyone with write access can
+   start it; it refuses to run on any other branch. Script Tests fails when a
+   job in `release`, or a step that pushes a tag, could run in a rehearsal
+   ([`release-rehearsal.test.js`](../.github/scripts/release-rehearsal.test.js)).
 2. Tag the merged commit on `main` and push the tag:
 
    ```sh

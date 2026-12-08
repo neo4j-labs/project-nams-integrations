@@ -7,15 +7,21 @@ name: Release
 # serve. The publish jobs run in the `release` environment, which only `v*`
 # tags may deploy to; each publish step skips a version that its registry
 # already has, so a failed run can be re-run.
+#
+# A dispatch on main is a rehearsal: it runs the same checks and builds, and the
+# registries' own checks of what it built, at the version that every package
+# carries. It publishes nothing and pushes no tag.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A rehearsal never waits for, or replaces, a pending release.
 concurrency:
-  group: release
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release-rehearsal' || 'release' }}
   cancel-in-progress: false
 
 env:
@@ -23,7 +29,7 @@ env:
 
 jobs:
   check:
-    name: Tag and versions
+    name: Ref and versions
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -35,9 +41,18 @@ jobs:
           persist-credentials: false
 
       - name: Check that the tag is on main
+        if: github.event_name == 'push'
         run: |
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$GITHUB_REF_NAME points to $GITHUB_SHA, which is not on main."
+            exit 1
+          fi
+
+      - name: Check that the rehearsal runs on main
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::A rehearsal runs on main, not on $GITHUB_REF."
             exit 1
           fi
 
@@ -45,11 +60,39 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Check that every package carries the version of the tag
-        run: node .github/scripts/release-version.js check "$GITHUB_REF_NAME"
-
+      # A rehearsal takes the version of the SDK package, and the check then
+      # holds every other package to it.
       - id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        name: Read the version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            version=$(node -p "require('./sdks/typescript/package.json').version")
+          else
+            version=${GITHUB_REF_NAME#v}
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check that every package carries the version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node .github/scripts/release-version.js check "v$VERSION"
+
+      # The module proxy refuses a tag whose module path does not match, and a
+      # major version from v2 needs its /vN suffix.
+      - name: Check that the Go module path fits the version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          module=$(sed -n 's/^module //p' sdks/go/go.mod)
+          major=${VERSION%%.*}
+          if [ "$module" != "$GO_MODULE" ]; then
+            echo "::error::sdks/go/go.mod declares $module, but the release tags $GO_MODULE."
+            exit 1
+          fi
+          if [ "$major" -ge 2 ] && [ "${module##*/}" != "v$major" ]; then
+            echo "::error::$VERSION needs the module path $GO_MODULE/v$major."
+            exit 1
+          fi
 
   gate:
     name: Production gate
@@ -75,6 +118,8 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,6 +140,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          mkdir -p "$RUNNER_TEMP/npm"
           npm pack --pack-destination "$RUNNER_TEMP/npm"
 
       - name: Pack @neo4j-labs/nams-ai-provider
@@ -103,6 +149,30 @@ jobs:
           npm ci
           npm run build
           npm pack --pack-destination "$RUNNER_TEMP/npm"
+
+      - name: Check that each package names this repository, as npm provenance needs
+        run: |
+          for package in nams nams-ai-provider; do
+            repository=$(tar -xOzf "$RUNNER_TEMP/npm/neo4j-labs-$package-$VERSION.tgz" package/package.json \
+              | jq -r '.repository.url // .repository // ""' | sed -e 's/^git+//' -e 's/\.git$//')
+            if [ "$repository" != "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" ]; then
+              echo "::error::@neo4j-labs/$package names the repository '$repository', not $GITHUB_SERVER_URL/$GITHUB_REPOSITORY."
+              exit 1
+            fi
+          done
+
+      # npm refuses a dry run of a version that it already has, so a re-run of
+      # a release skips that version, as the publish job does.
+      - name: Check the tarballs with npm publish --dry-run
+        run: |
+          for package in nams nams-ai-provider; do
+            name="@neo4j-labs/$package"
+            if [ "$GITHUB_EVENT_NAME" = push ] && npm view "$name@$VERSION" version >/dev/null 2>&1; then
+              echo "$name $VERSION is already on npm."
+              continue
+            fi
+            npm publish "$RUNNER_TEMP/npm/neo4j-labs-$package-$VERSION.tgz" --dry-run --access public
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -129,6 +199,18 @@ jobs:
         run: |
           python -m pip install build
           python -m build --outdir "$RUNNER_TEMP/dist"
+
+      - name: Check the sdist and wheel with twine
+        run: |
+          python -m pip install twine
+          twine check --strict "$RUNNER_TEMP"/dist/*
+
+      - name: Install the wheel and import it
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m venv wheel-check
+          wheel-check/bin/pip install dist/*.whl
+          wheel-check/bin/python -c 'import neo4j_nams; print(neo4j_nams.__version__)'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -164,6 +246,8 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -180,6 +264,17 @@ jobs:
       - name: Stage the jars and the flattened POM
         working-directory: sdks/java
         run: mvn -B -ntp -Prelease -pl neo4j-nams -DskipTests deploy
+
+      # Maven Central also needs a signature on each file, which only the
+      # publish job can make.
+      - name: Check the staged artifacts against the Maven Central rules
+        working-directory: sdks/java/neo4j-nams/target/staging-deploy/com/neo4jlabs/neo4j-nams/${{ env.VERSION }}
+        run: |
+          for file in "neo4j-nams-$VERSION"{.jar,-sources.jar,-javadoc.jar,.pom}; do
+            echo "$(cat "$file.md5")  $file" | md5sum --check --strict
+            echo "$(cat "$file.sha1")  $file" | sha1sum --check --strict
+          done
+          mvn -B -ntp -f "neo4j-nams-$VERSION.pom" org.kordamp.maven:pomchecker-maven-plugin:1.15.0:check-maven-central
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -218,6 +313,7 @@ jobs:
   publish-npm:
     name: Publish to npm
     needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -267,6 +363,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -288,6 +385,7 @@ jobs:
   publish-nuget:
     name: Publish to NuGet
     needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -328,6 +426,7 @@ jobs:
   publish-maven:
     name: Publish to Maven Central
     needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -377,6 +476,7 @@ jobs:
   publish-go:
     name: Tag the Go module
     needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -419,6 +519,7 @@ jobs:
   github-release:
     name: GitHub Release
     needs: [check, build-java, build-r, publish-npm, publish-pypi, publish-nuget, publish-maven, publish-go]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

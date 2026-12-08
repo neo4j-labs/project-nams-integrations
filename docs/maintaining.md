@@ -134,6 +134,13 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    (`com.neo4jlabs:neo4j-nams`, signed by JReleaser), and the Go module tag
    `sdks/go/vX.Y.Z`. npm, PyPI and NuGet use trusted publishing; the
    `NPM_TOKEN` secret is only for the first publish of a name.
+
+   The publishing secrets, `GPG_*`, `MAVEN_CENTRAL_*` and `NPM_TOKEN`, are
+   secrets of the `release` environment, not of the repository, where any job
+   of any workflow, also one that a PR adds, could read them. Only a `v*` tag
+   deploys to `release`, `rafaljanicki` approves each deployment, and a
+   repository admin can skip the approval. Script Tests fails when a job reads
+   one of them outside `release`.
 5. Approve the `release` environment again for the GitHub Release `vX.Y.Z`.
    It carries the R source package, the Java jars and POM, and `SHA256SUMS`,
    and its notes state the NAMS version that production runs (from
@@ -197,7 +204,7 @@ The jobs with the admin key check out only the `.github/scripts` of `main`,
 never the PR's, so an approval lets nothing of the PR run with the key but its
 `e2e.yml`. Script Tests fails when a job reads the key without one of the two
 environments, or checks out anything else
-([`admin-key.test.js`](../.github/scripts/admin-key.test.js)).
+([`environment-secrets.test.js`](../.github/scripts/environment-secrets.test.js)).
 
 On a PR, the E2E run waits at `mint`, which shows as a deployment to
 `e2e-admin-pr` waiting for review, and its test jobs wait with it. The PR's

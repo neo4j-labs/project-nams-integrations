@@ -100,6 +100,10 @@
   400. NAMS pages by offset, with no cursor: read the next page from `offset`
   plus the traces read while `has_more` is `TRUE`. On the bridge `has_more`
   is `NULL`.
+* The package needs R 4.1.0 or later and httr2 1.1.0 or later. httr2 1.1.0
+  brings curl 6.1.0, in which an interrupt no longer turns into an error.
+  With an older curl, an interrupt during a GET, PUT or DELETE was taken for
+  a lost connection, and the request was sent again.
 
 ## New features
 

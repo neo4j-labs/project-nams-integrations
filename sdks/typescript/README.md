@@ -6,7 +6,7 @@
 
 > **Package installation.** Install with `npm install @neo4j-labs/nams`
 > ([package page](https://www.npmjs.com/package/@neo4j-labs/nams)). The first
-> release under this name is 0.7.0; releases up to 0.6.0 were published as
+> release under this name is 1.0.0; releases up to 0.6.0 were published as
 > [`@neo4j-labs/agent-memory`](https://www.npmjs.com/package/@neo4j-labs/agent-memory).
 > Source lives with the other NAMS SDKs in
 > [`neo4j-labs/project-nams-integrations`](https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript).

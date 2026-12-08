@@ -78,7 +78,7 @@ npm install @neo4j-labs/nams-ai-provider @neo4j-labs/nams ai@^7 zod@^4
 
 The peer dependencies are `ai` `^7.0.0`, `zod` `^3.25.76 || ^4.1.8` and
 `@neo4j-labs/nams` `~X.Y.0`, where X.Y is the provider's own minor version: the
-provider and the SDK are released together at one version, from 0.7.0 on.
+provider and the SDK are released together at one version, from 1.0.0 on.
 Provider releases up to 0.5.0 need the SDK under its earlier name,
 `@neo4j-labs/agent-memory`.
 Two optional peers are needed only for one feature each:

@@ -124,14 +124,20 @@ const REPO = join(__dirname, '..', '..');
 const CHANGELOGS = [...KEEP_A_CHANGELOG, PROVIDER_CHANGELOG, R_NEWS];
 const VERSION_FILES = Object.keys(versionFiles('0.0.0')).filter((path) => !CHANGELOGS.includes(path));
 
+const R_DEVELOPMENT = '# neo4j.nams (development version)';
+
 function copyOfRepoVersionFiles() {
   const root = mkdtempSync(join(tmpdir(), 'release-version-repo-'));
   for (const path of [...VERSION_FILES, ...CHANGELOGS]) cpSync(join(REPO, path), join(root, path));
+  // From a release until the next R change, NEWS.md has no development heading.
+  const news = readFileSync(join(root, R_NEWS), 'utf8');
+  if (!news.split('\n').includes(R_DEVELOPMENT)) writeFileSync(join(root, R_NEWS), `${R_DEVELOPMENT}\n\n${news}`);
   return root;
 }
 
 test('set writes the version to every file of the repository, so that check passes', () => {
   const root = copyOfRepoVersionFiles();
+  const changelogs = Object.fromEntries(CHANGELOGS.map((path) => [path, readFileSync(join(root, path), 'utf8')]));
   const result = run(root, 'set', '9.8.7');
   assert.equal(result.status, 0, result.stderr);
   const checked = run(root, 'check', 'v9.8.7');
@@ -149,10 +155,10 @@ test('set writes the version to every file of the repository, so that check pass
   const unreleased = {
     ...Object.fromEntries(KEEP_A_CHANGELOG.map((path) => [path, '## [Unreleased]\n'])),
     [PROVIDER_CHANGELOG]: '## Unreleased\n',
-    [R_NEWS]: '# neo4j.nams (development version)\n',
+    [R_NEWS]: `${R_DEVELOPMENT}\n`,
   };
   for (const path of CHANGELOGS) {
-    const before = readFileSync(join(REPO, path), 'utf8');
+    const before = changelogs[path];
     const after = readFileSync(join(root, path), 'utf8');
     const released = /^#+ (?:neo4j\.nams )?\[?9\.8\.7\]?.*\n/m.exec(after);
     assert.ok(released, `${path} has no 9.8.7 heading`);

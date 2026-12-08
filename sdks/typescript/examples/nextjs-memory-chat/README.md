@@ -157,7 +157,7 @@ packages before** installing this example; their exports point at
 `sdks/typescript/dist/` and `sdks/typescript/packages/vercel-ai-provider/dist/`, and npm
 does not build local `file:` dependencies on installation. For standalone
 copies, follow the [copy checklist](../README.md#copying-an-example), install
-`@neo4j-labs/nams-ai-provider` and `@neo4j-labs/nams` (0.7.0 or later, at the
+`@neo4j-labs/nams-ai-provider` and `@neo4j-labs/nams` (1.0.0 or later, at the
 same version) from npm instead of the `file:` links, and verify the selected artifacts supply
 every API used here.
 

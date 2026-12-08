@@ -1,4 +1,4 @@
-// Package nams provides a Go client for neo4j-agent-memory.
+// Package nams is the Go client for the Neo4j Agent Memory Service (NAMS).
 //
 // Two transports ship in-box:
 //

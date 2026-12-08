@@ -11,7 +11,7 @@ against the hosted [Neo4j Agent Memory Service (NAMS)](https://memory.neo4jlabs.
 
 > ⚠️ **Neo4j Labs Project**
 >
-> These examples are part of [`neo4j-agent-memory`](https://github.com/neo4j-labs/agent-memory), a Neo4j Labs project. They are actively maintained but not officially supported. There are no SLAs, backward-compatibility guarantees, or scheduled deprecation commitments. APIs may change without notice. Community support is available via the [Neo4j Community Forum](https://community.neo4j.com).
+> These examples are part of [`neo4j-labs/project-nams-integrations`](https://github.com/neo4j-labs/project-nams-integrations), a Neo4j Labs project. They are actively maintained but not officially supported. There are no SLAs, backward-compatibility guarantees, or scheduled deprecation commitments. APIs may change without notice. Community support is available via the [Neo4j Community Forum](https://community.neo4j.com).
 
 ## Prerequisites
 
@@ -116,12 +116,12 @@ so rebuild and reinstall after SDK changes. An install cannot create missing
 ## Support
 
 - 💬 [Neo4j Community Forum](https://community.neo4j.com)
-- 🐛 [GitHub Issues](https://github.com/neo4j-labs/agent-memory/issues)
+- 🐛 [GitHub Issues](https://github.com/neo4j-labs/project-nams-integrations/issues)
 - 📖 [TypeScript SDK documentation](https://neo4j.com/labs/agent-memory/sdks/typescript)
 
 ## License
 
-Apache 2.0 — see the main `neo4j-agent-memory` repository for details.
+Apache 2.0 — see [LICENSE](../LICENSE).
 
 ---
 

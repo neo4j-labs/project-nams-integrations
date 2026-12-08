@@ -233,3 +233,47 @@ jobs:
               stop_on_failure = TRUE,
               filter = '^(transport-selection|short-term|long-term|reasoning|ontology|models|memory-client|transport|e2e-settings|contract-harness|contract|errors-retry|user-data|workspace)$')
           "
+
+  # The R package as CRAN checks it: built, then installed, with its help
+  # pages, examples and every test file. The roxygen2 version is pinned so
+  # that man/ is the same wherever it is written; claude.yml pins the same.
+  rlang-check:
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.rlang == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+      - name: Setup R
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: '4.4.0'
+          use-public-rspm: false
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libsodium-dev libnode-dev
+      - name: Install R dependencies
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          working-directory: sdks/rlang/neo4j.nams
+          needs: check
+          extra-packages: |
+            any::rcmdcheck
+            roxygen2@8.1.2
+      - name: man/ is what roxygen writes
+        working-directory: sdks/rlang/neo4j.nams
+        run: |
+          Rscript -e 'roxygen2::roxygenise(roclets = "rd")'
+          if [ -n "$(git status --porcelain -- man DESCRIPTION)" ]; then
+            git status --short -- man DESCRIPTION
+            git diff -- man DESCRIPTION
+            echo "::error::man/ differs from what roxygen2 writes; run roxygen2::roxygenise(roclets = \"rd\") and commit it"
+            exit 1
+          fi
+      - name: R CMD check --as-cran
+        uses: r-lib/actions/check-r-package@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          working-directory: sdks/rlang/neo4j.nams
+          args: 'c("--no-manual", "--as-cran")'
+          error-on: '"warning"'

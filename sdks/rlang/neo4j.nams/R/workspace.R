@@ -2,6 +2,10 @@
 #' @description The connection that `switch_database` and
 #'   `test_database_connection` take. A `NULL` `database` is the instance's
 #'   home database.
+#' @param uri The Neo4j URI, such as `neo4j+s://<host>`.
+#' @param username,password The credentials of the Neo4j user.
+#' @param database The database's name, or `NULL`.
+#' @return A named list without the `NULL` arguments.
 #' @export
 database_connection <- function(uri, username, password, database = NULL) {
   connection <- list(uri = uri, username = username, password = password, database = database)

@@ -535,6 +535,8 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- **The README's quick start connects to the hosted service,**
+  `https://memory.neo4jlabs.com/v1`. It named a non-production host.
 - **REST: `SearchMessages` with `WithThreshold` works against NAMS.** NAMS
   takes no threshold and answers a search that sends one with 400 `unknown
   field: threshold`. The REST transport no longer sends it, and drops each

@@ -450,6 +450,9 @@
   `Authentication failed: <status>`; `connect()` and the bridge transport keep
   their messages.
 
+* Every exported function and class has a help page, such as
+  `?MemoryClient`, `?bulk_entity` and `?parse_helpers`.
+
 ## Bug fixes
 
 * A bridge call whose arguments are all `NULL`, such as

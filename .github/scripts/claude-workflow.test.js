@@ -56,6 +56,15 @@ test('claude.yml installs the golangci-lint version that Client Tests pins', () 
   assert.equal(pin(workflow), pin(readFileSync(join(workflows, 'client-tests.yml'), 'utf8')));
 });
 
+// A chunk run that changes the R package writes its man/ with roxygen, which
+// Client Tests compares with what its own roxygen version writes.
+test('claude.yml installs the roxygen2 version that Client Tests pins', () => {
+  const pin = (text) => text.match(/^[ \t]+roxygen2@(\d+\.\d+\.\d+)$/m)?.[1];
+  const pinned = pin(readFileSync(join(workflows, 'client-tests.yml'), 'utf8'));
+  assert.ok(pinned);
+  assert.equal(pin(workflow), pinned);
+});
+
 test('claude.yml declares every gate output that a later job reads', () => {
   const declared = new Set([...workflow.matchAll(/^ {6}([a-z-]+): \$\{\{ steps\.gate\.outputs\.\1 \}\}$/gm)].map((m) => m[1]));
   const read = new Set([...workflow.matchAll(/needs\.gate\.outputs\.([a-z-]+)/g)].map((m) => m[1]));

@@ -4,8 +4,8 @@ The rules for every SDK are in [`sdks/AGENTS.md`](../AGENTS.md).
 
 R package `neo4j.nams`. Classes are R6, and HTTP is httr2.
 
-CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
-`rlang` and `rlang-ontology` in E2E.
+CI: `rlang-tests` and `rlang-check` in Client Tests, `rlang-conformance` in
+TCK Tests, and `rlang` and `rlang-ontology` in E2E.
 
 ## Public API
 
@@ -34,8 +34,14 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
 - **The client options are `max_retries` and `max_retry_wait` (seconds).** An
   interrupt stops a request and the wait before a retry. The workspace option
   is `workspace_id`.
-- **`NAMESPACE` is kept by hand, and roxygen is not run.** Export a new public
-  name there, and give it the `@export` tag that the others have.
+- **`NAMESPACE` is kept by hand.** Export a new public name there, and give
+  it the `@export` tag that the others have.
+- **`man/` is roxygen's, from its Rd roclet only.** Document each export, its
+  `@param`s and its `@return` in the roxygen comment, run
+  `Rscript -e 'roxygen2::roxygenise(roclets = "rd")'` in
+  `sdks/rlang/neo4j.nams` with the roxygen2 version that `rlang-check` pins,
+  and commit `man/`. `rlang-check` fails when `man/` differs from what that
+  run writes, and on any `R CMD check --as-cran` warning.
 
 ## Tests
 
@@ -46,5 +52,8 @@ CI: `rlang-tests` in Client Tests, `rlang-conformance` in TCK Tests, and
   `rlang-conformance` the integration test, which needs a bridge server.
 - **The tests source the package code without installing it**, so they do
   not catch a missing export.
+- **`rlang-check` runs every test file from the built package**, where
+  `contract/` is absent: a contract test skips there, and any other test
+  needs neither the network nor a file outside the package.
 
 The changelog is the package's NEWS file, under the development version.

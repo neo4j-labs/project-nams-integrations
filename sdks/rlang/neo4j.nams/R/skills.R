@@ -5,6 +5,15 @@
 #'   messages they brought), `entity_id`, `ontology_class`, or `from` and `to`
 #'   (ISO 8601). `user_id` reads only that user's memory, with any type, and
 #'   `focus_entity_ids` narrows a re-distill to one community of steps.
+#' @param type The kind of scope.
+#' @param user_id The user whose memory is read, or `NULL`.
+#' @param conversation_ids,trace_ids,focus_entity_ids Character vectors of
+#'   ids, or `NULL`.
+#' @param entity_id The id of an entity, or `NULL`.
+#' @param ontology_class The name of an ontology class, or `NULL`.
+#' @param from,to ISO 8601 timestamps, or `NULL`.
+#' @return A named list without the `NULL` arguments, with each id vector as
+#'   a list.
 #' @export
 skill_scope <- function(type, user_id = NULL, conversation_ids = NULL, trace_ids = NULL,
                         entity_id = NULL, ontology_class = NULL, from = NULL, to = NULL,
@@ -28,6 +37,12 @@ skill_scope <- function(type, user_id = NULL, conversation_ids = NULL, trace_ids
 #' @description `op` is "reorder", which needs `position`, "retype", which
 #'   needs `kind` ("script" or "description"), "edit_criterion", which needs
 #'   `criterion`, or "remove". An edit applies its ops in order.
+#' @param op The kind of change.
+#' @param step_id The id of the step that the change applies to.
+#' @param position The step's new position, or `NULL`.
+#' @param kind The step's new kind, or `NULL`.
+#' @param criterion The step's new criterion, or `NULL`.
+#' @return A named list without the `NULL` arguments.
 #' @export
 skill_edit_op <- function(op, step_id, position = NULL, kind = NULL, criterion = NULL) {
   edit <- list(op = op, step_id = step_id, position = position, kind = kind, criterion = criterion)

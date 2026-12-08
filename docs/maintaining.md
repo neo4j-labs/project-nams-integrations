@@ -141,8 +141,10 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    <https://cran.r-project.org/submit.html>. CRAN mails its confirmation link
    to the maintainer that the R `DESCRIPTION` names (`cre`), who confirms it.
    `rlang-check` in Client Tests runs `R CMD check --as-cran` on every change
-   to the package, so the tarball has no warning; the NOTEs that remain are
-   CRAN's own, such as "New submission" the first time.
+   to the package, so the tarball has no warning. Its NOTEs are "New
+   submission" the first time, and, while `NEWS.md` is headed
+   `(development version)`, that it has no news entries: R reads only a
+   heading that names a version.
 
 Each publish step skips a version that its registry already has, so a run
 that failed part-way is re-run with "Re-run failed jobs".

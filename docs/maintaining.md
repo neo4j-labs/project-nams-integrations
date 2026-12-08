@@ -105,6 +105,14 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    with its peer range `~X.Y.0` on `@neo4j-labs/nams`, `pyproject.toml` and
    `__init__.py` of the Python SDK, `Neo4j.Nams.csproj`, the R `DESCRIPTION`
    and the Java `revision`. Go has no version file: its tag is its version.
+   It also turns the unreleased heading of each changelog into the version's:
+   `## [X.Y.Z] - YYYY-MM-DD`, with today's date, under a new empty
+   `## [Unreleased]` in the `CHANGELOG.md` of TypeScript, Python, Go, C# and
+   Java, `## X.Y.Z - YYYY-MM-DD` under a new `## Unreleased` in the provider's,
+   and `# neo4j.nams X.Y.Z` in the R `NEWS.md`, whose
+   `# neo4j.nams (development version)` heading the next R change adds back.
+   It refuses a changelog that has no unreleased heading or already has one
+   for X.Y.Z.
 2. Tag the merged commit on `main` and push the tag:
 
    ```sh

@@ -504,8 +504,15 @@ follows [Semantic Versioning](https://semver.org).
   optional parameters.** Source that calls them compiles unchanged; a library
   built against an earlier version must be rebuilt.
 
+- **The NuGet package carries the README**, and links the repository and
+  the C# SDK's directory, so nuget.org shows them. Its description names the
+  Neo4j Agent Memory Service (NAMS).
+
 ### Fixed
 
+- **The README's quick start connects to the hosted service,**
+  `https://memory.neo4jlabs.com/v1`, with an API key. It named a
+  non-production host.
 - **REST: `SearchMessagesAsync` with a `threshold` works against NAMS.** NAMS
   takes no threshold and answers a search that sends one with 400 `unknown
   field: threshold`. The REST transport no longer sends it, and drops each

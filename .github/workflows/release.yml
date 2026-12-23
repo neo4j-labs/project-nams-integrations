@@ -1,12 +1,13 @@
 name: Release
 
-# Publishes all six SDKs at the version of a vX.Y.Z tag, then makes one GitHub
-# Release for it. The tag must be on main, and every package must already carry
-# its version (`node .github/scripts/release-version.js set X.Y.Z` in a PR).
-# Nothing is published when an SDK maps an operation that production does not
-# serve. The publish jobs run in the `release` environment, which only `v*`
-# tags may deploy to; each publish step skips a version that its registry
-# already has, so a failed run can be re-run.
+# Publishes all six SDKs at the version of a vX.Y.Z tag, C# only when the
+# variable NUGET_USER is set, then makes one GitHub Release for it. The tag must
+# be on main, and every package must already carry its version
+# (`node .github/scripts/release-version.js set X.Y.Z` in a PR). Nothing is
+# published when an SDK maps an operation that production does not serve. The
+# publish jobs run in the `release` environment, which only `v*` tags may deploy
+# to; each publish step skips a version that its registry already has, so a
+# failed run can be re-run.
 #
 # A dispatch on main is a rehearsal: it runs the same checks and builds, and the
 # registries' own checks of what it built, at the version that every package
@@ -382,10 +383,12 @@ jobs:
         with:
           skip-existing: true
 
+  # NUGET_USER is the nuget.org account of the trusted-publishing policy. It is a
+  # repository variable: a job's `if` cannot read a variable of its environment.
   publish-nuget:
     name: Publish to NuGet
     needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && vars.NUGET_USER != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -395,15 +398,6 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Check that NUGET_USER is set
-        env:
-          NUGET_USER: ${{ vars.NUGET_USER }}
-        run: |
-          if [ -z "$NUGET_USER" ]; then
-            echo "::error::Set the variable NUGET_USER to the nuget.org account of the trusted-publishing policy."
-            exit 1
-          fi
-
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0'
@@ -516,10 +510,18 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: go list -m "$GO_MODULE@v$VERSION"
 
+  # Without a status function such as cancelled(), GitHub skips a job when one
+  # that it needs is skipped, as publish-nuget may be.
   github-release:
     name: GitHub Release
     needs: [check, build-java, build-r, publish-npm, publish-pypi, publish-nuget, publish-maven, publish-go]
-    if: github.event_name == 'push'
+    if: >-
+      !cancelled() && github.event_name == 'push'
+      && needs.publish-npm.result == 'success'
+      && needs.publish-pypi.result == 'success'
+      && needs.publish-maven.result == 'success'
+      && needs.publish-go.result == 'success'
+      && (needs.publish-nuget.result == 'success' || needs.publish-nuget.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -559,7 +561,9 @@ jobs:
           cat SHA256SUMS
 
       - name: Write the release notes
-        run: node .github/scripts/release-notes.js "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+        env:
+          WITHOUT_NUGET: ${{ needs.publish-nuget.result == 'skipped' || '' }}
+        run: node .github/scripts/release-notes.js "$GITHUB_REF_NAME" ${WITHOUT_NUGET:+--without-nuget} > "$RUNNER_TEMP/notes.md"
 
       - name: Create the release
         run: |

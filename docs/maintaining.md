@@ -155,6 +155,14 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    `sdks/go/vX.Y.Z`. npm, PyPI and NuGet use trusted publishing; the
    `NPM_TOKEN` secret is only for the first publish of a name.
 
+   `publish-nuget` runs only when the repository variable `NUGET_USER` names
+   the nuget.org account of the trusted-publishing policy. A variable of the
+   `release` environment does not count, because a job's `if` cannot read it.
+   While `NUGET_USER` is unset, the job is skipped and the release goes on
+   without C#: the notes of the GitHub Release say that C# is not on nuget.org
+   yet, and [C# is published later](#publishing-c-after-the-release). A NuGet
+   publish that fails blocks the GitHub Release, as any other does.
+
    The publishing secrets, `GPG_*`, `MAVEN_CENTRAL_*` and `NPM_TOKEN`, are
    secrets of the `release` environment, not of the repository, where any job
    of any workflow, also one that a PR adds, could read them. Only a `v*` tag
@@ -183,6 +191,39 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
 
 Each publish step skips a version that its registry already has, so a run
 that failed part-way is re-run with "Re-run failed jobs".
+
+### Publishing C# after the release
+
+When a release skipped NuGet, publish `Neo4j.Nams` at the same version from
+the same tag:
+
+1. On nuget.org, add a trusted-publishing policy for this repository, the
+   workflow `release.yml` and the environment `release`. Set the repository
+   variable `NUGET_USER` to the account that owns the policy.
+2. Within 30 days of the tag's push, the limit that GitHub sets, open the tag's
+   Release run and choose "Re-run all jobs". GitHub does not document a re-run
+   of a skipped job alone; a re-run of all jobs evaluates each job's condition
+   again.
+3. Approve the `release` environment for the publish jobs. The other registries
+   already have the version, so only NuGet gets a package.
+4. Reject the second approval, for the GitHub Release. The re-run has built the
+   jars and the R package again, and would replace the files of the release
+   with ones that differ from those on Maven Central and CRAN. The run then
+   ends as failed.
+5. Edit the C# row in the notes of the GitHub Release: link
+   `https://www.nuget.org/packages/Neo4j.Nams/X.Y.Z`.
+
+After the 30 days, or when the re-run skips `publish-nuget` again, push the
+package that the tag's run built, with an API key of the nuget.org account in
+`NUGET_API_KEY`:
+
+```sh
+gh run download <run id> --name nuget --dir nuget
+dotnet nuget push 'nuget/*.nupkg' --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+```
+
+GitHub keeps that artifact for 90 days. After that, pack it again from the tag,
+as `build-dotnet` does.
 
 ## TCK version
 

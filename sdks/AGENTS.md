@@ -215,8 +215,9 @@ client options.
 
 - **The six SDKs have one version.** A version PR sets it in every SDK with
   the release version script, before the `vX.Y.Z` tag; a feature PR does not
-  change it. The Release workflow checks it, publishes all six, and stops when
-  the coverage manifest maps an operation that production does not serve.
+  change it. The Release workflow checks it, publishes all six (C# only when
+  the variable `NUGET_USER` is set), and stops when the coverage manifest maps
+  an operation that production does not serve.
 - **Every user-visible change has an entry in the changelog of each SDK it
   changes**, under the unreleased heading.
 - **From 1.0.0 every SDK follows semantic versioning.** A breaking change to

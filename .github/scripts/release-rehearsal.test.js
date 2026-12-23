@@ -17,8 +17,9 @@ const PUSHES_TAG = /\bgit\b[^\n]*\bpush\b[^\n]*(?:--tags|--follow-tags|refs\/tag
 
 // A GitHub Actions expression, evaluated as far as `if:` needs: literals,
 // comparison, `!`, `&&`, `||`, the status functions and the string functions.
-// A context that the run decides (needs, steps, vars) throws: the test cannot
-// tell whether such a condition holds.
+// A context that the run decides (needs, steps, vars) throws, unless the given
+// context has it or the rest of the condition decides without it: the test
+// cannot tell whether such a condition holds.
 function evaluate(source, context, status) {
   const tokens = [];
   const pattern = /\s*(?:'((?:[^']|'')*)'|(\d+(?:\.\d+)?)\b|(==|!=|<=|>=|&&|\|\||[!()<>,.[\]])|([A-Za-z_][\w-]*))/y;
@@ -34,12 +35,18 @@ function evaluate(source, context, status) {
     if (/^\s*$/.test(text.slice(pattern.lastIndex))) break;
   }
   let at = 0;
+  let parsing = 0;
   const peek = () => tokens[at]?.op;
   const take = (op) => {
     if (peek() !== op) throw new Error(`expected ${op} in ${text}`);
     at += 1;
   };
   const truthy = (value) => value !== false && value !== null && value !== '' && value !== 0;
+  const parseOnly = (operand) => {
+    parsing += 1;
+    operand();
+    parsing -= 1;
+  };
   const fold = (value) => (typeof value === 'string' ? value.toLowerCase() : value);
   const FUNCTIONS = {
     success: () => status.success,
@@ -80,7 +87,7 @@ function evaluate(source, context, status) {
       path.push(tokens[at++].op);
     }
     const value = path.reduce((node, key) => node?.[key], context);
-    if (value === undefined) throw new Error(`cannot know ${path.join('.')} in ${text}`);
+    if (value === undefined && !parsing) throw new Error(`cannot know ${path.join('.')} in ${text}`);
     return value;
   }
   function not() {
@@ -103,8 +110,8 @@ function evaluate(source, context, status) {
     let value = compare();
     while (peek() === '&&') {
       take('&&');
-      const right = compare();
-      value = truthy(value) ? right : value;
+      if (truthy(value)) value = compare();
+      else parseOnly(compare);
     }
     return value;
   }
@@ -112,8 +119,8 @@ function evaluate(source, context, status) {
     let value = and();
     while (peek() === '||') {
       take('||');
-      const right = and();
-      value = truthy(value) ? value : right;
+      if (truthy(value)) parseOnly(and);
+      else value = and();
     }
     return value;
   }
@@ -136,6 +143,11 @@ function condition(text, indent) {
   return /^[|>]/.test(inline) ? folded.replace(/\s+/g, ' ') : inline;
 }
 
+function needs(job) {
+  const [, inline = '', nested = ''] = job.match(/^ {4}needs:[ \t]*(.*)$((?:\n {6}.*)*)/m) ?? [];
+  return `${inline}${nested}`.match(/\w[\w-]*/g) ?? [];
+}
+
 function environment(job) {
   const [, inline = '', nested = ''] = job.match(/^ {4}environment:[ \t]*(.*?)[ \t]*$((?:\n {6}.*)*)/m) ?? [];
   return (inline || nested.match(/^ {6}name:[ \t]*(.*?)[ \t]*$/m)?.[1] || '').replace(/^(['"])(.*)\1$/, '$2');
@@ -149,7 +161,9 @@ function dispatchedWorkflows() {
     const [header, body = ''] = text.split(/^jobs:[ \t]*$/m);
     if (!/^ {2}workflow_dispatch:|^on:.*\bworkflow_dispatch\b/m.test(header)) return [];
     const jobs = body.split(/^ {2}(?=[\w-]+:[ \t]*$)/m).slice(1).map((block) => ({
+      id: block.split(':')[0],
       name: `${file} ${block.split(':')[0]}`,
+      needs: needs(block),
       if: condition(block, 4),
       environment: environment(block),
       steps: block.split(/^ {6}- /m).slice(1).map((step) => ({ text: step, if: condition(`        ${step}`, 8) })),
@@ -167,6 +181,34 @@ function runsOnDispatch(name, conditionText) {
 }
 
 const release = () => dispatchedWorkflows().find((workflow) => workflow.file === 'release.yml');
+
+const TAG_PUSH = { event_name: 'push', ref: 'refs/tags/v1.0.0', ref_name: 'v1.0.0', ref_type: 'tag' };
+
+const releaseJobs = release()?.jobs ?? [];
+
+// The result of each job of a release.yml run. A job that runs succeeds, unless
+// `outcomes` names another result for it.
+function releaseRun({ github = TAG_PUSH, nugetUser = 'nuget-account', outcomes = {} } = {}) {
+  const results = {};
+  for (const job of releaseJobs) {
+    const needed = job.needs.map((id) => results[id]);
+    const status = {
+      success: needed.every((result) => result === 'success'),
+      failure: needed.includes('failure'),
+      cancelled: false,
+    };
+    const text = job.if ?? 'true';
+    // GitHub adds `success() &&` to a condition that calls no status function.
+    const ready = status.success || /\b(?:success|failure|cancelled|always)\s*\(/.test(text);
+    const context = {
+      github,
+      vars: { NUGET_USER: nugetUser },
+      needs: Object.fromEntries(job.needs.map((id) => [id, { result: results[id] }])),
+    };
+    results[job.id] = ready && evaluate(text, context, status) ? outcomes[job.id] ?? 'success' : 'skipped';
+  }
+  return results;
+}
 
 test('release.yml can be dispatched', () => {
   assert.ok(release(), 'release.yml has no workflow_dispatch trigger');
@@ -197,6 +239,26 @@ test('on workflow_dispatch, release.yml runs every job outside the release envir
     .filter((job) => !evaluate(job.if ?? 'true', DISPATCH_ON_MAIN, STATUSES[0]))
     .map((job) => job.name);
   assert.deepEqual(skipped, []);
+});
+
+test('publish-nuget runs only on a tag push with NUGET_USER set', () => {
+  assert.equal(releaseRun()['publish-nuget'], 'success');
+  assert.equal(releaseRun({ nugetUser: '' })['publish-nuget'], 'skipped');
+  assert.equal(releaseRun({ github: DISPATCH_ON_MAIN.github })['publish-nuget'], 'skipped');
+});
+
+test('the GitHub Release needs every job but a skipped publish-nuget to succeed', () => {
+  const released = (outcomes) => releaseRun({ outcomes })['github-release'] === 'success';
+  assert.ok(released({}), 'not released when every job succeeds');
+  assert.ok(released({ 'publish-nuget': 'skipped' }), 'not released when publish-nuget is skipped');
+  assert.equal(releaseRun({ nugetUser: '' })['github-release'], 'success');
+
+  const blocking = releaseJobs.map((job) => job.id).filter((id) => id !== 'github-release');
+  const ignored = blocking.flatMap((id) => ['failure', 'cancelled', 'skipped'].map((result) => [id, result]))
+    .filter(([id, result]) => id !== 'publish-nuget' || result !== 'skipped')
+    .filter(([id, result]) => released({ [id]: result }))
+    .map(([id, result]) => `${id}: ${result}`);
+  assert.deepEqual(ignored, []);
 });
 
 test('the condition reader runs a job unless its condition excludes a dispatch on main', () => {

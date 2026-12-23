@@ -14,19 +14,19 @@ async function productionVersion(endpoint) {
   return production;
 }
 
-function packages(version) {
+function packages(version, nuget) {
   return [
     ['TypeScript', `[\`@neo4j-labs/nams\` ${version}](https://www.npmjs.com/package/@neo4j-labs/nams/v/${version})`],
     ['Vercel AI SDK provider', `[\`@neo4j-labs/nams-ai-provider\` ${version}](https://www.npmjs.com/package/@neo4j-labs/nams-ai-provider/v/${version})`],
     ['Python', `[\`neo4j-nams\` ${version}](https://pypi.org/project/neo4j-nams/${version}/)`],
-    ['C#', `[\`Neo4j.Nams\` ${version}](https://www.nuget.org/packages/Neo4j.Nams/${version})`],
+    ['C#', nuget ? `[\`Neo4j.Nams\` ${version}](https://www.nuget.org/packages/Neo4j.Nams/${version})` : 'Not on nuget.org yet'],
     ['Java', `[\`com.neo4jlabs:neo4j-nams\` ${version}](https://central.sonatype.com/artifact/com.neo4jlabs/neo4j-nams/${version})`],
     ['Go', `\`go get github.com/neo4j-labs/project-nams-integrations/sdks/go@v${version}\``],
     ['R', `\`neo4j.nams_${version}.tar.gz\`, attached to this release`],
   ];
 }
 
-function releaseNotes({ version, production, source }) {
+function releaseNotes({ version, production, source, nuget }) {
   const released = production.released ? `, released ${production.released}` : '';
   return [
     `Production runs NAMS ${production.version} (commit \`${production.commit.slice(0, 7)}\`${released}).`,
@@ -34,7 +34,7 @@ function releaseNotes({ version, production, source }) {
     '',
     '| SDK | Package |',
     '|---|---|',
-    ...packages(version).map(([sdk, where]) => `| ${sdk} | ${where} |`),
+    ...packages(version, nuget).map(([sdk, where]) => `| ${sdk} | ${where} |`),
     '',
   ].join('\n');
 }
@@ -45,13 +45,14 @@ async function main() {
     options: {
       endpoint: { type: 'string', default: PRODUCTION_ENDPOINT },
       source: { type: 'string', default: DEFAULT_SOURCE },
+      'without-nuget': { type: 'boolean', default: false },
     },
   });
   const match = /^v(\d+\.\d+\.\d+)$/.exec(positionals[0] || '');
   if (!match) throw new Error(`${positionals[0]} is not a release tag vX.Y.Z.`);
   const source = JSON.parse(readFileSync(values.source, 'utf8'));
   const production = await productionVersion(values.endpoint);
-  process.stdout.write(releaseNotes({ version: match[1], production, source }));
+  process.stdout.write(releaseNotes({ version: match[1], production, source, nuget: !values['without-nuget'] }));
 }
 
 main().catch((error) => {

@@ -23,7 +23,7 @@ const PRODUCTION = {
   environment: 'production',
 };
 
-async function notes(tag, { status = 200, body = JSON.stringify(PRODUCTION) } = {}) {
+async function notes(tag, { status = 200, body = JSON.stringify(PRODUCTION), flags = [] } = {}) {
   const server = createServer((request, response) => {
     response.writeHead(request.url === '/v1/version' ? status : 404, { 'Content-Type': 'application/json' });
     response.end(body);
@@ -32,7 +32,7 @@ async function notes(tag, { status = 200, body = JSON.stringify(PRODUCTION) } = 
   const dir = mkdtempSync(join(tmpdir(), 'release-notes-'));
   const sourcePath = join(dir, 'nams-source.json');
   writeFileSync(sourcePath, JSON.stringify(SOURCE));
-  const args = [script, tag, '--endpoint', `http://127.0.0.1:${server.address().port}`, '--source', sourcePath];
+  const args = [script, tag, '--endpoint', `http://127.0.0.1:${server.address().port}`, '--source', sourcePath, ...flags];
   try {
     return await new Promise((resolve) => {
       execFile(process.execPath, args, (error, stdout, stderr) => resolve({ status: error ? error.code : 0, stdout, stderr }));
@@ -63,6 +63,14 @@ test('lists where each SDK is published at the version of the tag', async () => 
   ]) {
     assert.ok(stdout.includes(line), `missing: ${line}\n${stdout}`);
   }
+});
+
+test('names no NuGet package when the release has none', async () => {
+  const { status, stdout, stderr } = await notes('v0.7.0', { flags: ['--without-nuget'] });
+  assert.equal(status, 0, stderr);
+  assert.ok(stdout.includes('| C# | Not on nuget.org yet |'), stdout);
+  assert.doesNotMatch(stdout, /nuget\.org\/packages|nupkg/);
+  assert.ok(stdout.includes('| Python | [`neo4j-nams` 0.7.0]'), stdout);
 });
 
 test('fails when production does not report its version', async () => {

@@ -55,6 +55,9 @@ suite.
 - `WithUserID` on every method whose NAMS operation takes a user,
   `WithWorkspaceID`, failure kinds for `errors.Is`, and retries
   (`WithMaxRetries`, `WithMaxRetryWait`).
+- `CreateAPIKeyInput` has `ExpiresInMinutes`, from 5 to 1440, and takes
+  `APIKeyCategoryLifecycle`. `CreateAPIKey` and `RotateAPIKey` return the key's
+  `ExpiresAt`.
 
 ### Changed
 

@@ -314,10 +314,24 @@ user token. A Workspace API key, a Lifecycle API key and an MCP OAuth token can
 reveal and rotate no key. The user token is the one that the `Workspace`
 methods below need; the NAMS console manages the same keys.
 
-A new key lives 90 days, and the SDK has no option for a shorter life. An API
-key cannot create a key that expires after it does, so NAMS answers
-`CreateAPIKey` with 400 `invalid_expires_in_minutes` (`ErrBadRequest`) when the
-caller is an Admin API key that expires.
+`CreateAPIKey` takes a category: `workspace`, `admin` or `lifecycle`. A
+Lifecycle API key creates, provisions and deletes workspaces, and creates
+Workspace API keys for those that it created, but reads and writes no memory.
+Only a user token or an Admin API key can create one. NAMS requires a deletion
+deadline for a workspace that it creates, and `Workspace.Create` does not send
+one.
+
+A new key lives 90 days, or `ExpiresInMinutes`, a whole number from 5 to 1440;
+another value fails with a `*ValidationError` before any request.
+`CreateAPIKey` and `RotateAPIKey` return the key's `ExpiresAt`, and a rotated
+key gets the lifetime of the key that it replaces, from the start. An API key
+cannot create a key that expires after it does, so an Admin API key that
+expires passes an `ExpiresInMinutes` that ends sooner: NAMS answers a longer
+one, or none, with 400 `invalid_expires_in_minutes` (`ErrBadRequest`).
+
+NAMS 2.5.0, as released, and earlier releases support neither: they ignore
+`ExpiresInMinutes`, so the key lives 90 days and comes back without
+`ExpiresAt`, and they answer the category `lifecycle` with 400.
 
 ### Skills
 

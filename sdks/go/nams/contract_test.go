@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -1078,17 +1079,20 @@ var contractCases = map[string]contractCase{
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return c.Auth.CreateAPIKey(ctx, CreateAPIKeyInput{
 				Label: "ci", Category: APIKeyCategoryWorkspace, WorkspaceID: cWS, AllowProvision: true,
+				ExpiresInMinutes: ptrTo(60),
 			})
 		},
 		sent: func(t testing.TB, body map[string]any) {
 			require.Equal(t, map[string]any{
 				"label": "ci", "category": "workspace", "workspaceId": cWS, "allowProvision": true,
+				"expiresInMinutes": float64(60),
 			}, body)
 		},
 		maps: func(t testing.TB, r any) {
 			k := as[*APIKey](t, r)
 			require.Equal(t, []string{cKey, "nams_contract-created", "ci", cWS}, []string{k.ID, k.Key, k.Label, k.WorkspaceID})
 			require.Equal(t, APIKeyCategoryWorkspace, k.Category)
+			require.Equal(t, flexTime(t, "2026-08-26T10:15:30Z"), k.ExpiresAt)
 		},
 	},
 	"Auth.RevokeAPIKey": {
@@ -1099,6 +1103,7 @@ var contractCases = map[string]contractCase{
 		maps: func(t testing.TB, r any) {
 			k := as[*APIKey](t, r)
 			require.Equal(t, []string{cKey, "nams_contract-rotated", "ci"}, []string{k.ID, k.Key, k.Label})
+			require.Equal(t, flexTime(t, "2026-08-26T10:45:30Z"), k.ExpiresAt)
 		},
 	},
 	"Auth.RevealAPIKey": {
@@ -2358,6 +2363,62 @@ func TestWorkspaceSendsWhatACallLeavesOptional(t *testing.T) {
 			require.Len(t, requests, 1)
 			require.Empty(t, c.validateRequest(requests[0]))
 			assert.Equal(t, tt.wantBody, requests[0].Body)
+		})
+	}
+}
+
+func TestCreateAPIKeyRefusesALifetimeOutsideTheRangeOfNAMSBeforeAnyRequest(t *testing.T) {
+	c := loadContract(t)
+	for _, minutes := range []int{-5, 0, 4, 1441} {
+		t.Run(strconv.Itoa(minutes), func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			_, err = client.Auth.CreateAPIKey(context.Background(), CreateAPIKeyInput{
+				Label: "ci", Category: APIKeyCategoryAdmin, ExpiresInMinutes: ptrTo(minutes),
+			})
+
+			var invalid *ValidationError
+			require.ErrorAs(t, err, &invalid)
+			require.EqualError(t, err, `method "create_api_key" needs "expires_in_minutes" from 5 to 1440 on the REST transport: NAMS requires it`)
+			assert.Empty(t, stub.captured())
+		})
+	}
+}
+
+func TestCreateAPIKeySendsTheLifetimeOnlyWhenItIsSet(t *testing.T) {
+	c := loadContract(t)
+	tests := map[string]struct {
+		input CreateAPIKeyInput
+		want  map[string]any
+	}{
+		"the shortest": {
+			input: CreateAPIKeyInput{Label: "ci", Category: APIKeyCategoryAdmin, ExpiresInMinutes: ptrTo(5)},
+			want:  map[string]any{"label": "ci", "category": "admin", "expiresInMinutes": float64(5)},
+		},
+		"the longest": {
+			input: CreateAPIKeyInput{Label: "ci", Category: APIKeyCategoryAdmin, ExpiresInMinutes: ptrTo(1440)},
+			want:  map[string]any{"label": "ci", "category": "admin", "expiresInMinutes": float64(1440)},
+		},
+		"none, for a lifecycle key": {
+			input: CreateAPIKeyInput{Label: "ci", Category: APIKeyCategoryLifecycle},
+			want:  map[string]any{"label": "ci", "category": "lifecycle"},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stub := startContractStub(t, c)
+			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+			require.NoError(t, err)
+
+			_, err = client.Auth.CreateAPIKey(context.Background(), tt.input)
+
+			require.NoError(t, err)
+			requests := stub.captured()
+			require.Len(t, requests, 1)
+			assert.Equal(t, tt.want, requests[0].Body)
+			assert.Empty(t, c.validateRequest(requests[0]))
 		})
 	}
 }

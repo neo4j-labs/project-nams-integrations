@@ -714,14 +714,17 @@ type CypherResult struct {
 	NextOffset int `json:"next_offset,omitempty"`
 }
 
-// APIKeyCategory is the kind of an API key: a workspace key is bound to one
-// workspace, and an admin key is account-wide.
+// APIKeyCategory is the kind of an API key. A workspace key is bound to one
+// workspace; an admin key acts on the whole account; a lifecycle key creates,
+// provisions and deletes workspaces, and creates workspace keys for them, but
+// reads and writes no memory.
 type APIKeyCategory string
 
 // The API key categories.
 const (
 	APIKeyCategoryWorkspace APIKeyCategory = "workspace"
 	APIKeyCategoryAdmin     APIKeyCategory = "admin"
+	APIKeyCategoryLifecycle APIKeyCategory = "lifecycle"
 )
 
 // APIKey represents an API key. Key holds its plaintext only when the key is
@@ -734,7 +737,7 @@ type APIKey struct {
 	// Scopes is empty for a legacy key, which NAMS treats as holding every
 	// scope.
 	Scopes []string `json:"scopes,omitempty"`
-	// WorkspaceID is empty for an admin key.
+	// WorkspaceID is empty for a key that is not a workspace key.
 	WorkspaceID string    `json:"workspace_id"`
 	CreatedAt   FlexTime  `json:"created_at"`
 	ExpiresAt   *FlexTime `json:"expires_at,omitempty"`

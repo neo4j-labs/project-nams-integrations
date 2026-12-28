@@ -1082,8 +1082,10 @@ var restRoutes = map[string]*restRoute{
 		body: fieldMap{
 			"label": "label", "category": "category",
 			"workspace_id": "workspaceId", "allow_provision": "allowProvision",
+			"expires_in_minutes": "expiresInMinutes",
 		},
-		result: apiKey},
+		invalid: servedKeyLifetime,
+		result:  apiKey},
 	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"}},
 	"rotate_api_key": {method: http.MethodPost, path: "/auth/api-keys/{id}/rotate", accountLevel: true,
@@ -1405,6 +1407,14 @@ func oneInvitee(params map[string]any) string {
 func servedDepth(params map[string]any) string {
 	if depth, ok := params["depth"].(int); ok && (depth < 1 || depth > 3) {
 		return `"depth" from 1 to 3`
+	}
+	return ""
+}
+
+// servedKeyLifetime requires a lifetime that NAMS gives an API key.
+func servedKeyLifetime(params map[string]any) string {
+	if minutes, ok := params["expires_in_minutes"].(int); ok && (minutes < 5 || minutes > 1440) {
+		return `"expires_in_minutes" from 5 to 1440`
 	}
 	return ""
 }

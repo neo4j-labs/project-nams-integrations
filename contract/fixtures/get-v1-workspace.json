@@ -9,6 +9,7 @@
     "dbMode": "managed",
     "createdAt": "2026-08-26T09:15:30Z",
     "plan": null,
-    "managedDbInactivityDays": 30
+    "managedDbInactivityDays": 30,
+    "deleteAt": "2026-08-26T10:15:30Z"
   }
 }

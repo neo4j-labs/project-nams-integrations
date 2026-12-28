@@ -5,12 +5,16 @@ on:
     branches: [main]
     paths:
       - 'sdks/typescript/**'
+      # The example tests compare programs with the pages that show them.
+      - 'docs/modules/typescript/**'
       - 'contract/**'
       - '.github/workflows/ci-typescript.yml'
   pull_request:
     branches: [main]
     paths:
       - 'sdks/typescript/**'
+      # The example tests compare programs with the pages that show them.
+      - 'docs/modules/typescript/**'
       - 'contract/**'
       - '.github/workflows/ci-typescript.yml'
 

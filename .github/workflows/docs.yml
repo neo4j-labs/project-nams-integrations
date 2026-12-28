@@ -1,0 +1,83 @@
+name: Documentation
+
+# Builds the docs site, with the TypeDoc reference of sdks/typescript under
+# typescript/api/, and checks its links. A push to main deploys it to this
+# repository's GitHub Pages site.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '!docs/adr/**'
+      - '!docs/maintaining.md'
+      - 'sdks/typescript/src/**'
+      - 'sdks/typescript/typedoc.json'
+      - 'sdks/typescript/package.json'
+      - '.github/scripts/check-docs-links.js'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '!docs/adr/**'
+      - '!docs/maintaining.md'
+      - 'sdks/typescript/src/**'
+      - 'sdks/typescript/typedoc.json'
+      - 'sdks/typescript/package.json'
+      - '.github/scripts/check-docs-links.js'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Build the pages
+        working-directory: docs
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build the TypeScript reference
+        working-directory: sdks/typescript
+        run: |
+          npm ci
+          npm run docs:api -- --out ../../docs/build/site/typescript/api
+
+      - name: Check the links
+        run: node .github/scripts/check-docs-links.js docs/build/site
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs/build/site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

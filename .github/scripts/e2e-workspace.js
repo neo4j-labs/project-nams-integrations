@@ -9,6 +9,9 @@ const LONG_CALL_TIMEOUT_MS = 90_000;
 const PROVISION_TIME_LIMIT_MINUTES = 5;
 const WIPE_TIME_LIMIT_MINUTES = 10;
 const DEFAULT_ONTOLOGY = 'nams-default';
+// The longest lifetime a create can ask for. Without one a key gets 90 days,
+// and NAMS refuses a key that would outlive the admin key.
+const KEY_LIFETIME_MINUTES = 1440;
 
 // Only CI creates keys with this label, so the sweep revokes no other key of the account.
 const CI_KEY_LABEL = /^sdk-e2e-(\d+)-(\d+)-([a-z0-9-]+)$/;
@@ -164,7 +167,9 @@ async function readyWorkspace(request, workspaces, name, stdout) {
 async function mintOne(request, env, { job, label, workspaces, passphrase, stdout }) {
   const workspace = await readyWorkspace(request, workspaces, `sdk-e2e-${job}`, stdout);
   const key = (await request('POST', '/auth/api-keys', {
-    body: { label, category: 'workspace', workspaceId: workspace.id },
+    body: {
+      label, category: 'workspace', workspaceId: workspace.id, expiresInMinutes: KEY_LIFETIME_MINUTES,
+    },
   })).body;
   plainId(key.id, 'key', label);
   // First, so that revoke finds the key even when the rest fails.

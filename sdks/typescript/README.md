@@ -33,7 +33,8 @@
   provenance, tool calls).
 - Zero-config construction — reads `MEMORY_API_KEY` from the
   environment and defaults to the hosted service.
-- Works in Node 22+, Bun, Deno, Cloudflare Workers, and Vercel Edge.
+- Works in patched releases of Node.js 22, 24, and 26 or later, and in Bun,
+  Deno, Cloudflare Workers, and Vercel Edge.
 - Four framework integrations: Vercel AI SDK middleware, LangChain JS,
   Mastra, and AWS Strands Agents.
 - Built-in request logging, request-id correlation, and edge-friendly
@@ -48,9 +49,10 @@
 npm install @neo4j-labs/nams
 ```
 
-Requires Node.js 22+. This README describes the current source; changes made
-since the last release are listed under *Unreleased* in the
-[CHANGELOG](CHANGELOG.md).
+Requires Node.js 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or
+26.12.1 or later: earlier releases of these lines have CVE-2026-111497. This
+README describes the current source; changes made since the last release are
+listed under *Unreleased* in the [CHANGELOG](CHANGELOG.md).
 The [source examples](examples)
 build the SDK before installing their local `file:` dependency.
 

@@ -35,6 +35,22 @@ function tsupEntrySources(): string[] {
   return Object.values(entry!);
 }
 
+function supportedNode(packageDir: string): string | undefined {
+  const manifest = JSON.parse(readFileSync(resolve(pkgRoot, packageDir, "package.json"), "utf8")) as {
+    engines?: { node?: string };
+  };
+  return manifest.engines?.node;
+}
+
+describe("engines.node", () => {
+  it("is the same range in the SDK and the AI provider, which are installed together", () => {
+    const sdk = supportedNode(".");
+
+    expect(sdk).toBeDefined();
+    expect(supportedNode("packages/vercel-ai-provider")).toBe(sdk);
+  });
+});
+
 describe("typedoc.json", () => {
   it("points every entryPoint at a file that exists", () => {
     const missing = typedocEntryPoints().filter(

@@ -15,6 +15,8 @@ bridge transport, in the testing subpath, runs the TCK conformance suite.
 ### Breaking
 
 - **Install `@neo4j-labs/nams`.** Subpaths keep their paths.
+- **`engines.node` is `>=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1`**, not
+  `>=22.23.4`, which accepted Node.js 24 and 26 releases with CVE-2026-111497.
 - **The `mcp` and `mcp/register` subpaths are removed.** Use the hosted NAMS
   MCP server, `https://memory.neo4jlabs.com/mcp`.
 - **List methods return one page**: `listConversations`

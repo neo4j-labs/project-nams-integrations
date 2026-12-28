@@ -82,7 +82,7 @@ while (job.status === undefined || !["completed", "failed"].includes(job.status)
 
 ## Prerequisites
 
-- Node.js 22+
+- Node.js 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or 26.12.1 or later
 - A `MEMORY_API_KEY` from [memory.neo4jlabs.com](https://memory.neo4jlabs.com),
   on an endpoint with a `/vN` segment — the ontology routes need the REST
   transport

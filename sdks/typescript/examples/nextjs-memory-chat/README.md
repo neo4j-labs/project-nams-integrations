@@ -102,7 +102,8 @@ booting Next.
 
 ## Prerequisites
 
-- **Node.js 22+** — `ai` 7 is ESM-only and requires it; Node 20 is EOL.
+- **Node.js 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or 26.12.1 or later** —
+  `ai` 7 is ESM-only and requires 22, and the SDK these patched releases.
 - A **`MEMORY_API_KEY`** from [memory.neo4jlabs.com](https://memory.neo4jlabs.com)
   (keys are prefixed `nams_`).
 - An **`OPENAI_API_KEY`**. The model id comes from `OPENAI_MODEL` and defaults to

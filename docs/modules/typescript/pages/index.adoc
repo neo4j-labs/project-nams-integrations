@@ -2,7 +2,7 @@
 :description: Install, configure and use @neo4j-labs/nams, the TypeScript SDK for the Neo4j Agent Memory Service (NAMS).
 
 `@neo4j-labs/nams` is a thin HTTP client over the hosted
-link:{agent-memory-docs}/reference/rest-api/[NAMS REST API]. It runs on Node.js 22+,
+link:{agent-memory-docs}/reference/rest-api/[NAMS REST API]. It runs on Node.js,
 Bun, Deno, Cloudflare Workers and Vercel Edge.
 
 include::ROOT:partial$labs-disclaimer.adoc[]
@@ -17,7 +17,8 @@ pnpm add @neo4j-labs/nams
 bun add @neo4j-labs/nams
 ----
 
-Requires Node.js 22.23.4 or newer.
+Requires Node.js {node-versions}: earlier releases
+of these lines have CVE-2026-111497.
 
 Two integrations need an optional peer dependency: the Vercel AI SDK middleware
 takes its types from `@ai-sdk/provider`, and the AWS Strands integration runs on

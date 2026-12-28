@@ -10,7 +10,7 @@ link:https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/type
 
 [NOTE]
 ====
-`ai` 7 requires Node.js 22 or newer, and so does this client.
+`ai` 7 requires Node.js 22 or newer, and this client Node.js {node-versions}.
 ====
 
 Prefer not to wire the middleware yourself?
@@ -29,7 +29,7 @@ Prerequisites: a configured model provider and NAMS test-workspace credentials.
 
 == Procedure
 
-. Install the SDK in your project, or build the runnable example with its README; use Node.js 22+.
+. Install the SDK in your project, or build the runnable example with its README; use Node.js {node-versions}.
 . Resolve an authorized conversation id before constructing the middleware.
 . Apply the wrapper below, then choose an explicit persistence lifecycle for streaming.
 

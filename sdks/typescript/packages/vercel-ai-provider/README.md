@@ -73,12 +73,12 @@ The two entry points need different Node.js versions:
 
 | Entry point | Node.js | Why |
 |---|---|---|
-| `@neo4j-labs/nams-ai-provider` (AI SDK modes) | 22.23.4 or newer | The package's `engines` field, the same floor as `@neo4j-labs/nams`. |
-| `@neo4j-labs/nams-ai-provider/eve` | 24 or newer | eve itself declares `engines: { node: ">=24" }`. |
+| `@neo4j-labs/nams-ai-provider` (AI SDK modes) | 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or 26.12.1 or later | The package's `engines` field, the same range as `@neo4j-labs/nams`. Earlier releases of these lines have CVE-2026-111497. |
+| `@neo4j-labs/nams-ai-provider/eve` | 24.22.1 or later in 24.x, or 26.12.1 or later | The same range, without 22.x: eve itself declares `engines: { node: ">=24" }`. |
 
-`package.json` can declare only one `engines` range, so it declares the lower
-one, for the AI SDK modes. An eve project already runs on Node.js 24, because
-eve requires it.
+`package.json` can declare only one `engines` range, so it declares the wider
+one, for the AI SDK modes. An eve project already runs on Node.js 24 or later,
+because eve requires it.
 
 Install the provider with the core SDK it calls NAMS through:
 
@@ -701,8 +701,9 @@ memory belongs to, asks the slot's provider to recall context before each turn
 and capture the turn after it, and gives the model the provider's tools.
 `@neo4j-labs/nams-ai-provider/eve` implements eve's
 [memory-provider contract](https://eve.dev/docs/memory/custom-provider) with
-NAMS. It needs eve 0.84.0 or later (eve 1.x included, not 2.0) and Node.js 24,
-and is tested on eve 0.84.1, 0.91.0, 1.1.0 and 1.29.0; CI runs the
+NAMS. It needs eve 0.84.0 or later (eve 1.x included, not 2.0) and Node.js
+24.22.1 or later in 24.x, or 26.12.1 or later, and is tested on eve 0.84.1,
+0.91.0, 1.1.0 and 1.29.0; CI runs the
 [eve runtime eval](examples/eve-memory-eval) on every change, also against
 npm's latest eve.
 

@@ -1,6 +1,6 @@
-Use Git, Node.js 22.23.4 or later with npm, and a POSIX shell. These lessons
-share one repository checkout, and build the SDK from source so that they run
-against current source. An application installs the published
+Use Git, Node.js {node-versions}, with npm, and a
+POSIX shell. These lessons share one repository checkout, and build the SDK from
+source so that they run against current source. An application installs the published
 `@neo4j-labs/nams` package from npm instead. Keep this checkout for the
 remaining TypeScript lessons.
 

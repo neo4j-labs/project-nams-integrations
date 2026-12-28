@@ -15,8 +15,11 @@ against the hosted [Neo4j Agent Memory Service (NAMS)](https://memory.neo4jlabs.
 
 ## Prerequisites
 
-- **Node.js 22+** — every example declares `"engines": {"node": ">=22"}`.
-  `eve-commerce-agent/` needs **Node 24+** (the `eve` framework requires it).
+- **Node.js 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or 26.12.1 or
+  later** — every example declares the SDK's range,
+  `"engines": {"node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1"}`.
+  `eve-commerce-agent/` declares it without the 22.x part, because the `eve`
+  framework requires Node.js 24.
 - A `MEMORY_API_KEY` from [memory.neo4jlabs.com](https://memory.neo4jlabs.com).
   Each example's own test suite runs offline without one. Mocked tests do not
   establish that every demo feature has a hosted endpoint; see the eve limitation below.
@@ -33,7 +36,7 @@ against the hosted [Neo4j Agent Memory Service (NAMS)](https://memory.neo4jlabs.
 | [`strands/`](./strands) | AWS Strands agent with session persistence, three-tier context, reasoning capture, and a `MemoryStore` script |
 | [`ontology-lifecycle/`](./ontology-lifecycle) | The NAMS ontology lifecycle through `OntologyClient` — import an Arrows diagram, activate it, ingest, diff two revisions, then migrate the graph onto a renamed type |
 | [`cloudflare-agents-edge/`](./cloudflare-agents-edge) | A Cloudflare Worker with no driver and no Node built-ins — memory over `fetch`, streamed turns persisted with `ctx.waitUntil`, tests that run inside `workerd` |
-| [`eve-commerce-agent/`](./eve-commerce-agent) | **Experimental contract demo; hosted profile/checkout paths are blocked by unsupported preference/fact APIs.** Explores Vercel's [eve](https://eve.dev) memory-provider, tool-trace and approval interfaces with mocked profile/order storage (Node 24+) |
+| [`eve-commerce-agent/`](./eve-commerce-agent) | **Experimental contract demo; hosted profile/checkout paths are blocked by unsupported preference/fact APIs.** Explores Vercel's [eve](https://eve.dev) memory-provider, tool-trace and approval interfaces with mocked profile/order storage (Node.js 24.22.1 or later in 24.x, or 26.12.1 or later) |
 
 Agents that speak MCP connect to the hosted NAMS MCP server at
 `https://memory.neo4jlabs.com/mcp`, so there is no MCP example here.
@@ -98,7 +101,7 @@ so rebuild and reinstall after SDK changes. An install cannot create missing
 
 1. Create `typescript/examples/<name>/` with
    `"@neo4j-labs/nams": "file:../.."`,
-   `"engines": {"node": ">=22"}`, and caret-pinned frameworks at their
+   the SDK's `engines.node` range, and caret-pinned frameworks at their
    current major.
 2. Extend [`tsconfig.base.json`](./tsconfig.base.json) instead of
    re-declaring compiler options, and override only what your runtime needs

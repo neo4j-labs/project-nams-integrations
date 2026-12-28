@@ -44,7 +44,8 @@ what it stored and what it recalled.
 
 ## Prerequisites
 
-- Node.js 22+ (the declared runtime floor)
+- Node.js 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or 26.12.1 or later
+  (the declared `engines` range)
 - A `MEMORY_API_KEY` from [memory.neo4jlabs.com](https://memory.neo4jlabs.com)
 - An `OPENAI_API_KEY` (override the model with `NAMS_DEMO_MODEL`)
 

@@ -19,9 +19,9 @@ Prerequisites:
 * An eve project on eve 0.84.0 or later, up to eve 1.x (not 2.0). The
   provider is tested on eve 0.84.1, 0.91.0, 1.1.0 and 1.29.0, and TypeScript CI
   runs its eve runtime eval against npm's latest eve on every change.
-* Node.js 24 or newer, which eve requires. The package's `engines` field says
-  22.23.4 or newer: that is the floor for its AI SDK entry point, and
-  `package.json` can declare only one range.
+* Node.js {node-versions-eve}. eve requires Node.js 24. The package's `engines`
+  field also accepts 22.23.4 or later in 22.x, for its AI SDK entry point,
+  because `package.json` can declare only one range.
 * A `MEMORY_API_KEY` from https://memory.neo4jlabs.com[memory.neo4jlabs.com].
 
 [IMPORTANT]

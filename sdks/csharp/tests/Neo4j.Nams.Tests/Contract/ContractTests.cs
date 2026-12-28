@@ -1173,13 +1173,13 @@ public class ContractTests
 
         // Workspace
         ["Workspace.CreateAsync"] = new(
-            async c => await c.Workspace.CreateAsync("travel-agents"),
+            async c => await c.Workspace.CreateAsync("travel-agents", deleteAfterMinutes: 60),
             r =>
             {
                 var w = (Workspace)r!;
-                Assert.Equal((Ws2, "travel-agents", "pending"), (w.Id, w.Name, w.Status));
+                Assert.Equal((Ws2, "travel-agents", "pending", "2026-08-26T10:15:30Z"), (w.Id, w.Name, w.Status, w.DeleteAt));
             },
-            body => Assert.Equal("""{"name":"travel-agents"}""", body!.ToJsonString())),
+            body => AssertJson("""{"name":"travel-agents","deleteAfterMinutes":60}""", body)),
         ["Workspace.ListAsync"] = new(
             async c => await c.Workspace.ListAsync(),
             r =>
@@ -1198,6 +1198,7 @@ public class ContractTests
                 var w = (Workspace)r!;
                 Assert.Equal((Ws, "default", "error", "The database did not answer."), (w.Id, w.Name, w.Status, w.StatusMessage));
                 Assert.Equal(("managed", null as string, T1, 30), (w.DbMode, w.Plan, w.CreatedAt, w.ManagedDbInactivityDays));
+                Assert.Equal("2026-08-26T10:15:30Z", w.DeleteAt);
             }),
         ["Workspace.RenameAsync"] = new(
             async c => { await c.Workspace.RenameAsync("travel"); return null; },
@@ -1648,12 +1649,15 @@ public class ContractTests
         Assert.Empty(stub.Requests);
     }
 
+    public static readonly TheoryData<string, int> MinutesThatNamsDoesNotServe = new()
+    {
+        { "create_api_key", -5 }, { "create_api_key", 0 }, { "create_api_key", 4 }, { "create_api_key", 1441 },
+        { "create_workspace", -5 }, { "create_workspace", 0 }, { "create_workspace", 4 }, { "create_workspace", 1441 },
+    };
+
     [Theory]
-    [InlineData(-5)]
-    [InlineData(0)]
-    [InlineData(4)]
-    [InlineData(1441)]
-    public async Task CreateApiKeyAsyncRefusesALifetimeThatNamsDoesNotServeBeforeAnyRequest(int minutes)
+    [MemberData(nameof(MinutesThatNamsDoesNotServe))]
+    public async Task MinutesThatNamsDoesNotServeAreRefusedBeforeAnyRequest(string method, int minutes)
     {
         using var stub = new ContractStub(PinnedSpec.Instance);
         await using var client = new MemoryClient(new MemoryClientOptions
@@ -1662,19 +1666,32 @@ public class ContractTests
             ApiKey = "nams_contract-test",
             Transport = TransportMode.Rest,
         });
+        var (param, call) = method switch
+        {
+            "create_api_key" => ("expires_in_minutes",
+                (Func<Task>)(() => client.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Admin, expiresInMinutes: minutes))),
+            _ => ("delete_after_minutes", () => client.Workspace.CreateAsync("travel", deleteAfterMinutes: minutes)),
+        };
 
-        var error = await Assert.ThrowsAsync<ValidationException>(
-            () => client.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Admin, expiresInMinutes: minutes));
+        var error = await Assert.ThrowsAsync<ValidationException>(call);
 
-        Assert.Equal("Method 'create_api_key' needs 'expires_in_minutes' from 5 to 1440 on the REST transport: NAMS requires it.", error.Message);
+        Assert.Equal($"Method '{method}' needs '{param}' from 5 to 1440 on the REST transport: NAMS requires it.", error.Message);
         Assert.Empty(stub.Requests);
     }
 
+    public static readonly TheoryData<Func<MemoryClient, Task>, string> CallsWithMinutes = new()
+    {
+        { c => c.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Admin, expiresInMinutes: 5), """{"label":"ci","category":"admin","expiresInMinutes":5}""" },
+        { c => c.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Admin, expiresInMinutes: 1440), """{"label":"ci","category":"admin","expiresInMinutes":1440}""" },
+        { c => c.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Lifecycle), """{"label":"ci","category":"lifecycle"}""" },
+        { c => c.Workspace.CreateAsync("travel", deleteAfterMinutes: 5), """{"name":"travel","deleteAfterMinutes":5}""" },
+        { c => c.Workspace.CreateAsync("travel", deleteAfterMinutes: 1440), """{"name":"travel","deleteAfterMinutes":1440}""" },
+        { c => c.Workspace.CreateAsync("travel"), """{"name":"travel"}""" },
+    };
+
     [Theory]
-    [InlineData(ApiKeyCategory.Admin, 5, """{"label":"ci","category":"admin","expiresInMinutes":5}""")]
-    [InlineData(ApiKeyCategory.Admin, 1440, """{"label":"ci","category":"admin","expiresInMinutes":1440}""")]
-    [InlineData(ApiKeyCategory.Lifecycle, null, """{"label":"ci","category":"lifecycle"}""")]
-    public async Task CreateApiKeyAsyncSendsTheLifetimeOnlyWhenItIsSet(ApiKeyCategory category, int? minutes, string body)
+    [MemberData(nameof(CallsWithMinutes))]
+    public async Task MinutesAreSentOnlyWhenTheyAreSet(Func<MemoryClient, Task> call, string body)
     {
         var spec = PinnedSpec.Instance;
         using var stub = new ContractStub(spec);
@@ -1685,7 +1702,7 @@ public class ContractTests
             Transport = TransportMode.Rest,
         });
 
-        await client.Auth.CreateApiKeyAsync("ci", category, expiresInMinutes: minutes);
+        await call(client);
 
         var request = Assert.Single(stub.Requests);
         Assert.Equal(new List<string>(), spec.ValidateRequest(request));

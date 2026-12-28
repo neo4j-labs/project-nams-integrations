@@ -51,6 +51,8 @@ bridge transport runs the TCK conformance suite.
 - `CreateApiKeyAsync` takes `expiresInMinutes`, from 5 to 1440, and
   `ApiKeyCategory.Lifecycle`, and like `RotateApiKeyAsync` returns the key's
   `ExpiresAt`.
+- `Workspace.CreateAsync` takes `deleteAfterMinutes`, from 5 to 1440, and returns
+  the deadline as `DeleteAt`, which `GetAsync` and `ListAsync` also return.
 
 ### Changed
 

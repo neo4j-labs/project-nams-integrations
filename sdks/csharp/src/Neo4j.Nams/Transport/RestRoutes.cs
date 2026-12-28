@@ -1058,6 +1058,7 @@ internal static class RestRoutes
         ["db_mode"] = "dbMode",
         ["plan"] = "plan",
         ["created_at"] = "createdAt",
+        ["delete_at"] = "deleteAt",
         ["managed_db_inactivity_days"] = "managedDbInactivityDays",
     };
 
@@ -1156,11 +1157,9 @@ internal static class RestRoutes
     private static string? ServedDepth(IReadOnlyDictionary<string, object?> args) =>
         args.TryGetValue("depth", out var depth) && depth is int hops && hops is < 1 or > 3 ? "'depth' from 1 to 3" : null;
 
-    /// <summary>NAMS gives an API key a lifetime from 5 to 1440 minutes.</summary>
-    private static string? ServedKeyLifetime(IReadOnlyDictionary<string, object?> args) =>
-        args.TryGetValue("expires_in_minutes", out var lifetime) && lifetime is < 5 or > 1440
-            ? "'expires_in_minutes' from 5 to 1440"
-            : null;
+    /// <summary>NAMS gives an API key or a workspace a lifetime from 5 to 1440 minutes.</summary>
+    private static Func<IReadOnlyDictionary<string, object?>, string?> ServedMinutes(string name) =>
+        args => args.TryGetValue(name, out var minutes) && minutes is < 5 or > 1440 ? $"'{name}' from 5 to 1440" : null;
 
     /// <summary>NAMS switches to an external database only with its connection.</summary>
     private static string? ExternalConnection(IReadOnlyDictionary<string, object?> args) =>
@@ -1496,7 +1495,7 @@ internal static class RestRoutes
                 ["allow_provision"] = "allowProvision",
                 ["expires_in_minutes"] = "expiresInMinutes",
             },
-            Invalid: ServedKeyLifetime,
+            Invalid: ServedMinutes("expires_in_minutes"),
             Result: ApiKeyResult),
         ["revoke_api_key"] = new("DELETE", "/auth/api-keys/{id}",
             PathParams: new() { ["key_id"] = "id" }, AccountLevel: true),
@@ -1652,7 +1651,9 @@ internal static class RestRoutes
         // Workspace. The routes under /users/me, and creating a workspace, act
         // on the caller rather than a workspace.
         ["create_workspace"] = new("POST", "/workspaces", AccountLevel: true,
-            Body: new() { ["name"] = "name" }, Result: ReadObject(Workspace)),
+            Body: new() { ["name"] = "name", ["delete_after_minutes"] = "deleteAfterMinutes" },
+            Invalid: ServedMinutes("delete_after_minutes"),
+            Result: ReadObject(Workspace)),
         ["list_workspaces"] = new("GET", "/users/me/workspaces", AccountLevel: true,
             Result: ListOf("workspaces", Workspace)),
         ["get_workspace"] = new("GET", "/workspace", Result: ReadObject(Workspace)),

@@ -110,14 +110,42 @@ may call each one, and refuses another with 403 (`ForbiddenException`):
 | Credential | Methods |
 |---|---|
 | Any | `ListAsync`, `ListMyInvitationsAsync`, `GetResolutionConfigAsync`, `GetRelationsConfigAsync` |
-| A user token or an Admin API key | `CreateAsync`, `GetAsync`, `ListArchivesAsync`, `ListMembersAsync`, `GetDatabaseAsync` |
-| As above, or a Workspace API key created with `allowProvision` | `ProvisionAsync`, `ReprovisionAsync` |
+| A user token, an Admin API key or a Lifecycle API key | `CreateAsync` |
+| A user token or an Admin API key | `GetAsync`, `ListArchivesAsync`, `ListMembersAsync`, `GetDatabaseAsync` |
+| As above, a Workspace API key created with `allowProvision`, or the Lifecycle API key that created the workspace | `ProvisionAsync`, `ReprovisionAsync` |
+| A user token, the API key that created the workspace, or an Admin API key when no key is on record as its creator | `DeleteAsync` |
 | A user token | every other method |
 
 On a workspace, the caller must also be an owner or admin, or an owner to
 `DeleteAsync` it; reading the resolution and relations settings needs only
 membership. A set sends only the properties that are not null, and NAMS gives
 the others its defaults, not their stored values.
+
+NAMS records which API key created a workspace, and a key rotated from it
+counts as the same key. An Admin API key provisions every workspace that its
+user administers, but does not delete one that another key created. No key is on
+record for a workspace that a user made, that NAMS made at sign-in, or that is
+older than the record. A Lifecycle API key reads no memory, so `ConnectAsync`
+throws `ForbiddenException`: call the methods without it.
+
+`CreateAsync` takes `deleteAfterMinutes`, a whole number from 5 to 1440, for a
+temporary workspace; another value throws `ValidationException` before any
+request. `CreateAsync`, `GetAsync` and `ListAsync` return the deadline as
+`DeleteAt`. Once it has passed, NAMS deletes the workspace in any status, with
+its database and no snapshot, and revokes its API keys. NAMS looks for such
+workspaces about once an hour, so one can live longer. A switch to an external
+database removes the deadline.
+
+A Lifecycle API key must send a deadline: without one NAMS answers 400
+`invalid_delete_after_minutes` (`BadRequestException`). A self-hosted NAMS
+answers a deadline with 409 `managed_provisioning_disabled`
+(`ConflictException`), so a Lifecycle API key creates no workspace there. A
+deleted workspace keeps its name, and NAMS answers 409 `name_taken` when its
+owner uses that name again: give each temporary workspace a name of its own.
+
+NAMS 2.5.0, as released, and earlier releases ignore `deleteAfterMinutes`, so
+the workspace lives until you delete it and comes back without `DeleteAt`. They
+have no Lifecycle API keys, and `DeleteAsync` needs a user token there.
 
 A user token is an access token of the deployment's identity provider, as the
 console sends it, or a NAMS access token that `Auth.RefreshAccessTokenAsync`
@@ -140,7 +168,7 @@ credential may call each method, and refuses another with 403
 | Credential | Methods |
 |---|---|
 | A user token or an Admin API key | `ListApiKeysAsync`, `RevokeApiKeyAsync` |
-| A user token, or an Admin API key that does not expire before the new key | `CreateApiKeyAsync` |
+| A user token, or an API key that does not expire before the new key: an Admin API key, or a Lifecycle API key for a workspace that it created | `CreateApiKeyAsync` |
 | A user token, or an Admin API key for itself only | `RevealApiKeyAsync` |
 | A user token | `RotateApiKeyAsync` |
 
@@ -153,17 +181,16 @@ same keys.
 `CreateApiKeyAsync` takes a category: `Workspace`, `Admin` or `Lifecycle`. A
 Lifecycle API key creates, provisions and deletes workspaces, and creates
 Workspace API keys for those that it created, but reads and writes no memory.
-Only a user token or an Admin API key can create one. NAMS requires a deletion
-deadline for a workspace that it creates, and `Workspace.CreateAsync` does not
-send one.
+Only a user token or an Admin API key can create one. Each workspace that a
+Lifecycle API key creates needs [a deadline](#workspace-administration).
 
 A new key lives 90 days, or `expiresInMinutes`, a whole number from 5 to 1440;
 another value throws `ValidationException` before any request.
 `CreateApiKeyAsync` and `RotateApiKeyAsync` return the key's `ExpiresAt`, and a
 rotated key gets the lifetime of the key that it replaces, from the start. An
-API key cannot create a key that expires after it does, so an Admin API key
-that expires passes an `expiresInMinutes` that ends sooner: NAMS answers a
-longer one, or none, with 400 `invalid_expires_in_minutes`
+API key cannot create a key that expires after it does, so an Admin or Lifecycle
+API key that expires passes an `expiresInMinutes` that ends sooner: NAMS answers
+a longer one, or none, with 400 `invalid_expires_in_minutes`
 (`BadRequestException`).
 
 NAMS 2.5.0, as released, and earlier releases support neither: they ignore

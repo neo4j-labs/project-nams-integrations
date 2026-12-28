@@ -38,6 +38,9 @@ public class Workspace
     [JsonPropertyName("plan")] public string? Plan { get; set; }
     [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
 
+    /// <summary>The time from which NAMS deletes the workspace; null for a workspace that stays.</summary>
+    [JsonPropertyName("delete_at")] public string? DeleteAt { get; set; }
+
     /// <summary>Days without activity after which NAMS deletes a managed database, keeping a snapshot.</summary>
     [JsonPropertyName("managed_db_inactivity_days")] public int? ManagedDbInactivityDays { get; set; }
 }

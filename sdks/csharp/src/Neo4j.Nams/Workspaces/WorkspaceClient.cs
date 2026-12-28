@@ -25,10 +25,30 @@ public class WorkspaceClient
     /// <summary>
     /// Creates a workspace, owned by the caller, with status <c>pending</c>. A
     /// managed workspace has no database until <see cref="ProvisionAsync"/>.
-    /// Needs a user token or an Admin API key.
+    /// <para>
+    /// Needs a user token, an Admin API key or a Lifecycle API key. A Lifecycle API
+    /// key must send <paramref name="deleteAfterMinutes"/>: without it NAMS answers
+    /// 400 <c>invalid_delete_after_minutes</c>
+    /// (<see cref="Errors.BadRequestException"/>). A self-hosted NAMS answers a
+    /// deadline, and a Lifecycle API key, with 409
+    /// <c>managed_provisioning_disabled</c> (<see cref="Errors.ConflictException"/>).
+    /// </para>
     /// </summary>
-    public async Task<Workspace> CreateAsync(string name, CancellationToken ct = default) =>
-        (await _transport.RequestAsync<Workspace>("create_workspace", new() { ["name"] = name }, ct))!;
+    /// <param name="name">
+    /// The workspace's name, unique per owner. A deleted workspace keeps its own:
+    /// NAMS answers 409 <c>name_taken</c> (<see cref="Errors.ConflictException"/>)
+    /// for a name that is in use or was.
+    /// </param>
+    /// <param name="deleteAfterMinutes">
+    /// Makes the workspace temporary: once this many minutes have passed, NAMS
+    /// deletes it and its database, with no snapshot. NAMS looks for such workspaces
+    /// about once an hour, so one can live longer. From 5 to 1440; another value
+    /// throws <see cref="Errors.ValidationException"/>.
+    /// </param>
+    /// <param name="ct">Cancels the request and the wait before a retry.</param>
+    public async Task<Workspace> CreateAsync(string name, int? deleteAfterMinutes = null, CancellationToken ct = default) =>
+        (await _transport.RequestAsync<Workspace>("create_workspace",
+            new() { ["name"] = name, ["delete_after_minutes"] = deleteAfterMinutes }, ct))!;
 
     /// <summary>
     /// The workspaces that the caller is a member of, with the caller's role. A
@@ -47,8 +67,13 @@ public class WorkspaceClient
 
     /// <summary>
     /// Deletes the client's workspace, and a managed database with it,
-    /// permanently. Needs a user token of an owner. NAMS keeps a user's last
+    /// permanently, and revokes the API keys bound to it. NAMS keeps a user's last
     /// workspace.
+    /// <para>
+    /// Needs a user token of an owner, or an API key of one: the key that created
+    /// the workspace, or a key rotated from it. An Admin API key also deletes a
+    /// workspace that has no creating key on record, such as one that a user made.
+    /// </para>
     /// </summary>
     public Task DeleteAsync(CancellationToken ct = default) =>
         _transport.RequestAsync("delete_workspace", new(), ct);
@@ -58,9 +83,13 @@ public class WorkspaceClient
     /// When it is still starting, the result has <see cref="ProvisionResult.Retry"/>:
     /// call again, and that call continues. A self-hosted NAMS has no managed
     /// database, and answers 409 <c>managed_provisioning_disabled</c>
-    /// (<see cref="Errors.ConflictException"/>). Needs a user token or an Admin
-    /// API key of an owner or admin, or a Workspace API key created with
-    /// <c>allowProvision</c>, which cannot choose a snapshot.
+    /// (<see cref="Errors.ConflictException"/>).
+    /// <para>
+    /// Needs a user token or an Admin API key of an owner or admin; a Workspace API
+    /// key created with <c>allowProvision</c>; or the Lifecycle API key that created
+    /// the workspace, or a key rotated from it. A Workspace or Lifecycle API key
+    /// cannot choose a snapshot.
+    /// </para>
     /// </summary>
     /// <param name="restoreFromArchive">A snapshot id from <see cref="ListArchivesAsync"/>, restored into the new database.</param>
     public async Task<ProvisionResult> ProvisionAsync(string? restoreFromArchive = null, CancellationToken ct = default) =>
@@ -69,8 +98,8 @@ public class WorkspaceClient
 
     /// <summary>
     /// Brings back a workspace whose database failed or was deleted for
-    /// inactivity, as <see cref="ProvisionAsync"/> does. A Workspace API key
-    /// restores the newest snapshot, and cannot choose one.
+    /// inactivity, as <see cref="ProvisionAsync"/> does. A Workspace or Lifecycle
+    /// API key restores the newest snapshot, and cannot choose one.
     /// </summary>
     /// <param name="restoreFromArchive">A snapshot id from <see cref="ListArchivesAsync"/>, restored into the new database.</param>
     public async Task<ProvisionResult> ReprovisionAsync(string? restoreFromArchive = null, CancellationToken ct = default) =>

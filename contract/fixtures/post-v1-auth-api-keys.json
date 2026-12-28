@@ -6,6 +6,7 @@
     "key": "nams_contract-created",
     "label": "ci",
     "category": "workspace",
-    "workspaceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000071"
+    "workspaceId": "3f2b8c1e-5d4a-4e7b-9c6f-000000000071",
+    "expiresAt": "2026-08-26T10:15:30Z"
   }
 }

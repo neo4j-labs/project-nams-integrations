@@ -192,3 +192,57 @@ jobs:
 
       - name: Verify packed artifact
         run: npm pack --dry-run
+
+  # Runs @neo4j-labs/nams-ai-provider/eve inside eve's own runtime, with a
+  # mock model and a local fake of NAMS. The `latest` leg reports a new eve
+  # release that breaks the provider, without failing the PR.
+  eve-memory-eval:
+    name: eve memory eval (eve ${{ matrix.eve }})
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.eve == 'latest' }}
+    defaults:
+      run:
+        working-directory: sdks/typescript/packages/vercel-ai-provider/examples/eve-memory-eval
+    strategy:
+      fail-fast: false
+      matrix:
+        eve: ['pinned', 'latest']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            sdks/typescript/package-lock.json
+            sdks/typescript/packages/vercel-ai-provider/package-lock.json
+
+      - name: Build SDK
+        working-directory: sdks/typescript
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build provider
+        working-directory: sdks/typescript/packages/vercel-ai-provider
+        run: |
+          npm ci
+          npm run build
+
+      # Its .npmrc packs the file: dependencies, so they are built first.
+      - name: Install the eval app
+        run: npm install --no-audit --no-fund
+
+      - name: Switch to the latest eve release
+        if: matrix.eve == 'latest'
+        run: npm install --no-audit --no-fund --no-save eve@latest
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Run the eval
+        run: |
+          echo "eve $(node -p "require('./node_modules/eve/package.json').version")"
+          npx eve eval

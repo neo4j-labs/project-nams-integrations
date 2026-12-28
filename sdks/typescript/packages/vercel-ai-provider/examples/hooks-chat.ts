@@ -1,6 +1,6 @@
 /**
  * Hooks mode demo. The model gets no memory tools. `loadSession` restores the
- * transcript before each generation, and `onFinish()` saves every turn after.
+ * transcript before each generation, and `onEnd()` saves every turn after.
  *
  * Run with:
  *
@@ -28,7 +28,7 @@ import { createNams } from '../src/index';
 const userId = process.env.NAMS_DEMO_USER ?? 'demo-user-hooks-chat';
 const model = process.env.NAMS_DEMO_MODEL ?? 'gpt-5.4-mini';
 
-// One factory, so loadSession() and onFinish() use the same conversation.
+// One factory, so loadSession() and onEnd() use the same conversation.
 const nams = createNams({ apiKey: process.env.MEMORY_API_KEY! });
 const session = nams.hooks({ userId });
 
@@ -61,7 +61,7 @@ const agent = new ToolLoopAgent({
   }),
 
   // After: save every turn once.
-  onEnd: session.onFinish(),
+  onEnd: session.onEnd(),
 
   stopWhen: isStepCount(5),
 });

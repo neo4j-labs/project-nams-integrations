@@ -50,6 +50,7 @@ export type GraphExtractor = (
 export interface ClientState {
   convCache: Map<string, string>;
   logger: NamsLogger;
+  signal?: AbortSignal;
   extractionFailed?: boolean;
   relationshipWritesUnsupported?: boolean;
 }

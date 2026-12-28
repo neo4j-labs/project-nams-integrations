@@ -64,7 +64,7 @@
     "@ai-sdk/mcp": "^2.0.0",
     "@neo4j-labs/nams": "~1.0.0",
     "ai": "^7.0.0",
-    "eve": ">=0.84.0",
+    "eve": ">=0.84.0 <1.0.0 || ^1.0.0-rc.0",
     "zod": "^3.25.76 || ^4.1.8"
   },
   "peerDependenciesMeta": {
@@ -76,12 +76,12 @@
     }
   },
   "devDependencies": {
-    "@ai-sdk/mcp": "^2.0.81",
-    "@ai-sdk/openai": "^4.0.99",
+    "@ai-sdk/mcp": "^2.0.99",
+    "@ai-sdk/openai": "^4.0.118",
     "@neo4j-labs/nams": "file:../..",
     "@types/node": "^22",
-    "ai": "^7.0.148",
-    "eve": "~0.84.0",
+    "ai": "^7.0.173",
+    "eve": "~1.1.0",
     "tsup": "^9.0.0",
     "typescript": "^5.0.0",
     "vitest": "^4.1.12",

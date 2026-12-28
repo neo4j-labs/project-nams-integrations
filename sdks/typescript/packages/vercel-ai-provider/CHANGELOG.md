@@ -20,8 +20,45 @@ and eve.
   message metadata is. A tool-call audit turn leaves out `toolName` and
   `toolCallId` when the part has none.
 
+### Added
+
+- **eve: a `forget` tool** deletes a saved note, or one of the user's
+  entities by name. `forget: false` turns it off.
+- **eve: recall and search return the relationships** around the entities that
+  match best.
+- **eve: `maxCaptureChars`** cuts each captured message, at 16,000 characters
+  by default.
+- **eve: cancelling a turn or a tool call cancels its NAMS requests.**
+- **Hooks mode: `onEnd()`**, named after the AI SDK 7 callback that it builds.
+
+### Changed
+
+- **Provider and middleware modes mark recalled memory as data, not
+  instructions**: an escaped `<nams_memory>` block, with one line of at most
+  400 characters per memory.
+- **Recalled entities carry their type**, as `name (type) — description`.
+- **eve: recall and search cover all of the user's earlier sessions**, not
+  only the newest. `crossSessionLimit` sets how many sessions' summaries recall
+  reads, and `0` still leaves earlier sessions out of recall.
+- **eve: saved notes leave room for other memory** in the recalled record, and
+  the notes that match the message come first.
+- **The `eve` peer range is `>=0.84.0 <1.0.0 || ^1.0.0-rc.0`**: eve 1.x and its
+  release candidates, and not eve 2.0.
+
+### Deprecated
+
+- Hooks mode's `onFinish()` and its types, now aliases of `onEnd()` and its
+  types.
+
 ### Fixed
 
+- **A relationship that points at the matched entity is no longer shown
+  reversed**, and one that NAMS stored as `RELATED_TO` has the name that
+  extraction gave it.
+- **eve: capture no longer loses or repeats a turn.** A turn with the same
+  texts as an earlier one is saved, and a retried turn is not saved twice.
+- **eve: renaming a memory slot keeps its memory** when the slot sets its own
+  `namespace`.
 - **Cross-session recall and the eve provider read past one page of
   conversations.** `@neo4j-labs/nams` lists one page per call, so the
   provider follows the cursor itself, 200 conversations per page.

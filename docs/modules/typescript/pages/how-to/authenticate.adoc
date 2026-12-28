@@ -75,25 +75,59 @@ application's token-store update. Do not log token contents.
 
 anchor:_managing_keys_via_the_sdk[]
 
-== 4. Manage keys only with an account credential
+[#manage-keys]
+== 4. Manage keys with a user token
 
-`client.auth` lists, creates, rotates, reveals and revokes API keys. A key is of
-the category `"workspace"`, bound to one workspace, or `"admin"`, which acts on
-the whole account. NAMS sets its scopes from the category:
+`client.auth` lists, creates, rotates, reveals and revokes the API keys of the
+caller. NAMS decides which credential may call each method. Only a user token
+may call them all:
+
+[cols="2,3", options="header"]
+|===
+|Method |Credential
+
+|`listApiKeys()`, `revokeApiKey(keyId)`
+|A user token or an Admin API key
+
+|`createApiKey(input)`
+|A user token, or an Admin API key that does not expire before the new key
+
+|`revealApiKey(keyId)`
+|A user token. An Admin API key can reveal only itself.
+
+|`rotateApiKey(keyId)`
+|A user token. No API key can rotate a key, itself included.
+|===
+
+NAMS refuses another credential with 403 (`ForbiddenError`). A Workspace API
+key, a Lifecycle API key and an MCP OAuth token can reveal and rotate no key.
+
+A user token is an access token of the deployment's identity provider, as the
+NAMS console sends it, or a NAMS access token that `refreshAccessToken` returns.
+Pass it as `apiKey`, or return it from `tokenProvider`. Without one, manage the
+keys in the link:https://memory.neo4jlabs.com/[NAMS console].
+
+A key is of the category `"workspace"`, bound to one workspace, or `"admin"`,
+which acts on the whole account. NAMS sets its scopes from the category:
 
 [source,typescript]
 ----
 import { MemoryClient } from "@neo4j-labs/nams";
 
-const admin = new MemoryClient({ apiKey: process.env.NAMS_ADMIN_API_KEY });
+const account = new MemoryClient({ apiKey: process.env.NAMS_USER_TOKEN });
 
 async function replaceWorkspaceKey(workspaceId: string, oldKeyId: string) {
-  const created = await admin.auth.createApiKey({ label: "my-app", category: "workspace", workspaceId });
+  const created = await account.auth.createApiKey({ label: "my-app", category: "workspace", workspaceId });
   // Store created.key in your secret store before you revoke the old one.
-  await admin.auth.revokeApiKey(oldKeyId);
+  await account.auth.revokeApiKey(oldKeyId);
   return created.id;
 }
 ----
+
+A new key lives 90 days, and the SDK has no option for a shorter life. An API
+key cannot create a key that expires after it does, so NAMS answers
+`createApiKey` with 400 `invalid_expires_in_minutes` when the caller is an Admin
+API key that expires.
 
 `allowProvision: true` lets a workspace key provision its workspace's managed
 database. The plaintext `key` is present only on a key that is created, rotated

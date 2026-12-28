@@ -222,6 +222,30 @@ managed; call `provision` to continue, not `switchDatabase` again.
 request or response body, and an error carries only NAMS's error body: keep
 the result out of your logs too.
 
+### API keys
+
+`client.auth` manages the caller's API keys, on REST only. NAMS decides which
+credential may call each method, and refuses another with 403
+(`ForbiddenError`):
+
+| Credential | Methods |
+|---|---|
+| A user token or an Admin API key | `listApiKeys`, `revokeApiKey` |
+| A user token, or an Admin API key that does not expire before the new key | `createApiKey` |
+| A user token, or an Admin API key for itself only | `revealApiKey` |
+| A user token | `rotateApiKey` |
+
+No API key can rotate a key, itself included, and revealing another key needs a
+user token. A Workspace API key, a Lifecycle API key and an MCP OAuth token can
+reveal and rotate no key. The user token is the one that [workspace
+administration](#workspace-administration) needs; the NAMS console manages the
+same keys.
+
+A new key lives 90 days, and the SDK has no option for a shorter life. An API
+key cannot create a key that expires after it does, so NAMS answers
+`createApiKey` with 400 `invalid_expires_in_minutes` (`BadRequestError`) when
+the caller is an Admin API key that expires.
+
 ### Errors and retries
 
 A failed REST call rejects with a type for its status. Each one has

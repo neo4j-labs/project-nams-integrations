@@ -52,6 +52,15 @@ The key is an Admin key, which is not bound to a workspace. Pass `workspaceId`
 to the client, or set `MEMORY_WORKSPACE_ID`; see
 xref:how-to/authenticate.adoc#workspace[Choose the workspace].
 
+== `ForbiddenError` from `rotateApiKey()` or `revealApiKey()`
+
+The client sends an API key. NAMS answers a rotation with 403 `user token
+required` for every API key, and lets an Admin API key reveal only itself: for
+another key it answers 403 `an API key can reveal only itself; use a user token
+to reveal another key`. Call these methods with a user token, or use the NAMS
+console; see
+xref:how-to/authenticate.adoc#manage-keys[Manage keys with a user token].
+
 == The entity I created came back with a different name
 
 `longTerm.addEntity()` returned an `Entity` whose `name` (or `type`) doesn't

@@ -131,6 +131,30 @@ flow.
 logs no request or response body, and an exception carries only NAMS's error
 body: keep the result out of your logs too.
 
+### API keys
+
+`client.Auth` manages the caller's API keys, on REST only. NAMS decides which
+credential may call each method, and refuses another with 403
+(`ForbiddenException`):
+
+| Credential | Methods |
+|---|---|
+| A user token or an Admin API key | `ListApiKeysAsync`, `RevokeApiKeyAsync` |
+| A user token, or an Admin API key that does not expire before the new key | `CreateApiKeyAsync` |
+| A user token, or an Admin API key for itself only | `RevealApiKeyAsync` |
+| A user token | `RotateApiKeyAsync` |
+
+No API key can rotate a key, itself included, and revealing another key needs a
+user token. A Workspace API key, a Lifecycle API key and an MCP OAuth token can
+reveal and rotate no key. The user token is the one that [workspace
+administration](#workspace-administration) needs; the NAMS console manages the
+same keys.
+
+A new key lives 90 days, and the SDK has no option for a shorter life. An API
+key cannot create a key that expires after it does, so NAMS answers
+`CreateApiKeyAsync` with 400 `invalid_expires_in_minutes`
+(`BadRequestException`) when the caller is an Admin API key that expires.
+
 ### Deleting all memory
 
 `await client.ClearAllDataAsync()` deletes the memory of the whole workspace,

@@ -420,27 +420,37 @@ TypeDoc: link:{typedoc}/classes/index.QueryConsole.html[`QueryConsole`]
 [#auth]
 == `client.auth` — API keys and tokens
 
-[cols="2,3", options="header"]
+NAMS decides which credential may call each method, and refuses another with 403
+(`ForbiddenError`). See xref:how-to/authenticate.adoc#manage-keys[Manage keys
+with a user token].
+
+[cols="2,3,2", options="header"]
 |===
-|Method |Purpose
+|Method |Purpose |Credential
 
 |`listApiKeys()`
 |The API keys of the account.
+|A user token or an Admin API key
 
 |`createApiKey(input)`
 |Create a key of the category `"workspace"`, with its `workspaceId`, or `"admin"`. NAMS sets the scopes. The plaintext `key` is in the answer: store it then.
+|A user token, or an Admin API key that does not expire before the new key
 
 |`rotateApiKey(keyId)`
 |Create a replacement key and revoke the old one.
+|A user token
 
 |`revealApiKey(keyId)`
 |The plaintext of a stored key, where the service allows it.
+|A user token, or an Admin API key for itself only
 
 |`revokeApiKey(keyId)`
 |Permanently revoke a key.
+|A user token or an Admin API key
 
 |`refreshAccessToken(refreshToken)`
 |Exchange a refresh token for a fresh pair of tokens.
+|The refresh token
 |===
 
 TypeDoc: link:{typedoc}/classes/index.AuthClient.html[`AuthClient`]

@@ -43,6 +43,8 @@ transport runs the TCK conformance suite.
 * `create_api_key()` takes `expires_in_minutes`, from 5 to 1440, and the
   category `"lifecycle"`, and like `rotate_api_key()` returns the key's
   `expires_at`.
+* `workspace$create()` takes `delete_after_minutes`, from 5 to 1440, and returns
+  the deadline as `delete_at`, which `get()` and `list()` also return.
 
 ## Minor improvements
 

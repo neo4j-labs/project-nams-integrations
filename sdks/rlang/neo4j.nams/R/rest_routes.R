@@ -808,6 +808,7 @@ rest_workspace <- list(
   db_mode = "dbMode",
   plan = "plan",
   created_at = "createdAt",
+  delete_at = "deleteAt",
   managed_db_inactivity_days = "managedDbInactivityDays"
 )
 
@@ -882,11 +883,13 @@ rest_served_depth <- function(params) {
   if (!is.null(params$depth) && (params$depth < 1L || params$depth > 3L)) "'depth' from 1 to 3" else NULL
 }
 
-# NAMS gives an API key a lifetime from 5 to 1440 whole minutes.
-rest_served_key_lifetime <- function(params) {
-  minutes <- params$expires_in_minutes
-  served <- is.null(minutes) || (is.numeric(minutes) && isTRUE(minutes %in% 5:1440))
-  if (served) NULL else "'expires_in_minutes' from 5 to 1440"
+# NAMS gives an API key or a workspace a lifetime from 5 to 1440 whole minutes.
+rest_served_minutes <- function(name) {
+  function(params) {
+    minutes <- params[[name]]
+    served <- is.null(minutes) || (is.numeric(minutes) && isTRUE(minutes %in% 5:1440))
+    if (served) NULL else paste0("'", name, "' from 5 to 1440")
+  }
 }
 
 # NAMS switches to an external database only with its connection.
@@ -1185,7 +1188,7 @@ rest_routes <- list(
   create_api_key = rest_route("POST", "/auth/api-keys",
     body = list(label = "label", category = "category", workspace_id = "workspaceId",
       allow_provision = "allowProvision", expires_in_minutes = "expiresInMinutes"),
-    invalid = rest_served_key_lifetime,
+    invalid = rest_served_minutes("expires_in_minutes"),
     result = rest_api_key, account_level = TRUE),
   revoke_api_key = rest_route("DELETE", "/auth/api-keys/{id}",
     path_params = list(key_id = "id"), account_level = TRUE),
@@ -1310,7 +1313,9 @@ rest_routes <- list(
 
   # Workspace. The routes under /users/me, and creating a workspace, act on the
   # caller rather than a workspace.
-  create_workspace = rest_route("POST", "/workspaces", body = list(name = "name"),
+  create_workspace = rest_route("POST", "/workspaces",
+    body = list(name = "name", delete_after_minutes = "deleteAfterMinutes"),
+    invalid = rest_served_minutes("delete_after_minutes"),
     result = rest_object(rest_workspace), account_level = TRUE),
   list_workspaces = rest_route("GET", "/users/me/workspaces",
     result = rest_list_of("workspaces", rest_workspace), account_level = TRUE),

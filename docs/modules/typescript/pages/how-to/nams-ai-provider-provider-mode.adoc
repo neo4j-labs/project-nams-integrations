@@ -64,7 +64,7 @@ import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createNamsProvider, type NamsProviderOptions } from '@neo4j-labs/nams-ai-provider';
 import { openai } from '@ai-sdk/openai';
-import { ToolLoopAgent, stepCountIs } from 'ai';
+import { ToolLoopAgent, isStepCount } from 'ai';
 
 const userId = process.env.NAMS_DEMO_USER ?? 'demo-user-provider-mode';
 const modelId = process.env.NAMS_DEMO_MODEL ?? 'gpt-5.4-mini';
@@ -101,7 +101,7 @@ export async function providerModeDemo(
     const agent = new ToolLoopAgent({
       model: nams.languageModel(modelId),
       instructions: 'You are a helpful assistant.',
-      stopWhen: stepCountIs(1), // no tools needed in provider mode
+      stopWhen: isStepCount(1), // no tools needed in provider mode
     });
 
     const { text } = await agent.generate({ prompt: message });
@@ -162,7 +162,7 @@ if (entry && import.meta.url === pathToFileURL(realpathSync(entry)).href) {
   memory middleware that middleware mode uses directly, and returns an
   ordinary AI SDK model.
 * `new ToolLoopAgent({ model: nams.languageModel(modelId), instructions,
-  stopWhen: stepCountIs(1) })` — `stepCountIs(1)` because provider mode needs
+  stopWhen: isStepCount(1) })` — `isStepCount(1)` because provider mode needs
   no tool-calling loop; retrieval and persistence happen inside the wrapped
   model itself, not as a visible tool call.
 * `agent.generate({ prompt: message })` runs the call. Retrieval happens

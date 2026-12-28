@@ -33,11 +33,12 @@ To add NAMS memory to an AI SDK application:
 npm install @neo4j-labs/nams-ai-provider @neo4j-labs/nams ai@^7 zod@^4
 ----
 
-Requires Node.js 22.23.4 or newer. The package is ESM-only, so your project needs
-`"type": "module"` in `package.json` (`npm pkg set type=module` sets it). The
-four modes all come from the main entry point, `@neo4j-labs/nams-ai-provider`.
-A second entry point, `@neo4j-labs/nams-ai-provider/eve`, is the memory
-provider for eve agents; see
+Requires Node.js 22.23.4 or newer, the package's `engines` floor. The package
+is ESM-only, so your project needs `"type": "module"` in `package.json`
+(`npm pkg set type=module` sets it). The four modes all come from the main
+entry point, `@neo4j-labs/nams-ai-provider`. A second entry point,
+`@neo4j-labs/nams-ai-provider/eve`, is the memory provider for eve agents and
+needs Node.js 24 or newer, as eve does; see
 xref:how-to/nams-ai-provider-eve.adoc[Add NAMS memory to an eve agent].
 
 == Pick a mode
@@ -67,7 +68,7 @@ xref:how-to/nams-ai-provider-eve.adoc[Add NAMS memory to an eve agent].
 | xref:how-to/nams-ai-provider-hooks-mode.adoc[Hooks]
 | `createNams(config).hooks(scope)`
 | Your code — `session.loadSession()` / `session.prepare()`, before every generation
-| Your code — `session.onFinish()`, exactly once per generation
+| Your code — `session.onEnd()`, exactly once per generation
 | You need deterministic, application-controlled transcript capture — for example, production session memory.
 |===
 
@@ -76,7 +77,7 @@ configuration. Middleware and tools modes can also be combined on one agent —
 injected baseline context plus explicit memory tools.
 
 .The four NAMS AI provider modes and what triggers each one's calls to the hosted workspace
-image::nams-ai-provider-modes.svg["The four NAMS AI provider modes -- provider, middleware, tools, and hooks -- each connecting the application to the NAMS workspace, which retrieves relevant memory and stores turns with their extracted entities: automatically on every call in provider and middleware modes, when the model calls a memory tool in tools mode, and when your code calls prepare or onFinish in hooks mode",width=100%,link=self]
+image::nams-ai-provider-modes.svg["The four NAMS AI provider modes -- provider, middleware, tools, and hooks -- each connecting the application to the NAMS workspace, which retrieves relevant memory and stores turns with their extracted entities: automatically on every call in provider and middleware modes, when the model calls a memory tool in tools mode, and when your code calls prepare or onEnd in hooks mode",width=100%,link=self]
 
 [[choose-conversation]]
 == Choose the conversation each instance writes to

@@ -50,6 +50,8 @@ calls NAMS over REST; its new bridge transport runs the TCK conformance suite.
 - `NewApiKey` has `expiresInMinutes`, 5 through 1440, and takes
   `ApiKeyCategory.LIFECYCLE`. `createApiKey` and `rotateApiKey` return the
   key's `expiresAt`.
+- `workspace().create` takes a `NewWorkspace`, whose `deleteAfterMinutes`, 5
+  through 1440, sets a deadline. `Workspace` returns it as `deleteAt`.
 
 ### Changed
 

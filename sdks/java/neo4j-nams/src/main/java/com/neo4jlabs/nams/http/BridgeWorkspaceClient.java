@@ -8,6 +8,7 @@ import com.neo4jlabs.nams.workspace.DatabaseSwitch;
 import com.neo4jlabs.nams.workspace.ExternalDatabase;
 import com.neo4jlabs.nams.workspace.MemberInvite;
 import com.neo4jlabs.nams.workspace.NewInvitation;
+import com.neo4jlabs.nams.workspace.NewWorkspace;
 import com.neo4jlabs.nams.workspace.ProvisionResult;
 import com.neo4jlabs.nams.workspace.RelationsConfig;
 import com.neo4jlabs.nams.workspace.ResolutionConfig;
@@ -32,7 +33,8 @@ final class BridgeWorkspaceClient implements WorkspaceClient {
     }
 
     @Override
-    public CompletableFuture<Workspace> create(String name) {
+    public CompletableFuture<Workspace> create(NewWorkspace workspace) {
+        Objects.requireNonNull(workspace, "workspace");
         return bridge.notSupported("createWorkspace");
     }
 

@@ -15,19 +15,38 @@ import java.util.concurrent.CompletableFuture;
  * an API key: {@link com.neo4jlabs.nams.MemoryClientConfiguration.Builder#apiKey(String)}, or
  * {@link com.neo4jlabs.nams.MemoryClientConfiguration.Builder#tokenProvider(com.neo4jlabs.nams.TokenProvider)}. On a
  * workspace, the caller must be an owner or admin, except to read the resolution and relations settings. The
- * operations that act on the caller, not on a workspace, send no workspace: {@link #create(String)}, {@link #list()},
- * {@link #listMyInvitations()}, {@link #acceptInvitation(String)}, {@link #declineInvitation(String)} and
- * {@link #leave(String)}.
+ * operations that act on the caller, not on a workspace, send no workspace: {@link #create(NewWorkspace)},
+ * {@link #list()}, {@link #listMyInvitations()}, {@link #acceptInvitation(String)},
+ * {@link #declineInvitation(String)} and {@link #leave(String)}.
  */
 public interface WorkspaceClient {
     /**
-     * Creates a workspace, owned by the caller, with status {@code pending}. A managed workspace has no database until
-     * {@link #provision()}. Needs a user token or an Admin API key.
+     * Creates a workspace that stays. Delegates to {@link #create(NewWorkspace)} with no deadline.
      *
      * @param name the workspace's name, unique per owner
      * @return a future containing the workspace's identity, name and status
      */
-    CompletableFuture<Workspace> create(String name);
+    default CompletableFuture<Workspace> create(String name) {
+        return create(new NewWorkspace(name));
+    }
+
+    /**
+     * Creates a workspace, owned by the caller, with status {@code pending}. A managed workspace has no database until
+     * {@link #provision()}. A deleted workspace keeps its name: for a name that is in use or was, the service answers
+     * 409 {@code name_taken}, a {@link com.neo4jlabs.nams.exception.ConflictException}.
+     *
+     * <p>Needs a user token, an Admin API key or a Lifecycle API key. A Lifecycle API key must send a deadline: without
+     * one the service answers 400 {@code invalid_delete_after_minutes}, a
+     * {@link com.neo4jlabs.nams.exception.BadRequestException}. A self-hosted service answers a deadline, and a
+     * Lifecycle API key, with 409 {@code managed_provisioning_disabled}.
+     *
+     * @param workspace the name, and the deadline of a temporary workspace
+     * @return a future containing the workspace's identity, name, status and deadline
+     * @throws NullPointerException if {@code workspace} is null
+     * @throws IllegalArgumentException on REST, if the deadline is outside 5 through 1440 minutes; thrown before this
+     *     method returns a future
+     */
+    CompletableFuture<Workspace> create(NewWorkspace workspace);
 
     /**
      * Lists the workspaces that the caller is a member of, with the caller's role. A Workspace API key sees only its
@@ -53,8 +72,12 @@ public interface WorkspaceClient {
     CompletableFuture<Void> rename(String name);
 
     /**
-     * Deletes the client's workspace, and a managed database with it, permanently. Needs a user token of an owner. The
-     * service keeps a user's last workspace.
+     * Deletes the client's workspace, and a managed database with it, permanently, and revokes the API keys bound to
+     * it. The service keeps a user's last workspace.
+     *
+     * <p>Needs a user token of an owner, or an API key of one: the key that created the workspace, or a key rotated
+     * from it. An Admin API key also deletes a workspace that has no creating key on record, such as one that a user
+     * made.
      *
      * @return a future that completes when the service has deleted it
      */
@@ -73,8 +96,11 @@ public interface WorkspaceClient {
      * Creates the workspace's managed database, and answers once it serves. When it is still starting, the result has
      * {@code retry}: call again, and that call continues; the client does not. A self-hosted service has no managed
      * database, and fails with a {@link com.neo4jlabs.nams.exception.ConflictException} with code
-     * {@code managed_provisioning_disabled}. Needs a user token or an Admin API key, or a Workspace API key created
-     * with {@code allowProvision}, which cannot choose a snapshot.
+     * {@code managed_provisioning_disabled}.
+     *
+     * <p>Needs a user token or an Admin API key; a Workspace API key created with {@code allowProvision}; or the
+     * Lifecycle API key that created the workspace, or a key rotated from it. A Workspace or Lifecycle API key cannot
+     * choose a snapshot.
      *
      * @param restoreFromArchive a snapshot from {@link #listArchives()}, restored into the new database, or null for
      *     none
@@ -93,7 +119,7 @@ public interface WorkspaceClient {
 
     /**
      * Brings back a workspace whose database failed or was deleted for inactivity, as {@link #provision(String)}
-     * does. A Workspace API key restores the newest snapshot, and cannot choose one.
+     * does. A Workspace or Lifecycle API key restores the newest snapshot, and cannot choose one.
      *
      * @param restoreFromArchive a snapshot from {@link #listArchives()}, restored into the new database, or null for
      *     none

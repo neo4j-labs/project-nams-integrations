@@ -882,6 +882,13 @@ rest_served_depth <- function(params) {
   if (!is.null(params$depth) && (params$depth < 1L || params$depth > 3L)) "'depth' from 1 to 3" else NULL
 }
 
+# NAMS gives an API key a lifetime from 5 to 1440 whole minutes.
+rest_served_key_lifetime <- function(params) {
+  minutes <- params$expires_in_minutes
+  served <- is.null(minutes) || (is.numeric(minutes) && isTRUE(minutes %in% 5:1440))
+  if (served) NULL else "'expires_in_minutes' from 5 to 1440"
+}
+
 # NAMS switches to an external database only with its connection.
 rest_external_connection <- function(params) {
   if (identical(params$mode, "external") && is.null(params$connection)) "'connection' for an external database" else NULL
@@ -1177,7 +1184,8 @@ rest_routes <- list(
     account_level = TRUE),
   create_api_key = rest_route("POST", "/auth/api-keys",
     body = list(label = "label", category = "category", workspace_id = "workspaceId",
-      allow_provision = "allowProvision"),
+      allow_provision = "allowProvision", expires_in_minutes = "expiresInMinutes"),
+    invalid = rest_served_key_lifetime,
     result = rest_api_key, account_level = TRUE),
   revoke_api_key = rest_route("DELETE", "/auth/api-keys/{id}",
     path_params = list(key_id = "id"), account_level = TRUE),

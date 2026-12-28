@@ -4,9 +4,11 @@
 \alias{AuthClient}
 \title{AuthClient — API key & OAuth refresh management}
 \description{
-Hosted service only. The key methods accept a user token or
-an admin key: NAMS answers a workspace key or an MCP OAuth token with 403
-(a \code{nams_forbidden_error}).
+Hosted service only: on the bridge transport each method stops
+with a \code{nams_rest_only_error} before any request. NAMS decides which
+credential may call each key method, and refuses another with 403 (a
+\code{nams_forbidden_error}). A user token may call them all; a Workspace API
+key or an MCP OAuth token, none.
 }
 \section{Methods}{
 \subsection{Public methods}{
@@ -36,10 +38,15 @@ an admin key: NAMS answers a workspace key or an MCP OAuth token with 403
 \if{html}{\out{<a id="method-AuthClient-list_api_keys"></a>}}
 \if{latex}{\out{\hypertarget{method-AuthClient-list_api_keys}{}}}
 \subsection{\code{AuthClient$list_api_keys()}}{
+  The caller's API keys, of every workspace, without their plaintext.
+Needs a user token or an Admin API key.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{AuthClient$list_api_keys()}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A list of keys.
   }
 }
 
@@ -47,15 +54,43 @@ an admin key: NAMS answers a workspace key or an MCP OAuth token with 403
 \if{html}{\out{<a id="method-AuthClient-create_api_key"></a>}}
 \if{latex}{\out{\hypertarget{method-AuthClient-create_api_key}{}}}
 \subsection{\code{AuthClient$create_api_key()}}{
+  Create an API key. NAMS sets its scopes from \code{category}. Needs a user
+token, or an Admin API key that does not expire before the new key: for
+a later expiry NAMS answers 400 \code{invalid_expires_in_minutes} (a
+\code{nams_bad_request_error}). A Lifecycle API key creates only workspace
+keys, for workspaces that it created.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{AuthClient$create_api_key(
   label,
   category,
   workspace_id = NULL,
-  allow_provision = NULL
+  allow_provision = NULL,
+  expires_in_minutes = NULL
 )}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{label}}{The key's label.}
+      \item{\code{category}}{The kind of the key. A \code{"workspace"} key is bound to one
+workspace; an \code{"admin"} key acts on the whole account; a \code{"lifecycle"}
+key creates, provisions and deletes workspaces, and creates workspace
+keys for them, but reads and writes no memory.}
+      \item{\code{workspace_id}}{The workspace of a workspace key, which needs one;
+NAMS refuses it for another key.}
+      \item{\code{allow_provision}}{Lets a workspace key provision its workspace's
+managed database; NAMS refuses it for another key.}
+      \item{\code{expires_in_minutes}}{The key's lifetime, a whole number from 5 to
+1440, or \code{NULL} for 90 days. Another value stops with a
+\code{nams_validation_error} before any request.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The key, with its plaintext in \code{key} and its expiry in
+\code{expires_at}.
   }
 }
 
@@ -63,10 +98,21 @@ an admin key: NAMS answers a workspace key or an MCP OAuth token with 403
 \if{html}{\out{<a id="method-AuthClient-revoke_api_key"></a>}}
 \if{latex}{\out{\hypertarget{method-AuthClient-revoke_api_key}{}}}
 \subsection{\code{AuthClient$revoke_api_key()}}{
+  Revoke an API key. Needs a user token or an Admin API key.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{AuthClient$revoke_api_key(key_id)}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{key_id}}{The id of the key.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{NULL}, invisibly.
   }
 }
 
@@ -74,10 +120,24 @@ an admin key: NAMS answers a workspace key or an MCP OAuth token with 403
 \if{html}{\out{<a id="method-AuthClient-rotate_api_key"></a>}}
 \if{latex}{\out{\hypertarget{method-AuthClient-rotate_api_key}{}}}
 \subsection{\code{AuthClient$rotate_api_key()}}{
+  Mint a key with the label and scopes of \code{key_id}, and its lifetime from
+the start, and revoke \code{key_id}. Needs a user token: no API key can
+rotate a key, itself included.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{AuthClient$rotate_api_key(key_id)}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{key_id}}{The id of the key to replace.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The new key, with its plaintext in \code{key} and its expiry in
+\code{expires_at}.
   }
 }
 
@@ -85,10 +145,22 @@ an admin key: NAMS answers a workspace key or an MCP OAuth token with 403
 \if{html}{\out{<a id="method-AuthClient-reveal_api_key"></a>}}
 \if{latex}{\out{\hypertarget{method-AuthClient-reveal_api_key}{}}}
 \subsection{\code{AuthClient$reveal_api_key()}}{
+  The plaintext of a stored API key. Needs a user token, or an Admin API
+key that reveals itself.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{AuthClient$reveal_api_key(key_id)}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{key_id}}{The id of the key.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The key's \code{id} and its plaintext in \code{key}.
   }
 }
 
@@ -96,10 +168,24 @@ an admin key: NAMS answers a workspace key or an MCP OAuth token with 403
 \if{html}{\out{<a id="method-AuthClient-refresh_access_token"></a>}}
 \if{latex}{\out{\hypertarget{method-AuthClient-refresh_access_token}{}}}
 \subsection{\code{AuthClient$refresh_access_token()}}{
+  Exchange a refresh token for a new pair of tokens. A refresh token that
+NAMS refuses, such as one from an MCP OAuth grant, stops with a
+\code{nams_authentication_error}.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{AuthClient$refresh_access_token(refresh_token)}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{refresh_token}}{The refresh token.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A list of \code{access_token} and \code{refresh_token}; \code{expires_in} is
+\code{NULL} on REST, as NAMS does not send it.
   }
 }
 

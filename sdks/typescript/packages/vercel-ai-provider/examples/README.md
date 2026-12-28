@@ -13,7 +13,7 @@ hooks — plus a mode switcher and a Next.js route template. All examples need a
 free NAMS API key from [memory.neo4jlabs.com](https://memory.neo4jlabs.com) and
 an OpenAI key (swap in any `@ai-sdk/*` provider if you prefer). No other
 environment changes are needed to switch modes — mode selection is code-level.
-All examples need Node 22 or newer.
+All examples need Node.js 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or 26.12.1 or later.
 
 ```bash
 export MEMORY_API_KEY='nams_...'

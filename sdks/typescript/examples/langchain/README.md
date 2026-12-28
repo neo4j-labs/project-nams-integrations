@@ -45,7 +45,7 @@ rest of the example is unchanged.
 
 ## Prerequisites
 
-- Node.js 22+
+- Node.js 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or 26.12.1 or later
 - A `MEMORY_API_KEY` from [memory.neo4jlabs.com](https://memory.neo4jlabs.com)
 - An `OPENAI_API_KEY` (or swap in any LangChain chat model — see below)
 

@@ -73,12 +73,12 @@ The two entry points need different Node.js versions:
 
 | Entry point | Node.js | Why |
 |---|---|---|
-| `@neo4j-labs/nams-ai-provider` (AI SDK modes) | 22.23.4 or newer | The package's `engines` field, the same floor as `@neo4j-labs/nams`. |
-| `@neo4j-labs/nams-ai-provider/eve` | 24 or newer | eve itself declares `engines: { node: ">=24" }`. |
+| `@neo4j-labs/nams-ai-provider` (AI SDK modes) | 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or 26.12.1 or later | The package's `engines` field, the same range as `@neo4j-labs/nams`. Earlier releases of these lines have CVE-2026-111497. |
+| `@neo4j-labs/nams-ai-provider/eve` | 24.22.1 or later in 24.x, or 26.12.1 or later | The same range, without 22.x: eve itself declares `engines: { node: ">=24" }`. |
 
-`package.json` can declare only one `engines` range, so it declares the lower
-one, for the AI SDK modes. An eve project already runs on Node.js 24, because
-eve requires it.
+`package.json` can declare only one `engines` range, so it declares the wider
+one, for the AI SDK modes. An eve project already runs on Node.js 24 or later,
+because eve requires it.
 
 Install the provider with the core SDK it calls NAMS through:
 
@@ -701,8 +701,9 @@ memory belongs to, asks the slot's provider to recall context before each turn
 and capture the turn after it, and gives the model the provider's tools.
 `@neo4j-labs/nams-ai-provider/eve` implements eve's
 [memory-provider contract](https://eve.dev/docs/memory/custom-provider) with
-NAMS. It needs eve 0.84.0 or later (eve 1.x included, not 2.0) and Node.js 24,
-and is tested on eve 0.84.1, 0.91.0, 1.1.0 and 1.29.0; CI runs the
+NAMS. It needs eve 0.84.0 or later (eve 1.x included, not 2.0) and Node.js
+24.22.1 or later in 24.x, or 26.12.1 or later, and is tested on eve 0.84.1,
+0.91.0, 1.1.0 and 1.29.0; CI runs the
 [eve runtime eval](examples/eve-memory-eval) on every change, also against
 npm's latest eve.
 
@@ -933,18 +934,17 @@ instead of one sentence-shaped node.
 Extracted entities are stored in the user's memory (`userId` on the write). An
 extracted entity that this user already has under the same name and type is
 reused rather than created again, so every memory about "Alex" adds its edges
-to the same Alex node. Hosted NAMS has no lookup-by-name route, so the match is
-made through entity search; because that search is nearest-neighbour, only an
-exact name or canonical name is treated as the same entity, and "Alexandra"
-stays a separate node.
+to the same Alex node. The match is made by a name lookup, then by entity
+search; because both can return a near match, only an exact name or canonical
+name is treated as the same entity, and "Alexandra" stays a separate node.
 
-> **Note:** hosted NAMS does not accept relationship *writes* from a client
-> today — `add_relationship` has no REST route, so client-extracted edges are
-> skipped with a single warning while the entities themselves are stored. The
-> edges the model reads back (see [Graph Retrieval](#graph-retrieval)) are the
-> ones NAMS builds server-side from persisted turns. Against a backend that
-> does accept them — a self-hosted bridge — the extractor writes its edges
-> directly.
+The extractor writes each edge to NAMS with the SDK's `addRelationship`, so the
+model reads it back like the edges that NAMS builds from persisted turns (see
+[Graph Retrieval](#graph-retrieval)). NAMS stores a relationship type that the
+workspace does not allow as `RELATED_TO`, and keeps the extracted name as its
+`predicate`. An edge that NAMS refuses, for example because a strict ontology
+does not allow that type between the two entities, is logged at `warn` and
+skipped; the entities stay stored.
 
 Extraction skips **self-referential** entities: when the agent answers "what do
 you remember about me?" and stores its own answer, extraction would otherwise

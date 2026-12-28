@@ -657,16 +657,17 @@ Node.js versions:
 | Entry point | Node.js | Source of the requirement
 
 | `@neo4j-labs/nams-ai-provider` (AI SDK modes)
-| 22.23.4 or newer
-| The package's `engines.node` (`">=22.23.4"`), the same floor as
-`@neo4j-labs/nams`.
+| {node-versions}
+| The package's `engines.node`
+(`">=22.23.4 <23 {vbar}{vbar} >=24.22.1 <25 {vbar}{vbar} >=26.12.1"`), the same
+range as `@neo4j-labs/nams`.
 
 | `@neo4j-labs/nams-ai-provider/eve` (eve memory provider)
-| 24 or newer
-| eve's own `engines.node` (`">=24"`).
+| {node-versions-eve}
+| The same range, without 22.x: eve's own `engines.node` is `">=24"`.
 |===
 
-`package.json` declares one `engines` range, the lower one. The main entry
+`package.json` declares one `engines` range, the wider one. The main entry
 never loads eve.
 
 The provider is released together with the SDK, at the same version. Its

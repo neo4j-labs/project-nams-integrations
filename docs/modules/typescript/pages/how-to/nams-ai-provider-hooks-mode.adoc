@@ -19,7 +19,7 @@ link:https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/type
 
 Prerequisites:
 
-* Node.js 22.23.4 or newer.
+* Node.js {node-versions}.
 * A `MEMORY_API_KEY` from https://memory.neo4jlabs.com[memory.neo4jlabs.com].
 * An `OPENAI_API_KEY`. The program uses `@ai-sdk/openai` by default; to use
   another provider, pass its model factory to the `hooksModeDemo()` call at the

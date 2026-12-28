@@ -70,8 +70,8 @@ conversation-scoped. To ask "which conversations mentioned this entity", use
 
 ## Prerequisites
 
-- Node.js 22+ (to run `wrangler` and the test suite; the Worker itself runs on
-  `workerd`)
+- Node.js 22.23.4 or later in 22.x, 24.22.1 or later in 24.x, or 26.12.1 or later
+  (to run `wrangler` and the test suite; the Worker itself runs on `workerd`)
 - A Cloudflare account for `wrangler deploy` — **not** needed for `wrangler dev`,
   `npm test` or `npm run build`, which are all local
 - A `MEMORY_API_KEY` from [memory.neo4jlabs.com](https://memory.neo4jlabs.com)

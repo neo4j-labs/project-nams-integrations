@@ -37,7 +37,7 @@ memory store feeds the agent loop.
 A runnable example lives at
 link:https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/examples/strands[`sdks/typescript/examples/strands`].
 
-Prerequisites: a Strands JS agent, Node.js 22+ and NAMS test-workspace credentials.
+Prerequisites: a Strands JS agent, NAMS test-workspace credentials, and Node.js {node-versions}.
 
 == Procedure
 

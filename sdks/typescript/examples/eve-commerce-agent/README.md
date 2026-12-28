@@ -119,7 +119,8 @@ Reach for `agentMemoryMiddleware` when you own the loop (see the
 
 ## Prerequisites
 
-- **Node.js 24+** (`eve@0.53` requires it; this repo's other TS examples need 22)
+- **Node.js 24.22.1 or later in 24.x, or 26.12.1 or later** (`eve@0.53` requires
+  Node.js 24; this repo's other TS examples also run on 22.23.4 or later in 22.x)
 - A `MEMORY_API_KEY` from [memory.neo4jlabs.com](https://memory.neo4jlabs.com)
 - A model credential — either an `OPENAI_API_KEY` (used automatically) or an
   `AI_GATEWAY_API_KEY` / linked Vercel project for the gateway model id

@@ -26,7 +26,7 @@ npm install @neo4j-labs/nams
 # bun add @neo4j-labs/nams
 ----
 
-Requires Node.js 22.23.4 or newer. The core REST transport uses `fetch` only;
+Requires Node.js {node-versions}. The core REST transport uses `fetch` only;
 pass credentials explicitly where environment access differs. Framework adapters
 retain their own runtime and peer requirements.
 

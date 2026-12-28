@@ -20,26 +20,27 @@ devtools::install("sdks/rlang/neo4j.nams")
 ```r
 library(neo4j.nams)
 
-# Connect to a memory service endpoint
-mem <- MemoryClient$new(endpoint = "http://localhost:3001")
+# Connect to the hosted service
+mem <- MemoryClient$new(endpoint = "https://memory.neo4jlabs.com/v1", api_key = "nams_...")
 mem$connect()
 
 # Short-term memory
-msg <- mem$short_term$add_message("session-1", "user", "Hello, world!")
-conv <- mem$short_term$get_conversation("session-1")
+conv <- mem$short_term$create_conversation("alice")
+mem$short_term$add_message(conv$id, "user", "Hello, world!")
+history <- mem$short_term$get_conversation(conv$id)
 
 # Long-term memory
-entity <- mem$long_term$add_entity("Alice", "PERSON", description = "A researcher")
+entity <- mem$long_term$add_entity("Alice Johnson", "person", description = "A researcher")
 results <- mem$long_term$search_entities("Alice")
 
 # Reasoning memory
-trace <- mem$reasoning$start_trace("session-1", "Analyze data")
-step <- mem$reasoning$add_step(trace$id, thought = "Running regression")
+trace <- mem$reasoning$start_trace(conv$id, "Analyze data")
+step <- mem$reasoning$add_step(trace$id, thought = "Fit a linear model", action = "lm")
 mem$reasoning$record_tool_call(step$id, "lm", list(formula = "y ~ x"))
 mem$reasoning$complete_trace(trace$id, outcome = "Analysis complete", success = TRUE)
 
 # Skills distilled from memory (REST only)
-run <- mem$skills$generate(skill_scope("conversations", conversation_ids = "conv-1"))
+run <- mem$skills$generate(skill_scope("conversations", conversation_ids = conv$id))
 mem$skills$get_run(run$run_id)$status
 ```
 

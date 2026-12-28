@@ -15,7 +15,7 @@ adapter. It cannot be passed to `new Agent({ memory })` or
 `new Memory({ storage })`. See <<why-not-a-storage-adapter-yet,Why not a storage adapter yet>>.
 ====
 
-Prerequisites: a Mastra agent, Node.js 22+ and NAMS test-workspace credentials.
+Prerequisites: a Mastra agent, NAMS test-workspace credentials, and Node.js {node-versions}.
 
 == Procedure
 

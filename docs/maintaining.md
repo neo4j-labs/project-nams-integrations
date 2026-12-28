@@ -313,8 +313,9 @@ this directory. `modules/` has one module per SDK (`typescript`, `python`, `go`,
 (`nav.adoc`), and `ROOT` with the home page and the text that the SDKs share.
 This page and `adr/` are not part of the site.
 
-Build it, and check its links, from the root of the repository, with Node.js 22
-or later:
+Build it, and check its links, from the root of the repository, with a Node.js
+version in the `engines` range of the TypeScript SDK, which the second command
+installs:
 
 ```sh
 (cd docs && npm ci && npm run build)

@@ -49,8 +49,11 @@ CI: `lint-test`, `type-check-examples`, `vercel-ai-provider` and
   the Next.js guide. The examples' tests compare them, so a PR changes both.
 - **A person's PR that changes the public API updates the pages that show it**,
   `reference/api.adoc` among them. Claude's commits cannot change `docs/`.
-- **`engines.node` is the published minimum**, in the packages and the
-  examples: do not raise it to match the Node version that CI runs.
+- **`engines.node` is the published range**, the same in the SDK, the provider
+  and the examples, but for the 22.x part in the two eve apps, as eve needs
+  Node.js 24. It leaves out the releases of a line before its security fix: do
+  not raise it to match the Node version that CI runs, and keep that version
+  inside it. The READMEs and the docs site's `node-versions` attribute state it.
 - **The examples keep the lockfile policy in their README.**
 - **The public API's doc comments are published as the TypeDoc site.**
 - **The changelog is the SDK's, under `[Unreleased]`**, and the provider's

@@ -25,15 +25,17 @@ await using var client = new MemoryClient(new MemoryClientOptions
 await client.ConnectAsync();
 
 // Short-term memory
-var msg = await client.ShortTerm.AddMessageAsync("session-1", MessageRole.User, "Hello!");
-var conv = await client.ShortTerm.GetConversationAsync("session-1");
+var conversation = await client.ShortTerm.CreateConversationAsync("alice");
+await client.ShortTerm.AddMessageAsync(conversation.Id, MessageRole.User, "Hello!");
+var history = await client.ShortTerm.GetConversationAsync(conversation.Id);
 
 // Long-term memory
-var entity = await client.LongTerm.AddEntityAsync("Alice", "PERSON", description: "Engineer");
-var fact = await client.LongTerm.AddFactAsync("Alice", "WORKS_AT", "Acme Corp");
+var alice = await client.LongTerm.AddEntityAsync("Alice Johnson", "person", description: "Engineer");
+var acme = await client.LongTerm.AddEntityAsync("Acme Corp", "organization");
+await client.LongTerm.AddRelationshipAsync(alice.Id, acme.Id, "WORKS_AT");
 
 // Reasoning memory
-var trace = await client.Reasoning.StartTraceAsync("session-1", "Research task");
+var trace = await client.Reasoning.StartTraceAsync(conversation.Id, "Research task");
 var step = await client.Reasoning.AddStepAsync(trace.Id, thought: "Analyzing data", action: "search");
 await client.Reasoning.CompleteTraceAsync(trace.Id, outcome: "Found results", success: true);
 ```
@@ -44,14 +46,21 @@ The client mirrors the TypeScript and Go implementations:
 
 ```
 MemoryClient
-├── ShortTerm   — AddMessage, GetConversation, SearchMessages, ListSessions, DeleteMessage, ClearSession
-├── LongTerm    — AddEntity, AddPreference, AddFact, SearchEntities, SearchPreferences, GetEntityByName, GetRelatedEntities, AddRelationship, MergeDuplicateEntities
-├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces, SearchSteps, LinkTraceToMessage
+├── ShortTerm   — CreateConversation, AddMessage, BulkAddMessages, GetConversation, GetContext, GetObservations, GetReflections, SearchMessages, ListConversations, GetConversationMetadata, GetExtractionStatus, DeleteConversation, ListSessions, ClearSession, DeleteMessage*
+├── LongTerm    — AddEntity, BulkAddEntities, SearchEntities, GetEntityByName, ListEntities, CountEntities, GetEntity, UpdateEntity, DeleteEntity, SetEntityFeedback, GetEntityHistory, MergeEntities, MergeDuplicateEntities, AddRelationship, BulkAddRelationships, GetRelatedEntities, GetEntityGraph, ExpandGraph, AddPreference*, SearchPreferences*, AddFact*
+├── Reasoning   — StartTrace, AddStep, RecordToolCall, CompleteTrace, GetTraceWithSteps, ListTraces, GetToolStats, GetSimilarTraces, SearchSteps, LinkTraceToMessage, RecordStep, ListSteps, ExplainStep, GetTraceByConversation, GetEntityProvenance
+├── Query       — Cypher
+├── Auth        — ListApiKeys, CreateApiKey, RevokeApiKey, RotateApiKey, RevealApiKey, RefreshAccessToken
 ├── Ontology    — List, Get, GetVersion, GetActive, CloneTemplate, Create, Update, Activate, Delete, ImportDocument, Diff, Migrate, GetMigration, ListPendingTypes, MapPendingType
 ├── Reviews     — List, GetStats, Decide, Reopen
 ├── Skills      — GetCapabilities, Generate, GetRun, List, Get, Review, Publish, Delete, ListPublished, Download, Verify, ExplainProvenance, GetDrift, GetGovernance, PreviewEdit, CommitEdit, ExtractSubprocedure
 └── Workspace   — Create, List, Get, Rename, Delete, Provision, Reprovision, ListArchives, ListMembers, InviteMember, RemoveMember, ListInvitations, RevokeInvitation, ListMyInvitations, AcceptInvitation, DeclineInvitation, Leave, GetDatabase, SwitchDatabase, TestDatabaseConnection, RevealDatabaseCredentials, GetResolutionConfig, SetResolutionConfig, GetRelationsConfig, SetRelationsConfig
 ```
+
+NAMS has no route for the methods marked `*`: on the REST transport, which the
+quick start uses, each throws `NotSupportedException`, and only the bridge
+transport has them. To store a fact in NAMS, relate two entities with
+`AddRelationshipAsync`.
 
 `Ontology` manages the ontologies that extraction validates against, on REST
 only: on the bridge transport each method throws `NotSupportedException`.

@@ -29,9 +29,10 @@ npm's `eve@latest`, the second leg reporting without blocking.
 
 ## Run
 
-Node.js 24 or newer. The app installs the SDK and the provider from this
-checkout, so build both first. `.npmrc` sets `install-links=true`, so npm
-packs them instead of symlinking them and the app loads a single copy of eve.
+Node.js 24.22.1 or later in 24.x, or 26.12.1 or later. The app installs the SDK
+and the provider from this checkout, so build both first. `.npmrc` sets
+`install-links=true`, so npm packs them instead of symlinking them and the app
+loads a single copy of eve.
 
 ```bash
 cd sdks/typescript

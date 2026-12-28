@@ -1436,7 +1436,11 @@ CASES: dict[str, Case] = {
     ),
     "auth.create_api_key": Case(
         call=lambda c: c.auth.create_api_key(
-            "ci", "workspace", workspace_id=WS, allow_provision=True
+            "ci",
+            "workspace",
+            workspace_id=WS,
+            allow_provision=True,
+            expires_in_minutes=60,
         ),
         sent=lambda body: _equals(
             body,
@@ -1445,6 +1449,7 @@ CASES: dict[str, Case] = {
                 "category": "workspace",
                 "workspaceId": WS,
                 "allowProvision": True,
+                "expiresInMinutes": 60,
             },
         ),
         maps=lambda k: _has(
@@ -1454,12 +1459,19 @@ CASES: dict[str, Case] = {
             label="ci",
             category="workspace",
             workspace_id=WS,
+            expires_at="2026-08-26T10:15:30Z",
         ),
     ),
     "auth.revoke_api_key": Case(call=lambda c: c.auth.revoke_api_key(KEY)),
     "auth.rotate_api_key": Case(
         call=lambda c: c.auth.rotate_api_key(KEY),
-        maps=lambda k: _has(k, id=KEY, key="nams_contract-rotated", label="ci"),
+        maps=lambda k: _has(
+            k,
+            id=KEY,
+            key="nams_contract-rotated",
+            label="ci",
+            expires_at="2026-08-26T10:45:30Z",
+        ),
     ),
     "auth.reveal_api_key": Case(
         call=lambda c: c.auth.reveal_api_key(KEY),
@@ -2351,6 +2363,46 @@ async def test_search_messages_with_a_session_and_a_user_searches_through_messag
         "userId": "alice",
     }
     _has(messages[0], id=MSG1, conversation_id=CONV)
+
+
+@pytest.mark.parametrize("minutes", [0, 4, 1441, 60.5, "60", True])
+async def test_create_api_key_refuses_a_lifetime_that_nams_does_not_serve(
+    minutes: Any,
+) -> None:
+    client = MemoryClient(
+        endpoint=ENDPOINT, api_key="nams_contract-test", transport_mode="rest"
+    )
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            route = router.route()
+            with pytest.raises(
+                ValidationError, match="'expires_in_minutes' from 5 to 1440"
+            ):
+                await client.auth.create_api_key(
+                    "ci", "admin", expires_in_minutes=minutes
+                )
+            assert not route.called
+    finally:
+        await client.close()
+
+
+@pytest.mark.parametrize("minutes", [5, 1440])
+async def test_create_api_key_sends_a_lifetime_that_nams_serves(minutes: int) -> None:
+    _, requests = await _called(
+        lambda c: c.auth.create_api_key("ci", "admin", expires_in_minutes=minutes)
+    )
+    assert requests[0].body == {
+        "label": "ci",
+        "category": "admin",
+        "expiresInMinutes": minutes,
+    }
+    assert Contract.load().validate_request(requests[0]) == []
+
+
+async def test_create_api_key_sends_no_lifetime_when_none_is_given() -> None:
+    _, requests = await _called(lambda c: c.auth.create_api_key("ci", "lifecycle"))
+    assert requests[0].body == {"label": "ci", "category": "lifecycle"}
+    assert Contract.load().validate_request(requests[0]) == []
 
 
 @pytest.mark.parametrize("depth", [0, 4, 1.5])

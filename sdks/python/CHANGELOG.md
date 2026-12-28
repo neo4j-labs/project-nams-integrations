@@ -43,6 +43,8 @@ conformance suite.
   bulk writes and user memory deletion. The reasoning methods work on REST.
 - `user_id` on every method whose NAMS operation takes one, `workspace_id`, an
   error class per REST status, and retries (`max_retries`, `max_retry_wait`).
+- `create_api_key` takes `expires_in_minutes`, from 5 to 1440, and the category
+  `"lifecycle"`, and like `rotate_api_key` returns the key's `expires_at`.
 
 ### Changed
 

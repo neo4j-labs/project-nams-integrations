@@ -1054,11 +1054,22 @@ class _Query:
 
 
 class _Auth:
+    """API-key management and token refresh. REST only: the bridge transport
+    raises :class:`NotSupportedError`.
+
+    NAMS decides which credential may call each key method, and refuses another
+    with 403 (:class:`ForbiddenError`). A user token may call them all; a
+    Workspace API key or an MCP OAuth token, none.
+    """
+
     def __init__(self, transport: Transport):
         self._t = transport
 
     async def list_api_keys(self) -> list[ApiKey]:
-        """The caller's API keys, of every workspace, without their plaintext."""
+        """The caller's API keys, of every workspace, without their plaintext.
+
+        Needs a user token or an Admin API key.
+        """
         d = await self._t.request("list_api_keys", {})
         return [P.parse_api_key(x) for x in d or []]
 
@@ -1069,13 +1080,21 @@ class _Auth:
         *,
         workspace_id: str | None = None,
         allow_provision: bool | None = None,
+        expires_in_minutes: int | None = None,
     ) -> ApiKey:
         """Create an API key; NAMS sets its scopes from ``category``.
 
         A workspace key needs ``workspace_id``; NAMS refuses ``workspace_id``
-        and ``allow_provision`` for an admin key. ``allow_provision`` lets a
-        workspace key provision its workspace's managed database. The
-        plaintext is returned only here.
+        and ``allow_provision`` for another key. ``allow_provision`` lets a
+        workspace key provision its workspace's managed database.
+        ``expires_in_minutes`` is the key's lifetime, from 5 to 1440; another
+        value raises :class:`ValidationError`, and a key without one lives 90
+        days. The result has the plaintext, which ``list_api_keys`` leaves out.
+
+        Needs a user token, or an Admin API key that does not expire before
+        the new key: for a later expiry NAMS answers 400
+        ``invalid_expires_in_minutes`` (:class:`BadRequestError`). A Lifecycle
+        API key creates only workspace keys, for workspaces that it created.
         """
         d = await self._t.request(
             "create_api_key",
@@ -1084,19 +1103,29 @@ class _Auth:
                 "category": category,
                 "workspace_id": workspace_id,
                 "allow_provision": allow_provision,
+                "expires_in_minutes": expires_in_minutes,
             },
         )
         return P.parse_api_key(d or {})
 
     async def revoke_api_key(self, key_id: str) -> None:
+        """Revoke an API key. Needs a user token or an Admin API key."""
         await self._t.request("revoke_api_key", {"key_id": key_id})
 
     async def rotate_api_key(self, key_id: str) -> ApiKey:
-        """Mint a replacement with the key's label and scopes, and revoke the key."""
+        """Mint a replacement with the key's label, scopes and lifetime, which
+        starts again, and revoke the key.
+
+        Needs a user token: no API key can rotate a key, itself included.
+        """
         d = await self._t.request("rotate_api_key", {"key_id": key_id})
         return P.parse_api_key(d or {})
 
     async def reveal_api_key(self, key_id: str) -> ApiKey:
+        """The plaintext of a stored API key.
+
+        Needs a user token, or an Admin API key that reveals itself.
+        """
         d = await self._t.request("reveal_api_key", {"key_id": key_id})
         return P.parse_api_key(d or {})
 

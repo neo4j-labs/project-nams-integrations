@@ -90,7 +90,7 @@ may call them all:
 |A user token or an Admin API key
 
 |`createApiKey(input)`
-|A user token, or an Admin API key that does not expire before the new key
+|A user token, or an API key that does not expire before the new key: an Admin API key, or a Lifecycle API key for a workspace that it created
 
 |`revealApiKey(keyId)`
 |A user token. An Admin API key can reveal only itself.
@@ -113,9 +113,8 @@ NAMS sets a key's scopes from its category:
 * An `"admin"` key acts on the whole account.
 * A `"lifecycle"` key creates, provisions and deletes workspaces, and creates
   workspace keys for those that it created, but reads and writes no memory. Only
-  a user token or an Admin API key can create one. NAMS requires a deletion
-  deadline for a workspace that it creates, and `client.workspace.create` does
-  not send one.
+  a user token or an Admin API key can create one. Each workspace that it creates
+  needs a deadline; see <<temporary-workspace>>.
 
 [source,typescript]
 ----
@@ -150,9 +149,9 @@ console.log(job.expiresAt);
 `createApiKey` and `rotateApiKey` return the key's `expiresAt`. A rotated key
 gets the lifetime of the key that it replaces, from the start.
 
-An API key cannot create a key that expires after it does. An Admin API key that
-expires must therefore pass an `expiresInMinutes` that ends sooner: NAMS answers
-a longer one, or none, with 400 `invalid_expires_in_minutes`
+An API key cannot create a key that expires after it does. An Admin or Lifecycle
+API key that expires must therefore pass an `expiresInMinutes` that ends sooner:
+NAMS answers a longer one, or none, with 400 `invalid_expires_in_minutes`
 (`BadRequestError`).
 
 NOTE: NAMS 2.5.0, as released, and earlier releases support neither
@@ -173,3 +172,47 @@ method, and xref:how-to/handle-errors.adoc[error handling] for failed requests.
 anchor:_discovery_endpoints[]
 For OAuth discovery endpoints and token flows, use
 link:{agent-memory-docs}/reference/authentication/[the authentication reference].
+
+[#temporary-workspace]
+== 5. Create a temporary workspace
+
+A CI job or a test can have a workspace of its own, which NAMS deletes when
+`deleteAfterMinutes`, from 5 to 1440, have passed. The narrowest credential for
+that is a Lifecycle API key, which must send a deadline:
+
+[source,typescript]
+----
+import { MemoryClient } from "@neo4j-labs/nams";
+
+const apiKey = process.env.NAMS_LIFECYCLE_KEY;
+
+async function createTemporaryWorkspace(name: string) {
+  const { id, deleteAt } = await new MemoryClient({ apiKey }).workspace.create(name, { deleteAfterMinutes: 60 });
+
+  const lifecycle = new MemoryClient({ apiKey, workspaceId: id });
+  let { retry } = await lifecycle.workspace.provision();
+  while (retry) ({ retry } = await lifecycle.workspace.provision());
+
+  const { key } = await lifecycle.auth.createApiKey({
+    label: name,
+    category: "workspace",
+    workspaceId: id,
+    expiresInMinutes: 60,
+  });
+  return { id, key, deleteAt };
+}
+----
+
+The job reads and writes memory with the returned `key`. The Lifecycle API key
+reads no memory, so do not call `connect()` with it: NAMS answers 403
+(`ForbiddenError`). To delete the workspace before its deadline, call
+`lifecycle.workspace.delete()`.
+
+Give each workspace a name of its own, such as one with the id of the CI run: a
+deleted workspace keeps its name, and NAMS refuses that name again. See
+xref:reference/api.adoc#workspace[the API reference] for who may create,
+provision and delete a workspace.
+
+NOTE: NAMS 2.5.0, as released, and earlier releases have no Lifecycle API keys,
+and ignore `deleteAfterMinutes`: a workspace created with another credential lives
+until you delete it, which needs a user token there.

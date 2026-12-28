@@ -1,9 +1,14 @@
 package com.neo4jlabs.nams.auth;
 
-/** The kind of an API key: a workspace key is bound to one workspace, and an admin key is account-wide. */
+/**
+ * The kind of an API key. A workspace key is bound to one workspace; an admin key acts on the whole account; a
+ * lifecycle key creates, provisions and deletes workspaces, and creates workspace keys for them, but reads and writes
+ * no memory.
+ */
 public enum ApiKeyCategory {
     WORKSPACE("workspace"),
-    ADMIN("admin");
+    ADMIN("admin"),
+    LIFECYCLE("lifecycle");
 
     private final String wireValue;
 
@@ -14,7 +19,7 @@ public enum ApiKeyCategory {
     /**
      * Returns the name that the service uses.
      *
-     * @return {@code workspace} or {@code admin}
+     * @return {@code workspace}, {@code admin} or {@code lifecycle}
      */
     public String wireValue() {
         return wireValue;

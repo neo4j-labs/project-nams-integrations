@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getAllServeEvents;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
@@ -14,6 +15,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.neo4jlabs.nams.http.RestShortTermMemoryTest.rest;
 import static com.neo4jlabs.nams.testsupport.TestAwaitSupport.await;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
@@ -22,6 +24,9 @@ import com.neo4jlabs.nams.auth.ApiKeyCategory;
 import com.neo4jlabs.nams.auth.NewApiKey;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** The query console and API-key management over REST. */
@@ -91,20 +96,39 @@ class RestQueryAndAuthTest {
                         equalToJson("{\"label\":\"ci\",\"category\":\"workspace\",\"workspaceId\":\"ws-1\"}")));
     }
 
-    @Test
-    void createApiKeyPostsAnAdminKeyWithoutAWorkspace(WireMockRuntimeInfo server) {
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            ADMIN     |      | {"label":"ops","category":"admin"}
+            LIFECYCLE |      | {"label":"ops","category":"lifecycle"}
+            ADMIN     | 5    | {"label":"ops","category":"admin","expiresInMinutes":5}
+            ADMIN     | 1440 | {"label":"ops","category":"admin","expiresInMinutes":1440}
+            """)
+    void createApiKeyPostsAnAccountKeyWithTheLifetimeOnlyWhenItIsSet(
+            ApiKeyCategory category, Integer minutes, String body, WireMockRuntimeInfo server) {
         stubFor(post(urlEqualTo("/v1/auth/api-keys"))
                 .willReturn(aResponse()
                         .withStatus(201)
                         .withHeader("Content-Type", "application/json")
-                        .withBody("""
-                        {"id":"key-1","label":"ops","category":"admin","key":"nams_fixture"}
-                        """)));
+                        .withBody("{\"id\":\"key-1\",\"label\":\"ops\",\"category\":\"%s\",\"key\":\"nams_fixture\"}"
+                                .formatted(category.wireValue()))));
 
-        await(rest(server).auth().createApiKey(new NewApiKey("ops", ApiKeyCategory.ADMIN)));
+        var key = await(rest(server).auth().createApiKey(new NewApiKey("ops", category, null, false, minutes)));
 
-        verify(postRequestedFor(urlEqualTo("/v1/auth/api-keys"))
-                .withRequestBody(equalToJson("{\"label\":\"ops\",\"category\":\"admin\"}")));
+        assertThat(key.category()).isEqualTo(category);
+        verify(postRequestedFor(urlEqualTo("/v1/auth/api-keys")).withRequestBody(equalToJson(body)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-5, 0, 4, 1441})
+    void createApiKeyRefusesALifetimeThatNamsDoesNotServeBeforeAnyRequest(int minutes, WireMockRuntimeInfo server) {
+        var auth = rest(server).auth();
+        var key = new NewApiKey("ops", ApiKeyCategory.ADMIN, null, false, minutes);
+
+        assertThat(catchThrowable(() -> auth.createApiKey(key)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(
+                        "createApiKey needs expiresInMinutes from 5 to 1440 on the REST transport: NAMS requires it");
+        assertThat(getAllServeEvents()).isEmpty();
     }
 
     @Test

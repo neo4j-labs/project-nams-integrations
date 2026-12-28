@@ -17,6 +17,9 @@ import java.util.concurrent.CompletableFuture;
 
 /** API-key management and token refresh over the hosted REST API. */
 final class RestAuthClient implements AuthClient {
+    private static final int MIN_LIFETIME_MINUTES = 5;
+    private static final int MAX_LIFETIME_MINUTES = 1440;
+
     private final RestCalls rest;
 
     RestAuthClient(RestCalls rest) {
@@ -37,6 +40,11 @@ final class RestAuthClient implements AuthClient {
 
     @Override
     public CompletableFuture<ApiKey> createApiKey(NewApiKey key) {
+        var minutes = key.expiresInMinutes();
+        if (minutes != null && (minutes < MIN_LIFETIME_MINUTES || minutes > MAX_LIFETIME_MINUTES)) {
+            throw new IllegalArgumentException(
+                    "createApiKey needs expiresInMinutes from 5 to 1440 on the REST transport: NAMS requires it");
+        }
         return rest.post(
                 "createApiKey",
                 "/auth/api-keys",
@@ -45,7 +53,8 @@ final class RestAuthClient implements AuthClient {
                         key.label(),
                         key.category().wireValue(),
                         key.workspaceId(),
-                        key.allowProvision() ? Boolean.TRUE : null),
+                        key.allowProvision() ? Boolean.TRUE : null,
+                        minutes),
                 KeyResponse.class,
                 KeyResponse::apiKey);
     }
@@ -87,7 +96,8 @@ final class RestAuthClient implements AuthClient {
                 response -> new AccessTokenPair(response.token(), response.refreshToken(), null));
     }
 
-    private record CreateKeyRequest(String label, String category, String workspaceId, Boolean allowProvision) {}
+    private record CreateKeyRequest(
+            String label, String category, String workspaceId, Boolean allowProvision, Integer expiresInMinutes) {}
 
     private record RefreshRequest(
             @JsonProperty("refresh_token") String refreshToken) {}

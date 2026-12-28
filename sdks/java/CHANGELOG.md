@@ -47,6 +47,9 @@ calls NAMS over REST; its new bridge transport runs the TCK conformance suite.
   Cypher, and API keys in `auth()`.
 - `workspaceId` and `tokenProvider`, an exception per REST status under
   `MemoryServiceException`, and retries (`maxRetries`, `maxRetryWait`).
+- `NewApiKey` has `expiresInMinutes`, 5 through 1440, and takes
+  `ApiKeyCategory.LIFECYCLE`. `createApiKey` and `rotateApiKey` return the
+  key's `expiresAt`.
 
 ### Changed
 

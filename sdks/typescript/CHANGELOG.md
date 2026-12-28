@@ -52,6 +52,8 @@ bridge transport, in the testing subpath, runs the TCK conformance suite.
   bulk writes and user memory deletion. The reasoning methods work on REST.
 - `userId` on every method whose NAMS operation takes one, and retries
   (`maxRetries`, `maxRetryWait`, `signal`).
+- `createApiKey` takes `expiresInMinutes`, from 5 to 1440, and the category
+  `"lifecycle"`, and like `rotateApiKey` returns the key's `expiresAt`.
 
 ### Changed
 

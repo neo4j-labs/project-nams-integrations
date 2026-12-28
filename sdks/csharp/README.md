@@ -150,10 +150,25 @@ reveal and rotate no key. The user token is the one that [workspace
 administration](#workspace-administration) needs; the NAMS console manages the
 same keys.
 
-A new key lives 90 days, and the SDK has no option for a shorter life. An API
-key cannot create a key that expires after it does, so NAMS answers
-`CreateApiKeyAsync` with 400 `invalid_expires_in_minutes`
-(`BadRequestException`) when the caller is an Admin API key that expires.
+`CreateApiKeyAsync` takes a category: `Workspace`, `Admin` or `Lifecycle`. A
+Lifecycle API key creates, provisions and deletes workspaces, and creates
+Workspace API keys for those that it created, but reads and writes no memory.
+Only a user token or an Admin API key can create one. NAMS requires a deletion
+deadline for a workspace that it creates, and `Workspace.CreateAsync` does not
+send one.
+
+A new key lives 90 days, or `expiresInMinutes`, a whole number from 5 to 1440;
+another value throws `ValidationException` before any request.
+`CreateApiKeyAsync` and `RotateApiKeyAsync` return the key's `ExpiresAt`, and a
+rotated key gets the lifetime of the key that it replaces, from the start. An
+API key cannot create a key that expires after it does, so an Admin API key
+that expires passes an `expiresInMinutes` that ends sooner: NAMS answers a
+longer one, or none, with 400 `invalid_expires_in_minutes`
+(`BadRequestException`).
+
+NAMS 2.5.0, as released, and earlier releases support neither: they ignore
+`expiresInMinutes`, so the key lives 90 days and comes back without
+`ExpiresAt`, and they answer the category `Lifecycle` with 400.
 
 ### Deleting all memory
 

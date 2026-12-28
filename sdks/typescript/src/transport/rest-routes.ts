@@ -1286,7 +1286,14 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
     method: "POST",
     path: "/auth/api-keys",
     accountLevel: true,
-    body: { label: "label", category: "category", workspace_id: "workspaceId", allow_provision: "allowProvision" },
+    body: {
+      label: "label",
+      category: "category",
+      workspace_id: "workspaceId",
+      allow_provision: "allowProvision",
+      expires_in_minutes: "expiresInMinutes",
+    },
+    ranges: { expires_in_minutes: [5, 1440] },
     result: apiKey,
   },
   revoke_api_key: {

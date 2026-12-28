@@ -245,6 +245,7 @@ internal static class EnumExtensions
     {
         ApiKeyCategory.Workspace => "workspace",
         ApiKeyCategory.Admin => "admin",
+        ApiKeyCategory.Lifecycle => "lifecycle",
         _ => throw new ArgumentOutOfRangeException(nameof(category))
     };
 

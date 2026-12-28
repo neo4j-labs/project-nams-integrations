@@ -595,21 +595,24 @@ cases <- list(
       expect_equal(keys[[1]]$scopes, list("memory:read", "memory:write"))
     }),
   "auth$create_api_key" = contract_case(
-    function(c) c$auth$create_api_key("ci", "workspace", workspace_id = WS, allow_provision = TRUE),
+    function(c) c$auth$create_api_key("ci", "workspace", workspace_id = WS, allow_provision = TRUE,
+                                      expires_in_minutes = 60),
     maps = function(k) {
-      expect_equal(k[c("id", "key", "label", "category", "workspace_id")],
+      expect_equal(k[c("id", "key", "label", "category", "workspace_id", "expires_at")],
                    list(id = KEY, key = "nams_contract-created", label = "ci", category = "workspace",
-                        workspace_id = WS))
+                        workspace_id = WS, expires_at = "2026-08-26T10:15:30Z"))
     },
     sent = function(body) {
-      expect_equal(body, list(label = "ci", category = "workspace", workspaceId = WS, allowProvision = TRUE))
+      expect_equal(body, list(label = "ci", category = "workspace", workspaceId = WS, allowProvision = TRUE,
+                              expiresInMinutes = 60L))
     }),
   "auth$revoke_api_key" = contract_case(
     function(c) c$auth$revoke_api_key(KEY)),
   "auth$rotate_api_key" = contract_case(
     function(c) c$auth$rotate_api_key(KEY),
     maps = function(k) {
-      expect_equal(k[c("id", "key", "label")], list(id = KEY, key = "nams_contract-rotated", label = "ci"))
+      expect_equal(k[c("id", "key", "label", "expires_at")],
+                   list(id = KEY, key = "nams_contract-rotated", label = "ci", expires_at = "2026-08-26T10:45:30Z"))
     }),
   "auth$reveal_api_key" = contract_case(
     function(c) c$auth$reveal_api_key(KEY),
@@ -1195,6 +1198,26 @@ test_that("invite_member refuses other than one of an email or a user id before 
     expect_error(call(rest_client()), "user_id", class = "nams_validation_error")
     expect_length(contract_captured(stub), 0)
   }
+})
+
+test_that("create_api_key refuses a lifetime that NAMS does not serve before any request", {
+  for (minutes in list(-5, 0, 4L, 1441, 60.5, NA, NaN, Inf, "60", TRUE, c(5, 60))) {
+    expect_error(rest_client()$auth$create_api_key("ci", "admin", expires_in_minutes = minutes),
+                 "'expires_in_minutes' from 5 to 1440", class = "nams_validation_error", info = minutes)
+    expect_length(contract_captured(stub), 0)
+  }
+})
+
+test_that("create_api_key sends the lifetime only when it is set", {
+  sent <- function(...) {
+    rest_client()$auth$create_api_key("ci", ...)
+    request <- contract_captured(stub)[[1]]
+    expect_equal(contract_validate_request(request), character(0))
+    request$body
+  }
+  expect_equal(sent("admin", expires_in_minutes = 5L), '{"label":"ci","category":"admin","expiresInMinutes":5}')
+  expect_equal(sent("admin", expires_in_minutes = 1440), '{"label":"ci","category":"admin","expiresInMinutes":1440}')
+  expect_equal(sent("lifecycle"), '{"label":"ci","category":"lifecycle"}')
 })
 
 test_that("get_related_entities refuses a depth that NAMS does not walk before any request", {

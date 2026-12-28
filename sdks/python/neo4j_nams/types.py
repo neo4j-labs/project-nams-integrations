@@ -7,8 +7,10 @@ from typing import Any, Literal
 
 MessageRole = Literal["user", "assistant", "system"]
 ToolCallStatus = Literal["pending", "success", "failure", "error", "timeout", "cancelled"]
-# A workspace key is bound to one workspace; an admin key is account-wide.
-ApiKeyCategory = Literal["workspace", "admin"]
+# A workspace key is bound to one workspace; an admin key acts on the whole
+# account; a lifecycle key creates, provisions and deletes workspaces, and
+# creates workspace keys for them, but reads and writes no memory.
+ApiKeyCategory = Literal["workspace", "admin", "lifecycle"]
 # What a conversation delete also removes: what was extracted only from it.
 ConversationPurge = Literal["extracted"]
 # Where entity extraction stands for a message: done and skipped are final.
@@ -589,7 +591,7 @@ class CypherResult:
 class ApiKey:
     id: str
     label: str
-    # The workspace a workspace key is bound to; None or empty for an admin key.
+    # The workspace a workspace key is bound to; None or empty for another key.
     workspace_id: str | None = None
     created_at: str | None = None
     # Empty for a legacy key, which NAMS treats as holding every scope.

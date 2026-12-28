@@ -1446,12 +1446,16 @@ class PinnedContractTest {
             })),
             Map.entry(
                     "auth().createApiKey",
-                    Case.of(c -> c.auth().createApiKey(new NewApiKey("ci", ApiKeyCategory.WORKSPACE, WS, true)), r -> {
-                                ApiKey k = as(r, ApiKey.class);
-                                assertThat(List.of(k.id(), k.key(), k.label(), k.workspaceId()))
-                                        .containsExactly(KEY, "nams_contract-created", "ci", WS);
-                                assertThat(k.category()).isEqualTo(ApiKeyCategory.WORKSPACE);
-                            })
+                    Case.of(
+                                    c -> c.auth()
+                                            .createApiKey(new NewApiKey("ci", ApiKeyCategory.WORKSPACE, WS, true, 60)),
+                                    r -> {
+                                        ApiKey k = as(r, ApiKey.class);
+                                        assertThat(List.of(k.id(), k.key(), k.label(), k.workspaceId()))
+                                                .containsExactly(KEY, "nams_contract-created", "ci", WS);
+                                        assertThat(k.category()).isEqualTo(ApiKeyCategory.WORKSPACE);
+                                        assertThat(k.expiresAt()).isEqualTo(Instant.parse("2026-08-26T10:15:30Z"));
+                                    })
                             .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
                                     .isEqualTo(Map.of(
                                             "label",
@@ -1461,11 +1465,14 @@ class PinnedContractTest {
                                             "workspaceId",
                                             WS,
                                             "allowProvision",
-                                            true)))),
+                                            true,
+                                            "expiresInMinutes",
+                                            60)))),
             Map.entry("auth().revokeApiKey", Case.of(c -> c.auth().revokeApiKey(KEY), r -> {})),
             Map.entry("auth().rotateApiKey", Case.of(c -> c.auth().rotateApiKey(KEY), r -> {
                 ApiKey k = as(r, ApiKey.class);
                 assertThat(List.of(k.id(), k.key(), k.label())).containsExactly(KEY, "nams_contract-rotated", "ci");
+                assertThat(k.expiresAt()).isEqualTo(Instant.parse("2026-08-26T10:45:30Z"));
             })),
             Map.entry("auth().revealApiKey", Case.of(c -> c.auth().revealApiKey(KEY), r -> {
                 ApiKey k = as(r, ApiKey.class);

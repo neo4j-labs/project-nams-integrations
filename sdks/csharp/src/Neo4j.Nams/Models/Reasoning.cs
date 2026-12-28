@@ -346,7 +346,7 @@ public class ApiKey
     /// <summary>Empty for a legacy key, which NAMS treats as holding every scope.</summary>
     [JsonPropertyName("scopes")] public List<string> Scopes { get; set; } = new();
 
-    /// <summary>The workspace a workspace key is bound to; null or empty for an admin key.</summary>
+    /// <summary>The workspace a workspace key is bound to; null or empty for another key.</summary>
     [JsonPropertyName("workspace_id")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? WorkspaceId { get; set; }

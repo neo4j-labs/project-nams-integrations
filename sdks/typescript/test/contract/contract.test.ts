@@ -956,17 +956,44 @@ const cases: Record<string, Case> = {
       }),
   },
   "auth.createApiKey": {
-    call: (c) => c.auth.createApiKey({ label: "ci", category: "workspace", workspaceId: WS, allowProvision: true }),
-    sent: (body) => expect(body).toEqual({ label: "ci", category: "workspace", workspaceId: WS, allowProvision: true }),
+    call: (c) =>
+      c.auth.createApiKey({
+        label: "ci",
+        category: "workspace",
+        workspaceId: WS,
+        allowProvision: true,
+        expiresInMinutes: 60,
+      }),
+    sent: (body) =>
+      expect(body).toEqual({
+        label: "ci",
+        category: "workspace",
+        workspaceId: WS,
+        allowProvision: true,
+        expiresInMinutes: 60,
+      }),
     maps: (k) =>
-      expect(k).toMatchObject({ id: KEY, key: "nams_contract-created", label: "ci", category: "workspace", workspaceId: WS }),
+      expect(k).toMatchObject({
+        id: KEY,
+        key: "nams_contract-created",
+        label: "ci",
+        category: "workspace",
+        workspaceId: WS,
+        expiresAt: "2026-08-26T10:15:30Z",
+      }),
   },
   "auth.revokeApiKey": {
     call: (c) => c.auth.revokeApiKey(KEY),
   },
   "auth.rotateApiKey": {
     call: (c) => c.auth.rotateApiKey(KEY),
-    maps: (k) => expect(k).toMatchObject({ id: KEY, key: "nams_contract-rotated", label: "ci" }),
+    maps: (k) =>
+      expect(k).toMatchObject({
+        id: KEY,
+        key: "nams_contract-rotated",
+        label: "ci",
+        expiresAt: "2026-08-26T10:45:30Z",
+      }),
   },
   "auth.revealApiKey": {
     call: (c) => c.auth.revealApiKey(KEY),
@@ -1693,6 +1720,35 @@ describe("expandGraph, whose depth NAMS serves from 1 to 3", () => {
     stub.reset();
     await client().longTerm.expandGraph(ENT1);
     expect(stub.requests[0]!.body).toEqual({ nodeId: ENT1, loadedIds: [] });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+  });
+});
+
+describe("createApiKey, whose lifetime NAMS takes from 5 to 1440 minutes", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it.each([0, 4, 1441, 60.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "refuses a lifetime of %s minutes before any request",
+    async (expiresInMinutes) => {
+      stub.reset();
+      const call = client().auth.createApiKey({ label: "ci", category: "admin", expiresInMinutes });
+      await expect(call).rejects.toBeInstanceOf(ValidationError);
+      await expect(call).rejects.toThrow("'expires_in_minutes' from 5 to 1440");
+      expect(stub.requests).toEqual([]);
+    },
+  );
+
+  it.each([5, 1440])("sends a lifetime of %s minutes", async (expiresInMinutes) => {
+    stub.reset();
+    await client().auth.createApiKey({ label: "ci", category: "admin", expiresInMinutes });
+    expect(stub.requests[0]!.body).toEqual({ label: "ci", category: "admin", expiresInMinutes });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+  });
+
+  it("sends no lifetime when none is given, so NAMS's 90 days apply, and takes a lifecycle key", async () => {
+    stub.reset();
+    await client().auth.createApiKey({ label: "ci", category: "lifecycle" });
+    expect(stub.requests[0]!.body).toEqual({ label: "ci", category: "lifecycle" });
     expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
   });
 });

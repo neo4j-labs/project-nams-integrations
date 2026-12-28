@@ -4,6 +4,7 @@
   "body": {
     "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000041",
     "key": "nams_contract-rotated",
-    "label": "ci"
+    "label": "ci",
+    "expiresAt": "2026-08-26T10:45:30Z"
   }
 }

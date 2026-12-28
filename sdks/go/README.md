@@ -297,15 +297,27 @@ On REST a session is a conversation: its ID is the one that
 ### Auth
 
 REST only: on the bridge transport each method returns a `*NotSupportedError`.
+NAMS decides which credential may call each method, and refuses another with
+403 (`ErrForbidden`).
 
-| Method | Description |
-|--------|-------------|
-| `ListAPIKeys(ctx)` | The caller's API keys, without their plaintext |
-| `CreateAPIKey(ctx, in)` | Create a key, returned with its plaintext |
-| `RevokeAPIKey(ctx, keyID)` | Revoke a key |
-| `RotateAPIKey(ctx, keyID)` | Replace a key with a new one, returned with its plaintext |
-| `RevealAPIKey(ctx, keyID)` | A stored key's plaintext |
-| `RefreshAccessToken(ctx, refreshToken)` | Exchange a refresh token for a new token pair |
+| Method | Description | Credential |
+|--------|-------------|------------|
+| `ListAPIKeys(ctx)` | The caller's API keys, without their plaintext | user token or Admin API key |
+| `CreateAPIKey(ctx, in)` | Create a key, returned with its plaintext | user token, or an Admin API key that does not expire before the new key |
+| `RevokeAPIKey(ctx, keyID)` | Revoke a key | user token or Admin API key |
+| `RotateAPIKey(ctx, keyID)` | Replace a key with a new one, returned with its plaintext | user token |
+| `RevealAPIKey(ctx, keyID)` | A stored key's plaintext | user token, or an Admin API key for itself only |
+| `RefreshAccessToken(ctx, refreshToken)` | Exchange a refresh token for a new token pair | the refresh token |
+
+No API key can rotate a key, itself included, and revealing another key needs a
+user token. A Workspace API key, a Lifecycle API key and an MCP OAuth token can
+reveal and rotate no key. The user token is the one that the `Workspace`
+methods below need; the NAMS console manages the same keys.
+
+A new key lives 90 days, and the SDK has no option for a shorter life. An API
+key cannot create a key that expires after it does, so NAMS answers
+`CreateAPIKey` with 400 `invalid_expires_in_minutes` (`ErrBadRequest`) when the
+caller is an Admin API key that expires.
 
 ### Skills
 

@@ -1,0 +1,86 @@
+= Python SDK
+:description: Install neo4j-nams, the Python SDK for the Neo4j Agent Memory Service, and store your first memory.
+:workspace-option: `MemoryClient(..., workspace_id="...")`
+
+`neo4j-nams` is an async client for the hosted Neo4j Agent Memory Service.
+
+include::ROOT:partial$labs-disclaimer.adoc[]
+
+== Install
+
+[source,bash]
+----
+pip install neo4j-nams
+# or
+uv add neo4j-nams
+----
+
+Requires Python 3.10 or later. The import name is `neo4j_nams`.
+
+== Store and read back memory
+
+include::ROOT:partial$api-key.adoc[]
+
+.Save as `first_memory.py`
+[source,python]
+----
+import asyncio
+import os
+
+from neo4j_nams import MemoryClient
+
+
+async def main():
+    async with MemoryClient(
+        endpoint="https://memory.neo4jlabs.com/v1",
+        api_key=os.environ["MEMORY_API_KEY"],
+    ) as client:
+        conversation = await client.short_term.create_conversation(user_id="alice")
+        await client.short_term.add_message(conversation.id, "user", "Hello! I work on graph memory.")
+        entity = await client.long_term.add_entity(
+            "Alice Johnson", "person", description="Software engineer working on graph memory."
+        )
+        context = await client.short_term.get_context(conversation.id)
+        print(f"Conversation {conversation.id}, entity {entity.id}")
+        for message in context.recent_messages:
+            print(f"{message.role}: {message.content}")
+
+
+asyncio.run(main())
+----
+
+[source,bash]
+----
+python first_memory.py
+----
+
+include::ROOT:partial$what-it-did.adoc[]
+
+== Choose the workspace
+
+include::ROOT:partial$workspace.adoc[]
+
+[#integrations]
+== Framework integrations
+
+[cols="1,2,3", options="header"]
+|===
+| Framework | Install and import | What it gives you
+
+| LangGraph
+| `pip install "neo4j-nams[langgraph]"`, `neo4j_nams.integrations.langgraph`
+| `MemoryCheckpointSaver`, which stores each checkpoint as a message of a NAMS conversation
+
+| PydanticAI
+| `pip install "neo4j-nams[pydantic-ai]"`, `neo4j_nams.integrations.pydantic_ai`
+| `inject_memory_context`, which writes a conversation's context into a system prompt, and `MemoryToolset`, the memory operations as agent tools
+|===
+
+== More
+
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/python/README.md[README]: per-user memory, workspace administration, ontologies, errors and retries
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/python/CHANGELOG.md[Changelog]
+* https://pypi.org/project/neo4j-nams/[`neo4j-nams` on PyPI]
+
+`neo4j-nams` is not the `neo4j-agent-memory` package, which is the
+link:{agent-memory-docs}/sdks/python/[Python library of Neo4j Agent Memory].

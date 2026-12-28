@@ -1,0 +1,82 @@
+= Java SDK
+:description: Install neo4j-nams, the Java SDK for the Neo4j Agent Memory Service, and store your first memory.
+:workspace-option: `MemoryClientConfiguration.builder().workspaceId("...")`
+
+`com.neo4jlabs:neo4j-nams` is an asynchronous client for the hosted Neo4j Agent
+Memory Service. It uses the HTTP client of the JDK, or the one that your
+application configures.
+
+include::ROOT:partial$labs-disclaimer.adoc[]
+
+== Install
+
+[source,xml]
+----
+<dependency>
+  <groupId>com.neo4jlabs</groupId>
+  <artifactId>neo4j-nams</artifactId>
+  <version>${nams-version}</version>
+</dependency>
+----
+
+Set `nams-version` to the latest version on
+https://central.sonatype.com/artifact/com.neo4jlabs/neo4j-nams[Maven Central].
+
+Requires Java 17 or later, and Jackson: `tools.jackson.core:jackson-databind`
+3.x, or `com.fasterxml.jackson.core:jackson-databind` 2.19 or later. Spring AI
+and LangChain4j bring one of them. A plain application declares it.
+
+== Store and read back memory
+
+include::ROOT:partial$api-key.adoc[]
+
+.Save as `FirstMemory.java`
+[source,java]
+----
+import static com.neo4jlabs.nams.MemoryClient.await;
+
+import com.neo4jlabs.nams.MemoryClient;
+import com.neo4jlabs.nams.conversation.CreateConversation;
+import com.neo4jlabs.nams.conversation.NewMessage;
+import com.neo4jlabs.nams.entity.NewEntity;
+import java.util.Map;
+
+public final class FirstMemory {
+    public static void main(String[] args) {
+        var client = MemoryClient.create();
+
+        var conversation = await(client.shortTerm().createConversation(new CreateConversation("alice", Map.of())));
+        await(conversation.addMessage(NewMessage.user("Hello! I work on graph memory.")));
+        var entity = await(client.longTerm().addEntity(
+                new NewEntity("Alice Johnson", "person", "Software engineer working on graph memory.", null)));
+        var context = await(conversation.context());
+
+        System.out.printf("Conversation %s, entity %s%n", conversation.id(), entity.id());
+        context.recentMessages().forEach(message ->
+                System.out.printf("%s: %s%n", message.role(), message.content()));
+    }
+}
+----
+
+`MemoryClient.create()` reads `MEMORY_API_KEY`, and calls the hosted service
+unless `MEMORY_ENDPOINT` names another one. Each method returns a
+`CompletableFuture`; `await` waits for it.
+
+include::ROOT:partial$what-it-did.adoc[]
+
+== Choose the workspace
+
+include::ROOT:partial$workspace.adoc[]
+
+[#integrations]
+== Framework integrations
+
+Two example applications use NAMS as the chat memory of an agent:
+
+* https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/java/examples/spring-ai-travel-advisor[Spring AI travel advisor]
+* https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/java/examples/langchain4j-travel-advisor[LangChain4j travel advisor]
+
+== More
+
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/java/README.md[README]: every method, HTTP clients, per-user memory, failures and retries, logging
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/java/CHANGELOG.md[Changelog]

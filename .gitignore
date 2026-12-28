@@ -41,3 +41,6 @@ target/
 
 # TypeDoc
 sdks/typescript/docs-api/
+
+# Docs site
+docs/build/

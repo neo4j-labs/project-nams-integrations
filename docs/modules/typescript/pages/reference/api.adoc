@@ -1,0 +1,713 @@
+= TypeScript SDK API reference
+:description: The public surface of @neo4j-labs/nams: clients, methods, errors and subpaths.
+:toclevels: 3
+:typedoc: ../../api
+
+This page is the map of `@neo4j-labs/nams`: what the SDK exposes, and which
+symbol to open. The link:{typedoc}/index.html[method-level reference], which
+TypeDoc generates from the source, has every parameter, property and overload.
+
+[NOTE]
+====
+Hosted-service limits, such as page sizes, batch sizes and how names are
+matched, are documented by the service itself: see the
+link:https://memory.neo4jlabs.com/docs[NAMS documentation] and its
+link:https://memory.neo4jlabs.com/openapi.json[OpenAPI spec]. The
+link:{agent-memory-docs}/reference/rest-api/[REST API reference] describes the
+endpoints that the SDK calls.
+====
+
+== Installation
+
+[source,bash]
+----
+npm install @neo4j-labs/nams
+# pnpm add @neo4j-labs/nams
+# bun add @neo4j-labs/nams
+----
+
+Requires Node.js 22.23.4 or newer. The core REST transport uses `fetch` only;
+pass credentials explicitly where environment access differs. Framework adapters
+retain their own runtime and peer requirements.
+
+[#memory-client]
+== `MemoryClient`
+
+The root class. It holds nine subclients (`shortTerm`, `longTerm`, `reasoning`,
+`query`, `auth`, `ontology`, `reviews`, `skills`, `workspace`) and the underlying
+`Transport`.
+
+[source,typescript]
+----
+import { MemoryClient } from "@neo4j-labs/nams";
+
+// Zero-config: reads MEMORY_API_KEY from the environment, targets hosted NAMS.
+const memory = new MemoryClient();
+
+// Alternatively, construct a client with options.
+const configuredMemory = new MemoryClient({
+  endpoint: "https://memory.neo4jlabs.com/v1",
+  apiKey: process.env.MEMORY_API_KEY,
+  timeout: 30_000,
+  headers: { "X-Trace-Id": "example-trace-id" },
+  logger: (event) => console.log(event),
+});
+----
+
+Construction makes no HTTP request, and `connect()` is optional: the first
+request is the implicit check of the key. A supplied `Transport` is also
+accepted, for tests and adapters.
+
+[cols="2,3", options="header"]
+|===
+|Method |Purpose
+
+|`connect()`
+|Check the endpoint and the credential now, to fail fast at startup.
+
+|`close()`
+|Close client resources. It does not delete stored data.
+
+|`deleteUserMemory(userId)`
+|Delete everything stored for one user: the conversations created with that `userId`, with everything they own, and the entities in that user's memory. Shared entities and other users' memory stay. Returns the counts.
+
+|`clearAllData()`
+|Delete the memory of the whole workspace, for every user. It asks for no confirmation. The ontology, settings, members and API keys stay.
+|===
+
+=== `MemoryClientOptions`
+
+[cols="1,2,3,2", options="header"]
+|===
+|Field |Type |Description |Default
+
+|`endpoint`
+|`string`
+|The NAMS REST endpoint. An endpoint whose path has a version segment such as `/v1` selects REST; any other selects the bridge protocol of the conformance tests.
+|`+https://memory.neo4jlabs.com/v1+`
+
+|`apiKey`
+|`string`
+|Bearer token for the `Authorization` header: an API key, or a user token.
+|`process.env.MEMORY_API_KEY`
+
+|`workspaceId`
+|`string`
+|The workspace that an Admin API key acts on, sent as the `X-Workspace-Id` header. A Workspace API key needs none. See xref:how-to/authenticate.adoc#workspace[Choose the workspace].
+|`process.env.MEMORY_WORKSPACE_ID`
+
+|`tokenProvider`
+|`() => string \| Promise<string>`
+|Dynamic token source, asked before each request. Overrides `apiKey`.
+|—
+
+|`transport`
+|`"auto" \| "bridge" \| "rest"`
+|Force the wire protocol. `"auto"` selects based on the endpoint.
+|`"auto"`
+
+|`timeout`
+|`number`
+|Per-request timeout in milliseconds.
+|`30000`
+
+|`maxRetries`
+|`number`
+|How many times a request is sent again. `0` turns retry off. See <<errors>>.
+|`2`
+
+|`maxRetryWait`
+|`number`
+|The longest `Retry-After`, in seconds, to wait for.
+|`120`
+
+|`signal`
+|`AbortSignal`
+|Aborting it stops the requests in flight and the waits before a retry.
+|—
+
+|`headers`
+|`Record<string, string>`
+|Extra request headers (User-Agent, trace headers and so on).
+|—
+
+|`logger`
+|`(event: LogEvent) => void`
+|Receives `request`, `response` and `error` events. See <<observability>>.
+|—
+
+|`namespace`
+|`string`
+|Accepted but unused; it does not scope requests or isolate entities.
+|—
+|===
+
+TypeDoc: link:{typedoc}/classes/index.MemoryClient.html[`MemoryClient`] · link:{typedoc}/interfaces/index.MemoryClientOptions.html[`MemoryClientOptions`]
+
+[#per-user]
+== Per-user memory
+
+Every method whose NAMS operation takes a user has a `userId` option. A read
+with a user returns only that user's memory, so shared entities are left out; a
+read without one returns every user's memory and the shared one. A create with a
+user puts the entity in that user's memory, and without one shares it.
+`Entity.userId` is the user whose memory holds the entity, and is absent on a
+shared entity. `userId` scopes data for a trusted backend; it is not access
+control. A blank `userId` fails with `ValidationError`.
+
+== `client.shortTerm` — short-term memory
+
+Conversations, messages and three-tier context. Create a conversation first, and
+reuse its returned id.
+
+[cols="2,3", options="header"]
+|===
+|Method |Purpose
+
+|`createConversation(options)`
+|Create a conversation with a required `userId` and optional `metadata`.
+
+|`addMessage(conversationId, role, content, options?)`
+|Append a message to a conversation. Returns the persisted `Message`.
+
+|`bulkAddMessages(conversationId, messages)`
+|Append up to 100 messages in one request. A longer list throws a plain `Error` before any request.
+
+|`getConversation(conversationId, options?)`
+|The conversation's messages, oldest first. NAMS returns only the newest `limit` messages, 50 by default and 200 at most; `truncated` tells that older ones may exist.
+
+|`getContext(conversationId)`
+|Three-tier window: reflections, observations and recent messages, to put into a prompt.
+
+|`searchMessages(query, options?)`
+|Search the messages of one conversation (`conversationId`, or its alias `sessionId`), or of every conversation of the workspace without one, up to `limit` (default 10). `threshold` drops results whose `score` is below it, and keeps text matches, which have no score.
+
+|`listConversations(options?)`
+|One page of conversations, newest first, as `{ conversations, nextCursor }`. Pass `nextCursor` as `cursor` to read the next page.
+
+|`listSessions(options?)`
+|Session ids with message counts and timestamps, up to `limit` (default 100).
+
+|`getConversationMetadata(conversationId)`
+|A conversation without its messages.
+
+|`getExtractionStatus(conversationId)`
+|Where entity extraction stands for each message of the conversation.
+
+|`getObservations(conversationId, options?)`
+|The observations that NAMS extracted from the conversation so far.
+
+|`getReflections(conversationId)`
+|The higher-level reflections that NAMS writes as context accumulates.
+
+|`deleteConversation(conversationId, options?)`
+|Delete a conversation and its messages. The entities extracted from it stay, unless `purge: "extracted"` also removes those extracted only from it.
+
+|`clearSession(conversationId, options?)`
+|Delete the whole conversation.
+
+|`deleteMessage(messageId)` _(bridge only)_
+|Fails with `NotSupportedError` on REST; NAMS cannot delete one message.
+|===
+
+`metadata` is a `Record<string, string>`: another value fails with
+`ValidationError` before any request. Its keys are stored and returned as
+written.
+
+**Returned types**: `Message`, `Conversation`, `ConversationPage`, `ConversationContext`, `SessionInfo`, `ExtractionStatus`, `Observation`, `Reflection`.
+
+TypeDoc: link:{typedoc}/classes/index.ShortTermMemory.html[`ShortTermMemory`]
+
+== `client.longTerm` — long-term memory
+
+Entities, relationships and graph views.
+
+[cols="2,3", options="header"]
+|===
+|Method |Purpose
+
+|`addEntity(name, entityType, options?)`
+|Create an entity, with an optional `description`, `properties` (strings only) and `userId`. NAMS can merge it onto an existing one: see <<entity-merge>>.
+
+|`bulkAddEntities(entities)`
+|Create up to 100 entities in one request. Returns the counts and one outcome per entity; one that NAMS did not write carries its `error`, and the others are written.
+
+|`getEntity(entityId, options?)`
+|One entity, with its relationships as `EntityRelationshipRef`. The `target*` fields always describe the other entity; `direction` is `"in"` when the other entity is the source.
+
+|`getEntityByName(name, options?)`
+|The best match for a name, or `null`. Matching ignores case, punctuation and corporate suffixes, and aliases count. One name can match entities of several types: pass `type` to pick one.
+
+|`searchEntities(query, options?)`
+|Search over entities, with an optional `type`, `limit` and `userId`.
+
+|`listEntities(options?)`
+|One page of entities, most recently updated first, as `{ entities, nextCursor }`. Options: `type`, `userId`, `sort`, `order`, the creation times `from` and `to`, `limit` and `cursor`.
+
+|`countEntities(options?)`
+|The number of entities, leaving out those merged into another.
+
+|`updateEntity(entityId, options)`
+|Change an entity's `name` or `description`.
+
+|`deleteEntity(entityId)`
+|Remove an entity.
+
+|`setEntityFeedback(entityId, options)`
+|Record a score for an entity, and whether a person confirmed it.
+
+|`getEntityHistory(entityId, options?)`
+|Every mention of the entity, across conversations.
+
+|`addRelationship(sourceId, targetId, relationshipType, options?)`
+|Relate two entities, with optional `properties`, `confidence` (above 0, at most 1) and `userId`. When NAMS stores a type outside the workspace's allowlist as `RELATED_TO`, `predicate` holds the type you sent.
+
+|`bulkAddRelationships(relationships)`
+|Create up to 100 relationships in one request, with one outcome per relationship.
+
+|`getRelatedEntities(entityId, options?)`
+|The entities that relationships reach, nearest first, as `{ entities, truncated }`, each with its `hops`. `depth` is 1 to 3.
+
+|`getEntityGraph(options?)`
+|The entities and the relationships among them, for visualization: 250 nodes by default, 1000 at most. `truncated` tells that the graph may have more.
+
+|`expandGraph(nodeId, loadedIds?, options?)`
+|The new neighbours of a node of any memory label, up to `depth` hops (1 to 3), without the `loadedIds` already on screen.
+
+|`mergeEntities(sourceId, targetId)`
+|Merge the source into the target. Returns the ids and the status.
+
+|`mergeDuplicateEntities(sourceId, targetId, options?)`
+|Merge the source into the target, and return the entity that remains. `canonicalName` names it.
+
+|`waitForExtraction(options)`
+|Poll `searchEntities` until extraction has caught up: see <<wait-for-extraction>>.
+
+|`addPreference`, `searchPreferences`, `addFact` _(bridge only)_
+|Fail with `NotSupportedError` on REST; NAMS has no preference or fact endpoints.
+|===
+
+[#entity-merge]
+=== When NAMS merges an entity
+
+NAMS resolves a name before it creates an entity. When the name passed to
+`addEntity` closely matches an existing entity, NAMS merges onto that one, and
+`addEntity` returns it: its `name` and `type` can differ from what you passed.
+`resolution` is then set:
+
+[cols="2,3", options="header"]
+|===
+|Field |Meaning
+
+|`resolution.outcome`
+|`"merged"`.
+
+|`resolution.mergedInto`
+|The id of the existing entity.
+
+|`resolution.confidence`
+|The confidence of the match, when NAMS sends one. It is not `Entity.confidence`, which is the confidence of extraction.
+|===
+
+The client reads the existing entity with a second request. When that entity is
+gone, it returns the name and type you sent, under the existing entity's id.
+
+[#wait-for-extraction]
+=== Wait for extraction
+
+NAMS extracts entities in the background, so a message is stored before its
+entities can be found. `waitForExtraction` polls the search and returns `true`
+when it is satisfied, or `false` at the deadline. Validation and transport
+errors propagate. It requires `query`, `expectedNames` or `predicate`.
+
+[cols="2,2,3",options="header"]
+|===
+|Option |Type |Default and use
+|`query` |`string` |First expected name when omitted; empty string for a predicate-only check.
+|`expectedNames` |`string[]` |Case-insensitive names that must all appear.
+|`predicate` |`(entities: Entity[]) => boolean` |Takes precedence over the expected names and the count.
+|`minResults` |`number` |1; used with neither a predicate nor expected names.
+|`limit` |`number` |10; raised to the minimum count and the number of expected names.
+|`timeoutMs` |`number` |30,000.
+|`intervalMs` |`number` |1,000 between polls.
+|===
+
+Prefer a `predicate` or `expectedNames`: the search returns the nearest entities,
+so an unrelated one can satisfy a mere count.
+`shortTerm.getExtractionStatus(conversationId)` tells directly whether the
+messages of one conversation are done.
+
+**Entity types** are lowercase strings on the hosted service: `"person"`, `"organization"`, `"location"`, `"concept"`, `"tool"`, `"custom"`, and those that the active ontology declares.
+
+**Returned types**: `Entity`, `EntityPage`, `EntityResolution`, `EntityHistory`, `EntityGraph`, `ExpandedGraph`, `RelatedEntityList`, `Relationship`, `BulkEntitiesResult`, `BulkRelationshipsResult`.
+
+TypeDoc: link:{typedoc}/classes/index.LongTermMemory.html[`LongTermMemory`]
+
+== `client.reasoning` — reasoning memory
+
+Traces group the steps of one task. A step can also be recorded on a
+conversation alone.
+
+[cols="2,3", options="header"]
+|===
+|Method |Purpose
+
+|`startTrace(conversationId, task, options?)`
+|Begin a trace of a task. Returns a `ReasoningTrace` with an `id`.
+
+|`addStep(traceId, options?)`
+|Add the next step of a trace. NAMS requires `thought` and `action`.
+
+|`recordToolCall(stepId, toolName, args, options?)`
+|Record a tool call of a step: its arguments, result, status and duration.
+
+|`completeTrace(traceId, options?)`
+|Finish a trace with an `outcome`, `success`, an `errorKind` and `metrics` (numbers only).
+
+|`linkTraceToMessage(traceId, messageId)`
+|Record the message that started a trace.
+
+|`getTraceWithSteps(traceId)`
+|A trace with its steps and their tool calls, or `null`.
+
+|`listTraces(options?)`
+|One page of traces, newest first, as `{ traces, hasMore }`. Read the next page with `offset`.
+
+|`getSimilarTraces(task, options?)`
+|Past traces whose task is like this one; only successful ones unless `successOnly` is `false`.
+
+|`searchSteps(query, options?)`
+|Steps like the query, each with the task and outcome of its trace.
+
+|`getToolStats(toolName?)`
+|Calls, success rate and average duration per tool.
+
+|`recordStep(input)`
+|Record a step on a conversation, with or without a trace.
+
+|`listSteps(conversationId)`
+|Every step recorded on a conversation.
+
+|`explainStep(stepId)`
+|A step with its tool calls and the entities that it influenced. This is a provenance view, not hidden model reasoning.
+
+|`getTraceByConversation(conversationId)`
+|The steps and tool calls of a conversation.
+
+|`getEntityProvenance(entityId)`
+|The reasoning steps that touched an entity.
+|===
+
+A tool call read from NAMS has `input` and `output`, the text that NAMS stores;
+its `arguments` and `result` are empty.
+
+**Returned types**: `ReasoningTrace`, `TracePage`, `ReasoningStep`, `StepMatch`, `ToolCall`, `ToolStats`, `AgentStep`, `AgentStepExplanation`, `ConversationTrace`, `EntityProvenance`.
+
+TypeDoc: link:{typedoc}/classes/index.ReasoningMemory.html[`ReasoningMemory`]
+
+== `client.query` — read-only Cypher
+
+[cols="2,3", options="header"]
+|===
+|Method |Purpose
+
+|`cypher({ cypher, params?, offset? })`
+|Run a **read-only** Cypher query against the memory graph. Returns `{ columns, rows, stats? }`, one page of up to 1000 rows; while `hasMore` is true, read the next page from `nextOffset`. NAMS rejects write queries. The keys of `params` and `rows` pass unchanged.
+|===
+
+TypeDoc: link:{typedoc}/classes/index.QueryConsole.html[`QueryConsole`]
+
+[#auth]
+== `client.auth` — API keys and tokens
+
+[cols="2,3", options="header"]
+|===
+|Method |Purpose
+
+|`listApiKeys()`
+|The API keys of the account.
+
+|`createApiKey(input)`
+|Create a key of the category `"workspace"`, with its `workspaceId`, or `"admin"`. NAMS sets the scopes. The plaintext `key` is in the answer: store it then.
+
+|`rotateApiKey(keyId)`
+|Create a replacement key and revoke the old one.
+
+|`revealApiKey(keyId)`
+|The plaintext of a stored key, where the service allows it.
+
+|`revokeApiKey(keyId)`
+|Permanently revoke a key.
+
+|`refreshAccessToken(refreshToken)`
+|Exchange a refresh token for a fresh pair of tokens.
+|===
+
+TypeDoc: link:{typedoc}/classes/index.AuthClient.html[`AuthClient`]
+
+== `client.ontology` — domain ontologies
+
+Typed, versioned domain schemas that extraction validates against. See the
+link:{agent-memory-docs}/explanation/ontologies/[concept] and the
+link:{agent-memory-docs}/reference/ontology-api/[Ontology API].
+
+[cols="2,3", options="header"]
+|===
+|Method |Purpose
+
+|`list()`
+|System templates and the workspace's own ontologies, with the active one marked.
+
+|`get(id)`
+|One ontology with its version history.
+
+|`getVersion(id, revision)`
+|One revision, with its document.
+
+|`getActive()`
+|The active document, and the version that the workspace is bound to.
+
+|`cloneTemplate(templateName)`
+|An editable workspace copy of a system template.
+
+|`create({ schema, validationMode?, message? })`
+|Store a schema as a new ontology.
+
+|`update({ id, schema, validationMode?, message? })`
+|Store a schema as the next revision.
+
+|`activate(versionId)`
+|Bind a version to the workspace.
+
+|`delete(id)`
+|Delete a workspace-owned ontology.
+
+|`importDocument({ content?, url?, format? })`
+|Convert an external graph or ontology document into a draft, which NAMS does not store.
+
+|`diff(id, fromRevision, toRevision)`
+|How two revisions differ.
+
+|`migrate(id, { fromVersionId, toVersionId, typeMappings, dryRun? })`
+|Queue a job that renames entity types in the graph; returns a `MigrationJob`.
+
+|`getMigration(jobId)`
+|A migration job's status and progress.
+
+|`listPendingTypes(options?)`
+|The types that extraction met and the active version does not declare.
+
+|`mapPendingType(ontologyId, pendingTypeId, target)`
+|Make a pending type an alias of a declared type, in a new revision.
+|===
+
+TypeDoc: link:{typedoc}/classes/index.OntologyClient.html[`OntologyClient`]
+
+== `client.reviews` — entity-resolution review
+
+The queue of entity pairs that NAMS found alike but did not merge.
+
+[cols="2,3", options="header"]
+|===
+|Method |Purpose
+
+|`list(options?)`
+|One page of pending, decided or skipped pairs.
+
+|`getStats()`
+|The queue's counts, top type conflicts and confidence distribution.
+
+|`decide(sourceId, targetId, action, options?)`
+|Confirm, reject, redirect (`"merge_into"`) or skip one pair.
+
+|`reopen(sourceId, targetId)`
+|Put a pair back in the queue, reversing its merge.
+|===
+
+TypeDoc: link:{typedoc}/classes/index.ReviewsClient.html[`ReviewsClient`]
+
+== `client.skills` — skills distilled from memory
+
+See the link:{agent-memory-docs}/explanation/skills/[concept].
+
+[cols="2,3", options="header"]
+|===
+|Method |Purpose
+
+|`getCapabilities()`
+|The skill features that this NAMS enables, and its publish thresholds.
+
+|`generate(scope, options?)`, `getRun(runId)`
+|Start distilling a skill, and follow the run.
+
+|`list()`, `get(skillId)`
+|The workspace's skills, and one with its versions and steps.
+
+|`review(skillId, decision, options?)`, `publish(skillId)`
+|Approve or reject the latest version, and publish an approved one.
+
+|`delete(skillId)`
+|Delete a skill with all its versions.
+
+|`listPublished()`, `download(skillId, options?)`
+|The published skills, and a skill's package as zip bytes.
+
+|`verify(skillId, options?)`, `explainProvenance(skillId, options?)`, `getDrift(skillId, options?)`, `getGovernance()`
+|Check a version's attestation, what grounds it, whether its sources changed, and the workspace's skills as a whole.
+
+|`previewEdit(skillId, ops, options?)`, `commitEdit(skillId, ops, options?)`, `extractSubprocedure(skillId, stepIds, options?)`
+|Check an edit, apply it as a new version, and lift steps into a skill of their own.
+|===
+
+TypeDoc: link:{typedoc}/classes/index.SkillsClient.html[`SkillsClient`]
+
+== `client.workspace` — workspace administration
+
+NAMS decides which credential may call each method, and refuses another with 403
+(`ForbiddenError`).
+
+[cols="3,2", options="header"]
+|===
+|Methods |Credential
+
+|`list()`, `listMyInvitations()`, `getResolutionConfig()`, `getRelationsConfig()`
+|Any
+
+|`create(name)`, `get()`, `listArchives()`, `listMembers()`, `getDatabase()`
+|A user token or an Admin API key
+
+|`provision(options?)`, `reprovision(options?)`
+|As above, or a Workspace API key created with `allowProvision`
+
+|`rename(name)`, `delete()`, `inviteMember(input)`, `removeMember(userId)`, `listInvitations()`, `revokeInvitation(invitationId)`, `acceptInvitation(invitationId)`, `declineInvitation(invitationId)`, `leave(workspaceId)`, `switchDatabase(mode, connection?)`, `testDatabaseConnection(connection)`, `revealDatabaseCredentials()`, `setResolutionConfig(config)`, `setRelationsConfig(config)`
+|A user token
+|===
+
+`revealDatabaseCredentials()` returns the database password: keep the result out
+of your logs.
+
+TypeDoc: link:{typedoc}/classes/index.WorkspaceClient.html[`WorkspaceClient`]
+
+[#errors]
+== Errors
+
+A failed REST call rejects with a class for its status. Not every thrown value
+extends `MemoryError`: a request that times out rejects with a `DOMException`
+named `TimeoutError`, and token providers and response parsing can throw their
+own errors.
+
+[cols="1,2,1", options="header"]
+|===
+|Class |When |Extends
+|`MemoryError` |The base class of the SDK's named errors; has the optional `requestId`. |`Error`
+|`ValidationError` |The SDK's own check, before any request. |`MemoryError`
+|`NotSupportedError` |The transport has no such operation; raised before any request. |`MemoryError`
+|`ConnectionError` |The connection was lost. `connect()` also wraps timeouts and 5xx responses. |`MemoryError`
+|`AuthenticationError` |401. Has `statusCode` and `responseBody`. |`MemoryError`
+|`ForbiddenError` |403. |`AuthenticationError`
+|`TransportError` |Any status with no class of its own, 404 included. Has `statusCode`, `responseBody`, `code` and `retryAfter`. |`MemoryError`
+|`BadRequestError` |400. |`TransportError`
+|`InvalidLimitError` |400 `invalid_limit`; `max` is the largest limit. |`BadRequestError`
+|`ConflictError` |409, such as `database_busy`. |`TransportError`
+|`UnprocessableEntityError` |422, such as `schema_violation`. |`TransportError`
+|`ExternalDatabaseError` |424: the workspace's own database failed. |`TransportError`
+|`RateLimitError` |429. |`TransportError`
+|`ServiceUnavailableError` |503. |`TransportError`
+|`NotFoundError` |Exported for compatibility; a REST 404 is a `TransportError`. |`MemoryError`
+|===
+
+The message reads `<method> failed: HTTP <status>: <code>: <text>`. The REST
+transport sends a request again, at most `maxRetries` times, when NAMS refused it
+with a `Retry-After`, or when a GET, PUT or DELETE timed out or lost its
+connection. See xref:how-to/handle-errors.adoc[Handle TypeScript REST errors].
+
+TypeDoc: link:{typedoc}/classes/index.MemoryError.html[`MemoryError`] and its subclasses
+
+== Subpath exports
+
+The package exposes five subpath exports beyond the root. Each can be imported
+on its own.
+
+[cols="2,3,3", options="header"]
+|===
+|Import |Exports |Use it for
+
+|`@neo4j-labs/nams`
+|`MemoryClient`, types, errors, `VERSION`
+|Application code.
+
+|`@neo4j-labs/nams/middleware/vercel-ai`
+|`agentMemoryMiddleware`, `AgentMemoryLanguageModelMiddleware`
+|Memory in a Vercel AI SDK `generateText` or `streamText` call. Implements specification v4 (`ai` 7.x), and takes its types from the optional peer `@ai-sdk/provider`. See xref:how-to/vercel-ai.adoc[Vercel AI SDK middleware].
+
+|`@neo4j-labs/nams/integrations/langchain`
+|`Neo4jChatMessageHistory`, `Neo4jEntityRetriever`
+|LangChain JS: chat history and entity look-up in LangChain's shapes. See xref:how-to/langchain.adoc[LangChain JS].
+
+|`@neo4j-labs/nams/integrations/mastra`
+|`Neo4jMastraMemory`
+|A thin thread-and-message-history adapter in Mastra's vocabulary, not a Mastra `Memory` or storage adapter. See xref:how-to/mastra.adoc[Mastra].
+
+|`@neo4j-labs/nams/integrations/strands`
+|`Neo4jSessionStorage`, `Neo4jConversationManager`, `registerReasoningHooks`, `connectMemoryToAgent`, `Neo4jMemoryStore`
+|AWS Strands Agents SDK (JS). Requires the optional peer `@strands-agents/sdk`. See xref:how-to/strands.adoc[Strands].
+
+|`@neo4j-labs/nams/testing`
+|`BridgeTransport`, `BridgeTransportOptions`
+|Conformance testing against a local bridge server. Production code should not import from here.
+|===
+
+TypeDoc: each subpath's exports are listed under the matching module in the link:{typedoc}/modules.html[TypeDoc module index].
+
+**Related package**: xref:how-to/nams-ai-provider.adoc[`@neo4j-labs/nams-ai-provider`]
+is a separate npm package, not a subpath of this one, that adds cross-session
+search, graph expansion, memory tools and lifecycle hooks for the Vercel AI SDK.
+See xref:reference/nams-ai-provider.adoc[its API reference].
+
+[#observability]
+== Observability
+
+The `logger` option receives a typed `LogEvent` around every HTTP attempt:
+
+[source,typescript]
+----
+import { MemoryClient, type LogEvent } from "@neo4j-labs/nams";
+
+const memory = new MemoryClient({
+  logger: (event: LogEvent) => {
+    if (event.kind === "error") {
+      console.error("memory.error", event);
+    }
+  },
+});
+----
+
+[cols="1,3", options="header"]
+|===
+|`event.kind` |Fields
+
+|`"request"`
+|`method`, `url`, `httpMethod?`
+
+|`"response"`
+|`method`, `url`, `status`, `requestId?`, `durationMs`
+
+|`"error"`
+|`method`, `url`, `status?`, `requestId?`, `durationMs`, `message`
+|===
+
+See xref:how-to/observability.adoc[Enable request logging] for the full pattern.
+
+== Versioning
+
+The six NAMS SDKs have one version and follow semantic versioning from 1.0.0;
+`/v1` is the version of the service's API path. The
+link:https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/typescript/CHANGELOG.md[changelog]
+lists the changes of each release. This page describes the current source:
+entries under `[Unreleased]` are not in an npm release yet.
+
+== See also
+
+* xref:index.adoc[TypeScript SDK]: install and quick start
+* link:{agent-memory-docs}/reference/rest-api/[NAMS REST API]: the wire-level contract that the SDK implements
+* link:https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript[Source on GitHub]

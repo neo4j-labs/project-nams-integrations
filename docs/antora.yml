@@ -1,0 +1,14 @@
+name: ROOT
+title: NAMS SDKs
+version: ~
+nav:
+  - modules/ROOT/nav.adoc
+  - modules/typescript/nav.adoc
+  - modules/python/nav.adoc
+  - modules/go/nav.adoc
+  - modules/csharp/nav.adoc
+  - modules/r/nav.adoc
+  - modules/java/nav.adoc
+asciidoc:
+  attributes:
+    agent-memory-docs: https://neo4j.com/labs/agent-memory

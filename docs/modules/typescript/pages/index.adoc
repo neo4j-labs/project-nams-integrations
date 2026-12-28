@@ -1,0 +1,109 @@
+= TypeScript SDK
+:description: Install, configure and use @neo4j-labs/nams, the TypeScript SDK for the Neo4j Agent Memory Service (NAMS).
+
+`@neo4j-labs/nams` is a thin HTTP client over the hosted
+link:{agent-memory-docs}/reference/rest-api/[NAMS REST API]. It runs on Node.js 22+,
+Bun, Deno, Cloudflare Workers and Vercel Edge.
+
+include::ROOT:partial$labs-disclaimer.adoc[]
+
+== Install
+
+[source,bash]
+----
+npm install @neo4j-labs/nams
+# or
+pnpm add @neo4j-labs/nams
+bun add @neo4j-labs/nams
+----
+
+Requires Node.js 22.23.4 or newer.
+
+Two integrations need an optional peer dependency: the Vercel AI SDK middleware
+takes its types from `@ai-sdk/provider`, and the AWS Strands integration runs on
+`@strands-agents/sdk`. Install only the one your app uses.
+
+.Coming from `@neo4j-labs/agent-memory`?
+[NOTE]
+====
+`@neo4j-labs/nams` is the new name of `@neo4j-labs/agent-memory`: 1.0.0 follows
+its 0.6.0. Type names such as `MemoryClient` and the subpaths keep their names,
+but some methods changed. The
+link:https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/typescript/CHANGELOG.md[changelog]
+lists every breaking change.
+====
+
+== Quick start
+
+Get an API key from link:https://memory.neo4jlabs.com[memory.neo4jlabs.com],
+set `MEMORY_API_KEY`, then:
+
+[source,typescript]
+----
+import { MemoryClient } from "@neo4j-labs/nams";
+
+const client = new MemoryClient();
+
+const conv = await client.shortTerm.createConversation({ userId: "alice" });
+await client.shortTerm.addMessage(conv.id, "user", "Hello!");
+
+const entity = await client.longTerm.addEntity("Alice Johnson", "person", {
+  description: "Software engineer working on graph memory.",
+});
+
+const ctx = await client.shortTerm.getContext(conv.id);
+console.log(ctx.recentMessages, ctx.observations, ctx.reflections);
+----
+
+For edge runtimes (Cloudflare Workers, Vercel Edge), pass the API key
+explicitly: see xref:how-to/edge-runtime.adoc[Deploy to edge runtimes].
+
+== Framework integrations
+
+The first four ship as subpath exports; the NAMS AI provider is a separate npm package.
+
+[cols="1,2,1", options="header"]
+|===
+| Integration | Import | Guide
+
+| Vercel AI SDK | `@neo4j-labs/nams/middleware/vercel-ai` | xref:how-to/vercel-ai.adoc[Vercel AI SDK]
+| LangChain JS | `@neo4j-labs/nams/integrations/langchain` | xref:how-to/langchain.adoc[LangChain JS]
+| Mastra | `@neo4j-labs/nams/integrations/mastra` | xref:how-to/mastra.adoc[Mastra]
+| AWS Strands | `@neo4j-labs/nams/integrations/strands` | xref:how-to/strands.adoc[Strands]
+| NAMS AI provider | `@neo4j-labs/nams-ai-provider` (separate package) | xref:how-to/nams-ai-provider.adoc[Choose a NAMS AI provider mode]
+|===
+
+Agents that speak MCP connect to the
+link:{agent-memory-docs}/reference/nams-mcp/[hosted NAMS MCP server] at
+`https://memory.neo4jlabs.com/mcp`; the SDK has no MCP module.
+
+== Runnable examples
+
+link:https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/examples[`sdks/typescript/examples/`]
+holds nine examples, which build against the SDK of the same checkout. Start with
+link:https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript/examples/nextjs-memory-chat[`nextjs-memory-chat/`],
+the full-stack demo: a Next.js 16 App Router assistant on hosted NAMS with a
+live entity-graph rail, an extraction-status badge and a reasoning-trace drawer.
+xref:how-to/nextjs-memory-chat.adoc[The guide to it] explains the four decisions
+behind it.
+
+The eve commerce demo currently has hosted preference and fact paths that NAMS
+does not support; see its README before using it as a deployment example.
+
+== Source and releases
+
+* Package: link:https://www.npmjs.com/package/@neo4j-labs/nams[`@neo4j-labs/nams` on npm]
+* Source: link:https://github.com/neo4j-labs/project-nams-integrations/tree/main/sdks/typescript[`sdks/typescript`]
+* Changelog: link:https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/typescript/CHANGELOG.md[`sdks/typescript/CHANGELOG.md`]
+
+The six NAMS SDKs are released together, at one version.
+
+== See also
+
+* xref:tutorials/hosted-quickstart.adoc[Tutorial: store and read back hosted memory]
+* xref:tutorials/first-agent-memory.adoc[Tutorial: build your first agent with memory]
+* xref:how-to/authenticate.adoc[Authenticate a TypeScript client]
+* xref:how-to/handle-errors.adoc[Handle TypeScript REST errors]
+* xref:how-to/observability.adoc[Enable request logging]
+* xref:how-to/troubleshooting.adoc[Troubleshooting]
+* xref:reference/api.adoc[API reference], with the link:api/index.html[method-level reference] that TypeDoc generates

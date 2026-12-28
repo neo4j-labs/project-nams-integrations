@@ -1,0 +1,112 @@
+= Handle TypeScript REST errors
+:description: Tell the failures of the TypeScript SDK apart, and set what it retries.
+
+Use this procedure to classify an SDK failure and to choose what the client
+retries. You need a configured `MemoryClient`. The
+xref:reference/api.adoc#errors[API reference] has the full error mapping.
+
+anchor:_the_hierarchy[]
+anchor:_the_requestid_field[]
+
+== 1. Tell the failures apart
+
+A failed REST call rejects with a class for its status:
+
+[cols="1,2,2", options="header"]
+|===
+|Status |Class |Extends
+|400 |`BadRequestError` |`TransportError`
+|400 `invalid_limit` |`InvalidLimitError`, with the service's `max` |`BadRequestError`
+|401 |`AuthenticationError` |`MemoryError`
+|403 |`ForbiddenError` |`AuthenticationError`
+|409 |`ConflictError` |`TransportError`
+|422 |`UnprocessableEntityError` |`TransportError`
+|424 |`ExternalDatabaseError` |`TransportError`
+|429 |`RateLimitError` |`TransportError`
+|503 |`ServiceUnavailableError` |`TransportError`
+|Any other, 404 included |`TransportError` |`MemoryError`
+|===
+
+Each one has `statusCode`, `responseBody` and, when the service sent one,
+`requestId`. Those under `TransportError` also have `code`, the NAMS error code
+such as `database_busy`, and `retryAfter`, in seconds. Quote the request id in
+support reports; do not log credentials or raw bodies indiscriminately.
+
+`ValidationError` and `NotSupportedError` describe failures before any request.
+`NotFoundError` is exported for compatibility: a REST 404 is a `TransportError`
+with `statusCode` 404.
+
+anchor:_choosing_what_to_catch[]
+anchor:_logging_errors_in_production[]
+
+[source,typescript]
+----
+import { AuthenticationError, MemoryClient, MemoryError, TransportError } from "@neo4j-labs/nams";
+
+const client = new MemoryClient();
+try {
+  await client.shortTerm.listConversations({ limit: 5 });
+} catch (error) {
+  if (error instanceof AuthenticationError) {
+    console.error("check the key and its workspace", error.statusCode, error.requestId);
+  } else if (error instanceof TransportError) {
+    console.error(error.message, error.code, error.requestId);
+  } else if (error instanceof MemoryError) {
+    console.error(error.name, error.message);
+  }
+  throw error;
+} finally {
+  await client.close();
+}
+----
+
+Not every error extends `MemoryError`. A request that times out rejects with a
+`DOMException` named `TimeoutError` once its retries are used; an aborted
+`signal` rejects with the signal's reason; token providers and response parsing
+can throw their own errors. A lost connection is a `ConnectionError`. The
+optional `connect()` probe differs: it also wraps timeouts and 5xx responses in
+`ConnectionError`. A `bulkAddMessages` call with more than 100 messages throws a
+plain `Error`.
+
+anchor:_retries[]
+
+== 2. Choose what the client retries
+
+The REST transport sends a request again, at most `maxRetries` times, in two
+cases only:
+
+* *NAMS refused it before acting and said when to try again*: 409
+  `database_busy`, 429 `rate_limited`, or 503 `writes_paused` or
+  `user_partition_not_ready`, each with a `Retry-After` header. The client waits
+  that long, for a POST too. A delay above `maxRetryWait` fails the call at
+  once, with `retryAfter` set.
+* *A GET, PUT or DELETE timed out or lost its connection.* The client waits 0.5
+  seconds, then 1 second. It never sends a POST again after an unknown outcome,
+  because NAMS may have acted on it.
+
+Set both limits, and a signal that stops the requests and the waits, on the
+client:
+
+[source,typescript]
+----
+import { MemoryClient } from "@neo4j-labs/nams";
+
+const shutdown = new AbortController();
+
+const client = new MemoryClient({
+  maxRetries: 4,      // default 2; 0 turns retry off
+  maxRetryWait: 30,   // seconds; default 120
+  signal: shutdown.signal,
+});
+----
+
+Do not add a retry of your own around writes such as `addMessage`, `recordStep`
+or `recordToolCall` for a failure that the client does not retry: the response
+can be lost after a successful write, and a second call can duplicate the data.
+
+== 3. Verify the failure path
+
+Use an offline route stub to return the statuses your application handles.
+Assert the class, the status and the number of attempts, and that an unknown
+error propagates. See xref:how-to/observability.adoc[request logging] for the
+events of each attempt.

@@ -1,0 +1,10 @@
+    <meta property="og:site_name" content="{{site.title}}">
+    <meta property="og:title" content="{{{detag page.title}}}">
+    {{#with page.description}}
+    <meta property="og:description" content="{{this}}">
+    {{/with}}
+    {{#with page.canonicalUrl}}
+    <meta property="og:url" content="{{{this}}}">
+    {{/with}}
+    <meta property="og:image" content="https://dist.neo4j.com/wp-content/uploads/20240513110808/Neo4j-logo-social-preview.png">
+    <meta name="twitter:card" content="summary_large_image">

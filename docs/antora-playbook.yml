@@ -1,0 +1,33 @@
+site:
+  title: NAMS SDKs
+  url: https://neo4j-labs.github.io/project-nams-integrations
+content:
+  sources:
+    - url: ..
+      branches: HEAD
+      start_path: docs
+ui:
+  bundle:
+    url: https://static-content.neo4j.com/build/ui-bundle-latest.zip
+    snapshot: true
+  # The bundle's own header, head and scripts assume a page on neo4j.com: root-relative
+  # links, an og:url there, and a search over the Neo4j documentation.
+  supplemental_files: ./ui
+urls:
+  html_extension_style: indexify
+asciidoc:
+  attributes:
+    experimental: ''
+    icons: font
+    page-disablefeedback: 'true'
+    page-disabletracking: 'true'
+    page-pagination: ''
+    page-theme: labs
+    sectanchors: ''
+    toclevels: 3
+output:
+  dir: ./build/site
+runtime:
+  cache_dir: ./build/cache
+  log:
+    failure_level: warn

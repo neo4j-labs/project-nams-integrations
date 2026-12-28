@@ -1,0 +1,30 @@
+* xref:index.adoc[TypeScript]
+** Tutorials
+*** xref:tutorials/hosted-quickstart.adoc[Store and read back memory]
+*** xref:tutorials/first-agent-memory.adoc[Build an agent with memory]
+*** xref:tutorials/conversation-memory.adoc[Recall after a restart]
+*** xref:tutorials/knowledge-graph.adoc[Inspect extracted entities]
+** How-to guides
+*** xref:how-to/authenticate.adoc[Authenticate a client]
+*** xref:how-to/handle-errors.adoc[Handle errors]
+*** xref:how-to/observability.adoc[Enable request logging]
+*** xref:how-to/edge-runtime.adoc[Deploy to edge runtimes]
+*** xref:how-to/troubleshooting.adoc[Troubleshooting]
+** Framework integrations
+*** xref:how-to/integrations-overview.adoc[Choose an integration]
+*** xref:how-to/vercel-ai.adoc[Vercel AI SDK]
+*** xref:how-to/nextjs-memory-chat.adoc[Next.js chat app]
+*** xref:how-to/langchain.adoc[LangChain JS]
+*** xref:how-to/mastra.adoc[Mastra]
+*** xref:how-to/strands.adoc[AWS Strands Agents]
+** NAMS AI provider
+*** xref:how-to/nams-ai-provider.adoc[Choose a mode]
+*** xref:how-to/nams-ai-provider-provider-mode.adoc[Provider mode]
+*** xref:how-to/nams-ai-provider-middleware-mode.adoc[Middleware mode]
+*** xref:how-to/nams-ai-provider-tools-mode.adoc[Tools mode]
+*** xref:how-to/nams-ai-provider-hooks-mode.adoc[Hooks mode]
+*** xref:how-to/nams-ai-provider-eve.adoc[eve agents]
+*** xref:explanation/nams-ai-provider-retrieval.adoc[How retrieval works]
+** Reference
+*** xref:reference/api.adoc[SDK API]
+*** xref:reference/nams-ai-provider.adoc[NAMS AI provider API]

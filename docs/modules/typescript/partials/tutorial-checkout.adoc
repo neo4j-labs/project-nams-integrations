@@ -1,0 +1,33 @@
+Use Git, Node.js 22.23.4 or later with npm, and a POSIX shell. These lessons
+share one repository checkout, and build the SDK from source so that they run
+against current source. An application installs the published
+`@neo4j-labs/nams` package from npm instead. Keep this checkout for the
+remaining TypeScript lessons.
+
+*For your first lesson*, clone and build the SDK:
+
+[source,bash]
+----
+git clone https://github.com/neo4j-labs/project-nams-integrations.git
+cd project-nams-integrations
+export NAMS_TUTORIAL_ROOT="$PWD"
+cd sdks/typescript
+npm ci
+npm run build
+cd "$NAMS_TUTORIAL_ROOT"
+----
+
+Expected: the build finishes without errors and `sdks/typescript/dist/index.js`
+exists. The lessons use this built SDK; installing an example does not build it.
+
+*Continuing from another lesson*, keep your existing checkout and skip the
+clone/build block above. From any directory inside that checkout, run:
+
+[source,bash]
+----
+cd "$(git rev-parse --show-toplevel)"
+export NAMS_TUTORIAL_ROOT="$PWD"
+----
+
+Both entry paths finish at the repository root. If you changed the SDK source
+since the preceding lesson, rebuild it before continuing.

@@ -1,0 +1,7 @@
+Get an API key for a workspace from https://memory.neo4jlabs.com[memory.neo4jlabs.com],
+and set it as `MEMORY_API_KEY`:
+
+[source,bash]
+----
+export MEMORY_API_KEY=nams_...
+----

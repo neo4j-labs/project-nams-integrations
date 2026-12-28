@@ -232,6 +232,7 @@ export { WorkspaceClient } from "./workspace/index.js";
 export type {
   Workspace,
   WorkspaceRole,
+  CreateWorkspaceOptions,
   ProvisionOptions,
   ProvisionResult,
   WorkspaceArchive,

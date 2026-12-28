@@ -1334,9 +1334,10 @@ const cases: Record<string, Case> = {
 
   // Workspace
   "workspace.create": {
-    call: (c) => c.workspace.create("travel-agents"),
-    sent: (body) => expect(body).toEqual({ name: "travel-agents" }),
-    maps: (w) => expect(w).toEqual({ id: WS2, name: "travel-agents", status: "pending" }),
+    call: (c) => c.workspace.create("travel-agents", { deleteAfterMinutes: 60 }),
+    sent: (body) => expect(body).toEqual({ name: "travel-agents", deleteAfterMinutes: 60 }),
+    maps: (w) =>
+      expect(w).toEqual({ id: WS2, name: "travel-agents", status: "pending", deleteAt: "2026-08-26T10:15:30Z" }),
   },
   "workspace.list": {
     call: (c) => c.workspace.list(),
@@ -1356,6 +1357,7 @@ const cases: Record<string, Case> = {
         statusMessage: "The database did not answer.",
         dbMode: "managed",
         createdAt: T1,
+        deleteAt: "2026-08-26T10:15:30Z",
         managedDbInactivityDays: 30,
       }),
   },
@@ -1749,6 +1751,32 @@ describe("createApiKey, whose lifetime NAMS takes from 5 to 1440 minutes", () =>
     stub.reset();
     await client().auth.createApiKey({ label: "ci", category: "lifecycle" });
     expect(stub.requests[0]!.body).toEqual({ label: "ci", category: "lifecycle" });
+    expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
+  });
+});
+
+describe("workspace.create, whose deadline NAMS takes from 5 to 1440 minutes", () => {
+  const client = () => new MemoryClient({ endpoint: `${stub.url}/v1`, apiKey: "nams_contract-test", transport: "rest" });
+
+  it.each([-5, 0, 4, 1441, 60.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "refuses a deadline of %s minutes before any request",
+    async (deleteAfterMinutes) => {
+      stub.reset();
+      const call = client().workspace.create("travel", { deleteAfterMinutes });
+      await expect(call).rejects.toBeInstanceOf(ValidationError);
+      await expect(call).rejects.toThrow("'delete_after_minutes' from 5 to 1440");
+      expect(stub.requests).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["the shortest deadline", { deleteAfterMinutes: 5 }, { name: "travel", deleteAfterMinutes: 5 }],
+    ["the longest deadline", { deleteAfterMinutes: 1440 }, { name: "travel", deleteAfterMinutes: 1440 }],
+    ["no deadline when none is given", undefined, { name: "travel" }],
+  ])("sends %s", async (_name, options, body) => {
+    stub.reset();
+    await client().workspace.create("travel", options);
+    expect(stub.requests[0]!.body).toEqual(body);
     expect(contract.validateRequest(stub.requests[0]!)).toEqual([]);
   });
 });

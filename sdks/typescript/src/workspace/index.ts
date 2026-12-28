@@ -26,8 +26,20 @@ export interface Workspace {
   dbMode?: string;
   plan?: string;
   createdAt?: string;
+  /** The time from which NAMS deletes the workspace; absent for a workspace that stays. */
+  deleteAt?: string;
   /** Days without activity after which NAMS deletes a managed database, keeping a snapshot. */
   managedDbInactivityDays?: number;
+}
+
+export interface CreateWorkspaceOptions {
+  /**
+   * Makes the workspace temporary: once this many minutes have passed, NAMS
+   * deletes it and its database, with no snapshot. NAMS looks for such
+   * workspaces about once an hour, so one can live longer. A whole number from
+   * 5 to 1440; another value throws `ValidationError`.
+   */
+  deleteAfterMinutes?: number;
 }
 
 export interface ProvisionOptions {
@@ -185,6 +197,7 @@ interface WireWorkspace {
   db_mode?: string;
   plan?: string | null;
   created_at?: string;
+  delete_at?: string | null;
   managed_db_inactivity_days?: number;
 }
 
@@ -277,6 +290,7 @@ function toWorkspace(w: WireWorkspace): Workspace {
     dbMode: w.db_mode,
     plan: w.plan ?? undefined,
     createdAt: w.created_at,
+    deleteAt: w.delete_at ?? undefined,
     managedDbInactivityDays: w.managed_db_inactivity_days,
   });
 }
@@ -378,11 +392,23 @@ export class WorkspaceClient {
 
   /**
    * Create a workspace, owned by the caller, with status `pending`. A managed
-   * workspace has no database until {@link provision}. Needs a user token or
-   * an Admin API key.
+   * workspace has no database until {@link provision}. A name is unique per
+   * owner, and a deleted workspace keeps its own: NAMS answers 409 `name_taken`
+   * (`ConflictError`) for a name that is in use or was.
+   *
+   * Needs a user token, an Admin API key or a Lifecycle API key. A Lifecycle
+   * API key must send `deleteAfterMinutes`: without it NAMS answers 400
+   * `invalid_delete_after_minutes` (`BadRequestError`). A self-hosted NAMS
+   * answers a deadline, and a Lifecycle API key, with 409
+   * `managed_provisioning_disabled` (`ConflictError`).
    */
-  async create(name: string): Promise<Workspace> {
-    return toWorkspace(await this.transport.request<WireWorkspace>("create_workspace", { name }));
+  async create(name: string, options: CreateWorkspaceOptions = {}): Promise<Workspace> {
+    return toWorkspace(
+      await this.transport.request<WireWorkspace>("create_workspace", {
+        name,
+        delete_after_minutes: options.deleteAfterMinutes,
+      }),
+    );
   }
 
   /**
@@ -406,8 +432,12 @@ export class WorkspaceClient {
 
   /**
    * Delete the client's workspace, and a managed database with it,
-   * permanently. Needs a user token of an owner. NAMS keeps a user's last
+   * permanently, and revoke the API keys bound to it. NAMS keeps a user's last
    * workspace.
+   *
+   * Needs a user token of an owner, or an API key of one: the key that created
+   * the workspace, or a key rotated from it. An Admin API key also deletes a
+   * workspace that has no creating key on record, such as one that a user made.
    */
   async delete(): Promise<void> {
     await this.transport.request("delete_workspace", {});
@@ -417,9 +447,12 @@ export class WorkspaceClient {
    * Create the workspace's managed database, and answer once it serves. When
    * it is still starting, the result has `retry`: call again, and that call
    * continues. A self-hosted NAMS has no managed database, and answers 409
-   * `managed_provisioning_disabled` (`ConflictError`). Needs a user token or
-   * an Admin API key of an owner or admin, or a Workspace API key created with
-   * `allowProvision`, which cannot choose a snapshot.
+   * `managed_provisioning_disabled` (`ConflictError`).
+   *
+   * Needs a user token or an Admin API key of an owner or admin; a Workspace
+   * API key created with `allowProvision`; or the Lifecycle API key that
+   * created the workspace, or a key rotated from it. A Workspace or Lifecycle
+   * API key cannot choose a snapshot.
    */
   async provision(options: ProvisionOptions = {}): Promise<ProvisionResult> {
     return this.transport.request<ProvisionResult>("provision_workspace", {
@@ -430,8 +463,8 @@ export class WorkspaceClient {
   /**
    * Bring back a workspace whose database failed or was deleted for
    * inactivity, as {@link provision} does, from `restoreFromArchive` when it
-   * is given. A Workspace API key restores the newest snapshot, and cannot
-   * choose one.
+   * is given. A Workspace or Lifecycle API key restores the newest snapshot,
+   * and cannot choose one.
    */
   async reprovision(options: ProvisionOptions = {}): Promise<ProvisionResult> {
     return this.transport.request<ProvisionResult>("reprovision_workspace", {

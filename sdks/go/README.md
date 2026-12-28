@@ -19,56 +19,79 @@ go get github.com/neo4j-labs/project-nams-integrations/sdks/go/nams
 package main
 
 import (
-    "context"
-    "fmt"
-    "log"
+	"context"
+	"fmt"
+	"log"
 
-    "github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
+	"github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
 )
 
 func main() {
-    ctx := context.Background()
+	if err := run(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+}
 
-    client, err := nams.New(
-        nams.WithEndpoint("https://memory.neo4jlabs.com/v1"),
-        nams.WithAPIKey("your-api-key"),
-    )
-    if err != nil {
-        log.Fatal(err)
-    }
-    defer client.Close(ctx)
+func run(ctx context.Context) error {
+	client, err := nams.New(
+		nams.WithEndpoint("https://memory.neo4jlabs.com/v1"),
+		nams.WithAPIKey("your-api-key"),
+	)
+	if err != nil {
+		return err
+	}
+	defer client.Close(ctx)
 
-    if err := client.Connect(ctx); err != nil {
-        log.Fatal(err)
-    }
+	if err := client.Connect(ctx); err != nil {
+		return err
+	}
 
-    // Short-term memory
-    msg, _ := client.ShortTerm.AddMessage(ctx, "session-1", nams.RoleUser, "Hello!")
-    fmt.Println("Message:", msg.Content)
+	// Short-term memory
+	conv, err := client.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{UserID: "alice"})
+	if err != nil {
+		return err
+	}
+	if _, err := client.ShortTerm.AddMessage(ctx, conv.ID, nams.RoleUser, "Hello!"); err != nil {
+		return err
+	}
+	history, err := client.ShortTerm.GetConversation(ctx, conv.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Messages:", len(history.Messages))
 
-    conv, _ := client.ShortTerm.GetConversation(ctx, "session-1")
-    fmt.Println("Messages:", len(conv.Messages))
+	// Long-term memory
+	entity, err := client.LongTerm.AddEntity(ctx, "Alice Johnson", "person",
+		nams.WithDescription("Software engineer"),
+	)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Entity:", entity.Name)
 
-    // Long-term memory
-    entity, _ := client.LongTerm.AddEntity(ctx, "Alice", "PERSON",
-        nams.WithDescription("Software engineer"),
-    )
-    fmt.Println("Entity:", entity.Name)
-
-    // Reasoning memory
-    trace, _ := client.Reasoning.StartTrace(ctx, "session-1", "Research task")
-    step, _ := client.Reasoning.AddStep(ctx, trace.ID,
-        nams.WithThought("Search for Alice"),
-        nams.WithAction("search_entities"),
-    )
-    client.Reasoning.RecordToolCall(ctx, step.ID, "search_entities",
-        map[string]any{"query": "Alice"},
-        nams.WithDurationMs(150),
-    )
-    client.Reasoning.CompleteTrace(ctx, trace.ID,
-        nams.WithOutcome("Found Alice"),
-        nams.WithSuccess(true),
-    )
+	// Reasoning memory
+	trace, err := client.Reasoning.StartTrace(ctx, conv.ID, "Research task")
+	if err != nil {
+		return err
+	}
+	step, err := client.Reasoning.AddStep(ctx, trace.ID,
+		nams.WithThought("Search for Alice"),
+		nams.WithAction("search_entities"),
+	)
+	if err != nil {
+		return err
+	}
+	if _, err := client.Reasoning.RecordToolCall(ctx, step.ID, "search_entities",
+		map[string]any{"query": "Alice"},
+		nams.WithDurationMs(150),
+	); err != nil {
+		return err
+	}
+	_, err = client.Reasoning.CompleteTrace(ctx, trace.ID,
+		nams.WithOutcome("Found Alice"),
+		nams.WithSuccess(true),
+	)
+	return err
 }
 ```
 
@@ -189,16 +212,35 @@ _, err := c.LongTerm.AddEntity(ctx, "Acme", "organization", nams.WithUserID("ali
 mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice"))
 ```
 
+### Bridge-only methods
+
+NAMS has no route for `AddPreference`, `AddFact`, `SearchPreferences` and
+`DeleteMessage`, marked "bridge only" below: on the REST transport, which the
+quick start uses, each returns a `*NotSupportedError`. To store a fact in NAMS,
+relate two entities with `AddRelationship`.
+
 ### ShortTerm
+
+On REST a session is a conversation: its ID is the one that
+`CreateConversation` returns.
 
 | Method | Description |
 |--------|-------------|
-| `AddMessage(ctx, sessionID, role, content, opts...)` | Add message |
-| `GetConversation(ctx, sessionID, opts...)` | Get conversation |
-| `SearchMessages(ctx, query, opts...)` | Search messages |
+| `CreateConversation(ctx, params)` | Create a conversation for `params.UserID`, with optional `Metadata`; NAMS assigns its `ID` |
+| `AddMessage(ctx, sessionID, role, content, opts...)` | Add message; `WithMetadata` stores string values with it |
+| `BulkAddMessages(ctx, conversationID, messages)` | Add up to 100 messages in one request |
+| `GetConversation(ctx, sessionID, opts...)` | Get conversation; `WithLimit` sets how many messages |
+| `GetContext(ctx, conversationID)` | The conversation's reflections, observations and recent messages |
+| `GetObservations(ctx, conversationID, limit)` | The observations that NAMS wrote about the conversation |
+| `GetReflections(ctx, conversationID)` | The reflections that NAMS wrote about the conversation |
+| `SearchMessages(ctx, query, opts...)` | Search messages, of every conversation or, with `WithSessionID`, of one |
+| `ListConversations(ctx, limit, opts...)` | One `*ConversationPage`, newest first, with the `NextCursor` that `WithCursor` reads (REST only); `WithUserID` keeps one user's |
+| `GetConversationMetadata(ctx, conversationID)` | A conversation without its messages |
+| `GetExtractionStatus(ctx, conversationID)` | Where entity extraction stands for each message (REST only) |
+| `DeleteConversation(ctx, conversationID, opts...)` | Delete a conversation and its messages; `WithPurge` also removes what NAMS extracted from it (REST only) |
 | `ListSessions(ctx, opts...)` | List sessions |
-| `DeleteMessage(ctx, messageID)` | Delete message |
-| `ClearSession(ctx, sessionID)` | Clear session |
+| `ClearSession(ctx, sessionID)` | Clear session; on REST, delete the conversation |
+| `DeleteMessage(ctx, messageID)` | Delete message (bridge only) |
 
 ### LongTerm
 
@@ -206,18 +248,25 @@ mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice")
 |--------|-------------|
 | `AddEntity(ctx, name, entityType, opts...)` | Create entity; after a merge, the existing entity with `Resolution` set; `WithDescription`, `WithEntityProperties` (REST only) and `WithUserID` |
 | `BulkAddEntities(ctx, entities)` | Create up to 100 entities in one request, with one outcome per entity, a failed one included (REST only) |
-| `AddPreference(ctx, category, preference, opts...)` | Store preference |
-| `AddFact(ctx, subject, predicate, obj)` | Store fact |
+| `AddPreference(ctx, category, preference, opts...)` | Store preference (bridge only) |
+| `SearchPreferences(ctx, query, opts...)` | Search preferences (bridge only) |
+| `AddFact(ctx, subject, predicate, obj)` | Store fact (bridge only) |
 | `SearchEntities(ctx, query, limit, opts...)` | Search entities; `WithEntityType` keeps the matches of one type (REST only) |
 | `GetEntityByName(ctx, name, opts...)` | Best match for a name, or nil; `WithEntityType` keeps the matches of one type |
 | `GetRelatedEntities(ctx, entityID, opts...)` | The entities that relationships reach, nearest first with their `Hops`, and `Truncated`; `WithRelType`, `WithDepth` (1 to 3), `WithRelatedLimit` (REST only) and `WithUserID` |
 | `AddRelationship(ctx, sourceID, targetID, relType, opts...)` | Relate two entities; `WithConfidence` sets its confidence (REST only) |
 | `BulkAddRelationships(ctx, relationships)` | Create up to 100 relationships in one request, with one outcome per relationship, a failed one included (REST only) |
 | `ListEntities(ctx, entityType, limit, opts...)` | One `*EntityPage` of entities, with the `NextCursor` that `WithCursor` reads; `WithEntitySort`, `WithSortOrder`, `WithFrom`, `WithTo` (REST only) and `WithUserID` |
+| `GetEntity(ctx, entityID, opts...)` | One entity with its relationships; `WithUserID` |
+| `UpdateEntity(ctx, entityID, params)` | Change an entity's `Name` or `Description`, and return it |
+| `DeleteEntity(ctx, entityID)` | Delete an entity |
+| `SetEntityFeedback(ctx, entityID, userScore, confirmed)` | Score an entity from 0 to 1, and mark it confirmed |
+| `GetEntityHistory(ctx, entityID, opts...)` | The mentions of an entity across conversations; `WithUserID` |
 | `CountEntities(ctx, opts...)` | The number of entities, leaving out those merged into another; `WithUserID` (REST only) |
 | `GetEntityGraph(ctx, opts...)` | The entities and the relationships among them, with the `Truncated` that NAMS sends; `WithGraphLimit`, `WithEntityType`, `WithFrom`, `WithTo` (REST only) and `WithUserID` |
 | `ExpandGraph(ctx, nodeID, loadedIDs, opts...)` | A node's new neighbours of any memory label and the relationships among them, with `Truncated`, `Total` and `Shown`; `WithDepth` (1 to 3) and `WithUserID` (REST only) |
 | `MergeDuplicateEntities(ctx, sourceID, targetID, opts...)` | Merge a duplicate and return the entity that remains; `WithCanonicalName` names it |
+| `MergeEntities(ctx, sourceID, targetID)` | Merge an entity into another and return the merge's result |
 
 ### Reasoning
 
@@ -233,6 +282,30 @@ mine, err := c.LongTerm.SearchEntities(ctx, "Acme", 10, nams.WithUserID("alice")
 | `GetSimilarTraces(ctx, in, opts...)` | Traces whose task is like `in.Task`, each with its steps; a `Limit` of 0 asks for 5 |
 | `SearchSteps(ctx, in, opts...)` | Steps like `in.Query`, each with its score and its trace's task, outcome and success; `WithUserID` keeps one user's; REST only |
 | `LinkTraceToMessage(ctx, traceID, messageID)` | Record the message that started a trace; REST only |
+| `RecordStep(ctx, in)` | Record a step under `in.ConversationID`; `in.TraceID` makes it the next step of that trace (REST only) |
+| `ListSteps(ctx, conversationID)` | The steps of a conversation |
+| `ExplainStep(ctx, stepID)` | A step with its tool calls and the entities it influenced |
+| `GetTraceByConversation(ctx, conversationID)` | The reasoning trace of a conversation |
+| `GetEntityProvenance(ctx, entityID)` | The reasoning that influenced an entity |
+
+### Query
+
+| Method | Description |
+|--------|-------------|
+| `Cypher(ctx, in)` | Run a read-only Cypher query; one page of up to 1000 rows, and while `HasMore` is true, the next from `NextOffset` in `in.Offset` (REST only) |
+
+### Auth
+
+REST only: on the bridge transport each method returns a `*NotSupportedError`.
+
+| Method | Description |
+|--------|-------------|
+| `ListAPIKeys(ctx)` | The caller's API keys, without their plaintext |
+| `CreateAPIKey(ctx, in)` | Create a key, returned with its plaintext |
+| `RevokeAPIKey(ctx, keyID)` | Revoke a key |
+| `RotateAPIKey(ctx, keyID)` | Replace a key with a new one, returned with its plaintext |
+| `RevealAPIKey(ctx, keyID)` | A stored key's plaintext |
+| `RefreshAccessToken(ctx, refreshToken)` | Exchange a refresh token for a new token pair |
 
 ### Skills
 

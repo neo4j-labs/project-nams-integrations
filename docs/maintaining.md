@@ -247,16 +247,17 @@ is missing; no suite falls back to production. In CI, `MEMORY_ENDPOINT` is a
 repository variable, and each e2e job has a fixed dev workspace,
 `sdk-e2e-<job>`. The workspaces stay, because NAMS does not let an API key
 delete a workspace. A `mint` job uses `MEMORY_ADMIN_API_KEY`, an account-wide
-admin key, to ready those workspaces and create a workspace key for each job
-of the run. The key reaches its job encrypted with the `E2E_KEY_PASSPHRASE`
-secret, and the job gets it as `MEMORY_API_KEY`. Each job deletes all memory
-of its workspace before its tests, and runs of the same job take turns. In a
-run from `main`, a `revoke` job revokes the run's keys at the end, also when a
-job fails. A PR run has no `revoke` job: the E2E Sweep revokes its keys. On a
-PR from a fork, `mint` does not run and every e2e job skips, and without
-either secret every e2e job skips too. To re-run a failed run, re-run all
-jobs, which on a PR asks for an approval again: a key works only in the run
-attempt that minted it.
+admin key, to ready those workspaces and create a 24-hour workspace key for
+each job of the run. NAMS refuses a key that would outlive the admin key, so
+`mint` fails in the admin key's last 24 hours. The workspace key reaches its
+job encrypted with the `E2E_KEY_PASSPHRASE` secret, and the job gets it as
+`MEMORY_API_KEY`. Each job deletes all memory of its workspace before its
+tests, and runs of the same job take turns. In a run from `main`, a `revoke`
+job revokes the run's keys at the end, also when a job fails. A PR run has no
+`revoke` job: the E2E Sweep revokes its keys. On a PR from a fork, `mint` does
+not run and every e2e job skips, and without either secret every e2e job skips
+too. To re-run a failed run, re-run all jobs, which on a PR asks for an
+approval again: a key works only in the run attempt that minted it.
 
 ### The admin key
 
@@ -301,8 +302,8 @@ runs each hour. It revokes only keys with a CI label that are older than any
 e2e job can run, 90 minutes, and whose run attempt has completed, because the
 account also has keys that are not from CI. A PR run's keys therefore last
 until the first sweep after they are 90 minutes old and their run has
-completed. Run it by hand from `main` with `dry-run` to see what it would
-revoke.
+completed, or until they expire. Run it by hand from `main` with `dry-run` to
+see what it would revoke.
 
 ## Documentation site
 

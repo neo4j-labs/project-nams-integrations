@@ -95,7 +95,9 @@ test('mint', { timeout: 10_000 }, async (t) => {
       'GET /v1/users/me/workspaces', 'POST /v1/auth/api-keys',
     ]);
     for (const call of calls) assert.equal(call.headers.get('authorization'), `Bearer ${ADMIN_KEY}`);
-    assert.deepEqual(calls[1].body, { label: 'sdk-e2e-4277-2-python', category: 'workspace', workspaceId: 'ws-python' });
+    assert.deepEqual(calls[1].body, {
+      label: 'sdk-e2e-4277-2-python', category: 'workspace', workspaceId: 'ws-python', expiresInMinutes: 1440,
+    });
     assert.equal(result.outputs['python-key-id'], 'key-1');
     assert.match(result.outputs['python-key'], /^\S+$/);
   });

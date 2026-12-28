@@ -48,6 +48,9 @@ bridge transport runs the TCK conformance suite.
   user memory deletion. The reasoning methods work on REST.
 - `userId` on every method whose NAMS operation takes one, `WorkspaceId`, an
   exception per REST status, and retries (`MaxRetries`, `MaxRetryWait`).
+- `CreateApiKeyAsync` takes `expiresInMinutes`, from 5 to 1440, and
+  `ApiKeyCategory.Lifecycle`, and like `RotateApiKeyAsync` returns the key's
+  `ExpiresAt`.
 
 ### Changed
 

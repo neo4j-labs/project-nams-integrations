@@ -905,15 +905,21 @@ public class ContractTests
                 Assert.Equal((T1, "2026-11-24T09:15:30Z"), (k.CreatedAt, k.ExpiresAt));
             }),
         ["Auth.CreateApiKeyAsync"] = new(
-            async c => await c.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Workspace, workspaceId: Ws, allowProvision: true),
+            async c => await c.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Workspace, workspaceId: Ws, allowProvision: true,
+                expiresInMinutes: 60),
             r =>
             {
                 var k = (ApiKey)r!;
                 Assert.Equal((Key, "nams_contract-created", "ci", Ws), (k.Id, k.Key, k.Label, k.WorkspaceId));
                 Assert.Equal(ApiKeyCategory.Workspace, k.Category);
+                Assert.Equal("2026-08-26T10:15:30Z", k.ExpiresAt);
             },
             body => Assert.True(JsonNode.DeepEquals(
-                new JsonObject { ["label"] = "ci", ["category"] = "workspace", ["workspaceId"] = Ws, ["allowProvision"] = true },
+                new JsonObject
+                {
+                    ["label"] = "ci", ["category"] = "workspace", ["workspaceId"] = Ws, ["allowProvision"] = true,
+                    ["expiresInMinutes"] = 60,
+                },
                 body))),
         ["Auth.RevokeApiKeyAsync"] = new(
             async c => { await c.Auth.RevokeApiKeyAsync(Key); return null; }),
@@ -923,6 +929,7 @@ public class ContractTests
             {
                 var k = (ApiKey)r!;
                 Assert.Equal((Key, "nams_contract-rotated", "ci"), (k.Id, k.Key, k.Label));
+                Assert.Equal("2026-08-26T10:45:30Z", k.ExpiresAt);
             }),
         ["Auth.RevealApiKeyAsync"] = new(
             async c => await c.Auth.RevealApiKeyAsync(Key),
@@ -1639,6 +1646,50 @@ public class ContractTests
 
         Assert.Contains(missing, error.Message);
         Assert.Empty(stub.Requests);
+    }
+
+    [Theory]
+    [InlineData(-5)]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(1441)]
+    public async Task CreateApiKeyAsyncRefusesALifetimeThatNamsDoesNotServeBeforeAnyRequest(int minutes)
+    {
+        using var stub = new ContractStub(PinnedSpec.Instance);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        var error = await Assert.ThrowsAsync<ValidationException>(
+            () => client.Auth.CreateApiKeyAsync("ci", ApiKeyCategory.Admin, expiresInMinutes: minutes));
+
+        Assert.Equal("Method 'create_api_key' needs 'expires_in_minutes' from 5 to 1440 on the REST transport: NAMS requires it.", error.Message);
+        Assert.Empty(stub.Requests);
+    }
+
+    [Theory]
+    [InlineData(ApiKeyCategory.Admin, 5, """{"label":"ci","category":"admin","expiresInMinutes":5}""")]
+    [InlineData(ApiKeyCategory.Admin, 1440, """{"label":"ci","category":"admin","expiresInMinutes":1440}""")]
+    [InlineData(ApiKeyCategory.Lifecycle, null, """{"label":"ci","category":"lifecycle"}""")]
+    public async Task CreateApiKeyAsyncSendsTheLifetimeOnlyWhenItIsSet(ApiKeyCategory category, int? minutes, string body)
+    {
+        var spec = PinnedSpec.Instance;
+        using var stub = new ContractStub(spec);
+        await using var client = new MemoryClient(new MemoryClientOptions
+        {
+            Endpoint = stub.Url + "/v1",
+            ApiKey = "nams_contract-test",
+            Transport = TransportMode.Rest,
+        });
+
+        await client.Auth.CreateApiKeyAsync("ci", category, expiresInMinutes: minutes);
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(new List<string>(), spec.ValidateRequest(request));
+        AssertJson(body, JsonNode.Parse(request.Body!));
     }
 
     [Theory]

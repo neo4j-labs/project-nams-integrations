@@ -23,13 +23,16 @@ public enum ToolCallStatus
 }
 
 /// <summary>
-/// The kind of an API key: a workspace key is bound to one workspace, and an
-/// admin key is account-wide.
+/// The kind of an API key. A workspace key is bound to one workspace; an admin
+/// key acts on the whole account; a lifecycle key creates, provisions and
+/// deletes workspaces, and creates workspace keys for them, but reads and writes
+/// no memory.
 /// </summary>
 public enum ApiKeyCategory
 {
     Workspace,
-    Admin
+    Admin,
+    Lifecycle
 }
 
 /// <summary>

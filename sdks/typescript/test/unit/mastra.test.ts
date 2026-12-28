@@ -115,7 +115,7 @@ describe("Neo4jMastraMemory — threads", () => {
 describe("Neo4jMastraMemory — messages", () => {
   it("round-trips a message in order with its role", async () => {
     const { memory, calls } = adapter({
-      add_message: (p) => ({
+      add_message: (p: Record<string, unknown>) => ({
         id: "m1",
         role: p["role"],
         content: p["content"],

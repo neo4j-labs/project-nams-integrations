@@ -14,9 +14,10 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import ts from "typescript";
 import tsupConfig from "../../tsup.config.js";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -48,6 +49,19 @@ describe("engines.node", () => {
 
     expect(sdk).toBeDefined();
     expect(supportedNode("packages/vercel-ai-provider")).toBe(sdk);
+  });
+});
+
+describe("tsconfig.test.json", () => {
+  it.each(["test", "conformance"])("includes every file under %s/, so that lint type-checks it", (dir) => {
+    const { config } = ts.readConfigFile(resolve(pkgRoot, "tsconfig.test.json"), ts.sys.readFile);
+    const included = ts.parseJsonConfigFileContent(config, ts.sys, pkgRoot).fileNames.map((file) => resolve(file));
+    const files = readdirSync(resolve(pkgRoot, dir), { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts"))
+      .map((file) => resolve(pkgRoot, dir, file));
+
+    expect(files).not.toEqual([]);
+    expect(files.filter((file) => !included.includes(file))).toEqual([]);
   });
 });
 

@@ -32,7 +32,7 @@ CI: `lint-test`, `type-check-examples`, `vercel-ai-provider` and
 ## Tests
 
 - **`lint-test` runs only the unit, integration and contract test folders.** A
-  test anywhere else does not run there.
+  test anywhere else does not run there, but `npm run lint` type-checks it.
 - **The ontology e2e test runs only in `typescript-ontology`**, which resets
   the workspace's ontology; the other e2e jobs skip it.
 

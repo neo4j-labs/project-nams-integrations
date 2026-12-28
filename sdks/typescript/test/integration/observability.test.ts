@@ -122,9 +122,9 @@ describe("RestTransport observability", () => {
     expect(events[0]!.kind).toBe("request");
     expect(events[1]!.kind).toBe("response");
     if (events[1]!.kind === "response") {
-      expect(events[1].status).toBe(200);
-      expect(events[1].requestId).toBe("req-ok");
-      expect(events[1].durationMs).toBeGreaterThanOrEqual(0);
+      expect(events[1]!.status).toBe(200);
+      expect(events[1]!.requestId).toBe("req-ok");
+      expect(events[1]!.durationMs).toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -148,8 +148,8 @@ describe("RestTransport observability", () => {
     expect(events).toHaveLength(2);
     expect(events[1]!.kind).toBe("error");
     if (events[1]!.kind === "error") {
-      expect(events[1].status).toBe(500);
-      expect(events[1].requestId).toBe("req-err");
+      expect(events[1]!.status).toBe(500);
+      expect(events[1]!.requestId).toBe("req-err");
     }
   });
 

@@ -694,7 +694,7 @@ describe("Neo4jMemoryStore.addMessages", () => {
           async createConversation() {
             return { id: "c1" };
           },
-          async bulkAddMessages(sink: string, messages: Array<{ role: string; content: string }>) {
+          async bulkAddMessages(_sink: string, messages: Array<{ role: string; content: string }>) {
             call += 1;
             if (call === 2) throw new Error("transient");
             return messages.map((_, index) => ({ id: `m${index}` }));

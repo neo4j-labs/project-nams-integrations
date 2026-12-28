@@ -934,18 +934,17 @@ instead of one sentence-shaped node.
 Extracted entities are stored in the user's memory (`userId` on the write). An
 extracted entity that this user already has under the same name and type is
 reused rather than created again, so every memory about "Alex" adds its edges
-to the same Alex node. Hosted NAMS has no lookup-by-name route, so the match is
-made through entity search; because that search is nearest-neighbour, only an
-exact name or canonical name is treated as the same entity, and "Alexandra"
-stays a separate node.
+to the same Alex node. The match is made by a name lookup, then by entity
+search; because both can return a near match, only an exact name or canonical
+name is treated as the same entity, and "Alexandra" stays a separate node.
 
-> **Note:** hosted NAMS does not accept relationship *writes* from a client
-> today — `add_relationship` has no REST route, so client-extracted edges are
-> skipped with a single warning while the entities themselves are stored. The
-> edges the model reads back (see [Graph Retrieval](#graph-retrieval)) are the
-> ones NAMS builds server-side from persisted turns. Against a backend that
-> does accept them — a self-hosted bridge — the extractor writes its edges
-> directly.
+The extractor writes each edge to NAMS with the SDK's `addRelationship`, so the
+model reads it back like the edges that NAMS builds from persisted turns (see
+[Graph Retrieval](#graph-retrieval)). NAMS stores a relationship type that the
+workspace does not allow as `RELATED_TO`, and keeps the extracted name as its
+`predicate`. An edge that NAMS refuses, for example because a strict ontology
+does not allow that type between the two entities, is logged at `warn` and
+skipped; the entities stay stored.
 
 Extraction skips **self-referential** entities: when the agent answers "what do
 you remember about me?" and stores its own answer, extraction would otherwise

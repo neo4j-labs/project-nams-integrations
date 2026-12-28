@@ -21,9 +21,8 @@
 > or scheduled deprecation commitments. APIs may change without notice. For questions and support, please use
 > the [Neo4j Community Forum](https://community.neo4j.com).
 >
-> The Python and TypeScript packages in this repository are versioned and
-> released independently; the status badge above reflects this package's own
-> maturity, not the Python SDK's.
+> The six SDKs in this repository share one version; the status badge above
+> reflects this package's own maturity, not that of the other SDKs.
 
 ## ✨ Features
 
@@ -296,8 +295,8 @@ Python package of
   discussion (primary)
 - [GitHub Issues](https://github.com/neo4j-labs/project-nams-integrations/issues) —
   bug reports and feature requests
-- Security vulnerabilities: see
-  [SECURITY.md](https://github.com/neo4j-labs/agent-memory/blob/main/SECURITY.md)
+- Security vulnerabilities: see Neo4j's
+  [Responsible Disclosure Policy](https://neo4j.com/trust-center/responsible-disclosure/)
 
 ## 📝 License
 

@@ -1,8 +1,8 @@
 # Maintaining project-nams-integrations
 
 This page describes how the repository is maintained: the contract that the
-SDKs are checked against, how they are tested and released, and the workflows
-that keep them in sync with NAMS.
+SDKs are checked against, how they are tested, documented and released, and the
+workflows that keep them in sync with NAMS.
 
 ## Contract
 
@@ -303,6 +303,52 @@ account also has keys that are not from CI. A PR run's keys therefore last
 until the first sweep after they are 90 minutes old and their run has
 completed. Run it by hand from `main` with `dry-run` to see what it would
 revoke.
+
+## Documentation site
+
+The documentation of the six SDKs is an [Antora](https://antora.org) site in
+this directory. `modules/` has one module per SDK (`typescript`, `python`, `go`,
+`csharp`, `r`, `java`), each with its pages and its part of the menu
+(`nav.adoc`), and `ROOT` with the home page and the text that the SDKs share.
+This page and `adr/` are not part of the site.
+
+Build it, and check its links, from the root of the repository, with Node.js 22
+or later:
+
+```sh
+(cd docs && npm ci && npm run build)
+(cd sdks/typescript && npm ci && npm run docs:api -- --out ../../docs/build/site/typescript/api)
+node .github/scripts/check-docs-links.js docs/build/site
+```
+
+The build fails on any Antora warning, such as a broken `xref` or a missing
+image. [`check-docs-links.js`](../.github/scripts/check-docs-links.js) then
+checks every link within the site, with its fragment, and every link to a path
+of this repository; it does not check links to other sites. The second command
+adds the reference that TypeDoc generates from the TypeScript SDK, at
+`typescript/api/`. Open `docs/build/site/index.html` through a local web server
+(`npx http-server docs/build/site`).
+
+The [Documentation](../.github/workflows/docs.yml) workflow runs these steps on
+a PR that changes the pages or the TypeScript source, and keeps the built site
+as the run's `github-pages` artifact. On a push to `main` it deploys the site to
+GitHub Pages, <https://neo4j-labs.github.io/project-nams-integrations/>, which
+only people with access to the repository can read while the repository is not
+public.
+
+- **Programs.** Nine TypeScript pages show code of an example, exactly: the four
+  tutorials, the four modes of the NAMS AI provider, and the Next.js guide.
+  The tests of those examples (`docs-tutorials.test.ts`, `docs-pages.test.ts`
+  and `docs-page.test.ts`) fail when the two differ, and TypeScript CI runs them
+  when either changes. Copy the changed program to its page.
+- **Look.** The pages use the UI of the Neo4j documentation, from an unversioned
+  bundle that each build fetches, so a new bundle can change the site with no
+  change here. `ui/partials/` replaces its header, metadata and scripts, which
+  assume a page on neo4j.com. The playbook turns its tracking and its feedback
+  form off.
+- **NAMS itself.** Pages about the service, such as the REST API and
+  authentication, are in the Neo4j Agent Memory documentation, which the
+  attribute `agent-memory-docs` in `antora.yml` addresses.
 
 ## Claude
 

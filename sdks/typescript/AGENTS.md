@@ -44,6 +44,11 @@ CI, `typescript-conformance` in TCK Tests, and `typescript`,
 - **A change to the public API updates the examples that use it.**
   `type-check-examples` type-checks, tests and builds each example against the
   SDK.
+- **A page of `docs/modules/typescript` that shows an example program shows it
+  as it is**: the four tutorials, the four provider modes, and the functions in
+  the Next.js guide. The examples' tests compare them, so a PR changes both.
+- **A person's PR that changes the public API updates the pages that show it**,
+  `reference/api.adoc` among them. Claude's commits cannot change `docs/`.
 - **`engines.node` is the published minimum**, in the packages and the
   examples: do not raise it to match the Node version that CI runs.
 - **The examples keep the lockfile policy in their README.**

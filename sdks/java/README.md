@@ -9,13 +9,16 @@ The minimum version of Java is Java 17 (to align with the minimal requirement fo
 The minimum setup to instantiate memory client and connect to `https://memory.neo4jlabs.com/` is:
 
 ```java
+import java.util.Map;
 import com.neo4jlabs.nams.MemoryClient;
-import com.neo4jlabs.nams.MemoryClientConfiguration;
+import com.neo4jlabs.nams.conversation.CreateConversation;
+
+import static com.neo4jlabs.nams.MemoryClient.await;
 
 var client = MemoryClient.create();
-var conversation = client.shortTerm().createConversation(
+var conversation = await(client.shortTerm().createConversation(
         new CreateConversation("<user>", Map.of("title", "Plan my next trip"))
-    );
+    ));
 ```
 
 The required dependencies are `neo4j-nams` itself with a required `jackson` for JSON processing. The `jackson` itself is usually supplied by the agentic framework.
@@ -132,7 +135,7 @@ var client = MemoryClient.create();
 var conversation = await(client.shortTerm().createConversation(
             new CreateConversation("<user>", Map.of("title", "Plan my next trip"))
         ));
-conversation.addMessage(NewMessage.user("Find hotels in Catalona"));
+await(conversation.addMessage(NewMessage.user("Find hotels in Catalonia")));
 var recent = await(conversation.messages(20)); //get most recent messages
 ```
 

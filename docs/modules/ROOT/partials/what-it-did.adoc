@@ -1,0 +1,4 @@
+The program creates a conversation for the user `alice`, stores one message and
+one entity, and reads back the context to give to a model: the recent messages,
+and the observations and reflections that NAMS writes as a conversation grows.
+A new conversation has none of those two yet.

@@ -1,0 +1,110 @@
+= Authenticate a TypeScript client
+:description: Configure an API key or token, choose the workspace, and manage keys with the TypeScript SDK.
+
+Use this procedure to authenticate the TypeScript client against NAMS. You need
+an installed SDK and a credential for the intended workspace. Use
+link:{agent-memory-docs}/reference/authentication/[the authentication reference] for service
+scopes, expiry and identity-provider policy; they are separate from SDK versions.
+
+anchor:_static_api_keys[]
+
+== 1. Configure a credential and check access
+
+Get a credential from link:https://memory.neo4jlabs.com/[NAMS] and set
+`MEMORY_API_KEY` without committing it to your repository. The default client
+reads that variable when `process.env` is available.
+
+[source,typescript]
+----
+import { MemoryClient } from "@neo4j-labs/nams";
+
+const client = new MemoryClient({
+  apiKey: process.env.MEMORY_API_KEY,
+  workspaceId: process.env.MEMORY_WORKSPACE_ID,
+});
+try {
+  const page = await client.shortTerm.listConversations({ limit: 1 });
+  console.log(`Authenticated; returned ${page.conversations.length} conversation(s).`);
+} finally { await client.close(); }
+----
+
+An empty successful list verifies the request too. A 401 rejects with
+`AuthenticationError`, and a 403 with its subclass `ForbiddenError`; inspect the
+optional `requestId` and check the credential's workspace and scope. Never print
+a key just to check whether it is present.
+
+On Cloudflare Workers, pass `env.MEMORY_API_KEY` from the handler explicitly.
+
+[#workspace]
+== 2. Choose the workspace
+
+A Workspace API key is bound to its workspace and needs no `workspaceId`; NAMS
+refuses another one with 403. An Admin API key is account-wide, and names the
+workspace that it acts on with `workspaceId`, or with the `MEMORY_WORKSPACE_ID`
+environment variable. Without one, NAMS refuses its workspace calls with 400
+`workspace_id required`, and `connect()` rejects with `BadRequestError`.
+
+The client sends `workspaceId` as the `X-Workspace-Id` header on every request
+but those that act on the account, such as those of `client.auth`; an explicit
+`X-Workspace-Id` in `headers` wins. One client acts on one workspace. A
+conversation's `userId` is a separate identifier and does not choose a
+workspace.
+
+anchor:_oauth_refresh_token_rotation[]
+
+== 3. Supply an application-managed refresh callback when needed
+
+For OAuth, the application obtains and securely stores tokens using the service's
+flow. `tokenProvider` overrides `apiKey` and is called while building request
+headers. It must return a usable access token; the SDK does not schedule a
+refresh, or retry a request after a 401.
+
+[source,typescript]
+----
+import { MemoryClient } from "@neo4j-labs/nams";
+
+// Inject your application's token store; implement expiry/refresh coordination there.
+function clientWithTokens(getFreshAccessToken: () => Promise<string>) {
+  return new MemoryClient({ tokenProvider: getFreshAccessToken });
+}
+----
+
+`client.auth.refreshAccessToken(refreshToken)` returns an `AccessTokenPair`:
+`accessToken` and `refreshToken`. Save the returned refresh token as part of the
+application's token-store update. Do not log token contents.
+
+anchor:_managing_keys_via_the_sdk[]
+
+== 4. Manage keys only with an account credential
+
+`client.auth` lists, creates, rotates, reveals and revokes API keys. A key is of
+the category `"workspace"`, bound to one workspace, or `"admin"`, which acts on
+the whole account. NAMS sets its scopes from the category:
+
+[source,typescript]
+----
+import { MemoryClient } from "@neo4j-labs/nams";
+
+const admin = new MemoryClient({ apiKey: process.env.NAMS_ADMIN_API_KEY });
+
+async function replaceWorkspaceKey(workspaceId: string, oldKeyId: string) {
+  const created = await admin.auth.createApiKey({ label: "my-app", category: "workspace", workspaceId });
+  // Store created.key in your secret store before you revoke the old one.
+  await admin.auth.revokeApiKey(oldKeyId);
+  return created.id;
+}
+----
+
+`allowProvision: true` lets a workspace key provision its workspace's managed
+database. The plaintext `key` is present only on a key that is created, rotated
+or revealed.
+
+anchor:_rotation_policy[]
+Rotation and revocation change credentials used by applications. Coordinate the
+replacement with those applications and store any returned plaintext in their
+secret store. See xref:reference/api.adoc#auth[the API reference] for every
+method, and xref:how-to/handle-errors.adoc[error handling] for failed requests.
+
+anchor:_discovery_endpoints[]
+For OAuth discovery endpoints and token flows, use
+link:{agent-memory-docs}/reference/authentication/[the authentication reference].

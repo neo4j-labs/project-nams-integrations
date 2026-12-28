@@ -1,0 +1,13 @@
+{
+  "name": "nams-sdks-docs",
+  "private": true,
+  "scripts": {
+    "build": "antora --fetch antora-playbook.yml"
+  },
+  "devDependencies": {
+    "antora": "3.2.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

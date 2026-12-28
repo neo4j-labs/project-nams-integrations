@@ -22,6 +22,11 @@ you change that template or SDK.
 - **The root README is for the users of the repository.** A maintainer
   process, such as CI, a release, the NAMS sync, the e2e tests or the Claude
   workflow, goes in [`docs/maintaining.md`](docs/maintaining.md).
+- **The documentation of the six SDKs is the Antora site in `docs/`**, one
+  module per SDK. [`docs/maintaining.md`](docs/maintaining.md#documentation-site)
+  tells how to build and check it.
+- **A README links a page of the site only once the site is public.** Until
+  then it keeps its link to the agent-memory documentation.
 
 ## Terraform templates
 

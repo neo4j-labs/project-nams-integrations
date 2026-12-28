@@ -1,0 +1,4 @@
+A Workspace API key is bound to its workspace, and needs nothing more. An Admin
+API key acts on the whole account: name the workspace that the client acts on
+with {workspace-option}, or with the `MEMORY_WORKSPACE_ID` environment variable.
+Without one, NAMS refuses the call with 400 `workspace_id required`.

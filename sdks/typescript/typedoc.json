@@ -16,8 +16,8 @@
   "excludeExternals": true,
   "categorizeByGroup": true,
   "navigationLinks": {
-    "GitHub": "https://github.com/neo4j-labs/agent-memory",
-    "Docs": "https://neo4j.com/labs/agent-memory/sdks/typescript",
+    "GitHub": "https://github.com/neo4j-labs/project-nams-integrations",
+    "Docs": "https://neo4j-labs.github.io/project-nams-integrations/typescript/",
     "Community": "https://community.neo4j.com"
   }
 }

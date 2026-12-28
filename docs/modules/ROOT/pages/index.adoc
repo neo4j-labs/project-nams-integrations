@@ -1,0 +1,93 @@
+= NAMS SDKs
+:description: Client SDKs for the Neo4j Agent Memory Service (NAMS) in TypeScript, Python, Go, C#, R and Java.
+
+https://memory.neo4jlabs.com[NAMS], the Neo4j Agent Memory Service, stores the
+memory of AI agents in a graph: their conversations, the entities that those
+conversations mention, and the reasoning behind their answers. These SDKs call
+its REST API from six languages.
+
+include::partial$labs-disclaimer.adoc[]
+
+== Choose an SDK
+
+[cols="1,3,2", options="header"]
+|===
+| Language | Install | Documentation
+
+| TypeScript
+| `npm install @neo4j-labs/nams`
+| xref:typescript:index.adoc[Tutorials, how-to guides and reference]
+
+| Python
+| `pip install neo4j-nams`
+| xref:python:index.adoc[Start page]
+
+| Go
+| `go get github.com/neo4j-labs/project-nams-integrations/sdks/go/nams`
+| xref:go:index.adoc[Start page]
+
+| C#
+| `dotnet add package Neo4j.Nams`
+| xref:csharp:index.adoc[Start page]
+
+| R
+| `install.packages("neo4j.nams")`
+| xref:r:index.adoc[Start page]
+
+| Java
+| Maven `com.neo4jlabs:neo4j-nams`
+| xref:java:index.adoc[Start page]
+|===
+
+For the Vercel AI SDK and eve, the separate npm package
+`@neo4j-labs/nams-ai-provider` adds memory to an agent with
+xref:typescript:how-to/nams-ai-provider.adoc[four modes] on top of the
+TypeScript SDK. Agents that speak MCP need no SDK: they connect to the
+link:{agent-memory-docs}/reference/nams-mcp/[hosted NAMS MCP server] at
+`https://memory.neo4jlabs.com/mcp`.
+
+== What the SDKs share
+
+The six SDKs are released together, at one version, and have the same methods,
+each in the casing of its language. A client groups them by what they work on:
+
+[cols="1,3", options="header"]
+|===
+| Group | What it works on
+
+| Short-term
+| Conversations, their messages, and the context to give to a model
+
+| Long-term
+| Entities, the relationships among them, and the graph around them
+
+| Reasoning
+| Traces, steps and tool calls: what an agent did, and why
+
+| Query
+| Read-only Cypher over the memory graph
+
+| Ontology, reviews, skills
+| The types that extraction uses, the queue of possible duplicates, and the skills distilled from memory
+
+| Workspace, auth
+| Workspaces, members, databases and API keys
+|===
+
+Every SDK fails with an error type for the HTTP status, and waits and sends a
+request again when NAMS asks it to.
+
+== Learn about the service
+
+The Neo4j Agent Memory documentation explains what NAMS does behind the SDKs:
+
+* link:{agent-memory-docs}/explanation/memory-types/[The three memory types]
+* link:{agent-memory-docs}/explanation/context-tiers/[The three-tier context]
+* link:{agent-memory-docs}/reference/rest-api/[The REST API]
+* link:{agent-memory-docs}/reference/authentication/[Authentication and API keys]
+* link:{agent-memory-docs}/reference/nams-limits/[Limits and behavior]
+
+== Get help
+
+* https://community.neo4j.com[Neo4j Community Forum], for questions
+* https://github.com/neo4j-labs/project-nams-integrations/issues[GitHub Issues], for bugs and requests

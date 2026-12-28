@@ -1,0 +1,23 @@
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://neo4j.com/">
+        <img class="navbar-logo" src="https://dist.neo4j.com/wp-content/uploads/20230926084108/Logo_FullColor_RGB_TransBG.svg" alt="Neo4j">
+      </a>
+      <a class="navbar-item no-left-padding" href="{{{siteRootPath}}}/">{{{site.title}}}</a>
+      <button class="navbar-burger" data-target="topbar-nav" aria-label="Menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <div class="navbar-item"><a class="navbar-link" href="https://memory.neo4jlabs.com">NAMS</a></div>
+        <div class="navbar-item"><a class="navbar-link" href="https://github.com/neo4j-labs/project-nams-integrations">GitHub</a></div>
+        <div class="navbar-item"><a class="navbar-link" href="https://community.neo4j.com">Community</a></div>
+        {{> theme-selector}}
+      </div>
+    </div>
+  </nav>
+</header>

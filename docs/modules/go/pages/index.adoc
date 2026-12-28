@@ -1,0 +1,92 @@
+= Go SDK
+:description: Install the Go SDK for the Neo4j Agent Memory Service, and store your first memory.
+:workspace-option: `nams.WithWorkspaceID("...")`
+
+The Go module `github.com/neo4j-labs/project-nams-integrations/sdks/go` is a
+client for the hosted Neo4j Agent Memory Service, in its package `nams`.
+
+include::ROOT:partial$labs-disclaimer.adoc[]
+
+== Install
+
+[source,bash]
+----
+go get github.com/neo4j-labs/project-nams-integrations/sdks/go/nams
+----
+
+Requires Go 1.22 or later.
+
+== Store and read back memory
+
+include::ROOT:partial$api-key.adoc[]
+
+.Save as `main.go`
+[source,go]
+----
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/neo4j-labs/project-nams-integrations/sdks/go/nams"
+)
+
+func main() {
+	if err := run(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(ctx context.Context) error {
+	client, err := nams.New(
+		nams.WithEndpoint("https://memory.neo4jlabs.com/v1"),
+		nams.WithAPIKey(os.Getenv("MEMORY_API_KEY")),
+	)
+	if err != nil {
+		return err
+	}
+	defer client.Close(ctx)
+
+	conversation, err := client.ShortTerm.CreateConversation(ctx, nams.CreateConversationParams{UserID: "alice"})
+	if err != nil {
+		return err
+	}
+	if _, err := client.ShortTerm.AddMessage(ctx, conversation.ID, nams.RoleUser, "Hello! I work on graph memory."); err != nil {
+		return err
+	}
+	entity, err := client.LongTerm.AddEntity(ctx, "Alice Johnson", "person",
+		nams.WithDescription("Software engineer working on graph memory."))
+	if err != nil {
+		return err
+	}
+	memory, err := client.ShortTerm.GetContext(ctx, conversation.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Conversation %s, entity %s\n", conversation.ID, entity.ID)
+	for _, message := range memory.RecentMessages {
+		fmt.Printf("%s: %s\n", message.Role, message.Content)
+	}
+	return nil
+}
+----
+
+[source,bash]
+----
+go run .
+----
+
+include::ROOT:partial$what-it-did.adoc[]
+
+== Choose the workspace
+
+include::ROOT:partial$workspace.adoc[]
+
+== More
+
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/go/README.md[README]: every method, per-user memory, errors and retries
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/go/CHANGELOG.md[Changelog]
+* https://pkg.go.dev/github.com/neo4j-labs/project-nams-integrations/sdks/go/nams[Package reference on pkg.go.dev]

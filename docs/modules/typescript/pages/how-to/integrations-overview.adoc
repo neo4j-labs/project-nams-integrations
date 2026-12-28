@@ -1,0 +1,38 @@
+= TypeScript framework integrations
+:description: Pick a framework integration of the TypeScript SDK.
+
+Find the integration for your agent framework, each backed by the same
+`MemoryClient`. You need a configured client: see
+xref:index.adoc[the TypeScript SDK page].
+
+== Pick a guide
+
+[cols="2,3", options="header"]
+|===
+| Framework | What it gives you
+
+| [[_vercel_ai_sdk_typescript]]xref:how-to/vercel-ai.adoc[Vercel AI SDK]
+| `agentMemoryMiddleware` injects three-tier context into each model call and persists both the user's input and the assistant's response — streamed or not.
+
+| xref:how-to/nams-ai-provider.adoc[NAMS AI provider]
+| A separate package (`@neo4j-labs/nams-ai-provider`) with four selectable modes — provider, middleware, tools and hooks — all on the same NAMS backend, and a memory provider for eve agents. Cross-session search and graph expansion are retrieval settings (`crossSessionLimit`, `graphExpansionLimit`) that the provider, middleware and tools modes share.
+
+| [[_langchain_js_typescript]]xref:how-to/langchain.adoc[LangChain JS]
+| `Neo4jChatMessageHistory` and `Neo4jEntityRetriever` supply framework-neutral history and retrieval objects that you adapt to LangChain's APIs.
+
+| [[_mastra_typescript]]xref:how-to/mastra.adoc[Mastra]
+| `Neo4jMastraMemory` is a thin thread-and-message-history adapter in Mastra's vocabulary, driven alongside your agent rather than passed as its `memory`.
+
+| [[_strands_agents_typescript]]xref:how-to/strands.adoc[Strands Agents]
+| `Neo4jMemoryStore` is a Strands `MemoryStore`, and `connectMemoryToAgent` wires session state and three-tier context injection into a Strands `Agent` in one call.
+|===
+
+Agents that speak MCP connect to the
+link:{agent-memory-docs}/reference/nams-mcp/[hosted NAMS MCP server] at
+`https://memory.neo4jlabs.com/mcp`.
+
+== Other languages
+
+* [[_langgraph_python]][[_pydanticai_python]]xref:python:index.adoc#integrations[Python]: LangGraph and PydanticAI.
+* [[_semantic_kernel_c]]xref:csharp:index.adoc#integrations[C#]: Semantic Kernel.
+* xref:java:index.adoc#integrations[Java]: example applications for Spring AI and LangChain4j.

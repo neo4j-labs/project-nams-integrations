@@ -1,0 +1,62 @@
+= R SDK
+:description: Install neo4j.nams, the R SDK for the Neo4j Agent Memory Service, and store your first memory.
+:workspace-option: `MemoryClient$new(..., workspace_id = "...")`
+
+`neo4j.nams` is a client for the hosted Neo4j Agent Memory Service, built on R6
+and httr2.
+
+include::ROOT:partial$labs-disclaimer.adoc[]
+
+== Install
+
+[source,r]
+----
+install.packages("neo4j.nams")
+----
+
+Requires R 4.1 or later.
+
+== Store and read back memory
+
+include::ROOT:partial$api-key.adoc[]
+
+.Save as `first_memory.R`
+[source,r]
+----
+library(neo4j.nams)
+
+client <- MemoryClient$new(
+  endpoint = "https://memory.neo4jlabs.com/v1",
+  api_key = Sys.getenv("MEMORY_API_KEY")
+)
+
+conversation <- client$short_term$create_conversation("alice")
+invisible(client$short_term$add_message(conversation$id, "user", "Hello! I work on graph memory."))
+entity <- client$long_term$add_entity(
+  "Alice Johnson", "person",
+  description = "Software engineer working on graph memory."
+)
+context <- client$short_term$get_context(conversation$id)
+
+cat("Conversation ", conversation$id, ", entity ", entity$id, "\n", sep = "")
+for (message in context$recent_messages) {
+  cat(message$role, ": ", message$content, "\n", sep = "")
+}
+----
+
+[source,bash]
+----
+Rscript first_memory.R
+----
+
+include::ROOT:partial$what-it-did.adoc[]
+
+== Choose the workspace
+
+include::ROOT:partial$workspace.adoc[]
+
+== More
+
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/rlang/README.md[README]: per-user memory, workspace administration, ontologies, errors and retries
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/rlang/neo4j.nams/NEWS.md[Changelog]
+* https://cran.r-project.org/package=neo4j.nams[`neo4j.nams` on CRAN]

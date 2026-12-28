@@ -1,0 +1,70 @@
+= C# SDK
+:description: Install Neo4j.Nams, the C# SDK for the Neo4j Agent Memory Service, and store your first memory.
+:workspace-option: `MemoryClientOptions.WorkspaceId`
+
+`Neo4j.Nams` is an async client for the hosted Neo4j Agent Memory Service.
+
+include::ROOT:partial$labs-disclaimer.adoc[]
+
+== Install
+
+[source,bash]
+----
+dotnet add package Neo4j.Nams
+----
+
+Requires .NET 8 or later.
+
+== Store and read back memory
+
+include::ROOT:partial$api-key.adoc[]
+
+.Save as `Program.cs`
+[source,csharp]
+----
+using Neo4j.Nams;
+using Neo4j.Nams.Models;
+
+await using var client = new MemoryClient(new MemoryClientOptions
+{
+    Endpoint = "https://memory.neo4jlabs.com/v1",
+    ApiKey = Environment.GetEnvironmentVariable("MEMORY_API_KEY"),
+});
+
+var conversation = await client.ShortTerm.CreateConversationAsync("alice");
+await client.ShortTerm.AddMessageAsync(conversation.Id, MessageRole.User, "Hello! I work on graph memory.");
+var entity = await client.LongTerm.AddEntityAsync(
+    "Alice Johnson", "person", description: "Software engineer working on graph memory.");
+var context = await client.ShortTerm.GetContextAsync(conversation.Id);
+
+Console.WriteLine($"Conversation {conversation.Id}, entity {entity.Id}");
+foreach (var message in context.RecentMessages)
+{
+    Console.WriteLine($"{message.Role}: {message.Content}");
+}
+----
+
+[source,bash]
+----
+dotnet run
+----
+
+include::ROOT:partial$what-it-did.adoc[]
+
+== Choose the workspace
+
+include::ROOT:partial$workspace.adoc[]
+
+[#integrations]
+== Framework integrations
+
+`Neo4j.Nams.Integrations.SemanticKernel` has `MemoryConnector`, which saves and
+searches memories, and `GetContextPrefixAsync`, which writes a conversation's
+context for a prompt. It takes no dependency on Semantic Kernel: call it from
+your own kernel functions.
+
+== More
+
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/csharp/README.md[README]: every method, per-user memory, workspace administration, errors and retries
+* https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/csharp/CHANGELOG.md[Changelog]
+* https://www.nuget.org/packages/Neo4j.Nams[`Neo4j.Nams` on NuGet]

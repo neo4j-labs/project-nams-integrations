@@ -1478,12 +1478,16 @@ var contractCases = map[string]contractCase{
 
 	// Workspace
 	"Workspace.Create": {
-		call: func(ctx context.Context, c *Client) (any, error) { return c.Workspace.Create(ctx, "travel-agents") },
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.Workspace.Create(ctx, CreateWorkspaceInput{Name: "travel-agents", DeleteAfterMinutes: ptrTo(60)})
+		},
 		sent: func(t testing.TB, body map[string]any) {
-			require.Equal(t, map[string]any{"name": "travel-agents"}, body)
+			require.Equal(t, map[string]any{"name": "travel-agents", "deleteAfterMinutes": float64(60)}, body)
 		},
 		maps: func(t testing.TB, r any) {
-			require.Equal(t, &Workspace{ID: cWS2, Name: "travel-agents", Status: "pending"}, r)
+			require.Equal(t, &Workspace{
+				ID: cWS2, Name: "travel-agents", Status: "pending", DeleteAt: flexTime(t, "2026-08-26T10:15:30Z"),
+			}, r)
 		},
 	},
 	"Workspace.List": {
@@ -1501,7 +1505,8 @@ var contractCases = map[string]contractCase{
 			days := 30
 			require.Equal(t, &Workspace{
 				ID: cWS, Name: "default", Status: "error", StatusMessage: "The database did not answer.",
-				DBMode: DatabaseModeManaged, CreatedAt: flexTime(t, cT1), ManagedDBInactivityDays: &days,
+				DBMode: DatabaseModeManaged, CreatedAt: flexTime(t, cT1),
+				DeleteAt: flexTime(t, "2026-08-26T10:15:30Z"), ManagedDBInactivityDays: &days,
 			}, r)
 		},
 	},
@@ -2367,52 +2372,91 @@ func TestWorkspaceSendsWhatACallLeavesOptional(t *testing.T) {
 	}
 }
 
-func TestCreateAPIKeyRefusesALifetimeOutsideTheRangeOfNAMSBeforeAnyRequest(t *testing.T) {
+func TestMinutesOutsideTheRangeOfNAMSAreRefusedBeforeAnyRequest(t *testing.T) {
 	c := loadContract(t)
-	for _, minutes := range []int{-5, 0, 4, 1441} {
-		t.Run(strconv.Itoa(minutes), func(t *testing.T) {
-			stub := startContractStub(t, c)
-			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
-			require.NoError(t, err)
+	tests := map[string]struct {
+		call func(ctx context.Context, c *Client, minutes int) error
+		want string
+	}{
+		"CreateAPIKey": {
+			call: func(ctx context.Context, c *Client, minutes int) error {
+				_, err := c.Auth.CreateAPIKey(ctx, CreateAPIKeyInput{
+					Label: "ci", Category: APIKeyCategoryAdmin, ExpiresInMinutes: ptrTo(minutes),
+				})
+				return err
+			},
+			want: `method "create_api_key" needs "expires_in_minutes" from 5 to 1440 on the REST transport: NAMS requires it`,
+		},
+		"Workspace.Create": {
+			call: func(ctx context.Context, c *Client, minutes int) error {
+				_, err := c.Workspace.Create(ctx, CreateWorkspaceInput{Name: "travel", DeleteAfterMinutes: ptrTo(minutes)})
+				return err
+			},
+			want: `method "create_workspace" needs "delete_after_minutes" from 5 to 1440 on the REST transport: NAMS requires it`,
+		},
+	}
+	for name, tt := range tests {
+		for _, minutes := range []int{-5, 0, 4, 1441} {
+			t.Run(name+" "+strconv.Itoa(minutes), func(t *testing.T) {
+				stub := startContractStub(t, c)
+				client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
+				require.NoError(t, err)
 
-			_, err = client.Auth.CreateAPIKey(context.Background(), CreateAPIKeyInput{
-				Label: "ci", Category: APIKeyCategoryAdmin, ExpiresInMinutes: ptrTo(minutes),
+				err = tt.call(context.Background(), client, minutes)
+
+				var invalid *ValidationError
+				require.ErrorAs(t, err, &invalid)
+				require.EqualError(t, err, tt.want)
+				assert.Empty(t, stub.captured())
 			})
-
-			var invalid *ValidationError
-			require.ErrorAs(t, err, &invalid)
-			require.EqualError(t, err, `method "create_api_key" needs "expires_in_minutes" from 5 to 1440 on the REST transport: NAMS requires it`)
-			assert.Empty(t, stub.captured())
-		})
+		}
 	}
 }
 
-func TestCreateAPIKeySendsTheLifetimeOnlyWhenItIsSet(t *testing.T) {
-	c := loadContract(t)
+func TestMinutesAreSentOnlyWhenTheyAreSet(t *testing.T) {
+	createKey := func(in CreateAPIKeyInput) func(ctx context.Context, c *Client) error {
+		return func(ctx context.Context, c *Client) error { _, err := c.Auth.CreateAPIKey(ctx, in); return err }
+	}
+	createWorkspace := func(in CreateWorkspaceInput) func(ctx context.Context, c *Client) error {
+		return func(ctx context.Context, c *Client) error { _, err := c.Workspace.Create(ctx, in); return err }
+	}
 	tests := map[string]struct {
-		input CreateAPIKeyInput
-		want  map[string]any
+		call func(ctx context.Context, c *Client) error
+		want map[string]any
 	}{
-		"the shortest": {
-			input: CreateAPIKeyInput{Label: "ci", Category: APIKeyCategoryAdmin, ExpiresInMinutes: ptrTo(5)},
-			want:  map[string]any{"label": "ci", "category": "admin", "expiresInMinutes": float64(5)},
+		"CreateAPIKey, the shortest lifetime": {
+			call: createKey(CreateAPIKeyInput{Label: "ci", Category: APIKeyCategoryAdmin, ExpiresInMinutes: ptrTo(5)}),
+			want: map[string]any{"label": "ci", "category": "admin", "expiresInMinutes": float64(5)},
 		},
-		"the longest": {
-			input: CreateAPIKeyInput{Label: "ci", Category: APIKeyCategoryAdmin, ExpiresInMinutes: ptrTo(1440)},
-			want:  map[string]any{"label": "ci", "category": "admin", "expiresInMinutes": float64(1440)},
+		"CreateAPIKey, the longest lifetime": {
+			call: createKey(CreateAPIKeyInput{Label: "ci", Category: APIKeyCategoryAdmin, ExpiresInMinutes: ptrTo(1440)}),
+			want: map[string]any{"label": "ci", "category": "admin", "expiresInMinutes": float64(1440)},
 		},
-		"none, for a lifecycle key": {
-			input: CreateAPIKeyInput{Label: "ci", Category: APIKeyCategoryLifecycle},
-			want:  map[string]any{"label": "ci", "category": "lifecycle"},
+		"CreateAPIKey, no lifetime, for a lifecycle key": {
+			call: createKey(CreateAPIKeyInput{Label: "ci", Category: APIKeyCategoryLifecycle}),
+			want: map[string]any{"label": "ci", "category": "lifecycle"},
+		},
+		"Workspace.Create, the shortest deadline": {
+			call: createWorkspace(CreateWorkspaceInput{Name: "travel", DeleteAfterMinutes: ptrTo(5)}),
+			want: map[string]any{"name": "travel", "deleteAfterMinutes": float64(5)},
+		},
+		"Workspace.Create, the longest deadline": {
+			call: createWorkspace(CreateWorkspaceInput{Name: "travel", DeleteAfterMinutes: ptrTo(1440)}),
+			want: map[string]any{"name": "travel", "deleteAfterMinutes": float64(1440)},
+		},
+		"Workspace.Create, no deadline": {
+			call: createWorkspace(CreateWorkspaceInput{Name: "travel"}),
+			want: map[string]any{"name": "travel"},
 		},
 	}
+	c := loadContract(t)
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			stub := startContractStub(t, c)
 			client, err := New(WithEndpoint(stub.URL+"/v1"), WithAPIKey("nams_contract-test"), WithTransportMode(TransportREST))
 			require.NoError(t, err)
 
-			_, err = client.Auth.CreateAPIKey(context.Background(), tt.input)
+			err = tt.call(context.Background(), client)
 
 			require.NoError(t, err)
 			requests := stub.captured()

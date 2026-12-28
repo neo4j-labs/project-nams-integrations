@@ -61,6 +61,14 @@ to reveal another key`. Call these methods with a user token, or use the NAMS
 console; see
 xref:how-to/authenticate.adoc#manage-keys[Manage keys with a user token].
 
+== `BadRequestError`: `invalid_expires_in_minutes`
+
+The client sends an Admin API key, and the key that `createApiKey()` asks for
+would expire after it. A key without `expiresInMinutes` lives 90 days, so an
+Admin API key that expires must pass one that ends before its own expiry. The
+error's `responseBody` has the longest that NAMS accepts, in `max`; see
+xref:how-to/authenticate.adoc#key-lifetime[the lifetime of a key].
+
 == The entity I created came back with a different name
 
 `longTerm.addEntity()` returned an `Entity` whose `name` (or `type`) doesn't

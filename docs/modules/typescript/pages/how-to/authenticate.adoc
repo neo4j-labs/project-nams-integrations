@@ -107,8 +107,15 @@ NAMS console sends it, or a NAMS access token that `refreshAccessToken` returns.
 Pass it as `apiKey`, or return it from `tokenProvider`. Without one, manage the
 keys in the link:https://memory.neo4jlabs.com/[NAMS console].
 
-A key is of the category `"workspace"`, bound to one workspace, or `"admin"`,
-which acts on the whole account. NAMS sets its scopes from the category:
+NAMS sets a key's scopes from its category:
+
+* A `"workspace"` key is bound to one workspace.
+* An `"admin"` key acts on the whole account.
+* A `"lifecycle"` key creates, provisions and deletes workspaces, and creates
+  workspace keys for those that it created, but reads and writes no memory. Only
+  a user token or an Admin API key can create one. NAMS requires a deletion
+  deadline for a workspace that it creates, and `client.workspace.create` does
+  not send one.
 
 [source,typescript]
 ----
@@ -124,10 +131,34 @@ async function replaceWorkspaceKey(workspaceId: string, oldKeyId: string) {
 }
 ----
 
-A new key lives 90 days, and the SDK has no option for a shorter life. An API
-key cannot create a key that expires after it does, so NAMS answers
-`createApiKey` with 400 `invalid_expires_in_minutes` when the caller is an Admin
-API key that expires.
+[#key-lifetime]
+A new key lives 90 days. For a shorter life, such as that of one CI job, pass
+`expiresInMinutes`, a whole number from 5 to 1440; the SDK refuses another value
+with a `ValidationError` before any request:
+
+[source,typescript]
+----
+const job = await account.auth.createApiKey({
+  label: "ci-job",
+  category: "workspace",
+  workspaceId,
+  expiresInMinutes: 60,
+});
+console.log(job.expiresAt);
+----
+
+`createApiKey` and `rotateApiKey` return the key's `expiresAt`. A rotated key
+gets the lifetime of the key that it replaces, from the start.
+
+An API key cannot create a key that expires after it does. An Admin API key that
+expires must therefore pass an `expiresInMinutes` that ends sooner: NAMS answers
+a longer one, or none, with 400 `invalid_expires_in_minutes`
+(`BadRequestError`).
+
+NOTE: NAMS 2.5.0, as released, and earlier releases support neither
+`expiresInMinutes` nor `"lifecycle"`. They ignore the lifetime, so the key lives
+90 days and comes back without `expiresAt`, and they answer the category with
+400.
 
 `allowProvision: true` lets a workspace key provision its workspace's managed
 database. The plaintext `key` is present only on a key that is created, rotated

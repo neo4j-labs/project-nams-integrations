@@ -433,11 +433,11 @@ with a user token].
 |A user token or an Admin API key
 
 |`createApiKey(input)`
-|Create a key of the category `"workspace"`, with its `workspaceId`, or `"admin"`. NAMS sets the scopes. The plaintext `key` is in the answer: store it then.
+|Create a key of the category `"workspace"`, with its `workspaceId`, `"admin"` or `"lifecycle"`. NAMS sets the scopes. The key lives 90 days, or `expiresInMinutes`, from 5 to 1440. The plaintext `key` is in the answer: store it then.
 |A user token, or an Admin API key that does not expire before the new key
 
 |`rotateApiKey(keyId)`
-|Create a replacement key and revoke the old one.
+|Create a replacement key, with the same lifetime from the start, and revoke the old one.
 |A user token
 
 |`revealApiKey(keyId)`

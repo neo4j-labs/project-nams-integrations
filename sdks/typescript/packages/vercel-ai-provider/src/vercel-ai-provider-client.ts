@@ -109,15 +109,19 @@ export function createEntity(
   return scoped(client).addEntity(name, type, { description, ...(userId ? { userId } : {}) });
 }
 
-export function makeClient(config: NamsConfig): MemoryClient {
+/** `signal` cancels every request of the client. */
+export function makeClient(config: NamsConfig, signal?: AbortSignal): MemoryClient {
   const client = new MemoryClient({
     endpoint: config.endpoint ?? DEFAULT_ENDPOINT,
     apiKey: config.apiKey,
     workspaceId: config.workspaceId,
+    signal,
   });
-  stateByClient.set(client, { convCache: new Map(), logger: resolveLogger(config) });
+  stateByClient.set(client, { convCache: new Map(), logger: resolveLogger(config), signal });
   return client;
 }
+
+export const isCancelled = (client: MemoryClient): boolean => getState(client).signal?.aborted ?? false;
 
 // Conversation resolution
 
@@ -212,11 +216,17 @@ function entityContent(e: { name?: string; description?: string }): string {
   return name || description || '';
 }
 
+export function entityLine(e: { name?: string; type?: string; description?: string }): string {
+  const name = e.name?.trim();
+  const type = e.type?.trim();
+  return entityContent({ name: name && type ? `${name} (${type})` : name, description: e.description });
+}
+
 /**
  * Read the relationships around the entities that matched. Search returns entities without
  * them. With `userId`, NAMS returns only relationships to that user's entities.
  */
-async function expandEntityGraph(
+export async function expandEntityGraph(
   client: MemoryClient,
   entities: Entity[],
   maxEntities: number,
@@ -237,13 +247,14 @@ async function expandEntityGraph(
       if (!from) return [];
 
       return (detail?.relationships ?? [])
-        .filter(ref => ref.type?.trim() && ref.targetName?.trim())
+        .filter(ref => (ref.predicate?.trim() || ref.type?.trim()) && ref.targetName?.trim())
         .slice(0, RETRIEVAL.maxTriples)
-        .map((ref): MemoryHit => ({
-          content: `(${from})-[${ref.type.trim()}]->(${ref.targetName!.trim()})`,
-          source: 'graph',
-          type: ref.type.trim(),
-        }));
+        .map((ref): MemoryHit => {
+          const label = ref.predicate?.trim() || ref.type.trim();
+          const other = ref.targetName!.trim();
+          const [head, tail] = ref.direction === 'in' ? [other, from] : [from, other];
+          return { content: `(${head})-[${label}]->(${tail})`, source: 'graph', type: label };
+        });
     }),
   );
 
@@ -457,7 +468,7 @@ export async function retrieveMemories(
 
   for (const e of longHits) {
     deduplicatePush(entityHits, seen, {
-      content: entityContent(e),
+      content: entityLine(e),
       source: 'long-term',
       type: e.type ?? 'entity',
       score: e.confidence,

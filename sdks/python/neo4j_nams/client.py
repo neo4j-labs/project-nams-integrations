@@ -1554,11 +1554,30 @@ class _Workspace:
     def __init__(self, transport: Transport):
         self._t = transport
 
-    async def create(self, name: str) -> Workspace:
+    async def create(self, name: str, *, delete_after_minutes: int | None = None) -> Workspace:
         """Create a workspace, owned by the caller, with status ``pending``. A
-        managed workspace has no database until :meth:`provision`. Needs a
-        user token or an Admin API key."""
-        return P.parse_workspace(await self._t.request("create_workspace", {"name": name}))
+        managed workspace has no database until :meth:`provision`.
+
+        ``delete_after_minutes`` makes the workspace temporary: once this many
+        minutes have passed, NAMS deletes it and its database, with no
+        snapshot. NAMS looks for such workspaces about once an hour, so one can
+        live longer. It is from 5 to 1440; another value raises
+        :class:`ValidationError`.
+
+        A name is unique per owner, and a deleted workspace keeps its own: NAMS
+        answers 409 ``name_taken`` (:class:`ConflictError`) for a name that is
+        in use or was.
+
+        Needs a user token, an Admin API key or a Lifecycle API key. A
+        Lifecycle API key must send ``delete_after_minutes``: without it NAMS
+        answers 400 ``invalid_delete_after_minutes`` (:class:`BadRequestError`).
+        A self-hosted NAMS answers a deadline, and a Lifecycle API key, with 409
+        ``managed_provisioning_disabled`` (:class:`ConflictError`).
+        """
+        d = await self._t.request(
+            "create_workspace", {"name": name, "delete_after_minutes": delete_after_minutes}
+        )
+        return P.parse_workspace(d)
 
     async def get(self) -> Workspace:
         """The client's workspace. Needs a user token or an Admin API key."""
@@ -1570,8 +1589,14 @@ class _Workspace:
 
     async def delete(self) -> None:
         """Delete the client's workspace, and a managed database with it,
-        permanently. Needs a user token of an owner. NAMS keeps a user's last
-        workspace."""
+        permanently, and revoke the API keys bound to it. NAMS keeps a user's
+        last workspace.
+
+        Needs a user token of an owner, or an API key of one: the key that
+        created the workspace, or a key rotated from it. An Admin API key also
+        deletes a workspace that has no creating key on record, such as one
+        that a user made.
+        """
         await self._t.request("delete_workspace", {})
 
     async def provision(self, *, restore_from_archive: str | None = None) -> ProvisionResult:
@@ -1581,9 +1606,11 @@ class _Workspace:
         that call continues. ``restore_from_archive`` names a snapshot from
         :meth:`list_archives`. A self-hosted NAMS has no managed database, and
         answers 409 ``managed_provisioning_disabled`` (:class:`ConflictError`).
-        Needs a user token or an Admin API key of an owner or admin, or a
-        Workspace API key created with ``allow_provision``, which cannot choose
-        a snapshot.
+
+        Needs a user token or an Admin API key of an owner or admin; a
+        Workspace API key created with ``allow_provision``; or the Lifecycle
+        API key that created the workspace, or a key rotated from it. A
+        Workspace or Lifecycle API key cannot choose a snapshot.
         """
         d = await self._t.request(
             "provision_workspace", {"restore_from_archive": restore_from_archive}
@@ -1593,8 +1620,8 @@ class _Workspace:
     async def reprovision(self, *, restore_from_archive: str | None = None) -> ProvisionResult:
         """Bring back a workspace whose database failed or was deleted for
         inactivity, as :meth:`provision` does, from ``restore_from_archive``
-        when it is given. A Workspace API key restores the newest snapshot,
-        and cannot choose one."""
+        when it is given. A Workspace or Lifecycle API key restores the newest
+        snapshot, and cannot choose one."""
         d = await self._t.request(
             "reprovision_workspace", {"restore_from_archive": restore_from_archive}
         )

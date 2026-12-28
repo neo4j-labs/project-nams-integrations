@@ -1884,9 +1884,17 @@ CASES: dict[str, Case] = {
     ),
     # Workspace
     "workspace.create": Case(
-        call=lambda c: c.workspace.create("travel-agents"),
-        sent=lambda body: _equals(body, {"name": "travel-agents"}),
-        maps=lambda w: _has(w, id=WS2, name="travel-agents", status="pending"),
+        call=lambda c: c.workspace.create("travel-agents", delete_after_minutes=60),
+        sent=lambda body: _equals(
+            body, {"name": "travel-agents", "deleteAfterMinutes": 60}
+        ),
+        maps=lambda w: _has(
+            w,
+            id=WS2,
+            name="travel-agents",
+            status="pending",
+            delete_at="2026-08-26T10:15:30Z",
+        ),
     ),
     "workspace.list": Case(
         call=lambda c: c.workspace.list(),
@@ -1902,6 +1910,7 @@ CASES: dict[str, Case] = {
             status_message="The database did not answer.",
             db_mode="managed",
             created_at=T1,
+            delete_at="2026-08-26T10:15:30Z",
             plan=None,
             managed_db_inactivity_days=30,
         ),
@@ -2366,8 +2375,27 @@ async def test_search_messages_with_a_session_and_a_user_searches_through_messag
 
 
 @pytest.mark.parametrize("minutes", [0, 4, 1441, 60.5, "60", True])
-async def test_create_api_key_refuses_a_lifetime_that_nams_does_not_serve(
-    minutes: Any,
+@pytest.mark.parametrize(
+    ("call", "param"),
+    [
+        pytest.param(
+            lambda c, minutes: c.auth.create_api_key(
+                "ci", "admin", expires_in_minutes=minutes
+            ),
+            "expires_in_minutes",
+            id="auth.create_api_key",
+        ),
+        pytest.param(
+            lambda c, minutes: c.workspace.create(
+                "travel", delete_after_minutes=minutes
+            ),
+            "delete_after_minutes",
+            id="workspace.create",
+        ),
+    ],
+)
+async def test_minutes_that_nams_does_not_serve_are_refused_before_any_request(
+    call: Callable[[MemoryClient, Any], Awaitable[Any]], param: str, minutes: Any
 ) -> None:
     client = MemoryClient(
         endpoint=ENDPOINT, api_key="nams_contract-test", transport_mode="rest"
@@ -2375,33 +2403,53 @@ async def test_create_api_key_refuses_a_lifetime_that_nams_does_not_serve(
     try:
         with respx.mock(assert_all_called=False) as router:
             route = router.route()
-            with pytest.raises(
-                ValidationError, match="'expires_in_minutes' from 5 to 1440"
-            ):
-                await client.auth.create_api_key(
-                    "ci", "admin", expires_in_minutes=minutes
-                )
+            with pytest.raises(ValidationError, match=f"'{param}' from 5 to 1440"):
+                await call(client, minutes)
             assert not route.called
     finally:
         await client.close()
 
 
-@pytest.mark.parametrize("minutes", [5, 1440])
-async def test_create_api_key_sends_a_lifetime_that_nams_serves(minutes: int) -> None:
-    _, requests = await _called(
-        lambda c: c.auth.create_api_key("ci", "admin", expires_in_minutes=minutes)
-    )
-    assert requests[0].body == {
-        "label": "ci",
-        "category": "admin",
-        "expiresInMinutes": minutes,
-    }
-    assert Contract.load().validate_request(requests[0]) == []
-
-
-async def test_create_api_key_sends_no_lifetime_when_none_is_given() -> None:
-    _, requests = await _called(lambda c: c.auth.create_api_key("ci", "lifecycle"))
-    assert requests[0].body == {"label": "ci", "category": "lifecycle"}
+@pytest.mark.parametrize(
+    ("call", "body"),
+    [
+        pytest.param(
+            lambda c: c.auth.create_api_key("ci", "admin", expires_in_minutes=5),
+            {"label": "ci", "category": "admin", "expiresInMinutes": 5},
+            id="auth.create_api_key, the shortest",
+        ),
+        pytest.param(
+            lambda c: c.auth.create_api_key("ci", "admin", expires_in_minutes=1440),
+            {"label": "ci", "category": "admin", "expiresInMinutes": 1440},
+            id="auth.create_api_key, the longest",
+        ),
+        pytest.param(
+            lambda c: c.auth.create_api_key("ci", "lifecycle"),
+            {"label": "ci", "category": "lifecycle"},
+            id="auth.create_api_key, none",
+        ),
+        pytest.param(
+            lambda c: c.workspace.create("travel", delete_after_minutes=5),
+            {"name": "travel", "deleteAfterMinutes": 5},
+            id="workspace.create, the shortest",
+        ),
+        pytest.param(
+            lambda c: c.workspace.create("travel", delete_after_minutes=1440),
+            {"name": "travel", "deleteAfterMinutes": 1440},
+            id="workspace.create, the longest",
+        ),
+        pytest.param(
+            lambda c: c.workspace.create("travel"),
+            {"name": "travel"},
+            id="workspace.create, none",
+        ),
+    ],
+)
+async def test_minutes_are_sent_only_when_they_are_given(
+    call: Callable[[MemoryClient], Awaitable[Any]], body: dict[str, Any]
+) -> None:
+    _, requests = await _called(call)
+    assert requests[0].body == body
     assert Contract.load().validate_request(requests[0]) == []
 
 

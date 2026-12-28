@@ -1327,6 +1327,8 @@ class Workspace:
     created_at: str | None = None
     # Days without activity after which NAMS deletes a managed database, keeping a snapshot.
     managed_db_inactivity_days: int | None = None
+    # The time from which NAMS deletes the workspace; None for one that stays.
+    delete_at: str | None = None
 
 
 @dataclass

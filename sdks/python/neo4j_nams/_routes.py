@@ -731,6 +731,7 @@ WORKSPACE: FieldMap = {
     "db_mode": "dbMode",
     "plan": "plan",
     "created_at": "createdAt",
+    "delete_at": "deleteAt",
     "managed_db_inactivity_days": "managedDbInactivityDays",
 }
 
@@ -1857,7 +1858,12 @@ ROUTES: dict[str, Route] = {
     # Workspace. The routes under /users/me, and creating a workspace, act on
     # the caller rather than a workspace.
     "create_workspace": Route(
-        "POST", "/workspaces", body={"name": "name"}, result=WORKSPACE, account_level=True
+        "POST",
+        "/workspaces",
+        body={"name": "name", "delete_after_minutes": "deleteAfterMinutes"},
+        ranges={"delete_after_minutes": (5, 1440)},
+        result=WORKSPACE,
+        account_level=True,
     ),
     "list_workspaces": Route(
         "GET",

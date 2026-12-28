@@ -562,8 +562,13 @@ export interface CypherResult {
 // Auth / API Keys (hosted service)
 // ---------------------------------------------------------------------------
 
-/** A workspace key is bound to one workspace; an admin key is account-wide. */
-export type ApiKeyCategory = "workspace" | "admin";
+/**
+ * The kind of an API key. A workspace key is bound to one workspace; an admin
+ * key acts on the whole account; a lifecycle key creates, provisions and
+ * deletes workspaces, and creates workspace keys for them, but reads and
+ * writes no memory.
+ */
+export type ApiKeyCategory = "workspace" | "admin" | "lifecycle";
 
 export interface ApiKey {
   id: string;
@@ -572,7 +577,7 @@ export interface ApiKey {
   category?: ApiKeyCategory;
   /** Empty for a legacy key, which NAMS treats as holding every scope. */
   scopes: string[];
-  /** The workspace a workspace key is bound to; absent or empty for an admin key. */
+  /** The workspace a workspace key is bound to; absent or empty for another key. */
   workspaceId?: string;
   createdAt?: string;
   expiresAt?: string;
@@ -1023,11 +1028,16 @@ export interface RecordStepInput {
 export interface CreateApiKeyInput {
   label: string;
   category: ApiKeyCategory;
-  /** Required for a workspace key; NAMS refuses it for an admin key. */
+  /** Required for a workspace key; NAMS refuses it for another key. */
   workspaceId?: string;
   /**
    * Lets a workspace key provision its workspace's managed database. NAMS
-   * refuses it for an admin key, which can already.
+   * refuses it for an admin or lifecycle key, which can already.
    */
   allowProvision?: boolean;
+  /**
+   * The key's lifetime in minutes, a whole number from 5 to 1440; another
+   * value throws `ValidationError`. A key without one lives 90 days.
+   */
+  expiresInMinutes?: number;
 }

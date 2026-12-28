@@ -94,6 +94,30 @@ for. The SDK has no sign-in flow.
 logs no request or response body, and an error carries only NAMS's error
 body: keep the result out of your logs too.
 
+### API keys
+
+`mem$auth` manages the caller's API keys, on REST only. NAMS decides which
+credential may call each method, and refuses another with 403 (a
+`nams_forbidden_error`):
+
+| Credential | Methods |
+|---|---|
+| A user token or an Admin API key | `list_api_keys()`, `revoke_api_key()` |
+| A user token, or an Admin API key that does not expire before the new key | `create_api_key()` |
+| A user token, or an Admin API key for itself only | `reveal_api_key()` |
+| A user token | `rotate_api_key()` |
+
+No API key can rotate a key, itself included, and revealing another key needs a
+user token. A Workspace API key, a Lifecycle API key and an MCP OAuth token can
+reveal and rotate no key. The user token is the one that [workspace
+administration](#workspace-administration) needs; the NAMS console manages the
+same keys.
+
+A new key lives 90 days, and the SDK has no option for a shorter life. An API
+key cannot create a key that expires after it does, so NAMS answers
+`create_api_key()` with 400 `invalid_expires_in_minutes` (a
+`nams_bad_request_error`) when the caller is an Admin API key that expires.
+
 ### Ontologies
 
 `mem$ontology` manages the ontologies that extraction validates against, on

@@ -13,6 +13,7 @@ import com.neo4jlabs.nams.workspace.DatabaseSwitch;
 import com.neo4jlabs.nams.workspace.ExternalDatabase;
 import com.neo4jlabs.nams.workspace.MemberInvite;
 import com.neo4jlabs.nams.workspace.NewInvitation;
+import com.neo4jlabs.nams.workspace.NewWorkspace;
 import com.neo4jlabs.nams.workspace.ProvisionResult;
 import com.neo4jlabs.nams.workspace.RelationsConfig;
 import com.neo4jlabs.nams.workspace.ResolutionConfig;
@@ -35,12 +36,14 @@ final class RestWorkspaceClient implements WorkspaceClient {
     }
 
     @Override
-    public CompletableFuture<Workspace> create(String name) {
+    public CompletableFuture<Workspace> create(NewWorkspace workspace) {
+        Objects.requireNonNull(workspace, "workspace");
+        LifetimeMinutes.requireServed("createWorkspace", "deleteAfterMinutes", workspace.deleteAfterMinutes());
         return rest.post(
                 "createWorkspace",
                 "/workspaces",
                 Map.of(),
-                new NameRequest(name),
+                new CreateRequest(workspace.name(), workspace.deleteAfterMinutes()),
                 WorkspaceResponse.class,
                 WorkspaceResponse::workspace);
     }
@@ -310,6 +313,8 @@ final class RestWorkspaceClient implements WorkspaceClient {
                 RelationsResponse::config);
     }
 
+    private record CreateRequest(String name, Integer deleteAfterMinutes) {}
+
     private record NameRequest(String name) {}
 
     private record ProvisionRequest(String restoreFromArchive) {}
@@ -337,10 +342,20 @@ final class RestWorkspaceClient implements WorkspaceClient {
             String dbMode,
             String plan,
             String createdAt,
-            Integer managedDbInactivityDays) {
+            Integer managedDbInactivityDays,
+            String deleteAt) {
         Workspace workspace() {
             return new Workspace(
-                    id, name, status, statusMessage, role, dbMode, plan, instant(createdAt), managedDbInactivityDays);
+                    id,
+                    name,
+                    status,
+                    statusMessage,
+                    role,
+                    dbMode,
+                    plan,
+                    instant(createdAt),
+                    managedDbInactivityDays,
+                    instant(deleteAt));
         }
     }
 

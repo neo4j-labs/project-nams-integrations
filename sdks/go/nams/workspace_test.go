@@ -81,7 +81,7 @@ func TestTheWorkspaceGoesToTheRoutesThatNameOne(t *testing.T) {
 		"none on Workspace.Create": {
 			opts: []nams.Option{nams.WithWorkspaceID(workspace)}, reply: workspaces,
 			call: func(ctx context.Context, c *nams.Client) error {
-				_, err := c.Workspace.Create(ctx, "travel")
+				_, err := c.Workspace.Create(ctx, nams.CreateWorkspaceInput{Name: "travel"})
 				return err
 			},
 		},

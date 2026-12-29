@@ -27,11 +27,27 @@ WorkspaceClient <- R6::R6Class("WorkspaceClient",
       private$transport <- transport
     },
 
-    # Creates a workspace, owned by the caller, with status pending. A managed
-    # workspace has no database until provision(). Needs a user token or an
-    # Admin API key.
-    create = function(name) {
-      private$transport$request("create_workspace", list(name = name))
+    #' @description
+    #' Create a workspace, owned by the caller, with status `pending`. A managed
+    #' workspace has no database until `provision()`. Needs a user token, an
+    #' Admin API key or a Lifecycle API key. A Lifecycle API key must send
+    #' `delete_after_minutes`: without it NAMS answers 400
+    #' `invalid_delete_after_minutes` (a `nams_bad_request_error`). A self-hosted
+    #' NAMS answers a deadline, and a Lifecycle API key, with 409
+    #' `managed_provisioning_disabled` (a `nams_conflict_error`).
+    #' @param name The workspace's name, unique per owner. A deleted workspace
+    #'   keeps its own: NAMS answers 409 `name_taken` (a `nams_conflict_error`)
+    #'   for a name that is in use or was.
+    #' @param delete_after_minutes Makes the workspace temporary: once this many
+    #'   minutes have passed, NAMS deletes it and its database, with no snapshot.
+    #'   NAMS looks for such workspaces about once an hour, so one can live
+    #'   longer. A whole number from 5 to 1440, or `NULL` for a workspace that
+    #'   stays. Another value stops with a `nams_validation_error` before any
+    #'   request.
+    #' @return The workspace's `id`, `name`, `status` and, with a deadline,
+    #'   `delete_at`, the time from which NAMS deletes it.
+    create = function(name, delete_after_minutes = NULL) {
+      private$transport$request("create_workspace", list(name = name, delete_after_minutes = delete_after_minutes))
     },
 
     # The workspaces that the caller is a member of, with the caller's role. A
@@ -51,29 +67,42 @@ WorkspaceClient <- R6::R6Class("WorkspaceClient",
       invisible(NULL)
     },
 
-    # Deletes the client's workspace, and a managed database with it,
-    # permanently. Needs a user token of an owner. NAMS keeps a user's last
-    # workspace.
+    #' @description
+    #' Delete the client's workspace, and a managed database with it,
+    #' permanently, and revoke the API keys bound to it. NAMS keeps a user's last
+    #' workspace. Needs a user token of an owner, or an API key of one: the key
+    #' that created the workspace, or a key rotated from it. An Admin API key
+    #' also deletes a workspace that has no creating key on record, such as one
+    #' that a user made.
+    #' @return `NULL`, invisibly.
     delete = function() {
       private$transport$request("delete_workspace", list())
       invisible(NULL)
     },
 
-    # Creates the workspace's managed database, and answers once it serves.
-    # When it is still starting, the result has retry: call again, and that
-    # call continues. `restore_from_archive` names a snapshot from
-    # list_archives(). A self-hosted NAMS has no managed database, and answers
-    # 409 managed_provisioning_disabled. Needs a user token or an Admin API key
-    # of an owner or admin, or a Workspace API key created with
-    # allow_provision, which cannot choose a snapshot.
+    #' @description
+    #' Create the workspace's managed database, and answer once it serves. A
+    #' self-hosted NAMS has no managed database, and answers 409
+    #' `managed_provisioning_disabled` (a `nams_conflict_error`). Needs a user
+    #' token or an Admin API key of an owner or admin; a Workspace API key
+    #' created with `allow_provision`; or the Lifecycle API key that created the
+    #' workspace, or a key rotated from it. A Workspace or Lifecycle API key
+    #' cannot choose a snapshot.
+    #' @param restore_from_archive A snapshot id from `list_archives()`, restored
+    #'   into the new database, or `NULL`.
+    #' @return The database's `status`. When it is still starting, `retry` is
+    #'   `TRUE`: call again, and that call continues.
     provision = function(restore_from_archive = NULL) {
       private$transport$request("provision_workspace", list(restore_from_archive = restore_from_archive))
     },
 
-    # Brings back a workspace whose database failed or was deleted for
-    # inactivity, as provision() does, from `restore_from_archive` when it is
-    # given. A Workspace API key restores the newest snapshot, and cannot
-    # choose one.
+    #' @description
+    #' Bring back a workspace whose database failed or was deleted for
+    #' inactivity, as `provision()` does. A Workspace or Lifecycle API key
+    #' restores the newest snapshot, and cannot choose one.
+    #' @param restore_from_archive A snapshot id from `list_archives()`, restored
+    #'   into the new database, or `NULL`.
+    #' @return As `provision()`.
     reprovision = function(restore_from_archive = NULL) {
       private$transport$request("reprovision_workspace", list(restore_from_archive = restore_from_archive))
     },

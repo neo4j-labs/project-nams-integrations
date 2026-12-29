@@ -798,9 +798,12 @@ cases <- list(
 
   # Workspace
   "workspace$create" = contract_case(
-    function(c) c$workspace$create("travel-agents"),
-    maps = function(w) expect_equal(w[c("id", "name", "status")], list(id = WS2, name = "travel-agents", status = "pending")),
-    sent = function(body) expect_equal(body, list(name = "travel-agents"))),
+    function(c) c$workspace$create("travel-agents", delete_after_minutes = 60),
+    maps = function(w) {
+      expect_equal(w[c("id", "name", "status", "delete_at")],
+                   list(id = WS2, name = "travel-agents", status = "pending", delete_at = "2026-08-26T10:15:30Z"))
+    },
+    sent = function(body) expect_equal(body, list(name = "travel-agents", deleteAfterMinutes = 60L))),
   "workspace$list" = contract_case(
     function(c) c$workspace$list(),
     maps = function(list) {
@@ -812,9 +815,11 @@ cases <- list(
   "workspace$get" = contract_case(
     function(c) c$workspace$get(),
     maps = function(w) {
-      expect_equal(w[c("id", "name", "status", "status_message", "db_mode", "created_at", "plan", "managed_db_inactivity_days")],
+      expect_equal(w[c("id", "name", "status", "status_message", "db_mode", "created_at", "plan", "delete_at",
+                       "managed_db_inactivity_days")],
                    list(id = WS, name = "default", status = "error", status_message = "The database did not answer.",
-                        db_mode = "managed", created_at = T1, plan = NULL, managed_db_inactivity_days = 30L))
+                        db_mode = "managed", created_at = T1, plan = NULL, delete_at = "2026-08-26T10:15:30Z",
+                        managed_db_inactivity_days = 30L))
     }),
   "workspace$rename" = contract_case(
     function(c) c$workspace$rename("travel"),
@@ -1200,24 +1205,33 @@ test_that("invite_member refuses other than one of an email or a user id before 
   }
 })
 
-test_that("create_api_key refuses a lifetime that NAMS does not serve before any request", {
+test_that("minutes that NAMS does not serve are refused before any request", {
   for (minutes in list(-5, 0, 4L, 1441, 60.5, NA, NaN, Inf, "60", TRUE, c(5, 60))) {
     expect_error(rest_client()$auth$create_api_key("ci", "admin", expires_in_minutes = minutes),
-                 "'expires_in_minutes' from 5 to 1440", class = "nams_validation_error", info = minutes)
+                 "'expires_in_minutes' from 5 to 1440", class = "nams_validation_error", info = deparse(minutes))
+    expect_error(rest_client()$workspace$create("travel", delete_after_minutes = minutes),
+                 "'delete_after_minutes' from 5 to 1440", class = "nams_validation_error", info = deparse(minutes))
     expect_length(contract_captured(stub), 0)
   }
 })
 
-test_that("create_api_key sends the lifetime only when it is set", {
-  sent <- function(...) {
-    rest_client()$auth$create_api_key("ci", ...)
+test_that("minutes are sent only when they are set", {
+  sent <- function(call) {
+    call(rest_client())
     request <- contract_captured(stub)[[1]]
     expect_equal(contract_validate_request(request), character(0))
     request$body
   }
-  expect_equal(sent("admin", expires_in_minutes = 5L), '{"label":"ci","category":"admin","expiresInMinutes":5}')
-  expect_equal(sent("admin", expires_in_minutes = 1440), '{"label":"ci","category":"admin","expiresInMinutes":1440}')
-  expect_equal(sent("lifecycle"), '{"label":"ci","category":"lifecycle"}')
+  expect_equal(sent(function(c) c$auth$create_api_key("ci", "admin", expires_in_minutes = 5L)),
+               '{"label":"ci","category":"admin","expiresInMinutes":5}')
+  expect_equal(sent(function(c) c$auth$create_api_key("ci", "admin", expires_in_minutes = 1440)),
+               '{"label":"ci","category":"admin","expiresInMinutes":1440}')
+  expect_equal(sent(function(c) c$auth$create_api_key("ci", "lifecycle")), '{"label":"ci","category":"lifecycle"}')
+  expect_equal(sent(function(c) c$workspace$create("travel", delete_after_minutes = 5L)),
+               '{"name":"travel","deleteAfterMinutes":5}')
+  expect_equal(sent(function(c) c$workspace$create("travel", delete_after_minutes = 1440)),
+               '{"name":"travel","deleteAfterMinutes":1440}')
+  expect_equal(sent(function(c) c$workspace$create("travel")), '{"name":"travel"}')
 })
 
 test_that("get_related_entities refuses a depth that NAMS does not walk before any request", {

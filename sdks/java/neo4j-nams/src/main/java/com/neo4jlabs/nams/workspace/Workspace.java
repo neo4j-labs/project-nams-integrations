@@ -15,6 +15,7 @@ import java.time.Instant;
  * @param createdAt its creation time, or null
  * @param managedDbInactivityDays the days without activity after which the service deletes a managed database,
  *     keeping a snapshot, or null
+ * @param deleteAt the time from which the service deletes the workspace, or null for a workspace that stays
  */
 public record Workspace(
         String id,
@@ -25,4 +26,5 @@ public record Workspace(
         String dbMode,
         String plan,
         Instant createdAt,
-        Integer managedDbInactivityDays) {}
+        Integer managedDbInactivityDays,
+        Instant deleteAt) {}

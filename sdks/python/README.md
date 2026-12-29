@@ -55,13 +55,42 @@ call each one, and refuses another with 403 (`ForbiddenError`):
 | Credential | Methods |
 |---|---|
 | Any | `list`, `list_my_invitations`, `get_resolution_config`, `get_relations_config` |
-| A user token or an Admin API key | `create`, `get`, `list_archives`, `list_members`, `get_database` |
-| As above, or a Workspace API key created with `allow_provision` | `provision`, `reprovision` |
+| A user token, an Admin API key or a Lifecycle API key | `create` |
+| A user token or an Admin API key | `get`, `list_archives`, `list_members`, `get_database` |
+| As above, a Workspace API key created with `allow_provision`, or the Lifecycle API key that created the workspace | `provision`, `reprovision` |
+| A user token, the API key that created the workspace, or an Admin API key when no key is on record as its creator | `delete` |
 | A user token | every other method |
 
 On a workspace, the caller must also be an owner or admin, or an owner to
 `delete` it; reading the resolution and relations settings needs only
 membership.
+
+NAMS records which API key created a workspace, and a key rotated from it
+counts as the same key. An Admin API key provisions every workspace that its
+user administers, but does not delete one that another key created. No key is on
+record for a workspace that a user made, that NAMS made at sign-in, or that is
+older than the record. A Lifecycle API key reads no memory, so `connect()`, and
+with it `async with MemoryClient(...)`, raises `ForbiddenError`: call the
+methods without it, and then `close()`.
+
+`create` takes `delete_after_minutes`, a whole number from 5 to 1440, for a
+temporary workspace; another value raises `ValidationError` before any request.
+`create`, `get` and `list` return the deadline as `delete_at`. Once it has
+passed, NAMS deletes the workspace in any status, with its database and no
+snapshot, and revokes its API keys. NAMS looks for such workspaces about once an
+hour, so one can live longer. A switch to an external database removes the
+deadline.
+
+A Lifecycle API key must send a deadline: without one NAMS answers 400
+`invalid_delete_after_minutes` (`BadRequestError`). A self-hosted NAMS answers a
+deadline with 409 `managed_provisioning_disabled` (`ConflictError`), so a
+Lifecycle API key creates no workspace there. A deleted workspace keeps its
+name, and NAMS answers 409 `name_taken` when its owner uses that name again:
+give each temporary workspace a name of its own.
+
+NAMS 2.5.0, as released, and earlier releases ignore `delete_after_minutes`, so
+the workspace lives until you delete it and comes back without `delete_at`. They
+have no Lifecycle API keys, and `delete` needs a user token there.
 
 A user token is an access token of the deployment's identity provider, as the
 console sends it, or a NAMS access token that `auth.refresh_access_token`
@@ -83,7 +112,7 @@ credential may call each method, and refuses another with 403
 | Credential | Methods |
 |---|---|
 | A user token or an Admin API key | `list_api_keys`, `revoke_api_key` |
-| A user token, or an Admin API key that does not expire before the new key | `create_api_key` |
+| A user token, or an API key that does not expire before the new key: an Admin API key, or a Lifecycle API key for a workspace that it created | `create_api_key` |
 | A user token, or an Admin API key for itself only | `reveal_api_key` |
 | A user token | `rotate_api_key` |
 
@@ -96,17 +125,17 @@ same keys.
 `create_api_key` takes a category: `workspace`, `admin` or `lifecycle`. A
 Lifecycle API key creates, provisions and deletes workspaces, and creates
 Workspace API keys for those that it created, but reads and writes no memory.
-Only a user token or an Admin API key can create one. NAMS requires a deletion
-deadline for a workspace that it creates, and `workspace.create` does not send
-one.
+Only a user token or an Admin API key can create one. Each workspace that a
+Lifecycle API key creates needs [a deadline](#workspace-administration).
 
 A new key lives 90 days, or `expires_in_minutes`, a whole number from 5 to
 1440; another value raises `ValidationError` before any request.
 `create_api_key` and `rotate_api_key` return the key's `expires_at`, and a
 rotated key gets the lifetime of the key that it replaces, from the start. An
-API key cannot create a key that expires after it does, so an Admin API key
-that expires passes an `expires_in_minutes` that ends sooner: NAMS answers a
-longer one, or none, with 400 `invalid_expires_in_minutes` (`BadRequestError`).
+API key cannot create a key that expires after it does, so an Admin or Lifecycle
+API key that expires passes an `expires_in_minutes` that ends sooner: NAMS
+answers a longer one, or none, with 400 `invalid_expires_in_minutes`
+(`BadRequestError`).
 
 NAMS 2.5.0, as released, and earlier releases support neither: they ignore
 `expires_in_minutes`, so the key lives 90 days and comes back without

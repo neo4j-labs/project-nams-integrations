@@ -148,6 +148,7 @@ import com.neo4jlabs.nams.workspace.ExternalDatabase;
 import com.neo4jlabs.nams.workspace.InviteRole;
 import com.neo4jlabs.nams.workspace.MemberInvite;
 import com.neo4jlabs.nams.workspace.NewInvitation;
+import com.neo4jlabs.nams.workspace.NewWorkspace;
 import com.neo4jlabs.nams.workspace.ProvisionResult;
 import com.neo4jlabs.nams.workspace.RelationsConfig;
 import com.neo4jlabs.nams.workspace.ResolutionConfig;
@@ -1855,7 +1856,7 @@ class PinnedContractTest {
             Map.entry(
                     "workspace().create",
                     Case.of(
-                                    c -> c.workspace().create("travel-agents"),
+                                    c -> c.workspace().create(new NewWorkspace("travel-agents", 60)),
                                     r -> assertThat(r)
                                             .isEqualTo(new Workspace(
                                                     WS2,
@@ -1866,9 +1867,10 @@ class PinnedContractTest {
                                                     null,
                                                     null,
                                                     null,
-                                                    null)))
+                                                    null,
+                                                    Instant.parse("2026-08-26T10:15:30Z"))))
                             .sent(body -> assertThat((Object) JSON.convertValue(body, Map.class))
-                                    .isEqualTo(Map.of("name", "travel-agents")))),
+                                    .isEqualTo(Map.of("name", "travel-agents", "deleteAfterMinutes", 60)))),
             Map.entry(
                     "workspace().list",
                     Case.of(
@@ -1876,7 +1878,7 @@ class PinnedContractTest {
                             r -> assertThat(listOf(r, Workspace.class))
                                     .containsExactly(
                                             new Workspace(
-                                                    WS, "default", "active", null, "owner", "managed", null, null,
+                                                    WS, "default", "active", null, "owner", "managed", null, null, null,
                                                     null),
                                             new Workspace(
                                                     WS2,
@@ -1885,6 +1887,7 @@ class PinnedContractTest {
                                                     null,
                                                     null,
                                                     "external",
+                                                    null,
                                                     null,
                                                     null,
                                                     null)))),
@@ -1902,7 +1905,8 @@ class PinnedContractTest {
                                             "managed",
                                             null,
                                             T1,
-                                            30)))),
+                                            30,
+                                            Instant.parse("2026-08-26T10:15:30Z"))))),
             Map.entry(
                     "workspace().rename",
                     Case.of(

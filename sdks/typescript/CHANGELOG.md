@@ -54,6 +54,8 @@ bridge transport, in the testing subpath, runs the TCK conformance suite.
   (`maxRetries`, `maxRetryWait`, `signal`).
 - `createApiKey` takes `expiresInMinutes`, from 5 to 1440, and the category
   `"lifecycle"`, and like `rotateApiKey` returns the key's `expiresAt`.
+- `workspace.create` takes `deleteAfterMinutes`, from 5 to 1440, and returns the
+  deadline as `deleteAt`, which `get` and `list` also return.
 
 ### Changed
 

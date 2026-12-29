@@ -897,6 +897,7 @@ def parse_workspace(d: dict[str, Any]) -> Workspace:
         plan=d.get("plan"),
         created_at=d.get("created_at"),
         managed_db_inactivity_days=d.get("managed_db_inactivity_days"),
+        delete_at=d.get("delete_at"),
     )
 
 

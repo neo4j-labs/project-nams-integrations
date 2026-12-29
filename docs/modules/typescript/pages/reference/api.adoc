@@ -434,7 +434,7 @@ with a user token].
 
 |`createApiKey(input)`
 |Create a key of the category `"workspace"`, with its `workspaceId`, `"admin"` or `"lifecycle"`. NAMS sets the scopes. The key lives 90 days, or `expiresInMinutes`, from 5 to 1440. The plaintext `key` is in the answer: store it then.
-|A user token, or an Admin API key that does not expire before the new key
+|A user token, or an API key that does not expire before the new key: an Admin API key, or a Lifecycle API key for a workspace that it created
 
 |`rotateApiKey(keyId)`
 |Create a replacement key, with the same lifetime from the start, and revoke the old one.
@@ -571,6 +571,7 @@ See the link:{agent-memory-docs}/explanation/skills/[concept].
 
 TypeDoc: link:{typedoc}/classes/index.SkillsClient.html[`SkillsClient`]
 
+[#workspace]
 == `client.workspace` — workspace administration
 
 NAMS decides which credential may call each method, and refuses another with 403
@@ -583,15 +584,53 @@ NAMS decides which credential may call each method, and refuses another with 403
 |`list()`, `listMyInvitations()`, `getResolutionConfig()`, `getRelationsConfig()`
 |Any
 
-|`create(name)`, `get()`, `listArchives()`, `listMembers()`, `getDatabase()`
+|`create(name, options?)`
+|A user token, an Admin API key or a Lifecycle API key
+
+|`get()`, `listArchives()`, `listMembers()`, `getDatabase()`
 |A user token or an Admin API key
 
 |`provision(options?)`, `reprovision(options?)`
-|As above, or a Workspace API key created with `allowProvision`
+|As above, a Workspace API key created with `allowProvision`, or the Lifecycle API key that created the workspace
 
-|`rename(name)`, `delete()`, `inviteMember(input)`, `removeMember(userId)`, `listInvitations()`, `revokeInvitation(invitationId)`, `acceptInvitation(invitationId)`, `declineInvitation(invitationId)`, `leave(workspaceId)`, `switchDatabase(mode, connection?)`, `testDatabaseConnection(connection)`, `revealDatabaseCredentials()`, `setResolutionConfig(config)`, `setRelationsConfig(config)`
+|`delete()`
+|A user token, the API key that created the workspace, or an Admin API key when no key is on record as its creator
+
+|`rename(name)`, `inviteMember(input)`, `removeMember(userId)`, `listInvitations()`, `revokeInvitation(invitationId)`, `acceptInvitation(invitationId)`, `declineInvitation(invitationId)`, `leave(workspaceId)`, `switchDatabase(mode, connection?)`, `testDatabaseConnection(connection)`, `revealDatabaseCredentials()`, `setResolutionConfig(config)`, `setRelationsConfig(config)`
 |A user token
 |===
+
+On a workspace, the caller must also be an owner or admin, or an owner to delete
+it. Reading the resolution and relations settings needs only membership.
+
+NAMS records which API key created a workspace, and a key rotated from it counts
+as the same key. An Admin API key provisions every workspace that its user
+administers, but does not delete one that another key created. No key is on
+record for a workspace that a user made, that NAMS made at sign-in, or that is
+older than the record.
+
+[#workspace-deadline]
+`create` takes `deleteAfterMinutes`, a whole number from 5 to 1440, for a
+temporary workspace; the SDK refuses another value with a `ValidationError`
+before any request. `create`, `get` and `list` return the deadline as
+`deleteAt`. Once it has passed, NAMS deletes the workspace in any status, with
+its database and no snapshot, and revokes its API keys. NAMS looks for such
+workspaces about once an hour, so one can live longer. A switch to an external
+database removes the deadline.
+
+* A Lifecycle API key must send a deadline. Without one NAMS answers 400
+  `invalid_delete_after_minutes` (`BadRequestError`).
+* A self-hosted NAMS answers a deadline with 409 `managed_provisioning_disabled`
+  (`ConflictError`), so a Lifecycle API key creates no workspace there.
+* A deleted workspace keeps its name. NAMS answers 409 `name_taken` when its
+  owner uses that name again, so give each temporary workspace a name of its own.
+
+See xref:how-to/authenticate.adoc#temporary-workspace[Create a temporary
+workspace] for an example.
+
+NOTE: NAMS 2.5.0, as released, and earlier releases ignore `deleteAfterMinutes`,
+so the workspace lives until you delete it and comes back without `deleteAt`.
+They have no Lifecycle API keys, and `delete()` needs a user token there.
 
 `revealDatabaseCredentials()` returns the database password: keep the result out
 of your logs.

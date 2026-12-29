@@ -4,6 +4,7 @@
   "body": {
     "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000072",
     "name": "travel-agents",
-    "status": "pending"
+    "status": "pending",
+    "deleteAt": "2026-08-26T10:15:30Z"
   }
 }

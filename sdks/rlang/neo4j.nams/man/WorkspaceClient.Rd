@@ -59,10 +59,36 @@ where it sends an API key: \code{api_key}, or \code{token_provider}.
 \if{html}{\out{<a id="method-WorkspaceClient-create"></a>}}
 \if{latex}{\out{\hypertarget{method-WorkspaceClient-create}{}}}
 \subsection{\code{WorkspaceClient$create()}}{
+  Create a workspace, owned by the caller, with status \code{pending}. A managed
+workspace has no database until \code{provision()}. Needs a user token, an
+Admin API key or a Lifecycle API key. A Lifecycle API key must send
+\code{delete_after_minutes}: without it NAMS answers 400
+\code{invalid_delete_after_minutes} (a \code{nams_bad_request_error}). A self-hosted
+NAMS answers a deadline, and a Lifecycle API key, with 409
+\code{managed_provisioning_disabled} (a \code{nams_conflict_error}).
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{WorkspaceClient$create(name)}
+    \preformatted{WorkspaceClient$create(name, delete_after_minutes = NULL)}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{The workspace's name, unique per owner. A deleted workspace
+keeps its own: NAMS answers 409 \code{name_taken} (a \code{nams_conflict_error})
+for a name that is in use or was.}
+      \item{\code{delete_after_minutes}}{Makes the workspace temporary: once this many
+minutes have passed, NAMS deletes it and its database, with no snapshot.
+NAMS looks for such workspaces about once an hour, so one can live
+longer. A whole number from 5 to 1440, or \code{NULL} for a workspace that
+stays. Another value stops with a \code{nams_validation_error} before any
+request.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The workspace's \code{id}, \code{name}, \code{status} and, with a deadline,
+\code{delete_at}, the time from which NAMS deletes it.
   }
 }
 
@@ -103,10 +129,19 @@ where it sends an API key: \code{api_key}, or \code{token_provider}.
 \if{html}{\out{<a id="method-WorkspaceClient-delete"></a>}}
 \if{latex}{\out{\hypertarget{method-WorkspaceClient-delete}{}}}
 \subsection{\code{WorkspaceClient$delete()}}{
+  Delete the client's workspace, and a managed database with it,
+permanently, and revoke the API keys bound to it. NAMS keeps a user's last
+workspace. Needs a user token of an owner, or an API key of one: the key
+that created the workspace, or a key rotated from it. An Admin API key
+also deletes a workspace that has no creating key on record, such as one
+that a user made.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{WorkspaceClient$delete()}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{NULL}, invisibly.
   }
 }
 
@@ -114,10 +149,29 @@ where it sends an API key: \code{api_key}, or \code{token_provider}.
 \if{html}{\out{<a id="method-WorkspaceClient-provision"></a>}}
 \if{latex}{\out{\hypertarget{method-WorkspaceClient-provision}{}}}
 \subsection{\code{WorkspaceClient$provision()}}{
+  Create the workspace's managed database, and answer once it serves. A
+self-hosted NAMS has no managed database, and answers 409
+\code{managed_provisioning_disabled} (a \code{nams_conflict_error}). Needs a user
+token or an Admin API key of an owner or admin; a Workspace API key
+created with \code{allow_provision}; or the Lifecycle API key that created the
+workspace, or a key rotated from it. A Workspace or Lifecycle API key
+cannot choose a snapshot.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{WorkspaceClient$provision(restore_from_archive = NULL)}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{restore_from_archive}}{A snapshot id from \code{list_archives()}, restored
+into the new database, or \code{NULL}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The database's \code{status}. When it is still starting, \code{retry} is
+\code{TRUE}: call again, and that call continues.
   }
 }
 
@@ -125,10 +179,24 @@ where it sends an API key: \code{api_key}, or \code{token_provider}.
 \if{html}{\out{<a id="method-WorkspaceClient-reprovision"></a>}}
 \if{latex}{\out{\hypertarget{method-WorkspaceClient-reprovision}{}}}
 \subsection{\code{WorkspaceClient$reprovision()}}{
+  Bring back a workspace whose database failed or was deleted for
+inactivity, as \code{provision()} does. A Workspace or Lifecycle API key
+restores the newest snapshot, and cannot choose one.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{WorkspaceClient$reprovision(restore_from_archive = NULL)}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{restore_from_archive}}{A snapshot id from \code{list_archives()}, restored
+into the new database, or \code{NULL}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    As \code{provision()}.
   }
 }
 

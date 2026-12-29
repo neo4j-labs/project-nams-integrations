@@ -48,9 +48,23 @@ type Workspace struct {
 	DBMode    DatabaseMode  `json:"db_mode,omitempty"`
 	Plan      string        `json:"plan,omitempty"`
 	CreatedAt *FlexTime     `json:"created_at,omitempty"`
+	// DeleteAt is the time from which NAMS deletes the workspace, and nil for a
+	// workspace that stays.
+	DeleteAt *FlexTime `json:"delete_at,omitempty"`
 	// ManagedDBInactivityDays is how many days without activity NAMS waits
 	// before it deletes a managed database, keeping a snapshot.
 	ManagedDBInactivityDays *int `json:"managed_db_inactivity_days,omitempty"`
+}
+
+// CreateWorkspaceInput is the input to Create.
+type CreateWorkspaceInput struct {
+	Name string
+	// DeleteAfterMinutes makes the workspace temporary: once this many minutes
+	// have passed, NAMS deletes it and its database, with no snapshot. NAMS
+	// looks for such workspaces about once an hour, so one can live longer. It
+	// is from 5 to 1440; Create fails with a *ValidationError for another
+	// value.
+	DeleteAfterMinutes *int
 }
 
 // ProvisionResult is the answer to Provision or Reprovision.
@@ -209,11 +223,20 @@ type RelationsConfig struct {
 }
 
 // Create creates a workspace, owned by the caller, with status pending. A
-// managed workspace has no database until Provision. It needs a user token or
-// an Admin API key.
-func (w *WorkspaceClient) Create(ctx context.Context, name string) (*Workspace, error) {
+// managed workspace has no database until Provision. A name is unique per
+// owner, and a deleted workspace keeps its own: NAMS answers 409 name_taken
+// (ErrConflict) for a name that is in use or was.
+//
+// It needs a user token, an Admin API key or a Lifecycle API key. A Lifecycle
+// API key must send DeleteAfterMinutes: without it NAMS answers 400
+// invalid_delete_after_minutes (ErrBadRequest). A self-hosted NAMS answers a
+// deadline, and a Lifecycle API key, with 409 managed_provisioning_disabled
+// (ErrConflict).
+func (w *WorkspaceClient) Create(ctx context.Context, in CreateWorkspaceInput) (*Workspace, error) {
+	params := map[string]any{"name": in.Name}
+	setIf(params, "delete_after_minutes", in.DeleteAfterMinutes)
 	var result Workspace
-	if err := w.transport.Call(ctx, "create_workspace", map[string]any{"name": name}, &result); err != nil {
+	if err := w.transport.Call(ctx, "create_workspace", params, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -245,8 +268,12 @@ func (w *WorkspaceClient) Rename(ctx context.Context, name string) error {
 }
 
 // Delete deletes the client's workspace, and a managed database with it,
-// permanently. It needs a user token of an owner. NAMS keeps a user's last
+// permanently, and revokes the API keys bound to it. NAMS keeps a user's last
 // workspace.
+//
+// It needs a user token of an owner, or an API key of one: the key that created
+// the workspace, or a key rotated from it. An Admin API key also deletes a
+// workspace that has no creating key on record, such as one that a user made.
 func (w *WorkspaceClient) Delete(ctx context.Context) error {
 	return w.transport.Call(ctx, "delete_workspace", map[string]any{}, nil)
 }
@@ -265,9 +292,12 @@ func WithRestoreFromArchive(archiveID string) ProvisionOption {
 // Provision creates the workspace's managed database, and answers once it
 // serves. When it is still starting, the result has Retry: call again, and
 // that call continues. A self-hosted NAMS has no managed database, and
-// answers 409 managed_provisioning_disabled. It needs a user token or an
-// Admin API key of an owner or admin, or a Workspace API key created with
-// AllowProvision, which cannot choose a snapshot.
+// answers 409 managed_provisioning_disabled.
+//
+// It needs a user token or an Admin API key of an owner or admin; a Workspace
+// API key created with AllowProvision; or the Lifecycle API key that created the
+// workspace, or a key rotated from it. A Workspace or Lifecycle API key cannot
+// choose a snapshot.
 func (w *WorkspaceClient) Provision(ctx context.Context, opts ...ProvisionOption) (*ProvisionResult, error) {
 	var result ProvisionResult
 	if err := w.transport.Call(ctx, "provision_workspace", provisionCallParams(opts), &result); err != nil {
@@ -290,8 +320,8 @@ func provisionCallParams(opts []ProvisionOption) map[string]any {
 
 // Reprovision brings back a workspace whose database failed or was deleted
 // for inactivity, as Provision does, from the snapshot that
-// WithRestoreFromArchive names. A Workspace API key restores the newest
-// snapshot, and cannot choose one.
+// WithRestoreFromArchive names. A Workspace or Lifecycle API key restores the
+// newest snapshot, and cannot choose one.
 func (w *WorkspaceClient) Reprovision(ctx context.Context, opts ...ProvisionOption) (*ProvisionResult, error) {
 	var result ProvisionResult
 	if err := w.transport.Call(ctx, "reprovision_workspace", provisionCallParams(opts), &result); err != nil {

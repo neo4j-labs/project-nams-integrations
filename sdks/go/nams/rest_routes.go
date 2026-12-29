@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -1084,7 +1085,7 @@ var restRoutes = map[string]*restRoute{
 			"workspace_id": "workspaceId", "allow_provision": "allowProvision",
 			"expires_in_minutes": "expiresInMinutes",
 		},
-		invalid: servedKeyLifetime,
+		invalid: servedMinutes("expires_in_minutes"),
 		result:  apiKey},
 	"revoke_api_key": {method: http.MethodDelete, path: "/auth/api-keys/{id}", accountLevel: true,
 		pathParams: fieldMap{"key_id": "id"}},
@@ -1234,7 +1235,9 @@ var restRoutes = map[string]*restRoute{
 	// Workspace. The routes under /users/me, and creating a workspace, act on
 	// the caller rather than a workspace.
 	"create_workspace": {method: http.MethodPost, path: "/workspaces", accountLevel: true,
-		body: fieldMap{"name": "name"}, result: object(workspaceFields)},
+		body:    fieldMap{"name": "name", "delete_after_minutes": "deleteAfterMinutes"},
+		invalid: servedMinutes("delete_after_minutes"),
+		result:  object(workspaceFields)},
 	"list_workspaces": {method: http.MethodGet, path: "/users/me/workspaces", accountLevel: true,
 		result: listOf("workspaces", workspaceFields)},
 	"get_workspace":    {method: http.MethodGet, path: "/workspace", result: object(workspaceFields)},
@@ -1327,6 +1330,7 @@ var (
 		"db_mode":                    "dbMode",
 		"plan":                       "plan",
 		"created_at":                 "createdAt",
+		"delete_at":                  "deleteAt",
 		"managed_db_inactivity_days": "managedDbInactivityDays",
 	}
 	provisionFields = fieldMap{"status": "status", "adopted": "adopted", "retry": "retry", "message": "message"}
@@ -1411,12 +1415,15 @@ func servedDepth(params map[string]any) string {
 	return ""
 }
 
-// servedKeyLifetime requires a lifetime that NAMS gives an API key.
-func servedKeyLifetime(params map[string]any) string {
-	if minutes, ok := params["expires_in_minutes"].(int); ok && (minutes < 5 || minutes > 1440) {
-		return `"expires_in_minutes" from 5 to 1440`
+// servedMinutes requires that name, when params set it, is a lifetime that NAMS
+// gives an API key or a workspace.
+func servedMinutes(name string) func(params map[string]any) string {
+	return func(params map[string]any) string {
+		if minutes, ok := params[name].(int); ok && (minutes < 5 || minutes > 1440) {
+			return strconv.Quote(name) + " from 5 to 1440"
+		}
+		return ""
 	}
-	return ""
 }
 
 // externalConnection requires the connection of an external database, as

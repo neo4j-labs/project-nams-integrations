@@ -58,6 +58,9 @@ suite.
 - `CreateAPIKeyInput` has `ExpiresInMinutes`, from 5 to 1440, and takes
   `APIKeyCategoryLifecycle`. `CreateAPIKey` and `RotateAPIKey` return the key's
   `ExpiresAt`.
+- `Workspace.Create` takes a `CreateWorkspaceInput`, whose `DeleteAfterMinutes`,
+  from 5 to 1440, sets a deadline, and returns it as `DeleteAt`, which `Get` and
+  `List` also return.
 
 ### Changed
 

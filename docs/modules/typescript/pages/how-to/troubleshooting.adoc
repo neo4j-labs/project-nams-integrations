@@ -63,11 +63,42 @@ xref:how-to/authenticate.adoc#manage-keys[Manage keys with a user token].
 
 == `BadRequestError`: `invalid_expires_in_minutes`
 
-The client sends an Admin API key, and the key that `createApiKey()` asks for
-would expire after it. A key without `expiresInMinutes` lives 90 days, so an
-Admin API key that expires must pass one that ends before its own expiry. The
+The client sends an Admin or Lifecycle API key, and the key that `createApiKey()`
+asks for would expire after it. A key without `expiresInMinutes` lives 90 days,
+so an API key that expires must pass one that ends before its own expiry. The
 error's `responseBody` has the longest that NAMS accepts, in `max`; see
 xref:how-to/authenticate.adoc#key-lifetime[the lifetime of a key].
+
+== `BadRequestError`: `invalid_delete_after_minutes`
+
+The client sends a Lifecycle API key, and `workspace.create()` has no
+`deleteAfterMinutes`. Pass one, from 5 to 1440; see
+xref:how-to/authenticate.adoc#temporary-workspace[Create a temporary workspace].
+
+== `ForbiddenError`: `this key did not create that workspace`
+
+The client sends an API key that did not create the workspace. A Lifecycle API
+key provisions and deletes only the workspaces that it created, and creates keys
+only for those. An Admin API key does not delete a workspace that another API key
+created. Use the key that created the workspace, or a user token; see
+xref:reference/api.adoc#workspace[who may call each method].
+
+NAMS 2.5.0, as released, and earlier releases let no API key delete a workspace:
+they answer an Admin API key's `workspace.delete()` with 403 `user token
+required`.
+
+== `ConflictError`: `name_taken` for a workspace that is gone
+
+A deleted workspace keeps its name, also when NAMS deleted it at its deadline.
+Give the new workspace another name.
+
+== A workspace is still there after its deadline
+
+NAMS looks for workspaces past their deadline about once an hour, so one can live
+longer than `deleteAfterMinutes`. When `workspace.create()` returned no
+`deleteAt`, the workspace has no deadline: NAMS 2.5.0, as released, and earlier
+releases ignore `deleteAfterMinutes`. Delete that workspace yourself, with a user
+token.
 
 == The entity I created came back with a different name
 

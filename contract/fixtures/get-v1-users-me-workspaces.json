@@ -8,14 +8,16 @@
         "name": "default",
         "status": "active",
         "role": "owner",
-        "dbMode": "managed"
+        "dbMode": "managed",
+        "deleteAt": null
       },
       {
         "id": "3f2b8c1e-5d4a-4e7b-9c6f-000000000072",
         "name": "travel-agents",
         "status": null,
         "role": null,
-        "dbMode": "external"
+        "dbMode": "external",
+        "deleteAt": null
       }
     ]
   }

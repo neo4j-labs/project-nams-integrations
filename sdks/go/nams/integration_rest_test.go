@@ -791,7 +791,7 @@ func TestRESTOnlyMethodsAreNotSupportedOnTheBridge(t *testing.T) {
 			return s.ExtractSubprocedure(ctx, "sk-1", []string{"step-1"})
 		}),
 		"Workspace.Create": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
-			return w.Create(ctx, "travel")
+			return w.Create(ctx, nams.CreateWorkspaceInput{Name: "travel"})
 		}),
 		"Workspace.List": workspaceCall(func(ctx context.Context, w *nams.WorkspaceClient) (any, error) {
 			return w.List(ctx)

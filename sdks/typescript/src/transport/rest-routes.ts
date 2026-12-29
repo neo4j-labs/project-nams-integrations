@@ -671,6 +671,7 @@ const WORKSPACE: FieldMap = {
   db_mode: "dbMode",
   plan: "plan",
   created_at: "createdAt",
+  delete_at: "deleteAt",
   managed_db_inactivity_days: "managedDbInactivityDays",
 };
 
@@ -1462,7 +1463,14 @@ export const ROUTES: Record<string, RestRoute | "noop" | "unsupported"> = {
   },
   // Workspace. The routes under /users/me, and creating a workspace, act on
   // the caller rather than a workspace.
-  create_workspace: { method: "POST", path: "/workspaces", accountLevel: true, body: { name: "name" }, result: WORKSPACE },
+  create_workspace: {
+    method: "POST",
+    path: "/workspaces",
+    accountLevel: true,
+    body: { name: "name", delete_after_minutes: "deleteAfterMinutes" },
+    ranges: { delete_after_minutes: [5, 1440] },
+    result: WORKSPACE,
+  },
   list_workspaces: { method: "GET", path: "/users/me/workspaces", accountLevel: true, result: listOf("workspaces", WORKSPACE) },
   get_workspace: { method: "GET", path: "/workspace", result: WORKSPACE },
   rename_workspace: { method: "PUT", path: "/workspace", body: { name: "name" } },

@@ -19,7 +19,11 @@ import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.neo4jlabs.nams.workspace.DatabaseMode;
 import com.neo4jlabs.nams.workspace.InviteRole;
 import com.neo4jlabs.nams.workspace.NewInvitation;
+import com.neo4jlabs.nams.workspace.NewWorkspace;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 
 /** What the REST transport sends for the workspace operations whose request depends on their input. */
@@ -28,6 +32,36 @@ import org.junitpioneer.jupiter.ClearEnvironmentVariable;
 @ClearEnvironmentVariable(key = "MEMORY_ENDPOINT")
 @ClearEnvironmentVariable(key = "MEMORY_WORKSPACE_ID")
 class RestWorkspaceClientTest {
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+                 | {"name":"travel"}
+            5    | {"name":"travel","deleteAfterMinutes":5}
+            1440 | {"name":"travel","deleteAfterMinutes":1440}
+            """)
+    void createsAWorkspaceWithTheDeadlineOnlyWhenItIsSet(Integer minutes, String body, WireMockRuntimeInfo server) {
+        stubFor(post(urlEqualTo("/v1/workspaces"))
+                .willReturn(okJson("{\"id\":\"ws-1\",\"name\":\"travel\",\"status\":\"pending\"}")));
+
+        var created =
+                await(RestShortTermMemoryTest.rest(server).workspace().create(new NewWorkspace("travel", minutes)));
+
+        assertThat(created.deleteAt()).isNull();
+        verify(postRequestedFor(urlEqualTo("/v1/workspaces")).withRequestBody(equalToJson(body)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-5, 0, 4, 1441})
+    void refusesADeadlineThatNamsDoesNotServeBeforeAnyRequest(int minutes, WireMockRuntimeInfo server) {
+        var workspace = RestShortTermMemoryTest.rest(server).workspace();
+        var temporary = new NewWorkspace("travel", minutes);
+
+        assertThatThrownBy(() -> workspace.create(temporary))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("createWorkspace needs deleteAfterMinutes from 5 to 1440 on the REST transport:"
+                        + " NAMS requires it");
+        assertThat(getAllServeEvents()).isEmpty();
+    }
+
     @Test
     void refusesASwitchToAnExternalDatabaseWithoutItsConnectionBeforeAnyRequest(WireMockRuntimeInfo server) {
         var workspace = RestShortTermMemoryTest.rest(server).workspace();

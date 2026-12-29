@@ -104,7 +104,7 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
     expect(await client!.ontology.getActive()).toEqual(before);
     await client!.ontology.activate(v2.id);
     const active = await client!.ontology.getActive();
-    expect(active.document.domain?.id).toBe(CLONE_NAME);
+    expect(active.document!.domain?.id).toBe(CLONE_NAME);
     expect(active.validationMode).toBe("strict");
     expect(active.revision).toBe(2);
     expect(active.versionId).toBe(v2.id);
@@ -139,7 +139,7 @@ describeOrSkip("ontology lifecycle (hosted)", () => {
   });
 
   it("create persists a document as a new ontology", async () => {
-    const draft = (await client!.ontology.getActive()).document;
+    const draft = (await client!.ontology.getActive()).document!;
     const name = `e2e-created-${Date.now().toString(36)}`;
     const v = await client!.ontology.create({ schema: { ...draft, domain: { id: name, name } }, message: "e2e" });
     ownedIds.add(v.ontologyId);

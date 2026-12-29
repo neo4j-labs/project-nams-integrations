@@ -99,7 +99,7 @@ function makeAfterToolEvent(
     agent: {} as ConstructorParameters<typeof AfterToolCallEvent>[0]["agent"],
     toolUse: { toolUseId, name, input },
     tool: undefined,
-    result: { toolUseId, content: [], status: "success" } as ConstructorParameters<typeof AfterToolCallEvent>[0]["result"],
+    result: { toolUseId, content: [], status: "success" },
     error: err,
     invocationState: state,
   } as unknown as ConstructorParameters<typeof AfterToolCallEvent>[0]);

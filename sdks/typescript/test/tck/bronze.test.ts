@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeEach, beforeAll, afterAll } from "vitest";
 import { MemoryClient } from "../../src/client.js";
 import { ValidationError } from "../../src/errors.js";
-import type { Message } from "../../src/types.js";
+import type { Message, MessageRole } from "../../src/types.js";
 import {
   SESSION_A,
   SESSION_B,
@@ -24,8 +24,6 @@ import {
   EMPTY_CONTENT,
   NESTED_METADATA,
   ENTITIES,
-  PREFERENCES,
-  FACTS,
 } from "./testdata.js";
 
 const ENDPOINT = process.env["MEMORY_ENDPOINT"] ?? "http://localhost:3001";
@@ -81,7 +79,6 @@ describeOrSkip("Bronze Tier", () => {
     });
 
     it("SPEC-1.1.6: conversation created_at is set", async () => {
-      const before = new Date(Date.now() - 5000);
       await client.shortTerm.addMessage(SESSION_A, "user", "Hello");
       const conv = await client.shortTerm.getConversation(SESSION_A);
       expect(conv.createdAt).toBeDefined();
@@ -838,7 +835,7 @@ describeOrSkip("Bronze Tier", () => {
     });
 
     it("SPEC-2.7.7: mixed roles maintain order", async () => {
-      const sequence: [string, string][] = [
+      const sequence: [MessageRole, string][] = [
         ["system", "You are helpful"],
         ["user", "Hello"],
         ["assistant", "Hi there"],

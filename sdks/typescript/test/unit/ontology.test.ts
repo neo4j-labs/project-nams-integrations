@@ -93,9 +93,9 @@ describe("OntologyClient", () => {
     }));
     const o = new OntologyClient(t as never);
     const [s] = await o.list();
-    expect(s.name).toBe("legal-clone");
-    expect(s.currentRevision).toBe(2);
-    expect(s.isActive).toBe(true);
+    expect(s!.name).toBe("legal-clone");
+    expect(s!.currentRevision).toBe(2);
+    expect(s!.isActive).toBe(true);
   });
 
   it("get parses record + versions and decodes schema_json", async () => {
@@ -106,8 +106,8 @@ describe("OntologyClient", () => {
     const o = new OntologyClient(t as never);
     const result = await o.get("ont_1");
     expect(result.record.id).toBe("ont_1");
-    expect(result.versions[0].document?.entityTypes[0].label).toBe("Case");
-    expect(result.versions[0].document?.entityTypes[0].properties[0].unique).toBe(true);
+    expect(result.versions[0]!.document?.entityTypes[0]!.label).toBe("Case");
+    expect(result.versions[0]!.document?.entityTypes[0]!.properties[0]!.unique).toBe(true);
   });
 
   it("getActive uses the bound version even when a newer revision exists", async () => {
@@ -120,7 +120,7 @@ describe("OntologyClient", () => {
       throw new Error(`Unexpected method: ${method}`);
     });
     const active = await new OntologyClient(t as never).getActive();
-    expect(active.document.domain.id).toBe("legal-clone");
+    expect(active.document!.domain!.id).toBe("legal-clone");
     expect(active.validationMode).toBe("permissive");
     expect(active.revision).toBe(1);
     expect(active.versionId).toBe("ov_1");
@@ -133,7 +133,7 @@ describe("OntologyClient", () => {
     "getActive preserves a legacy document without inferring a binding: %j", async (response) => {
       const t = mockTransport(() => response);
       const active = await new OntologyClient(t as never).getActive();
-      expect(active.document.domain.id).toBe("legal-clone");
+      expect(active.document!.domain!.id).toBe("legal-clone");
       expect(active.versionId).toBeUndefined();
       expect(active.ontologyId).toBeUndefined();
       expect(active.revision).toBeUndefined();
@@ -213,8 +213,8 @@ describe("OntologyClient", () => {
     }));
     const active = await new OntologyClient(t as never).getActive();
     expect(active.ontologyId).toBe("ont_1"); // Opaque ID is not the schema domain ID.
-    expect(active.document.entityTypes).toEqual([]);
-    expect(active.document.relationships).toEqual([]);
+    expect(active.document!.entityTypes).toEqual([]);
+    expect(active.document!.relationships).toEqual([]);
   });
 
   it("create sends snake_case body wrapped under ontology", async () => {
@@ -254,10 +254,10 @@ describe("OntologyClient", () => {
     const result = await o.importDocument({ content: '{"nodes":[]}', format: "arrows" });
     expect(t.request.mock.calls[0]?.[0]).toBe("import_ontology");
     expect(t.request.mock.calls[0]?.[1].body).toMatchObject({ content: '{"nodes":[]}', format: "arrows" });
-    expect(result.document?.entityTypes[0].label).toBe("Case");
+    expect(result.document?.entityTypes[0]!.label).toBe("Case");
     expect(result.detectedFormat).toBe("arrows");
     expect(result.suggestedName).toBe("Legal");
-    expect(result.warnings[0].code).toBe("unmapped");
+    expect(result.warnings[0]!.code).toBe("unmapped");
   });
 
   it("importDocument requires content or url", async () => {

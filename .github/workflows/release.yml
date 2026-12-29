@@ -4,14 +4,16 @@ name: Release
 # variable NUGET_USER is set, then makes one GitHub Release for it. The tag must
 # be on main, and every package must already carry its version
 # (`node .github/scripts/release-version.js set X.Y.Z` in a PR). Nothing is
-# published when an SDK maps an operation that production does not serve. The
-# publish jobs run in the `release` environment, which only `v*` tags may deploy
-# to; each publish step skips a version that its registry already has, so a
-# failed run can be re-run.
+# published when an SDK maps an operation that production does not serve, when a
+# rehearsal of a publish job fails, or when a registry refuses its login.
 #
-# A dispatch on main is a rehearsal: it runs the same checks and builds, and the
-# registries' own checks of what it built, at the version that every package
-# carries. It publishes nothing and pushes no tag.
+# The publish jobs run in the `release` environment, which only `v*` tags may
+# deploy to. Each has a rehearsal with the same steps, but for its login and the
+# --dry-run of publish.sh. Each publish step skips a version that its registry
+# already has, so a failed run can be re-run.
+#
+# A dispatch on main is a rehearsal: it runs the same checks, builds and
+# rehearsals, at the version that every package carries. It publishes nothing.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -162,19 +164,6 @@ jobs:
             fi
           done
 
-      # npm refuses a dry run of a version that it already has, so a re-run of
-      # a release skips that version, as the publish job does.
-      - name: Check the tarballs with npm publish --dry-run
-        run: |
-          for package in nams nams-ai-provider; do
-            name="@neo4j-labs/$package"
-            if [ "$GITHUB_EVENT_NAME" = push ] && npm view "$name@$VERSION" version >/dev/null 2>&1; then
-              echo "$name $VERSION is already on npm."
-              continue
-            fi
-            npm publish "$RUNNER_TEMP/npm/neo4j-labs-$package-$VERSION.tgz" --dry-run --access public
-          done
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm
@@ -200,11 +189,6 @@ jobs:
         run: |
           python -m pip install build
           python -m build --outdir "$RUNNER_TEMP/dist"
-
-      - name: Check the sdist and wheel with twine
-        run: |
-          python -m pip install twine
-          twine check --strict "$RUNNER_TEMP"/dist/*
 
       - name: Install the wheel and import it
         working-directory: ${{ runner.temp }}
@@ -309,11 +293,224 @@ jobs:
           path: ${{ runner.temp }}/r/*.tar.gz
           if-no-files-found: error
 
+  # The rehearsals run on a release too. A publish job repeats the anchored steps
+  # of its rehearsal, so both have the same tools, and the same files in the same
+  # places.
+  rehearse-npm:
+    name: Rehearse npm
+    needs: [check, build-npm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - &setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+
+      - &download-npm
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+          path: npm
+
+      - name: Dry run
+        run: .github/scripts/publish.sh npm --dry-run
+
+  rehearse-pypi:
+    name: Rehearse PyPI
+    needs: [check, build-python]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - &download-python
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: python
+          path: dist
+
+      - name: Check what the publish action uploads
+        run: pipx run twine check --strict dist/*
+
+  rehearse-nuget:
+    name: Rehearse NuGet
+    needs: [check, build-dotnet]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - *checkout
+
+      - &setup-dotnet
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0'
+
+      - &download-nuget
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget
+          path: nuget
+
+      - name: Dry run
+        run: .github/scripts/publish.sh nuget --dry-run
+
+  rehearse-maven:
+    name: Rehearse Maven Central
+    needs: [check, build-java]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - *checkout
+
+      - &setup-java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          problem-matcher: true
+
+      - &download-java
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: java
+          path: sdks/java/neo4j-nams/target/staging-deploy
+
+      - name: Dry run
+        run: .github/scripts/publish.sh maven --dry-run
+
+  rehearse-go:
+    name: Rehearse the Go module tag
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - *checkout
+
+      - &setup-go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sdks/go/go.mod
+          cache: false
+
+      # GitHub refuses even a dry run of a push without write access.
+      - name: Push to an empty repository instead of GitHub
+        run: |
+          git init --bare "$RUNNER_TEMP/origin.git"
+          git remote set-url --push origin "$RUNNER_TEMP/origin.git"
+
+      - name: Dry run
+        run: .github/scripts/publish.sh go --dry-run
+
+  rehearse-github-release:
+    name: Rehearse the GitHub Release
+    needs: [check, build-java, build-r]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - &checkout-history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - *setup-node
+
+      - &download-r
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: r
+          path: r
+
+      - *download-java
+
+      - name: Dry run
+        env:
+          WITHOUT_NUGET: ${{ vars.NUGET_USER == '' || '' }}
+        run: .github/scripts/publish.sh github-release --dry-run
+
+  # Each login is checked also when another one fails, because each attempt needs
+  # an approval. This job has every login, so it runs no Maven, whose plugins could
+  # read them: only the scripts of this repository, git, gpg and NuGet's login.
+  preflight:
+    name: Check the logins
+    needs: [check, gate, rehearse-npm, rehearse-pypi, rehearse-nuget, rehearse-maven, rehearse-go, rehearse-github-release]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - *checkout
+
+      - *setup-node
+
+      - name: Check the npm login
+        if: ${{ !cancelled() }}
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: node .github/scripts/check-login.js npm "$VERSION" @neo4j-labs/nams @neo4j-labs/nams-ai-provider
+
+      - name: Check the PyPI login
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/check-login.js pypi "$VERSION" neo4j-nams
+
+      - name: Check the Central Portal login
+        if: ${{ !cancelled() }}
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: node .github/scripts/check-login.js central "$VERSION" com.neo4jlabs neo4j-nams
+
+      - name: Check the signing key
+        if: ${{ !cancelled() }}
+        env:
+          GPG_PUBLIC_KEY: ${{ secrets.GPG_PUBLIC_KEY }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: .github/scripts/check-signing-key.sh
+
+      - name: Check the NuGet login
+        if: ${{ !cancelled() && vars.NUGET_USER != '' }}
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # The checkout writes the key to the disk, so it comes last.
+      - name: Check out with the Go deploy key
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ssh-key: ${{ secrets.GO_TAG_DEPLOY_KEY }}
+
+      - name: Check that the Go deploy key may push
+        if: ${{ !cancelled() }}
+        run: .github/scripts/publish.sh go --dry-run
+
   # Every publish job needs the same jobs, so that they reach the environment
   # together and one approval starts all of them.
   publish-npm:
     name: Publish to npm
-    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    needs: [check, preflight]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -326,44 +523,22 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          registry-url: https://registry.npmjs.org
+      - *checkout
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: npm
-          path: npm
+      - *setup-node
 
-      # npm trusted publishing needs npm 11.5.1 or later.
-      - name: Check the npm version
-        run: |
-          npm_version=$(npm --version)
-          if [ "$(printf '%s\n' 11.5.1 "$npm_version" | sort -V | head -n 1)" != 11.5.1 ]; then
-            echo "::error::npm $npm_version cannot use trusted publishing; it needs 11.5.1 or later."
-            exit 1
-          fi
+      - *download-npm
 
-      # The provider has a peer dependency on the SDK, so the SDK goes first.
-      # NPM_TOKEN is only for a name that npm has no trusted publisher for yet;
-      # with a trusted publisher, npm uses the OIDC token instead.
+      # npm uses NPM_TOKEN only for a package that does not accept this workflow
+      # as a trusted publisher.
       - name: Publish with provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          for package in nams nams-ai-provider; do
-            name="@neo4j-labs/$package"
-            if npm view "$name@$VERSION" version >/dev/null 2>&1; then
-              echo "$name $VERSION is already on npm."
-              continue
-            fi
-            npm publish "npm/neo4j-labs-$package-$VERSION.tgz" --access public --provenance
-          done
+        run: .github/scripts/publish.sh npm
 
   publish-pypi:
     name: Publish to PyPI
-    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    needs: [check, preflight]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -374,10 +549,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: python
-          path: dist
+      - *download-python
 
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
@@ -387,7 +559,7 @@ jobs:
   # repository variable: a job's `if` cannot read a variable of its environment.
   publish-nuget:
     name: Publish to NuGet
-    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    needs: [check, preflight]
     if: github.event_name == 'push' && vars.NUGET_USER != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -397,15 +569,14 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '8.0'
+      - *checkout
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: nuget
-          path: nuget
+      - *setup-dotnet
+
+      - *download-nuget
 
       - id: login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
@@ -415,11 +586,11 @@ jobs:
       - name: Push Neo4j.Nams
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push 'nuget/*.nupkg' --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: .github/scripts/publish.sh nuget
 
   publish-maven:
     name: Publish to Maven Central
-    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    needs: [check, preflight]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -429,47 +600,24 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - id: published
-        name: Check whether Maven Central has the version
-        run: |
-          if curl -sfI "https://repo1.maven.org/maven2/com/neo4jlabs/neo4j-nams/$VERSION/neo4j-nams-$VERSION.pom" >/dev/null; then
-            echo "com.neo4jlabs:neo4j-nams $VERSION is already on Maven Central."
-            echo "published=true" >> "$GITHUB_OUTPUT"
-          fi
+      - *checkout
 
-      - if: steps.published.outputs.published != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *setup-java
 
-      - if: steps.published.outputs.published != 'true'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-          problem-matcher: true
+      - *download-java
 
-      - if: steps.published.outputs.published != 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: java
-          path: sdks/java/neo4j-nams/target/staging-deploy
-
-      - if: steps.published.outputs.published != 'true'
-        name: Sign and publish the staged artifacts
-        working-directory: sdks/java
+      - name: Sign and publish the staged artifacts
         env:
           JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.GPG_PUBLIC_KEY }}
           JRELEASER_GPG_SECRET_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           JRELEASER_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           JRELEASER_MAVENCENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           JRELEASER_MAVENCENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
-        run: mvn -B -ntp -Prelease -pl neo4j-nams jreleaser:deploy
+        run: .github/scripts/publish.sh maven
 
-  # Go reads a module in a subdirectory from tags prefixed with its path.
   publish-go:
     name: Tag the Go module
-    needs: [check, gate, build-npm, build-python, build-dotnet, build-java, build-r]
+    needs: [check, preflight]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -477,7 +625,7 @@ jobs:
       name: release
       url: https://pkg.go.dev/${{ env.GO_MODULE }}
     env:
-      GO_TAG: sdks/go/v${{ needs.check.outputs.version }}
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       # The sdks/go/v* tag ruleset lets only admins and deploy keys push, and
       # GitHub refuses the Actions app as a bypass actor, so GITHUB_TOKEN cannot.
@@ -485,36 +633,16 @@ jobs:
         with:
           ssh-key: ${{ secrets.GO_TAG_DEPLOY_KEY }}
 
+      - *setup-go
+
       - name: Push the module tag
-        run: |
-          existing=$(git ls-remote origin "refs/tags/$GO_TAG" | cut -f1)
-          if [ -z "$existing" ]; then
-            git tag "$GO_TAG" "$GITHUB_SHA"
-            git push origin "refs/tags/$GO_TAG"
-          elif [ "$existing" != "$GITHUB_SHA" ]; then
-            echo "::error::$GO_TAG already points to $existing, not to $GITHUB_SHA."
-            exit 1
-          else
-            echo "$GO_TAG already points to $GITHUB_SHA."
-          fi
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: sdks/go/go.mod
-          cache: false
-
-      - name: Ask the Go module proxy for the version
-        env:
-          GOPROXY: https://proxy.golang.org
-          VERSION: ${{ needs.check.outputs.version }}
-        working-directory: ${{ runner.temp }}
-        run: go list -m "$GO_MODULE@v$VERSION"
+        run: .github/scripts/publish.sh go
 
   # Without a status function such as cancelled(), GitHub skips a job when one
   # that it needs is skipped, as publish-nuget may be.
   github-release:
     name: GitHub Release
-    needs: [check, build-java, build-r, publish-npm, publish-pypi, publish-nuget, publish-maven, publish-go]
+    needs: [check, publish-npm, publish-pypi, publish-nuget, publish-maven, publish-go]
     if: >-
       !cancelled() && github.event_name == 'push'
       && needs.publish-npm.result == 'success'
@@ -533,49 +661,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-history
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
+      - *setup-node
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: r
-          path: ${{ runner.temp }}/assets
+      - *download-r
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: java
-          path: ${{ runner.temp }}/java
-
-      - name: Collect the release assets
-        working-directory: ${{ runner.temp }}
-        run: |
-          cp java/com/neo4jlabs/neo4j-nams/"$VERSION"/neo4j-nams-"$VERSION"{.jar,-sources.jar,-javadoc.jar,.pom} assets/
-          cd assets
-          sha256sum -- * > SHA256SUMS
-          cat SHA256SUMS
-
-      - name: Write the release notes
-        env:
-          WITHOUT_NUGET: ${{ needs.publish-nuget.result == 'skipped' || '' }}
-        run: node .github/scripts/release-notes.js "$GITHUB_REF_NAME" ${WITHOUT_NUGET:+--without-nuget} > "$RUNNER_TEMP/notes.md"
+      - *download-java
 
       - name: Create the release
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --clobber
-            exit 0
-          fi
-          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$GITHUB_SHA^" 2>/dev/null || true)
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* \
-            --verify-tag \
-            --latest \
-            --title "NAMS SDKs $VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md" \
-            --generate-notes \
-            ${previous:+--notes-start-tag "$previous"}
+        env:
+          WITHOUT_NUGET: ${{ needs.publish-nuget.result == 'skipped' || '' }}
+        run: .github/scripts/publish.sh github-release

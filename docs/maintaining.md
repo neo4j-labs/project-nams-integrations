@@ -122,17 +122,12 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
 
    A rehearsal takes the version of `@neo4j-labs/nams` and checks that every
    package carries it and every changelog has its heading. It runs the
-   production gate and builds every package as the tag will. It then checks
-   what it built as the registries would: `npm publish --dry-run` and the
-   `repository` that npm provenance needs, `twine check` and an install of the
-   wheel, the sources and javadoc jars, checksums and POM that Maven Central
-   requires (`pomchecker`), and the Go module path. It skips every job in the
-   `release` environment and pushes no tag, so it publishes nothing and waits
-   for no approval. Signing, and each registry's login, are first used on the
-   tag. Anyone with write access can start it; it refuses to run on any other
-   branch. Script Tests fails when a job in `release`, or a step that pushes a
-   tag, could run in a rehearsal
-   ([`release-rehearsal.test.js`](../.github/scripts/release-rehearsal.test.js)).
+   production gate and builds every package as the tag will. It then
+   [rehearses every publish job](#rehearsals), so it fails when npm, Maven
+   Central or the Go tag already has the version. It skips every job in the
+   `release` environment, so it publishes nothing, waits for no approval and
+   checks no login. Anyone with write access can start it; it refuses to run on
+   any other branch.
 3. Tag the merged commit on `main` and push the tag:
 
    ```sh
@@ -147,13 +142,19 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    fails, naming each one, when `coverage.json` maps an operation in any
    language that production does not serve. Such an SDK method would fail for
    every user until a NAMS release serves it. Meanwhile it builds every
-   package without secrets.
-5. Approve the `release` environment. The publish jobs then run together:
-   npm (`@neo4j-labs/nams`, then `@neo4j-labs/nams-ai-provider`, with
+   package without secrets, and rehearses every publish job.
+5. Approve the `release` environment for the preflight, `Check the logins`. It
+   [checks the login of every registry](#preflight) and publishes nothing. When
+   it fails, nothing is published yet: see
+   [When a release fails](#when-a-release-fails).
+6. Read the warnings of the preflight on the run page: they name what it could
+   not check. Then approve the environment for the publish jobs. They run
+   together: npm (`@neo4j-labs/nams`, then `@neo4j-labs/nams-ai-provider`, with
    provenance), PyPI (`neo4j-nams`), NuGet (`Neo4j.Nams`), Maven Central
    (`com.neo4jlabs:neo4j-nams`, signed by JReleaser), and the Go module tag
-   `sdks/go/vX.Y.Z`. npm, PyPI and NuGet use trusted publishing; the
-   `NPM_TOKEN` secret is only for the first publish of a name.
+   `sdks/go/vX.Y.Z`. PyPI and NuGet use trusted publishing. npm uses it for a
+   package that has a trusted publisher, and
+   [`NPM_TOKEN`](#npm-token-and-trusted-publishers) for one that has none.
 
    `publish-nuget` runs only when the repository variable `NUGET_USER` names
    the nuget.org account of the trusted-publishing policy. A variable of the
@@ -176,11 +177,11 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    actor, so `GITHUB_TOKEN` cannot push one. After the approval, `publish-go`
    pushes the Go tag over SSH with the deploy key whose private key is
    `GO_TAG_DEPLOY_KEY`, a secret of `release` alone.
-6. Approve the `release` environment again for the GitHub Release `vX.Y.Z`.
+7. Approve the `release` environment again for the GitHub Release `vX.Y.Z`.
    It carries the R source package, the Java jars and POM, and `SHA256SUMS`,
    and its notes state the NAMS version that production runs (from
    `/v1/version`) and the NAMS commit of the pinned spec.
-7. Submit `neo4j.nams_X.Y.Z.tar.gz` from the GitHub Release to CRAN, at
+8. Submit `neo4j.nams_X.Y.Z.tar.gz` from the GitHub Release to CRAN, at
    <https://cran.r-project.org/submit.html>. CRAN mails its confirmation link
    to the maintainer that the R `DESCRIPTION` names (`cre`), who confirms it.
    `rlang-check` in Client Tests runs `R CMD check --as-cran` on every change
@@ -189,8 +190,101 @@ All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
    `(development version)`, that it has no news entries: R reads only a
    heading that names a version.
 
-Each publish step skips a version that its registry already has, so a run
-that failed part-way is re-run with "Re-run failed jobs".
+### Rehearsals
+
+Each publish job has a rehearsal, `rehearse-*`, without secrets. It has the same
+steps, which the workflow shares as YAML anchors: the same tools, and the
+artifacts of the build jobs in the same directories. Both run
+[`publish.sh`](../.github/scripts/publish.sh), the rehearsal with `--dry-run`:
+
+| Job | What its dry run does |
+|---|---|
+| npm | `npm publish --dry-run` on each tarball. |
+| PyPI | `twine check` on what the publish action uploads. The action has no dry run. |
+| NuGet | `dotnet nuget push` to a folder. |
+| Maven Central | JReleaser's dry run: it checks the POM, signs with a throwaway key and makes the bundle. |
+| Go | `git push --dry-run` to an empty repository. |
+| GitHub Release | Collects the files, their checksums and the notes, and prints the `gh` command. |
+
+A release runs the rehearsals too, before the preflight. To add or change a
+publish step, change `publish.sh`. Script Tests fails when a publish job and its
+rehearsal differ in a step, a tool or an artifact, when a publish job can start
+after a failed rehearsal or preflight, and when a dispatched run could publish
+([`release-rehearsal.test.js`](../.github/scripts/release-rehearsal.test.js)).
+
+### Preflight
+
+The preflight runs in the `release` environment, because the trusted publishers
+accept only a job of that environment. One run checks every login, so that you
+see every problem at once:
+
+| Registry | What it checks | What it cannot check |
+|---|---|---|
+| npm | npm accepts the workflow as a trusted publisher of each package. For a package where it does not: npm accepts `NPM_TOKEN`, and its account may write the package. | Whether the trusted publisher or the token may publish directly or only stage a version, which packages the token covers, and whether it may create a package that npm does not have yet. |
+| PyPI | PyPI accepts the workflow as a trusted publisher, and has the project `neo4j-nams`. | Whether PyPI accepts the files. |
+| NuGet, when `NUGET_USER` is set | nuget.org accepts the trusted-publishing policy. | Whether the policy covers `Neo4j.Nams`. |
+| Maven Central | The Central Portal accepts `MAVEN_CENTRAL_*` for a query about `com.neo4jlabs`. `GPG_PRIVATE_KEY` signs a scratch file with `GPG_PASSPHRASE`, and `GPG_PUBLIC_KEY` verifies it. | Whether the account may publish to `com.neo4jlabs`, and whether the key is on a key server. |
+| Go | GitHub accepts a push with `GO_TAG_DEPLOY_KEY`, with `git push --dry-run`. | Whether the tag ruleset lets the key create the tag. |
+
+It also cannot see an outage, or a login that expires, between the preflight
+and the publish jobs.
+
+The first exchange with a pending publisher makes PyPI create the project
+`neo4j-nams`, without a release, and turn the publisher into a normal one. When
+the release then stops, the empty project stays, and the next release uses it.
+
+### npm token and trusted publishers
+
+`NPM_TOKEN` must be a granular access token with "Read and write (publish and
+stage)" on the `@neo4j-labs` scope, and it must bypass 2FA. npm limits such a
+token to 90 days, and plans to
+[expire all of them on February 28, 2027](https://github.blog/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/).
+
+Trusted publishers are to replace it, but keep the token until a release has
+published both packages with them. This repository has GitHub's immutable OIDC
+subject, and [npm/cli#9969](https://github.com/npm/cli/issues/9969), open on
+2026-12-29, reports that npm refuses the trusted publishers of some repositories
+that have it.
+
+1. Shortly before you push a tag, add a trusted publisher to each package on
+   npmjs.com: the repository `neo4j-labs/project-nams-integrations`, the
+   workflow `release.yml`, the environment `release`, with `npm publish`
+   allowed. The package must exist first. A trusted publisher that has not
+   published within 2 days expires.
+2. Read the preflight's npm step. It says for each package whether npm accepts
+   the trusted publisher or needs `NPM_TOKEN`.
+3. When both packages are published with their trusted publisher, delete
+   `NPM_TOKEN` from the `release` environment and revoke it on npmjs.com.
+
+### When a release fails
+
+Never move or delete the tag of a version that a registry has: Maven Central,
+npm, PyPI, NuGet and the Go module proxy keep each version for good.
+
+First find out whether the cause is in the repository or outside it. A re-run
+uses the workflow, the scripts and the packages of the tag, not those of `main`,
+so it repeats every mistake that is in them.
+
+- **Outside the repository**, such as an expired token, a missing trusted
+  publisher or an outage: correct it, then open the run and choose "Re-run
+  failed jobs", within 30 days of the tag's push. Each publish step skips a
+  version that its registry already has.
+- **In the repository, and no registry has the version**, as when a build, a
+  rehearsal or the preflight fails: correct it in a PR. After the merge, a
+  repository admin deletes the tag, and tags the new commit with the same
+  version:
+
+  ```sh
+  git push origin :refs/tags/vX.Y.Z
+  git tag -d vX.Y.Z
+  ```
+
+  Set the date in the changelogs again if it has changed.
+- **In the repository, and a registry has the version:** correct it in a PR,
+  and release every SDK at the next patch version, from step 1. Do not re-run
+  the failed run: it could publish the old version to more registries. Leave
+  its tag, and reject its waiting approvals. When only the GitHub Release is
+  missing, make it by hand instead, from the artifacts of the run.
 
 ### Publishing C# after the release
 
@@ -204,9 +298,10 @@ the same tag:
    Release run and choose "Re-run all jobs". GitHub does not document a re-run
    of a skipped job alone; a re-run of all jobs evaluates each job's condition
    again.
-3. Approve the `release` environment for the publish jobs. The other registries
-   already have the version, so only NuGet gets a package.
-4. Reject the second approval, for the GitHub Release. The re-run has built the
+3. Approve the `release` environment for the preflight, and then for the publish
+   jobs. The other registries already have the version, so only NuGet gets a
+   package.
+4. Reject the third approval, for the GitHub Release. The re-run has built the
    jars and the R package again, and would replace the files of the release
    with ones that differ from those on Maven Central and CRAN. The run then
    ends as failed.

@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Neo4j.Nams</RootNamespace>
     <PackageId>Neo4j.Nams</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Authors>Neo4j Labs</Authors>
     <Description>C# client for the Neo4j Agent Memory Service (NAMS): short-term, long-term and reasoning memory for AI agents, backed by Neo4j.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

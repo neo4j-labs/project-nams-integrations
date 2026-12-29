@@ -1,6 +1,6 @@
 {
   "name": "@neo4j-labs/nams-ai-provider",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Neo4j Agent Memory (NAMS) for the Vercel AI SDK and eve — persistent cross-session memory backed by Neo4j",
   "keywords": [
     "ai",

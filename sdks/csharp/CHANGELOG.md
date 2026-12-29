@@ -7,6 +7,10 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-29
+
+1.0.0 was not published to NuGet. 1.0.1 has the changes listed under 1.0.0.
+
 ## [1.0.0] - 2026-12-29
 
 `Neo4j.Nams` continues the agent-memory TCK's C# client, `Neo4j.AgentMemory`,

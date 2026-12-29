@@ -27,7 +27,7 @@ takes its types from `@ai-sdk/provider`, and the AWS Strands integration runs on
 .Coming from `@neo4j-labs/agent-memory`?
 [NOTE]
 ====
-`@neo4j-labs/nams` is the new name of `@neo4j-labs/agent-memory`: 1.0.0 follows
+`@neo4j-labs/nams` is the new name of `@neo4j-labs/agent-memory`: 1.0.1 follows
 its 0.6.0. Type names such as `MemoryClient` and the subpaths keep their names,
 but some methods changed. The
 link:https://github.com/neo4j-labs/project-nams-integrations/blob/main/sdks/typescript/CHANGELOG.md[changelog]

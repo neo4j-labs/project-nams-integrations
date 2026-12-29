@@ -5,6 +5,11 @@ Releases before 0.3.0 predate this file; see the
 
 ## Unreleased
 
+## 1.0.1 - 2026-12-29
+
+Provider 1.0.1 follows 0.5.0 on npm: 1.0.0 was not published there.
+1.0.1 has the changes listed under 1.0.0.
+
 ## 1.0.0 - 2026-12-29
 
 Provider 1.0.0 follows 0.5.0, at one version with `@neo4j-labs/nams`, the new

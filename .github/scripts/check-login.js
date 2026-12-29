@@ -50,7 +50,7 @@ async function idToken(audience) {
 
 // npm publishes a package with its trusted publisher, or else with NPM_TOKEN.
 async function checkNpm(registry, version, ...packages) {
-  const path = (name) => name.replace('/', '%2f');
+  const path = (name) => name.replaceAll('/', '%2f');
   const needToken = [];
   for (const name of packages) {
     if ((await request(`${registry}/${path(name)}/${version}`)).ok) {

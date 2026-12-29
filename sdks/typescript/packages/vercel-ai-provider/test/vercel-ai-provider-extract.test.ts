@@ -92,7 +92,7 @@ describe('createGraphExtractor', () => {
       ],
     ));
 
-    const client = makeClient({ apiKey: 'k', logger: { warn, error: vi.fn() } });
+    const client = makeClient({ apiKey: 'k', endpoint: 'https://memory.test/v1', logger: { warn, error: vi.fn() } });
     Object.assign(client, { longTerm: fake.longTerm });
 
     await createGraphExtractor({} as any)(client, { content: 'A B C', type: 'fact' });
@@ -136,7 +136,7 @@ describe('createGraphExtractor', () => {
       [{ from: 'A', to: 'B', type: 'R1' }, { from: 'B', to: 'A', type: 'R2' }],
     ));
 
-    const client = makeClient({ apiKey: 'k', logger: { warn, error: vi.fn() } });
+    const client = makeClient({ apiKey: 'k', endpoint: 'https://memory.test/v1', logger: { warn, error: vi.fn() } });
     Object.assign(client, { longTerm: fake.longTerm });
 
     await createGraphExtractor({} as any)(client, { content: 'A B', type: 'fact' });

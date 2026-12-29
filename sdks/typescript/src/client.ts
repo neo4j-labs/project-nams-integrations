@@ -5,13 +5,18 @@
  *
  *     const client = new MemoryClient();
  *
- * defaults the endpoint to https://memory.neo4jlabs.com/v1 and reads
- * MEMORY_API_KEY from the environment.
+ * reads MEMORY_API_KEY, MEMORY_ENDPOINT and MEMORY_WORKSPACE_ID from the
+ * environment, and calls https://memory.neo4jlabs.com/v1 when MEMORY_ENDPOINT
+ * is absent or blank.
  *
  * Edge runtimes (Cloudflare Workers, Vercel Edge) read env from the request
- * handler scope, not module init, so pass apiKey explicitly:
+ * handler scope, not module init, so pass apiKey explicitly, and endpoint for
+ * another service than the hosted one:
  *
- *     const client = new MemoryClient({ apiKey: env.MEMORY_API_KEY });
+ *     const client = new MemoryClient({
+ *       apiKey: env.MEMORY_API_KEY,
+ *       endpoint: env.MEMORY_ENDPOINT,
+ *     });
  *
  * The first request triggers the auth probe automatically; calling
  * `connect()` upfront is supported but optional.
@@ -174,6 +179,18 @@ function pickTransport(endpoint: string, mode: MemoryClientOptions["transport"])
 }
 
 /**
+ * Resolve the endpoint from explicit option or MEMORY_ENDPOINT env var, where
+ * a blank variable counts as not set.
+ *
+ * An explicit empty string does NOT fall through, so a caller's unset value
+ * never sends an API key to another service.
+ */
+function resolveEndpoint(option: string | undefined): string | undefined {
+  if (typeof process === "undefined" || !process.env) return option;
+  return option ?? (process.env.MEMORY_ENDPOINT?.trim() || undefined);
+}
+
+/**
  * Resolve the API key from explicit option or MEMORY_API_KEY env var.
  *
  * Explicit `undefined` falls through to env. Explicit empty string does NOT
@@ -196,7 +213,7 @@ function resolveWorkspaceId(option: string | undefined): string | undefined {
 }
 
 function createTransport(options: MemoryClientOptions): Transport {
-  const endpoint = options.endpoint;
+  const endpoint = resolveEndpoint(options.endpoint);
   const apiKey = resolveApiKey(options.apiKey);
   const headers = options.headers;
 

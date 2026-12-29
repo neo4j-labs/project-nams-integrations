@@ -4,7 +4,7 @@
  * wherever behaviour is shared across the two SDKs.
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { MemoryClient } from "../../../src/client.js";
 import { Neo4jMemoryStore } from "../../../src/integrations/strands/index.js";
 import { NotSupportedError } from "../../../src/errors.js";
@@ -189,29 +189,54 @@ describe("Neo4jMemoryStore lifecycle", () => {
 });
 
 describe("Neo4jMemoryStore.forNams", () => {
-  it("reads MEMORY_ENDPOINT and MEMORY_API_KEY from the environment", () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ conversations: [] }));
+
+  beforeEach(() => {
+    fetch.mockClear();
+    vi.stubGlobal("fetch", fetch);
     vi.stubEnv("MEMORY_ENDPOINT", "https://staging.memory.test/v1");
     vi.stubEnv("MEMORY_API_KEY", "env-key");
-    try {
-      const store = Neo4jMemoryStore.forNams({ name: "graph" });
-      expect(store.client).toBeInstanceOf(MemoryClient);
-      expect(store.name).toBe("graph");
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 
-  it("prefers explicit connection values over the environment", () => {
-    vi.stubEnv("MEMORY_ENDPOINT", "https://staging.memory.test/v1");
-    try {
-      const store = Neo4jMemoryStore.forNams(
-        { name: "graph" },
-        { endpoint: "https://explicit.memory.test/v1", apiKey: "explicit" },
-      );
-      expect(store.client).toBeInstanceOf(MemoryClient);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  async function connectRequest(store: Neo4jMemoryStore): Promise<{ url: string; authorization: string | null }> {
+    await store.initialize();
+    const [url, init] = fetch.mock.calls[0]!;
+    return { url: String(url), authorization: new Headers(init?.headers).get("authorization") };
+  }
+
+  it("reads MEMORY_ENDPOINT and MEMORY_API_KEY from the environment", async () => {
+    const store = Neo4jMemoryStore.forNams({ name: "graph" });
+
+    expect(store.name).toBe("graph");
+    expect(await connectRequest(store)).toEqual({
+      url: "https://staging.memory.test/v1/conversations?limit=1",
+      authorization: "Bearer env-key",
+    });
+  });
+
+  it("prefers explicit connection values over the environment", async () => {
+    const store = Neo4jMemoryStore.forNams(
+      { name: "graph" },
+      { endpoint: "https://explicit.memory.test/v1", apiKey: "explicit" },
+    );
+
+    expect(await connectRequest(store)).toEqual({
+      url: "https://explicit.memory.test/v1/conversations?limit=1",
+      authorization: "Bearer explicit",
+    });
+  });
+
+  it("uses the hosted service when MEMORY_ENDPOINT is blank, as the client does", async () => {
+    vi.stubEnv("MEMORY_ENDPOINT", " ");
+
+    const { url } = await connectRequest(Neo4jMemoryStore.forNams({ name: "graph" }));
+
+    expect(url).toBe("https://memory.neo4jlabs.com/v1/conversations?limit=1");
   });
 
   it("does not mutate the caller's options", () => {

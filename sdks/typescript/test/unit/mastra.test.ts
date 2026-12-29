@@ -173,7 +173,7 @@ describe("Mastra storage-adapter gap", () => {
   ];
 
   it("lists exactly which storage-domain methods this adapter does not provide", () => {
-    const memory = new Neo4jMastraMemory(new MemoryClient({ apiKey: "k" }));
+    const memory = new Neo4jMastraMemory(new MemoryClient({ endpoint: "https://memory.test/v1", apiKey: "k" }));
     const missing = REQUIRED.filter(
       (name) => typeof (memory as unknown as Record<string, unknown>)[name] !== "function",
     );

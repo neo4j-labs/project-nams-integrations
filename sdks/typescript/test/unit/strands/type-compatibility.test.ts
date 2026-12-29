@@ -20,7 +20,7 @@ import { MemoryClient } from "../../../src/client.js";
 
 describe("Strands type compatibility", () => {
   it("Neo4jSessionStorage satisfies SnapshotStorage", () => {
-    const memory = new MemoryClient({ apiKey: "k" });
+    const memory = new MemoryClient({ endpoint: "https://memory.test/v1", apiKey: "k" });
     const storage: SnapshotStorage = new Neo4jSessionStorage(memory);
     // Touch every method so unused-warning rules can't elide them.
     expect(typeof storage.saveSnapshot).toBe("function");
@@ -32,7 +32,7 @@ describe("Strands type compatibility", () => {
   });
 
   it("Neo4jConversationManager satisfies the ConversationManager shape", () => {
-    const memory = new MemoryClient({ apiKey: "k" });
+    const memory = new MemoryClient({ endpoint: "https://memory.test/v1", apiKey: "k" });
     // Strands' ConversationManager is an abstract class. We duck-type to the
     // shape it requires: `name`, `reduce(opts)`, `initAgent(agent)`.
     const cm = new Neo4jConversationManager(memory, {
@@ -47,7 +47,7 @@ describe("Strands type compatibility", () => {
   it("Neo4jMemoryStore satisfies MemoryStore", () => {
     const store: MemoryStore = new Neo4jMemoryStore({
       name: "graph",
-      clientOptions: { apiKey: "k" },
+      clientOptions: { endpoint: "https://memory.test/v1", apiKey: "k" },
     });
     expect(store.name).toBe("graph");
     expect(store.writable).toBe(true);

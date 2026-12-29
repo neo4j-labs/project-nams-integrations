@@ -27,6 +27,9 @@ CI: `lint-test`, `type-check-examples`, `vercel-ai-provider` and
 - **The client options are `maxRetries`, `maxRetryWait` (seconds) and
   `signal`.** Aborting the `AbortSignal` stops a request and the wait before a
   retry. The workspace option is `workspaceId`.
+- **The endpoint is the `endpoint` option, else `MEMORY_ENDPOINT`, else the
+  hosted service.** A blank variable counts as not set; an empty option never
+  falls back. The provider leaves this to the client.
 - **The bridge transport is exported only from the testing subpath.**
 
 ## Tests
@@ -35,6 +38,8 @@ CI: `lint-test`, `type-check-examples`, `vercel-ai-provider` and
   test anywhere else does not run there, but `npm run lint` type-checks it.
 - **The ontology e2e test runs only in `typescript-ontology`**, which resets
   the workspace's ontology; the other e2e jobs skip it.
+- **A test that builds a client without an endpoint clears or stubs
+  `MEMORY_ENDPOINT`**, so that it does not depend on the machine's environment.
 
 ## Provider and examples
 

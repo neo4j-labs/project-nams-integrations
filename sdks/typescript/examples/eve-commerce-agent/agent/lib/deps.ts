@@ -20,9 +20,9 @@ export interface Deps {
 export const deps: Deps = {};
 
 /**
- * The memory client. A zero-arg `MemoryClient()` reads `MEMORY_API_KEY` and
- * `MEMORY_WORKSPACE_ID` from the environment and defaults to the hosted
- * endpoint; it is created once and cached on `deps`.
+ * The memory client. A zero-arg `MemoryClient()` reads `MEMORY_API_KEY`,
+ * `MEMORY_WORKSPACE_ID` and `MEMORY_ENDPOINT` from the environment and defaults
+ * to the hosted endpoint; it is created once and cached on `deps`.
  */
 export function memoryClient(): MemoryClient {
   if (deps.client === undefined) {

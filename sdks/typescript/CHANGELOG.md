@@ -41,6 +41,10 @@ bridge transport, in the testing subpath, runs the TCK conformance suite.
   camelCase.
 - **`OntologyDocument.domain`, `ActiveOntology.document` and
   `AccessTokenPair.expiresIn` are optional.**
+- **`new MemoryClient()` reads `MEMORY_ENDPOINT`**, and calls the hosted
+  service only when the variable is absent or blank. An app that sets it and
+  passes no `endpoint` now connects there. An endpoint without a version
+  segment such as `/v1` selects the bridge transport, as the option does.
 - **A blank `userId` throws `ValidationError`.**
 - **The bridge transport throws `NotSupportedError`** for what the TCK bridge
   protocol lacks, a user included, except on `createConversation`. The

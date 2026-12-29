@@ -56,6 +56,9 @@ const ctx = await client.shortTerm.getContext(conv.id);
 console.log(ctx.recentMessages, ctx.observations, ctx.reflections);
 ----
 
+`new MemoryClient()` reads `MEMORY_API_KEY`, and calls the hosted service
+unless `MEMORY_ENDPOINT` names another one.
+
 For edge runtimes (Cloudflare Workers, Vercel Edge), pass the API key
 explicitly: see xref:how-to/edge-runtime.adoc[Deploy to edge runtimes].
 

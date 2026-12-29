@@ -719,7 +719,7 @@ import { byPrincipal } from 'eve/memory/scope';
 
 export default defineMemory({
   description: 'Durable facts and earlier sessions for the current user, from Neo4j Agent Memory.',
-  provider: namsMemory(), // reads MEMORY_API_KEY (and MEMORY_WORKSPACE_ID if set)
+  provider: namsMemory(), // reads MEMORY_API_KEY (and MEMORY_WORKSPACE_ID and MEMORY_ENDPOINT if set)
   scope: byPrincipal,
 });
 ```
@@ -846,7 +846,7 @@ still work.
 namsMemory({
   apiKey?:            string,  // Default: MEMORY_API_KEY
   workspaceId?:       string,  // Default: MEMORY_WORKSPACE_ID
-  endpoint?:          string,  // Default: https://memory.neo4jlabs.com/v1
+  endpoint?:          string,  // Default: MEMORY_ENDPOINT, else https://memory.neo4jlabs.com/v1
   logger?:            NamsLogger,
   crossSessionLimit?: number,  // Earlier sessions whose summaries recall reads. 0 = no earlier sessions. Default: 3
   maxMemories?:       number,  // Max lines in the recalled record, half for notes. Default: 8
@@ -874,7 +874,7 @@ createNamsProvider({
   scope:                { userId: string, conversationId?: string },
 
   // Optional
-  endpoint?:            string,   // Default: https://memory.neo4jlabs.com/v1
+  endpoint?:            string,   // Default: MEMORY_ENDPOINT, else https://memory.neo4jlabs.com/v1
   workspaceId?:         string,
   logger?:              NamsLogger, // warn/error sink for non-fatal errors. Default: console
   maxMemories?:         number,   // Max memories retrieved and injected into the prompt per turn (capped at 12). Default: 6
@@ -902,6 +902,7 @@ variables:
 |----------|----------|----------|
 | `MEMORY_API_KEY` | yes | NAMS API key — pass it as `apiKey` (the examples and snippets read it from the environment; the eve provider reads it when `apiKey` is not passed) |
 | `MEMORY_WORKSPACE_ID` | no | NAMS workspace, read by the core SDK when `workspaceId` is not passed |
+| `MEMORY_ENDPOINT` | no | NAMS endpoint, read by the core SDK when `endpoint` is not passed; absent or blank, it calls `https://memory.neo4jlabs.com/v1` |
 | `OPENAI_API_KEY` | yes* | Read by `@ai-sdk/openai`; *swap for whichever `@ai-sdk/*` provider key your base model needs |
 | `NAMS_DEMO_USER` | no | Overrides the demo `userId` in the [runnable examples](./examples) |
 | `NAMS_DEMO_MODEL` | no | Overrides the demo model id (default: `gpt-5.4-mini`) in the [runnable examples](./examples) |

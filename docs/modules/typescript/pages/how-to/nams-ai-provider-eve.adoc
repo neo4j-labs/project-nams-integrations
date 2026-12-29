@@ -69,7 +69,8 @@ export default defineMemory({
 });
 ----
 
-`namsMemory()` reads `MEMORY_API_KEY` and, when set, `MEMORY_WORKSPACE_ID`.
+`namsMemory()` reads `MEMORY_API_KEY` and, when set, `MEMORY_WORKSPACE_ID` and
+`MEMORY_ENDPOINT`.
 Pass `apiKey`, `workspaceId` or `endpoint` to set them in code instead.
 `byPrincipal` gives each authenticated caller their own memory and turns
 memory off for anonymous callers. Use a scope resolver to scope by tenant as
@@ -217,7 +218,7 @@ the app's path locally), so set one to keep memory across a slot rename.
 | _(optional)_ NAMS workspace. Without one, the key's own workspace.
 
 | `endpoint`
-| hosted NAMS
+| `MEMORY_ENDPOINT`, else hosted NAMS
 | NAMS endpoint.
 
 | `crossSessionLimit`

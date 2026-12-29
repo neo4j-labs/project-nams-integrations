@@ -5,7 +5,7 @@ Releases before 0.3.0 predate this file; see the
 
 ## Unreleased
 
-## 1.0.0 - 2026-12-08
+## 1.0.0 - 2026-12-29
 
 Provider 1.0.0 follows 0.5.0, at one version with `@neo4j-labs/nams`, the new
 name of `@neo4j-labs/agent-memory`. It adds NAMS memory to the Vercel AI SDK

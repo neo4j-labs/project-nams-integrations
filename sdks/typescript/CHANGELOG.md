@@ -6,7 +6,7 @@ and this project follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-08
+## [1.0.0] - 2026-12-29
 
 `@neo4j-labs/agent-memory` is now `@neo4j-labs/nams`: 1.0.0 follows its 0.6.0,
 at one version with the other NAMS SDKs. The client calls NAMS over REST; its

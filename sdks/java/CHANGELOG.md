@@ -7,7 +7,7 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-08
+## [1.0.0] - 2026-12-29
 
 `com.neo4jlabs:neo4j-nams` is the new name of `org.neo4j:agent-memory-client`:
 1.0.0 follows its 0.1.1, at one version with the other NAMS SDKs. The client

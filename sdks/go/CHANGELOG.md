@@ -8,7 +8,7 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-08
+## [1.0.0] - 2026-12-29
 
 The module `github.com/neo4j-labs/project-nams-integrations/sdks/go` continues
 the agent-memory TCK's Go client, at one version with the other NAMS SDKs. The

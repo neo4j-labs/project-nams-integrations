@@ -16,7 +16,7 @@ const describeOrSkip = describeE2E(
     : { skipReason: "RUN_WORKSPACE_CLEAR_TESTS is not 1" },
 );
 
-async function statusOf(call: Promise<unknown>): Promise<number | "found"> {
+async function statusOf(call: Promise<unknown>): Promise<number | "found" | undefined> {
   try {
     await call;
     return "found";

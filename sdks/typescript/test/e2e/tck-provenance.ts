@@ -63,7 +63,7 @@ export function provenanceReasoning(testName: string, phase = "setup"): string {
 
 export function provenanceResult(
   testName: string,
-  extra: Record<string, unknown> = {},
+  extra: Record<string, string> = {},
 ): string {
   return JSON.stringify(metadataFor(testName, extra));
 }

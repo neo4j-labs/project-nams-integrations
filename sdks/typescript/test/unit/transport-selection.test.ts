@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { MemoryClient } from "../../src/client.js";
 import { ValidationError } from "../../src/errors.js";
-import { RestTransport } from "../../src/transport/index.js";
+import { RestTransport, type Transport } from "../../src/transport/index.js";
 import { BridgeTransport } from "../../src/transport/bridge.js";
 
 function getInternalTransport(client: MemoryClient): unknown {
@@ -58,8 +58,8 @@ describe("transport auto-selection", () => {
   });
 
   it("accepts a custom Transport instance", () => {
-    const fake = {
-      request: async () => ({}),
+    const fake: Transport = {
+      request: async <T>() => ({}) as T,
       connect: async () => {},
       close: async () => {},
     };

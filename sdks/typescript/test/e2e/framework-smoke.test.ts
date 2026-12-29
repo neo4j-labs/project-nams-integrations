@@ -11,7 +11,7 @@
  * (`strands.test.ts`).
  */
 
-import { describe, it, expect, beforeAll, type TestContext } from "vitest";
+import { it, expect, beforeAll, type TestContext } from "vitest";
 import { MemoryClient } from "../../src/client.js";
 import { Neo4jMastraMemory } from "../../src/integrations/mastra.js";
 import { Neo4jChatMessageHistory } from "../../src/integrations/langchain.js";

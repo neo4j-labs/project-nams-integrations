@@ -396,7 +396,7 @@ describeOrSkip("Strands integration e2e — live NAMS", () => {
             toolUseId: "tu-1",
             content: [],
             status: "success",
-          } as ConstructorParameters<typeof AfterToolCallEvent>[0]["result"],
+          },
           error: undefined,
           invocationState: inv,
         } as unknown as ConstructorParameters<typeof AfterToolCallEvent>[0]),

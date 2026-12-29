@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryClient } from "../../src/client.js";
+import type { Transport } from "../../src/transport/index.js";
 import { RestTransport } from "../../src/transport/rest.js";
 
 function getInternalTransport(client: MemoryClient): unknown {
@@ -132,8 +133,8 @@ describe("MemoryClient lazy connect", () => {
   });
 
   it("user-supplied Transport is NOT wrapped in lazy connect", () => {
-    const fake = {
-      request: async () => ({}),
+    const fake: Transport = {
+      request: async <T>() => ({}) as T,
       connect: async () => {},
       close: async () => {},
     };

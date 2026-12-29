@@ -41,7 +41,8 @@ The root class. It holds nine subclients (`shortTerm`, `longTerm`, `reasoning`,
 ----
 import { MemoryClient } from "@neo4j-labs/nams";
 
-// Zero-config: reads MEMORY_API_KEY from the environment, targets hosted NAMS.
+// Zero-config: reads MEMORY_API_KEY and MEMORY_ENDPOINT from the environment,
+// and targets hosted NAMS without MEMORY_ENDPOINT.
 const memory = new MemoryClient();
 
 // Alternatively, construct a client with options.
@@ -84,7 +85,7 @@ accepted, for tests and adapters.
 |`endpoint`
 |`string`
 |The NAMS REST endpoint. An endpoint whose path has a version segment such as `/v1` selects REST; any other selects the bridge protocol of the conformance tests.
-|`+https://memory.neo4jlabs.com/v1+`
+|`process.env.MEMORY_ENDPOINT`, or `+https://memory.neo4jlabs.com/v1+` when that is absent or blank
 
 |`apiKey`
 |`string`

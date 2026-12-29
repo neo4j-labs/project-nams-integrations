@@ -11,6 +11,8 @@ Your `MEMORY_API_KEY` is missing, mistyped, or revoked. A 403 is a
 * On Cloudflare Workers or Vercel Edge, `process.env` is not in scope at
   module init — pass the key explicitly:
   `new MemoryClient({ apiKey: env.MEMORY_API_KEY })`.
+* Check that the key belongs to the service that the client calls: the
+  `endpoint` option, else `MEMORY_ENDPOINT`, else the hosted service.
 * Sign up for a key at https://memory.neo4jlabs.com if you don't have
   one.
 * The error's `requestId` field can be quoted in a Community Forum

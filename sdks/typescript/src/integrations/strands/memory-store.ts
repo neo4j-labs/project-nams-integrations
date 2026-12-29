@@ -157,23 +157,18 @@ export class Neo4jMemoryStore implements MemoryStore {
   }
 
   /**
-   * Build a store against hosted NAMS, reading `MEMORY_ENDPOINT` /
-   * `MEMORY_API_KEY` from the environment when not passed. Mirrors
-   * `Neo4jMemoryStore.for_nams` in the Python SDK. The caller's options are
-   * not mutated.
+   * Build a store that owns its client, which reads `MEMORY_ENDPOINT` and
+   * `MEMORY_API_KEY` from the environment when not passed, and calls the
+   * hosted service without an endpoint. Mirrors `Neo4jMemoryStore.for_nams`
+   * in the Python SDK. The caller's options are not mutated.
    */
   static forNams(
     options: Omit<Neo4jMemoryStoreOptions, "client" | "clientOptions">,
     connection: { endpoint?: string; apiKey?: string } = {},
   ): Neo4jMemoryStore {
-    const endpoint = connection.endpoint ?? readEnv("MEMORY_ENDPOINT");
-    const apiKey = connection.apiKey ?? readEnv("MEMORY_API_KEY");
     return new Neo4jMemoryStore({
       ...options,
-      clientOptions: {
-        ...(endpoint !== undefined && { endpoint }),
-        ...(apiKey !== undefined && { apiKey }),
-      },
+      clientOptions: { endpoint: connection.endpoint, apiKey: connection.apiKey },
     });
   }
 
@@ -503,13 +498,6 @@ function toMemoryEntry(entity: Entity): MemoryEntry {
     // one to 0 would misrepresent an unscored hit as a bad match.
     metadata: { kind: "entity", id: entity.id, type },
   };
-}
-
-function readEnv(name: string): string | undefined {
-  // Edge runtimes read env from the request scope, not module init — guard
-  // rather than assume, as src/client.ts:102-106 does.
-  if (typeof process === "undefined" || !process.env) return undefined;
-  return process.env[name];
 }
 
 let runCounter = 0;

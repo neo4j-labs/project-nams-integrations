@@ -1,7 +1,5 @@
 import type { MemoryClient } from '@neo4j-labs/nams';
 
-export const DEFAULT_ENDPOINT = 'https://memory.neo4jlabs.com/v1';
-
 /** Logger for non-fatal errors. */
 export interface NamsLogger {
   warn: (message: string, error?: unknown) => void;

@@ -30,8 +30,9 @@
   messages, three-tier context), **long-term** (entities, search,
   returned graph views), and **reasoning** (steps, traces,
   provenance, tool calls).
-- Zero-config construction — reads `MEMORY_API_KEY` from the
-  environment and defaults to the hosted service.
+- Zero-config construction — reads `MEMORY_API_KEY` and
+  `MEMORY_ENDPOINT` from the environment and defaults to the hosted
+  service.
 - Works in patched releases of Node.js 22, 24, and 26 or later, and in Bun,
   Deno, Cloudflare Workers, and Vercel Edge.
 - Four framework integrations: Vercel AI SDK middleware, LangChain JS,
@@ -76,11 +77,15 @@ const ctx = await client.shortTerm.getContext(conv.id);
 console.log(ctx.recentMessages, ctx.observations, ctx.reflections);
 ```
 
+The client calls the hosted service, `https://memory.neo4jlabs.com/v1`, unless
+`MEMORY_ENDPOINT` or the `endpoint` option names another one.
+
 ### On the edge
 
 Edge runtimes differ in how they expose environment variables: Cloudflare
 Workers pass bindings to the handler, while others (such as Vercel Edge) may
-provide `process.env`. Pass the key explicitly:
+provide `process.env`. Pass the key explicitly, and `endpoint` for another
+service than the hosted one:
 
 ```ts
 export default {
@@ -161,7 +166,7 @@ The client accepts a small options bag:
 
 ```ts
 new MemoryClient({
-  endpoint: "https://memory.neo4jlabs.com/v1",  // default
+  endpoint: "https://memory.neo4jlabs.com/v1",  // falls back to MEMORY_ENDPOINT env, then to this
   apiKey: "nams_...",                            // falls back to MEMORY_API_KEY env
   workspaceId: "...",                            // falls back to MEMORY_WORKSPACE_ID env
   timeout: 30_000,                               // ms; default 30s

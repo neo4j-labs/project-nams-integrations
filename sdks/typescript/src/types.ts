@@ -600,7 +600,12 @@ export interface AccessTokenPair {
 export type TransportMode = "auto" | "bridge" | "rest";
 
 export interface MemoryClientOptions {
-  /** Service base URL (bridge endpoint, or `https://.../v1` for REST). */
+  /**
+   * Service base URL (bridge endpoint, or `https://.../v1` for REST). Falls
+   * back to the `MEMORY_ENDPOINT` environment variable, and to the hosted
+   * service, `https://memory.neo4jlabs.com/v1`, when that is absent or blank.
+   * The bridge transport has no default.
+   */
   endpoint?: string;
 
   /** API key for authentication. */

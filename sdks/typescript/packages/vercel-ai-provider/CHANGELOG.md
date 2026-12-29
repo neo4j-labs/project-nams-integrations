@@ -18,6 +18,9 @@ and eve.
   accepts the SDK of its own minor version.
 - **`engines.node` is `>=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1`**, not
   `>=22.23.4`, which accepted Node.js 24 and 26 releases with CVE-2026-111497.
+- **`endpoint` defaults to `MEMORY_ENDPOINT`**, as the SDK's does, and to the
+  hosted service only when the variable is absent or blank. An app that sets it
+  and passes no `endpoint` now connects there.
 - **`SessionTurn.metadata` is `Record<string, string>`**, as the SDK's
   message metadata is. A tool-call audit turn leaves out `toolName` and
   `toolCallId` when the part has none.

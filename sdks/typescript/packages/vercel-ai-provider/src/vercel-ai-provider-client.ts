@@ -1,5 +1,5 @@
 import { MemoryClient, type Conversation, type Entity } from '@neo4j-labs/nams';
-import { DEFAULT_ENDPOINT, NamsConfig, NamsScope, NamsLogger, MemoryHit, StoreInput, GraphExtractor, ClientState } from './vercel-ai-provider-types';
+import { NamsConfig, NamsScope, NamsLogger, MemoryHit, StoreInput, GraphExtractor, ClientState } from './vercel-ai-provider-types';
 
 export type { NamsConfig, NamsScope, NamsLogger, MemoryHit, StoreInput, GraphExtractor };
 
@@ -112,7 +112,7 @@ export function createEntity(
 /** `signal` cancels every request of the client. */
 export function makeClient(config: NamsConfig, signal?: AbortSignal): MemoryClient {
   const client = new MemoryClient({
-    endpoint: config.endpoint ?? DEFAULT_ENDPOINT,
+    endpoint: config.endpoint,
     apiKey: config.apiKey,
     workspaceId: config.workspaceId,
     signal,

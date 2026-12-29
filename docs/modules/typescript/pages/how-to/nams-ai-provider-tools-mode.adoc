@@ -347,7 +347,7 @@ as the provider, and pass the `userId` of the scope:
 import { MemoryClient } from '@neo4j-labs/nams';
 
 const apiKey = process.env.MEMORY_API_KEY ?? '';
-const client = new MemoryClient({ endpoint: 'https://memory.neo4jlabs.com/v1', apiKey });
+const client = new MemoryClient({ apiKey });
 console.log(await client.longTerm.searchEntities('Neovim', { userId: 'demo-user-tools-mode' }));
 ----
 

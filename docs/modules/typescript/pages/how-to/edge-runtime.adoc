@@ -17,7 +17,9 @@ const client = new MemoryClient();   // reads MEMORY_API_KEY from process.env
 ----
 
 reads environment variables only when that runtime provides `process.env`.
-Pass the key explicitly on runtimes using request-scoped bindings:
+Pass the key explicitly on runtimes using request-scoped bindings. Pass
+`endpoint` too for another service than the hosted one: without `process.env`,
+the client does not see `MEMORY_ENDPOINT` and calls the hosted service.
 
 [source,typescript]
 ----

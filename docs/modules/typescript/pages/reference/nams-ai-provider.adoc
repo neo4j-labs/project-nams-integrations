@@ -284,7 +284,7 @@ the optional `eve` peer.
 
 | `endpoint`
 | `string`
-| `https://memory.neo4jlabs.com/v1`
+| `MEMORY_ENDPOINT`, else `https://memory.neo4jlabs.com/v1`
 |
 
 | `workspaceId`
@@ -430,7 +430,7 @@ them.
 
 | `endpoint`
 | `string`
-| `https://memory.neo4jlabs.com/v1`
+| `MEMORY_ENDPOINT`, else `https://memory.neo4jlabs.com/v1`
 | The NAMS REST endpoint.
 
 | `workspaceId`
@@ -620,6 +620,10 @@ of failing the model call.
 | `MEMORY_WORKSPACE_ID`
 | no
 | NAMS workspace, read by the `@neo4j-labs/nams` client when `workspaceId` is not passed.
+
+| `MEMORY_ENDPOINT`
+| no
+| NAMS endpoint, read by the `@neo4j-labs/nams` client when `endpoint` is not passed. Absent or blank, the client calls `https://memory.neo4jlabs.com/v1`.
 |===
 
 No environment variable selects a mode; provider, middleware, tools, hooks,

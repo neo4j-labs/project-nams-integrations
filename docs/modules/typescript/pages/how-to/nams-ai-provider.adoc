@@ -108,7 +108,7 @@ const userId = 'alice';
 const resumed = createNamsProvider({ apiKey, baseProvider: openai, scope: { userId } });
 
 // A separate conversation: create it, then pass its id.
-const memory = new MemoryClient({ endpoint: 'https://memory.neo4jlabs.com/v1', apiKey });
+const memory = new MemoryClient({ apiKey });
 const { id: conversationId } = await memory.shortTerm.createConversation({ userId });
 const fresh = createNamsProvider({ apiKey, baseProvider: openai, scope: { userId, conversationId } });
 ----
@@ -120,12 +120,13 @@ only finds something once the user has more than one.
 
 == Configure the connection
 
-All four modes take the same `NamsConfig`. `apiKey` is required, and nothing
-in the package reads an environment variable for you — pass
+All four modes take the same `NamsConfig`. `apiKey` is required, and the
+package does not read it from the environment for you — pass
 `process.env.MEMORY_API_KEY` explicitly. No environment variable selects the
-mode either; it is chosen entirely in code. `endpoint` defaults to the hosted
-service, and `workspaceId`, `crossSessionLimit`, `graphExpansionLimit`, and
-`logger`, and `workspaceGraph` are optional. The
+mode either; it is chosen entirely in code. `endpoint` defaults to
+`MEMORY_ENDPOINT`, and to the hosted service without it. `workspaceId`,
+`crossSessionLimit`, `graphExpansionLimit`, `logger`, and `workspaceGraph` are
+optional. The
 xref:reference/nams-ai-provider.adoc#_namsconfig[API reference] lists every
 field and default, plus the mode-specific options (`maxMemories`,
 `persistInteractions`, `sessionLimit`, `graceSteps`, hook `timeout`, and the

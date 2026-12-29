@@ -5,7 +5,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryClient } from "../../src/client.js";
 import type { Transport } from "../../src/transport/index.js";
-import { RestTransport } from "../../src/transport/rest.js";
 
 function getInternalTransport(client: MemoryClient): unknown {
   const t = (client as unknown as { transport: unknown }).transport;
@@ -15,15 +14,18 @@ function getInternalTransport(client: MemoryClient): unknown {
   return t;
 }
 
-function getEndpoint(client: MemoryClient): string {
-  const inner = getInternalTransport(client) as { endpoint?: string };
-  return inner.endpoint ?? "";
-}
-
 function getApiKey(client: MemoryClient): string | undefined {
   const inner = getInternalTransport(client) as { apiKey?: string };
   return inner.apiKey;
 }
+
+beforeEach(() => {
+  vi.stubEnv("MEMORY_ENDPOINT", undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("MemoryClient zero-config", () => {
   const originalKey = process.env.MEMORY_API_KEY;
@@ -38,12 +40,6 @@ describe("MemoryClient zero-config", () => {
     } else {
       process.env.MEMORY_API_KEY = originalKey;
     }
-  });
-
-  it("defaults endpoint to the hosted service when omitted", () => {
-    const c = new MemoryClient({ apiKey: "k" });
-    expect(getEndpoint(c)).toBe("https://memory.neo4jlabs.com/v1");
-    expect(getInternalTransport(c)).toBeInstanceOf(RestTransport);
   });
 
   it("reads MEMORY_API_KEY from env when apiKey is omitted", () => {

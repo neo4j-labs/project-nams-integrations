@@ -10,17 +10,45 @@
  *  - fallback errors are swallowed
  *  - entities come from the user's own memory, shared ones only when asked,
  *    and other users' never
+ *
+ * makeClient: which NAMS the client calls.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeFakeClient, type FakeClient } from './vercel-ai-provider-helpers';
-import { retrieveMemories } from '../src/vercel-ai-provider-client';
+import { makeClient, retrieveMemories } from '../src/vercel-ai-provider-client';
 
 let fake: FakeClient;
 
 beforeEach(() => {
   fake = makeFakeClient();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+describe('makeClient — the NAMS that the client calls', () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ conversations: [] }));
+
+  beforeEach(() => {
+    fetch.mockClear();
+    vi.stubGlobal('fetch', fetch);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['the endpoint option', 'https://option.nams.test/v1', 'https://dev.nams.test/v1', 'https://option.nams.test/v1'],
+    ['MEMORY_ENDPOINT without the option', undefined, 'https://dev.nams.test/v1', 'https://dev.nams.test/v1'],
+    ['hosted NAMS without either', undefined, undefined, 'https://memory.neo4jlabs.com/v1'],
+  ])('is %s', async (_, endpoint, variable, expected) => {
+    vi.stubEnv('MEMORY_ENDPOINT', variable);
+
+    await makeClient({ apiKey: 'k', endpoint }).shortTerm.listConversations();
+
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([`${expected}/conversations`]);
+  });
 });
 
 const scope = { userId: 'u1' };

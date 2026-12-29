@@ -5,7 +5,7 @@
  *
  *     import { MemoryClient } from "@neo4j-labs/nams";
  *
- *     // Reads MEMORY_API_KEY from env; defaults to the hosted endpoint.
+ *     // Reads MEMORY_API_KEY and MEMORY_ENDPOINT from env; defaults to the hosted endpoint.
  *     const client = new MemoryClient();
  *
  *     const conv = await client.shortTerm.createConversation({ userId: "alice" });

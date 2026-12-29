@@ -12,7 +12,9 @@ anchor:_static_api_keys[]
 
 Get a credential from link:https://memory.neo4jlabs.com/[NAMS] and set
 `MEMORY_API_KEY` without committing it to your repository. The default client
-reads that variable when `process.env` is available.
+reads that variable when `process.env` is available. It sends the key to the
+hosted service, unless `MEMORY_ENDPOINT` or the `endpoint` option names another
+one: for a key of another deployment, set one of them.
 
 [source,typescript]
 ----
@@ -33,7 +35,8 @@ An empty successful list verifies the request too. A 401 rejects with
 optional `requestId` and check the credential's workspace and scope. Never print
 a key just to check whether it is present.
 
-On Cloudflare Workers, pass `env.MEMORY_API_KEY` from the handler explicitly.
+On Cloudflare Workers, pass `env.MEMORY_API_KEY` from the handler explicitly,
+and `endpoint` for another service than the hosted one.
 
 [#workspace]
 == 2. Choose the workspace

@@ -13,7 +13,19 @@ const STATUSES = [
   { success: false, failure: true, cancelled: false },
   { success: false, failure: false, cancelled: true },
 ];
-const PUSHES_TAG = /\bgit\b[^\n]*\bpush\b[^\n]*(?:--tags|--follow-tags|refs\/tags\/)|\bgh\b[^\n]*\brelease\b[^\n]*\bcreate\b|\bgit\/(?:refs|tags)\b/;
+// A command that publishes: publish.sh without its dry run, or one that is not in
+// publish.sh.
+const PUBLISHES = new RegExp([
+  /\bpublish\.sh[ \t]+[\w-]+(?![\w-]|[ \t]+--dry-run\b)/,
+  /\bgit\b[^\n]*\bpush\b[^\n]*(?:--tags|--follow-tags|refs\/tags\/)/,
+  /\bgit\/(?:refs|tags)\b/,
+  /\bgh\b[^\n]*\brelease\b[^\n]*\b(?:create|upload|edit|delete)\b/,
+  /\b(?:npm|pnpm|yarn)\b[^\n]*\bpublish\b/,
+  /\btwine\b[^\n]*\bupload\b/,
+  /\bnuget\b[^\n]*\bpush\b/,
+  /\bjreleaser:/,
+  /\buses:[ \t]*pypa\/gh-action-pypi-publish@/,
+].map(({ source }) => source).join('|'));
 
 // A GitHub Actions expression, evaluated as far as `if:` needs: literals,
 // comparison, `!`, `&&`, `||`, the status functions and the string functions.
@@ -214,20 +226,20 @@ test('release.yml can be dispatched', () => {
   assert.ok(release(), 'release.yml has no workflow_dispatch trigger');
 });
 
-test('on workflow_dispatch, no job in the release environment and no step that pushes a tag runs', () => {
+test('on workflow_dispatch, no job in the release environment and no step that publishes runs', () => {
   const jobs = dispatchedWorkflows().flatMap((workflow) => workflow.jobs);
-  const releaseJobs = jobs.filter((job) => job.environment === 'release' || /'release'/.test(job.environment));
-  const tagPushers = jobs.filter((job) => job.steps.some((step) => PUSHES_TAG.test(step.text)));
-  assert.ok(releaseJobs.length >= 6, `only ${releaseJobs.map((job) => job.name).join(', ')} are in release`);
-  assert.ok(tagPushers.length >= 1, 'no job pushes a tag');
+  const inRelease = jobs.filter((job) => job.environment === 'release' || /'release'/.test(job.environment));
+  const publishers = jobs.filter((job) => job.steps.some((step) => PUBLISHES.test(step.text)));
+  assert.ok(inRelease.length >= 7, `only ${inRelease.map((job) => job.name).join(', ')} are in release`);
+  assert.ok(publishers.length >= 6, `only ${publishers.map((job) => job.name).join(', ')} publish`);
   const problems = [];
-  for (const job of releaseJobs) {
+  for (const job of inRelease) {
     if (runsOnDispatch(job.name, job.if)) problems.push(`${job.name} runs in the release environment`);
   }
-  for (const job of tagPushers) {
+  for (const job of publishers) {
     if (!runsOnDispatch(job.name, job.if)) continue;
-    for (const step of job.steps.filter((s) => PUSHES_TAG.test(s.text))) {
-      if (runsOnDispatch(job.name, step.if)) problems.push(`${job.name} pushes a tag in: ${step.text.split('\n')[0]}`);
+    for (const step of job.steps.filter((s) => PUBLISHES.test(s.text))) {
+      if (runsOnDispatch(job.name, step.if)) problems.push(`${job.name} publishes in: ${step.text.split('\n')[0]}`);
     }
   }
   assert.deepEqual(problems, []);
@@ -239,6 +251,76 @@ test('on workflow_dispatch, release.yml runs every job outside the release envir
     .filter((job) => !evaluate(job.if ?? 'true', DISPATCH_ON_MAIN, STATUSES[0]))
     .map((job) => job.name);
   assert.deepEqual(skipped, []);
+});
+
+const PREFLIGHT = 'preflight';
+const publishJobs = releaseJobs.filter((job) => job.environment === 'release' && job.id !== PREFLIGHT);
+const LOGIN = /\buses:[ \t]*NuGet\/login@/;
+const CHECKOUT = /\buses:[ \t]*actions\/checkout@/;
+const USES = /\buses:/;
+// gh-action-pypi-publish has no dry run. It uploads the files of dist/.
+const PYPI = /\buses:[ \t]*pypa\/gh-action-pypi-publish@/;
+const PYPI_REHEARSAL = /\brun: pipx run twine check --strict dist\/\*$/m;
+
+// What the steps of a job do. A YAML alias is the step that it names.
+function commands(job) {
+  const anchors = Object.fromEntries(releaseJobs.flatMap((other) => other.steps)
+    .map(({ text }) => /^&([\w-]+)\s+([\s\S]*)$/.exec(text)).filter(Boolean).map(([, name, text]) => [name, text]));
+  return job.steps.map(({ text }) => {
+    const alias = /^\*([\w-]+)\s*$/.exec(text);
+    if (alias && !anchors[alias[1]]) throw new Error(`${job.name}: no step is anchored as ${alias[1]}`);
+    return (alias ? anchors[alias[1]] : text.replace(/^&[\w-]+\s+/, '')).trim();
+  });
+}
+
+test('a publish job and its rehearsal have the same steps, tools and artifacts', () => {
+  assert.ok(publishJobs.length >= 6, `only ${publishJobs.map((job) => job.id).join(', ')} publish`);
+  const problems = [];
+  for (const job of publishJobs) {
+    const id = `rehearse-${job.id.replace(/^publish-/, '')}`;
+    const rehearsal = releaseJobs.find((other) => other.id === id);
+    if (!rehearsal || rehearsal.environment) {
+      problems.push(`${job.id} has no ${id} outside the release environment`);
+      continue;
+    }
+    const published = commands(job);
+    const rehearsed = commands(rehearsal);
+    for (const command of published) {
+      if (LOGIN.test(command) || rehearsed.includes(command)) continue;
+      const target = /^[ \t]*run: \.github\/scripts\/publish\.sh ([\w-]+)$/m.exec(command)?.[1];
+      const counterpart = (CHECKOUT.test(command) && CHECKOUT)
+        || (PYPI.test(command) && PYPI_REHEARSAL)
+        || (target && new RegExp(`\\.github/scripts/publish\\.sh ${target} --dry-run$`, 'm'));
+      if (!counterpart || !rehearsed.some((other) => counterpart.test(other))) problems.push(`${id} does not run: ${command}`);
+    }
+    for (const action of rehearsed.filter((command) => USES.test(command))) {
+      if (published.includes(action) || (CHECKOUT.test(action) && published.some((command) => CHECKOUT.test(command)))) continue;
+      problems.push(`${job.id} does not run: ${action}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('a release publishes nothing when a check, a build, a rehearsal or the preflight fails', () => {
+  const before = releaseJobs.map((job) => job.id).filter((id) => !publishJobs.some((job) => job.id === id));
+  assert.ok(before.includes(PREFLIGHT), 'release.yml has no preflight');
+  const published = before.flatMap((id) => ['failure', 'cancelled'].flatMap((result) => {
+    const results = releaseRun({ outcomes: { [id]: result } });
+    return publishJobs.filter((job) => results[job.id] !== 'skipped').map((job) => `${job.id} runs after ${id}: ${result}`);
+  }));
+  assert.deepEqual(published, []);
+});
+
+test('the preflight publishes nothing, and uses every login of the publish jobs', () => {
+  const secrets = (text) => [...text.matchAll(/\bsecrets\.(\w+)/g)].map(([, name]) => name);
+  const preflight = commands(releaseJobs.find((job) => job.id === PREFLIGHT));
+  assert.deepEqual(preflight.filter((command) => PUBLISHES.test(command)), []);
+  const checked = preflight.flatMap(secrets);
+  const unchecked = publishJobs.flatMap(commands).flatMap(secrets).filter((name) => !checked.includes(name));
+  assert.deepEqual(unchecked, []);
+  for (const login of [/check-login\.js npm /, /check-login\.js pypi /, /check-login\.js central /, LOGIN]) {
+    assert.ok(preflight.some((command) => login.test(command)), `the preflight has no step like ${login}`);
+  }
 });
 
 test('publish-nuget runs only on a tag push with NUGET_USER set', () => {

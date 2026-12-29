@@ -18,6 +18,8 @@ const KEEP_A_CHANGELOG = [
 const PROVIDER_CHANGELOG = 'sdks/typescript/packages/vercel-ai-provider/CHANGELOG.md';
 const R_NEWS = 'sdks/rlang/neo4j.nams/NEWS.md';
 
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function json(value) {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
@@ -96,7 +98,7 @@ test('check fails and names each changelog that has no heading for the version o
   const result = run(root, 'check', 'v1.0.0');
   assert.equal(result.status, 1);
   for (const path of [KEEP_A_CHANGELOG[3], PROVIDER_CHANGELOG, R_NEWS]) {
-    assert.match(result.stderr, new RegExp(`${path.replace(/\./g, '\\.')}: no heading for 1\\.0\\.0`), path);
+    assert.match(result.stderr, new RegExp(`${literal(path)}: no heading for 1\\.0\\.0`), path);
   }
   assert.equal(result.stderr.match(/no heading/g).length, 3);
 });
@@ -114,7 +116,7 @@ test('check fails when the provider does not accept @neo4j-labs/nams at the tag 
   for (const peer of ['~0.6.0', '~0.7.2', '^0.7.0', '>=0.7.0']) {
     const result = run(packages('0.7.1', { peer }), 'check', 'v0.7.1');
     assert.equal(result.status, 1, peer);
-    assert.match(result.stderr, new RegExp(`package\\.json: peerDependencies\\["@neo4j-labs/nams"\\] is ${peer.replace(/[.^~>=]/g, '\\$&')}, which does not accept 0\\.7\\.1; use ~0\\.7\\.0`), peer);
+    assert.match(result.stderr, new RegExp(`package\\.json: peerDependencies\\["@neo4j-labs/nams"\\] is ${literal(peer)}, which does not accept 0\\.7\\.1; use ~0\\.7\\.0`), peer);
     assert.match(result.stderr, /package-lock\.json: packages\[""\]\.peerDependencies\["@neo4j-labs\/nams"\]/, peer);
   }
   assert.equal(run(packages('0.7.1', { peer: '~0.7.0' }), 'check', 'v0.7.1').status, 0);
@@ -211,7 +213,7 @@ test('set fails and names the changelog that has no unreleased heading, and writ
     const root = packages('0.7.0', { overrides: changelogs });
     const result = run(root, 'set', '1.0.0');
     assert.equal(result.status, 1, path);
-    assert.match(result.stderr, new RegExp(`${path.replace(/\./g, '\\.')}: no .*heading`), path);
+    assert.match(result.stderr, new RegExp(`${literal(path)}: no .*heading`), path);
     assert.match(readFileSync(join(root, 'sdks/python/neo4j_nams/__init__.py'), 'utf8'), /0\.7\.0/, path);
     for (const [other, text] of Object.entries(changelogs)) assert.equal(readFileSync(join(root, other), 'utf8'), text, other);
   }
@@ -227,7 +229,7 @@ test('set fails and names the changelog that already has a heading for the versi
     const root = packages('0.7.0', { overrides: { ...unreleasedChangelogs(), [path]: text } });
     const result = run(root, 'set', '1.0.0');
     assert.equal(result.status, 1, path);
-    assert.match(result.stderr, new RegExp(`${path.replace(/\./g, '\\.')}: .*1\\.0\\.0`), path);
+    assert.match(result.stderr, new RegExp(`${literal(path)}: .*1\\.0\\.0`), path);
   }
 });
 

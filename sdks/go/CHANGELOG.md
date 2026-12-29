@@ -8,6 +8,10 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-29
+
+No change from 1.0.0. The six NAMS SDKs are released together, at one version.
+
 ## [1.0.0] - 2026-12-29
 
 The module `github.com/neo4j-labs/project-nams-integrations/sdks/go` continues

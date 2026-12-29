@@ -22,8 +22,8 @@ Each SDK kept its git history. The tags `typescript-v0.6.0`,
 `nams-ai-provider-v0.4.0` and `java-v0.1.1` are the last releases made from
 the old repositories.
 
-The six SDKs are released together, at one version. No package has been
-published from this repository yet. Install an SDK with:
+The six SDKs are released together, at one version. C# and R are not on NuGet
+and CRAN yet. Install an SDK with:
 
 - TypeScript: `npm install @neo4j-labs/nams`
 - The Vercel AI SDK provider: `npm install @neo4j-labs/nams-ai-provider @neo4j-labs/nams ai@^7 zod@^4`

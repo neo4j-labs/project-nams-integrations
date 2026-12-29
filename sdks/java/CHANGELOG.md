@@ -7,6 +7,10 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-29
+
+No change from 1.0.0. The six NAMS SDKs are released together, at one version.
+
 ## [1.0.0] - 2026-12-29
 
 `com.neo4jlabs:neo4j-nams` is the new name of `org.neo4j:agent-memory-client`:

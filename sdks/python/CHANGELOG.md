@@ -7,6 +7,11 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-29
+
+1.0.1 is the first version of `neo4j-nams` on PyPI: 1.0.0 was not published
+there. 1.0.1 has the changes listed under 1.0.0.
+
 ## [1.0.0] - 2026-12-29
 
 `neo4j-nams` continues the agent-memory TCK's Python client,

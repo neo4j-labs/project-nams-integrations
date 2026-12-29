@@ -6,6 +6,11 @@ and this project follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-29
+
+1.0.1 is the first version of `@neo4j-labs/nams` on npm: 1.0.0 was not
+published there. 1.0.1 has the changes listed under 1.0.0.
+
 ## [1.0.0] - 2026-12-29
 
 `@neo4j-labs/agent-memory` is now `@neo4j-labs/nams`: 1.0.0 follows its 0.6.0,

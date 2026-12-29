@@ -1,3 +1,7 @@
+# neo4j.nams 1.0.1
+
+* 1.0.0 was not published to CRAN. 1.0.1 has the changes listed under 1.0.0.
+
 # neo4j.nams 1.0.0
 
 neo4j.nams continues the agent-memory TCK's R client, neo4j.memory, at one

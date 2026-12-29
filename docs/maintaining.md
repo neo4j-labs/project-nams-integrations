@@ -92,7 +92,7 @@ SDKs.
 ## Releasing
 
 All six SDKs are released together, at one version, from a `vX.Y.Z` tag on
-`main`. The first shared version is 1.0.0.
+`main`. The first shared version is 1.0.0, published only for Go and Java.
 
 1. Open a PR that sets the version in every package, and merge it:
 

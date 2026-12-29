@@ -7,7 +7,7 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-08
+## [1.0.0] - 2026-12-29
 
 `Neo4j.Nams` continues the agent-memory TCK's C# client, `Neo4j.AgentMemory`,
 at one version with the other NAMS SDKs. The client calls NAMS over REST; its

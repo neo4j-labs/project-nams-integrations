@@ -7,7 +7,7 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-08
+## [1.0.0] - 2026-12-29
 
 `neo4j-nams` continues the agent-memory TCK's Python client,
 `neo4j-agent-memory-client`, at one version with the other NAMS SDKs. The
